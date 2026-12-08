@@ -28,6 +28,9 @@ func TestCollectTableJoinStatisticsMatchesJoinKeyEncoding(t *testing.T) {
 	if relation.MaxKeyFrequency[single] != 3 || relation.MaxKeyFrequency[composite] != 2 {
 		t.Fatalf("unexpected maximum frequencies: %+v", relation.MaxKeyFrequency)
 	}
+	if got := relation.KeyFrequencyHistogram[single]; !reflect.DeepEqual(got, []uint64{3, 1}) {
+		t.Fatalf("single-column histogram must be deterministic and descending: %v", got)
+	}
 	if got := relation.KeyFrequencyByValue[single]; len(got) != 2 {
 		t.Fatalf("single-column exact histogram has %d values: %#v", len(got), got)
 	}
@@ -113,6 +116,11 @@ func TestCollectTableJoinStatisticsPreservesFrequencyMapForOptimizer(t *testing.
 	if !reflect.DeepEqual(plan.EstimatedRowsAfterStep, []uint64{7}) || plan.UsedHeuristic {
 		t.Fatalf("collector output should feed exact optimizer estimates: %+v", plan)
 	}
+	joined, err := left.Join(NewEvaluationContext(), right, []string{"key"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if uint64(joined.RowCount()) != plan.EstimatedRowsAfterStep[0] {
+		t.Fatalf("estimated rows=%d, actual Join rows=%d", plan.EstimatedRowsAfterStep[0], joined.RowCount())
+	}
 }
 
 func tableRowKeyForTest(t *testing.T, row Value, keys []string) string {
@@ -120,4 +128,28 @@ func tableRowKeyForTest(t *testing.T, row Value, keys []string) string {
 	key, hashable, err := tableRowKey(row, keys, NewEvaluationContext())
 	if err != nil || !hashable { t.Fatalf("tableRowKey: hashable=%t err=%v", hashable, err) }
 	return key
+}
+
+
+func TestCollectTableJoinStatisticsScansLazyTablesWithoutMaterializingThem(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+	}
+	factoryCalls := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	stats, err := CollectTableJoinStatistics(table, "lazy", [][]string{{"key"}}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if factoryCalls != 1 { t.Fatalf("iterator factory calls=%d, want 1", factoryCalls) }
+	if table.RowCount() != 0 { t.Fatalf("statistics collection materialized the source table: rows=%d", table.RowCount()) }
+	key := joinOrderKeyName([]string{"key"})
+	if stats.Relation.Rows != 3 || stats.Relation.KeyFrequencyByValue[key] == nil ||
+		stats.Relation.KeyFrequencyByValue[key][tableRowKeyForTest(t, rows[0], []string{"key"})] != 2 {
+		t.Fatalf("unexpected lazy-table statistics: %+v", stats.Relation)
+	}
 }
