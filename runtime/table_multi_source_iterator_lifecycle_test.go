@@ -94,3 +94,43 @@ func TestTableCombineClosesCurrentInputOnceAndReleasesReferences(t *testing.T) {
 		t.Fatal("Combine retained current cursor, schema, tables, or pending row after Close")
 	}
 }
+
+
+func TestTableCombineReleasesEachConsumedInputTable(t *testing.T) {
+	columns := []TableColumn{{Name: "id"}}
+	first, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		return &multiSourceLifecycleIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := retryTestRow(12)
+	second, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		return &multiSourceLifecycleIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	iterator := &tableCombineIterator{
+		tables:  []*Table{first, second},
+		columns: columns,
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || got.String() != row.String() {
+		t.Fatalf("Next() = (%s, %t, %v), want second input row", got.String(), ok, err)
+	}
+	if iterator.tables[0] != nil {
+		t.Fatal("Table.Combine retained the first input Table after its iterator reached EOF")
+	}
+	if iterator.tables[1] != second {
+		t.Fatal("Table.Combine released the active second input prematurely")
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("final Next() = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if iterator.tables != nil {
+		t.Fatal("Table.Combine retained input table slice after completion")
+	}
+}
