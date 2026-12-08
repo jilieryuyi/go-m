@@ -1501,3 +1501,12 @@ After successful right-side materialization, streaming Join drops the original b
 - Added a regression where equality produces 62 rows, the exact residual distribution retains 6, and an independent 1/2 selectivity yields 3 rows.
 - Local Go tests, race detector, and vet were not executed in this session.
 - Details: `docs/P10-1337.md`.
+
+
+## P10-1338 — Join estimate statistics invariants
+
+- Added a three-relation, multi-predicate regression that checks all public per-step statistics arrays align with join-step count.
+- The test enforces estimated join-key NDV <= estimated output rows and finite, non-negative skew ratios.
+- No production change was made because this audit did not establish another correctness defect; this increment strengthens observable invariants.
+- Local Go tests, race detector, and vet were not executed in this session.
+- Details: `docs/P10-1338.md`.
