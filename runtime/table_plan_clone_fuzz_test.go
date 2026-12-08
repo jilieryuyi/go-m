@@ -49,7 +49,7 @@ func buildFuzzTablePlanNode(data []byte, cursor *int, depth int) TablePlanNode {
 	next := byte(0)
 	if *cursor < len(data) {
 		next = data[*cursor]
-		*cursor++
+		(*cursor)++
 	}
 	node := TablePlanNode{
 		ID:        "id-" + strconv.Itoa(depth),
