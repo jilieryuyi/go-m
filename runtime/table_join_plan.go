@@ -1493,6 +1493,10 @@ func selectJoinOrderParetoPruneStrategy(candidateCount, compatibilityGroups int)
 // production entry point remains on the established batch implementation
 // until differential tests and real benchmark measurements justify adoption.
 func pruneJoinOrderDominatedStatesAdaptive(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) joinOrderParetoPruneStrategy {
+	if len(states) <= joinOrderParetoPartitionThreshold {
+		pruneJoinOrderDominatedStatesPairwise(states, stats)
+		return joinOrderParetoStrategyPairwise
+	}
 	groups := buildJoinOrderParetoCompatibilityGroups(states)
 	strategy := selectJoinOrderParetoPruneStrategy(len(states), len(groups.byKey))
 	switch strategy {
