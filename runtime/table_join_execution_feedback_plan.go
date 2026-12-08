@@ -44,6 +44,17 @@ func JoinNodeIDsInExecutionOrder(root TablePlanNode) ([]string, error) {
 	return ids, nil
 }
 
+// TablePlanFingerprint creates a deterministic identity for the logical
+// table plan used to create an execution-statistics snapshot.
+func TablePlanFingerprint(tablePlan TablePlanNode) (string, error) {
+	encoded, err := json.Marshal(tablePlan)
+	if err != nil {
+		return "", fmt.Errorf("marshal table plan fingerprint: %w", err)
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 // JoinExecutionPlanFingerprint creates a deterministic identity for the
 // logical table plan and optimizer JoinOrderPlan. It is a content fingerprint,
 // not a security signature or a globally unique execution identifier.
@@ -63,6 +74,13 @@ func JoinExecutionPlanFingerprint(tablePlan TablePlanNode, joinPlan JoinOrderPla
 // AnalyzeJoinExecutionFeedbackFromPlan derives the Join node sequence from
 // the stable logical plan and analyzes a completed execution snapshot.
 func AnalyzeJoinExecutionFeedbackFromPlan(planID string, joinPlan JoinOrderPlan, tablePlan TablePlanNode, snapshot TableExecutionStatsSnapshot) ([]JoinCardinalityError, JoinCardinalitySummary, error) {
+	fingerprint, err := TablePlanFingerprint(tablePlan)
+	if err != nil {
+		return nil, JoinCardinalitySummary{}, err
+	}
+	if snapshot.PlanFingerprint == "" || snapshot.PlanFingerprint != fingerprint {
+		return nil, JoinCardinalitySummary{}, fmt.Errorf("execution snapshot plan fingerprint does not match the supplied table plan")
+	}
 	nodeIDs, err := JoinNodeIDsInExecutionOrder(tablePlan)
 	if err != nil {
 		return nil, JoinCardinalitySummary{}, err
