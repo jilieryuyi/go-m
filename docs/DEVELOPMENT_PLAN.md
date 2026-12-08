@@ -1,3 +1,7 @@
+## P10-796 — Retry a transient Distinct comparer failure in a joined pipeline
+
+Added a composed Join → Filter → Project → Distinct regression where a transient comparer error leaves a duplicate candidate pending. Retry must suppress the duplicate without replaying Filter or source acquisition. Next add retained-byte transfer failure/success coverage around this composed iterator and audit terminal cleanup.
+
 ## P10-795 — Budget retry after a previously committed output row
 
 Added a two-row regression proving that a later Filter budget failure does not roll back an earlier emitted row, and that a completed nested dependency in the failing row is reused on retry. Next combine repeated EvaluationContext handoffs with explicit reservation ownership and cleanup accounting.
