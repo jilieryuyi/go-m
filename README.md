@@ -1,3 +1,4 @@
+- [P10-872 — Reverse and RemoveRows composition](docs/P10-872.md)
 - [P10-871 — Budgeted reverse buffering](docs/P10-871.md)
 - [P10-870 — Transactional lazy plan ownership](docs/P10-870.md)
 - [P10-869 — Group and column-name schema ownership](docs/P10-869.md)
