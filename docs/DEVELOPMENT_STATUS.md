@@ -1,3 +1,8 @@
+## P10-916 — materialized Table.ToColumns capacity contract
+
+Audited and regression-tested the existing exact-capacity materialized `Table.ToColumns` implementation. Added populated-table checks for exact per-column capacities and atomic reservation accounting, plus an empty-table check for schema preservation and zero-capacity inner slices. Details: `docs/P10-916.md`.
+- Validation remains pending: GitHub Actions jobs fail before runner assignment with empty step lists; local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-915 — exact-capacity materialized Table.ToList output
 
 Optimized `Table.ToList` to reserve and allocate the exact outer result-list capacity for plain materialized tables. Lazy/operator-backed sources retain incremental growth. Added regression coverage for values, exact capacity, and retained-byte accounting. Details: `docs/P10-915.md`.
