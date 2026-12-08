@@ -1742,7 +1742,10 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	rows = make([]Value, len(ranked))
 	for i := range ranked {
 		row := ranked[i].row
-		if _, materialized := row.Fields(); materialized {
+		// Inspect the representation directly: Fields() returns a detached
+		// copy, which would allocate an unaccounted temporary slice merely to
+		// distinguish materialized from lazy records.
+		if row.kind == KindRecord && row.lazyFields == nil {
 			rows[i] = row
 			continue
 		}
