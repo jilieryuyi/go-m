@@ -267,3 +267,74 @@ func TestRetainJoinOrderDPFrontierKeepsDeterministicCheapestStates(t *testing.T)
 		}
 	}
 }
+
+
+func TestRetainJoinOrderDPFrontierTopKMatchesSortedReference(t *testing.T) {
+	candidates := make([]joinOrderDPState, 40)
+	for i := range candidates {
+		candidates[i] = joinOrderDPState{
+			rows: uint64(i+1), work: float64((i*17)%43),
+			order: []int{i%5, i/5},
+			distinct: map[string]uint64{"key": uint64(i+1)},
+			feedbackApplied: i%7 == 0,
+		}
+	}
+	for _, reserve := range []bool{false, true} {
+		for _, limit := range []int{1, 3, 12, 64} {
+			got := retainJoinOrderDPFrontier(append([]joinOrderDPState(nil), candidates...), limit, reserve)
+			// The reference intentionally sorts the complete candidate list,
+			// matching the pre-heap retention semantics.
+			type ranked struct { state joinOrderDPState; signature string }
+			wantItems := make([]ranked, 0, len(candidates))
+			for _, state := range candidates {
+				wantItems = append(wantItems, ranked{state: state, signature: joinOrderStateSignature(state)})
+			}
+			less := func(a, b ranked) bool {
+				if a.state.work != b.state.work { return a.state.work < b.state.work }
+				if joinOrderLexicographicallyLess(a.state.order, b.state.order) { return true }
+				if joinOrderLexicographicallyLess(b.state.order, a.state.order) { return false }
+				return a.signature < b.signature
+			}
+			sort.Slice(wantItems, func(i, j int) bool { return less(wantItems[i], wantItems[j]) })
+			want := make(map[string]joinOrderDPState, limit)
+			if reserve {
+				for _, item := range wantItems {
+					if !item.state.feedbackApplied {
+						state := item.state; state.heuristic = true
+						want[item.signature] = state
+						break
+					}
+				}
+			}
+			for _, item := range wantItems {
+				if len(want) >= limit { break }
+				if _, exists := want[item.signature]; exists { continue }
+				state := item.state; state.heuristic = true
+				want[item.signature] = state
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("reserve=%v limit=%d: top-K frontier differs from sorted reference\ngot=%v\nwant=%v", reserve, limit, got, want)
+			}
+		}
+	}
+}
+
+func BenchmarkRetainJoinOrderDPFrontier(b *testing.B) {
+	for _, size := range []int{128, 512, 2048} {
+		b.Run(fmt.Sprintf("candidates_%d", size), func(b *testing.B) {
+			candidates := make([]joinOrderDPState, size)
+			for i := range candidates {
+				candidates[i] = joinOrderDPState{
+					rows: uint64(i+1), work: float64((i*37)%size),
+					order: []int{i%12, i/12},
+					distinct: map[string]uint64{"key": uint64(i+1)},
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = retainJoinOrderDPFrontier(candidates, 128, false)
+			}
+		})
+	}
+}

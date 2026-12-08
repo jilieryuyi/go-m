@@ -1,3 +1,7 @@
+## P10-1175 — Bounded Join DP frontier selection
+
+Frontier retention now selects the best K candidates with a bounded max-heap and sorts only the retained set. Baseline feedback exploration remains reserved. Added semantic equivalence tests and scaling benchmarks; execution is pending CI recovery.
+
 ## P10-1174 — Reduce Join DP frontier ranking work
 
 Decorated frontier candidates with one precomputed canonical signature and reused it for ordering and retained-map insertion. Preserved ranking semantics and added determinism coverage. CI runner failure diagnosis recorded; test execution still unverified.

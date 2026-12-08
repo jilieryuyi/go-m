@@ -497,19 +497,11 @@ func retainJoinOrderDPFrontier(
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
 	}
-	// State signatures are comparatively expensive: they sort and encode
-	// nested statistics maps. Compute each signature once before sorting,
-	// rather than recomputing it from the sort comparator (O(n log n) calls).
 	type rankedState struct {
 		state joinOrderDPState
 		signature string
 	}
-	ranked := make([]rankedState, len(candidates))
-	for i, candidate := range candidates {
-		ranked[i] = rankedState{state: candidate, signature: joinOrderStateSignature(candidate)}
-	}
-	sort.Slice(ranked, func(i, j int) bool {
-		left, right := ranked[i], ranked[j]
+	less := func(left, right rankedState) bool {
 		if left.state.work != right.state.work {
 			return left.state.work < right.state.work
 		}
@@ -520,29 +512,74 @@ func retainJoinOrderDPFrontier(
 			return false
 		}
 		return left.signature < right.signature
-	})
-	kept := make(map[string]joinOrderDPState, limit)
-	if reserveBaseline {
-		for _, candidate := range ranked {
-			if candidate.state.feedbackApplied {
-				continue
-			}
-			state := candidate.state
-			state.heuristic = true
-			kept[candidate.signature] = state
-			break
-		}
 	}
-	for _, candidate := range ranked {
-		if len(kept) >= limit {
-			break
+	// Keep only the best K entries in a max-heap. The root is the worst
+	// retained entry, so a better candidate replaces it in O(log K). This
+	// avoids sorting every candidate when a subset produces a wide frontier.
+	capacity := limit
+	if capacity > len(candidates) {
+		capacity = len(candidates)
+	}
+	heap := make([]rankedState, 0, capacity)
+	var baseline rankedState
+	hasBaseline := false
+	for _, candidate := range candidates {
+		item := rankedState{state: candidate, signature: joinOrderStateSignature(candidate)}
+		if reserveBaseline && !candidate.feedbackApplied && (!hasBaseline || less(item, baseline)) {
+			baseline, hasBaseline = item, true
 		}
-		if _, exists := kept[candidate.signature]; exists {
+		if len(heap) < capacity {
+			heap = append(heap, item)
+			for child := len(heap)-1; child > 0; {
+				parent := (child-1)/2
+				if !less(heap[parent], heap[child]) { break }
+				heap[parent], heap[child] = heap[child], heap[parent]
+				child = parent
+			}
 			continue
 		}
-		state := candidate.state
+		if capacity == 0 || !less(item, heap[0]) {
+			continue
+		}
+		heap[0] = item
+		for parent := 0; ; {
+			left := parent*2+1
+			if left >= len(heap) { break }
+			worst := left
+			right := left+1
+			if right < len(heap) && less(heap[worst], heap[right]) { worst = right }
+			if !less(heap[parent], heap[worst]) { break }
+			heap[parent], heap[worst] = heap[worst], heap[parent]
+			parent = worst
+		}
+	}
+	// Reserving the cheapest non-feedback lineage must not depend on whether
+	// it happened to fall inside the ordinary top-K window.
+	if hasBaseline {
+		found := false
+		for _, item := range heap {
+			if item.signature == baseline.signature { found = true; break }
+		}
+		if !found && len(heap) > 0 {
+			heap[0] = baseline
+			for parent := 0; ; {
+				left := parent*2+1
+				if left >= len(heap) { break }
+				worst := left
+				right := left+1
+				if right < len(heap) && less(heap[worst], heap[right]) { worst = right }
+				if !less(heap[parent], heap[worst]) { break }
+				heap[parent], heap[worst] = heap[worst], heap[parent]
+				parent = worst
+			}
+		}
+	}
+	sort.Slice(heap, func(i, j int) bool { return less(heap[i], heap[j]) })
+	kept := make(map[string]joinOrderDPState, limit)
+	for _, item := range heap {
+		state := item.state
 		state.heuristic = true
-		kept[candidate.signature] = state
+		kept[item.signature] = state
 	}
 	return kept
 }
