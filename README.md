@@ -1,3 +1,4 @@
+- [P10-1062 — Reuse GroupIncremental candidate-key scratch budget](docs/P10-1062.md)
 - [P10-1061 — Correct Distinct scratch-budget refunds](docs/P10-1061.md)
 - [P10-1060 — Reuse eager Distinct row scratch budget](docs/P10-1060.md)
 - [P10-1059 — Incremental eager Distinct index budgeting](docs/P10-1059.md)
