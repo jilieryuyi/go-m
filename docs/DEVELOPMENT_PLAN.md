@@ -1,3 +1,11 @@
+## P10-940 — Make plan cloning and node ID assignment iterative
+
+- [x] Replace recursive detached plan-node cloning with an explicit stack.
+- [x] Replace recursive deterministic node-ID assignment with an explicit stack.
+- [x] Add a 2,048-edge plan regression for depth, IDs, and clone isolation.
+- [ ] Convert live Table plan construction and Explain rendering to bounded/iterative traversal.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-939 — Reduce repeated plan construction in Table.Combine lineage
 
 - [x] Audit repeated plan-tree construction in multi-input lineage generation.
