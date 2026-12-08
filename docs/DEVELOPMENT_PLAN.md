@@ -1,3 +1,7 @@
+## P10-800 — Next after explicit Close
+
+Pinned Next-after-explicit-Close semantics for Join → Filter → Project → Distinct. Next cover Close-before-first-Next and upstream Close failures, including stable error replay and no source reopen; then validate exact HEAD.
+
 ## P10-799 — Stable repeated EOF and Close lifecycle
 
 Added repeated EOF and Close-after-EOF coverage for a composed Join → Filter → Project → Distinct iterator. Next, pin explicit Close-before-EOF behavior and its post-close Next result, then validate the exact HEAD.
