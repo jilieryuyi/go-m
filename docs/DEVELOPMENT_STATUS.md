@@ -1,3 +1,13 @@
+## CI execution note — P10-1071
+
+The P10-1070 exact-HEAD workflow failed before runner allocation. The workflow jobs report `runner_id: 0` and no steps; this is infrastructure failure, not a code-level test result. P10-1071 has been committed and its exact-HEAD workflow is pending.
+
+## P10-1071 — Consolidate Join memory-estimate key directories
+
+Refactored `EstimateJoinBuildMemory` to replace three same-key maps (distinct-key set, bucket lengths, bucket capacities) with one per-key directory storing length and simulated capacity. This removes duplicated key-directory storage and separate map lookups while preserving distinct/duplicate counts, max bucket size, key storage, row-slot charges, and capacity-slack calculations. Existing estimator tests cover the preserved accounting behavior. Details: `docs/P10-1071.md`.
+
+Internal optimization only; no public API or dependency changes. No Go test/benchmark/format/vet/race/fuzz success is claimed because no CI runner has executed the workflow.
+
 ## CI execution note — P10-1070
 
 P10-1069's exact-HEAD workflow failed all five jobs before runner allocation (`runner_id: 0`, zero steps). P10-1070 has just been committed; its exact-HEAD workflow is pending. No Go test result is inferred.
