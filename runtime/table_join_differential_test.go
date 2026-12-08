@@ -52,7 +52,7 @@ func TestTableJoinMatchesStableNestedLoopReference(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	joined, err := left.Join(NewEvaluationContext(), right, []string{"key"}, []string{"key_right"}, JoinKindInner)
 	if err != nil { t.Fatalf("Join: %v", err) }
-	if joined.RowCount() != int64(len(want)) {
+	if joined.RowCount() != len(want) {
 		t.Fatalf("join rows = %d, reference rows = %d", joined.RowCount(), len(want))
 	}
 	for i, expected := range want {
