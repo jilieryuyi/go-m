@@ -1,3 +1,9 @@
+## CI blocker — P10-1052 workflow attempt
+
+- [x] Trigger workflow on P10-1052 commit `99b1eb6`.
+- [x] Confirm all five jobs reported failure and the job API returned no step details.
+- [ ] Obtain a run with executable steps and complete formatting, focused/full tests, race, and vet.
+
 ## P10-1052 — Lazy thunk memoization across evaluation contexts
 
 - [x] Verify a completed thunk is reused across independent EvaluationContexts.
