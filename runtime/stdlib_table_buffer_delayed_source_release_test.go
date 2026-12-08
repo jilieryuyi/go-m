@@ -171,4 +171,10 @@ func TestTableBufferDelayedPlanSnapshotDoesNotRetainSourceTable(t *testing.T) {
 	if len(buffered.planSourceNodes[0].Children) != 1 {
 		t.Fatal("detached plan snapshot lost its nested child metadata")
 	}
+	plan.Children[0].Operation = "Corrupted"
+	plan.Children[0].Children[0].OutputColumns[0] = "corrupted"
+	repeated := buffered.Plan()
+	if repeated.Children[0].Operation != "Filter" || repeated.Children[0].Children[0].OutputColumns[0] != "id" {
+		t.Fatalf("mutating a returned Plan changed the stored snapshot: %+v", repeated.Children[0])
+	}
 }
