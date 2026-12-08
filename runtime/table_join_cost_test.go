@@ -53,3 +53,15 @@ func TestEstimateJoinCostEmptyInputs(t *testing.T) {
 		t.Fatalf("unexpected empty estimate: %+v", got)
 	}
 }
+
+func TestEstimateJoinCostInfersDistinctKeysFromDuplicates(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 100, ProbeRows: 10, DuplicateRows: 90,
+	})
+	if got.AverageBucket != 10 {
+		t.Fatalf("average bucket = %v, want 10", got.AverageBucket)
+	}
+	if !got.Skewed {
+		t.Fatalf("expected a single-key distribution to be flagged: %+v", got)
+	}
+}
