@@ -919,43 +919,57 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 // and feedback/accuracy lineages must match so this check never discards a
 // path merely because its statistical evidence is different.
 func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
+	return joinOrderDPStateDominatesMeasured(left, right, nil)
+}
+
+// joinOrderDPStateDominatesMeasured keeps the production predicate identical
+// while optionally exposing the cost distribution of its staged checks.
+func joinOrderDPStateDominatesMeasured(left, right joinOrderDPState, stats *joinOrderParetoPruneStats) bool {
+	if stats != nil { stats.ScalarChecks++ }
 	if left.feedbackApplied != right.feedbackApplied ||
 		(left.heuristic && !right.heuristic) ||
 		left.work > right.work || left.rows > right.rows {
+		if stats != nil { stats.ScalarRejects++ }
 		return false
 	}
+	if stats != nil { stats.MapShapeChecks++ }
 	if len(left.distinct) != len(right.distinct) ||
 		len(left.maxFrequency) != len(right.maxFrequency) ||
 		len(left.valueFrequency) != len(right.valueFrequency) {
+		if stats != nil { stats.MapShapeRejects++ }
 		return false
 	}
 	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
+	if stats != nil { stats.DistinctEntriesChecked += len(right.distinct) }
 	for key, rightNDV := range right.distinct {
 		leftNDV, exists := left.distinct[key]
 		if !exists || leftNDV < rightNDV {
+			if stats != nil { stats.DistinctRejects++ }
 			return false
 		}
-		if leftNDV > rightNDV {
-			strict = true
-		}
+		if leftNDV > rightNDV { strict = true }
 	}
+	if stats != nil { stats.MaxFrequencyEntriesChecked += len(right.maxFrequency) }
 	for key, rightFrequency := range right.maxFrequency {
 		leftFrequency, exists := left.maxFrequency[key]
 		if !exists || leftFrequency > rightFrequency {
+			if stats != nil { stats.MaxFrequencyRejects++ }
 			return false
 		}
-		if leftFrequency < rightFrequency {
-			strict = true
-		}
+		if leftFrequency < rightFrequency { strict = true }
 	}
+	if stats != nil { stats.HistogramMapsChecked += len(right.valueFrequency) }
 	for key, rightBuckets := range right.valueFrequency {
 		leftBuckets, exists := left.valueFrequency[key]
 		if !exists || len(leftBuckets) != len(rightBuckets) {
+			if stats != nil { stats.HistogramRejects++ }
 			return false
 		}
+		if stats != nil { stats.HistogramBucketsChecked += len(rightBuckets) }
 		for value, frequency := range rightBuckets {
-				leftFrequency, valueExists := leftBuckets[value]
+			leftFrequency, valueExists := leftBuckets[value]
 			if !valueExists || leftFrequency != frequency {
+				if stats != nil { stats.HistogramRejects++ }
 				return false
 			}
 		}
@@ -1017,6 +1031,17 @@ type joinOrderParetoPruneStats struct {
 	Candidates int
 	Groups int
 	DominanceComparisons int
+	ScalarChecks int
+	ScalarRejects int
+	MapShapeChecks int
+	MapShapeRejects int
+	DistinctEntriesChecked int
+	DistinctRejects int
+	MaxFrequencyEntriesChecked int
+	MaxFrequencyRejects int
+	HistogramMapsChecked int
+	HistogramBucketsChecked int
+	HistogramRejects int
 }
 
 // pruneJoinOrderDominatedStates preserves the allocation-light production API.
@@ -1045,7 +1070,7 @@ func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, s
 		for _, otherKey := range keys {
 			if candidateKey == otherKey { continue }
 			if stats != nil { stats.DominanceComparisons++ }
-			if joinOrderDPStateDominates(states[otherKey], states[candidateKey]) {
+			if joinOrderDPStateDominatesMeasured(states[otherKey], states[candidateKey], stats) {
 				dominated = append(dominated, candidateKey)
 				break
 			}
@@ -1132,7 +1157,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 					continue
 				}
 				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominates(states[otherKey], candidate) {
+				if joinOrderDPStateDominatesMeasured(states[otherKey], candidate, stats) {
 					dominated = append(dominated, candidateKey)
 					break
 				}
