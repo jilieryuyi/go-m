@@ -3,6 +3,7 @@ package runtime
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -196,6 +197,11 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 		return fmt.Errorf("Join accuracy snapshot generation exhausted")
 	}
 	snapshot.Generation = highest + 1
+	snapshot.IntegritySHA256 = ""
+	snapshot.IntegritySHA256, err = joinAccuracySnapshotDigest(snapshot)
+	if err != nil {
+		return fmt.Errorf("calculate Join accuracy snapshot digest: %w", err)
+	}
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		return fmt.Errorf("encode Join accuracy snapshot: %w", err)
@@ -254,6 +260,16 @@ func writeJoinAccuracySnapshotAtomically(path string, data []byte) error {
 	return nil
 }
 
+func joinAccuracySnapshotDigest(snapshot JoinOrderAccuracySnapshot) (string, error) {
+	snapshot.IntegritySHA256 = ""
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -283,11 +299,29 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot contains trailing JSON data")
 	}
-	// Version 1 is the only historical on-disk schema currently defined. Its
-	// layout is identical except for the generation field introduced in V2.
-	if snapshot.Version == 1 {
+	originalVersion := snapshot.Version
+	if originalVersion == 3 {
+		if snapshot.IntegritySHA256 == "" {
+			return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot integrity digest is missing")
+		}
+		expected, digestErr := joinAccuracySnapshotDigest(snapshot)
+		if digestErr != nil {
+			return JoinOrderAccuracySnapshot{}, fmt.Errorf("calculate Join accuracy snapshot digest: %w", digestErr)
+		}
+		if !bytes.Equal([]byte(expected), []byte(snapshot.IntegritySHA256)) {
+			return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot integrity digest mismatch")
+		}
+	} else if originalVersion == 1 || originalVersion == 2 {
+		// V1 predates generation metadata; V2 predates integrity metadata.
+		if originalVersion == 1 {
+			snapshot.Generation = 0
+		}
 		snapshot.Version = CurrentJoinOrderAccuracySnapshotVersion
-		snapshot.Generation = 0
+		snapshot.IntegritySHA256 = ""
+	} else if originalVersion != CurrentJoinOrderAccuracySnapshotVersion {
+		if _, err := RestoreJoinOrderAccuracyTracker(snapshot); err != nil {
+			return JoinOrderAccuracySnapshot{}, fmt.Errorf("validate Join accuracy snapshot: %w", err)
+		}
 	}
 	if _, err := RestoreJoinOrderAccuracyTracker(snapshot); err != nil {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("validate Join accuracy snapshot: %w", err)
@@ -295,38 +329,61 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 	return snapshot, nil
 }
 
+// JoinOrderAccuracyLoadReport explains which persisted generation was selected.
+type JoinOrderAccuracyLoadReport struct {
+	Source string
+	Generation uint64
+	IntegrityVerified bool
+	UsedPrevious bool
+}
+
+// Load returns the highest valid retained generation.
 func (store *FileJoinOrderAccuracyStore) Load() (JoinOrderAccuracySnapshot, error) {
+	report, err := store.LoadWithReport()
+	if err != nil {
+		return JoinOrderAccuracySnapshot{}, err
+	}
+	return report.Snapshot, nil
+}
+
+// JoinOrderAccuracyLoadResult contains both the restored snapshot and a
+// compact audit record describing the selected file and integrity status.
+type JoinOrderAccuracyLoadResult struct {
+	Snapshot JoinOrderAccuracySnapshot
+	Report JoinOrderAccuracyLoadReport
+}
+
+// LoadWithReport returns the selected snapshot and its recovery provenance.
+func (store *FileJoinOrderAccuracyStore) LoadWithReport() (JoinOrderAccuracyLoadResult, error) {
 	if store == nil || store.Path == "" {
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy file store requires a path")
+		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("Join accuracy file store requires a path")
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	primary, primaryErr := readJoinAccuracySnapshotFile(store.Path)
 	previous, previousErr := readJoinAccuracySnapshotFile(store.Path + ".previous")
-	// A future schema is not corruption. Falling back would silently roll the
-	// application back to stale statistics, so fail closed for either copy.
 	if errors.Is(primaryErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("primary Join accuracy snapshot requires a newer runtime: %w", primaryErr)
+		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("primary Join accuracy snapshot requires a newer runtime: %w", primaryErr)
 	}
 	if errors.Is(previousErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("previous Join accuracy snapshot requires a newer runtime: %w", previousErr)
+		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("previous Join accuracy snapshot requires a newer runtime: %w", previousErr)
 	}
 	if primaryErr == nil && previousErr == nil {
 		if previous.Generation > primary.Generation {
-			return previous, nil
+			return JoinOrderAccuracyLoadResult{Snapshot: previous, Report: JoinOrderAccuracyLoadReport{Source: store.Path + ".previous", Generation: previous.Generation, IntegrityVerified: previous.IntegritySHA256 != "", UsedPrevious: true}}, nil
 		}
-		return primary, nil
+		return JoinOrderAccuracyLoadResult{Snapshot: primary, Report: JoinOrderAccuracyLoadReport{Source: store.Path, Generation: primary.Generation, IntegrityVerified: primary.IntegritySHA256 != ""}}, nil
 	}
 	if primaryErr == nil {
-		return primary, nil
+		return JoinOrderAccuracyLoadResult{Snapshot: primary, Report: JoinOrderAccuracyLoadReport{Source: store.Path, Generation: primary.Generation, IntegrityVerified: primary.IntegritySHA256 != ""}}, nil
 	}
 	if previousErr == nil {
-		return previous, nil
+		return JoinOrderAccuracyLoadResult{Snapshot: previous, Report: JoinOrderAccuracyLoadReport{Source: store.Path + ".previous", Generation: previous.Generation, IntegrityVerified: previous.IntegritySHA256 != "", UsedPrevious: true}}, nil
 	}
 	if errors.Is(primaryErr, os.ErrNotExist) && errors.Is(previousErr, os.ErrNotExist) {
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("%w: %s", ErrJoinOrderAccuracySnapshotNotFound, store.Path)
+		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("%w: %s", ErrJoinOrderAccuracySnapshotNotFound, store.Path)
 	}
-	return JoinOrderAccuracySnapshot{}, errors.Join(
+	return JoinOrderAccuracyLoadResult{}, errors.Join(
 		fmt.Errorf("primary Join accuracy snapshot unavailable: %w", primaryErr),
 		fmt.Errorf("previous Join accuracy snapshot unavailable: %w", previousErr),
 	)
