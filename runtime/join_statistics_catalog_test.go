@@ -1,0 +1,151 @@
+package runtime
+
+import (
+	"reflect"
+	"sync"
+	"testing"
+)
+
+func catalogFixtureStatistics(name string, value string, frequency uint64) TableJoinStatistics {
+	key := joinOrderKeyName([]string{"key"})
+	return TableJoinStatistics{
+		Relation: JoinOrderRelation{
+			Name: name,
+			Rows: frequency,
+			DistinctKeys: map[string]uint64{key: 1},
+			MaxKeyFrequency: map[string]uint64{key: frequency},
+			KeyFrequencyHistogram: map[string][]uint64{key: {frequency}},
+			KeyFrequencyByValue: map[string]map[string]uint64{key: {value: frequency}},
+		},
+		CompleteKeyVectors: [][]string{{"key"}},
+	}
+}
+
+func TestJoinStatisticsCatalogRequiresPositiveBudgets(t *testing.T) {
+	for _, tc := range []struct{ entries int; bytes int64 }{{0, 1000}, {1, 0}, {-1, 1000}, {1, -1}} {
+		if _, err := NewJoinStatisticsCatalog(tc.entries, tc.bytes); err == nil {
+			t.Fatalf("invalid catalog budget accepted: %+v", tc)
+		}
+	}
+}
+
+func TestJoinStatisticsCatalogPublishesVersionedDetachedSnapshots(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil { t.Fatal(err) }
+	source := catalogFixtureStatistics("orders", "A", 3)
+	revision, err := catalog.Publish("orders", 7, source)
+	if err != nil { t.Fatal(err) }
+	if revision == 0 { t.Fatal("revision must be non-zero") }
+
+	// Mutating caller-owned input after Publish must not mutate catalog state.
+	key := joinOrderKeyName([]string{"key"})
+	source.Relation.KeyFrequencyByValue[key]["A"] = 99
+	source.Relation.KeyFrequencyHistogram[key][0] = 99
+	source.CompleteKeyVectors[0][0] = "changed"
+
+	snapshot, ok := catalog.Get("orders", 7)
+	if !ok { t.Fatal("matching source version should hit") }
+	if snapshot.Revision != revision || snapshot.Statistics.Relation.KeyFrequencyByValue[key]["A"] != 3 ||
+		snapshot.Statistics.Relation.KeyFrequencyHistogram[key][0] != 3 ||
+		snapshot.Statistics.CompleteKeyVectors[0][0] != "key" {
+		t.Fatalf("published snapshot was not detached: %+v", snapshot)
+	}
+	// Mutating a returned snapshot must not mutate the catalog either.
+	snapshot.Statistics.Relation.KeyFrequencyByValue[key]["A"] = 100
+	again, ok := catalog.Get("orders", 7)
+	if !ok || again.Statistics.Relation.KeyFrequencyByValue[key]["A"] != 3 {
+		t.Fatalf("Get did not return a detached snapshot: %+v", again)
+	}
+	if _, ok := catalog.Get("orders", 8); ok {
+		t.Fatal("stale source version must be a cache miss")
+	}
+}
+
+func TestJoinStatisticsCatalogReplacementAndConditionalInvalidation(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(3, 1<<20)
+	if err != nil { t.Fatal(err) }
+	first, err := catalog.Publish("orders", 1, catalogFixtureStatistics("orders", "A", 2))
+	if err != nil { t.Fatal(err) }
+	second, err := catalog.Publish("orders", 2, catalogFixtureStatistics("orders", "B", 4))
+	if err != nil { t.Fatal(err) }
+	if second <= first { t.Fatalf("revision did not advance: %d -> %d", first, second) }
+	if catalog.Invalidate("orders", 1) {
+		t.Fatal("delayed invalidation for old version removed newer snapshot")
+	}
+	if _, ok := catalog.Get("orders", 2); !ok {
+		t.Fatal("new version disappeared after stale invalidation")
+	}
+	if !catalog.Invalidate("orders", 2) {
+		t.Fatal("matching version should invalidate")
+	}
+	if _, ok := catalog.Get("orders", 2); ok {
+		t.Fatal("invalidated snapshot remained visible")
+	}
+}
+
+func TestJoinStatisticsCatalogEvictsOldestAndEnforcesBudgets(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil { t.Fatal(err) }
+	if _, err := catalog.Publish("a", 1, catalogFixtureStatistics("a", "A", 1)); err != nil { t.Fatal(err) }
+	if _, err := catalog.Publish("b", 1, catalogFixtureStatistics("b", "B", 1)); err != nil { t.Fatal(err) }
+	if _, ok := catalog.Get("a", 1); !ok { t.Fatal("expected first snapshot") }
+	if _, err := catalog.Publish("c", 1, catalogFixtureStatistics("c", "C", 1)); err != nil { t.Fatal(err) }
+	if _, ok := catalog.Get("a", 1); ok { t.Fatal("oldest snapshot should be evicted") }
+	if _, ok := catalog.Get("b", 1); !ok { t.Fatal("newer snapshot should remain") }
+	if got := catalog.SortedNames(); !reflect.DeepEqual(got, []string{"b", "c"}) {
+		t.Fatalf("unexpected sorted catalog names: %v", got)
+	}
+
+	usage := catalog.Usage()
+	if usage.Entries != 2 || usage.RetainedBytes <= 0 || usage.RetainedBytes > usage.MaxBytes {
+		t.Fatalf("catalog usage outside budget: %+v", usage)
+	}
+	before := catalog.Usage()
+	if _, err := catalog.Publish("oversized", 1, catalogFixtureStatistics("oversized", string(make([]byte, 2<<20)), 1)); err == nil {
+		t.Fatal("oversized snapshot unexpectedly published")
+	}
+	after := catalog.Usage()
+	if before != after {
+		t.Fatalf("rejected publication changed catalog: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestJoinStatisticsCatalogConcurrentPublishGetAndInvalidate(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(8, 1<<20)
+	if err != nil { t.Fatal(err) }
+	var workers sync.WaitGroup
+	for worker := 0; worker < 8; worker++ {
+		workers.Add(1)
+		go func(worker int) {
+			defer workers.Done()
+			name := string(rune('a' + worker))
+			for version := uint64(1); version <= 50; version++ {
+				if _, err := catalog.Publish(name, version, catalogFixtureStatistics(name, name, version)); err != nil {
+					t.Errorf("Publish: %v", err)
+					return
+				}
+				catalog.Get(name, version)
+				catalog.Invalidate(name, version-1)
+			}
+		}(worker)
+	}
+	workers.Wait()
+	usage := catalog.Usage()
+	if usage.Entries > usage.MaxEntries || usage.RetainedBytes > usage.MaxBytes {
+		t.Fatalf("concurrent catalog exceeded capacity: %+v", usage)
+	}
+}
+
+func TestJoinStatisticsCatalogRemoveAndNilReceiver(t *testing.T) {
+	var nilCatalog *JoinStatisticsCatalog
+	if _, ok := nilCatalog.Get("x", 1); ok || nilCatalog.Remove("x") || nilCatalog.Invalidate("x", 1) {
+		t.Fatal("nil catalog receiver should be a safe miss")
+	}
+	catalog, err := NewJoinStatisticsCatalog(1, 1<<20)
+	if err != nil { t.Fatal(err) }
+	if catalog.Remove("missing") { t.Fatal("removed nonexistent entry") }
+	if _, err := catalog.Publish("x", 1, catalogFixtureStatistics("x", "X", 1)); err != nil { t.Fatal(err) }
+	if !catalog.Remove("x") || catalog.Usage().RetainedBytes != 0 {
+		t.Fatalf("Remove did not release retained estimate: %+v", catalog.Usage())
+	}
+}
