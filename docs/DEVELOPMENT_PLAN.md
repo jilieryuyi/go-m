@@ -1183,3 +1183,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Expose per-step heuristic cardinality confidence on the public JoinOrderPlan.
 - [x] Add state-signature, dominance, and history-materialization regressions.
 - [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI before marking validation complete.
+
+
+## P10-1347 — Confidence-aware Join DP frontier retention
+
+- [x] Reserve a strongest-confidence candidate independently of work, minimum-row, NDV, and skew reservations.
+- [x] Rank confidence conservatively by the number of heuristic steps in the confidence lineage; use stable work/order ranking for ties.
+- [x] Add focused tests for preserving the fully evidenced path and permutation-invariant selection.
+- [ ] Validate with gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
