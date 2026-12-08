@@ -299,6 +299,37 @@ func TestHashAndNestedLoopJoinProduceIdenticalRows(t *testing.T) {
 }
 
 
+func TestJoinOrderStatsCopyOnWritePreservesParentState(t *testing.T) {
+	parent := map[string]uint64{"unchanged": 7, "changed": 11}
+	var current map[string]uint64
+
+	if got := joinOrderStatsValue(current, parent, "unchanged"); got != 7 {
+		t.Fatalf("parent fallback lookup = %d, want 7", got)
+	}
+	if !joinOrderStatsHas(current, parent, "unchanged") || joinOrderStatsHas(current, parent, "missing") {
+		t.Fatal("parent fallback presence check is incorrect")
+	}
+
+	// Writing the same value must preserve sharing and avoid a private copy.
+	setJoinOrderStatsValue(&current, parent, "unchanged", 7)
+	if current != nil {
+		t.Fatal("unchanged value unexpectedly allocated a branch map")
+	}
+
+	// The first real mutation copies the parent; later writes stay branch-local.
+	setJoinOrderStatsValue(&current, parent, "changed", 3)
+	setJoinOrderStatsValue(&current, parent, "added", 5)
+	if parent["changed"] != 11 {
+		t.Fatalf("parent map was mutated: changed=%d", parent["changed"])
+	}
+	if current["changed"] != 3 || current["added"] != 5 || current["unchanged"] != 7 {
+		t.Fatalf("branch map lost values after copy-on-write: %#v", current)
+	}
+	if got := joinOrderStatsValue(current, parent, "added"); got != 5 {
+		t.Fatalf("branch lookup = %d, want 5", got)
+	}
+}
+
 func TestOptimizeInnerJoinOrderReducesIntermediateWork(t *testing.T) {
 	relations := []JoinOrderRelation{
 		{Name: "large", Rows: 1000, DistinctKeys: map[string]uint64{"k": 1000}},
