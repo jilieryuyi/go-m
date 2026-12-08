@@ -1233,8 +1233,10 @@ func adjustJoinOrderFrontierBudgetByBoundaryGap(
 		if decrement < 1 { decrement = 1 }
 		adjusted -= decrement
 	}
-	lower := baseBudget
-	if lower > 4 { lower = 4 }
+	decrement := baseBudget / 4
+	if decrement < 1 { decrement = 1 }
+	lower := baseBudget - decrement
+	if lower < 1 { lower = 1 }
 	upper := len(candidates)
 	if baseBudget <= len(candidates)/2 { upper = baseBudget * 2 }
 	if adjusted < lower { adjusted = lower }
