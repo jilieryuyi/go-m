@@ -213,6 +213,10 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 	// Preserve the current primary only when it is fully readable and valid.
 	// A corrupt primary must never replace a known-good previous generation.
 	if primaryErr == nil {
+		primary.IntegritySHA256, err = joinAccuracySnapshotDigest(primary)
+		if err != nil {
+			return fmt.Errorf("calculate previous Join accuracy snapshot digest: %w", err)
+		}
 		previousData, marshalErr := json.Marshal(primary)
 		if marshalErr != nil {
 			return fmt.Errorf("encode previous Join accuracy snapshot: %w", marshalErr)
