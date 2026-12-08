@@ -2237,16 +2237,12 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	reserveWorking := workingSet.Reserve
 	// Hashable rows use exact type-tagged keys. Composite rows use semantic
 	// equality in a separate fallback set, preserving first-seen order.
-	// Reserve the maximum-capacity output slice, hash index, and fallback
-	// index before allocating them. Estimates are deterministic budget units.
-	const maxInt64 = int64(^uint64(0) >> 1)
-	rowCount := int64(len(t.rows))
-	if rowCount > (maxInt64-64)/80 {
-		return nil, fmt.Errorf("Table.Distinct working-set size overflow")
-	}
-	if err := reserveWorking(64 + rowCount*80); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
-	unique := make([]Value, 0, len(t.rows))
-	hashes := make(map[string]struct{}, len(t.rows))
+	// Start with only fixed index metadata. Grow retained-state reservations
+	// as genuinely new keys are discovered: reserving by input row count makes
+	// duplicate-heavy tables pay for an index they never construct.
+	if err := reserveWorking(64); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
+	unique := make([]Value, 0)
+	hashes := make(map[string]struct{})
 	fallback := make(map[uint64][]int)
 	for rowIndex, candidate := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -2278,7 +2274,9 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		if err != nil { return nil, err }
 		if hashable {
 			if _, exists := hashes[key]; exists { continue }
-			if err := reserveWorking(int64(len(key) + 32)); err != nil { return nil, err }
+			// Account for the retained encoded key, hash-map entry, and
+			// output Value slot only when this key is actually unique.
+			if err := reserveWorking(int64(len(key) + 56)); err != nil { return nil, err }
 			hashes[key] = struct{}{}
 			unique = append(unique, candidate)
 			continue
@@ -2291,6 +2289,10 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 			if equal { duplicate = true; break }
 		}
 		if duplicate { continue }
+		// Composite fallback entries retain a row ordinal and a hash-bucket
+		// entry, plus the corresponding output Value slot. Charge per unique
+		// composite row rather than precharging every input row.
+		if err := reserveWorking(56); err != nil { return nil, err }
 		fallback[fingerprint] = append(fallback[fingerprint], rowIndex)
 		unique = append(unique, candidate)
 	}
