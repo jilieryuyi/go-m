@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"math"
 	"testing"
 )
 
@@ -40,10 +39,10 @@ func TestEstimateJoinCostAccountsForSkewAndTracking(t *testing.T) {
 
 func TestEstimateJoinCostFallbackAndOverflow(t *testing.T) {
 	got := EstimateJoinCost(JoinCostInput{
-		BuildRows: math.MaxUint64, ProbeRows: math.MaxUint64,
+		BuildRows: ^uint64(0), ProbeRows: ^uint64(0),
 		FallbackRows: 2,
 	})
-	if got.FallbackCost != math.MaxUint64 || got.TotalCost != math.MaxUint64 {
+	if got.FallbackCost != ^uint64(0) || got.TotalCost != ^uint64(0) {
 		t.Fatalf("expected saturating arithmetic: %+v", got)
 	}
 }
