@@ -262,22 +262,24 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	}
 
 	allLineage := make([]ColumnLineage, lineageCount)
-	segments := make([][2]int, len(pairs))
 	offset := 0
-	for i, pair := range pairs {
+	for _, pair := range pairs {
 		end := offset + len(pair.source.ColumnLineage)
 		copy(allLineage[offset:end], pair.source.ColumnLineage)
-		segments[i] = [2]int{offset, end}
 		offset = end
 	}
 	ownedLineage := cloneColumnLineage(allLineage)
-	for i, pair := range pairs {
-		start, end := segments[i][0], segments[i][1]
-		if start == end {
+	// Recompute each range instead of retaining a per-node [start,end] table.
+	// The extra linear pass avoids another allocation proportional to node count.
+	offset = 0
+	for _, pair := range pairs {
+		end := offset + len(pair.source.ColumnLineage)
+		if offset == end {
 			pair.target.ColumnLineage = nil
-			continue
+		} else {
+			pair.target.ColumnLineage = ownedLineage[offset:end:end]
 		}
-		pair.target.ColumnLineage = ownedLineage[start:end:end]
+		offset = end
 	}
 	return clone
 }
