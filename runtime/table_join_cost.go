@@ -21,6 +21,35 @@ type JoinCostInput struct {
 	HasObservedBuildDistribution bool
 }
 
+// JoinStatisticsQuality describes how much trust the cost model can place
+// in the build-side distribution counters.
+type JoinStatisticsQuality uint8
+
+const (
+	JoinStatisticsUnknown JoinStatisticsQuality = iota
+	JoinStatisticsHeuristic
+	JoinStatisticsPartial
+	JoinStatisticsComplete
+	JoinStatisticsInconsistent
+)
+
+func (quality JoinStatisticsQuality) String() string {
+	switch quality {
+	case JoinStatisticsUnknown:
+		return "unknown"
+	case JoinStatisticsHeuristic:
+		return "heuristic"
+	case JoinStatisticsPartial:
+		return "partial"
+	case JoinStatisticsComplete:
+		return "complete"
+	case JoinStatisticsInconsistent:
+		return "inconsistent"
+	default:
+		return "invalid"
+	}
+}
+
 // JoinCostEstimate is a deterministic, unit-less relative cost estimate.
 // It is intended for comparing alternative physical plans, not predicting
 // wall-clock duration.
@@ -38,11 +67,43 @@ type JoinCostEstimate struct {
 	HasObservedShortCircuit bool
 	HasObservedCandidates bool
 	HasObservedBuildDistribution bool
+	StatisticsQuality JoinStatisticsQuality
 	UsedHeuristicCardinality bool
 	EstimatedMemoryBytes uint64
 	AverageBucket   float64
 	SkewRatio       float64
 	Skewed          bool
+}
+
+
+// classifyJoinStatistics distinguishes missing counters from partial observations
+// and rejects mutually impossible distribution summaries before they affect cost.
+func classifyJoinStatistics(rows, distinct, duplicates, maxBucket uint64, observed bool) JoinStatisticsQuality {
+	if rows == 0 {
+		if observed {
+			return JoinStatisticsComplete
+		}
+		return JoinStatisticsUnknown
+	}
+	if !observed && distinct == 0 && duplicates == 0 && maxBucket == 0 {
+		return JoinStatisticsHeuristic
+	}
+	if distinct > rows || duplicates > rows || maxBucket > rows {
+		return JoinStatisticsInconsistent
+	}
+	if distinct > 0 && duplicates > 0 && saturatingAdd(distinct, duplicates) != rows {
+		return JoinStatisticsInconsistent
+	}
+	if distinct > 0 && maxBucket > 0 && maxBucket > rows-distinct+1 {
+		return JoinStatisticsInconsistent
+	}
+	if distinct > 0 && maxBucket > 0 {
+		if (duplicates > 0 && saturatingAdd(distinct, duplicates) == rows) ||
+			(distinct == rows && maxBucket == 1) {
+			return JoinStatisticsComplete
+		}
+	}
+	return JoinStatisticsPartial
 }
 
 // EstimateJoinCost estimates a hash join using observed or estimated row
@@ -73,7 +134,14 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	distributionObserved := in.HasObservedBuildDistribution ||
 		in.DistinctKeys > 0 || in.DuplicateRows > 0 || in.MaxBucketRows > 0
 	out.HasObservedBuildDistribution = distributionObserved
-	if distinctKeys == 0 && hashableRows > 0 {
+	out.StatisticsQuality = classifyJoinStatistics(hashableRows, in.DistinctKeys, in.DuplicateRows, in.MaxBucketRows, distributionObserved)
+	if out.StatisticsQuality == JoinStatisticsInconsistent {
+		// Conflicting counters are not a safe cardinality basis. Fall back to
+		// the deterministic prior while retaining the clamped hot-bucket risk.
+		distinctKeys = integerSqrtCeil(hashableRows)
+		out.UsedHeuristicCardinality = hashableRows > 0
+	}
+	if distinctKeys == 0 && hashableRows > 0 && out.StatisticsQuality != JoinStatisticsInconsistent {
 		// A maximum-bucket observation proves that at least one bucket was
 		// measured, but it does not reveal how many distinct keys exist.
 		// Infer NDV from duplicate rows only when that counter is available;
@@ -303,6 +371,10 @@ type JoinStrategyDecision struct {
 	Strategy JoinStrategy
 	Hash JoinCostEstimate
 	NestedLoopCost uint64
+	// ComparisonHashCost includes a conservative hot-bucket bound when
+	// distribution evidence is incomplete or inconsistent.
+	ComparisonHashCost uint64
+	UsedConservativeCost bool
 	Reason string
 }
 
@@ -311,15 +383,30 @@ type JoinStrategyDecision struct {
 // not fit; zero means that no memory limit was supplied.
 func ChooseJoinStrategy(hash JoinCostEstimate, buildRows, probeRows, hashMemoryBytes, memoryBudgetBytes uint64) JoinStrategyDecision {
 	nested := saturatingMul(buildRows, probeRows)
-	decision := JoinStrategyDecision{Strategy: JoinStrategyHash, Hash: hash, NestedLoopCost: nested, Reason: "hash join has lower estimated work"}
+	comparisonHashCost := hash.TotalCost
+	usedConservativeCost := false
+	if (hash.StatisticsQuality == JoinStatisticsPartial || hash.StatisticsQuality == JoinStatisticsInconsistent) &&
+		hash.WorstCaseCandidateCost > hash.CandidateCost {
+		baseCost := hash.TotalCost - hash.CandidateCost
+		comparisonHashCost = saturatingAdd(baseCost, hash.WorstCaseCandidateCost)
+		usedConservativeCost = true
+	}
+	decision := JoinStrategyDecision{
+		Strategy: JoinStrategyHash, Hash: hash, NestedLoopCost: nested,
+		ComparisonHashCost: comparisonHashCost, UsedConservativeCost: usedConservativeCost,
+		Reason: "hash join has lower estimated work",
+	}
 	if memoryBudgetBytes > 0 && hashMemoryBytes > memoryBudgetBytes {
 		decision.Strategy = JoinStrategyNestedLoop
 		decision.Reason = "hash build state exceeds the memory budget"
 		return decision
 	}
-	if nested < hash.TotalCost {
+	if nested < comparisonHashCost {
 		decision.Strategy = JoinStrategyNestedLoop
 		decision.Reason = "nested loop has lower estimated work"
+		if usedConservativeCost {
+			decision.Reason = "incomplete join statistics; conservative skew bound favors nested loop"
+		}
 	}
 	return decision
 }
