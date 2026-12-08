@@ -41,8 +41,14 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	if in.TracksBuildRows {
 		out.TrackingCost = in.BuildRows
 	}
-	if in.DistinctKeys > 0 {
-		out.AverageBucket = float64(in.BuildRows) / float64(in.DistinctKeys)
+	distinctKeys := in.DistinctKeys
+	// Infer cardinality when only duplicate-row telemetry is available.
+	if distinctKeys == 0 && in.BuildRows > 0 {
+		if in.DuplicateRows < in.BuildRows { distinctKeys = in.BuildRows - in.DuplicateRows } else { distinctKeys = 1 }
+	}
+	if distinctKeys > in.BuildRows { distinctKeys = in.BuildRows }
+	if distinctKeys > 0 {
+		out.AverageBucket = float64(in.BuildRows) / float64(distinctKeys)
 	}
 	if out.AverageBucket > 0 {
 		out.SkewRatio = float64(in.MaxBucketRows) / out.AverageBucket
@@ -53,8 +59,8 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	// with the average bucket cardinality. Under observed skew, use the larger
 	// of that baseline and the maximum bucket to avoid understating hot keys.
 	bucketWork := uint64(1)
-	if in.DistinctKeys > 0 && in.BuildRows > 0 {
-		bucketWork = ceilDiv(in.BuildRows, in.DistinctKeys)
+	if distinctKeys > 0 && in.BuildRows > 0 {
+		bucketWork = ceilDiv(in.BuildRows, distinctKeys)
 	}
 	if in.MaxBucketRows > bucketWork {
 		bucketWork = in.MaxBucketRows
