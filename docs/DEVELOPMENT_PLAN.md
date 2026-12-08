@@ -7,7 +7,7 @@
 - [x] Use restrictive permissions and same-directory atomic replacement for file writes.
 - [x] Test round-trip, identity restoration, malformed data, and nil arguments.
 - [ ] Add cross-process locking or a transactional multi-writer storage implementation.
-- [ ] Connect a stable execution-statistics snapshot contract directly to tracker observations.
+- [x] Connect TableExecutionStatsSnapshot directly to tracker observations using explicit relation order and Join node IDs; require caller-supplied observation time.
 - [ ] Verify full repository tests, race detector, vet, fuzzing, and benchmarks on a functioning runner.
 
 
