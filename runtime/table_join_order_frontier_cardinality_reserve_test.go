@@ -178,3 +178,23 @@ func TestJoinOrderFrontierReservesNDVIndependentlyForEachFutureKey(t *testing.T)
 		t.Fatalf("frontier size=%d, want %d", len(got), limit)
 	}
 }
+
+func TestJoinOrderFrontierPerKeyNDVTieUsesStableWorkRank(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{state: joinOrderDPState{work: 1, rows: 1, order: []int{0}}, signature: "small"},
+		{state: joinOrderDPState{work: 2, rows: 2, order: []int{1}}, signature: "ordinary"},
+		{state: joinOrderDPState{work: 3, rows: 100, distinct: map[string]uint64{"future-key": 40}, order: []int{2}}, signature: "lower-work-tie"},
+		{state: joinOrderDPState{work: 4, rows: 100, distinct: map[string]uint64{"future-key": 40}, order: []int{3}}, signature: "higher-work-tie"},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 2, false, nil)
+	if _, ok := got["lower-work-tie"]; !ok {
+		t.Fatalf("equal-NDV candidates must use stable work rank: %#v", got)
+	}
+	if _, ok := got["higher-work-tie"]; ok {
+		t.Fatalf("higher-work equal-NDV candidate should not displace the stable winner: %#v", got)
+	}
+	if _, ok := got["small"]; !ok {
+		t.Fatalf("minimum-row candidate must remain reserved: %#v", got)
+	}
+}
