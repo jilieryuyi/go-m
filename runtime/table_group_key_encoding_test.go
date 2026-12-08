@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // P10-1049: Group, Distinct, and other table operators must use the same
 // canonical scalar component encoding for equivalent key vectors.
