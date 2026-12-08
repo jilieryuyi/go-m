@@ -473,8 +473,8 @@ func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	// One parts-slice header pair and the temporary quoted copy of the
 	// first value (length 9 after quote escaping).
-	if got, want := scratch, int64(2*16+9); got != want {
-		t.Fatalf("scratch estimate = %d, want %d", got, want)
+	if got, want := scratch, int64(2*16+7+9); got != want {
+		t.Fatalf("scratch estimate = %d, want %d (parts headers plus escaped and quoted strings)", got, want)
 	}
 	// "a,""b""" is 9 bytes; plus comma and "c".
 	if got, want := output, int64(11); got != want {
@@ -509,3 +509,37 @@ func TestTableToColumnsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
 }
 
+
+
+func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: TextValue(`a,"b"`)})
+	newTable := func() *Table {
+		table, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+			return &conversionErrorIterator{rows: []Value{row}}, nil
+		})
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+
+	// The peak includes the row Value slice (88 bytes), the doubled-quote
+	// intermediate (7), the surrounding quoted string (9), and the retained
+	// joined output (9): 129 bytes. The old estimate omitted the 7-byte
+	// ReplaceAll result and incorrectly admitted a 128-byte budget.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+	if result, err := tableToList([]Value{TableValue(newTable())}, ctx); err == nil {
+		t.Fatalf("128-byte budget unexpectedly succeeded with result %v", result)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed conversion retained %d bytes, want complete rollback", got)
+	}
+
+	ctx = NewEvaluationContextWithLimits(nil, 100, 129)
+	result, err := tableToList([]Value{TableValue(newTable())}, ctx)
+	if err != nil { t.Fatalf("129-byte peak budget failed: %v", err) }
+	if got, want := result.String(), `{"a,""b"""}`; got != want {
+		t.Fatalf("CSV result = %s, want %s", got, want)
+	}
+	if got, want := ctx.BytesConsumed(), int64(33); got != want {
+		t.Fatalf("retained bytes = %d, want joined output plus result slot %d", got, want)
+	}
+}
