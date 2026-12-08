@@ -242,6 +242,11 @@ func TestJoinOrderApplyExactResidualDistributionValidation(t *testing.T) {
 	if rows, buckets, ok := joinOrderApplyExactResidualDistribution(raw, nil); ok || rows != 0 || buckets != nil {
 		t.Fatalf("nil residual distribution accepted: rows=%d buckets=%v ok=%t", rows, buckets, ok)
 	}
+
+	overflowRaw := map[string]uint64{"large": ^uint64(0), "extra": 1}
+	if rows, buckets, ok := joinOrderApplyExactResidualDistribution(overflowRaw, overflowRaw); ok {
+		t.Fatalf("overflowing residual total accepted: rows=%d buckets=%v", rows, buckets)
+	}
 }
 
 func TestOptimizeInnerJoinOrderUsesValidatedExactResidualDistribution(t *testing.T) {
