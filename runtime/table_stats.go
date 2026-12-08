@@ -128,6 +128,9 @@ func SummarizeTablePhysicalMappings(snapshot TableExecutionStatsSnapshot) TableP
 type TableExecutionStatsSnapshot struct {
 	PlanFingerprint string `json:"planFingerprint,omitempty"`
 	JoinOrderPlanFingerprint string `json:"joinOrderPlanFingerprint,omitempty"`
+	JoinOrderExecutionFingerprint string `json:"joinOrderExecutionFingerprint,omitempty"`
+	JoinOrderRelationOrder []int `json:"joinOrderRelationOrder,omitempty"`
+	JoinOrderExecutionSteps []JoinOrderExecutionStep `json:"joinOrderExecutionSteps,omitempty"`
 	ExecutionID string `json:"executionId,omitempty"`
 	NextCalls uint64 `json:"nextCalls"`
 	RowsReturned uint64 `json:"rowsReturned"`
@@ -151,6 +154,7 @@ type TableExecutionStats struct {
 	started      time.Time
 	planFingerprint string
 	joinOrderPlanFingerprint string
+	joinOrderExecution *JoinOrderExecutionDescriptor
 	executionID string
 	closedAt     time.Time
 	nextCalls    uint64
@@ -273,6 +277,9 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
 		PlanFingerprint: s.planFingerprint,
 		JoinOrderPlanFingerprint: s.joinOrderPlanFingerprint,
+		JoinOrderExecutionFingerprint: func() string { if s.joinOrderExecution != nil { return s.joinOrderExecution.Fingerprint }; return "" }(),
+		JoinOrderRelationOrder: func() []int { if s.joinOrderExecution != nil { return append([]int(nil), s.joinOrderExecution.RelationOrder...) }; return nil }(),
+		JoinOrderExecutionSteps: func() []JoinOrderExecutionStep { if s.joinOrderExecution == nil { return nil }; return cloneJoinOrderExecutionDescriptor(s.joinOrderExecution).Steps }(),
 		ExecutionID: s.executionID,
 		NextErrors: s.nextErrors, Closed: s.closed, Completed: s.completed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
@@ -555,7 +562,12 @@ func (t *Table) iterateWithStats(joinPlan *JoinOrderPlan) (TableRowIterator, *Ta
 	}
 	plan := t.Plan()
 	stats := newTableExecutionStats(plan)
+	stats.joinOrderExecution = cloneJoinOrderExecutionDescriptor(t.joinOrderExecution)
 	if joinPlan != nil {
+		if stats.joinOrderExecution != nil && !equalJoinOrderRelationIndexes(stats.joinOrderExecution.RelationOrder, joinPlan.RelationOrder) {
+			_ = inner.Close()
+			return nil, nil, fmt.Errorf("supplied JoinOrderPlan relation order does not match the order consumed by the pipeline builder")
+		}
 		stats.joinOrderPlanFingerprint, err = JoinExecutionPlanFingerprint(plan, *joinPlan)
 		if err != nil {
 			_ = inner.Close()
