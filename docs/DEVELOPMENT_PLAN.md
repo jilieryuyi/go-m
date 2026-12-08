@@ -1,3 +1,7 @@
+## P10-845 — Table.View and delayed Buffer composition
+
+Add an integration regression that composes Table.View.GetRows with delayed Table.Buffer. Cancel the consumer at the delayed snapshot publication boundary, retry the same view cursor with a fresh EvaluationContext, and verify a new view cursor independently reuses the same snapshot. Assert exactly-once source open/Close. Keep this as test evidence only unless it exposes a production defect; separately design deterministic snapshot disposal and reservation ownership.
+
 ## P10-844 — Repeated cancellation after delayed snapshot publication
 
 Extend the delayed Buffer publication-boundary matrix beyond a single interrupted consumer read. Cancel the first consumer after source EOF has published the snapshot, cancel a second read using another EvaluationContext, then resume the original cursor and traverse independently from a second cursor. Verify cursor position, full row sequence, shared snapshot retention, and exactly-once source lifecycle. Keep runtime changes separate from test-only evidence; validate exact HEAD with focused, race, full-suite, and vet runs.
