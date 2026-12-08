@@ -102,3 +102,76 @@ func TestTableSortLazyKeyCancellationStopsRemainingKeysOnSameRow(t *testing.T) {
 		t.Fatalf("temporary sort working set retained %d bytes after cancellation, want 0", got)
 	}
 }
+
+func TestTableSortMaterializesUnselectedLazyRowFields(t *testing.T) {
+	keyCalls := 0
+	payloadCalls := 0
+	lazyRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			return TextValue("kept"), nil
+		})},
+	})
+	source := &Table{
+		columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+		rows: []Value{
+			lazyRow,
+			mustRecord(t,
+				RecordField{Name: "key", Value: NumberFromInt64(2)},
+				RecordField{Name: "payload", Value: TextValue("other")},
+			),
+		},
+	}
+
+	result, err := source.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "key"}}, Value{})
+	if err != nil {
+		t.Fatalf("SortBy with an unselected lazy field: %v", err)
+	}
+	if result.RowCount() != 2 {
+		t.Fatalf("sorted row count = %d, want 2", result.RowCount())
+	}
+	rows := result.Rows()
+	payload, found := rows[0].Field("payload")
+	if !found || payload.String() != "\"kept\"" {
+		t.Fatalf("first sorted row payload = %v, found=%t; want kept", payload, found)
+	}
+	if keyCalls != 1 || payloadCalls != 1 {
+		t.Fatalf("lazy field calls: key=%d payload=%d; want exactly once each", keyCalls, payloadCalls)
+	}
+}
+
+func TestTableSortCancellationWhileMaterializingUnselectedLazyFieldReleasesWorkingSet(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	lazyRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			cancel()
+			return TextValue("not-published"), nil
+		})},
+	})
+	source := &Table{
+		columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+		rows: []Value{
+			lazyRow,
+			mustRecord(t,
+				RecordField{Name: "key", Value: NumberFromInt64(2)},
+				RecordField{Name: "payload", Value: TextValue("other")},
+			),
+		},
+	}
+	ctx := NewEvaluationContextWithContext(host)
+	_, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("SortBy error = %v, want context.Canceled", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary sort working set retained %d bytes after cancellation, want 0", got)
+	}
+}
