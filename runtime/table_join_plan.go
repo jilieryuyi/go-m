@@ -894,7 +894,7 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 		len(left.valueFrequency) != len(right.valueFrequency) {
 		return false
 	}
-	strict := left.work < right.work || left.rows < right.rows
+	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
 	for key, rightNDV := range right.distinct {
 		leftNDV, exists := left.distinct[key]
 		if !exists || leftNDV < rightNDV {
