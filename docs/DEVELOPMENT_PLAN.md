@@ -1,3 +1,11 @@
+## P10-915 — exact-capacity materialized Table.ToList output
+
+- [x] Detect plain materialized tables with an exact row count.
+- [x] Reserve the result-list backing array before iterator creation.
+- [x] Preserve incremental capacity accounting for lazy/operator-backed sources.
+- [x] Add regression coverage for output values, exact capacity, and retained bytes.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-914 — exact-capacity materialized Table.ToRows output
 
 - [x] Detect plain materialized tables with an exact row count.
