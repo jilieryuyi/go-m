@@ -134,3 +134,52 @@ func TestJoinStatisticsCatalogCASAndDeltaPublication(t *testing.T) {
 		t.Fatalf("current CAS should succeed: published=%v err=%v", published, err)
 	}
 }
+
+
+func TestCollectTableJoinStatisticsDeltaUsesActualInsertedAndDeletedRows(t *testing.T) {
+	columns := []TableColumn{{Name: "key"}, {Name: "tenant"}, {Name: "account"}}
+	addedRows, err := NewTable(columns, []Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("C")},
+			RecordField{Name: "tenant", Value: TextValue("tenant-C")},
+			RecordField{Name: "account", Value: TextValue("account-3")}),
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("C")},
+			RecordField{Name: "tenant", Value: TextValue("tenant-C")},
+			RecordField{Name: "account", Value: TextValue("account-3")}),
+	})
+	if err != nil { t.Fatal(err) }
+	removedRows, err := NewTable(columns, []Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("A")},
+			RecordField{Name: "tenant", Value: TextValue("tenant-A")},
+			RecordField{Name: "account", Value: TextValue("account-1")}),
+	})
+	if err != nil { t.Fatal(err) }
+	vectors := [][]string{{"key"}, {"tenant", "account"}}
+	delta, err := CollectTableJoinStatisticsDelta(addedRows, removedRows, vectors, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	if delta.RowsAdded != 2 || delta.RowsRemoved != 1 ||
+		delta.AddedKeyFrequencyByValue[key][tableKeyTokenForTest(t, addedRows, []string{"key"})] != 2 {
+		t.Fatalf("unexpected collected delta: %+v", delta)
+	}
+	if len(delta.AddedKeyFrequencyByValue[composite]) != 1 || len(delta.RemovedKeyFrequencyByValue[composite]) != 1 {
+		t.Fatalf("composite key delta missing: %+v", delta)
+	}
+	updated, err := ApplyTableJoinStatisticsDelta(deltaFixture(), delta)
+	if err != nil { t.Fatal(err) }
+	if updated.Relation.Rows != 4 || updated.Relation.DistinctKeys[key] != 3 || updated.Relation.DistinctKeys[composite] != 3 {
+		t.Fatalf("collected delta did not produce expected exact statistics: %+v", updated.Relation)
+	}
+}
+
+func tableKeyTokenForTest(t *testing.T, table *Table, vector []string) string {
+	t.Helper()
+	statistics, err := CollectTableJoinStatistics(table, "token", [][]string{vector}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	for token := range statistics.Relation.KeyFrequencyByValue[joinOrderKeyName(vector)] { return token }
+	t.Fatal("expected one key token")
+	return ""
+}
