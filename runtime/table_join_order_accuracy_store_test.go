@@ -850,3 +850,29 @@ func TestFileJoinOrderAccuracyStoreLoadReportIdentifiesPreviousGeneration(t *tes
 		t.Fatalf("unexpected recovery generation/integrity report: %+v", result.Report)
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreRejectsConflictingEqualGenerations(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := first
+	second.MaxSamples++
+	firstData := marshalSealedJoinAccuracySnapshotForTest(t, first)
+	secondData := marshalSealedJoinAccuracySnapshotForTest(t, second)
+	if err := os.WriteFile(store.Path, firstData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", secondData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.LoadWithReport(); err == nil {
+		t.Fatal("divergent snapshots with the same generation must be rejected")
+	}
+}
