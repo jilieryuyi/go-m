@@ -275,6 +275,9 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 			SourceColumns: append([]string(nil), aggregation.InputColumns...),
 		})
 	}
+	// The input schema snapshot is captured by the lazy iterator factory.
+	// Transfer its staging charge to the published plan only after construction succeeds.
+	staging.Detach()
 	return grouped, nil
 }
 
