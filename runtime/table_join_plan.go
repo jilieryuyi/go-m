@@ -1439,10 +1439,17 @@ func buildJoinOrderParetoCompatibilityGroupsMeasured(states map[string]joinOrder
 	for key, state := range states {
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
-		vs, vx, histogramMaps, histogramBuckets := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
-		if stats != nil {
+		var vs, vx uint64
+		if stats == nil {
+			vs, vx = joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+		} else {
+			var histogramMaps, histogramBuckets int
+			vs, vx, histogramMaps, histogramBuckets = joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
 			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
 			stats.FingerprintBuckets += histogramBuckets
+		}
+		if stats != nil {
+			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency)
 		}
 		group := joinOrderParetoCompatibilityKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
 		if _, exists := result.byKey[group]; !exists {
