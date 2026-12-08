@@ -891,3 +891,47 @@ func TestSliceTableIteratorReleasesRowsAfterFinalYield(t *testing.T) {
 		t.Fatalf("Next() after final yield = (ok=%t, err=%v), want clean EOF", ok, err)
 	}
 }
+
+
+func TestClosedTableIteratorsReplayCloseErrorsBeforeCancellation(t *testing.T) {
+	closeFailure := errors.New("explicit iterator close failure")
+	wrappers := []struct {
+		name string
+		new func(TableRowIterator) TableRowIterator
+	}{
+		{"validating", func(inner TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: inner} }},
+		{"filter", func(inner TableRowIterator) TableRowIterator { return &filterTableIterator{inner: inner} }},
+		{"fused filter", func(inner TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: inner} }},
+		{"project filter", func(inner TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: inner} }},
+		{"filter project", func(inner TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: inner} }},
+		{"transform", func(inner TableRowIterator) TableRowIterator { return &transformTableIterator{inner: inner} }},
+		{"distinct", func(inner TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: inner} }},
+		{"project distinct", func(inner TableRowIterator) TableRowIterator {
+			return &projectDistinctTableIterator{inner: inner, distinct: &distinctTableIterator{}}
+		}},
+	}
+
+	for _, wrapper := range wrappers {
+		t.Run(wrapper.name, func(t *testing.T) {
+			source := &p8203GroupCloseSource{closeErr: closeFailure}
+			iterator := wrapper.new(source)
+			if err := iterator.Close(); !errors.Is(err, closeFailure) {
+				t.Fatalf("Close()=%v, want explicit close failure", err)
+			}
+
+			hostContext, cancel := context.WithCancel(context.Background())
+			cancel()
+			evaluationContext := NewEvaluationContextWithLimits(hostContext, 10, 1024)
+			_, ok, err := iterator.Next(evaluationContext)
+			if ok || !errors.Is(err, closeFailure) {
+				t.Fatalf("Next()=(ok=%t, err=%v), want cached close failure ahead of cancellation", ok, err)
+			}
+			if errors.Is(err, context.Canceled) {
+				t.Fatalf("Next() returned cancellation instead of stable terminal close failure: %v", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls=%d, want exactly once", source.closeCalls)
+			}
+		})
+	}
+}
