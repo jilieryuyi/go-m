@@ -422,3 +422,54 @@ func TestEstimateJoinCostClampsMaximumBucketToHashableRows(t *testing.T) {
 		t.Fatalf("maximum bucket exceeded hashable population: %+v", got)
 	}
 }
+
+func TestClassifyJoinStatisticsEvidence(t *testing.T) {
+	tests := []struct {
+		name string
+		rows, distinct, duplicates, maxBucket uint64
+		observed bool
+		want JoinStatisticsQuality
+	}{
+		{"unknown", 0, 0, 0, 0, false, JoinStatisticsUnknown},
+		{"heuristic", 100, 0, 0, 0, false, JoinStatisticsHeuristic},
+		{"partial max bucket", 100, 0, 0, 60, true, JoinStatisticsPartial},
+		{"complete exact distribution", 100, 10, 90, 20, true, JoinStatisticsComplete},
+		{"complete all unique", 100, 100, 0, 1, true, JoinStatisticsComplete},
+		{"conflicting counts", 100, 10, 80, 20, true, JoinStatisticsInconsistent},
+		{"impossible max bucket", 100, 100, 0, 50, true, JoinStatisticsInconsistent},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := classifyJoinStatistics(test.rows, test.distinct, test.duplicates, test.maxBucket, test.observed)
+			if got != test.want { t.Fatalf("quality=%s, want %s", got, test.want) }
+		})
+	}
+}
+
+func TestEstimateJoinCostConflictingStatisticsUsePrior(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 10000, ProbeRows: 100, DistinctKeys: 10000,
+		DuplicateRows: 0, MaxBucketRows: 5000, HasObservedBuildDistribution: true,
+	})
+	if got.StatisticsQuality != JoinStatisticsInconsistent || !got.UsedHeuristicCardinality {
+		t.Fatalf("conflicting NDV and max-bucket counters were trusted: %+v", got)
+	}
+	if got.AverageBucket != 100 || got.SkewRatio != 50 {
+		t.Fatalf("conflicting stats did not fall back safely: %+v", got)
+	}
+}
+
+func TestChooseJoinStrategyUsesConservativePartialSkewBound(t *testing.T) {
+	hash := EstimateJoinCost(JoinCostInput{
+		BuildRows: 10000, ProbeRows: 100, DistinctKeys: 10000,
+		MaxBucketRows: 5000, HasObservedBuildDistribution: true,
+	})
+	if hash.StatisticsQuality != JoinStatisticsInconsistent {
+		t.Fatalf("impossible distribution should be classified inconsistent: %+v", hash)
+	}
+	got := ChooseJoinStrategy(hash, 10000, 100, 1<<20, 0)
+	if !got.UsedConservativeCost || got.ComparisonHashCost <= got.NestedLoopCost ||
+		got.Strategy != JoinStrategyNestedLoop {
+		t.Fatalf("strategy did not account for conservative skew risk: %+v", got)
+	}
+}
