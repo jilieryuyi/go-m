@@ -291,6 +291,16 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	// then be retried with a fresh EvaluationContext without retaining a
 	// partially-built hash index or duplicating operator statistics.
 	right := it.materializedRight
+	if right != nil && it.materializedRightReservation != nil {
+		// A completed build snapshot survives transient index-build failures.
+		// When the caller retries with another EvaluationContext, move the
+		// snapshot's retained-byte ownership before reusing that memory.
+		// Transfer is transactional: an undersized destination leaves the
+		// original owner and the retryable snapshot untouched.
+		if err := it.materializedRightReservation.Transfer(ctx); err != nil {
+			return fmt.Errorf("Table.Join build snapshot reservation: %w", err)
+		}
+	}
 	if right == nil {
 		var err error
 		right, it.materializedRightReservation, err = it.right.materializeWithReservation(ctx, 0)
