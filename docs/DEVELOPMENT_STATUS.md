@@ -1,7 +1,7 @@
 ## P10-930 — Release join lookup state at probe EOF
 
 At durable probe EOF, streaming joins now release hash/fallback indexes, key plans, cached comparison state, and the last probe row. Hash/fallback index memory accounting is separated from the right-match bitmap accounting, allowing lookup memory to be refunded while the right-tail bitmap remains live. Right Anti/Semi also discard the left schema; Right Outer/Full Outer retain it for null synthesis. Added a lifecycle/budget regression test. Details: `docs/P10-930.md`.
-- Validation pending: local Go tests, gofmt, race, and vet have not been run; CI result to be recorded.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17058 failed in all five jobs before runner allocation (empty step lists/no logs); retry requested. No source test result is available.
 
 ## P10-929 — Release streaming join probe source at EOF
 
