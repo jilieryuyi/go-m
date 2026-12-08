@@ -92,6 +92,7 @@ func TestAnalyzeJoinExecutionFeedbackFromPlan(t *testing.T) {
 	joinFingerprint, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
 	if err != nil { t.Fatal(err) }
 	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "exec-plan-test",
 		PlanFingerprint: fingerprint,
 		JoinOrderPlanFingerprint: joinFingerprint,
 		Closed: true,
@@ -120,6 +121,7 @@ func TestAnalyzeJoinExecutionFeedbackForPlanUsesContentFingerprint(t *testing.T)
 	joinFingerprint, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
 	if err != nil { t.Fatal(err) }
 	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "exec-plan-test",
 		PlanFingerprint: fingerprint,
 		JoinOrderPlanFingerprint: joinFingerprint,
 		Closed: true,
@@ -145,6 +147,7 @@ func TestAnalyzeJoinExecutionFeedbackFromPlanRejectsMismatchedSnapshotFingerprin
 	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{3}}
 	tablePlan := TablePlanNode{ID: "n0", Operation: "Join"}
 	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "exec-plan-test",
 		PlanFingerprint: "different-plan",
 		Closed: true,
 		Completed: true,
@@ -179,6 +182,7 @@ func TestAnalyzeJoinExecutionFeedbackFromPlanRejectsMismatchedOptimizerFingerpri
 	fingerprint, err := TablePlanFingerprint(tablePlan)
 	if err != nil { t.Fatal(err) }
 	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "exec-plan-test",
 		PlanFingerprint: fingerprint,
 		JoinOrderPlanFingerprint: "wrong-optimizer-plan",
 		Closed: true,
