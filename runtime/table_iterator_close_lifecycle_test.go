@@ -202,6 +202,12 @@ func TestTableIteratorWrappersPreserveCloseErrorsAndDoNotRetry(t *testing.T) {
 		{"transform columns", func(source *p8130CloseErrorIterator) TableRowIterator {
 			return &transformColumnsTableIterator{inner: source}
 		}},
+		{"fused project filter distinct", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: source}
+		}},
+		{"fused filter project distinct", func(source *p8130CloseErrorIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: source}
+		}},
 	}
 
 	for _, test := range builders {
