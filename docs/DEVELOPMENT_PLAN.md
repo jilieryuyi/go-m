@@ -1,3 +1,10 @@
+## P10-1037 — Differentially verify stable multi-key Table.Sort
+
+- [x] Add deterministic generated multi-key sort inputs with duplicate key combinations.
+- [x] Compare production output against an independent stable insertion-sort oracle.
+- [x] Add allocation-reporting benchmarks at 128, 1,024, and 8,192 rows.
+- [ ] Run gofmt, focused regression, benchmark, full suite, race, and vet on exact HEAD.
+
 ## P10-1036 — Consolidate Table.Sort key storage
 
 - [x] Replace per-row sort-key backing allocations with one contiguous key-value allocation.
