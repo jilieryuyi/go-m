@@ -68,3 +68,29 @@ func PlanJoinPhysical(kind JoinKind, stats TableOperatorStats, memoryBudgetBytes
 	plan.Reason = "hash join is executable with the current right-build iterator"
 	return plan, nil
 }
+
+
+// JoinLazyWithPhysicalPlan executes an admitted physical plan through the
+// current streaming iterator. Plans that require an unavailable algorithm or
+// reverse the logical inputs are rejected instead of silently changing join
+// semantics or exceeding the caller's memory policy.
+func (t *Table) JoinLazyWithPhysicalPlan(right *Table, leftKeys, rightKeys []string, plan JoinPhysicalPlan) (*Table, error) {
+	if plan.Kind < JoinKindInner || plan.Kind > JoinKindRightSemi {
+		return nil, fmt.Errorf("unsupported physical join kind %d", plan.Kind)
+	}
+	if !plan.Executable {
+		return nil, fmt.Errorf("physical join plan is not executable: %s", plan.Reason)
+	}
+	if plan.ExecutableStrategy != JoinStrategyHash {
+		return nil, fmt.Errorf("physical join algorithm %d is not implemented", plan.ExecutableStrategy)
+	}
+	if plan.BuildSide != JoinBuildSideRight {
+		return nil, fmt.Errorf("physical join build side %s is not supported by the streaming iterator", plan.BuildSide)
+	}
+	joined, err := t.JoinLazy(right, leftKeys, rightKeys, plan.Kind)
+	if err != nil {
+		return nil, err
+	}
+	joined.planDetails = fmt.Sprintf("%s, physical=hash, build=%s", joined.planDetails, plan.BuildSide)
+	return joined, nil
+}
