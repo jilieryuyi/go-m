@@ -214,3 +214,25 @@ func TestJoinStatisticsCatalogEvictsByEstimatedByteBudget(t *testing.T) {
 		t.Fatalf("byte budget violated: %+v", usage)
 	}
 }
+
+
+func TestJoinStatisticsCatalogRevisionGuardedInvalidation(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil { t.Fatal(err) }
+	first, err := catalog.Publish("orders", 5, catalogFixtureStatistics("orders", "A", 2))
+	if err != nil { t.Fatal(err) }
+	second, err := catalog.Publish("orders", 5, catalogFixtureStatistics("orders", "B", 3))
+	if err != nil { t.Fatal(err) }
+	if catalog.InvalidateRevision("orders", first) {
+		t.Fatal("stale revision invalidation removed a newer snapshot with the same source version")
+	}
+	if _, ok := catalog.Get("orders", 5); !ok {
+		t.Fatal("newer snapshot disappeared after stale revision invalidation")
+	}
+	if !catalog.InvalidateRevision("orders", second) {
+		t.Fatal("current revision should invalidate")
+	}
+	if catalog.Usage().RetainedBytes != 0 {
+		t.Fatalf("revision invalidation did not release bytes: %+v", catalog.Usage())
+	}
+}
