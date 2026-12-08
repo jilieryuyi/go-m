@@ -1428,17 +1428,21 @@ func buildJoinOrderParetoCompatibilityGroups(states map[string]joinOrderDPState)
 		byKey: make(map[joinOrderParetoCompatibilityKey][]string, len(states)),
 		ordered: make([]joinOrderParetoCompatibilityKey, 0, len(states)),
 	}
-	keys := make([]string, 0, len(states))
-	for key := range states { keys = append(keys, key) }
-	sort.Strings(keys)
-	for _, key := range keys {
-		state := states[key]
+	for key, state := range states {
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
 		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
 		group := joinOrderParetoCompatibilityKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
-		if _, exists := result.byKey[group]; !exists { result.ordered = append(result.ordered, group) }
+		if _, exists := result.byKey[group]; !exists {
+			result.ordered = append(result.ordered, group)
+		}
 		result.byKey[group] = append(result.byKey[group], key)
+	}
+	// Sort candidate keys within each group rather than sorting every key
+	// globally before grouping. This preserves deterministic frontier input
+	// order while avoiding a full-size temporary key slice and global sort.
+	for group := range result.byKey {
+		sort.Strings(result.byKey[group])
 	}
 	sort.Slice(result.ordered, func(i, j int) bool {
 		a, b := result.ordered[i], result.ordered[j]
