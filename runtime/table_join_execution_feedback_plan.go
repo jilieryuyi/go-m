@@ -69,3 +69,19 @@ func AnalyzeJoinExecutionFeedbackFromPlan(planID string, joinPlan JoinOrderPlan,
 	}
 	return AnalyzeJoinExecutionFeedbackFromStats(planID, joinPlan, snapshot, nodeIDs)
 }
+
+
+// AnalyzeJoinExecutionFeedbackForPlan fingerprints the supplied plan content
+// and uses that fingerprint as the feedback identity, avoiding a caller-owned
+// PlanID that could accidentally be reused for a different plan version.
+func AnalyzeJoinExecutionFeedbackForPlan(joinPlan JoinOrderPlan, tablePlan TablePlanNode, snapshot TableExecutionStatsSnapshot) (string, []JoinCardinalityError, JoinCardinalitySummary, error) {
+	planID, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil {
+		return "", nil, JoinCardinalitySummary{}, err
+	}
+	errors, summary, err := AnalyzeJoinExecutionFeedbackFromPlan(planID, joinPlan, tablePlan, snapshot)
+	if err != nil {
+		return planID, nil, JoinCardinalitySummary{}, err
+	}
+	return planID, errors, summary, nil
+}
