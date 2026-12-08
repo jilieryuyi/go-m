@@ -96,11 +96,13 @@ func TestNestedListGeneratorsConcurrentMixedIndexReadersShareMemoizedPrefix(t *t
 		if got := innerCalls[index].Load(); got != 1 {
 			t.Fatalf("inner index %d producer calls=%d, want exactly one", index, got)
 		}
-		if got := outerCalls[index].Load(); index%2 == 0 && got != 1 {
-			// Exactly the even-numbered index set asks the outer list. Every
-			// requested outer index must be memoized once; unrequested indexes
-			// are allowed to remain untouched.
-			t.Fatalf("outer index %d producer calls=%d, want exactly one", index, got)
+		wantOuterCalls := int32(0)
+		if index < count-1 {
+			// A request for any outer index materializes its complete prefix.
+			wantOuterCalls = 1
+		}
+		if got := outerCalls[index].Load(); got != wantOuterCalls {
+			t.Fatalf("outer index %d producer calls=%d, want %d", index, got, wantOuterCalls)
 		}
 	}
 
