@@ -461,6 +461,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				leftBuckets = relations[existing].KeyFrequencyByValue[leftValueKey]
 			}
 			rightBuckets := relations[candidate].KeyFrequencyByValue[rightValueKey]
+			exactFrequencyAttempted := leftBuckets != nil || rightBuckets != nil
 			exactMatches, exactDistribution, exactDistributionAvailable := joinOrderExactFrequencyJoin(
 				leftBuckets, state.rows, rightBuckets, relations[candidate].Rows)
 			residualDistributionRequested := first.ResidualKeyFrequencyByValue != nil
@@ -596,6 +597,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				rows: nextRows,
 				work: nextWork,
 				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
+					(exactFrequencyAttempted && !exactDistributionAvailable) ||
 					(residualDistributionRequested && !residualDistributionApplied),
 				order: append(append([]int(nil), state.order...), candidate),
 				distinct: nextDistinct,
