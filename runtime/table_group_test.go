@@ -365,3 +365,28 @@ func TestTableGroupRowKeyPreservesCompositeFallbackEvaluationOrder(t *testing.T)
 	if hashable || key != "" { t.Fatalf("group row key = (%q, %t), want empty non-hashable key", key, hashable) }
 	if laterCalls != 1 { t.Fatalf("later key field evaluated %d times, want exactly once", laterCalls) }
 }
+
+
+func TestTableGroupRowKeySeparatesCompositeComponentBoundaries(t *testing.T) {
+	makeRow := func(values ...Value) Value {
+		fields := make([]RecordField, len(values))
+		for i, value := range values {
+			fields[i] = RecordField{Name: fmt.Sprintf("k%d", i), Value: value}
+		}
+		row, err := RecordValue(fields...)
+		if err != nil { t.Fatal(err) }
+		return row
+	}
+	keys := []string{"k0", "k1"}
+	left, leftOK, err := tableGroupRowKey(makeRow(TextValue("a"), TextValue("bc")), keys, NewEvaluationContext())
+	if err != nil || !leftOK { t.Fatalf("left key = (%q, %t, %v)", left, leftOK, err) }
+	right, rightOK, err := tableGroupRowKey(makeRow(TextValue("ab"), TextValue("c")), keys, NewEvaluationContext())
+	if err != nil || !rightOK { t.Fatalf("right key = (%q, %t, %v)", right, rightOK, err) }
+	if left == right { t.Fatalf("component-boundary collision: %q", left) }
+
+	typed, typedOK, err := tableGroupRowKey(makeRow(TextValue("1"), NumberFromInt64(1)), keys, NewEvaluationContext())
+	if err != nil || !typedOK { t.Fatalf("typed key = (%q, %t, %v)", typed, typedOK, err) }
+	otherTyped, otherTypedOK, err := tableGroupRowKey(makeRow(NumberFromInt64(1), TextValue("1")), keys, NewEvaluationContext())
+	if err != nil || !otherTypedOK { t.Fatalf("other typed key = (%q, %t, %v)", otherTyped, otherTypedOK, err) }
+	if typed == otherTyped { t.Fatalf("type-boundary collision: %q", typed) }
+}
