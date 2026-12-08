@@ -89,7 +89,7 @@ func TestJoinOrderExactFrequencyJoinRejectsIncompleteAndOverflowingEvidence(t *t
 		},
 		{
 			name: "output sum overflow",
-			left: map[string]uint64{"a": ^uint64(0)/2 + 1, "b": ^uint64(0)/2}, leftRows: ^uint64(0),
+			left: map[string]uint64{"a": ^uint64(0)/2, "b": ^uint64(0)/2, "unmatched": 1}, leftRows: ^uint64(0),
 			right: map[string]uint64{"a": 2, "b": 2}, rightRows: 4,
 		},
 	}
