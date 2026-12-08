@@ -162,9 +162,16 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 				releaseDelayedBufferGate(it.state.gate)
 				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", err)
 			}
+			// The private snapshot is now the execution source. Its provenance
+			// edge and this iterator's original source pointer would otherwise
+			// keep the pre-buffer source graph alive for every reader's lifetime.
+			buffered.planSources = nil
 			it.state.snapshot = buffered
 			it.state.reservation = reservation
 		}
+		// Other readers may have published the shared snapshot while this
+		// iterator waited for the gate. Drop our source reference in either case.
+		it.source = nil
 		iterator, err := buffered.Iterate()
 		releaseDelayedBufferGate(it.state.gate)
 		if err != nil {
@@ -210,6 +217,8 @@ func (it *delayedBufferIterator) closeLocked() error {
 		return it.closeErr
 	}
 	it.closed = true
+	// A reader closed before first Next must not retain the source table graph.
+	it.source = nil
 	if it.inner != nil {
 		inner := it.inner
 		it.inner = nil
