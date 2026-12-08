@@ -114,9 +114,14 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	}
 
 	context := NewEvaluationContext()
-	estimateKeys := make(map[string]struct{})
-	bucketLengths := make(map[string]int)
-	bucketCapacities := make(map[string]int)
+	// Keep each hash key's distinctness, row count, and simulated slice
+	// capacity in one directory. The previous three-map representation
+	// duplicated the same string keys and performed independent lookups.
+	type bucketEstimate struct {
+		length   int
+		capacity int
+	}
+	buckets := make(map[string]bucketEstimate)
 	fallbackLength := 0
 	fallbackCapacity := 0
 	for index, row := range right.rows {
@@ -139,25 +144,24 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		}
 		// The production join charges a key once per distinct bucket and one
 		// eight-byte row index for every hashable build row.
-		if _, exists := estimateKeys[key]; !exists {
+		bucket, exists := buckets[key]
+		if !exists {
 			estimate.HashKeyStorage, err = checkedJoinEstimateAdd(estimate.HashKeyStorage, tableHashIndexKeyEntryBytes(key))
 			if err != nil { return JoinBuildMemoryEstimate{}, err }
 			estimate.HashDistinctKeys++
-			estimateKeys[key] = struct{}{}
 		}
 		estimate.HashBucketEntries, err = checkedJoinEstimateAdd(estimate.HashBucketEntries, tableHashIndexRowSlotBytes)
 		if err != nil { return JoinBuildMemoryEstimate{}, err }
-		bucketLength := bucketLengths[key]
-		if bucketLength > 0 { estimate.HashDuplicateRows++ }
-		if bucketLength+1 > estimate.MaxHashBucketRows { estimate.MaxHashBucketRows = bucketLength+1 }
-		bucketCapacity := bucketCapacities[key]
-		if bucketLength == bucketCapacity {
-			nextCapacity, slack := tableSliceGrowthSlack(bucketCapacity, bucketLength+1, tableHashIndexRowSlotBytes)
+		if bucket.length > 0 { estimate.HashDuplicateRows++ }
+		if bucket.length+1 > estimate.MaxHashBucketRows { estimate.MaxHashBucketRows = bucket.length+1 }
+		if bucket.length == bucket.capacity {
+			nextCapacity, slack := tableSliceGrowthSlack(bucket.capacity, bucket.length+1, tableHashIndexRowSlotBytes)
 			estimate.HashBucketCapacitySlack, err = checkedJoinEstimateAdd(estimate.HashBucketCapacitySlack, slack)
 			if err != nil { return JoinBuildMemoryEstimate{}, err }
-			bucketCapacities[key] = nextCapacity
+			bucket.capacity = nextCapacity
 		}
-		bucketLengths[key] = bucketLength + 1
+		bucket.length++
+		buckets[key] = bucket
 	}
 	estimate.Hashable = estimate.CompositeFallbackAt < 0
 	return estimate, nil
