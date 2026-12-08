@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 )
 
@@ -460,5 +461,31 @@ func TestTableDistinctInitialWorkingSetBudgetFailsBeforeForcingRows(t *testing.T
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after failed initial reservation = %d, want 0", got)
+	}
+}
+
+
+// P10-1048: measure the fallback bucket as its candidate count grows. Every
+// row has the same non-hashable outer shape and a distinct list payload.
+func BenchmarkTableDistinctFallbackBucketGrowth(b *testing.B) {
+	for _, rowCount := range []int{32, 128, 256} {
+		b.Run(strconv.Itoa(rowCount), func(b *testing.B) {
+			rows := make([]Value, 0, rowCount)
+			for i := 0; i < rowCount; i++ {
+				row, err := RecordValue(RecordField{
+					Name:  "payload",
+					Value: ListValue(NumberFromInt64(int64(i))),
+				})
+				if err != nil { b.Fatal(err) }
+				rows = append(rows, row)
+			}
+			table, err := NewTable([]TableColumn{{Name: "payload"}}, rows)
+			if err != nil { b.Fatal(err) }
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := table.Distinct(NewEvaluationContext()); err != nil { b.Fatal(err) }
+			}
+		})
 	}
 }
