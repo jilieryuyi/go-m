@@ -157,7 +157,7 @@ func TestChooseJoinStrategyFromBuildMemoryHonorsBudget(t *testing.T) {
 
 func TestEstimateJoinCostFromOperatorStats(t *testing.T) {
 	stats := TableOperatorStats{
-		BuildRows: 100, ProbeRows: 20, CandidatePairs: 35, Matches: 12,
+		BuildRows: 100, ProbeRows: 20, CandidatePairs: 35, CandidatePairsObserved: true, Matches: 12,
 		JoinHashDistinctKeys: 10, JoinHashDuplicateRows: 70,
 		JoinMaxHashBucketRows: 40, JoinHashIndexBytes: 4096,
 		JoinMatchTrackingBytes: 128, JoinFallbackIndexBytes: 64,
@@ -207,6 +207,33 @@ func TestChooseJoinStrategyFromOperatorStats(t *testing.T) {
 	got = ChooseJoinStrategyFromOperatorStats(stats, 512)
 	if got.Strategy != JoinStrategyNestedLoop || got.Reason != "hash build state exceeds the memory budget" {
 		t.Fatalf("expected observed memory usage to reject hash strategy: %+v", got)
+	}
+}
+
+func TestEstimateJoinCostFromUnobservedStatsDoesNotAssumeFallbackOrZeroCandidates(t *testing.T) {
+	got := EstimateJoinCostFromOperatorStats(TableOperatorStats{
+		BuildRows: 100,
+		ProbeRows: 20,
+	})
+	if got.FallbackCost != 0 {
+		t.Fatalf("missing distribution telemetry was treated as fallback-only: %+v", got)
+	}
+	if got.HasObservedCandidates {
+		t.Fatalf("missing candidate telemetry was treated as an observed zero: %+v", got)
+	}
+	if got.CandidateCost != 80 {
+		t.Fatalf("unknown distribution should use neutral one-row-per-key estimate, candidate cost = %d, want 80", got.CandidateCost)
+	}
+}
+
+func TestEstimateJoinCostFromObservedAllFallbackBuild(t *testing.T) {
+	got := EstimateJoinCostFromOperatorStats(TableOperatorStats{
+		BuildRows: 5, ProbeRows: 3, CandidatePairs: 7,
+		CandidatePairsObserved: true,
+		JoinFallbackIndexBytes: 5 * tableHashIndexRowSlotBytes,
+	})
+	if got.FallbackCost != 0 || got.CandidateCost != 28 || !got.HasObservedCandidates {
+		t.Fatalf("observed all-fallback execution was not accounted from actual candidates: %+v", got)
 	}
 }
 
