@@ -268,6 +268,11 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		if !ok { break }
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsIn:1, GroupRows:1})
 
+		// Reserve the candidate key vector before materializing it. When the
+		// row matches an existing group this allocation is scratch and can be
+		// refunded; for a new group it becomes that group's retained key vector.
+		if err := workingSet.ReserveItems(len(keys), 24); err != nil { return nil, err }
+		keyVectorBytes := int64(len(keys)) * 24
 		values := make([]Value, len(keys))
 		for i, key := range keys {
 			value, found, fieldErr := row.FieldWithContext(key, context)
@@ -348,7 +353,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			// Declared initial state is admitted before any factory can allocate
 			// it. Group descriptor, index entry, and all declared accumulator
 			// reservations are one atomic budget transaction.
-			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes, hashChargeBytes, declaredInitialBytes); err != nil { return nil, err }
+			// The key vector is already charged. Transfer that reservation into
+			// the new group's descriptor and reserve the remaining descriptor,
+			// index, and accumulator state as one transaction.
+			if groupChargeBytes < keyVectorBytes { return nil, fmt.Errorf("incremental group key-vector reservation accounting underflow") }
+			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes-keyVectorBytes, hashChargeBytes, declaredInitialBytes); err != nil { return nil, err }
+			stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
 
 			var legacyInitialBytes int64
 			for i, aggregation := range aggregations {
@@ -417,6 +427,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					}
 					unhashableGroups = append(unhashableGroups, match)
 				}
+			}
+		} else {
+			// Existing groups already own their key vectors; refund this
+			// candidate vector immediately after the equality lookup.
+			if err := workingSet.ReleaseBytes(keyVectorBytes); err != nil {
+				return nil, fmt.Errorf("Table.GroupIncremental row %d key-vector release: %w", rowIndex, err)
 			}
 		}
 
