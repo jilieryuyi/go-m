@@ -1,3 +1,4 @@
+- [P10-879 — Later-predicate terminal error lifecycle](docs/P10-879.md)
 - [P10-878 — Multi-predicate fusion differential matrix](docs/P10-878.md)
 - [P10-877 — Fused predicate cancellation boundaries](docs/P10-877.md)
 - [P10-876 — End-to-end M table pipeline](docs/P10-876.md)
