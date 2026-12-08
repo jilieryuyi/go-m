@@ -5332,3 +5332,8 @@ The bounded Join DP frontier now remembers the best representative for signature
 ## P10-1203 — Bound discarded Join frontier signature cache
 
 The rejected-signature memo introduced in P10-1202 is now bounded by a FIFO window sized to four times the frontier capacity, with a floor of 64 and a ceiling of 4,096 entries. This prevents high-cardinality inputs from retaining an additional entry for every rejected signature while preserving recent duplicate suppression. Cache eviction affects only memoization: a forgotten signature is re-evaluated against the authoritative heap, so Top-K correctness and baseline reservation do not depend on cache residency. Added randomized sorted-reference differential coverage with 1,800 candidates per iteration and enough distinct signatures to force cache eviction, plus high-cardinality allocation benchmarks at 512, 4,096, and 16,384 unique signatures. Go tests and benchmarks have not been run in this environment.
+
+
+## P10-1204 — Reduce sparse Join discard-cache allocation
+
+P10-1203 bounded the discarded-signature memo but still reserved the full configured capacity on its first insertion. This iteration changes both the memo map and FIFO key slice to start with capacity 8 and grow on demand up to the existing bound. A workload that rejects only one or a few distinct signatures no longer eagerly reserves the entire cache window. Added allocation-reporting benchmarks for 1, 8, 64, and 512 distinct rejected signatures, each repeated four times. Existing randomized sorted-reference differential coverage continues to exercise bounded-cache eviction semantics. No Go test or benchmark execution is claimed.

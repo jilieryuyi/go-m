@@ -576,3 +576,31 @@ func BenchmarkRetainJoinOrderDPFrontierHighCardinalityCacheBound(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkRetainJoinOrderDPFrontierDiscardCacheOccupancy(b *testing.B) {
+	for _, distinctRejected := range []int{1, 8, 64, 512} {
+		b.Run(fmt.Sprintf("rejected_%d", distinctRejected), func(b *testing.B) {
+			const retained = 128
+			candidates := make([]joinOrderDPRankedState, retained+distinctRejected*4)
+			for i := 0; i < retained; i++ {
+				candidates[i] = joinOrderDPRankedState{
+					state: joinOrderDPState{work: uint64(i + 1), order: []int{i}, feedbackApplied: true},
+					signature: fmt.Sprintf("kept-%04d", i),
+				}
+			}
+			for i := retained; i < len(candidates); i++ {
+				id := (i - retained) % distinctRejected
+				candidates[i] = joinOrderDPRankedState{
+					state: joinOrderDPState{work: uint64(10000 + id), order: []int{1000 + id}, feedbackApplied: true},
+					signature: fmt.Sprintf("rejected-%04d", id),
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = retainJoinOrderDPFrontierRanked(candidates, retained, false)
+			}
+		})
+	}
+}

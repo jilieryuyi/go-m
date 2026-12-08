@@ -723,8 +723,15 @@ func retainJoinOrderDPFrontierRanked(
 	discardedNext := 0
 	rememberDiscarded := func(item joinOrderDPRankedState) {
 		if discarded == nil {
-			discarded = make(map[string]joinOrderDPRankedState, cacheLimit)
-			discardedOrder = make([]string, 0, cacheLimit)
+			// Start small: a single rejected signature should not reserve the
+			// entire bounded cache. Both structures grow only as distinct
+			// rejected signatures actually arrive.
+			initialCapacity := cacheLimit
+			if initialCapacity > 8 {
+				initialCapacity = 8
+			}
+			discarded = make(map[string]joinOrderDPRankedState, initialCapacity)
+			discardedOrder = make([]string, 0, initialCapacity)
 		}
 		if current, exists := discarded[item.signature]; exists {
 			if less(item, current) {
