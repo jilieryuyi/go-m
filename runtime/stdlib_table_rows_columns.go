@@ -169,19 +169,19 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	return Value{kind: KindList, list: columnLists}, nil
 }
 
-func reserveTableResultSlots(ctx *EvaluationContext, rows int64, operation string) error {
+func reserveTableResultSlotsWithReservation(reservation *retainedByteReservation, rows int64, operation string) error {
 	if rows <= 0 { return nil }
 	const slotBytes int64 = 24
 	if rows > int64(^uint64(0)>>1)/slotBytes {
 		return fmt.Errorf("%s result slot size overflow", operation)
 	}
-	if err := ctx.consumeBytes(rows * slotBytes); err != nil {
+	if err := reservation.Reserve(rows * slotBytes); err != nil {
 		return fmt.Errorf("%s result slots: %w", operation, err)
 	}
 	return nil
 }
 
-func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
+func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
 	}
@@ -201,6 +201,10 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	if rowCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
 
+	reservation := newRetainedByteReservation(ctx)
+	published := false
+	defer func() { if !published { reservation.Release() } }()
+
 	var columns []TableColumn
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
@@ -210,7 +214,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 
 	width := -1
-	if err := reserveTableResultSlots(ctx, rowCount, "Table.FromRows"); err != nil {
+	if err := reserveTableResultSlotsWithReservation(reservation, rowCount, "Table.FromRows"); err != nil {
 		return Value{}, err
 	}
 	records := make([]Value, 0, int(rowCount))
@@ -252,7 +256,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			return Value{}, fmt.Errorf("Table.FromRows does not support rows with zero columns")
 		}
 
-		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromRows"); err != nil {
+		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.FromRows"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
 		}
 		fields := make([]RecordField, width)
@@ -277,16 +281,22 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	table, err := newTableFromNormalizedRowsWithContext(columns, records, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromRows: %w", err) }
+	reservation.Detach()
+	published = true
 	return TableValue(table), nil
 }
 
-func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
+func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromColumns columns: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
 	// Empty column sets skip all per-column and per-row checks.
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
+
+	reservation := newRetainedByteReservation(ctx)
+	published := false
+	defer func() { if !published { reservation.Release() } }()
 
 	// The constructor retains three parallel staging arrays while it reads
 	// source columns. Reserve their combined logical storage before allocating
@@ -307,7 +317,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if outerLength > int64(^uint64(0)>>1)/stagingBytesPerColumn {
 		return Value{}, fmt.Errorf("Table.FromColumns staging size overflow")
 	}
-	if err := ctx.consumeBytes(outerLength * stagingBytesPerColumn); err != nil {
+	if err := reservation.Reserve(outerLength * stagingBytesPerColumn); err != nil {
 		return Value{}, fmt.Errorf("Table.FromColumns staging allocation: %w", err)
 	}
 	inputColumns := make([]Value, int(outerLength))
@@ -364,7 +374,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 	}
 
-	if err := reserveTableResultSlots(ctx, rowCount, "Table.FromColumns"); err != nil {
+	if err := reserveTableResultSlotsWithReservation(reservation, rowCount, "Table.FromColumns"); err != nil {
 		return Value{}, err
 	}
 	rows := make([]Value, 0, int(rowCount))
@@ -372,7 +382,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, err) }
 		}
-		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
+		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
 		}
 		fields := make([]RecordField, len(columns))
@@ -410,8 +420,14 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, recordErr) }
 		rows = append(rows, record)
 	}
+	// Source descriptors and parallel length arrays are no longer needed.
+	if err := reservation.ReleaseBytes(outerLength * stagingBytesPerColumn); err != nil {
+		return Value{}, fmt.Errorf("Table.FromColumns staging release: %w", err)
+	}
 	table, err := newTableFromNormalizedRowsWithContext(columns, rows, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
+	reservation.Detach()
+	published = true
 	return TableValue(table), nil
 }
 
