@@ -1,3 +1,6 @@
+- [P10-1251 — Preserve per-event Join frontier cost observations](docs/P10-1251.md)
+- [P10-1250 — Compare frontier cost gaps with plan regret](docs/P10-1250.md)
+- [P10-1249 — Frontier candidate cost distribution diagnostics](docs/P10-1249.md)
 - [P10-1210 — Verify bounded Join frontier Top-K retention](docs/P10-1210.md)
 - [P10-1209 — Benchmark Join order optimization at component scale](docs/P10-1209.md)
 - [P10-1208 — Verify value-copied Join frontier candidate sources](docs/P10-1208.md)
