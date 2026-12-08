@@ -1145,12 +1145,14 @@ func (s *tableRecordsListState) fail(err error) error {
 	closeErr := s.closeIterator()
 	if closeErr != nil {
 		s.closed = true
+		s.table = nil
 		return errors.Join(err, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr))
 	}
 	if isTransientEvaluationError(err) {
 		return err
 	}
 	s.closed = true
+	s.table = nil
 	return err
 }
 
@@ -1187,9 +1189,11 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 	if !ok {
 		if closeErr := s.closeIterator(); closeErr != nil {
 			s.closed = true
+			s.table = nil
 			return Value{}, false, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr)
 		}
 		s.closed = true
+		s.table = nil
 		return Value{}, false, nil
 	}
 	s.index++
