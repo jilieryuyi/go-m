@@ -1491,3 +1491,13 @@ After successful right-side materialization, streaming Join drops the original b
 - Added a regression with 62 first-predicate equality matches, a 6/62 residual reduction, and a 1/2 second-predicate selectivity; expected estimate is 3 rows and remains heuristic due to predicate correlation.
 - Local Go tests, race detector, and vet were not executed in this session.
 - Details: `docs/P10-1336.md`.
+
+
+## P10-1337 — Compose exact residual buckets with selectivity factors
+
+- Fixed a single-predicate cardinality edge case: the exact residual-distribution row override previously discarded additional residual selectivity factors.
+- The exact-row override now applies only when no additional factors remain; otherwise those factors are applied to the exact filtered bucket count.
+- Exact output histogram propagation remains disabled when additional selectivity factors are present.
+- Added a regression where equality produces 62 rows, the exact residual distribution retains 6, and an independent 1/2 selectivity yields 3 rows.
+- Local Go tests, race detector, and vet were not executed in this session.
+- Details: `docs/P10-1337.md`.
