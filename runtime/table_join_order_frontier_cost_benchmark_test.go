@@ -439,16 +439,34 @@ func BenchmarkJoinOrderDominanceCachedSummaries(b *testing.B) {
 
 func makeJoinOrderParetoPartitionedBenchmarkStates(count, groupCount int) map[string]joinOrderDPState {
 	states := makeJoinOrderParetoBenchmarkStates(count)
-	if groupCount <= 1 {
-		return states
+	if groupCount < 1 {
+		groupCount = 1
 	}
 	for i := 0; i < count; i++ {
 		key := fmt.Sprintf("state-%05d", i)
 		state := states[key]
 		group := i % groupCount
+		customerKey := fmt.Sprintf("group-%02d-customer", group)
+		regionKey := fmt.Sprintf("group-%02d-region", group)
 		state.distinct = map[string]uint64{
-			fmt.Sprintf("group-%02d-customer", group): uint64(i + 1),
-			fmt.Sprintf("group-%02d-region", group): uint64(count - i),
+			customerKey: uint64(i + 1),
+			regionKey: uint64(count - i),
+		}
+		// Exercise nested value-frequency fingerprint traversal as well as
+		// the top-level distinct-key map during compatibility grouping.
+		state.valueFrequency = map[string]map[string]uint64{
+			customerKey: {
+				"value-00": uint64(i + 1), "value-01": uint64(count - i),
+				"value-02": uint64(i + 2), "value-03": uint64(count - i + 1),
+				"value-04": uint64(i + 3), "value-05": uint64(count - i + 2),
+				"value-06": uint64(i + 4), "value-07": uint64(count - i + 3),
+			},
+			regionKey: {
+				"value-00": uint64(count - i), "value-01": uint64(i + 1),
+				"value-02": uint64(count - i + 1), "value-03": uint64(i + 2),
+				"value-04": uint64(count - i + 2), "value-05": uint64(i + 3),
+				"value-06": uint64(count - i + 3), "value-07": uint64(i + 4),
+			},
 		}
 		states[key] = state
 	}
@@ -497,6 +515,52 @@ func BenchmarkJoinOrderParetoStrategies(b *testing.B) {
 							strategy.prune(states)
 						}
 					})
+				}
+			})
+		}
+	}
+}
+
+ // BenchmarkJoinOrderParetoStages separates compatibility-group construction
+ // from pruning an already-built partition. The grouped-prune benchmark
+ // excludes both group construction and input-map cloning from its timer.
+func BenchmarkJoinOrderParetoStages(b *testing.B) {
+	for _, shape := range []struct {
+		name string
+		groups int
+	}{
+		{name: "homogeneous", groups: 1},
+		{name: "partitioned_4", groups: 4},
+		{name: "partitioned_16", groups: 16},
+	} {
+		for _, count := range []int{64, 128, 256} {
+			base := makeJoinOrderParetoPartitionedBenchmarkStates(count, shape.groups)
+			grouped := buildJoinOrderParetoCompatibilityGroups(base)
+			b.Run(fmt.Sprintf("group_build/%s/states_%d", shape.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					_ = buildJoinOrderParetoCompatibilityGroups(base)
+				}
+			})
+			b.Run(fmt.Sprintf("grouped_prune/%s/states_%d", shape.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					states := cloneJoinOrderDPStateMap(base)
+					b.StartTimer()
+					pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states, grouped, nil)
+				}
+			})
+			b.Run(fmt.Sprintf("partitioned_end_to_end/%s/states_%d", shape.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					states := cloneJoinOrderDPStateMap(base)
+					b.StartTimer()
+					pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
 				}
 			})
 		}
