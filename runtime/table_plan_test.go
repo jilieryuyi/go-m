@@ -296,3 +296,49 @@ func TestTableValueSnapshotPreservesDistinctPlanSource(t *testing.T) {
 		t.Fatalf("snapshot distinct source = %#v, want one materialized child", plan.Children)
 	}
 }
+
+func TestMaterializeDetachesSourceTableWhilePreservingPlan(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(5)})
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.planOperation = "Filter"
+	source.planDetails = "predicates=1"
+
+	materialized, err := source.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("Materialize: %v", err)
+	}
+	if opens != 1 || materialized.RowCount() != 1 {
+		t.Fatalf("opens=%d rows=%d, want 1 and 1", opens, materialized.RowCount())
+	}
+	if len(materialized.planSources) != 0 {
+		t.Fatalf("materialized table retains %d source Table pointers, want none", len(materialized.planSources))
+	}
+	if len(materialized.planSourceNodes) != 1 {
+		t.Fatalf("detached plan children=%d, want one", len(materialized.planSourceNodes))
+	}
+	plan := materialized.Plan()
+	if plan.Operation != "Materialize" || len(plan.Children) != 1 ||
+		plan.Children[0].Operation != "Filter" || plan.Children[0].Details != "predicates=1" {
+		t.Fatalf("materialized plan lost source metadata: %+v", plan)
+	}
+
+	clone := materialized.clone()
+	if len(clone.planSources) != 0 || len(clone.planSourceNodes) != 1 {
+		t.Fatal("Table.clone did not preserve detached plan metadata independently")
+	}
+	plan.Children[0].Operation = "Mutated"
+	clone.planSourceNodes[0].Operation = "Mutated clone"
+	if got := materialized.Plan().Children[0].Operation; got != "Filter" {
+		t.Fatalf("plan snapshot was aliased through returned Plan or clone: %q", got)
+	}
+	if got := clone.Plan().Children[0].Operation; got != "Filter" {
+		t.Fatalf("clone plan metadata was not independently copied: %q", got)
+	}
+}
