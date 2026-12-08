@@ -8,7 +8,7 @@ Added regressions:
 - `TestNestedExpandTableThenListRetainsOuterRowWhenOutputFieldCancels`: preserves the outer row across lazy output-field cancellation.
 
 No public API/dependency/StandardLibraryVersion change. Details: `docs/P10-817.md`.
-- Exact-HEAD Actions result pending inspection; do not report tests as passing until Go tests execute.
+- Exact test commit Actions run `47962750493` completed with all five jobs failed and zero steps recorded. No Go compiler/test output was produced; validation remains blocked before runner startup.
 
 ## P10-816 — Nested Table/List expansion retry and ownership
 
