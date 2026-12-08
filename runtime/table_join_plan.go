@@ -1424,6 +1424,14 @@ type joinOrderParetoCompatibilityGroups struct {
 // Fingerprint collisions only merge groups; the exact dominance predicate
 // remains responsible for proving that one state can dominate another.
 func buildJoinOrderParetoCompatibilityGroups(states map[string]joinOrderDPState) joinOrderParetoCompatibilityGroups {
+	return buildJoinOrderParetoCompatibilityGroupsMeasured(states, nil)
+}
+
+// buildJoinOrderParetoCompatibilityGroupsMeasured is the single fingerprint
+// and ordering implementation shared by production pruning, adaptive
+// dispatch, and diagnostics. Optional counters are updated during the same
+// traversal, so instrumentation never requires a second fingerprint pass.
+func buildJoinOrderParetoCompatibilityGroupsMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) joinOrderParetoCompatibilityGroups {
 	result := joinOrderParetoCompatibilityGroups{
 		byKey: make(map[joinOrderParetoCompatibilityKey][]string, len(states)),
 		ordered: make([]joinOrderParetoCompatibilityKey, 0, len(states)),
@@ -1431,7 +1439,11 @@ func buildJoinOrderParetoCompatibilityGroups(states map[string]joinOrderDPState)
 	for key, state := range states {
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
-		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+		vs, vx, histogramMaps, histogramBuckets := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
+		if stats != nil {
+			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
+			stats.FingerprintBuckets += histogramBuckets
+		}
 		group := joinOrderParetoCompatibilityKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
 		if _, exists := result.byKey[group]; !exists {
 			result.ordered = append(result.ordered, group)
@@ -1443,11 +1455,19 @@ func buildJoinOrderParetoCompatibilityGroups(states map[string]joinOrderDPState)
 	// order while avoiding a full-size temporary key slice and global sort.
 	for group, keys := range result.byKey {
 		if len(keys) > 1 {
-			sort.Strings(keys)
+			if stats == nil {
+				sort.Strings(keys)
+			} else {
+				sort.Slice(keys, func(i, j int) bool {
+					stats.SortComparisons++
+					return keys[i] < keys[j]
+				})
+			}
 			result.byKey[group] = keys
 		}
 	}
 	sort.Slice(result.ordered, func(i, j int) bool {
+		if stats != nil { stats.SortComparisons++ }
 		a, b := result.ordered[i], result.ordered[j]
 		if a.feedbackApplied != b.feedbackApplied { return !a.feedbackApplied }
 		if a.distinctKeys != b.distinctKeys { return a.distinctKeys < b.distinctKeys }
@@ -1710,7 +1730,7 @@ func pruneJoinOrderDominatedStatesAdaptive(states map[string]joinOrderDPState, s
 		pruneJoinOrderDominatedStatesPairwise(states, stats)
 		return joinOrderParetoStrategyPairwise
 	}
-	groups := buildJoinOrderParetoCompatibilityGroups(states)
+	groups := buildJoinOrderParetoCompatibilityGroupsMeasured(states, stats)
 	strategy := selectJoinOrderParetoPruneStrategy(len(states), len(groups.byKey))
 	switch strategy {
 	case joinOrderParetoStrategyPairwise:
@@ -1731,67 +1751,13 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 		pruneJoinOrderDominatedStatesPairwise(states, stats)
 		return
 	}
-	// Feedback lineage and statistics-map cardinalities are necessary
-	// compatibility conditions for dominance. Partitioning by them avoids
-	// expensive per-key comparisons between candidates that cannot dominate.
-	type groupKey struct {
-		feedbackApplied bool
-		distinctKeys int
-		maxFrequencyKeys int
-		valueFrequencyKeys int
-		distinctKeySum uint64
-		distinctKeyXOR uint64
-		maxFrequencyKeySum uint64
-		maxFrequencyKeyXOR uint64
-		valueFrequencyKeySum uint64
-		valueFrequencyKeyXOR uint64
-	}
-	groups := make(map[groupKey][]string)
-	groupOrder := make([]groupKey, 0, len(states))
-	for key, state := range states {
-		distinctSum, distinctXOR := joinOrderMapKeyFingerprint(state.distinct)
-		maxSum, maxXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
-		valueSum, valueXOR, histogramMaps, histogramBuckets := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
-		if stats != nil {
-			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
-			stats.FingerprintBuckets += histogramBuckets
-		}
-		group := groupKey{
-			feedbackApplied: state.feedbackApplied,
-			distinctKeys: len(state.distinct),
-			maxFrequencyKeys: len(state.maxFrequency),
-			valueFrequencyKeys: len(state.valueFrequency),
-			distinctKeySum: distinctSum,
-			distinctKeyXOR: distinctXOR,
-			maxFrequencyKeySum: maxSum,
-			maxFrequencyKeyXOR: maxXOR,
-			valueFrequencyKeySum: valueSum,
-			valueFrequencyKeyXOR: valueXOR,
-		}
-		if _, exists := groups[group]; !exists {
-			groupOrder = append(groupOrder, group)
-		}
-		groups[group] = append(groups[group], key)
-	}
-	sort.Slice(groupOrder, func(i, j int) bool {
-		if stats != nil { stats.SortComparisons++ }
-		left, right := groupOrder[i], groupOrder[j]
-		if left.feedbackApplied != right.feedbackApplied { return !left.feedbackApplied }
-		if left.distinctKeys != right.distinctKeys { return left.distinctKeys < right.distinctKeys }
-		if left.maxFrequencyKeys != right.maxFrequencyKeys { return left.maxFrequencyKeys < right.maxFrequencyKeys }
-		if left.valueFrequencyKeys != right.valueFrequencyKeys { return left.valueFrequencyKeys < right.valueFrequencyKeys }
-		if left.distinctKeySum != right.distinctKeySum { return left.distinctKeySum < right.distinctKeySum }
-		if left.distinctKeyXOR != right.distinctKeyXOR { return left.distinctKeyXOR < right.distinctKeyXOR }
-		if left.maxFrequencyKeySum != right.maxFrequencyKeySum { return left.maxFrequencyKeySum < right.maxFrequencyKeySum }
-		if left.maxFrequencyKeyXOR != right.maxFrequencyKeyXOR { return left.maxFrequencyKeyXOR < right.maxFrequencyKeyXOR }
-		if left.valueFrequencyKeySum != right.valueFrequencyKeySum { return left.valueFrequencyKeySum < right.valueFrequencyKeySum }
-		return left.valueFrequencyKeyXOR < right.valueFrequencyKeyXOR
-	})
+
+	groups := buildJoinOrderParetoCompatibilityGroupsMeasured(states, stats)
 	if stats != nil {
 		stats.Candidates = len(states)
-		stats.Groups = len(groups)
+		stats.Groups = len(groups.byKey)
 		stats.GroupedCandidates += len(states)
-		for _, keys := range groups {
+		for _, keys := range groups.byKey {
 			width := len(keys)
 			if width > stats.MaxGroupWidth { stats.MaxGroupWidth = width }
 			if width == 1 { stats.SingletonGroups++ }
@@ -1799,26 +1765,18 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 			stats.WithinGroupPairUpperBound += uint64(width * (width - 1))
 		}
 	}
+
+	// Keep the production batch-pairwise algorithm unchanged. The shared
+	// compatibility builder supplies stable group and candidate order, while
+	// exact dominance checks remain the authority after fingerprint grouping.
 	dominated := make([]string, 0, len(states)/2)
-	for _, group := range groupOrder {
-		keys := groups[group]
-		if len(keys) < 2 {
-			continue
-		}
-		if stats != nil {
-			sort.Slice(keys, func(i, j int) bool {
-				stats.SortComparisons++
-				return keys[i] < keys[j]
-			})
-		} else {
-			sort.Strings(keys)
-		}
+	for _, group := range groups.ordered {
+		keys := groups.byKey[group]
+		if len(keys) < 2 { continue }
 		for _, candidateKey := range keys {
 			candidate := states[candidateKey]
 			for _, otherKey := range keys {
-				if candidateKey == otherKey {
-					continue
-				}
+				if candidateKey == otherKey { continue }
 				if stats != nil { stats.DominanceComparisons++ }
 				if joinOrderDPStateDominatesMeasured(states[otherKey], candidate, stats) {
 					dominated = append(dominated, candidateKey)
@@ -1827,9 +1785,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 			}
 		}
 	}
-	for _, key := range dominated {
-		delete(states, key)
-	}
+	for _, key := range dominated { delete(states, key) }
 }
 
 func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
