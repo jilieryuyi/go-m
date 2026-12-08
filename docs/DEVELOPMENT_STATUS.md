@@ -1,3 +1,9 @@
+## P10-1084 — Residual predicate selectivity
+
+Added optional rational residual selectivity to Join-order predicates. The planner applies the exact integer ratio after equality-key cardinality estimation, uses the filtered estimate for cost and subsequent NDV propagation, and marks plans using this estimate as heuristic. Invalid ratios are rejected. Added regression tests for fractional and zero selectivity and malformed inputs. Details: `docs/P10-1084.md`.
+
+Implementation and regression tests are committed. Validation is pending; no successful Go test result is claimed.
+
 ## P10-1083 — Composite equality-key support
 
 Extended Join-order predicates with matching left/right key-column lists while preserving the single-column API. Composite NDV estimates are supplied per side under a deterministic local key-group name, and the optimizer uses them for cardinality estimation and intermediate NDV propagation. Added coverage for side-specific key names, composite cardinality, mismatched arity, and empty key components. Joint NDV is not inferred from individual columns. Details: `docs/P10-1083.md`.
