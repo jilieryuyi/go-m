@@ -32,6 +32,8 @@ type JoinCostEstimate struct {
 	WorstCaseCandidateCost uint64
 	ObservedCandidatePairs uint64
 	ObservedCandidateCost uint64
+	ShortCircuitProbeRows uint64
+	HasObservedShortCircuit bool
 	HasObservedCandidates bool
 	HasObservedBuildDistribution bool
 	UsedHeuristicCardinality bool
@@ -150,6 +152,8 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 		HasObservedCandidates: stats.CandidatePairsObserved,
 		HasObservedBuildDistribution: distributionObserved,
 	})
+	cost.ShortCircuitProbeRows = stats.ShortCircuitProbeRows
+	cost.HasObservedShortCircuit = stats.CandidatePairsObserved
 	cost.EstimatedMemoryBytes = saturatingAdd(stats.JoinHashIndexBytes, stats.JoinMatchTrackingBytes)
 	cost.EstimatedMemoryBytes = saturatingAdd(cost.EstimatedMemoryBytes, stats.JoinFallbackIndexBytes)
 	return cost
