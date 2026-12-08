@@ -1,3 +1,7 @@
+## P10-1049 — Verify Group and Distinct share canonical key encoding
+
+Added cross-path regressions proving Group row keys, Distinct record-field keys, and value-vector keys produce identical canonical encodings for null, logical, numeric, and text scalar components. Composite List values consistently opt out of hash indexing and remain on semantic equality paths. The implementation already shares `writeTableValueKey`; this task locks that invariant with tests. Validation pending. Details: `docs/P10-1049.md`.
+
 ## P10-1048 — Benchmark Distinct fallback bucket growth
 
 Added allocation-reporting sub-benchmarks for 32, 128, and 256 distinct list-valued candidates sharing one fallback fingerprint. This isolates the semantic equality scan's growth as a bucket becomes larger. Benchmark has not been executed; no performance claim is made. Details: `docs/P10-1048.md`.
