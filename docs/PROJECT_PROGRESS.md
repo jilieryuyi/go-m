@@ -1,3 +1,7 @@
+## P10-1185 — Reuse signature sorting scratch and broaden Join graph benchmarks
+
+Canonical signature encoding now reuses one value-key sorting scratch slice across multi-value distributions, allocating it only when a bucket actually needs sorting; singleton distribution paths remain allocation-free. Added 8/10/12-relation star and sparse connected-graph benchmarks with allocation reporting, alongside the existing chain cases. Tests and benchmarks have not been executed in this environment. Details: `docs/P10-1185.md`.
+
 ## P10-1184 — Reduce signature allocations and scale Join planning benchmarks
 
 `joinOrderStateSignature` now bypasses temporary sorting slices for singleton distinct-key maps, singleton exact-frequency maps, and singleton value buckets; multi-entry canonical ordering is unchanged. Added nil/empty and singleton signature regression coverage, plus deterministic 8/10/12-relation chain planning benchmarks with allocation reporting. Tests and benchmarks have not been executed in this environment. Details: `docs/P10-1184.md`.
