@@ -36,8 +36,20 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		// succeeds. Do not return a populated Value alongside a terminal error.
 		if resultErr != nil { result = Value{} }
 	}()
-	rows := make([]Value, 0)
+	// Materialized tables expose an exact row count. Reserve the outer result
+	// slice once and allocate its final capacity directly; lazy/operator-backed
+	// tables retain the incremental growth path below.
+	materialized := table.iteratorFactory == nil &&
+		table.distinctSource == nil && table.filterSource == nil &&
+		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
 	rowCapacity := 0
+	if materialized {
+		rowCapacity = len(table.rows)
+		if err := reserveTableConversionBytesWithReservation(reservation, int64(rowCapacity), 0, "Table.ToRows output capacity"); err != nil {
+			return Value{}, err
+		}
+	}
+	rows := make([]Value, 0, rowCapacity)
 	const rowSlotBytes int64 = 24
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
@@ -67,7 +79,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		// one logical slot per append. Go's append growth can allocate nearly
 		// twice the current length; grow explicitly so the byte budget tracks
 		// the allocation that will remain reachable from the result.
-		if len(rows) == rowCapacity {
+		if !materialized && len(rows) == rowCapacity {
 			newCapacity := 1
 			if rowCapacity > 0 {
 				if rowCapacity > int(^uint(0)>>1)/2 {
