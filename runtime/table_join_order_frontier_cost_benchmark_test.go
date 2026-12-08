@@ -425,5 +425,14 @@ func BenchmarkJoinOrderDominanceCachedSummaries(b *testing.B) {
 				_ = joinOrderDPStateDominates(left, right)
 			}
 		})
+		b.Run(profile.name+"/summary_each_compare", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				leftSummary := summarizeJoinOrderDPState(left)
+				rightSummary := summarizeJoinOrderDPState(right)
+				_ = joinOrderDPStateDominatesSummarized(left, right, leftSummary, rightSummary)
+			}
+		})
 	}
 }
