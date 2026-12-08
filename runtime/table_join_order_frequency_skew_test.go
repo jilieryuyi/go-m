@@ -120,3 +120,48 @@ func TestJoinOrderExactFrequencyJoinPreservesDisjointAndEmptyResults(t *testing.
 		t.Fatalf("empty-input exact join = rows:%d buckets:%v ok:%t, want empty exact result", rows, buckets, ok)
 	}
 }
+
+func TestOptimizeInnerJoinOrderPropagatesExactHotKeyDistributionAcrossStages(t *testing.T) {
+	makeRelation := func(name string, hot, cold uint64) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name, Rows: hot + cold,
+			DistinctKeys: map[string]uint64{"k": 2},
+			MaxKeyFrequency: map[string]uint64{"k": maxUint64(hot, cold)},
+			KeyFrequencyHistogram: map[string][]uint64{"k": {hot, cold}},
+			KeyFrequencyByValue: map[string]map[string]uint64{
+				"k": {"hot": hot, "cold": cold},
+			},
+		}
+	}
+	relations := []JoinOrderRelation{
+		makeRelation("a", 90, 10),
+		makeRelation("b", 80, 20),
+		makeRelation("c", 50, 50),
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.RelationOrder) != 3 || len(plan.EstimatedRowsAfterStep) != 2 ||
+		len(plan.EstimatedJoinSkewRatioAfterStep) != 2 {
+		t.Fatalf("incomplete multi-stage plan: %+v", plan)
+	}
+	// The first equality join produces buckets 7,200 and 200. Joining the
+	// third relation's 50/50 distribution must reuse those exact buckets:
+	// 7,200*50 + 200*50 = 370,000.
+	if got, want := plan.EstimatedRowsAfterStep[1], uint64(370000); got != want {
+		t.Fatalf("second-stage rows = %d, want exact propagated result %d (order %v)",
+			got, want, plan.RelationOrder)
+	}
+	if plan.UsedHeuristic {
+		t.Fatalf("complete exact distributions should remain exact across both stages: %+v", plan)
+	}
+	ratio := plan.EstimatedJoinSkewRatioAfterStep[1]
+	if ratio < 1.94 || ratio > 1.95 {
+		t.Fatalf("second-stage skew ratio = %.6f, want approximately 360000/185000", ratio)
+	}
+}
