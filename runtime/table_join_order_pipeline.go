@@ -77,5 +77,10 @@ func BuildInnerJoinPipeline(tables []*Table, relations []JoinOrderRelation, pred
 		}
 		result = next
 	}
+	descriptor, err := newJoinOrderExecutionDescriptor(plan, steps)
+	if err != nil {
+		return nil, err
+	}
+	result.joinOrderExecution = cloneJoinOrderExecutionDescriptor(descriptor)
 	return result, nil
 }
