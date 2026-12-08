@@ -1,3 +1,11 @@
+## P10-935 — Detach delayed Buffer plan metadata from source tables
+
+- [x] Snapshot the source plan tree when constructing delayed Buffer.
+- [x] Preserve plan rendering without retaining source Table pointers.
+- [x] Deep-clone detached plan nodes for public Plan snapshot isolation.
+- [x] Verify source graph detachment, nested plan visibility, and mutation isolation.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-934 — Delayed Buffer multi-reader close isolation
 
 - [x] Fix early-Close test to avoid dereferencing the released state pointer.
