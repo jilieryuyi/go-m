@@ -71,3 +71,47 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 		t.Fatalf("charges after Close old/new=%d/%d, want 0/0", first.BytesConsumed(), retry.BytesConsumed())
 	}
 }
+
+func TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit(t *testing.T) {
+	firstRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
+	secondRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{firstRow, secondRow})
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	firstContext := NewEvaluationContext()
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok { t.Fatalf("first Next=(ok=%t, err=%v), want first group", ok, err) }
+	if key, found := first.Field("key"); !found || key.String() != "1" {
+		t.Fatalf("first group key=%v found=%t, want 1", key, found)
+	}
+	if got := firstContext.BytesConsumed(); got != 24 {
+		t.Fatalf("first context retained bytes=%d, want only one lookahead row (24)", got)
+	}
+
+	secondContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(secondContext)
+	if err != nil || !ok { t.Fatalf("second Next=(ok=%t, err=%v), want second group", ok, err) }
+	if key, found := second.Field("key"); !found || key.String() != "2" {
+		t.Fatalf("second group key=%v found=%t, want 2", key, found)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained bytes after ownership transfer=%d, want 0", got)
+	}
+	if got := secondContext.BytesConsumed(); got != 0 {
+		t.Fatalf("second context retained bytes after final group commit=%d, want 0", got)
+	}
+
+	if _, ok, err := iterator.Next(secondContext); err != nil || ok {
+		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
+		t.Fatalf("charges after Close first/second=%d/%d, want 0/0",
+			firstContext.BytesConsumed(), secondContext.BytesConsumed())
+	}
+}
