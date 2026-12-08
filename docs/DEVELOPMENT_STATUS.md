@@ -1429,3 +1429,11 @@ After successful right-side materialization, streaming Join drops the original b
 - Strengthened the 129-state regression to assert that the minimum-row candidate is already retained by work-only Top-K while the high-NDV candidate is not. This specifically covers the previously missed early-return branch.
 - This fixes reserve composition but is not yet an end-to-end optimizer graph proof. Details: docs/P10-1219.md.
 - Validation remains pending: gofmt, focused/full Go tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1330 — Empty and singleton Pareto grouping invariants
+
+- Added `runtime/table_join_order_pareto_group_boundary_test.go` to cover empty and singleton inputs for the shared measured/unmeasured compatibility-group builder.
+- Verifies initialized empty lookup state, zero diagnostics for empty input, exact singleton membership, measured fingerprint-entry/bucket accounting, and zero sort comparisons for a singleton.
+- Test-only change; no production/API/dependency/StandardLibraryVersion change and no performance claim. Details: `docs/P10-1330.md`.
+- Validation was not executed in this environment. The preceding exact-HEAD workflow for `e63606bb9460e3012d042697e73cb9792777775d` completed with failure before a useful Go test result; do not infer that the new test passed or failed.
