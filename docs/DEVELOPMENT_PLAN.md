@@ -1,3 +1,9 @@
+## P10-1048 — Benchmark Distinct fallback bucket growth
+
+- [x] Add same-shape, unequal fallback candidate benchmarks at 32/128/256 rows.
+- [x] Report allocations for each bucket size.
+- [ ] Execute benchmark and record ns/op, B/op, and allocs/op.
+
 ## P10-1047 — Verify Distinct reserves working memory before forcing rows
 
 - [x] Add a one-byte-below-boundary working-set reservation regression.
