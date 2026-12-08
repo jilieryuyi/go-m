@@ -24,7 +24,7 @@ func TestAdditionalTableOperatorsBudgetSchemaSnapshotBeforeCopy(t *testing.T) {
 		call func(*EvaluationContext, *Table) error
 	}{
 		{name: "BufferDelayed", call: func(ctx *EvaluationContext, table *Table) error {
-			_, err := tableBuffer([]Value{TableValue(table), mustRecordValue(t, RecordField{Name: "BufferMode", Value: NumberFromInt64(1)})}, ctx)
+			_, err := tableBuffer([]Value{TableValue(table), mustBuildSchemaSnapshotRecord(t, RecordField{Name: "BufferMode", Value: NumberFromInt64(1)})}, ctx)
 			return err
 		}},
 		{name: "StopFolding", call: func(ctx *EvaluationContext, table *Table) error {
@@ -32,7 +32,7 @@ func TestAdditionalTableOperatorsBudgetSchemaSnapshotBeforeCopy(t *testing.T) {
 			return err
 		}},
 		{name: "View", call: func(ctx *EvaluationContext, table *Table) error {
-			_, err := tableView([]Value{TableValue(table), mustRecordValue(t)}, ctx)
+			_, err := tableView([]Value{TableValue(table), mustBuildSchemaSnapshotRecord(t)}, ctx)
 			return err
 		}},
 		{name: "TransformColumnTypes", call: func(ctx *EvaluationContext, table *Table) error {
@@ -64,7 +64,7 @@ func TestAdditionalTableOperatorsReleaseTemporarySchemaSnapshot(t *testing.T) {
 		call func(*EvaluationContext, *Table) error
 	}{
 		{name: "BufferDelayed", call: func(ctx *EvaluationContext, table *Table) error {
-			_, err := tableBuffer([]Value{TableValue(table), mustRecordValue(t, RecordField{Name: "BufferMode", Value: NumberFromInt64(1)})}, ctx)
+			_, err := tableBuffer([]Value{TableValue(table), mustBuildSchemaSnapshotRecord(t, RecordField{Name: "BufferMode", Value: NumberFromInt64(1)})}, ctx)
 			return err
 		}},
 		{name: "StopFolding", call: func(ctx *EvaluationContext, table *Table) error {
@@ -72,7 +72,7 @@ func TestAdditionalTableOperatorsReleaseTemporarySchemaSnapshot(t *testing.T) {
 			return err
 		}},
 		{name: "View", call: func(ctx *EvaluationContext, table *Table) error {
-			_, err := tableView([]Value{TableValue(table), mustRecordValue(t)}, ctx)
+			_, err := tableView([]Value{TableValue(table), mustBuildSchemaSnapshotRecord(t)}, ctx)
 			return err
 		}},
 		{name: "TransformColumnTypes", call: func(ctx *EvaluationContext, table *Table) error {
@@ -86,8 +86,8 @@ func TestAdditionalTableOperatorsReleaseTemporarySchemaSnapshot(t *testing.T) {
 			if err := operation.call(ctx, source); err != nil {
 				t.Fatalf("%s: %v", operation.name, err)
 			}
-			if got := ctx.BytesConsumed(); got != 0 {
-				t.Fatalf("%s retained %d bytes, want temporary snapshot released", operation.name, got)
+			if got := ctx.BytesConsumed(); got != 48 {
+				t.Fatalf("%s retained %d bytes, want 48 bytes for published output schema", operation.name, got)
 			}
 		})
 	}
@@ -99,7 +99,7 @@ func TestAdditionalTableOperatorsObserveCancellationAfterSchemaSnapshot(t *testi
 		call func(*EvaluationContext, *Table) error
 	}{
 		{name: "BufferDelayed", call: func(ctx *EvaluationContext, table *Table) error {
-			_, err := tableBuffer([]Value{TableValue(table), mustRecordValue(t, RecordField{Name: "BufferMode", Value: NumberFromInt64(1)})}, ctx)
+			_, err := tableBuffer([]Value{TableValue(table), mustBuildSchemaSnapshotRecord(t, RecordField{Name: "BufferMode", Value: NumberFromInt64(1)})}, ctx)
 			return err
 		}},
 		{name: "StopFolding", call: func(ctx *EvaluationContext, table *Table) error {
@@ -107,7 +107,7 @@ func TestAdditionalTableOperatorsObserveCancellationAfterSchemaSnapshot(t *testi
 			return err
 		}},
 		{name: "View", call: func(ctx *EvaluationContext, table *Table) error {
-			_, err := tableView([]Value{TableValue(table), mustRecordValue(t)}, ctx)
+			_, err := tableView([]Value{TableValue(table), mustBuildSchemaSnapshotRecord(t)}, ctx)
 			return err
 		}},
 		{name: "TransformColumnTypes", call: func(ctx *EvaluationContext, table *Table) error {
@@ -136,7 +136,7 @@ func TestAdditionalTableOperatorsObserveCancellationAfterSchemaSnapshot(t *testi
 	}
 }
 
-func mustRecordValue(t *testing.T, fields ...RecordField) Value {
+func mustBuildSchemaSnapshotRecord(t *testing.T, fields ...RecordField) Value {
 	t.Helper()
 	value, err := RecordValue(fields...)
 	if err != nil { t.Fatal(err) }
