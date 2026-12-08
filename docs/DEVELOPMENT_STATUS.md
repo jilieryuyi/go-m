@@ -1,3 +1,13 @@
+## P10-822 — Long-running cursor retention stress
+
+Added `runtime/cursor_retention_stress_test.go`:
+- 2,048 dynamic List cursor rounds covering explicit Close and EOF, checking list/context detachment and preservation of shared source memoization.
+- 1,024 lazy Table cursor rounds each for explicit Close and EOF, checking wrapper reference release and exactly-once upstream Close.
+- 512 ExpandListColumn early-close rounds, checking active nested ListIterator and upstream iterator cleanup.
+
+Used deterministic structural assertions rather than flaky heap-size thresholds. Production review found the existing ListIterator, validating Table iterator, and ExpandListColumn ownership cleanup paths release their cursor-owned references; no production behavior change was warranted. Details: `docs/P10-822.md`.
+- Exact test commit Actions result pending inspection.
+
 ## P10-821 — Concurrent independent cursor stress
 
 Added `runtime/table_cursor_concurrency_test.go`:
