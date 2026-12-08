@@ -356,3 +356,71 @@ func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures(t *testing.T)
 		t.Fatalf("close counts nested=%d outer=%d, want exactly once each", nested.closed, outer.closed)
 	}
 }
+
+func TestExpandTableColumnCloseClearsSchemaAndCursorReferences(t *testing.T) {
+	nested := &expandCountingIterator{}
+	outer := &expandCountingIterator{}
+	iterator := &expandTableColumnIterator{
+		outer: outer, nested: nested,
+		column: "a deliberately long nested table column name",
+		columnOptional: true, fields: []string{"value"},
+		outputNames: []string{"expanded"}, optionalFields: map[string]bool{"value":true},
+		outerColumnCount: 7,
+		pendingOuter: TextValue("outer"), pendingSourceRow: TextValue("source"),
+		hasPendingSourceRow: true, pendingNestedRow: TextValue("nested"),
+		hasPendingNestedRow: true,
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if iterator.outer != nil || iterator.nested != nil || iterator.column != "" ||
+		iterator.columnOptional || iterator.outerColumnCount != 0 ||
+		iterator.fields != nil || iterator.outputNames != nil || iterator.optionalFields != nil {
+		t.Fatalf("Close retained iterator/schema state: outer=%v nested=%v column=%q optional=%v count=%d fields=%v outputs=%v optionalFields=%v",
+			iterator.outer != nil, iterator.nested != nil, iterator.column, iterator.columnOptional,
+			iterator.outerColumnCount, iterator.fields, iterator.outputNames, iterator.optionalFields)
+	}
+	if iterator.pendingOuter.IsValid() || iterator.pendingSourceRow.IsValid() ||
+		iterator.pendingNestedRow.IsValid() || iterator.hasPendingSourceRow || iterator.hasPendingNestedRow {
+		t.Fatal("Close retained pending row values")
+	}
+	if outer.closeCalls != 1 || nested.closeCalls != 1 {
+		t.Fatalf("close calls outer/nested=%d/%d, want 1 each", outer.closeCalls, nested.closeCalls)
+	}
+}
+
+func TestExpandTableColumnIndependentCursorsDoNotInterfere(t *testing.T) {
+	nestedRows := []Value{
+		mustRecord(t, RecordField{Name:"value", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"value", Value:TextValue("b")}),
+	}
+	nested, err := NewTable([]TableColumn{{Name:"value"}}, nestedRows)
+	if err != nil { t.Fatal(err) }
+	outer, err := NewTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(9)}, RecordField{Name:"nested", Value:TableValue(nested)}),
+	})
+	if err != nil { t.Fatal(err) }
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := expandedValue.Table()
+	first, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+	second, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	for _, cursor := range []TableRowIterator{first, second} {
+		row, ok, err := cursor.Next(NewEvaluationContext())
+		if err != nil || !ok || row.String() != `[id = 9, value = "a"]` {
+			t.Fatalf("independent cursor first row = (%v,%v,%v)", row, ok, err)
+		}
+	}
+	if err := first.Close(); err != nil { t.Fatal(err) }
+	row, ok, err := second.Next(NewEvaluationContext())
+	if err != nil || !ok || row.String() != `[id = 9, value = "b"]` {
+		t.Fatalf("second cursor after closing first = (%v,%v,%v)", row, ok, err)
+	}
+	if _, ok, err := second.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("second cursor EOF = (ok=%v, err=%v)", ok, err)
+	}
+}
+
