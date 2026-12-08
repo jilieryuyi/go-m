@@ -1,3 +1,13 @@
+## CI execution note — P10-1069
+
+The latest P10-1068 workflow completed with failure before runner allocation; its jobs report `runner_id: 0` and zero executed steps. P10-1069 has just been committed and its exact-HEAD workflow is pending. No Go test result is inferred.
+
+## P10-1069 — Scalar null-key Join semantics
+
+Added an M-source `Table.Join` regression that directly asserts `null` keys match `null` keys, duplicate null keys preserve many-to-many multiplicity, and output remains left-major/right-input ordered. It also includes an ordinary scalar key to ensure null matching does not contaminate unrelated keys. Test-only; no runtime/API/dependency changes. Details: `docs/P10-1069.md`.
+
+Validation is pending a functioning runner. Formatting, compilation, unit, race, vet, fuzz, and Unicode checks are not claimed as passing.
+
 ## CI execution note — P10-1068
 
 The P10-1067 workflow did not allocate runners: all five jobs failed with `runner_id: 0` and zero executed steps. P10-1068 has just been committed; its exact-HEAD workflow result is pending. No Go validation is claimed.
