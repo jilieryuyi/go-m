@@ -474,11 +474,11 @@ func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	// One parts-slice header pair, fixed scratch, and the temporary quoted
 	// copy of the first value (length 8 after quote escaping).
-	if got, want := scratch, int64(64+2*16+8); got != want {
+	if got, want := scratch, int64(64+2*16+9); got != want {
 		t.Fatalf("scratch estimate = %d, want %d", got, want)
 	}
-	// "a,""b""" is 8 bytes; plus comma and "c".
-	if got, want := output, int64(10); got != want {
+	// "a,""b""" is 9 bytes; plus comma and "c".
+	if got, want := output, int64(11); got != want {
 		t.Fatalf("output estimate = %d, want %d", got, want)
 	}
 }
