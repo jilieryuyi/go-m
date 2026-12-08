@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestCollectTableJoinStatisticsMarksNullKeyVectorIncomplete(t *testing.T) {
+func TestCollectTableJoinStatisticsIncludesNullKeyInExactDistribution(t *testing.T) {
 	columns := []TableColumn{{Name: "key"}, {Name: "tenant"}, {Name: "account"}}
 	rows := []Value{
 		makeDifferentialStatisticsRow(t, "A", "north", "1"),
@@ -14,37 +14,47 @@ func TestCollectTableJoinStatisticsMarksNullKeyVectorIncomplete(t *testing.T) {
 			RecordField{Name: "key", Value: NullValue()},
 			RecordField{Name: "tenant", Value: TextValue("south")},
 			RecordField{Name: "account", Value: TextValue("2")}),
-		makeDifferentialStatisticsRow(t, "B", "west", "3"),
+		mustRecord(t,
+			RecordField{Name: "key", Value: NullValue()},
+			RecordField{Name: "tenant", Value: TextValue("west")},
+			RecordField{Name: "account", Value: TextValue("3")}),
 	}
 	table := makeDifferentialStatisticsTable(t, columns, rows)
-	statistics, err := CollectTableJoinStatistics(table, "nullable", [][]string{{"key"}, {"tenant", "account"}}, NewEvaluationContext())
+	vectors := [][]string{{"key"}, {"tenant", "account"}}
+	statistics, err := CollectTableJoinStatistics(table, "nullable", vectors, NewEvaluationContext())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if statistics.Relation.Rows != 3 {
-		t.Fatalf("row count = %d, want 3", statistics.Relation.Rows)
-	}
-	if len(statistics.CompleteKeyVectors) != 1 ||
-		joinOrderKeyName(statistics.CompleteKeyVectors[0]) != joinOrderKeyName([]string{"tenant", "account"}) {
-		t.Fatalf("unexpected complete key vectors: %#v", statistics.CompleteKeyVectors)
+	if statistics.Relation.Rows != 3 || len(statistics.CompleteKeyVectors) != 2 {
+		t.Fatalf("null scalar keys should remain exactly representable: rows=%d vectors=%#v", statistics.Relation.Rows, statistics.CompleteKeyVectors)
 	}
 	key := joinOrderKeyName([]string{"key"})
-	if _, ok := statistics.Relation.KeyFrequencyByValue[key]; ok {
-		t.Fatal("null-containing key vector must not publish a partial frequency map")
+	token, hashable, err := tableRowKey(rows[1], []string{"key"}, NewEvaluationContext())
+	if err != nil || !hashable {
+		t.Fatalf("null scalar key encoding = (%q, %t, %v)", token, hashable, err)
 	}
-	if statistics.Relation.Rows != 3 {
-		t.Fatal("incomplete key vector must not affect relation row count")
+	if statistics.Relation.KeyFrequencyByValue[key][token] != 2 {
+		t.Fatalf("null key frequency = %d, want 2", statistics.Relation.KeyFrequencyByValue[key][token])
 	}
 }
 
-func TestCollectTableJoinStatisticsDeltaRejectsNullKeyRows(t *testing.T) {
+func TestCollectTableJoinStatisticsDeltaPreservesNullKeyFrequencies(t *testing.T) {
 	columns := []TableColumn{{Name: "key"}}
 	added := makeDifferentialStatisticsTable(t, columns, []Value{
 		mustRecord(t, RecordField{Name: "key", Value: NullValue()}),
+		mustRecord(t, RecordField{Name: "key", Value: NullValue()}),
 	})
-	removed := makeDifferentialStatisticsTable(t, columns, nil)
-	if _, err := CollectTableJoinStatisticsDelta(added, removed, [][]string{{"key"}}, NewEvaluationContext()); err == nil {
-		t.Fatal("delta collection must reject incomplete null-key distributions")
+	removed := makeDifferentialStatisticsTable(t, columns, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NullValue()}),
+	})
+	delta, err := CollectTableJoinStatisticsDelta(added, removed, [][]string{{"key"}}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := joinOrderKeyName([]string{"key"})
+	if delta.RowsAdded != 2 || delta.RowsRemoved != 1 || len(delta.AddedKeyFrequencyByValue[key]) != 1 ||
+		len(delta.RemovedKeyFrequencyByValue[key]) != 1 {
+		t.Fatalf("null scalar delta lost exact frequency information: %+v", delta)
 	}
 }
 
