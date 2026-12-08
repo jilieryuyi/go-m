@@ -125,6 +125,7 @@ func SummarizeTablePhysicalMappings(snapshot TableExecutionStatsSnapshot) TableP
 }
 
 type TableExecutionStatsSnapshot struct {
+	PlanFingerprint string `json:"planFingerprint,omitempty"`
 	NextCalls uint64 `json:"nextCalls"`
 	RowsReturned uint64 `json:"rowsReturned"`
 	NextErrors uint64 `json:"nextErrors"`
@@ -145,6 +146,7 @@ type TableExecutionStatsSnapshot struct {
 type TableExecutionStats struct {
 	mu           sync.Mutex
 	started      time.Time
+	planFingerprint string
 	closedAt     time.Time
 	nextCalls    uint64
 	rowsReturned uint64
@@ -164,6 +166,7 @@ type TableExecutionStats struct {
 func newTableExecutionStats(plans ...TablePlanNode) *TableExecutionStats {
 	s := &TableExecutionStats{started: time.Now(), operators: make(map[string]TableOperatorStats), nodes: make(map[string]TableOperatorStats), nodeOperations: make(map[string]string), nodeByOperator: make(map[string]string), ambiguousOperators: make(map[string]bool)}
 	if len(plans) > 0 {
+		s.planFingerprint, _ = TablePlanFingerprint(plans[0])
 		counts := make(map[string]int)
 		var visit func(TablePlanNode)
 		visit = func(node TablePlanNode) {
@@ -260,6 +263,7 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 	sort.Strings(unattributed)
 	return TableExecutionStatsSnapshot{
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
+		PlanFingerprint: s.planFingerprint,
 		NextErrors: s.nextErrors, Closed: s.closed, Completed: s.completed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
 		Operators: operators, Nodes: nodes, NodeOperations: nodeOperations, PhysicalNodes: physicalNodes, UnattributedOperators: unattributed,
