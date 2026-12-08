@@ -1,3 +1,10 @@
+## P10-907 — Table.Column cancellation test contract alignment
+
+- [x] Distinguish pre-canceled reads from cancellation during source iteration.
+- [x] Assert zero source acquisition for pre-canceled reads and successful retry.
+- [x] Preserve close-failure terminal behavior for in-flight cancellation.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-906 — Pre-canceled Table.Column source-open boundary
 
 - [x] Check host cancellation before opening the source iterator.
