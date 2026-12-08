@@ -99,9 +99,16 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 		it.lock.Lock()
 		buffered := it.snapshot()
 		if buffered == nil {
+			if materializeErr := it.materializeErr(); materializeErr != nil {
+				it.lock.Unlock()
+				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", materializeErr)
+			}
 			var err error
 			buffered, err = it.source.Buffer(context)
 			if err != nil {
+				if !isTransientEvaluationError(err) {
+					it.cacheMaterializeErr(err)
+				}
 				it.lock.Unlock()
 				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", err)
 			}
