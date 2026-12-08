@@ -1,3 +1,13 @@
+# P10-1139 — Subprocess contention and crash semantics for Join accuracy locks
+
+- [x] Exercise lock contention with a separate OS process.
+- [x] Verify parent acquisition succeeds after child release.
+- [x] Verify abrupt child exit leaves owner evidence and fails closed.
+- [x] Verify explicit operator cleanup after child termination permits reacquisition.
+- [x] Protect replacement lock owners with a random owner token.
+- [ ] Add a documented operator recovery command with explicit confirmation and audit output.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 ## P10-1138 — Cross-process Join accuracy lifecycle serialization
 
 - [x] Define an optional lifecycle-lock capability for persistent stores.
