@@ -1,3 +1,9 @@
+## P10-1149 — Read-only snapshot lock inspection
+
+Added `InspectJoinOrderAccuracyLocks`, which reports lifecycle and snapshot-I/O lock states without changing the filesystem. The report distinguishes missing and empty directories and exposes owner tokens only from regular files, enabling an auditable operator recovery sequence. Added tests for missing locks, empty locks, initialized locks, invalid paths, and symlink safety. Details: `docs/P10-1149.md`.
+
+Validation remains pending. The latest Actions run had all five jobs fail before recording any steps; no Go test or race pass is claimed.
+
 ## P10-1148 — Recovery of locks interrupted before owner initialization
 
 Added additive recovery APIs for lifecycle and snapshot-I/O lock directories left empty when a process exits between directory creation and owner-token persistence. Recovery requires explicit no-active-writer confirmation, quarantines the directory under a unique name, and verifies that it remains empty before deletion. If evidence appears during the transition, the directory is restored and recovery fails closed. Added tests for confirmation, non-empty evidence preservation, lifecycle reacquisition, and I/O lock recovery. Details: `docs/P10-1148.md`.
