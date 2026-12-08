@@ -1,3 +1,15 @@
+## P10-1131 — Plan-scoped calibrated cardinality blending
+
+- [x] Require exact expected plan fingerprint equality before using calibration.
+- [x] Reuse sample-count and per-stage stability acceptance policy.
+- [x] Scale bounded observed-data weight with independent sample count.
+- [x] Blend optimizer estimates and observed medians with overflow-safe arithmetic.
+- [x] Return detached stage priors and leave optimizer/base statistics unchanged.
+- [ ] Integrate calibrated priors into DP candidate transitions with explicit stage mapping and differential cost tests.
+- [ ] Add timestamped feedback and bounded time decay only after execution records carry trustworthy observation timestamps.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on a functioning Go runner.
+
+
 ## P10-1130 — Join calibration acceptance policy
 
 - [x] Define explicit minimum sample and maximum dispersion policy.
