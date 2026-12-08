@@ -483,6 +483,7 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	// copying it; its existing reservation follows the retained slice.
 	it.activeKeys = it.candidateKeys
 	it.activeKeyBytes = it.candidateKeyBytes
+	it.candidateKeyBytes = 0
 	it.activeRows = append(it.activeRows, it.candidate)
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
 	it.candidate = Value{}
