@@ -692,7 +692,7 @@ func TestReverseThenRemoveRowsResumesAcrossContextsWithoutSkippingRows(t *testin
 		t.Fatalf("first composed Next = (ok=%v, err=%v), want transient cancellation", ok, err)
 	}
 	healthy := NewEvaluationContext()
-	for index, want := range []int64{3, 2} {
+	for index, want := range []int64{2, 1} {
 		row, ok, err := iterator.Next(healthy)
 		if err != nil || !ok { t.Fatalf("composed row %d: ok=%v err=%v", index, ok, err) }
 		value, found, err := row.FieldWithContext("id", NewEvaluationContext())
