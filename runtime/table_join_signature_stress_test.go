@@ -3,6 +3,8 @@ package runtime
 import (
 	"fmt"
 	"math/rand"
+	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -336,13 +338,14 @@ func TestRetainJoinOrderDPFrontierHighCardinalityMatchesSortedReference(t *testi
 	for i := range candidates {
 		// Repeated signatures exercise representative replacement while
 		// randomized costs and feedback lineage exercise the bounded heap.
-		signature := fmt.Sprintf("state-%03d", rng.Intn(180))
+		feedbackApplied := rng.Intn(4) != 0
+		signature := fmt.Sprintf("state-%03d-feedback-%t", rng.Intn(180), feedbackApplied)
 		order := []int{i % 13, (i*7 + 3) % 13}
 		candidates[i] = joinOrderDPRankedState{
 			state: joinOrderDPState{
 				work: uint64(rng.Intn(10000)),
 				order: order,
-				feedbackApplied: rng.Intn(4) != 0,
+				feedbackApplied: feedbackApplied,
 			},
 			signature: signature,
 		}
