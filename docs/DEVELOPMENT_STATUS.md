@@ -1,3 +1,7 @@
+## P10-1053 — Retained reservation transfer/release lifecycle
+
+Added a 128-round concurrent Transfer-versus-Release regression for retained byte reservations. It checks both legal linearization orders, verifies that unrelated charges in origin/destination EvaluationContexts are preserved, and ensures the transferred charge cannot survive terminal Release. Validation pending. Details: `docs/P10-1053.md`.
+
 ## CI execution note — P10-1052
 
 The push workflow for commit `99b1eb6` again ended with all five required jobs marked failed. GitHub's job response contains no step details (`steps: null`), so this run does not establish whether formatting or Go tests started. Keep P10-1052 validation pending; do not infer a source-level test failure or a pass from these job conclusions.
