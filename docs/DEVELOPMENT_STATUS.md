@@ -1,3 +1,9 @@
+## P10-853 — Temporary scratch and lazy column capacity accounting
+
+The default `Table.ToList` text-combiner path now separates its temporary row Value slice, `[]string` parts buffer, and CSV-quoted intermediate strings from the retained joined output string. Temporary charges use a row-scoped reservation released immediately after combining; only the joined string and result-list slot remain charged on success. Custom combiner arguments remain charged as potentially escaping callback inputs.
+
+Lazy `Table.ToColumns` now grows its output column slices explicitly. It reserves the new capacity before allocation/copy, then refunds the previous capacity after all columns have moved. The retained charge therefore follows actual geometric slice capacity rather than logical row count. Added tests for scratch release on success/Close failure, CSV quoting estimates, and lazy capacity accounting. Local tests have not been executed.
+
 ## P10-852 — Scoped output-budget ownership for eager table conversions
 
 `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` now account for conversion-owned output storage through a dedicated retained-byte reservation. Failed conversions release only that reservation; successful conversions detach it so the returned value remains charged. Callback-produced values and temporary/source-side charges are not refunded. Added regression tests for both failure rollback and successful ownership transfer across all three APIs. Local tests have not been executed.
