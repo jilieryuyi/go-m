@@ -891,7 +891,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		}
 		// Exhaustion is terminal for this iterator. Release the probe cursor
 		// and retained build/index state now, and surface a close failure.
-		it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOutObserved: true})
+		if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOutObserved: true}) }
 		if closeErr := it.Close(); closeErr != nil {
 			it.terminalErr = closeErr
 			return Value{}, false, closeErr
