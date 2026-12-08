@@ -1,3 +1,7 @@
+## P10-790 — Join → Project → Filter dependency and lazy-field semantics
+
+Added the reverse operator-order regression: Project must retain predicate dependencies, while Filter only demands the fields used by its predicate and unrelated projected fields remain lazy. Next combine this ordering with cancellation during predicate evaluation and byte-budget exhaustion to validate resumability and budget ownership.
+
 ## P10-789 — Multi-row Join → Filter → Project lazy-field demand
 
 Extended the lazy-field demand invariant across multiple input rows: rejected rows must not force projected payloads, while accepted rows still project normally. Next cover Project-before-Filter dependencies, then cancellation/retry and budget-transfer behavior across both operator orders.
