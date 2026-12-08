@@ -491,4 +491,4 @@ Updated the fused Project/Filter/Distinct cleanup regression: after an explicit 
 ## P10-932 — Join build graph detachment
 
 After successful right-side materialization, streaming Join drops the original build-source pointer and the private snapshot's provenance edge to that source graph. Retry behavior is unchanged because detachment occurs only after materialization succeeds. Right Semi, Right Outer, and Full Outer now join Right Anti in the right-tail row-release regression coverage. A dedicated test checks source-graph detachment and budget cleanup. Details: `docs/P10-932.md`.
-- Validation: local Go tests, gofmt, race, and vet not run; CI status pending.
+- Validation: local Go tests, gofmt, race, and vet not run. GitHub Actions run #17081 was retried; all five jobs again failed before runner allocation (empty step lists/no logs), so no source test result is available.
