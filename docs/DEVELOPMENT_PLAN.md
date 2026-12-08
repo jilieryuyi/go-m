@@ -1,3 +1,11 @@
+## P10-1041 — Reduce temporary key vectors in global Group
+
+- [x] Encode hashable global group keys directly from row fields.
+- [x] Avoid a temporary key-value slice when a row joins an existing hashable group.
+- [x] Reuse the encoded key when inserting a newly created group.
+- [x] Preserve all-key evaluation order for composite fallback and retain Join's independent short-circuit semantics.
+- [ ] Run formatting, focused regression tests, allocation benchmark, full suite, race, and vet on exact HEAD.
+
 ## P10-1040 — Encode rational Join keys without RatString temporaries
 
 - [x] Encode integer and fractional numeric keys through `big.Int.Append` into a local buffer.
