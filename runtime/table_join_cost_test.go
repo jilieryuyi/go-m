@@ -32,8 +32,8 @@ func TestEstimateJoinCostAccountsForSkewAndTracking(t *testing.T) {
 	if got.TrackingCost != 10000 {
 		t.Fatalf("tracking cost = %d, want 10000", got.TrackingCost)
 	}
-	if got.CandidateCost != 20000000 {
-		t.Fatalf("candidate cost = %d, want 20000000", got.CandidateCost)
+	if got.CandidateCost != 400000 || got.WorstCaseCandidateCost != 20000000 {
+		t.Fatalf("candidate/worst-case costs = %d/%d, want 400000/20000000", got.CandidateCost, got.WorstCaseCandidateCost)
 	}
 }
 
