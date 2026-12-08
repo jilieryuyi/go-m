@@ -1,3 +1,7 @@
+## P10-896 — validate pending-value generator lifecycle
+
+Hardened the internal List generator lifecycle validator around the deferred cache-admission state: a retained pending value must have a valid payload and a live producer, and cannot coexist with active production or terminal state. The validator now rejects orphaned payloads, missing payloads, and pending values combined with running/EOF/failure states. Added lifecycle matrix regression cases. Internal runtime validation only; no public API, M semantics, standard-library behavior, or dependencies changed. Tests and race detector remain unverified.
+
 ## P10-895 — mixed cancellation across three nested generators
 
 Added a three-level nested memoized List regression with twelve concurrent waiters, five independently canceled and seven remaining live. It verifies cancellation isolation across the outer/middle/inner producer chain, exactly-once production at each layer, successful publication for the owner and live waiters, and stable lifecycle state across all three generators. Test-only; runtime/API/M semantics/dependencies unchanged. Go tests and race detector remain unverified.
