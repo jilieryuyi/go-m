@@ -1,3 +1,7 @@
+## P10-1040 — Encode rational Join keys without RatString temporaries
+
+Production optimization: numeric join-key components now use `big.Int.Append` to encode numerator and (for non-integers) denominator directly into a local byte buffer, rather than calling `big.Rat.RatString` to create intermediate strings. The canonical integer/fraction representation and existing key framing are preserved. Added positive and negative rational format cases and included a fraction in the allocation benchmark. Go execution is unavailable in this session; formatting, compilation, tests, benchmark, race, and vet remain unverified. Allocation improvement is not yet measured. Details: `docs/P10-1040.md`.
+
 ## P10-1039 — Reduce temporary allocations in Join key encoding
 
 Production optimization: `writeTableValueKey` now writes the decimal byte-length prefix through `strconv.AppendInt` into a fixed local buffer instead of allocating an `strconv.Itoa` result string for every key component. The encoded format and composite fallback semantics remain unchanged. Added exact-format regression coverage for scalar kinds, empty/delimiter text, and multibyte UTF-8, plus an allocation-reporting microbenchmark. Go execution is unavailable in this session; formatting, compilation, tests, benchmark, race, and vet remain unverified. Details: `docs/P10-1039.md`.
