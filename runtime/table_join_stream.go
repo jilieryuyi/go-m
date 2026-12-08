@@ -789,12 +789,13 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			left,matched:=it.currentLeft,it.matched
 			if matched && it.kind == JoinKindLeftSemi {
 				it.haveLeft = false
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1, RowsOutObserved: true}) }
 				return left, true, nil
 			}
 			if !matched && it.kind == JoinKindLeftAnti {
 				it.haveLeft=false
 				it.commitOutputReservation()
-				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1, RowsOut: 1, RowsOutObserved: true}) }
 				return left, true, nil
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
