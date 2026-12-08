@@ -841,5 +841,4 @@ func TestLocalGroupStreamingAccountsAndTransfersKeyVectorReservation(t *testing.
 	if got := second.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after clearing active group = %d, want 0", got)
 	}
-	iterator.retainedReservation.Release()
 }
