@@ -424,9 +424,7 @@ func TestTableDistinctFallbackFingerprintCollisionsPreserveUnequalRows(t *testin
 	if got.RowCount() != 96 {
 		t.Fatalf("Distinct row count = %d, want 96 (all unequal colliding candidates retained)", got.RowCount())
 	}
-	for i := 0; i < got.RowCount(); i++ {
-		row, ok := got.Row(i)
-		if !ok { t.Fatalf("missing output row %d", i) }
+	for i, row := range got.Rows() {
 		payload, found := row.Field("payload")
 		if !found { t.Fatalf("output row %d has no payload", i) }
 		values, ok := payload.List()
