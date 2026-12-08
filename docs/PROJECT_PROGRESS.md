@@ -1,3 +1,7 @@
+## P10-1258 — Compare stage frontier policy across statistics profiles
+
+Extended the statistics-profile exhaustive-oracle experiment to compare fixed capacity 32 with the same 8/16/24/32/48/64/64 stage ceilings across low-NDV uniform, high-NDV uniform, and high-skew profiles. Each comparison reports oracle Regret, generated candidate volume, peak frontier, and stage-cap events. This tests policy transfer across synthetic statistics profiles; it does not establish a production adaptive model or universal default. Test-only; Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1258.md`.
+
 ## P10-1257 — Evaluate stage-based Join frontier policy on seeded graphs
 
 Extended the 16-seed, eight-relation deterministic connected-graph experiment to compare fixed capacity 32 with stage ceilings 8/16/24/32/48/64/64 for subset sizes 2–8. Each run compares both plans with the exhaustive oracle and records regret, candidates generated before retention, and peak frontier. Aggregate output reports dynamic wins/ties/losses plus mean regret/candidate volume and peak frontier. Test-only; no production default change. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1257.md`.
