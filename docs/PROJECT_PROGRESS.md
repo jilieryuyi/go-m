@@ -1,3 +1,7 @@
+## P10-1233 — Join frontier continuation diversity
+
+Added regressions against the production Top-K + baseline + cardinality/NDV reservation composition. A capacity-four fixture verifies retention of the cheapest baseline, minimum-cardinality continuation, and per-key maximum-NDV continuations across two Join Keys; 64 seeded candidate permutations must preserve the same representatives. A Pareto integration case verifies dominated-state removal and preservation of an incomparable work/NDV trade-off through all-fit retention. No production policy changed. Go tests/race/vet remain unverified. Latest Actions run failed all five jobs, including runner-only smoke; no step summaries/artifacts were available, so root cause is unresolved. Details: `docs/P10-1233.md`.
+
 ## P10-1232 — Frontier capacity permutation invariance
 
 Added a deterministic 768-candidate/192-signature regression that checks K=16/32/64/128/256 under baseline reservation. Twenty-four seeded permutations must produce deeply identical retained frontiers at every capacity, covering duplicate signatures, late improved representatives, work/order ties, and feedback lineages. No production policy changed. Tests, race, vet, and benchmarks remain unverified; hosted Actions jobs currently fail before step summaries and their logs return BlobNotFound. Details: `docs/P10-1232.md`.
