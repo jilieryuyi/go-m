@@ -131,12 +131,16 @@ func (catalog *JoinStatisticsCatalog) Get(name string, sourceVersion uint64) (Jo
 		return JoinStatisticsSnapshot{}, false
 	}
 	catalog.mu.Lock()
-	defer catalog.mu.Unlock()
 	entry, ok := catalog.entries[name]
 	if !ok || entry.snapshot.SourceVersion != sourceVersion {
+		catalog.mu.Unlock()
 		return JoinStatisticsSnapshot{}, false
 	}
-	return cloneJoinStatisticsSnapshot(entry.snapshot), true
+	snapshot := entry.snapshot
+	catalog.mu.Unlock()
+	// Published snapshots are immutable inside the catalog. Clone after
+	// releasing the lock so large statistics maps do not block publishers.
+	return cloneJoinStatisticsSnapshot(snapshot), true
 }
 
 // Invalidate removes name only when its current source version matches.
