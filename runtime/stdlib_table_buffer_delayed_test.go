@@ -943,6 +943,17 @@ func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) 
 }
 
 
+type delayedBufferObservedContext struct {
+	context.Context
+	doneCalled chan struct{}
+	once sync.Once
+}
+
+func (ctx *delayedBufferObservedContext) Done() <-chan struct{} {
+	ctx.once.Do(func() { close(ctx.doneCalled) })
+	return ctx.Context.Done()
+}
+
 func TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers(t *testing.T) {
 	rows := []Value{retryTestRow(101), retryTestRow(102)}
 	var opens int
@@ -970,15 +981,18 @@ func TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers(t *test
 	<-gate // Hold the shared gate so this iterator waits inside Next.
 
 	host, cancel := context.WithCancel(context.Background())
+	observedHost := &delayedBufferObservedContext{Context: host, doneCalled: make(chan struct{})}
 	nextDone := make(chan error, 1)
 	go func() {
-		_, rowOK, nextErr := closing.Next(NewEvaluationContextWithContext(host))
+		_, rowOK, nextErr := closing.Next(NewEvaluationContextWithContext(observedHost))
 		if rowOK || !errors.Is(nextErr, context.Canceled) {
 			nextDone <- fmt.Errorf("Next=(ok=%t, err=%v), want context.Canceled", rowOK, nextErr)
 			return
 		}
 		nextDone <- nil
 	}()
+	// Done is consulted only after Next owns nextMu and starts waiting for gate.
+	<-observedHost.doneCalled
 	closeStarted := make(chan struct{})
 	closeDone := make(chan error, 1)
 	go func() {
