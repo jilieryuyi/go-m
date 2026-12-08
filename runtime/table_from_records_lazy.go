@@ -244,14 +244,11 @@ func tableColumnsFromTypeValueWithReservation(value Value, reservation *retained
 		return nil, 0, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
 	}
 	context := reservation.Context()
-	stagingBytes, err := tableTypeFieldsSchemaBytes(typ.Row.Fields, context)
+	// Reserve each schema slot and nested graph node before growing the
+	// staging stack or allocating/cloning the TableColumn slice.
+	stagingBytes, err := reserveTableTypeFieldsSchema(typ.Row.Fields, reservation)
 	if err != nil {
 		return nil, 0, fmt.Errorf("Table type schema budget: %w", err)
-	}
-	// Admit the complete nested graph before allocating the TableColumn slice
-	// or cloning any field type.
-	if err := reservation.Reserve(stagingBytes); err != nil {
-		return nil, 0, fmt.Errorf("Table type schema snapshot: %w", err)
 	}
 	columns := make([]TableColumn, len(typ.Row.Fields))
 	for i, field := range typ.Row.Fields {
@@ -296,89 +293,146 @@ func addTableSchemaProduct(total *int64, count int, unit int64) error {
 	return addTableSchemaBudget(total, int64(count)*unit)
 }
 
-// semanticTypeGraphBudgetBytes counts each inline type node and each pointed
-// node once, so shared subgraphs and recursive pointers terminate safely.
-func semanticTypeGraphBudgetBytes(root semantic.Type, context *EvaluationContext) (int64, error) {
-	total := int64(0)
+// walkSemanticTypeGraph accounts for each inline node and each pointed node
+// once. The callback runs before child work items are appended, allowing the
+// caller to reserve memory before the traversal grows its stack.
+func walkSemanticTypeGraph(root semantic.Type, account func(int64) error) error {
+	accountNode := func(typ *semantic.Type) error {
+		if err := account(tableSchemaTypeNodeBudgetBytes); err != nil {
+			return err
+		}
+		return account(int64(len(typ.Name)))
+	}
+	if err := accountNode(&root); err != nil {
+		return err
+	}
 	stack := []tableSchemaTypeTask{{typ: &root}}
 	visited := make(map[*semantic.Type]struct{})
 	for len(stack) > 0 {
-		if context != nil {
-			if err := context.HostContext().Err(); err != nil {
-				return 0, err
-			}
-		}
-		last := len(stack)-1
+		last := len(stack) - 1
 		typ := *stack[last].typ
 		stack = stack[:last]
-		if err := addTableSchemaBudget(&total, tableSchemaTypeNodeBudgetBytes); err != nil { return 0, err }
-		if err := addTableSchemaBudget(&total, int64(len(typ.Name))); err != nil { return 0, err }
-		if err := addTableSchemaProduct(&total, len(typ.Fields), tableSchemaTypeFieldBudgetBytes); err != nil { return 0, err }
-		if err := addTableSchemaProduct(&total, len(typ.Parameters), tableSchemaTypeParameterBudgetBytes); err != nil { return 0, err }
+
+		if err := addTableSchemaProductCallback(account, len(typ.Fields), tableSchemaTypeFieldBudgetBytes); err != nil {
+			return err
+		}
+		if err := addTableSchemaProductCallback(account, len(typ.Parameters), tableSchemaTypeParameterBudgetBytes); err != nil {
+			return err
+		}
 		for _, field := range typ.Fields {
-			if err := addTableSchemaBudget(&total, int64(len(field.Name))); err != nil { return 0, err }
+			if err := account(int64(len(field.Name))); err != nil {
+				return err
+			}
 			fieldType := field.Type
+			if err := accountNode(&fieldType); err != nil {
+				return err
+			}
 			stack = append(stack, tableSchemaTypeTask{typ: &fieldType})
 		}
 		for _, parameter := range typ.Parameters {
-			if err := addTableSchemaBudget(&total, int64(len(parameter.Name))); err != nil { return 0, err }
+			if err := account(int64(len(parameter.Name))); err != nil {
+				return err
+			}
 			parameterType := parameter.Type
+			if err := accountNode(&parameterType); err != nil {
+				return err
+			}
 			stack = append(stack, tableSchemaTypeTask{typ: &parameterType})
 		}
 		for _, pointer := range []*semantic.Type{typ.Item, typ.Return, typ.Row} {
-			if pointer == nil { continue }
-			if _, exists := visited[pointer]; exists { continue }
+			if pointer == nil {
+				continue
+			}
+			if _, exists := visited[pointer]; exists {
+				continue
+			}
 			visited[pointer] = struct{}{}
+			if err := accountNode(pointer); err != nil {
+				return err
+			}
 			stack = append(stack, tableSchemaTypeTask{typ: pointer})
 		}
 	}
-	return total, nil
+	return nil
 }
 
-// tableColumnsSchemaBytes estimates one independently owned schema snapshot.
-func tableSchemaBaseBytes(columns int) (int64, error) {
+func addTableSchemaProductCallback(account func(int64) error, count int, unit int64) error {
 	const maxInt64 = int64(^uint64(0) >> 1)
-	count := int64(columns)
-	if count < 0 || count > maxInt64/tableSchemaColumnBudgetBytes {
-		return 0, fmt.Errorf("schema allocation size overflow")
+	if count < 0 || unit < 0 || int64(count) > maxInt64/unit {
+		return fmt.Errorf("schema allocation size overflow")
 	}
-	return count * tableSchemaColumnBudgetBytes, nil
+	return account(int64(count) * unit)
 }
 
-func tableTypeFieldsSchemaBytes(fields []semantic.TypeField, context *EvaluationContext) (int64, error) {
-	total, err := tableSchemaBaseBytes(len(fields))
-	if err != nil { return 0, err }
+// semanticTypeGraphBudgetBytes exposes the deterministic estimate for tests
+// and diagnostics without charging an EvaluationContext.
+func semanticTypeGraphBudgetBytes(root semantic.Type, context *EvaluationContext) (int64, error) {
+	total := int64(0)
+	err := walkSemanticTypeGraph(root, func(amount int64) error {
+		if context != nil {
+			if err := context.HostContext().Err(); err != nil {
+				return err
+			}
+		}
+		return addTableSchemaBudget(&total, amount)
+	})
+	return total, err
+}
+
+func reserveSemanticTypeGraph(root semantic.Type, reservation *retainedByteReservation) (int64, error) {
+	if reservation == nil {
+		return 0, fmt.Errorf("nil table schema reservation")
+	}
+	total := int64(0)
+	err := walkSemanticTypeGraph(root, func(amount int64) error {
+		if context := reservation.Context(); context != nil {
+			if err := context.HostContext().Err(); err != nil {
+				return err
+			}
+		}
+		if err := reservation.Reserve(amount); err != nil {
+			return err
+		}
+		return addTableSchemaBudget(&total, amount)
+	})
+	return total, err
+}
+
+func reserveTableTypeFieldsSchema(fields []semantic.TypeField, reservation *retainedByteReservation) (int64, error) {
+	if reservation == nil {
+		return 0, fmt.Errorf("nil table schema reservation")
+	}
+	if err := reservation.ReserveSchema(int64(len(fields)), "Table type schema columns"); err != nil {
+		return 0, err
+	}
+	total := int64(len(fields)) * tableSchemaColumnBudgetBytes
 	for _, field := range fields {
-		if context != nil {
-			if err := context.HostContext().Err(); err != nil { return 0, err }
+		typeBytes, err := reserveSemanticTypeGraph(field.Type, reservation)
+		if err != nil {
+			return 0, err
 		}
-		typeBytes, err := semanticTypeGraphBudgetBytes(field.Type, context)
-		if err != nil { return 0, err }
-		if err := addTableSchemaBudget(&total, typeBytes); err != nil { return 0, err }
-	}
-	return total, nil
-}
-
-func tableColumnsSchemaBytes(columns []TableColumn, context *EvaluationContext) (int64, error) {
-	total, err := tableSchemaBaseBytes(len(columns))
-	if err != nil { return 0, err }
-	for _, column := range columns {
-		if context != nil {
-			if err := context.HostContext().Err(); err != nil { return 0, err }
+		if err := addTableSchemaBudget(&total, typeBytes); err != nil {
+			return 0, err
 		}
-		if column.Type == nil { continue }
-		typeBytes, err := semanticTypeGraphBudgetBytes(*column.Type, context)
-		if err != nil { return 0, err }
-		if err := addTableSchemaBudget(&total, typeBytes); err != nil { return 0, err }
 	}
 	return total, nil
 }
 
 func reserveTableColumnsSchema(reservation *retainedByteReservation, columns []TableColumn, operation string) error {
-	if reservation == nil { return fmt.Errorf("nil table schema reservation") }
-	bytes, err := tableColumnsSchemaBytes(columns, reservation.Context())
-	if err != nil { return fmt.Errorf("%s: %w", operation, err) }
-	if err := reservation.Reserve(bytes); err != nil { return fmt.Errorf("%s: %w", operation, err) }
+	if reservation == nil {
+		return fmt.Errorf("nil table schema reservation")
+	}
+	if err := reservation.ReserveSchema(int64(len(columns)), operation); err != nil {
+		return err
+	}
+	for _, column := range columns {
+		if column.Type == nil {
+			continue
+		}
+		if _, err := reserveSemanticTypeGraph(*column.Type, reservation); err != nil {
+			return fmt.Errorf("%s: %w", operation, err)
+		}
+	}
 	return nil
 }
 
