@@ -1,3 +1,8 @@
+## P10-920 — nested immutable values in eager table projections
+
+Added regression coverage for nested List/Record/Text values flowing through `Table.ToRows` and `Table.ToColumns`. Tests verify nested values remain intact and that budgets charge newly allocated output containers without recursively double-charging immutable payloads already owned by the input snapshot. Existing shallow-copy behavior is correct; no production change was needed. Details: `docs/P10-920.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-919 — combined iterator-error rollback for eager conversions
 
 Added a three-way regression matrix for `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` when both iterator read and close fail. It verifies both errors survive, no partial result is published, Close runs once, and schema/output budget reservations fully roll back. Existing production cleanup already meets this contract. Details: `docs/P10-919.md`.
