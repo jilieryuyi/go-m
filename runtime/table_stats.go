@@ -25,6 +25,9 @@ type TableOperatorStats struct {
 	// ShortCircuitProbeRows counts probe rows whose candidate scan stopped
 	// early after a decisive match (currently LeftSemi).
 	ShortCircuitProbeRows uint64 `json:"shortCircuitProbeRows,omitempty"`
+	// ShortCircuitProbeRowsObserved distinguishes a measured zero from absent LeftSemi telemetry.
+	ShortCircuitProbeRowsObserved bool `json:"shortCircuitProbeRowsObserved,omitempty"`
+
 	Matches uint64 `json:"matches,omitempty"`
 	UnmatchedLeft uint64 `json:"unmatchedLeft,omitempty"`
 	UnmatchedRight uint64 `json:"unmatchedRight,omitempty"`
