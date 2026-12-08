@@ -252,3 +252,28 @@ func TestRemoveRowsLazyRetainsTailRowWhenSourceCancelsAfterRead(t *testing.T) {
 	}
 	if inner.index != 3 { t.Fatalf("source index = %d, want 3", inner.index) }
 }
+
+func TestRemoveRowsLazyDoesNotReadSourceWithPreCancelledContext(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2)}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	inner := &removeRowsCancelAfterReadIterator{rows: rows}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.RemoveRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-cancelled Next = (ok=%v, err=%v), want cancellation", ok, err)
+	}
+	if inner.index != 0 { t.Fatalf("source advanced under pre-cancelled context: %d", inner.index) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || row.String() != rows[0].String() {
+		t.Fatalf("healthy retry = (%v, %v, %v), want first row", row, ok, err)
+	}
+}
