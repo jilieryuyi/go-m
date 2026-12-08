@@ -1670,6 +1670,12 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 			if fieldErr != nil {
 				return nil, fmt.Errorf("Table.Sort row %d column %q: %w", rowIndex, criterion.Column, fieldErr)
 			}
+			// A lazy field thunk may cancel the host context while still
+			// returning a value. Stop before evaluating another key on this
+			// row so cancellation cannot trigger further user-visible work.
+			if err := context.HostContext().Err(); err != nil {
+				return nil, fmt.Errorf("Table.Sort row %d column %q: %w", rowIndex, criterion.Column, err)
+			}
 			if !found {
 				return nil, fmt.Errorf("Table.Sort row %d is missing column %q", rowIndex, criterion.Column)
 			}
