@@ -104,3 +104,26 @@ func TestAnalyzeJoinExecutionFeedbackFromPlan(t *testing.T) {
 		t.Fatalf("unexpected plan feedback analysis: errors=%+v summary=%+v", errors, summary)
 	}
 }
+
+
+func TestAnalyzeJoinExecutionFeedbackForPlanUsesContentFingerprint(t *testing.T) {
+	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{6}}
+	tablePlan := TablePlanNode{ID: "n0", Operation: "Join"}
+	snapshot := TableExecutionStatsSnapshot{
+		Closed: true,
+		Completed: true,
+		Nodes: map[string]TableOperatorStats{"n0": {RowsOut: 7, RowsOutObserved: true}},
+		NodeOperations: map[string]string{"n0": "Join"},
+	}
+	planID, errors, summary, err := AnalyzeJoinExecutionFeedbackForPlan(joinPlan, tablePlan, snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if planID != expected || len(errors) != 1 || summary.Steps != 1 {
+		t.Fatalf("unexpected fingerprinted analysis: id=%q errors=%+v summary=%+v", planID, errors, summary)
+	}
+}
