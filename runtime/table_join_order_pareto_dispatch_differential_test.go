@@ -599,3 +599,34 @@ func TestJoinOrderParetoBenchmarkShapesRemainDifferentiallyEquivalent(t *testing
 		})
 	}
 }
+
+func TestJoinOrderParetoStageBenchmarkFixturesCoverNestedHistogramShapes(t *testing.T) {
+	for _, shape := range []struct {
+		name string
+		groupCount int
+	}{
+		{name: "homogeneous", groupCount: 1},
+		{name: "partitioned_4", groupCount: 4},
+		{name: "partitioned_16", groupCount: 16},
+	} {
+		t.Run(shape.name, func(t *testing.T) {
+			states := makeJoinOrderParetoPartitionedBenchmarkStates(96, shape.groupCount)
+			groups := buildJoinOrderParetoCompatibilityGroups(states)
+			if len(groups.byKey) != shape.groupCount {
+				t.Fatalf("compatibility groups=%d, want %d", len(groups.byKey), shape.groupCount)
+			}
+			for key, state := range states {
+				if len(state.valueFrequency) != 2 {
+					t.Fatalf("state %q has %d nested histogram maps, want 2", key, len(state.valueFrequency))
+				}
+				bucketCount := 0
+				for _, buckets := range state.valueFrequency {
+					bucketCount += len(buckets)
+				}
+				if bucketCount != 16 {
+					t.Fatalf("state %q has %d histogram buckets, want 16", key, bucketCount)
+				}
+			}
+		})
+	}
+}
