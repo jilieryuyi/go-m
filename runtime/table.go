@@ -1774,7 +1774,10 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("Table.Sort row %d materialization: %w", i, err)
 		}
-		materializedRow, recordErr := RecordValue(fields...)
+		// FieldsWithContext returns a detached slice owned by this call.
+		// Transfer it into the new record instead of making RecordValue copy
+		// the entire field slice a second time.
+		materializedRow, recordErr := recordValueOwned(fields)
 		if recordErr != nil {
 			return nil, fmt.Errorf("Table.Sort row %d materialization: %w", i, recordErr)
 		}
