@@ -1773,9 +1773,6 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 					}
 				}
 				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
-				if adaptiveBudget {
-					budget = adjustJoinOrderFrontierBudgetByBoundaryGap(frontierCandidates, budget)
-				}
 				if diagnostics != nil {
 					diagnostics.PruneEvents++
 					diagnostics.CandidatesBeforeRetention += len(frontierCandidates)
@@ -1783,6 +1780,9 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 						diagnostics.PeakCandidates = len(frontierCandidates)
 					}
 				}
+				// Explicit global/stage ceilings constrain the adaptive
+				// baseline. The adaptive adjustment may contract below them,
+				// but a second clamp prevents it from exceeding either ceiling.
 				limited := false
 				if frontierLimit > 0 && budget > frontierLimit {
 					budget = frontierLimit
@@ -1792,7 +1792,19 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				for bits := nextMask; bits != 0; bits &= bits - 1 {
 					stageSize++
 				}
-				if stageLimit := stageLimits[stageSize]; stageLimit > 0 && budget > stageLimit {
+				stageLimit := stageLimits[stageSize]
+				if stageLimit > 0 && budget > stageLimit {
+					budget = stageLimit
+					limited = true
+				}
+				if adaptiveBudget {
+					budget = adjustJoinOrderFrontierBudgetByBoundaryGap(frontierCandidates, budget)
+				}
+				if frontierLimit > 0 && budget > frontierLimit {
+					budget = frontierLimit
+					limited = true
+				}
+				if stageLimit > 0 && budget > stageLimit {
 					budget = stageLimit
 					limited = true
 				}
