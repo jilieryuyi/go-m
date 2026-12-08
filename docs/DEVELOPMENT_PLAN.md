@@ -1,3 +1,11 @@
+## P10-863 follow-up — apply graph-aware reservations at snapshot boundaries
+
+- [x] Eager schema constructors charge one nested graph snapshot plus a separate column-only lookup index.
+- [x] Normalized-row adoption uses graph-aware schema snapshot accounting.
+- [x] Table.Materialize reserves nested semantic types before cloning its schema.
+- [x] Graph traversal reserves node/slot work incrementally before growing the traversal stack.
+- [ ] Run gofmt, focused tests, full tests, race, and vet on exact HEAD.
+
 ## P10-863 — Nested semantic type graph budgeting
 
 - [x] Add iterative semantic type graph size estimation with shared-subgraph and recursive-pointer handling.
