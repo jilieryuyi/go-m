@@ -147,3 +147,24 @@ func BenchmarkStreamingJoinCompositeFallbackRepeatedProbeKeys(b *testing.B) {
 		if _, err := joined.Materialize(NewEvaluationContext(), 0); err != nil { b.Fatal(err) }
 	}
 }
+
+
+// BenchmarkCanonicalTableKeyArity measures the shared scalar key encoder at
+// increasing key-vector widths. Values are prepared outside the timed loop.
+func BenchmarkCanonicalTableKeyArity(b *testing.B) {
+	for _, width := range []int{1, 2, 4, 8, 16, 32} {
+		b.Run(fmt.Sprintf("Fields%d", width), func(b *testing.B) {
+			values := make([]Value, width)
+			for i := range values {
+				values[i] = NumberFromInt64(int64(i))
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, ok, err := tableValuesKey(values); err != nil || !ok {
+					b.Fatalf("tableValuesKey = (ok=%t, err=%v)", ok, err)
+				}
+			}
+		})
+	}
+}
