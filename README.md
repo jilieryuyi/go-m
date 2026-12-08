@@ -1,3 +1,4 @@
+- [P10-895 — mixed cancellation across three nested generators](docs/P10-895.md)
 - [P10-894 — canceled nested-list waiter isolation](docs/P10-894.md)
 - [P10-893 — exact nested outer memoized-prefix length](docs/P10-893.md)
 - [P10-892 — concurrent nested generator readers](docs/P10-892.md)
