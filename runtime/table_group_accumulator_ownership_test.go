@@ -424,3 +424,30 @@ func TestTableAccumulatorSliceAddressRangeSkipsEmptyStorage(t *testing.T) {
 		t.Fatalf("zero-sized element range result ok=%v err=%v, want no range", ok, err)
 	}
 }
+
+
+func TestGroupIncrementalRejectsAccumulatorReuseAcrossAggregations(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("only-group")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := sharedMapAccumulator{}
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{
+		{Name: "first", NewAccumulator: func() TableAccumulator { return shared }},
+		{Name: "second", NewAccumulator: func() TableAccumulator { return shared }},
+	}, GroupKindGlobal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after cross-aggregation alias rejection", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "reused an accumulator instance") {
+		t.Fatalf("error=%v, want cross-aggregation reused-instance error", gotErr)
+	}
+	if shared["add"] != 1 {
+		t.Fatalf("shared map Add calls=%d, want only first aggregation to run", shared["add"])
+	}
+	if shared["close"] != 1 {
+		t.Fatalf("shared map Close calls=%d, want exactly one accepted owner", shared["close"])
+	}
+}
