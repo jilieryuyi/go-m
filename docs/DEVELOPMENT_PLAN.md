@@ -1,3 +1,11 @@
+## P10-823 — Budget reservation transfer and reclamation audit
+
+Audit retained-byte reservations and temporary working-set reservations across cursor EOF, cancellation, retry, and explicit Close. Add composed Table → nested Table → List stress tests that verify reservations are returned on every terminal path and are not double-released or charged to the wrong EvaluationContext. Fix any ownership-transfer defects found.
+
+## P10-822 — Long-running cursor retention and bounded memory
+
+Add repeated open/traverse/close cycles for lazy Table, nested expansion, and dynamic List cursors. Inspect retained adapter state after EOF, terminal errors, and explicit Close; use allocation/heap-oriented stress tests where deterministic assertions are possible. Verify shared memoization is retained only by the source List and not accidentally by closed cursors.
+
 ## P10-822 — Long-running cursor retention and bounded memory
 
 Add repeated open/traverse/close cycles for lazy Table, nested expansion, and dynamic List cursors. Inspect retained adapter state after EOF, terminal errors, and explicit Close; use allocation/heap-oriented stress tests where deterministic assertions are possible. Verify shared memoization is retained only by the source List and not accidentally by closed cursors.
