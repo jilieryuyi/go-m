@@ -42,7 +42,7 @@ func tableToListTextSizes(values []Value, delimiter string, quoteStyle int64) (s
 		}
 		length := int64(len(text))
 		quotedLength := length
-		if quoteStyle == 1 && (strings.Contains(text, delimiter) || strings.ContainsAny(text, "\"\\r\\n")) {
+		if quoteStyle == 1 && (strings.Contains(text, delimiter) || strings.ContainsAny(text, "\"\r\n")) {
 			quoteCount := int64(strings.Count(text, "\""))
 			if length > maxInt64-2-quoteCount {
 				return 0, 0, fmt.Errorf("Table.ToList text combiner output size overflow")
