@@ -1,3 +1,7 @@
+## P10-848 — Audit public Buffer handoff
+
+Verify that public `Table.Buffer` routes through `Table.Materialize` and therefore detaches the internal reservation while preserving the output charge. Add an explicit regression for Buffer so future refactors cannot bypass the public handoff. Keep delayed Buffer's shared token ownership separate. Continue auditing all internal materialization callers and design a table-level lifetime protocol before adding automatic release.
+
 ## P10-847 — Public Materialize reservation handoff
 
 Make the public Materialize ownership boundary explicit: it returns a snapshot but not its reservation token, so detach the internal token while preserving the evaluation budget charge. Keep internal callers that receive a token responsible for Release or shared ownership. Add regression coverage for retained accounting, then audit other wrappers that discard materializeWithReservation results. Do not release a detached charge from an iterator Close; the output may outlive that cursor.
