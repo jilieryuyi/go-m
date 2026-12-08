@@ -262,6 +262,7 @@ func listNumericAggregate(list Value, context *EvaluationContext, functionName s
 	if err != nil {
 		return Value{}, fmt.Errorf("%s: %w", functionName, err)
 	}
+	defer iterator.Close()
 	sum := new(big.Rat)
 	var count int64
 	for index := int64(0); ; index++ {
