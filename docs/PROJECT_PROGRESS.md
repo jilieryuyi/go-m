@@ -5262,3 +5262,8 @@ Updated the randomized sorted-reference oracle to preserve candidate accuracy li
 ## P10-1189 — Expand randomized Frontier lineage coverage
 
 Expanded randomized sorted-reference differential coverage to include both pre-existing exact and heuristic candidates, plus bounded, exact-fit, and over-capacity frontier limits. The generated states continue to include duplicate signatures and differing feedback/path lineage. The oracle checks preservation of the selected representative's accuracy flag when all candidates fit, and heuristic marking plus baseline reservation when pruning is required. Production code unchanged. Tests have not been run in this environment. Details: `docs/P10-1189.md`.
+
+
+## P10-1190 — Stress canonical Join state signatures
+
+Added 100-round deterministic randomized map-insertion-order coverage for canonical Join DP signatures using delimiter-rich keys and exact-frequency values, plus allocation benchmarks across singleton and multi-entry distribution shapes. This strengthens signature stability guarantees and establishes comparable allocation profiles for future optimization. Tests and benchmarks have not yet been executed locally; push-triggered CI status is checked separately. Details: `docs/P10-1190.md`.
