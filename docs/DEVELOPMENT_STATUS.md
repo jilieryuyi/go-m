@@ -5,7 +5,7 @@ Added two cleanup-failure regressions:
 - `TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF`: nested EOF Close fails, outer cleanup also fails; initial Next, terminal Next, and subsequent Close retain both causes, with exactly-once cleanup.
 
 The existing implementation correctly detaches nested ownership before Close, retains its error, closes outer, and joins both failures. No production change/API/dependency/StandardLibraryVersion change. Details: `docs/P10-819.md`.
-- Exact test commit Actions result pending inspection.
+- Exact test commit Actions run `47963419526` completed with all five jobs failed and zero steps recorded. No Go compiler/test output was produced; validation remains blocked before runner startup.
 
 ## P10-818 — Nested cursor early close, budget retry, and terminal failure
 
