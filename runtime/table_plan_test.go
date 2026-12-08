@@ -589,6 +589,42 @@ func BenchmarkTablePlanNodeIDFormatting(b *testing.B) {
 	})
 }
 
+
+func TestCloneTablePlanNodeDetachesWideChildMetadata(t *testing.T) {
+	root := TablePlanNode{
+		Operation: "Root",
+		Children: []TablePlanNode{{
+			Operation:     "Child",
+			OutputColumns: []string{"id", "value"},
+			ColumnLineage: []ColumnLineage{{
+				OutputName:    "value",
+				SourceName:    "input",
+				SourcePath:    []string{"nested", "value"},
+				SourceColumns: []string{"left", "right"},
+				Sources: []ColumnLineageSource{{
+					InputIndex: 1,
+					ColumnName: "value",
+					Path:       []string{"record", "value"},
+				}},
+			}},
+		}},
+	}
+	clone := cloneTablePlanNode(root)
+	clone.Children[0].OutputColumns[0] = "changed"
+	lineage := &clone.Children[0].ColumnLineage[0]
+	lineage.SourcePath[0] = "changed"
+	lineage.SourceColumns[0] = "changed"
+	lineage.Sources[0].Path[0] = "changed"
+
+	original := &root.Children[0]
+	if original.OutputColumns[0] != "id" ||
+		original.ColumnLineage[0].SourcePath[0] != "nested" ||
+		original.ColumnLineage[0].SourceColumns[0] != "left" ||
+		original.ColumnLineage[0].Sources[0].Path[0] != "record" {
+		t.Fatalf("clone mutation leaked into source: %+v", *original)
+	}
+}
+
 func BenchmarkCloneTablePlanNodeWide(b *testing.B) {
 	const width = 128
 	root := TablePlanNode{
