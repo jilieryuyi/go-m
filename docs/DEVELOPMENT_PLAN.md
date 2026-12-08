@@ -1,3 +1,7 @@
+## P10-805 — Partial lazy iterator factory cleanup matrix
+
+Added coverage for partial iterator + factory error, cleanup error aggregation, cleanup panic containment, and nil factory results. Confirms exactly-once cleanup and preservation of the initialization cause. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-805.md`.
+
 ## P10-804 — Fused pipeline Close error replay
 
 Extended the cross-wrapper lifecycle matrix to both fused Project → Filter → Distinct and Filter → Project → Distinct iterators. Explicit Close errors must replay through Next and repeated Close; upstream cleanup remains exactly once. Test-only. Details: `docs/P10-804.md`.
