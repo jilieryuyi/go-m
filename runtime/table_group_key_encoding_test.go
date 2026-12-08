@@ -64,10 +64,6 @@ func TestTableGroupAndDistinctAgreeOnCompositeFallback(t *testing.T) {
 	}
 }
 
-package runtime
-
-import "testing"
-
 // P10-1050: canonical scalar key encoding must preserve semantic equality:
 // equal numeric representations share a key, while unequal scalar values do not.
 func TestTableScalarKeyEncodingMatchesSemanticEquality(t *testing.T) {
