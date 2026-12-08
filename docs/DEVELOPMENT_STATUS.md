@@ -1,3 +1,9 @@
+## P10-1097 — Bound and validate Join-order frequency priors
+
+Added regression coverage for maximum-key-frequency clamping, zero/unknown-frequency fallback to the deterministic square-root prior, heuristic labeling, and immutability of caller-owned metadata. Removed a duplicate P10-1096 index entry from README. Details: `docs/P10-1097.md`.
+
+Implementation and tests are committed. The latest inspected Actions run failed before runner allocation (all five jobs had empty step lists); no Go test result is claimed. Local test execution is unavailable in this environment.
+
 ## P10-1086 — Path-sensitive DP state frontier
 
 Extended subset-DP join ordering to retain multiple states per relation subset, keyed by intermediate row count and deterministic propagated-NDV signatures. Identical statistical states are deduplicated; different path-dependent states remain eligible for later expansions. A bounded frontier retains at most 128 states per subset and marks retained states heuristic when truncation occurs. Added state-signature determinism and sensitivity tests. Details: `docs/P10-1086.md`.
