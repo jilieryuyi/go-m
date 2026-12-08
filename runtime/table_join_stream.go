@@ -329,6 +329,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	hashable := true
 	var matchTrackingBytes, hashIndexBytes, fallbackIndexBytes int64
 	var hashDistinctKeys uint64
+	var hashDuplicateRows, maxHashBucketRows uint64
 	indexReservation := newRetainedByteReservation(ctx)
 	matchTrackingReservation := newRetainedByteReservation(ctx)
 	published := false
@@ -420,7 +421,10 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			copy(grown, bucket)
 			bucket = grown
 		}
-		buckets[key] = append(bucket, i)
+		if exists { hashDuplicateRows++ }
+		bucket = append(bucket, i)
+		if uint64(len(bucket)) > maxHashBucketRows { maxHashBucketRows = uint64(len(bucket)) }
+		buckets[key] = bucket
 	}
 
 	it.rightRows = right
@@ -439,6 +443,8 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			JoinMatchTrackingBytes: uint64(matchTrackingBytes),
 			JoinHashIndexBytes: uint64(hashIndexBytes),
 			JoinHashDistinctKeys: hashDistinctKeys,
+			JoinHashDuplicateRows: hashDuplicateRows,
+			JoinMaxHashBucketRows: maxHashBucketRows,
 			JoinFallbackIndexBytes: uint64(fallbackIndexBytes),
 		}
 		it.stats.addOperatorAtNode("Join", it.nodeID, delta)
