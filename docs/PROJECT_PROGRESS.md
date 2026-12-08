@@ -5347,3 +5347,8 @@ The state-based frontier wrapper previously materialized a second slice of ranke
 ## P10-1206 — Remove per-call candidate-provider closures
 
 Refined the P10-1205 on-demand candidate path to use a small source descriptor with direct indexed access instead of passing capturing closures into the frontier core. The descriptor supports both state-backed candidates (signature generated on access) and already-ranked candidates (direct slice access). This avoids introducing a closure allocation as a side effect of eliminating the full intermediate ranked slice. The P10-1205 differential test and generated-vs-ranked allocation benchmark cover both paths. No Go test or benchmark execution is claimed.
+
+
+## P10-1207 — Pass Join frontier candidate source by value
+
+The candidate-source descriptor introduced in P10-1206 contains only slice headers and a workspace pointer. It is now passed to the shared frontier core by value, and its accessors use value receivers. This removes the explicit descriptor pointer allocation pattern (`&joinOrderFrontierCandidateSource{...}`) while preserving on-demand signature generation and direct ranked-slice access. Whether this changes actual heap allocations depends on compiler escape analysis and must be verified with the existing allocation benchmarks; no measured result is claimed.

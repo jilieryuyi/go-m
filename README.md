@@ -1,3 +1,4 @@
+- [P10-1207 — Pass Join frontier candidate source by value](docs/P10-1207.md)
 - [P10-1206 — Remove per-call candidate-provider closures](docs/P10-1206.md)
 - [P10-1205 — Generate Join frontier signatures on demand](docs/P10-1205.md)
 - [P10-1204 — Reduce sparse Join discard-cache allocation](docs/P10-1204.md)

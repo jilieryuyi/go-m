@@ -611,14 +611,14 @@ type joinOrderFrontierCandidateSource struct {
 	workspace *joinOrderSignatureWorkspace
 }
 
-func (source *joinOrderFrontierCandidateSource) len() int {
+func (source joinOrderFrontierCandidateSource) len() int {
 	if source.ranked != nil {
 		return len(source.ranked)
 	}
 	return len(source.states)
 }
 
-func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
+func (source joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
 	if source.ranked != nil {
 		return source.ranked[index]
 	}
@@ -631,7 +631,7 @@ func retainJoinOrderDPFrontier(
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
-	source := &joinOrderFrontierCandidateSource{
+	source := joinOrderFrontierCandidateSource{
 		states: candidates,
 		workspace: new(joinOrderSignatureWorkspace),
 	}
@@ -643,7 +643,7 @@ func retainJoinOrderDPFrontierRanked(
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
-	source := &joinOrderFrontierCandidateSource{ranked: candidates}
+	source := joinOrderFrontierCandidateSource{ranked: candidates}
 	return retainJoinOrderDPFrontierGenerated(source, limit, reserveBaseline)
 }
 
@@ -651,7 +651,7 @@ func retainJoinOrderDPFrontierRanked(
 // This lets the state-based path compute one signature at a time rather than
 // materializing a second slice proportional to the full candidate set.
 func retainJoinOrderDPFrontierGenerated(
-	source *joinOrderFrontierCandidateSource,
+	source joinOrderFrontierCandidateSource,
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
