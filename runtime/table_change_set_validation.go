@@ -33,16 +33,12 @@ func (change *TableChangeSet) Validate() error {
 	}
 	switch change.Operation {
 	case "InsertRows":
-		if len(change.AddedRows) == 0 || len(change.RemovedRows) != 0 {
-			return fmt.Errorf("InsertRows ChangeSet requires added rows and no removed rows")
+		if len(change.RemovedRows) != 0 {
+			return fmt.Errorf("InsertRows ChangeSet cannot contain removed rows")
 		}
 	case "RemoveRows":
-		if len(change.RemovedRows) == 0 || len(change.AddedRows) != 0 {
-			return fmt.Errorf("RemoveRows ChangeSet requires removed rows and no added rows")
-		}
-	case "ReplaceRows":
-		if len(change.AddedRows) == 0 && len(change.RemovedRows) == 0 {
-			return fmt.Errorf("ReplaceRows ChangeSet must contain at least one changed row")
+		if len(change.AddedRows) != 0 {
+			return fmt.Errorf("RemoveRows ChangeSet cannot contain added rows")
 		}
 	}
 	return nil
