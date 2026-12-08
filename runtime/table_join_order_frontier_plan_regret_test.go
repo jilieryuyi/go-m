@@ -175,6 +175,18 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		regretImprovedRuns int
 		noRegretWinRuns int
 	}
+	type densityAggregate struct {
+		runs int
+		totalEdges int
+		expansionEvents int
+		expansionSlots int
+		gapNarrowedEvents int
+		gapBenefit uint64
+		expandedRuns int
+		regretImprovedRuns int
+		noRegretWinRuns int
+		stages map[int]*adaptiveStageAggregate
+	}
 	type policyAggregate struct {
 		runs int
 		dynamicWins int
@@ -219,6 +231,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		adaptiveStages map[int]*adaptiveStageAggregate
 	}
 	policyStats := &policyAggregate{adaptiveStages: make(map[int]*adaptiveStageAggregate)}
+	densityStats := make(map[string]*densityAggregate)
 	anyCapacityLimited := false
 	for seed := int64(1); seed <= 16; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
@@ -244,6 +257,10 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 						edges = append(edges, edge{i, j})
 					}
 				}
+			}
+			density := "dense"
+			if len(edges) <= 8 {
+				density = "sparse"
 			}
 			predicates := make([]JoinOrderPredicate, 0, len(edges))
 			for edgeIndex, e := range edges {
@@ -463,6 +480,41 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			fixedRegret := fixedPolicyPlan.EstimatedWork - oracle.work
 			dynamicRegret := dynamicPolicyPlan.EstimatedWork - oracle.work
 			adaptiveRegret := adaptivePlan.EstimatedWork - oracle.work
+			densitySummary := densityStats[density]
+			if densitySummary == nil {
+				densitySummary = &densityAggregate{stages: make(map[int]*adaptiveStageAggregate)}
+				densityStats[density] = densitySummary
+			}
+			densitySummary.runs++
+			densitySummary.totalEdges += len(edges)
+			densitySummary.expansionEvents += seedExpansionEvents
+			densitySummary.expansionSlots += seedExpansionSlots
+			if seedExpansionEvents > 0 {
+				densitySummary.expandedRuns++
+				if adaptiveRegret < fixedRegret {
+					densitySummary.regretImprovedRuns++
+				} else {
+					densitySummary.noRegretWinRuns++
+				}
+			}
+			for stageSize, seedStageStats := range seedStageExpansion {
+				densityStage := densitySummary.stages[stageSize]
+				if densityStage == nil {
+					densityStage = new(adaptiveStageAggregate)
+					densitySummary.stages[stageSize] = densityStage
+				}
+				densityStage.expansionEvents += seedStageStats.expansionEvents
+				densityStage.expansionSlots += seedStageStats.expansionSlots
+				densityStage.gapNarrowedEvents += seedStageStats.gapNarrowedEvents
+				densityStage.gapNotNarrowedEvents += seedStageStats.gapNotNarrowedEvents
+				densityStage.gapBenefit = saturatingAdd(densityStage.gapBenefit, seedStageStats.gapBenefit)
+				densityStage.expandedRuns++
+				if adaptiveRegret < fixedRegret {
+					densityStage.regretImprovedRuns++
+				} else {
+					densityStage.noRegretWinRuns++
+				}
+			}
 			for stageSize, seedStageStats := range seedStageExpansion {
 					stageStats := policyStats.adaptiveStages[stageSize]
 					if stageStats == nil {
@@ -572,6 +624,38 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		policyStats.adaptiveExpansionRuns, policyStats.adaptiveExpansionRegretImprovedRuns,
 		policyStats.adaptiveExpansionNoRegretWinRuns, policyStats.adaptiveExpansionRunSlots,
 		policyStats.adaptiveExpansionNoWinSlots)
+	densityNames := make([]string, 0, len(densityStats))
+	for density := range densityStats {
+		densityNames = append(densityNames, density)
+	}
+	sort.Strings(densityNames)
+	for _, density := range densityNames {
+		group := densityStats[density]
+		if group.runs == 0 || group.expandedRuns != group.regretImprovedRuns+group.noRegretWinRuns {
+			t.Fatalf("%s density run accounting mismatch: %+v", density, group)
+		}
+		if group.expansionEvents > 0 {
+			if group.expansionSlots <= 0 {
+				t.Fatalf("%s density has expansion events without extra slots", density)
+			}
+			t.Logf("adaptive_density_summary density=%s runs=%d mean_edges=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d regret_improved_runs=%d no_regret_win_runs=%d",
+				density, group.runs, group.totalEdges/group.runs, group.expandedRuns,
+				group.expansionEvents, group.expansionSlots, func() int {
+					total := 0
+					for _, stage := range group.stages { total += stage.gapNarrowedEvents }
+					return total
+				}(), group.regretImprovedRuns, group.noRegretWinRuns)
+		}
+		for stageSize, stage := range group.stages {
+			if stage.expansionEvents != stage.gapNarrowedEvents+stage.gapNotNarrowedEvents ||
+				stage.expandedRuns != stage.regretImprovedRuns+stage.noRegretWinRuns {
+				t.Fatalf("%s density stage %d accounting mismatch: %+v", density, stageSize, stage)
+			}
+		}
+	}
+	if len(densityStats) < 2 {
+		t.Fatalf("seeded fixtures did not cover multiple density groups: %v", densityNames)
+	}
 	stageSizes := make([]int, 0, len(policyStats.adaptiveStages))
 	for stageSize := range policyStats.adaptiveStages {
 		stageSizes = append(stageSizes, stageSize)
