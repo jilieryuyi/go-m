@@ -107,7 +107,9 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	var visit func(rows, work uint64, heuristic bool) 
 	visit = func(rows, work uint64, heuristic bool) {
 		if len(order) == len(relations) {
-			if work < best.EstimatedWork {
+			betterTie := len(best.RelationOrder) > 0 && work == best.EstimatedWork &&
+				relations[order[0]].Rows < relations[best.RelationOrder[0]].Rows
+			if work < best.EstimatedWork || betterTie {
 				best = JoinOrderPlan{
 					RelationOrder: append([]int(nil), order...),
 					EstimatedRowsAfterStep: make([]uint64, 0, len(order)-1),
