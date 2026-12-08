@@ -84,3 +84,51 @@ func TestTableSortReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
 		t.Fatalf("SortBy retained bytes = %d; want output-only budget %d", got, want)
 	}
 }
+
+func TestTableSortRollsBackWorkingSetWhenUnselectedLazyFieldFailsAndCanRetry(t *testing.T) {
+	keyCalls := 0
+	payloadCalls := 0
+	lazyRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			if payloadCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
+			return TextValue("recovered"), nil
+		})},
+	})
+	source := &Table{
+		columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+		rows: []Value{
+			lazyRow,
+			mustRecord(t,
+				RecordField{Name: "key", Value: NumberFromInt64(2)},
+				RecordField{Name: "payload", Value: TextValue("other")},
+			),
+		},
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+
+	if _, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{}); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first SortBy error = %v, want transient byte limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed output materialization = %d, want 0", got)
+	}
+
+	result, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	if err != nil {
+		t.Fatalf("same-context SortBy retry = %v", err)
+	}
+	payload, found := result.rows[0].Field("payload")
+	if !found || payload.String() != "\"recovered\"" {
+		t.Fatalf("retried payload = %v, found=%t; want recovered", payload, found)
+	}
+	if keyCalls != 1 || payloadCalls != 2 {
+		t.Fatalf("lazy calls after retry: key=%d payload=%d; want 1 and 2", keyCalls, payloadCalls)
+	}
+}
