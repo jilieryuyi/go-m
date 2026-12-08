@@ -7,6 +7,7 @@ import "fmt"
 // caller and must be stable across planning and execution of that plan.
 type JoinExecutionFeedback struct {
 	PlanID string
+	ExecutionID string
 	ActualRowsAfterStep []uint64
 }
 
@@ -22,11 +23,27 @@ func NewJoinExecutionFeedback(planID string, actualRowsAfterStep []uint64) (Join
 	}, nil
 }
 
+// NewJoinExecutionFeedbackForExecution captures observations for one concrete
+// iterator run. ExecutionID distinguishes repeated executions of the same
+// logical/optimizer plan without conflating their measured cardinalities.
+func NewJoinExecutionFeedbackForExecution(planID, executionID string, actualRowsAfterStep []uint64) (JoinExecutionFeedback, error) {
+	if executionID == "" {
+		return JoinExecutionFeedback{}, fmt.Errorf("join execution feedback requires a non-empty execution ID")
+	}
+	feedback, err := NewJoinExecutionFeedback(planID, actualRowsAfterStep)
+	if err != nil {
+		return JoinExecutionFeedback{}, err
+	}
+	feedback.ExecutionID = executionID
+	return feedback, nil
+}
+
 // Clone returns an independent copy suitable for retaining across execution
 // or diagnostics boundaries.
 func (feedback JoinExecutionFeedback) Clone() JoinExecutionFeedback {
 	return JoinExecutionFeedback{
 		PlanID: feedback.PlanID,
+		ExecutionID: feedback.ExecutionID,
 		ActualRowsAfterStep: append([]uint64(nil), feedback.ActualRowsAfterStep...),
 	}
 }
