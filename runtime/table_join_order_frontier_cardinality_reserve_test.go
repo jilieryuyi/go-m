@@ -60,6 +60,7 @@ func TestJoinOrderFrontierCardinalityReservePreservesFeedbackBaseline(t *testing
 		{state: joinOrderDPState{work: 2, rows: 50, order: []int{2}}, signature: "baseline"},
 		{state: joinOrderDPState{work: 30, rows: 500, order: []int{3}}, signature: "ordinary"},
 		{state: joinOrderDPState{work: 40, rows: 600, order: []int{4}}, signature: "ordinary-2"},
+		{state: joinOrderDPState{work: 90, rows: 900, distinct: map[string]uint64{"future-key": 800}, order: []int{5}}, signature: "high-ndv"},
 	}
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		joinOrderFrontierCandidateSource{ranked: candidates}, 3, true, nil)
@@ -68,6 +69,9 @@ func TestJoinOrderFrontierCardinalityReservePreservesFeedbackBaseline(t *testing
 	}
 	if _, ok := got["feedback-small"]; !ok {
 		t.Fatal("cardinality reservation did not preserve the smallest-row continuation")
+	}
+	if _, ok := got["high-ndv"]; !ok {
+		t.Fatal("high-NDV reservation displaced by the feedback baseline")
 	}
 	if len(got) != 3 {
 		t.Fatalf("frontier size=%d, want 3", len(got))
