@@ -193,6 +193,8 @@ func cloneJoinValueFrequencies(src map[string]map[string]uint64) map[string]map[
 // completeJoinValueFrequencyMap accepts only positive, non-overflowing
 // buckets that account for every row in the represented relation.
 func completeJoinValueFrequencyMap(buckets map[string]uint64, rows uint64) bool {
+	// An empty map is the complete distribution of an empty relation.
+	if rows == 0 { return len(buckets) == 0 }
 	if len(buckets) == 0 { return false }
 	var total uint64
 	for _, count := range buckets {
