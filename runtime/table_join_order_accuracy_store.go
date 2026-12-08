@@ -316,6 +316,18 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 	if len(data) > maxJoinAccuracySnapshotBytes {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot exceeds %d bytes", maxJoinAccuracySnapshotBytes)
 	}
+	// Probe the version before strict field decoding. A future schema may
+	// legitimately add fields unknown to this runtime; it must still be
+	// classified as unsupported rather than ordinary corruption.
+	var versionProbe struct {
+		Version int
+	}
+	if err := json.Unmarshal(data, &versionProbe); err != nil {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("decode Join accuracy snapshot header: %w", err)
+	}
+	if versionProbe.Version > CurrentJoinOrderAccuracySnapshotVersion {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("%w: got %d, current %d", ErrUnsupportedJoinOrderAccuracySnapshotVersion, versionProbe.Version, CurrentJoinOrderAccuracySnapshotVersion)
+	}
 	var snapshot JoinOrderAccuracySnapshot
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
