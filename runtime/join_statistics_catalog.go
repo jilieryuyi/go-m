@@ -157,6 +157,24 @@ func (catalog *JoinStatisticsCatalog) Invalidate(name string, sourceVersion uint
 	return true
 }
 
+// InvalidateRevision removes name only when its current catalog revision
+// matches. This is the strongest invalidation guard when multiple refreshes
+// may publish the same source version.
+func (catalog *JoinStatisticsCatalog) InvalidateRevision(name string, revision uint64) bool {
+	if catalog == nil {
+		return false
+	}
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	entry, ok := catalog.entries[name]
+	if !ok || entry.snapshot.Revision != revision {
+		return false
+	}
+	delete(catalog.entries, name)
+	catalog.retainedBytes -= entry.snapshot.EstimatedBytes
+	return true
+}
+
 // Remove unconditionally removes a named snapshot.
 func (catalog *JoinStatisticsCatalog) Remove(name string) bool {
 	if catalog == nil {
