@@ -287,9 +287,12 @@ func TestTableEagerConversionsReturnCloseErrorAfterSuccessfulRead(t *testing.T) 
 				return iterator, nil
 			})
 			if err != nil { t.Fatal(err) }
-			_, err = test.convert(TableValue(table))
+			result, err := test.convert(TableValue(table))
 			if !errors.Is(err, closeErr) {
 				t.Fatalf("conversion error = %v, want close error", err)
+			}
+			if result.IsValid() {
+				t.Fatalf("conversion returned a publishable value %v alongside close error", result)
 			}
 			if iterator.closeCalls != 1 {
 				t.Fatalf("source Close calls = %d, want exactly one", iterator.closeCalls)
