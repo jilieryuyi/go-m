@@ -1,3 +1,4 @@
+- [P10-881 — Distinct budget transfer across cancellation](docs/P10-881.md)
 - [P10-880 — Fused Distinct budget-transfer matrix](docs/P10-880.md)
 - [P10-879 — Later-predicate terminal error lifecycle](docs/P10-879.md)
 - [P10-878 — Multi-predicate fusion differential matrix](docs/P10-878.md)
