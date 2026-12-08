@@ -101,7 +101,7 @@ func TestFusedFilterMatchesNestedFilterPredicateErrors(t *testing.T) {
 			second: func(args []Value) (Value, error) {
 				id, _ := args[0].Field("id")
 				if id.String() == "3" {
-					return StringValue("not logical"), nil
+					return TextValue("not logical"), nil
 				}
 				return LogicalValue(true), nil
 			},
