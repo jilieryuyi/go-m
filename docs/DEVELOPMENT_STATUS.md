@@ -1,3 +1,8 @@
+## P10-930 — Release join lookup state at probe EOF
+
+At durable probe EOF, streaming joins now release hash/fallback indexes, key plans, cached comparison state, and the last probe row. Hash/fallback index memory accounting is separated from the right-match bitmap accounting, allowing lookup memory to be refunded while the right-tail bitmap remains live. Right Anti/Semi also discard the left schema; Right Outer/Full Outer retain it for null synthesis. Added a lifecycle/budget regression test. Details: `docs/P10-930.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run; CI result to be recorded.
+
 ## P10-929 — Release streaming join probe source at EOF
 
 Streaming joins now detach and close the left/probe iterator immediately when its durable EOF is observed, including join kinds that still need to emit a right-side tail. Cancellation after EOF resumes from the saved checkpoint without re-reading the source. Probe close failures are terminal/replayed, and the detached iterator is not closed twice. Updated cancellation regression and added close-error replay coverage. Details: `docs/P10-929.md`.
