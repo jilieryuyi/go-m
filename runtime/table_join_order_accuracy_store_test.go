@@ -1173,34 +1173,6 @@ func TestFileJoinOrderAccuracyStorePrimaryRenameFailureKeepsRecoveryGeneration(t
 
 type crashJoinAccuracyFileOps struct{}
 
-type crashJoinAccuracyTempFile struct {
-	joinAccuracyAtomicTempFile
-}
-
-func (crashJoinAccuracyTempFile) Sync() error {
-	return nil
-}
-
-func (f crashJoinAccuracyTempFile) SyncAfterDurableWrite() error {
-	return f.joinAccuracyAtomicTempFile.Sync()
-}
-
-func (f crashJoinAccuracyTempFile) Write(data []byte) (int, error) {
-	return f.joinAccuracyAtomicTempFile.Write(data)
-}
-
-func (f crashJoinAccuracyTempFile) Chmod(mode os.FileMode) error {
-	return f.joinAccuracyAtomicTempFile.Chmod(mode)
-}
-
-func (f crashJoinAccuracyTempFile) Name() string {
-	return f.joinAccuracyAtomicTempFile.Name()
-}
-
-func (f crashJoinAccuracyTempFile) Close() error {
-	return f.joinAccuracyAtomicTempFile.Close()
-}
-
 func (crashJoinAccuracyFileOps) CreateTemp(dir, pattern string) (joinAccuracyAtomicTempFile, error) {
 	file, err := (osJoinAccuracyAtomicFileOps{}).CreateTemp(dir, pattern)
 	if err != nil {
