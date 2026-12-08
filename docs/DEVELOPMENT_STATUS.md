@@ -1,3 +1,7 @@
+# P10-1140 — Explicit operator-confirmed stale Join accuracy lock recovery
+
+Added `RecoverStaleJoinOrderAccuracyLock`, an explicit recovery API that requires both the exact persisted owner token and caller confirmation that no active writer remains. It atomically quarantines the lock directory, rechecks ownership, then removes it; no PID/age-based automatic stealing is used. If post-rename verification fails, restoration is attempted. Added tests for missing confirmation, mismatched token, and successful recovery followed by reacquisition. Details: `docs/P10-1140.md`. Validation remains pending because Actions jobs fail before runner steps/logs; no Go test/race/vet/gofmt success is claimed.
+
 # P10-1139 — Subprocess contention and crash semantics for Join accuracy locks
 
 Added test-binary subprocess coverage for real cross-process lock ownership: a child holds the lock while the parent times out, and parent acquisition succeeds after child release. A second scenario exits the child without releasing; the owner marker remains, new acquisition fails closed, and explicit cleanup after confirming child termination permits reacquisition. Lock ownership now includes a random token checked on release so an old release closure cannot remove a replacement owner's directory. Automatic stale-lock stealing remains intentionally disabled; recovery requires operator confirmation. Details: `docs/P10-1139.md`. Tests have not executed: current Actions jobs fail before steps/runner allocation, so no validation pass is claimed.
