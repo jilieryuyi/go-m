@@ -101,6 +101,36 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 					diagnostics.PruneEvents, diagnostics.CapacityLimitedEvents,
 					len(diagnostics.RetentionEvents), stageEvents, plan.RelationOrder)
 			}
+
+			// Compare one deliberately non-uniform stage policy with a fixed
+			// capacity baseline. The policy is experimental: this test measures
+			// quality/cost and does not assume it must win on every topology.
+			const fixedCapacity = 32
+			fixedDiagnostics := new(joinOrderFrontierDiagnostics)
+			fixedPlan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
+				relations, predicates, nil, fixedCapacity, fixedDiagnostics)
+			if err != nil {
+				t.Fatalf("fixed baseline: %v", err)
+			}
+			stageLimits := map[int]int{2: 16, 3: 24, 4: 32, 5: 64, 6: 64}
+			dynamicDiagnostics := new(joinOrderFrontierDiagnostics)
+			dynamicPlan, err := optimizeInnerJoinOrderWithStageFrontierLimits(
+				relations, predicates, nil, 0, stageLimits, dynamicDiagnostics)
+			if err != nil {
+				t.Fatalf("stage-limited policy: %v", err)
+			}
+			if len(dynamicPlan.RelationOrder) != relationCount ||
+				dynamicPlan.EstimatedWork < oracle.work {
+				t.Fatalf("stage-limited policy returned invalid plan: work=%d oracle=%d order=%v",
+					dynamicPlan.EstimatedWork, oracle.work, dynamicPlan.RelationOrder)
+			}
+			fixedRegret := fixedPlan.EstimatedWork - oracle.work
+			dynamicRegret := dynamicPlan.EstimatedWork - oracle.work
+			t.Logf("stage_policy_comparison shape=%s policy=%v fixed_capacity=%d fixed_work=%d fixed_regret=%d fixed_peak=%d dynamic_work=%d dynamic_regret=%d dynamic_peak=%d dynamic_capacity_limited=%d",
+				fixture.name, stageLimits, fixedCapacity, fixedPlan.EstimatedWork,
+				fixedRegret, fixedDiagnostics.PeakCandidates, dynamicPlan.EstimatedWork,
+				dynamicRegret, dynamicDiagnostics.PeakCandidates,
+				dynamicDiagnostics.CapacityLimitedEvents)
 		})
 	}
 }
