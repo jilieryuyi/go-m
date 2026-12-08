@@ -848,3 +848,75 @@ func TestTablePlanDetectsCyclesWithoutCollapsingSharedSources(t *testing.T) {
 		t.Fatalf("Explain cycle marker count = %d, want 1", got)
 	}
 }
+
+
+func TestCloneTablePlanNodeBatchesLineageAcrossTree(t *testing.T) {
+	source := TablePlanNode{
+		Operation: "Root",
+		ColumnLineage: []ColumnLineage{{
+			OutputName: "root", SourcePath: []string{"root", "field"},
+			SourceColumns: []string{"root_source"},
+			Sources: []ColumnLineageSource{{Path: []string{"root_path"}}},
+		}},
+		Children: []TablePlanNode{
+			{Operation: "ChildA", ColumnLineage: []ColumnLineage{
+				{OutputName: "a", SourcePath: []string{"a", "field"}, References: []ColumnDependencyReference{{Column: "a"}}},
+				{OutputName: "b", SourceColumns: []string{"b_source"}},
+			}},
+			{Operation: "ChildB", Children: []TablePlanNode{{
+				Operation: "Leaf",
+				ColumnLineage: []ColumnLineage{{OutputName: "leaf", Sources: []ColumnLineageSource{{Path: []string{"leaf_path"}}}}},
+			}}},
+		},
+	}
+	clone := cloneTablePlanNode(source)
+	if len(clone.ColumnLineage) != 1 || len(clone.Children[0].ColumnLineage) != 2 ||
+		len(clone.Children[1].Children[0].ColumnLineage) != 1 {
+		t.Fatalf("cloned plan lineage shape = %#v", clone)
+	}
+	rootLineage := clone.ColumnLineage
+	childLineage := clone.Children[0].ColumnLineage
+	leafLineage := clone.Children[1].Children[0].ColumnLineage
+	if cap(rootLineage) != len(rootLineage) || cap(childLineage) != len(childLineage) ||
+		cap(leafLineage) != len(leafLineage) {
+		t.Fatalf("node lineage slices must have clipped capacities: root=%d child=%d leaf=%d",
+			cap(rootLineage), cap(childLineage), cap(leafLineage))
+	}
+	clone.ColumnLineage[0].SourcePath[0] = "changed"
+	clone.Children[0].ColumnLineage[0].References[0].Column = "changed"
+	clone.Children[1].Children[0].ColumnLineage[0].Sources[0].Path[0] = "changed"
+	clone.Children[0].ColumnLineage = append(clone.Children[0].ColumnLineage, ColumnLineage{OutputName: "appended"})
+	if source.ColumnLineage[0].SourcePath[0] != "root" ||
+		source.Children[0].ColumnLineage[0].References[0].Column != "a" ||
+		source.Children[1].Children[0].ColumnLineage[0].Sources[0].Path[0] != "leaf_path" {
+		t.Fatal("cloned plan tree aliases source lineage storage")
+	}
+	if clone.ColumnLineage[0].SourcePath[0] != "changed" ||
+		clone.Children[1].Children[0].ColumnLineage[0].Sources[0].Path[0] != "changed" {
+		t.Fatal("mutating one node's lineage corrupted another node's storage")
+	}
+}
+
+func BenchmarkCloneTablePlanNodeWideLineageTree(b *testing.B) {
+	const width = 128
+	root := TablePlanNode{Operation: "Root", Children: make([]TablePlanNode, width)}
+	for i := range root.Children {
+		child := &root.Children[i]
+		child.Operation = "Project"
+		child.ColumnLineage = make([]ColumnLineage, 8)
+		for j := range child.ColumnLineage {
+			child.ColumnLineage[j] = ColumnLineage{
+				OutputName: "output",
+				SourcePath: []string{"record", "nested", "field"},
+				SourceColumns: []string{"source_a", "source_b"},
+				References: []ColumnDependencyReference{{Column: "source_a", AccessKind: "direct_row"}},
+				Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: "source_a", Path: []string{"input", "field"}}},
+				}
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneTablePlanNode(root)
+	}
+}
