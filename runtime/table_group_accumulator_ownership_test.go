@@ -542,3 +542,27 @@ func TestTableAccumulatorOwnershipRegistryAcceptsDisjointSliceCapacityRanges(t *
 		t.Fatalf("claim second disjoint slice: %v", err)
 	}
 }
+
+
+func TestIncrementalAccumulatorOwnershipBytes(t *testing.T) {
+	got, err := incrementalAccumulatorOwnershipBytes(3)
+	if err != nil {
+		t.Fatalf("ownership bytes: %v", err)
+	}
+	if got != 192 {
+		t.Fatalf("ownership bytes=%d, want 192", got)
+	}
+}
+
+func TestIncrementalAccumulatorOwnershipBytesRejectsNegativeCount(t *testing.T) {
+	if got, err := incrementalAccumulatorOwnershipBytes(-1); err == nil || got != 0 {
+		t.Fatalf("ownership bytes=%d err=%v, want negative-count error", got, err)
+	}
+}
+
+func TestIncrementalAccumulatorOwnershipBytesRejectsOverflow(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	if got, err := incrementalAccumulatorOwnershipBytes(maxInt); err == nil || got != 0 {
+		t.Fatalf("ownership bytes=%d err=%v, want overflow error", got, err)
+	}
+}
