@@ -1,3 +1,11 @@
+## P10-855 — Table.FromList row-scoped splitter scratch ownership
+
+- [x] Replace cumulative default CSV splitter scratch charges with a row-owned reservation.
+- [x] Release parts/Value staging charges after RecordValue while retaining split-text bytes owned by the output row.
+- [x] Guarantee current-row reservation rollback on all error exits.
+- [x] Add multi-row regression proving prior-row scratch does not accumulate.
+- [ ] Run gofmt, focused runtime tests, full tests, race tests, and vet on exact HEAD.
+
 ## P10-854 — CSV quoting peak scratch accounting
 
 - [x] Account for both the strings.ReplaceAll doubled-quote string and the final surrounding-quote string while they may coexist.
