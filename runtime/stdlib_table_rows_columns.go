@@ -11,6 +11,15 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	// Columns returns a detached schema, including deep copies of semantic
+	// type graphs. Charge this temporary snapshot independently from the
+	// output rows, and release it when conversion finishes.
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToRows input schema snapshot"); err != nil { return Value{}, err }
+	columns := table.Columns()
+
 	reservation := newRetainedByteReservation(ctx)
 	defer func() {
 		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
@@ -26,7 +35,6 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		// succeeds. Do not return a populated Value alongside a terminal error.
 		if resultErr != nil { result = Value{} }
 	}()
-	columns := table.Columns()
 	rows := make([]Value, 0)
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
@@ -67,7 +75,12 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToColumns input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
+
 	reservation := newRetainedByteReservation(ctx)
 	defer func() {
 		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
