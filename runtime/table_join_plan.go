@@ -594,9 +594,10 @@ func retainJoinOrderDPFrontierRanked(
 					continue
 				}
 			}
-			state := item.state
-			state.heuristic = true
-			kept[item.signature] = state
+			// No frontier pruning occurred in the all-fit branch. Preserve the
+			// candidate's existing accuracy lineage instead of marking an exact
+			// path heuristic merely because it passed through frontier retention.
+			kept[item.signature] = item.state
 		}
 		return kept
 	}
