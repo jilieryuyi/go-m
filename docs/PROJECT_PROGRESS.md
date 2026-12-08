@@ -1,3 +1,15 @@
+## P10-1318 — Reuse per-candidate Pareto comparison summaries
+
+Added immutable per-candidate structural summaries for Distinct,
+MaxFrequency, and nested Histogram bucket counts. Ordinary and partitioned
+incremental pruning retain summaries alongside their frontier slices and
+order exact checks by estimated traversal work. Summaries never establish
+dominance; exact key/value checks remain authoritative. Added exhaustive
+256×256 ordered-pair differential coverage, nested-bucket accounting tests,
+and cached-vs-uncached benchmarks across four data shapes. CI jobs continue
+to fail without step details; local Go tests/benchmarks remain unverified.
+See `docs/P10-1318.md`.
+
 ## P10-1317 — Benchmark dominance checks across statistics shapes
 
 Added shape-specific dominance benchmarks for distinct-heavy, max-frequency-
