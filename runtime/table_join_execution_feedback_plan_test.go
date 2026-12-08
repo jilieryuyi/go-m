@@ -1,0 +1,106 @@
+package runtime
+
+import "testing"
+
+func TestJoinNodeIDsInExecutionOrderUsesStableBottomUpOrder(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "n0",
+		Operation: "Project",
+		Children: []TablePlanNode{
+			{
+				ID: "n0.0",
+				Operation: "Join",
+				Children: []TablePlanNode{
+					{ID: "n0.0.0", Operation: "Scan"},
+					{ID: "n0.0.1", Operation: "Scan"},
+				},
+			},
+			{
+				ID: "n0.1",
+				Operation: "Join",
+				Children: []TablePlanNode{
+					{ID: "n0.1.0", Operation: "Scan"},
+					{ID: "n0.1.1", Operation: "Scan"},
+				},
+			},
+		},
+	}
+	ids, err := JoinNodeIDsInExecutionOrder(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != "n0.0" || ids[1] != "n0.1" {
+		t.Fatalf("unexpected Join execution order: %v", ids)
+	}
+}
+
+func TestJoinNodeIDsInExecutionOrderRejectsMissingAndDuplicateIDs(t *testing.T) {
+	if _, err := JoinNodeIDsInExecutionOrder(TablePlanNode{Operation: "Join"}); err == nil {
+		t.Fatal("expected missing Join node ID to fail")
+	}
+	duplicate := TablePlanNode{
+		ID: "root",
+		Operation: "Join",
+		Children: []TablePlanNode{{ID: "root.0", Operation: "Join"}},
+	}
+	// IDs must be unique even when the duplicate occurs at different depths.
+	duplicate.Children[0].ID = "root"
+	if _, err := JoinNodeIDsInExecutionOrder(duplicate); err == nil {
+		t.Fatal("expected duplicate Join node ID to fail")
+	}
+}
+
+func TestJoinExecutionPlanFingerprintIsDeterministicAndContentSensitive(t *testing.T) {
+	tablePlan := TablePlanNode{ID: "n0", Operation: "Join"}
+	joinPlan := JoinOrderPlan{
+		RelationOrder: []int{0, 1},
+		EstimatedRowsAfterStep: []uint64{12},
+	}
+	first, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == "" || first != second {
+		t.Fatalf("fingerprint is not deterministic: %q vs %q", first, second)
+	}
+	joinPlan.EstimatedRowsAfterStep[0]++
+	third, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third == first {
+		t.Fatal("fingerprint did not change with optimizer plan content")
+	}
+}
+
+func TestAnalyzeJoinExecutionFeedbackFromPlan(t *testing.T) {
+	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{10, 5}}
+	tablePlan := TablePlanNode{
+		ID: "root",
+		Operation: "Project",
+		Children: []TablePlanNode{
+			{ID: "root.0", Operation: "Join"},
+			{ID: "root.1", Operation: "Join"},
+		},
+	}
+	snapshot := TableExecutionStatsSnapshot{
+		Closed: true,
+		Completed: true,
+		Nodes: map[string]TableOperatorStats{
+			"root.0": {RowsOut: 8, RowsOutObserved: true},
+			"root.1": {RowsOut: 4, RowsOutObserved: true},
+		},
+		NodeOperations: map[string]string{"root.0": "Join", "root.1": "Join"},
+	}
+	errors, summary, err := AnalyzeJoinExecutionFeedbackFromPlan("plan-fingerprint", joinPlan, tablePlan, snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(errors) != 2 || summary.Steps != 2 {
+		t.Fatalf("unexpected plan feedback analysis: errors=%+v summary=%+v", errors, summary)
+	}
+}
