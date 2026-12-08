@@ -1,3 +1,4 @@
+- [P10-898 — concurrent EvaluationContext handoff for pending List cache values](docs/P10-898.md)
 - [P10-897 — validate generator lifecycle before pending publication](docs/P10-897.md)
 - [P10-896 — validate pending-value generator lifecycle](docs/P10-896.md)
 - [P10-895 — mixed cancellation across three nested generators](docs/P10-895.md)
