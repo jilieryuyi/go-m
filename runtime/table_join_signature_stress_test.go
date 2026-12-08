@@ -108,6 +108,38 @@ func TestJoinOrderSignatureWorkspaceReuseIsDeterministic(t *testing.T) {
 	}
 }
 
+func TestJoinOrderSignatureWorkspaceSkipsScratchForSingletonBuckets(t *testing.T) {
+	workspace := new(joinOrderSignatureWorkspace)
+	singletons := joinOrderDPState{
+		rows: 3,
+		valueFrequency: map[string]map[string]uint64{
+			"a": {"only-a": 1},
+			"b": {"only-b": 2},
+			"c": {"only-c": 3},
+		},
+	}
+	want := joinOrderStateSignature(singletons)
+	if got := workspace.signature(singletons); got != want {
+		t.Fatalf("singleton signature differs: got %q want %q", got, want)
+	}
+	if cap(workspace.values) != 0 {
+		t.Fatalf("singleton-only distributions allocated sorting scratch: len=%d cap=%d", len(workspace.values), cap(workspace.values))
+	}
+
+	multiple := joinOrderDPState{
+		rows: 6,
+		valueFrequency: map[string]map[string]uint64{
+			"a": {"x": 1, "y": 2, "z": 3},
+		},
+	}
+	if got, want := workspace.signature(multiple), joinOrderStateSignature(multiple); got != want {
+		t.Fatalf("multi-value signature differs: got %q want %q", got, want)
+	}
+	if cap(workspace.values) < 3 {
+		t.Fatalf("multi-value distribution did not provision sorting scratch: cap=%d", cap(workspace.values))
+	}
+}
+
 func TestJoinOrderStateSignatureTreatsNilAndEmptyMapsEqually(t *testing.T) {
 	nilMaps := joinOrderDPState{rows: 42}
 	emptyMaps := joinOrderDPState{

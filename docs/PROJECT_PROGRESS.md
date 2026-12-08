@@ -5297,3 +5297,8 @@ Introduced an optimizer-local `joinOrderSignatureWorkspace` that reuses distinct
 ## P10-1196 — Builder-based Join DP signature encoding
 
 Replaced the temporary byte-slice-plus-string conversion in canonical Join DP signatures with a pre-sized `strings.Builder`. Added stack-buffer uint64 decimal writing to avoid temporary formatted strings. The builder is local to each signature call and is not modified after `String()`, while the optimizer-local workspace continues reusing sorted-key slices. Added uint64 boundary tests and an explicit canonical-encoding compatibility test; existing randomized map-order/workspace-reuse tests and allocation benchmarks continue to cover the path. Textual signature format and Frontier de-duplication semantics are preserved. Go tests and benchmarks have not been run locally; no measured allocation or latency claim is made. Details: `docs/P10-1196.md`.
+
+
+## P10-1197 — Skip singleton Join signature sorting scratch
+
+Changed Join DP signature workspace sizing so the reusable bucket-value sorting slice is allocated only when at least one exact value-frequency bucket contains multiple entries. Singleton buckets already use direct encoding and do not need sorting scratch. Added regression coverage for the no-allocation singleton path and the subsequent multi-value path, including canonical-signature parity. The signature format and workspace ownership are unchanged. Go tests and benchmarks have not been executed in this environment; no measured allocation or latency improvement is claimed. Details: `docs/P10-1197.md`.

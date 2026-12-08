@@ -433,9 +433,14 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	} else {
 		for _, key := range keys { appendDistinct(key) }
 	}
+	// Singleton buckets are encoded directly below and never use the
+	// sorting scratch slice. Do not allocate that slice unless at least one
+	// distribution actually needs sorting.
 	maxValueCount := 0
 	for _, buckets := range state.valueFrequency {
-		if len(buckets) > maxValueCount { maxValueCount = len(buckets) }
+		if len(buckets) > maxValueCount && len(buckets) > 1 {
+			maxValueCount = len(buckets)
+		}
 	}
 	values := workspace.values[:0]
 	if cap(values) < maxValueCount { values = make([]string, 0, maxValueCount) }
