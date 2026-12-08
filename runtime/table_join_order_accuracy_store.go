@@ -337,9 +337,11 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 // JoinOrderAccuracyLoadReport explains which persisted generation was selected.
 type JoinOrderAccuracyLoadReport struct {
 	Source string
+	SchemaVersion int
 	Generation uint64
 	IntegrityVerified bool
 	UsedPrevious bool
+	RecoveryReason string
 }
 
 // Load returns the highest valid retained generation.
@@ -374,16 +376,19 @@ func (store *FileJoinOrderAccuracyStore) LoadWithReport() (JoinOrderAccuracyLoad
 		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("previous Join accuracy snapshot requires a newer runtime: %w", previousErr)
 	}
 	if primaryErr == nil && previousErr == nil {
-		if previous.Generation > primary.Generation {
-			return JoinOrderAccuracyLoadResult{Snapshot: previous, Report: JoinOrderAccuracyLoadReport{Source: store.Path + ".previous", Generation: previous.Generation, IntegrityVerified: previous.IntegritySHA256 != "", UsedPrevious: true}}, nil
+		if primary.Generation == previous.Generation && primary.IntegritySHA256 != previous.IntegritySHA256 {
+			return JoinOrderAccuracyLoadResult{}, fmt.Errorf("Join accuracy snapshots conflict at generation %d", primary.Generation)
 		}
-		return JoinOrderAccuracyLoadResult{Snapshot: primary, Report: JoinOrderAccuracyLoadReport{Source: store.Path, Generation: primary.Generation, IntegrityVerified: primary.IntegritySHA256 != ""}}, nil
+		if previous.Generation > primary.Generation {
+			return JoinOrderAccuracyLoadResult{Snapshot: previous, Report: JoinOrderAccuracyLoadReport{Source: store.Path + ".previous", SchemaVersion: previous.Version, Generation: previous.Generation, IntegrityVerified: previous.IntegritySHA256 != "", UsedPrevious: true, RecoveryReason: "previous-generation-newer"}}, nil
+		}
+		return JoinOrderAccuracyLoadResult{Snapshot: primary, Report: JoinOrderAccuracyLoadReport{Source: store.Path, SchemaVersion: primary.Version, Generation: primary.Generation, IntegrityVerified: primary.IntegritySHA256 != "", RecoveryReason: "primary-generation-newest"}}, nil
 	}
 	if primaryErr == nil {
-		return JoinOrderAccuracyLoadResult{Snapshot: primary, Report: JoinOrderAccuracyLoadReport{Source: store.Path, Generation: primary.Generation, IntegrityVerified: primary.IntegritySHA256 != ""}}, nil
+		return JoinOrderAccuracyLoadResult{Snapshot: primary, Report: JoinOrderAccuracyLoadReport{Source: store.Path, SchemaVersion: primary.Version, Generation: primary.Generation, IntegrityVerified: primary.IntegritySHA256 != "", RecoveryReason: "primary-valid-previous-unavailable"}}, nil
 	}
 	if previousErr == nil {
-		return JoinOrderAccuracyLoadResult{Snapshot: previous, Report: JoinOrderAccuracyLoadReport{Source: store.Path + ".previous", Generation: previous.Generation, IntegrityVerified: previous.IntegritySHA256 != "", UsedPrevious: true}}, nil
+		return JoinOrderAccuracyLoadResult{Snapshot: previous, Report: JoinOrderAccuracyLoadReport{Source: store.Path + ".previous", SchemaVersion: previous.Version, Generation: previous.Generation, IntegrityVerified: previous.IntegritySHA256 != "", UsedPrevious: true, RecoveryReason: "primary-unavailable-previous-recovered"}}, nil
 	}
 	if errors.Is(primaryErr, os.ErrNotExist) && errors.Is(previousErr, os.ErrNotExist) {
 		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("%w: %s", ErrJoinOrderAccuracySnapshotNotFound, store.Path)
