@@ -75,19 +75,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			}
 		}
 		if !it.hasProjected {
-			if it.pendingProjectionFields == nil {
-				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
-				it.projectionCursor = 0
-			}
-			for it.projectionCursor < len(it.names) {
-				name := it.names[it.projectionCursor]
-				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
-				if fieldErr != nil { if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }; return Value{}, false, it.fail(fieldErr) }
-				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
-				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
-				it.projectionCursor++
-			}
-			projected, err := RecordValue(it.pendingProjectionFields...)
+			projected, err := projectLazyRecord(it.pendingRow, it.names, it.names)
 			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasProjected = true
@@ -235,19 +223,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
 				it.pendingProjectCounted = true
 			}
-			if it.pendingProjectionFields == nil {
-				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
-				it.projectionCursor = 0
-			}
-			for it.projectionCursor < len(it.names) {
-				name := it.names[it.projectionCursor]
-				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
-				if fieldErr != nil { if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }; return Value{}, false, it.fail(fieldErr) }
-				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
-				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
-				it.projectionCursor++
-			}
-			projected, err := RecordValue(it.pendingProjectionFields...)
+			projected, err := projectLazyRecord(it.pendingRow, it.names, it.names)
 			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasProjected = true
