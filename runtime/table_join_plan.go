@@ -919,6 +919,49 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 // lower maximum bucket frequency is beneficial to skew. Exact distributions
 // and feedback/accuracy lineages must match so this check never discards a
 // path merely because its statistical evidence is different.
+func joinOrderDistinctDominates(left, right map[string]uint64) (bool, bool) {
+	strict := false
+	for key, rightValue := range right {
+		leftValue, exists := left[key]
+		if !exists || leftValue < rightValue {
+			return false, false
+		}
+		if leftValue > rightValue {
+			strict = true
+		}
+	}
+	return true, strict
+}
+
+func joinOrderMaxFrequencyDominates(left, right map[string]uint64) (bool, bool) {
+	strict := false
+	for key, rightValue := range right {
+		leftValue, exists := left[key]
+		if !exists || leftValue > rightValue {
+			return false, false
+		}
+		if leftValue < rightValue {
+			strict = true
+		}
+	}
+	return true, strict
+}
+
+func joinOrderHistogramsEqual(left, right map[string]map[string]uint64) bool {
+	for key, rightBuckets := range right {
+		leftBuckets, exists := left[key]
+		if !exists || len(leftBuckets) != len(rightBuckets) {
+			return false
+		}
+		for value, frequency := range rightBuckets {
+			if leftFrequency, valueExists := leftBuckets[value]; !valueExists || leftFrequency != frequency {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 	if left.feedbackApplied != right.feedbackApplied ||
 		(left.heuristic && !right.heuristic) ||
@@ -931,45 +974,6 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 		return false
 	}
 	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
-	checkDistinct := func() bool {
-		for key, rightNDV := range right.distinct {
-			leftNDV, exists := left.distinct[key]
-			if !exists || leftNDV < rightNDV {
-				return false
-			}
-			if leftNDV > rightNDV {
-				strict = true
-			}
-		}
-		return true
-	}
-	checkMaxFrequency := func() bool {
-		for key, rightFrequency := range right.maxFrequency {
-			leftFrequency, exists := left.maxFrequency[key]
-			if !exists || leftFrequency > rightFrequency {
-				return false
-			}
-			if leftFrequency < rightFrequency {
-				strict = true
-			}
-		}
-		return true
-	}
-	checkHistogram := func() bool {
-		for key, rightBuckets := range right.valueFrequency {
-			leftBuckets, exists := left.valueFrequency[key]
-			if !exists || len(leftBuckets) != len(rightBuckets) {
-				return false
-			}
-			for value, frequency := range rightBuckets {
-				leftFrequency, valueExists := leftBuckets[value]
-				if !valueExists || leftFrequency != frequency {
-					return false
-				}
-			}
-		}
-		return true
-	}
 
 	// Check the smallest top-level statistics map first. This preserves the
 	// exact dominance relation while allowing cheap, likely-to-reject shapes
@@ -978,15 +982,45 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 	maxFrequencySize := len(right.maxFrequency)
 	histogramSize := len(right.valueFrequency)
 	if histogramSize < distinctSize && histogramSize < maxFrequencySize {
-		if !checkHistogram() || !checkDistinct() || !checkMaxFrequency() {
+		if !joinOrderHistogramsEqual(left.valueFrequency, right.valueFrequency) {
 			return false
 		}
+		dominates, improved := joinOrderDistinctDominates(left.distinct, right.distinct)
+		if !dominates {
+			return false
+		}
+		strict = strict || improved
+		dominates, improved = joinOrderMaxFrequencyDominates(left.maxFrequency, right.maxFrequency)
+		if !dominates {
+			return false
+		}
+		strict = strict || improved
 	} else if distinctSize <= maxFrequencySize {
-		if !checkDistinct() || !checkMaxFrequency() || !checkHistogram() {
+		dominates, improved := joinOrderDistinctDominates(left.distinct, right.distinct)
+		if !dominates {
+			return false
+		}
+		strict = strict || improved
+		dominates, improved = joinOrderMaxFrequencyDominates(left.maxFrequency, right.maxFrequency)
+		if !dominates {
+			return false
+		}
+		strict = strict || improved
+		if !joinOrderHistogramsEqual(left.valueFrequency, right.valueFrequency) {
 			return false
 		}
 	} else {
-		if !checkMaxFrequency() || !checkDistinct() || !checkHistogram() {
+		dominates, improved := joinOrderMaxFrequencyDominates(left.maxFrequency, right.maxFrequency)
+		if !dominates {
+			return false
+		}
+		strict = strict || improved
+		dominates, improved = joinOrderDistinctDominates(left.distinct, right.distinct)
+		if !dominates {
+			return false
+		}
+		strict = strict || improved
+		if !joinOrderHistogramsEqual(left.valueFrequency, right.valueFrequency) {
 			return false
 		}
 	}
