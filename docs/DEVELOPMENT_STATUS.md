@@ -1,6 +1,6 @@
 ## P10-860 — Indexed schema-name parsing and transactional staging
 
-Replaced the FromRows/FromColumns schema-name `textList` materialization with indexed traversal. The old path created a temporary `[]Value` and `[]string` outside the constructor reservation; the new path reserves the owned TableColumn staging before allocation and reads each name with ListItem while checking cancellation and row-work budget. Added malformed-name rollback coverage for both constructors. Go test, gofmt, race, and vet remain pending.
+Replaced the FromRows/FromColumns schema-name `textList` materialization with indexed traversal. The old path created a temporary `[]Value` and `[]string` outside the constructor reservation; the new path reserves the owned TableColumn staging before allocation and reads each name with ListItem while checking cancellation and row-work budget. Unknown-length generated schema lists reuse the work charged during length discovery instead of charging cached reads twice. Added malformed-name rollback coverage for both constructors. Go test, gofmt, race, and vet remain pending.
 
 ## P10-859 — Transactional schema argument staging
 
