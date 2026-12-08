@@ -525,3 +525,11 @@ Added lazy RightOuter and LeftAnti/RightAnti Join → Filter regressions. This c
 
 Added coverage for custom comparer success followed by cancellation and transient comparer failure. Audited retained-byte reservation transfer and Project+Distinct nested cleanup. Next verify structural `valueEqualityState` retry cursor semantics and fused projection cleanup under cancellation and budget-transfer failure.
 - [x] Drop the right-side schema snapshot reference after the final tail entry commits.
+
+## P10-932 — Join build graph detachment
+
+- [x] Drop the original build-source pointer after successful materialization.
+- [x] Drop the private snapshot's provenance edge to the original source graph.
+- [x] Cover Right Semi, Right Outer, and Full Outer tail release in regression tests.
+- [x] Verify retained reservations return to zero on Close after source-graph detachment.
+- [ ] Run focused/full Go tests, gofmt, race, and vet on exact HEAD.
