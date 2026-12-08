@@ -3,7 +3,9 @@ package runtime
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"reflect"
+	"sort"
 	"testing"
 )
 
@@ -14,10 +16,17 @@ type joinOrderOracleState struct {
 	distinct map[string]uint64
 }
 
+type joinOrderOracleFactor struct {
+	numerator uint64
+	denominator uint64
+}
+
 // exhaustiveJoinOrderOracle enumerates every connected left-deep order for
-// the deliberately narrow oracle domain: one single-column equality edge per
-// relation pair, no residual filters, no feedback, and no frequency maps.
-// It independently carries per-relation key NDV through each transition.
+// equality predicates, including transitions that connect the new relation
+// to multiple relations already in the prefix. It intentionally excludes
+// feedback and exact frequency distributions. Cardinality estimation uses
+// the runtime's public estimator; search, predicate ranking, selectivity
+// composition, and state enumeration are implemented independently.
 func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (joinOrderOracleState, uint64) {
 	best := joinOrderOracleState{work: math.MaxUint64}
 	var expanded uint64
@@ -38,39 +47,74 @@ func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinO
 			if included[candidate] {
 				continue
 			}
-			var connecting *JoinOrderPredicate
-			for i := range predicates {
-				p := &predicates[i]
-				if (p.LeftRelation == candidate && included[p.RightRelation]) ||
-					(p.RightRelation == candidate && included[p.LeftRelation]) {
-					if connecting != nil {
-						// This oracle intentionally excludes multi-edge transitions.
-						connecting = nil
-						break
-					}
-					connecting = p
+			connecting := make([]int, 0, len(predicates))
+			for index, predicate := range predicates {
+				other := predicate.LeftRelation
+				if other == candidate {
+					other = predicate.RightRelation
+				}
+				if other != candidate && included[other] &&
+					(predicate.LeftRelation == candidate || predicate.RightRelation == candidate) {
+					connecting = append(connecting, index)
 				}
 			}
-			if connecting == nil {
+			if len(connecting) == 0 {
 				continue
 			}
-			p := *connecting
-			existing, existingKey, candidateKey := p.LeftRelation, p.LeftKey, p.RightKey
-			if existing == candidate {
-				existing, existingKey, candidateKey = p.RightRelation, p.RightKey, p.LeftKey
+			sort.Slice(connecting, func(i, j int) bool {
+				leftRank, leftIdentity := oraclePredicatePriority(predicates[connecting[i]], relations, state, candidate)
+				rightRank, rightIdentity := oraclePredicatePriority(predicates[connecting[j]], relations, state, candidate)
+				if leftRank != rightRank {
+					return leftRank < rightRank
+				}
+				return leftIdentity < rightIdentity
+			})
+
+			first := predicates[connecting[0]]
+			leftKeys, rightKeys, _ := joinOrderPredicateKeys(first)
+			existing, existingKeys, candidateKeys := first.LeftRelation, leftKeys, rightKeys
+			if first.LeftRelation == candidate {
+				existing, existingKeys, candidateKeys = first.RightRelation, rightKeys, leftKeys
 			}
-			existingID := oracleJoinKeyID(existing, existingKey)
-			candidateID := oracleJoinKeyID(candidate, candidateKey)
-			existingNDV := joinOrderEstimatedDistinct(state.rows, state.distinct[existingID])
-			candidateNDV := minUint64(relations[candidate].DistinctKeys[candidateKey], relations[candidate].Rows)
+			existingID := oracleJoinKeyID(existing, joinOrderKeyName(existingKeys))
+			candidateID := oracleJoinKeyID(candidate, joinOrderKeyName(candidateKeys))
+			existingNDV := state.distinct[existingID]
+			newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
 			estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
 				Kind: JoinKindInner, LeftRows: state.rows, RightRows: relations[candidate].Rows,
-				LeftDistinctKeys: existingNDV, RightDistinctKeys: candidateNDV,
+				LeftDistinctKeys: minUint64(existingNDV, state.rows), RightDistinctKeys: newNDV,
 			})
 			if err != nil {
 				continue
 			}
-			nextRows := estimate.Rows
+
+			factors := make([]joinOrderOracleFactor, 0, len(connecting)*2)
+			if first.ResidualSelectivityDenominator > 0 {
+				factors = append(factors, joinOrderOracleFactor{
+					numerator: first.ResidualSelectivityNumerator,
+					denominator: first.ResidualSelectivityDenominator,
+				})
+			}
+			for _, predicateIndex := range connecting[1:] {
+				predicate := predicates[predicateIndex]
+				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
+				priorRelation, priorKeys, newKeys := predicate.LeftRelation, pLeft, pRight
+				if predicate.LeftRelation == candidate {
+					priorRelation, priorKeys, newKeys = predicate.RightRelation, pRight, pLeft
+				}
+				priorNDV := state.distinct[oracleJoinKeyID(priorRelation, joinOrderKeyName(priorKeys))]
+				candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(newKeys)], relations[candidate].Rows)
+				if priorNDV > 0 && candidateNDV > 0 {
+					factors = append(factors, joinOrderOracleFactor{numerator: 1, denominator: maxUint64(priorNDV, candidateNDV)})
+				}
+				if predicate.ResidualSelectivityDenominator > 0 {
+					factors = append(factors, joinOrderOracleFactor{
+						numerator: predicate.ResidualSelectivityNumerator,
+						denominator: predicate.ResidualSelectivityDenominator,
+					})
+				}
+			}
+			nextRows := oracleApplySelectivity(estimate.Rows, factors)
 			next := joinOrderOracleState{
 				rows: nextRows,
 				work: saturatingAdd(state.work, saturatingMul(state.rows, relations[candidate].Rows)),
@@ -84,10 +128,16 @@ func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinO
 			for key, ndv := range relations[candidate].DistinctKeys {
 				next.distinct[oracleJoinKeyID(candidate, key)] = minUint64(ndv, nextRows)
 			}
-			joinedNDV := minUint64(existingNDV, joinOrderEstimatedDistinct(relations[candidate].Rows, candidateNDV))
-			joinedNDV = minUint64(joinedNDV, nextRows)
-			next.distinct[existingID] = joinedNDV
-			next.distinct[candidateID] = joinedNDV
+			for _, predicateIndex := range connecting {
+				predicate := predicates[predicateIndex]
+				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
+				leftID := oracleJoinKeyID(predicate.LeftRelation, joinOrderKeyName(pLeft))
+				rightID := oracleJoinKeyID(predicate.RightRelation, joinOrderKeyName(pRight))
+				joinedNDV := minUint64(next.distinct[leftID], next.distinct[rightID])
+				joinedNDV = minUint64(joinedNDV, nextRows)
+				next.distinct[leftID] = joinedNDV
+				next.distinct[rightID] = joinedNDV
+			}
 			visit(next)
 		}
 	}
@@ -105,8 +155,43 @@ func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinO
 	return best, expanded
 }
 
+func oraclePredicatePriority(predicate JoinOrderPredicate, relations []JoinOrderRelation, state joinOrderOracleState, candidate int) (uint64, string) {
+	leftKeys, rightKeys, _ := joinOrderPredicateKeys(predicate)
+	priorRelation, priorKeys, candidateKeys := predicate.LeftRelation, leftKeys, rightKeys
+	if predicate.LeftRelation == candidate {
+		priorRelation, priorKeys, candidateKeys = predicate.RightRelation, rightKeys, leftKeys
+	}
+	priorNDV := state.distinct[oracleJoinKeyID(priorRelation, joinOrderKeyName(priorKeys))]
+	candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
+	rank := maxUint64(priorNDV, candidateNDV)
+	if rank == 0 {
+		rank = math.MaxUint64
+	}
+	identity := fmt.Sprintf("%s:%s|%s:%s|%d/%d",
+		relations[predicate.LeftRelation].Name, joinOrderKeyName(leftKeys),
+		relations[predicate.RightRelation].Name, joinOrderKeyName(rightKeys),
+		predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator)
+	return rank, identity
+}
+
+func oracleApplySelectivity(rows uint64, factors []joinOrderOracleFactor) uint64 {
+	numerator := new(big.Int).SetUint64(rows)
+	denominator := big.NewInt(1)
+	for _, factor := range factors {
+		if factor.denominator == 0 || factor.numerator == 0 {
+			return 0
+		}
+		numerator.Mul(numerator, new(big.Int).SetUint64(factor.numerator))
+		denominator.Mul(denominator, new(big.Int).SetUint64(factor.denominator))
+	}
+	numerator.Quo(numerator, denominator)
+	if !numerator.IsUint64() {
+		return math.MaxUint64
+	}
+	return numerator.Uint64()
+}
+
 func oracleJoinKeyID(relation int, key string) string {
-	// Match the optimizer's internal identity format without using its state.
 	return fmt.Sprintf("%d:%s", relation, key)
 }
 
@@ -122,9 +207,24 @@ func oracleOrderLess(left, right []int, relations []JoinOrderRelation) bool {
 	return len(left) < len(right)
 }
 
+func assertJoinOrderMatchesOracle(t *testing.T, relations []JoinOrderRelation, predicates []JoinOrderPredicate) {
+	t.Helper()
+	oracle, expanded := exhaustiveJoinOrderOracle(relations, predicates)
+	got, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("bounded optimizer: %v", err)
+	}
+	if got.EstimatedWork != oracle.work {
+		t.Fatalf("bounded optimizer work=%d, exhaustive optimum=%d (gap=%d); got order=%v, oracle order=%v",
+			got.EstimatedWork, oracle.work, got.EstimatedWork-oracle.work, got.RelationOrder, oracle.order)
+	}
+	if !reflect.DeepEqual(got.RelationOrder, oracle.order) {
+		t.Fatalf("bounded optimizer order=%v, exhaustive optimum=%v", got.RelationOrder, oracle.order)
+	}
+	t.Logf("oracle complete_orders=%d optimal_work=%d", expanded, oracle.work)
+}
+
 func TestOptimizeInnerJoinOrderAgainstExhaustiveOracle(t *testing.T) {
-	// A star produces many legal leaf permutations while remaining inside the
-	// oracle's one-edge-per-transition statistical model.
 	const relationCount = 9
 	relations := make([]JoinOrderRelation, relationCount)
 	for i := range relations {
@@ -140,22 +240,42 @@ func TestOptimizeInnerJoinOrderAgainstExhaustiveOracle(t *testing.T) {
 			LeftRelation: 0, RightRelation: i, LeftKey: "id", RightKey: "id",
 		})
 	}
-
 	oracle, expanded := exhaustiveJoinOrderOracle(relations, predicates)
-	const wantCompleteOrders = uint64(80640) // 8! orders from the center, plus 8*7! from a leaf.
+	const wantCompleteOrders = uint64(80640)
 	if expanded != wantCompleteOrders {
 		t.Fatalf("oracle explored %d complete orders, want %d for the nine-node star", expanded, wantCompleteOrders)
 	}
-	got, err := OptimizeInnerJoinOrder(relations, predicates)
-	if err != nil {
-		t.Fatalf("bounded optimizer: %v", err)
+	assertJoinOrderMatchesOracle(t, relations, predicates)
+	_ = oracle
+}
+
+func TestOptimizeInnerJoinOrderAgainstMultiPredicateOracle(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 1200, DistinctKeys: map[string]uint64{"x": 240, "y": 120}},
+		{Name: "b", Rows: 800, DistinctKeys: map[string]uint64{"x": 160, "y": 80}},
+		{Name: "c", Rows: 500, DistinctKeys: map[string]uint64{"x": 100, "y": 50}},
+		{Name: "d", Rows: 300, DistinctKeys: map[string]uint64{"x": 60, "y": 30}},
 	}
-	if got.EstimatedWork != oracle.work {
-		t.Fatalf("bounded optimizer work=%d, exhaustive optimum=%d (gap=%d); got order=%v, oracle order=%v",
-			got.EstimatedWork, oracle.work, got.EstimatedWork-oracle.work, got.RelationOrder, oracle.order)
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "x", RightKey: "x"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "x", RightKey: "x"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "y", RightKey: "y"},
+		{LeftRelation: 2, RightRelation: 3, LeftKey: "x", RightKey: "x"},
+		{LeftRelation: 1, RightRelation: 3, LeftKey: "y", RightKey: "y"},
 	}
-	if !reflect.DeepEqual(got.RelationOrder, oracle.order) {
-		t.Fatalf("bounded optimizer order=%v, exhaustive optimum=%v", got.RelationOrder, oracle.order)
+	assertJoinOrderMatchesOracle(t, relations, predicates)
+}
+
+func TestOptimizeInnerJoinOrderOracleHandlesCompositeKeysAndResidualSelectivity(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 900, DistinctKeys: map[string]uint64{"tenant\x1fcode": 180, "region": 30}},
+		{Name: "b", Rows: 600, DistinctKeys: map[string]uint64{"tenant\x1fcode": 120, "region": 20}},
+		{Name: "c", Rows: 400, DistinctKeys: map[string]uint64{"tenant\x1fcode": 80, "region": 10}},
 	}
-	t.Logf("oracle complete_orders=%d optimal_work=%d", expanded, oracle.work)
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKeys: []string{"tenant", "code"}, RightKeys: []string{"tenant", "code"}, ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "region", RightKey: "region"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "region", RightKey: "region", ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 3},
+	}
+	assertJoinOrderMatchesOracle(t, relations, predicates)
 }
