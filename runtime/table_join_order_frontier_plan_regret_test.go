@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/rand"
 	"testing"
 )
 
@@ -69,5 +70,93 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 					capacity, plan.EstimatedWork, oracle.work, regret, plan.UsedHeuristic, plan.RelationOrder)
 			}
 		})
+	}
+}
+
+
+// TestJoinOrderFrontierCapacityRandomGraphRegret broadens the capacity matrix
+// beyond hand-picked topologies. Diagnostics prove that the configured cap
+// actually constrained at least one frontier instead of merely being tested
+// as an inert parameter.
+func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
+	const relationCount = 8
+	capacities := []int{1, 4, 16, 32, 64, 128}
+	anyCapacityLimited := false
+	for seed := int64(1); seed <= 8; seed++ {
+		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
+			random := rand.New(rand.NewSource(seed))
+			relations := make([]JoinOrderRelation, relationCount)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name: fmt.Sprintf("s%02d_r%d", seed, i),
+					Rows: uint64(400 + random.Intn(2600)),
+					DistinctKeys: make(map[string]uint64),
+				}
+			}
+			type edge struct{ left, right int }
+			edges := make([]edge, 0, relationCount*2)
+			// A chain guarantees connectivity; seeded extra edges vary density
+			// without introducing non-deterministic test fixtures.
+			for i := 1; i < relationCount; i++ {
+				edges = append(edges, edge{i - 1, i})
+			}
+			for i := 0; i < relationCount; i++ {
+				for j := i + 2; j < relationCount; j++ {
+					if random.Intn(100) < 38 {
+						edges = append(edges, edge{i, j})
+					}
+				}
+			}
+			predicates := make([]JoinOrderPredicate, 0, len(edges))
+			for edgeIndex, e := range edges {
+				key := fmt.Sprintf("seed_%02d_edge_%02d", seed, edgeIndex)
+				relations[e.left].DistinctKeys[key] = uint64(7 + random.Intn(180))
+				relations[e.right].DistinctKeys[key] = uint64(7 + random.Intn(180))
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: e.left, RightRelation: e.right,
+					LeftKey: key, RightKey: key,
+				})
+			}
+			oracle, completeOrders, visitedPrefixes, legalTransitions :=
+				exhaustiveJoinOrderOracle(relations, predicates)
+			if len(oracle.order) != relationCount {
+				t.Fatalf("seed %d oracle returned incomplete order %v", seed, oracle.order)
+			}
+			t.Logf("seed=%d edges=%d complete_orders=%d prefixes=%d transitions=%d oracle_work=%d",
+				seed, len(edges), completeOrders, visitedPrefixes, legalTransitions, oracle.work)
+
+			for _, capacity := range capacities {
+				diagnostics := new(joinOrderFrontierDiagnostics)
+				plan, err := optimizeInnerJoinWithFrontierDiagnostics(
+					relations, predicates, nil, capacity, diagnostics)
+				if err != nil {
+					t.Fatalf("capacity %d: %v", capacity, err)
+				}
+				if len(plan.RelationOrder) != relationCount {
+					t.Fatalf("capacity %d returned incomplete order %v", capacity, plan.RelationOrder)
+				}
+				if plan.EstimatedWork < oracle.work {
+					t.Fatalf("capacity %d work %d below oracle %d", capacity, plan.EstimatedWork, oracle.work)
+				}
+				if diagnostics.PruneEvents == 0 || diagnostics.PeakCandidates <= 32 {
+					t.Fatalf("capacity %d did not exercise frontier pruning: %+v", capacity, diagnostics)
+				}
+				if capacity == 1 && diagnostics.CapacityLimitedEvents == 0 {
+					t.Fatalf("capacity 1 never constrained a frontier: %+v", diagnostics)
+				}
+				if diagnostics.CapacityLimitedEvents > 0 {
+					anyCapacityLimited = true
+				}
+				regret := plan.EstimatedWork - oracle.work
+				t.Logf("seed=%d capacity=%d work=%d oracle=%d regret=%d heuristic=%t prune_events=%d capacity_limited=%d peak_candidates=%d before=%d after=%d order=%v",
+					seed, capacity, plan.EstimatedWork, oracle.work, regret, plan.UsedHeuristic,
+					diagnostics.PruneEvents, diagnostics.CapacityLimitedEvents,
+					diagnostics.PeakCandidates, diagnostics.CandidatesBeforeRetention,
+					diagnostics.CandidatesAfterRetention, plan.RelationOrder)
+			}
+		})
+	}
+	if !anyCapacityLimited {
+		t.Fatal("no generated fixture demonstrated an effective frontier capacity limit")
 	}
 }
