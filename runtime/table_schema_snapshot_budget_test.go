@@ -13,7 +13,7 @@ func TestTableSchemaBudgetsNestedInputSnapshotBeforeCopy(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 100, 1)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 127)
 	_, err = tableSchema([]Value{TableValue(source)}, ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("Table.Schema error = %v, want byte limit", err)
