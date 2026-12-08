@@ -915,7 +915,12 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 		}
 		rows = append(rows, row)
 	}
-	materialized := &Table{columns: columns, rows: rows}
+	materialized := &Table{
+		columns: columns,
+		versionState: t.ensureVersionState(),
+		changeSet: cloneTableChangeSet(t.changeSet),
+		rows: rows,
+	}
 	// Materialization changes the storage strategy, not the semantic origin
 	// of the columns. Preserve the source's explain plan as detached metadata:
 	// retaining the source Table here would also retain its rows and callbacks.
