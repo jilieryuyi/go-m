@@ -604,3 +604,64 @@ func BenchmarkRetainJoinOrderDPFrontierDiscardCacheOccupancy(b *testing.B) {
 		})
 	}
 }
+
+
+func TestRetainJoinOrderDPFrontierGeneratedMatchesRankedPath(t *testing.T) {
+	rng := rand.New(rand.NewSource(1205))
+	for iteration := 0; iteration < 100; iteration++ {
+		count := 1 + rng.Intn(1200)
+		states := make([]joinOrderDPState, count)
+		ranked := make([]joinOrderDPRankedState, count)
+		workspace := new(joinOrderSignatureWorkspace)
+		for i := range states {
+			id := rng.Intn(500)
+			states[i] = joinOrderDPState{
+				work: uint64(rng.Intn(10000)),
+				rows: uint64(1 + rng.Intn(100000)),
+				order: []int{id % 17, (id*3 + iteration) % 19},
+				feedbackApplied: rng.Intn(4) != 0,
+			}
+			if i%3 == 0 {
+				states[i].distinct = map[string]uint64{"k": uint64(id%13 + 1)}
+			}
+			ranked[i] = joinOrderDPRankedState{state: states[i], signature: workspace.signature(states[i])}
+		}
+		limit := 1 + rng.Intn(64)
+		reserve := iteration%2 == 0
+		got := retainJoinOrderDPFrontier(states, limit, reserve)
+		want := retainJoinOrderDPFrontierRanked(ranked, limit, reserve)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("iteration %d: generated frontier differs from ranked path (count=%d limit=%d)", iteration, count, limit)
+		}
+	}
+}
+
+
+func BenchmarkRetainJoinOrderDPFrontierSignatureMaterialization(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		b.Run(fmt.Sprintf("candidates_%d", count), func(b *testing.B) {
+			states := make([]joinOrderDPState, count)
+			workspace := new(joinOrderSignatureWorkspace)
+			ranked := make([]joinOrderDPRankedState, count)
+			for i := range states {
+				states[i] = joinOrderDPState{
+					work: uint64((i*7919)%100000),
+					rows: uint64(i + 1),
+					order: []int{i % 16, (i*7 + 1) % 16},
+					feedbackApplied: i%5 != 0,
+				}
+				ranked[i] = joinOrderDPRankedState{state: states[i], signature: workspace.signature(states[i])}
+			}
+			b.Run("generated", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ { _ = retainJoinOrderDPFrontier(states, 128, true) }
+			})
+			b.Run("pre_ranked", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ { _ = retainJoinOrderDPFrontierRanked(ranked, 128, true) }
+			})
+		})
+	}
+}

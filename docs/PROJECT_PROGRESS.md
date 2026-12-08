@@ -5337,3 +5337,8 @@ The rejected-signature memo introduced in P10-1202 is now bounded by a FIFO wind
 ## P10-1204 — Reduce sparse Join discard-cache allocation
 
 P10-1203 bounded the discarded-signature memo but still reserved the full configured capacity on its first insertion. This iteration changes both the memo map and FIFO key slice to start with capacity 8 and grow on demand up to the existing bound. A workload that rejects only one or a few distinct signatures no longer eagerly reserves the entire cache window. Added allocation-reporting benchmarks for 1, 8, 64, and 512 distinct rejected signatures, each repeated four times. Existing randomized sorted-reference differential coverage continues to exercise bounded-cache eviction semantics. No Go test or benchmark execution is claimed.
+
+
+## P10-1205 — Generate Join frontier signatures on demand
+
+The state-based frontier wrapper previously materialized a second slice of ranked candidates, duplicating one struct per candidate while retaining the original candidate slice. The frontier core now accepts an indexed candidate provider. The state-based path computes each signature only when the core consumes that candidate, eliminating the full-size intermediate ranked slice; the already-ranked path remains available and shares the same core algorithm. Added randomized equivalence coverage between both paths and allocation-reporting benchmarks comparing generated and pre-ranked inputs at 256, 1,024, and 4,096 candidates. Go tests and benchmarks have not been run in this environment.

@@ -1,3 +1,4 @@
+- [P10-1205 — Generate Join frontier signatures on demand](docs/P10-1205.md)
 - [P10-1204 — Reduce sparse Join discard-cache allocation](docs/P10-1204.md)
 - [P10-1203 — Bound discarded Join frontier signature cache](docs/P10-1203.md)
 - [P10-1202 — Cache best representatives for discarded Join frontier signatures](docs/P10-1202.md)

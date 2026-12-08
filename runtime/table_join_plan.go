@@ -610,19 +610,29 @@ func retainJoinOrderDPFrontier(
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
-	ranked := make([]joinOrderDPRankedState, 0, len(candidates))
 	workspace := new(joinOrderSignatureWorkspace)
-	for _, candidate := range candidates {
-		ranked = append(ranked, joinOrderDPRankedState{
-			state: candidate,
-			signature: workspace.signature(candidate),
-		})
-	}
-	return retainJoinOrderDPFrontierRanked(ranked, limit, reserveBaseline)
+	return retainJoinOrderDPFrontierGenerated(len(candidates), func(index int) joinOrderDPRankedState {
+		candidate := candidates[index]
+		return joinOrderDPRankedState{state: candidate, signature: workspace.signature(candidate)}
+	}, limit, reserveBaseline)
 }
 
 func retainJoinOrderDPFrontierRanked(
 	candidates []joinOrderDPRankedState,
+	limit int,
+	reserveBaseline bool,
+) map[string]joinOrderDPState {
+	return retainJoinOrderDPFrontierGenerated(len(candidates), func(index int) joinOrderDPRankedState {
+		return candidates[index]
+	}, limit, reserveBaseline)
+}
+
+// retainJoinOrderDPFrontierGenerated consumes ranked candidates on demand.
+// This lets the state-based path compute one signature at a time rather than
+// materializing a second slice proportional to the full candidate set.
+func retainJoinOrderDPFrontierGenerated(
+	candidateCount int,
+	candidateAt func(int) joinOrderDPRankedState,
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
@@ -641,9 +651,10 @@ func retainJoinOrderDPFrontierRanked(
 
 	// When every input candidate fits in the requested frontier, no Top-K
 	// eviction is possible. Deduplicate directly and skip heap/index setup.
-	if len(candidates) <= limit {
-		kept := make(map[string]joinOrderDPState, len(candidates))
-		for _, item := range candidates {
+	if candidateCount <= limit {
+		kept := make(map[string]joinOrderDPState, candidateCount)
+		for candidateIndex := 0; candidateIndex < candidateCount; candidateIndex++ {
+			item := candidateAt(candidateIndex)
 			if current, exists := kept[item.signature]; exists {
 				currentItem := joinOrderDPRankedState{state: current, signature: item.signature}
 				if !less(item, currentItem) {
@@ -662,8 +673,8 @@ func retainJoinOrderDPFrontierRanked(
 	// duplicate signatures from consuming multiple Top-K slots and lets a
 	// better-ranked representative replace the one already retained.
 	capacity := limit
-	if capacity > len(candidates) {
-		capacity = len(candidates)
+	if capacity > candidateCount {
+		capacity = candidateCount
 	}
 	heap := make([]joinOrderDPRankedState, 0, capacity)
 	positions := make(map[string]int, capacity)
@@ -751,7 +762,8 @@ func retainJoinOrderDPFrontierRanked(
 		}
 		discarded[item.signature] = item
 	}
-	for _, item := range candidates {
+	for candidateIndex := 0; candidateIndex < candidateCount; candidateIndex++ {
+		item := candidateAt(candidateIndex)
 		candidate := item.state
 		if reserveBaseline && !candidate.feedbackApplied && (!hasBaseline || less(item, baseline)) {
 			baseline, hasBaseline = item, true
