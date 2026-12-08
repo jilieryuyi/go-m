@@ -1,3 +1,4 @@
+- [P10-950 — Batch lineage copying in schema projections](docs/P10-950.md)
 - [P10-949 — Batch ColumnLineage snapshot storage](docs/P10-949.md)
 - [P10-948 — Tighten Table snapshot clone ownership](docs/P10-948.md)
 - [P10-947 — Reduce Table plan traversal scratch allocations](docs/P10-947.md)
