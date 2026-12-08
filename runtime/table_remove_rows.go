@@ -10,9 +10,9 @@ import (
 // lazy variant below.
 func (t *Table) RemoveRows(context *EvaluationContext, offset, count int) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("Table.RemoveRows requires a table") }
-	lazy, err := t.RemoveRowsLazy(offset, count)
-	if err != nil { return nil, err }
 	if context == nil { context = NewEvaluationContext() }
+	lazy, err := t.RemoveRowsLazyWithContext(context, offset, count)
+	if err != nil { return nil, err }
 	result, err := lazy.Materialize(context, 0)
 	if err != nil { return nil, err }
 	result.planOperation = "RemoveRows"
