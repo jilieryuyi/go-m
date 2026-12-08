@@ -40,20 +40,25 @@ func TestJoinFilterGroupResumesAcrossRepeatedHostCancellations(t *testing.T) {
 	}
 
 	aggregationCalls := 0
-	count := joinGroupCountAggregation()
-	original := count.Function.Function()
-	native, ok := original.(*NativeFunction)
-	if !ok {
-		t.Fatalf("count aggregation function has type %T, want *NativeFunction", original)
+	aggregation := TableAggregation{
+		Name: "rowCount",
+		Function: FunctionValue(&NativeFunction{
+			Name: "P101000CountGroups",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+				aggregationCalls++
+				group, ok := args[0].Table()
+				if !ok {
+					return Value{}, ErrTypeMismatch
+				}
+				count, err := group.CountRows(ctx)
+				if err != nil {
+					return Value{}, err
+				}
+				return NumberFromInt64(int64(count)), nil
+			},
+		}),
 	}
-	count.Function = FunctionValue(&NativeFunction{
-		Name: "P101000CountGroups",
-		Parameters: native.Parameters,
-		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
-			aggregationCalls++
-			return native.Contextual(args, ctx)
-		},
-	})
 	grouped, err := filtered.GroupLocalStreaming([]string{"region"}, []TableAggregation{count})
 	if err != nil {
 		t.Fatalf("GroupLocalStreaming: %v", err)
