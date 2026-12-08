@@ -112,6 +112,12 @@ func TestTableIterateWithStatsJoinHashDistinctKeysAcrossDistributions(t *testing
 				} else if !ok { break }
 			}
 			got := stats.Snapshot().Operators["Join"]
+			if scenario.name == "high-duplication" && (got.JoinHashDuplicateRows != 249 || got.JoinMaxHashBucketRows != 33) {
+				t.Fatalf("join skew stats duplicates=%d maxBucket=%d, want 249/33", got.JoinHashDuplicateRows, got.JoinMaxHashBucketRows)
+			}
+			if scenario.name == "composite-fallback-excluded" && (got.JoinHashDuplicateRows != 0 || got.JoinMaxHashBucketRows != 1) {
+				t.Fatalf("fallback skew leaked into hash stats: duplicates=%d maxBucket=%d", got.JoinHashDuplicateRows, got.JoinMaxHashBucketRows)
+			}
 			if got.BuildRows != uint64(len(scenario.rows)) || got.JoinHashDistinctKeys != scenario.wantDistinct {
 				t.Fatalf("join build/hash cardinality stats=%#v, want build rows=%d distinct=%d", got, len(scenario.rows), scenario.wantDistinct)
 			}
