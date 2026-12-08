@@ -438,14 +438,29 @@ func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *
 		return columns, stagingBytes, nil
 	}
 	if value.Kind() != KindList { return nil, 0, fmt.Errorf("%s schema must be a list of column names or a table type: %w", function, ErrTypeMismatch) }
-	names, err := textList(value, ctx)
-	if err != nil { return nil, 0, fmt.Errorf("%s column names: %w", function, err) }
-	if len(names) == 0 { return nil, 0, fmt.Errorf("%s schema must contain at least one column", function) }
-	if err := reservation.ReserveSchema(int64(len(names)), function+" schema staging"); err != nil {
+	if ctx == nil { ctx = NewEvaluationContext() }
+	length, known := value.ListLength()
+	if !known {
+		var err error
+		length, err = value.ListLengthWithContext(ctx)
+		if err != nil { return nil, 0, fmt.Errorf("%s column names: %w", function, err) }
+	}
+	if length == 0 { return nil, 0, fmt.Errorf("%s schema must contain at least one column", function) }
+	if length > int64(int(^uint(0)>>1)) { return nil, 0, ErrListTooLarge }
+	if err := reservation.ReserveSchema(length, function+" schema staging"); err != nil {
 		return nil, 0, err
 	}
-	columns := make([]TableColumn, len(names))
-	for i, name := range names { columns[i] = TableColumn{Name: name, TypeName: "any"} }
-	// NewTable performs duplicate and empty-name validation.
+	columns := make([]TableColumn, int(length))
+	for i := int64(0); i < length; i++ {
+		if err := ctx.HostContext().Err(); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
+		if err := ctx.consumeRows(1); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
+		item, err := value.ListItem(ctx, i)
+		if err != nil { return nil, 0, fmt.Errorf("%s column names: %w", function, err) }
+		name, ok := item.Text()
+		if !ok { return nil, 0, fmt.Errorf("%s column names: %w: expected text at list index %d", function, ErrTypeMismatch, i) }
+		columns[int(i)] = TableColumn{Name: name, TypeName: "any"}
+	}
+	// Read the schema list by index rather than materializing []Value and
+	// []string intermediates. Only the owned TableColumn staging is charged.
 	return columns, int64(len(columns)) * tableSchemaColumnBudgetBytes, nil
 }
