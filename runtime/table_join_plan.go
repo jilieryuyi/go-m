@@ -1025,9 +1025,41 @@ func pruneJoinOrderDominatedStates(states map[string]joinOrderDPState) {
 	pruneJoinOrderDominatedStatesMeasured(states, nil)
 }
 
+// joinOrderParetoPartitionThreshold avoids building compatibility fingerprints
+// when a direct pairwise scan is cheaper for a small frontier. Keep this
+// conservative and benchmark-driven; changing it must not change the result.
+const joinOrderParetoPartitionThreshold = 16
+
+func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+	keys := make([]string, 0, len(states))
+	for key := range states {
+		keys = append(keys, key)
+	}
+	if stats != nil {
+		stats.Candidates = len(keys)
+		if len(keys) > 0 { stats.Groups = 1 }
+	}
+	dominated := make([]string, 0, len(keys)/2)
+	for _, candidateKey := range keys {
+		for _, otherKey := range keys {
+			if candidateKey == otherKey { continue }
+			if stats != nil { stats.DominanceComparisons++ }
+			if joinOrderDPStateDominates(states[otherKey], states[candidateKey]) {
+				dominated = append(dominated, candidateKey)
+				break
+			}
+		}
+	}
+	for _, key := range dominated { delete(states, key) }
+}
+
 func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	if len(states) < 2 {
 		if stats != nil { stats.Candidates = len(states) }
+		return
+	}
+	if len(states) <= joinOrderParetoPartitionThreshold {
+		pruneJoinOrderDominatedStatesPairwise(states, stats)
 		return
 	}
 	// Feedback lineage and statistics-map cardinalities are necessary
