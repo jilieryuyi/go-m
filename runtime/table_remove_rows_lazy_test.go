@@ -143,3 +143,56 @@ func TestRemoveRowsLazyRetriesPrefixAndRemovalWindow(t *testing.T) {
 	if inner.index != 3 { t.Fatalf("source index = %d, want 3", inner.index) }
 	if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
 }
+
+type removeRowsCancelAfterReadIterator struct {
+	rows []Value
+	index int
+	cancel context.CancelFunc
+	cancelOnRead int
+	closeCalls int
+}
+
+func (it *removeRowsCancelAfterReadIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	if it.index == it.cancelOnRead { it.cancel() }
+	return row, true, nil
+}
+
+func (it *removeRowsCancelAfterReadIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestRemoveRowsLazyRetainsPrefixRowWhenSourceCancelsAfterRead(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inner := &removeRowsCancelAfterReadIterator{rows: rows, cancel: cancel, cancelOnRead: 1}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.RemoveRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation with retained prefix", ok, err)
+	}
+	if inner.index != 1 { t.Fatalf("source index after cancellation = %d, want 1", inner.index) }
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry prefix = (ok=%v, err=%v), want row", ok, err) }
+	id, found := row.Field("id")
+	if !found || id.String() != "1" { t.Fatalf("retried prefix id = %v, found=%v, want 1", id, found) }
+	if inner.index != 1 { t.Fatalf("retry consumed source again: index=%d, want 1", inner.index) }
+
+	row, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("row after removal = (ok=%v, err=%v), want row 3", ok, err) }
+	id, found = row.Field("id")
+	if !found || id.String() != "3" { t.Fatalf("row after removal id = %v, found=%v, want 3", id, found) }
+}
