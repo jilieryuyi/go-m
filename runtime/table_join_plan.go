@@ -418,6 +418,11 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	_ = encoded.WriteByte('|')
 	_ = encoded.WriteByte('F')
 	if state.feedbackApplied { _ = encoded.WriteString("1|") } else { _ = encoded.WriteString("0|") }
+	// Accuracy lineage is part of state identity: otherwise an exact state
+	// and a heuristic state with identical estimates can collapse before
+	// Pareto pruning gets a chance to prefer the exact state.
+	_ = encoded.WriteByte('H')
+	if state.heuristic { _ = encoded.WriteString("1|") } else { _ = encoded.WriteString("0|") }
 	appendDistinct := func(key string) {
 		writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
 		_ = encoded.WriteByte(':')
