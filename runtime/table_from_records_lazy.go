@@ -211,7 +211,7 @@ func tableColumnsFromTypeValue(value Value) ([]TableColumn, error) {
 func tableColumnsFromTypeValueWithContext(value Value, context *EvaluationContext) ([]TableColumn, error) {
 	if context == nil { context = NewEvaluationContext() }
 	reservation := newRetainedByteReservation(context)
-	columns, err := tableColumnsFromTypeValueWithReservation(value, reservation)
+	columns, _, err := tableColumnsFromTypeValueWithReservation(value, reservation)
 	if err != nil {
 		reservation.Release()
 		return nil, err
@@ -223,21 +223,21 @@ func tableColumnsFromTypeValueWithContext(value Value, context *EvaluationContex
 // tableColumnsFromTypeValueWithReservation builds a detached schema under the
 // caller's constructor transaction. The caller commits or rolls back the
 // schema charge together with the rows and final Table allocation.
-func tableColumnsFromTypeValueWithReservation(value Value, reservation *retainedByteReservation) ([]TableColumn, error) {
+func tableColumnsFromTypeValueWithReservation(value Value, reservation *retainedByteReservation) ([]TableColumn, int64, error) {
 	typ, ok := value.TypeInfo()
 	if !ok || typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
-		return nil, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
+		return nil, 0, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
 	}
-	if reservation == nil { return nil, fmt.Errorf("nil table schema reservation") }
+	if reservation == nil { return nil, 0, fmt.Errorf("nil table schema reservation") }
 	if err := reservation.ReserveSchema(int64(len(typ.Row.Fields)), "Table type schema snapshot"); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	columns := make([]TableColumn, len(typ.Row.Fields))
 	for i, field := range typ.Row.Fields {
 		fieldType := cloneType(field.Type)
 		columns[i] = TableColumn{Name: field.Name, TypeName: fieldType.String(), Type: &fieldType, Optional: field.Optional}
 	}
-	return columns, nil
+	return columns, int64(len(columns)) * tableSchemaColumnBudgetBytes, nil
 }
 
 const tableSchemaColumnBudgetBytes int64 = 64
