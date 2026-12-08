@@ -210,18 +210,27 @@ func (t *Table) planNode() TablePlanNode {
 	type pendingTable struct {
 		table *Table
 		node  *TablePlanNode
+		exit  bool
+	}
+	// Track only the current DFS ancestry. A shared source referenced by two
+	// sibling edges is rendered twice, while a back-edge is represented as a
+	// terminal Cycle node instead of causing unbounded traversal.
+	active := make(map[*Table]bool)
+	if t != nil {
+		active[t] = true
 	}
 	var rootDetached []TablePlanNode
 	if t != nil {
 		rootDetached = t.planSourceNodes
 	}
-	stack := make([]pendingTable, 0, len(rootSources))
 	if len(rootSources)+len(rootDetached) > 0 {
 		root.Children = make([]TablePlanNode, len(rootSources)+len(rootDetached))
 	}
 	for i := range rootDetached {
 		root.Children[len(rootSources)+i] = cloneTablePlanNode(rootDetached[i])
 	}
+	stack := make([]pendingTable, 0, len(rootSources)+1)
+	stack = append(stack, pendingTable{table: t, exit: true})
 	for i := len(rootSources) - 1; i >= 0; i-- {
 		stack = append(stack, pendingTable{table: rootSources[i], node: &root.Children[i]})
 	}
@@ -229,6 +238,18 @@ func (t *Table) planNode() TablePlanNode {
 		last := len(stack) - 1
 		current := stack[last]
 		stack = stack[:last]
+		if current.exit {
+			delete(active, current.table)
+			continue
+		}
+		if active[current.table] {
+			*current.node = TablePlanNode{
+				Operation: "Cycle",
+				Details:   "source table cycle",
+			}
+			continue
+		}
+		active[current.table] = true
 		header, sources := tablePlanNodeHeader(current.table)
 		*current.node = header
 		var detached []TablePlanNode
@@ -241,13 +262,15 @@ func (t *Table) planNode() TablePlanNode {
 		for i := range detached {
 			current.node.Children[len(sources)+i] = cloneTablePlanNode(detached[i])
 		}
+		// The exit marker stays below this node's children on the LIFO stack,
+		// keeping the ancestry set scoped to this branch only.
+		stack = append(stack, pendingTable{table: current.table, exit: true})
 		for i := len(sources) - 1; i >= 0; i-- {
 			stack = append(stack, pendingTable{table: sources[i], node: &current.node.Children[i]})
 		}
 	}
 	return root
 }
-
 // ExplainAnalyze renders the static plan, aggregate operator totals, and
 // unambiguous plan-node totals. Repeated operation kinds remain unattributed
 // rather than being assigned to an arbitrary node.
