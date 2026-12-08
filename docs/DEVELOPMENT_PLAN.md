@@ -1,3 +1,12 @@
+## P10-862 — Deep schema type isolation and single-pass snapshot cloning
+
+- [x] Avoid cloning the entire TypeValue graph before cloning its per-column field types.
+- [x] Preserve deep detached copies at the TableColumn publication boundary.
+- [x] Check host cancellation between typed schema fields and roll back reservations.
+- [x] Cover nested list/nullable/record/function type isolation across table construction and accessors.
+- [x] Cover cancellation rollback during typed schema extraction.
+- [ ] Run gofmt, focused tests, full tests, race, and vet on exact HEAD.
+
 ## P10-861 — Constructor rollback reuse and retry safety
 
 - [x] Verify FromRows and FromColumns release malformed-schema staging before same-context retry.
