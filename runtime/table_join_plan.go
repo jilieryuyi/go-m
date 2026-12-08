@@ -962,6 +962,66 @@ func joinOrderHistogramsEqual(left, right map[string]map[string]uint64) bool {
 	return true
 }
 
+type joinOrderDPStateSummary struct {
+	distinctEntries int
+	maxFrequencyEntries int
+	histogramMaps int
+	histogramBuckets int
+}
+
+// summarizeJoinOrderDPState computes immutable comparison-cost hints once per
+// candidate. It never participates in the dominance result.
+func summarizeJoinOrderDPState(state joinOrderDPState) joinOrderDPStateSummary {
+	summary := joinOrderDPStateSummary{
+		distinctEntries: len(state.distinct),
+		maxFrequencyEntries: len(state.maxFrequency),
+		histogramMaps: len(state.valueFrequency),
+	}
+	for _, buckets := range state.valueFrequency {
+		summary.histogramBuckets += len(buckets)
+	}
+	return summary
+}
+
+func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSummary, rightSummary joinOrderDPStateSummary) bool {
+	if left.feedbackApplied != right.feedbackApplied ||
+		(left.heuristic && !right.heuristic) ||
+		left.work > right.work || left.rows > right.rows {
+		return false
+	}
+	if leftSummary.distinctEntries != rightSummary.distinctEntries ||
+		leftSummary.maxFrequencyEntries != rightSummary.maxFrequencyEntries ||
+		leftSummary.histogramMaps != rightSummary.histogramMaps {
+		return false
+	}
+	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
+	// A tiny fixed array orders the three exact checks by estimated traversal
+	// work. Histogram bucket counts are cached once per candidate.
+	type check struct { kind uint8; cost int }
+	checks := [3]check{
+		{kind: 0, cost: rightSummary.distinctEntries},
+		{kind: 1, cost: rightSummary.maxFrequencyEntries},
+		{kind: 2, cost: rightSummary.histogramBuckets + rightSummary.histogramMaps},
+	}
+	for i := 1; i < len(checks); i++ {
+		for j := i; j > 0 && checks[j].cost < checks[j-1].cost; j-- {
+			checks[j], checks[j-1] = checks[j-1], checks[j]
+		}
+	}
+	for _, item := range checks {
+		switch item.kind {
+		case 0:
+			dominates, improved := joinOrderDistinctDominates(left.distinct, right.distinct)
+			if !dominates { return false }; strict = strict || improved
+		case 1:
+			dominates, improved := joinOrderMaxFrequencyDominates(left.maxFrequency, right.maxFrequency)
+			if !dominates { return false }; strict = strict || improved
+		case 2:
+			if !joinOrderHistogramsEqual(left.valueFrequency, right.valueFrequency) { return false }
+		}
+	}
+	return strict
+}
 func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 	if left.feedbackApplied != right.feedbackApplied ||
 		(left.heuristic && !right.heuristic) ||
@@ -1258,33 +1318,32 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 			stats.Groups = 1
 		}
 	}
+	summaries := make([]joinOrderDPStateSummary, len(keys))
+	for i, key := range keys { summaries[i] = summarizeJoinOrderDPState(states[key]) }
 	frontierKeys := make([]string, 0, len(keys))
-	for _, candidateKey := range keys {
+	frontierSummaries := make([]joinOrderDPStateSummary, 0, len(keys))
+	for candidateIndex, candidateKey := range keys {
 		candidate := states[candidateKey]
+		candidateSummary := summaries[candidateIndex]
 		dominated := false
-		for _, existingKey := range frontierKeys {
-			if stats != nil {
-				stats.DominanceComparisons++
-			}
-			if joinOrderDPStateDominates(states[existingKey], candidate) {
+		for i, existingKey := range frontierKeys {
+			if stats != nil { stats.DominanceComparisons++ }
+			if joinOrderDPStateDominatesSummarized(states[existingKey], candidate, frontierSummaries[i], candidateSummary) {
 				dominated = true
 				break
 			}
 		}
-		if dominated {
-			continue
-		}
+		if dominated { continue }
 		keptKeys := frontierKeys[:0]
-		for _, existingKey := range frontierKeys {
-			if stats != nil {
-				stats.DominanceComparisons++
-			}
-			if joinOrderDPStateDominates(candidate, states[existingKey]) {
-				continue
-			}
+		keptSummaries := frontierSummaries[:0]
+		for i, existingKey := range frontierKeys {
+			if stats != nil { stats.DominanceComparisons++ }
+			if joinOrderDPStateDominatesSummarized(candidate, states[existingKey], candidateSummary, frontierSummaries[i]) { continue }
 			keptKeys = append(keptKeys, existingKey)
+			keptSummaries = append(keptSummaries, frontierSummaries[i])
 		}
 		frontierKeys = append(keptKeys, candidateKey)
+		frontierSummaries = append(keptSummaries, candidateSummary)
 	}
 	frontierIndex := 0
 	for _, candidateKey := range keys {
