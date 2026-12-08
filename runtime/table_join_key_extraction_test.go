@@ -313,7 +313,7 @@ func TestWriteTableValueKeyPreservesByteLengthEncoding(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		if !ok { t.Fatalf("value kind %v unexpectedly rejected", value.Kind()) }
 	}
-	want := "n0:b1:0b1:1d6:-12345t0:t3:a:bt14:新加坡🙂"
+	want := "n0:b1:0b1:1d6:-12345t0:t3:a:bt13:新加坡🙂"
 	if got := builder.String(); got != want {
 		t.Fatalf("encoded key = %q, want %q", got, want)
 	}
