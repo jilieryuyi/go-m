@@ -131,6 +131,13 @@ func TableFromRecordsValueWithOptions(records Value, columnNames []string, expli
 	}
 	table, err := tableFromRecordsValueWithSchema(records, columns, explicitColumns, missingField, context)
 	if err != nil { return nil, err }
+	// The wrapper's explicit-name TableColumn slice is only staging; the
+	// inner builder has cloned and published its own schema snapshots.
+	if explicitColumns {
+		if err := reservation.ReleaseBytes(int64(len(columns)) * tableSchemaColumnBudgetBytes); err != nil {
+			return nil, fmt.Errorf("Table.FromRecords explicit schema staging release: %w", err)
+		}
+	}
 	reservation.Detach()
 	published = true
 	return table, nil
