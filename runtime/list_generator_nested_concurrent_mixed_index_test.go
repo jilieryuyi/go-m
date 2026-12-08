@@ -49,7 +49,7 @@ func TestNestedListGeneratorsConcurrentMixedIndexReadersShareMemoizedPrefix(t *t
 	var started sync.WaitGroup
 	started.Add(readers)
 	for i := 0; i < readers; i++ {
-		index := int64((i * 11) % int(count))
+		index := int64((i * 7) % int(count))
 		readOuter := i%2 == 0
 		go func() {
 			started.Done()
@@ -96,8 +96,8 @@ func TestNestedListGeneratorsConcurrentMixedIndexReadersShareMemoizedPrefix(t *t
 		if got := innerCalls[index].Load(); got != 1 {
 			t.Fatalf("inner index %d producer calls=%d, want exactly one", index, got)
 		}
-		if got := outerCalls[index].Load(); index < 12 && got != 1 {
-			// Exactly the even-numbered reader set asks the outer list. Every
+		if got := outerCalls[index].Load(); index%2 == 0 && got != 1 {
+			// Exactly the even-numbered index set asks the outer list. Every
 			// requested outer index must be memoized once; unrequested indexes
 			// are allowed to remain untouched.
 			t.Fatalf("outer index %d producer calls=%d, want exactly one", index, got)
