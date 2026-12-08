@@ -915,6 +915,17 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 	return value, ok, nil
 }
 
+// recordFieldsView returns the backing field slice of a materialized record
+// without copying it. The view is read-only and must not escape into mutable
+// caller-owned state. It is intended for same-package validators and builders
+// that only inspect fields while the immutable Value remains alive.
+func (v Value) recordFieldsView() ([]RecordField, bool) {
+	if v.kind != KindRecord || v.lazyFields != nil {
+		return nil, false
+	}
+	return v.record, true
+}
+
 func (v Value) Fields() ([]RecordField, bool) {
 	if v.kind == KindEmbeddedDocument {
 		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return nil, false }
