@@ -169,6 +169,8 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		expansionEvents int
 		expansionSlots int
 		gapNarrowedEvents int
+		gapBenefit uint64
+		gapNotNarrowedEvents int
 		expandedRuns int
 		regretImprovedRuns int
 		noRegretWinRuns int
@@ -414,6 +416,10 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 					stageStats.expansionSlots += extraSlots
 					if event.FinalBoundaryGap < event.BaselineBoundaryGap {
 						stageStats.gapNarrowedEvents++
+						stageStats.gapBenefit = saturatingAdd(stageStats.gapBenefit,
+							event.BaselineBoundaryGap-event.FinalBoundaryGap)
+					} else {
+						stageStats.gapNotNarrowedEvents++
 					}
 					seedExpansionSlots += extraSlots
 					seedExpansionEvents++
@@ -466,6 +472,8 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 					stageStats.expansionEvents += seedStageStats.expansionEvents
 					stageStats.expansionSlots += seedStageStats.expansionSlots
 					stageStats.gapNarrowedEvents += seedStageStats.gapNarrowedEvents
+					stageStats.gapNotNarrowedEvents += seedStageStats.gapNotNarrowedEvents
+					stageStats.gapBenefit = saturatingAdd(stageStats.gapBenefit, seedStageStats.gapBenefit)
 					stageStats.expandedRuns++
 					if adaptiveRegret < fixedRegret {
 						stageStats.regretImprovedRuns++
@@ -571,13 +579,25 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	sort.Ints(stageSizes)
 	for _, stageSize := range stageSizes {
 		stage := policyStats.adaptiveStages[stageSize]
+		if stage.expansionEvents != stage.gapNarrowedEvents+stage.gapNotNarrowedEvents {
+			t.Fatalf("stage %d gap classification mismatch: expansions=%d narrowed=%d not_narrowed=%d",
+				stageSize, stage.expansionEvents, stage.gapNarrowedEvents, stage.gapNotNarrowedEvents)
+		}
+		if stage.expansionSlots <= 0 || stage.expansionEvents <= 0 {
+			t.Fatalf("stage %d has invalid expansion accounting: events=%d slots=%d",
+				stageSize, stage.expansionEvents, stage.expansionSlots)
+		}
 		if stage.expandedRuns != stage.regretImprovedRuns+stage.noRegretWinRuns {
 			t.Fatalf("stage %d expansion regret classification mismatch: expanded=%d improved=%d no_win=%d",
 				stageSize, stage.expandedRuns, stage.regretImprovedRuns, stage.noRegretWinRuns)
 		}
-		t.Logf("adaptive_stage_budget_summary stage_size=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d regret_improved_runs=%d no_regret_win_runs=%d",
+		gapBenefitPerSlot := stage.gapBenefit / uint64(stage.expansionSlots)
+		gapNarrowedPermille := stage.gapNarrowedEvents * 1000 / stage.expansionEvents
+		t.Logf("adaptive_stage_budget_summary stage_size=%d expanded_runs=%d expansion_events=%d expansion_slots=%d avg_slots_per_event=%d gap_narrowed_events=%d gap_not_narrowed_events=%d gap_benefit_total=%d gap_benefit_per_slot=%d gap_narrowed_permille=%d regret_improved_runs=%d no_regret_win_runs=%d",
 			stageSize, stage.expandedRuns, stage.expansionEvents, stage.expansionSlots,
-			stage.gapNarrowedEvents, stage.regretImprovedRuns, stage.noRegretWinRuns)
+			stage.expansionSlots/stage.expansionEvents, stage.gapNarrowedEvents,
+			stage.gapNotNarrowedEvents, stage.gapBenefit, gapBenefitPerSlot,
+			gapNarrowedPermille, stage.regretImprovedRuns, stage.noRegretWinRuns)
 	}
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
