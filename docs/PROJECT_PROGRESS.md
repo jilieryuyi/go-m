@@ -1,6 +1,6 @@
 ## P10-902 — mixed waiter cancellation during nested budget handoff
 
-Added a three-level nested List regression combining pending-value publication, byte-budget exhaustion, and concurrent consumers. Three waiters cancel while five remain active; the owner completes the outer callback but cannot allocate its cache, so live waiters race to publish the pending value. The test verifies cancellation isolation, a single successful cache publication, exactly-once producer callbacks at all levels, independent budget accounting, and clean idle final states. Synchronization uses the generator waiter count and channel barriers. No Runtime change was justified. Local tests/race detector remain unverified.
+Added a three-level nested List regression combining pending-value publication, byte-budget exhaustion, and concurrent consumers. Three waiters cancel while five remain active; the owner completes the outer callback but cannot allocate its cache, so live waiters race to publish the pending value. The test verifies cancellation isolation, a single successful cache publication, exactly-once inner/middle producers and the expected outer retry, independent budget accounting, and clean idle final states. Synchronization uses the generator waiter count and channel barriers. No Runtime change was justified. Local tests/race detector remain unverified.
 
 ## P10-901 — nested generator cancellation after downstream commit
 
