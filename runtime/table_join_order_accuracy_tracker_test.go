@@ -201,7 +201,8 @@ func TestJoinOrderAccuracyTrackerBoundsDistinctStageFingerprints(t *testing.T) {
 func TestJoinOrderAccuracyTrackerRejectsPlansWithoutJoinStages(t *testing.T) {
 	tracker, _ := NewJoinOrderAccuracyTracker(2)
 	feedback, _ := NewJoinExecutionFeedbackForExecution("plan", "run", nil)
-	if err := tracker.Observe("plan", nil, nil, JoinOrderPlan{RelationOrder: []int{0}}, feedback); err == nil {
+	plan := JoinOrderPlan{RelationOrder: []int{0}}
+	if err := tracker.Observe("plan", nil, nil, plan, feedback); err == nil {
 		t.Fatal("a plan without Join stages must be rejected")
 	}
 }
