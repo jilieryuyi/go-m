@@ -84,6 +84,19 @@ func TestTableIterateWithStatsJoinHashDistinctKeysAcrossDistributions(t *testing
 			wantDistinct: 8,
 		},
 		{
+			name: "single-hot-key-skew",
+			rows: func() []Value {
+				rows := make([]Value, 256)
+				for i := range rows {
+					key := int64(i)
+					if i < 230 { key = 0 }
+					rows[i] = mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(key)})
+				}
+				return rows
+			}(),
+			wantDistinct: 27,
+		},
+		{
 			name: "composite-fallback-excluded",
 			rows: []Value{
 				mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
@@ -114,6 +127,9 @@ func TestTableIterateWithStatsJoinHashDistinctKeysAcrossDistributions(t *testing
 			got := stats.Snapshot().Operators["Join"]
 			if scenario.name == "high-duplication" && (got.JoinHashDuplicateRows != 249 || got.JoinMaxHashBucketRows != 33) {
 				t.Fatalf("join skew stats duplicates=%d maxBucket=%d, want 249/33", got.JoinHashDuplicateRows, got.JoinMaxHashBucketRows)
+			}
+			if scenario.name == "single-hot-key-skew" && (got.JoinHashDuplicateRows != 229 || got.JoinMaxHashBucketRows != 230) {
+				t.Fatalf("hot-key skew stats duplicates=%d maxBucket=%d, want 229/230", got.JoinHashDuplicateRows, got.JoinMaxHashBucketRows)
 			}
 			if scenario.name == "composite-fallback-excluded" && (got.JoinHashDuplicateRows != 0 || got.JoinMaxHashBucketRows != 1) {
 				t.Fatalf("fallback skew leaked into hash stats: duplicates=%d maxBucket=%d", got.JoinHashDuplicateRows, got.JoinMaxHashBucketRows)
