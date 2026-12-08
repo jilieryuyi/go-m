@@ -836,3 +836,25 @@ func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures(t *testing.T)
 		t.Fatalf("Close after terminal failure=%v, want both cached cleanup failures", err)
 	}
 }
+
+
+func TestMaterializeCloseFailureRollsBackSnapshotReservation(t *testing.T) {
+	closeFailure := errors.New("materialize source close failed")
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &p8130CloseErrorIterator{closeErr: closeFailure}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	snapshot, err := table.Materialize(ctx, 0)
+	if !errors.Is(err, closeFailure) {
+		t.Fatalf("Materialize error = %v, want source close failure", err)
+	}
+	if snapshot != nil {
+		t.Fatalf("Materialize returned snapshot %v after iterator close failure", snapshot)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("retained bytes after close failure = %d, want complete reservation rollback", got)
+	}
+}
