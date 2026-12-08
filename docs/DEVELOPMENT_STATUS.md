@@ -1,6 +1,7 @@
 ## P10-804 — Fused pipeline Close error replay
 
 Extended the cross-wrapper lifecycle matrix to both fused Project → Filter → Distinct and Filter → Project → Distinct iterators. Explicit Close errors must replay through Next and repeated Close; upstream cleanup remains exactly once. Test-only. Details: `docs/P10-804.md`.
+- Exact code-commit workflow `47958435958` failed all five jobs with zero steps recorded. This is consistent with the previously observed pre-step Actions runner failure; no Go test or compiler result is available. P10-804 remains unverified pending a green exact-HEAD run.
 
 ## P10-803 — Cross-wrapper explicit Close error replay
 
