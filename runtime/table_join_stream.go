@@ -994,6 +994,11 @@ func (it *streamJoinIterator) Close() error {
 // candidate. Hashed joins traverse the bucket; semantic fallback scans the
 // already-buffered right rows by index without allocating candidate storage.
 func (it *streamJoinIterator) nextCandidate() bool {
+	// Left semi join is an existence test for each probe row. Once one
+	// candidate matches, scanning the remainder cannot change the output.
+	if it.kind == JoinKindLeftSemi && it.matched {
+		return false
+	}
 	if it.strategy == JoinStrategyNestedLoop {
 		return it.rightRows != nil && it.candidateIndex < len(it.rightRows.rows)
 	}
