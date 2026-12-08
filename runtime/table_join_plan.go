@@ -1035,6 +1035,7 @@ func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, s
 	for key := range states {
 		keys = append(keys, key)
 	}
+	sort.Strings(keys)
 	if stats != nil {
 		stats.Candidates = len(keys)
 		if len(keys) > 0 { stats.Groups = 1 }
@@ -1105,6 +1106,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 		if len(keys) < 2 {
 			continue
 		}
+		sort.Strings(keys)
 		for _, candidateKey := range keys {
 			candidate := states[candidateKey]
 			for _, otherKey := range keys {
