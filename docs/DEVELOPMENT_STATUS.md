@@ -1,3 +1,7 @@
+## P10-857 — Transactional Table.FromRows and Table.FromColumns
+
+Table.FromRows and Table.FromColumns now own staging/output byte charges through constructor-scoped retained reservations. Failed construction releases all partial charges; successful construction detaches only after normalized table validation succeeds. FromColumns staging charges are released after output rows are materialized. Added late-row/schema rollback regressions and updated exact successful budget expectations. Go test, gofmt, race, and vet remain pending.
+
 ## P10-856 — Transactional Table.FromList output ownership
 
 Table.FromList now owns all output-related byte reservations through one constructor-scoped retainedByteReservation. Per-row CSV staging bytes are still refunded immediately after the row is materialized, while retained split text and output row/nested-list storage remain in the transaction. Any later failure rolls back all prior rows; the token is detached only after table construction succeeds. The normalized table adoption helper now also owns schema lookup, schema snapshot, and validation bitmap charges transactionally, rolling them back after late validation failures. Added regressions for a second-row budget failure, malformed later CSV, bitmap budget rejection, and unknown-column validation rollback. Go test, gofmt, race, and vet remain pending.
