@@ -6,24 +6,6 @@ import (
 	"strings"
 )
 
-// reserveTableConversionBytesWithReservation accounts only allocations owned
-// by an eager conversion. The caller detaches the token when publishing its
-// result and releases it on every failed path.
-func reserveTableConversionBytesWithReservation(reservation *retainedByteReservation, rows, columns int64, function string) error {
-	if rows <= 0 || columns < 0 { return nil }
-	const rowOverhead int64 = 64
-	const valueSize int64 = 24
-	if columns > (int64(^uint64(0)>>1)-rowOverhead)/valueSize {
-		return fmt.Errorf("%s output size overflow", function)
-	}
-	perRow := rowOverhead + columns*valueSize
-	if rows > int64(^uint64(0)>>1)/perRow {
-		return fmt.Errorf("%s output size overflow", function)
-	}
-	if err := reservation.Reserve(rows*perRow); err != nil { return fmt.Errorf("%s output allocation: %w", function, err) }
-	return nil
-}
-
 // tableToListTextSizes estimates the transient parts buffer and retained
 // joined string before combineTextValues allocates either one.
 func tableToListTextSizes(values []Value, delimiter string, quoteStyle int64) (scratchBytes, outputBytes int64, err error) {
