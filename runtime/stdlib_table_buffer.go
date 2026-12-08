@@ -79,18 +79,30 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 
 // acquireDelayedBufferGate waits for shared snapshot state with cancellation.
 func acquireDelayedBufferGate(context *EvaluationContext, gate chan struct{}) error {
-	if gate == nil { return fmt.Errorf("Table.Buffer delayed materialization gate is unavailable") }
-	if context == nil { context = NewEvaluationContext() }
+	if gate == nil {
+		return fmt.Errorf("Table.Buffer delayed materialization gate is unavailable")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	host := context.HostContext()
 	select {
-	case <-host.Done(): return host.Err()
+	case <-host.Done():
+		return host.Err()
 	case <-gate:
-		if err := host.Err(); err != nil { gate <- struct{}{}; return err }
+		// Cancellation may race with acquisition. Return ownership before
+		// reporting it so another reader can continue materialization.
+		if err := host.Err(); err != nil {
+			gate <- struct{}{}
+			return err
+		}
 		return nil
 	}
 }
 
-func releaseDelayedBufferGate(gate chan struct{}) { gate <- struct{}{} }
+func releaseDelayedBufferGate(gate chan struct{}) {
+	gate <- struct{}{}
+}
 
 type delayedBufferIterator struct {
 	source *Table
