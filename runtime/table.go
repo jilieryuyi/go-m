@@ -227,22 +227,18 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	// can be reconstructed from source child counts without storing offsets.
 	// Queue position zero is the root; every later queue position maps to
 	// the preceding slot in nodeStorage because both are appended together.
-	targetFor := func(frameIndex int) *TablePlanNode {
-		if frameIndex == 0 {
-			return &clone
-		}
-		return &nodeStorage[frameIndex-1]
-	}
 	childOffset := 0
 	for i := range pairs {
 		frame := &pairs[i]
+		target := &clone
+		if i > 0 { target = &nodeStorage[i-1] }
 		childCount := len(frame.source.Children)
 		if childCount == 0 {
-			targetFor(i).Children = nil
+			target.Children = nil
 			continue
 		}
 		end := childOffset + childCount
-		targetFor(i).Children = nodeStorage[childOffset:end:end]
+		target.Children = nodeStorage[childOffset:end:end]
 		childOffset = end
 	}
 
@@ -252,18 +248,24 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 		outputColumnCount += len(pairs[i].source.OutputColumns)
 	}
 	if outputColumnCount == 0 {
-		for i := range pairs { targetFor(i).OutputColumns = nil }
+		for i := range pairs {
+			target := &clone
+			if i > 0 { target = &nodeStorage[i-1] }
+			target.OutputColumns = nil
+		}
 	} else {
 		allOutputColumns := make([]string, outputColumnCount)
 		offset := 0
 		for i := range pairs {
 			frame := &pairs[i]
+			target := &clone
+			if i > 0 { target = &nodeStorage[i-1] }
 			end := offset + len(frame.source.OutputColumns)
 			if offset == end {
-				targetFor(i).OutputColumns = nil
+				target.OutputColumns = nil
 			} else {
 				copy(allOutputColumns[offset:end], frame.source.OutputColumns)
-				targetFor(i).OutputColumns = allOutputColumns[offset:end:end]
+				target.OutputColumns = allOutputColumns[offset:end:end]
 			}
 			offset = end
 		}
@@ -272,7 +274,11 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	lineageCount := 0
 	for i := range pairs { lineageCount += len(pairs[i].source.ColumnLineage) }
 	if lineageCount == 0 {
-		for i := range pairs { targetFor(i).ColumnLineage = nil }
+		for i := range pairs {
+			target := &clone
+			if i > 0 { target = &nodeStorage[i-1] }
+			target.ColumnLineage = nil
+		}
 		return clone
 	}
 	allLineage := make([]ColumnLineage, lineageCount)
@@ -289,9 +295,9 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 		frame := &pairs[i]
 		end := offset + len(frame.source.ColumnLineage)
 		if offset == end {
-			targetFor(i).ColumnLineage = nil
+			target.ColumnLineage = nil
 		} else {
-			targetFor(i).ColumnLineage = ownedLineage[offset:end:end]
+			target.ColumnLineage = ownedLineage[offset:end:end]
 		}
 		offset = end
 	}
