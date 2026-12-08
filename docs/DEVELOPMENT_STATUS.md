@@ -1,3 +1,5 @@
+Follow-up hardening: backup rotation now preserves the highest valid generation regardless of slot; schema probing classifies future versions before strict field decoding, including future-only fields. Added matching regression tests. Exact-HEAD execution remains pending.
+
 # P10-1144 — Join accuracy snapshot integrity and recovery provenance
 
 Promoted Join accuracy snapshots to V3 with SHA-256 integrity verification. V1/V2 are migrated in memory; migrated snapshots are sealed when rotated into backup. Added LoadWithReport with selected path, schema, generation, integrity status, and recovery reason. Equal-generation divergent copies are rejected. Added tamper, provenance, conflict, and rename-failure preservation tests. Deterministic injection for every OS write/sync boundary and exact-HEAD validation remain pending; no test/race/vet/gofmt success is claimed. Details: docs/P10-1144.md.
