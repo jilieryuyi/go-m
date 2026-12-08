@@ -1,3 +1,7 @@
+## P10-798 — Close after three EvaluationContext handoffs
+
+Added a composed pipeline lifecycle test covering two cancellation-driven context transfers, successful third-context resume, and explicit Close before EOF. Next audit Next-after-EOF, Close-after-EOF, and Next-after-Close semantics without reopening or double-releasing resources.
+
 ## P10-797 — Close refunds retained budget after Distinct comparer failure
 
 Added a composed pipeline regression for retained-budget cleanup after a transient Distinct comparer error. Next extend the lifecycle matrix across multiple EvaluationContext transfers, EOF cleanup, and Close-after-EOF idempotence.
