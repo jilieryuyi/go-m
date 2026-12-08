@@ -33,10 +33,10 @@ func TestPlanJoinPhysicalAdmitsNestedLoopExecutor(t *testing.T) {
 	if plan.PreferredStrategy != JoinStrategyNestedLoop {
 		t.Fatalf("expected cost model to prefer nested loop: %+v", plan)
 	}
-	if plan.Executable || plan.ExecutableStrategy != JoinStrategyHash {
-		t.Fatalf("planner claimed unsupported nested loop execution: %+v", plan)
+	if !plan.Executable || plan.ExecutableStrategy != JoinStrategyNestedLoop {
+		t.Fatalf("planner did not admit implemented nested-loop execution: %+v", plan)
 	}
-	if plan.Reason != "cost model prefers nested loop, but nested loop execution is not implemented" {
+	if plan.Reason != "nested-loop join is executable with the current right-side materialization" {
 		t.Fatalf("unexpected plan reason: %q", plan.Reason)
 	}
 }
