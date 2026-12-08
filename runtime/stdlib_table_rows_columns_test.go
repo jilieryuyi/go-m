@@ -384,3 +384,42 @@ func TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure(t *testing.T) {
 	}
 }
 
+
+
+func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	tests := []struct {
+		name string
+		convert func(Value, *EvaluationContext) (Value, error)
+	}{
+		{name: "ToRows", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToRows([]Value{table}, ctx)
+		}},
+		{name: "ToColumns", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToColumns([]Value{table}, ctx)
+		}},
+		{name: "ToList", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToList([]Value{table}, ctx)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			iterator := &conversionErrorIterator{rows: []Value{row}}
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+				return iterator, nil
+			})
+			if err != nil { t.Fatal(err) }
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			result, err := test.convert(TableValue(table), ctx)
+			if err != nil { t.Fatalf("conversion failed: %v", err) }
+			if !result.IsValid() { t.Fatal("successful conversion returned invalid Value") }
+			if got := ctx.BytesConsumed(); got == 0 {
+				t.Fatal("successful conversion did not retain its output budget charge")
+			}
+			if iterator.closeCalls != 1 {
+				t.Fatalf("source Close calls = %d, want exactly one", iterator.closeCalls)
+			}
+		})
+	}
+}
+
