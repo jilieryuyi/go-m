@@ -1,3 +1,9 @@
+## P10-1083 — Composite equality-key support
+
+Extended Join-order predicates with matching left/right key-column lists while preserving the single-column API. Composite NDV estimates are supplied per side under a deterministic local key-group name, and the optimizer uses them for cardinality estimation and intermediate NDV propagation. Added coverage for side-specific key names, composite cardinality, mismatched arity, and empty key components. Joint NDV is not inferred from individual columns. Details: `docs/P10-1083.md`.
+
+Implementation and regression tests are committed. Validation is pending; no successful Go test result is claimed.
+
 ## P10-1082 — Intermediate Join-key NDV propagation
 
 Extended the left-deep Join-order search to carry per-relation/key distinct-value estimates across intermediate results. Each join caps retained NDVs by the output row estimate and propagates the equality-key NDV as the intersection upper bound from both inputs. The selected plan exposes per-step equality-key NDVs alongside intermediate row counts. Correlation, histograms, ranges, null fractions, and multi-predicate selectivity remain out of scope. Details: `docs/P10-1082.md`.
