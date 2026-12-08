@@ -719,6 +719,30 @@ func TestTableIterateWithStatsCapturesWindowFilterProjectCounters(t *testing.T) 
 }
 
 
+func TestJoinShortCircuitStatsMergeWithSaturatingSumAndObservation(t *testing.T) {
+	current := TableOperatorStats{
+		ShortCircuitProbeRows: ^uint64(0) - 1,
+	}
+	delta := TableOperatorStats{
+		ShortCircuitProbeRows: 2,
+		CandidatePairsObserved: true,
+	}
+	got := mergeTableOperatorStats(current, delta)
+	if got.ShortCircuitProbeRows != ^uint64(0) {
+		t.Fatalf("short-circuit probe rows=%d, want saturated uint64 max", got.ShortCircuitProbeRows)
+	}
+	if !got.CandidatePairsObserved {
+		t.Fatal("candidate-scan observation was lost while merging short-circuit telemetry")
+	}
+
+	// A later snapshot with no observations must not erase an earlier one,
+	// and an observed zero remains distinguishable from missing telemetry.
+	got = mergeTableOperatorStats(got, TableOperatorStats{})
+	if got.ShortCircuitProbeRows != ^uint64(0) || !got.CandidatePairsObserved {
+		t.Fatalf("subsequent empty delta changed merged telemetry: %#v", got)
+	}
+}
+
 func TestJoinKeySkewStatsMergeWithSumAndMaximumSemantics(t *testing.T) {
 	current := TableOperatorStats{
 		JoinHashDuplicateRows: 12,
