@@ -1241,6 +1241,63 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 	for key, state := range kept { states[key] = state }
 }
 
+type joinOrderParetoPruneStrategy uint8
+
+const (
+	joinOrderParetoStrategyPairwise joinOrderParetoPruneStrategy = iota
+	joinOrderParetoStrategyIncremental
+	joinOrderParetoStrategyPartitionedIncremental
+)
+
+// joinOrderParetoCompatibilityGroupCount counts groups that cannot dominate
+// one another. Fingerprints are only a coarse partition key: collisions merge
+// groups and therefore affect cost, never correctness.
+func joinOrderParetoCompatibilityGroupCount(states map[string]joinOrderDPState) int {
+	type groupKey struct {
+		feedbackApplied bool
+		distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
+		distinctSum, distinctXOR uint64
+		maxSum, maxXOR uint64
+		valueSum, valueXOR uint64
+	}
+	groups := make(map[groupKey]struct{}, len(states))
+	for _, state := range states {
+		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
+		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
+		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+		groups[groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}] = struct{}{}
+	}
+	return len(groups)
+}
+
+// selectJoinOrderParetoPruneStrategy keeps tiny frontiers on the low-overhead
+// pairwise path, homogeneous large frontiers on incremental maintenance, and
+// mixed frontiers on compatibility-partitioned incremental maintenance.
+func selectJoinOrderParetoPruneStrategy(candidateCount, compatibilityGroups int) joinOrderParetoPruneStrategy {
+	if candidateCount <= joinOrderParetoPartitionThreshold {
+		return joinOrderParetoStrategyPairwise
+	}
+	if compatibilityGroups <= 1 {
+		return joinOrderParetoStrategyIncremental
+	}
+	return joinOrderParetoStrategyPartitionedIncremental
+}
+
+// pruneJoinOrderDominatedStatesAdaptive is an experimental dispatcher. The
+// production entry point remains on the established batch implementation
+// until differential tests and real benchmark measurements justify adoption.
+func pruneJoinOrderDominatedStatesAdaptive(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) joinOrderParetoPruneStrategy {
+	strategy := selectJoinOrderParetoPruneStrategy(len(states), joinOrderParetoCompatibilityGroupCount(states))
+	switch strategy {
+	case joinOrderParetoStrategyPairwise:
+		pruneJoinOrderDominatedStatesPairwise(states, stats)
+	case joinOrderParetoStrategyIncremental:
+		pruneJoinOrderDominatedStatesIncremental(states, stats)
+	default:
+		pruneJoinOrderDominatedStatesIncrementalPartitioned(states, stats)
+	}
+	return strategy
+}
 func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	if len(states) < 2 {
 		if stats != nil { stats.Candidates = len(states) }
