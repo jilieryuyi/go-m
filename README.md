@@ -1,3 +1,4 @@
+- [P10-956 — Store detached plan nodes in one backing array](docs/P10-956.md)
 - [P10-955 — Remove per-node range bookkeeping from plan snapshots](docs/P10-955.md)
 - [P10-954 — Batch output-schema snapshots across plan trees](docs/P10-954.md)
 - [P10-953 — Batch lineage snapshots across detached plan trees](docs/P10-953.md)
