@@ -1,3 +1,7 @@
+## P10-807 — Panic-safe nested iterator cleanup
+
+ExpandTableColumn (nested and outer sources), ExpandListColumn, and Table.Column's lazy adapter now route upstream Close through `invokeTableIteratorClose`. Added panic regressions verifying cleanup continues across nested owners, errors are surfaced, and resources are closed at most once. No API/dependency/StandardLibraryVersion change. Details: `docs/P10-807.md`.
+
 ## P10-806 — Panic-safe cleanup across core table iterators
 
 Production cleanup in fused Project/Filter/Distinct, Group (blocking and local streaming), Join, and Combine now uses the shared panic-safe `invokeTableIteratorClose` boundary. Added a six-wrapper panic regression matrix verifying error replay and exactly-once upstream cleanup. No API/dependency/StandardLibraryVersion change. Details: `docs/P10-806.md`.
