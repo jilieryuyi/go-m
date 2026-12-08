@@ -604,6 +604,52 @@ func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
 // Eager table projections allocate their output containers, but nested M
 // values are immutable snapshots and are retained by Value copy, not deep-cloned.
 // Their backing storage must therefore not be charged a second time.
+// Table constructors allocate new row/record containers while retaining
+// nested immutable Value payloads by reference. Budget only the new containers.
+func TestTableConstructorsDoNotDoubleChargeNestedValues(t *testing.T) {
+	nestedText := TextValue("shared-nested-payload")
+	nestedRecord, err := RecordValue(RecordField{Name: "payload", Value: nestedText})
+	if err != nil { t.Fatal(err) }
+	nestedList := ListValue(nestedRecord, ListValue(nestedText))
+
+	tests := []struct {
+		name string
+		construct func(*EvaluationContext) (Value, error)
+	}{
+		{name: "FromRows", construct: func(ctx *EvaluationContext) (Value, error) {
+			row := ListValue(NumberFromInt64(7), nestedList)
+			return tableFromRows([]Value{ListValue(row)}, ctx)
+		}},
+		{name: "FromColumns", construct: func(ctx *EvaluationContext) (Value, error) {
+			return tableFromColumns([]Value{ListValue(ListValue(NumberFromInt64(7)), ListValue(nestedList))}, ctx)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			value, err := test.construct(ctx)
+			if err != nil { t.Fatalf("constructor failed: %v", err) }
+			table, ok := value.Table()
+			if !ok { t.Fatal("constructor did not return a table") }
+			rows := table.Rows()
+			if len(rows) != 1 { t.Fatalf("row count = %d, want 1", len(rows)) }
+			projected, found, err := rows[0].FieldWithContext("Column2", ctx)
+			if err != nil || !found { t.Fatalf("nested field: found=%v err=%v", found, err) }
+			items, ok := projected.List()
+			if !ok || len(items) != 2 || items[0].Kind() != KindRecord || items[1].Kind() != KindList {
+				t.Fatalf("nested value was not preserved: %v", projected)
+			}
+			// One retained table row slot plus one two-field record. The
+			// pre-existing nested list/record/text graph is not cloned.
+			const wantBytes int64 = 24 + 64 + 2*24
+			if got := ctx.BytesConsumed(); got != wantBytes {
+				t.Fatalf("retained bytes = %d, want new table containers only (%d)", got, wantBytes)
+			}
+		})
+	}
+}
+
+
 func TestTableEagerConversionsDoNotDoubleChargeNestedValues(t *testing.T) {
 	nestedText := TextValue("nested-payload-that-is-already-owned")
 	nestedRecord, err := RecordValue(RecordField{Name: "payload", Value: nestedText})
