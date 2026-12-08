@@ -62,6 +62,60 @@ func TestPlanJoinPhysicalRejectsUnknownKind(t *testing.T) {
 	}
 }
 
+func TestNestedLoopJoinStatsDoNotImplyHashIndexDistribution(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	plan, err := PlanJoinPhysical(JoinKindInner, TableOperatorStats{
+		BuildRows: 3, ProbeRows: 2, CandidatePairs: 6,
+		CandidatePairsObserved: true,
+	}, 1<<20)
+	if err != nil { t.Fatal(err) }
+	if plan.ExecutableStrategy != JoinStrategyNestedLoop {
+		t.Fatalf("expected nested-loop plan: %+v", plan)
+	}
+	joined, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, plan)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := joined.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	rows := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+		rows++
+	}
+	if rows != 2 { t.Fatalf("joined rows=%d, want 2", rows) }
+
+	got := stats.Snapshot().Operators["Join"]
+	if got.BuildRows != 3 || got.ProbeRows != 2 || got.CandidatePairs != 6 ||
+		!got.CandidatePairsObserved || got.JoinHashIndexBytes != 0 ||
+		got.JoinHashDistinctKeys != 0 || got.JoinHashDuplicateRows != 0 {
+		t.Fatalf("nested-loop telemetry incorrectly resembles hash-index telemetry: %#v", got)
+	}
+	cost := EstimateJoinCostFromOperatorStats(got)
+	if !cost.HasObservedCandidates || cost.ObservedCandidatePairs != 6 ||
+		cost.ObservedCandidateCost != 24 || cost.CandidateCost != 24 {
+		t.Fatalf("observed nested-loop comparisons were not retained: %+v", cost)
+	}
+	if cost.HasObservedBuildDistribution || !cost.UsedHeuristicCardinality {
+		t.Fatalf("nested-loop execution was misreported as an observed hash distribution: %+v", cost)
+	}
+	if cost.EstimatedMemoryBytes != 0 {
+		t.Fatalf("nested-loop execution reported hash-index memory without an index: %+v", cost)
+	}
+}
+
 func TestJoinBuildSideString(t *testing.T) {
 	if JoinBuildSideRight.String() != "right" || JoinBuildSideLeft.String() != "left" {
 		t.Fatal("known build sides have unstable names")
