@@ -1,3 +1,14 @@
+## P10-1137 — Managed persistent Join accuracy lifecycle
+
+- [x] Restore existing tracker state during startup and initialize only on typed not-found.
+- [x] Automatically persist after a configurable number of accepted observations.
+- [x] Provide explicit Flush and retry-safe Close lifecycle operations.
+- [x] Preserve dirty state after persistence failures and report durability-pending semantics.
+- [x] Expose managed accuracy summaries and adaptive optimizer integration.
+- [x] Cover restart, duplicate execution IDs, failed-save retry, close-time flush, corruption, and concurrent observations.
+- [ ] Add a transactional or lock-coordinated multi-process store implementation.
+- [ ] Run gofmt, full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 ## P10-1136 — Durable Join accuracy snapshots
 
 - [x] Add versioned deep export and validated restore for bounded accuracy tracker state.
