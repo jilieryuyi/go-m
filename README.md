@@ -1,3 +1,4 @@
+- [P10-1306 — Narrow and wide Pareto frontier workloads](docs/P10-1306.md)
 - [P10-1305 — Pareto strategy calibration metrics and CI triage](docs/P10-1305.md)
 - [P10-1304 — Pareto strategy calibration matrix](docs/P10-1304.md)
 - [P10-1303 — Sampled Pareto frontier diagnostics](docs/P10-1303.md)
