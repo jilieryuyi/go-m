@@ -1510,3 +1510,12 @@ After successful right-side materialization, streaming Join drops the original b
 - No production change was made because this audit did not establish another correctness defect; this increment strengthens observable invariants.
 - Local Go tests, race detector, and vet were not executed in this session.
 - Details: `docs/P10-1338.md`.
+
+
+## P10-1339 — Calculate skew per Join key
+
+- Fixed multi-predicate skew diagnostics: maximum frequency and average bucket size are now compared within the same predicate key instead of mixing the largest frequency from one key with the smallest NDV from another.
+- The reported step skew is the maximum of the independently computed per-key ratios.
+- Added tests for heterogeneous key NDVs/frequencies, empty inputs, and row-count bounds.
+- Local Go tests, race detector, and vet were not executed in this session.
+- Details: `docs/P10-1339.md`.
