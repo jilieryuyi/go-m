@@ -1,3 +1,4 @@
+- [P10-958 — Derive clone targets from breadth-first queue positions](docs/P10-958.md)
 - [P10-957 — Reduce plan-clone frame metadata](docs/P10-957.md)
 - [P10-956 — Store detached plan nodes in one backing array](docs/P10-956.md)
 - [P10-955 — Remove per-node range bookkeeping from plan snapshots](docs/P10-955.md)
