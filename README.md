@@ -1,3 +1,4 @@
+- [P10-1015 — Cross-aggregation accumulator ownership regression](docs/P10-1015.md)
 - [P10-1014 — Slice range overflow and accumulator ownership contract](docs/P10-1014.md)
 - [P10-1013 — Slice and channel GroupIncremental accumulator ownership](docs/P10-1013.md)
 - [P10-1012 — Map-backed GroupIncremental accumulator ownership](docs/P10-1012.md)
