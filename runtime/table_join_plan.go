@@ -588,10 +588,11 @@ func retainJoinOrderDPFrontier(
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
 	ranked := make([]joinOrderDPRankedState, 0, len(candidates))
+	workspace := new(joinOrderSignatureWorkspace)
 	for _, candidate := range candidates {
 		ranked = append(ranked, joinOrderDPRankedState{
 			state: candidate,
-			signature: joinOrderStateSignature(candidate),
+			signature: workspace.signature(candidate),
 		})
 	}
 	return retainJoinOrderDPFrontierRanked(ranked, limit, reserveBaseline)
