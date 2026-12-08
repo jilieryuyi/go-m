@@ -123,6 +123,46 @@ func TestJoinOrderStateSignatureIsDeterministicAndUnambiguous(t *testing.T) {
 	}
 }
 
+func TestJoinOrderStateSignatureDistinguishesFeedbackAndNormalizesEmptyMaps(t *testing.T) {
+	empty := joinOrderDPState{rows: 7}
+	allocatedEmpty := joinOrderDPState{
+		rows: 7,
+		distinct: map[string]uint64{},
+		maxFrequency: map[string]uint64{},
+		valueFrequency: map[string]map[string]uint64{},
+	}
+	if got, want := joinOrderStateSignature(empty), joinOrderStateSignature(allocatedEmpty); got != want {
+		t.Fatalf("nil and empty statistics maps should normalize identically: %q != %q", got, want)
+	}
+	feedback := empty
+	feedback.feedbackApplied = true
+	if joinOrderStateSignature(empty) == joinOrderStateSignature(feedback) {
+		t.Fatal("feedback-applied state must have a distinct signature")
+	}
+}
+
+func BenchmarkRetainJoinOrderDPFrontierDuplicateHeavy(b *testing.B) {
+	for _, size := range []int{128, 512, 2048} {
+		b.Run(fmt.Sprintf("candidates_%d", size), func(b *testing.B) {
+			candidates := make([]joinOrderDPState, size)
+			for i := range candidates {
+				candidates[i] = joinOrderDPState{
+					rows: 100,
+					work: uint64(size - i),
+					order: []int{i % 12, (i / 12) % 12},
+					distinct: map[string]uint64{"shared-key": 10},
+					maxFrequency: map[string]uint64{"shared-key": 4},
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = retainJoinOrderDPFrontier(candidates, 128, false)
+			}
+		})
+	}
+}
+
 func BenchmarkJoinOrderStateSignature(b *testing.B) {
 	state := joinOrderDPState{
 		rows: 123456,
