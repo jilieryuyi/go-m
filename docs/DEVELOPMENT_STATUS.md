@@ -1,3 +1,8 @@
+## P10-967 — Preserve lazy fields through Table.RenameColumns
+
+Fixed `RenameColumnsLazy` so lazy-record rows are renamed by reusing their field thunks instead of calling `FieldsWithContext` and forcing every field. Materialized records retain their existing reconstruction path. Added a regression test proving row advancement is non-forcing and each requested renamed/unchanged field evaluates once. Details: `docs/P10-967.md`.
+- Validation pending: gofmt and Go tests have not been run in this environment; run the focused projection/rename tests, runtime race tests, and full suite before treating the change as validated.
+
 ## P10-966 — Fuzz plan JSON round-trips and deterministic IDs
 
 Extended the bounded Table plan clone fuzz campaign to verify JSON marshal/unmarshal structural preservation and deterministic path-derived node IDs across independent copies. Existing checks for deep metadata ownership and capacity-clipped ranges remain. No runtime/API behavior change. Details: `docs/P10-966.md`.
