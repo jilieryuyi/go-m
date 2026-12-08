@@ -1,3 +1,7 @@
+# P10-1144 — Join accuracy snapshot integrity and recovery provenance
+
+Promoted Join accuracy snapshots to V3 with SHA-256 integrity verification. V1/V2 are migrated in memory; migrated snapshots are sealed when rotated into backup. Added LoadWithReport with selected path, schema, generation, integrity status, and recovery reason. Equal-generation divergent copies are rejected. Added tamper, provenance, conflict, and rename-failure preservation tests. Deterministic injection for every OS write/sync boundary and exact-HEAD validation remain pending; no test/race/vet/gofmt success is claimed. Details: docs/P10-1144.md.
+
 # P10-1143 — Join accuracy snapshot migration and monotonic generations
 
 Promoted the on-disk schema to V2 with a generation counter and explicit V1-to-V2 migration. File saves allocate the next generation above both primary and previous snapshots; recovery selects the highest valid generation and refuses overflow before changing files. Added migration, generation-order, and overflow tests. Future-schema fail-closed behavior remains in place. Validation is pending; no Go test/race/vet/gofmt success is claimed. Details: `docs/P10-1143.md`.
