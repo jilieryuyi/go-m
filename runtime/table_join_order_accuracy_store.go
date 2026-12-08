@@ -186,6 +186,16 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 	if errors.Is(previousErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
 		return fmt.Errorf("refusing to overwrite a newer previous Join accuracy snapshot: %w", previousErr)
 	}
+	if primaryErr == nil && previousErr == nil && primary.Generation == previous.Generation {
+		primaryBytes, primaryMarshalErr := json.Marshal(primary)
+		previousBytes, previousMarshalErr := json.Marshal(previous)
+		if primaryMarshalErr != nil || previousMarshalErr != nil {
+			return errors.Join(primaryMarshalErr, previousMarshalErr)
+		}
+		if !bytes.Equal(primaryBytes, previousBytes) {
+			return fmt.Errorf("Join accuracy snapshots conflict at generation %d", primary.Generation)
+		}
+	}
 	var highest uint64
 	if primaryErr == nil && primary.Generation > highest {
 		highest = primary.Generation
@@ -211,20 +221,30 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 		return fmt.Errorf("Join accuracy snapshot exceeds %d bytes", maxJoinAccuracySnapshotBytes)
 	}
 
-	// Preserve the current primary only when it is fully readable and valid.
-	// A corrupt primary must never replace a known-good previous generation.
+	// Retain the highest valid generation, regardless of which slot currently
+	// contains it. This prevents a stale primary from downgrading a newer backup.
+	var retained JoinOrderAccuracySnapshot
+	retain := false
 	if primaryErr == nil {
-		previousDigest, digestErr := joinAccuracySnapshotDigest(primary)
+		retained = primary
+		retain = true
+	}
+	if previousErr == nil && (!retain || previous.Generation > retained.Generation) {
+		retained = previous
+		retain = true
+	}
+	if retain {
+		retainedDigest, digestErr := joinAccuracySnapshotDigest(retained)
 		if digestErr != nil {
-			return fmt.Errorf("calculate previous Join accuracy snapshot digest: %w", digestErr)
+			return fmt.Errorf("calculate retained Join accuracy snapshot digest: %w", digestErr)
 		}
-		primary.IntegritySHA256 = previousDigest
-		previousData, marshalErr := json.Marshal(primary)
+		retained.IntegritySHA256 = retainedDigest
+		previousData, marshalErr := json.Marshal(retained)
 		if marshalErr != nil {
-			return fmt.Errorf("encode previous Join accuracy snapshot: %w", marshalErr)
+			return fmt.Errorf("encode retained Join accuracy snapshot: %w", marshalErr)
 		}
 		if err := writeJoinAccuracySnapshotAtomically(store.Path+".previous", previousData); err != nil {
-			return fmt.Errorf("preserve previous Join accuracy snapshot: %w", err)
+			return fmt.Errorf("preserve highest Join accuracy snapshot: %w", err)
 		}
 	}
 	if err := writeJoinAccuracySnapshotAtomically(store.Path, data); err != nil {
