@@ -1,3 +1,4 @@
+- [P10-873 — Correct Table.RemoveRows offset semantics](docs/P10-873.md)
 - [P10-872 — Reverse and RemoveRows composition](docs/P10-872.md)
 - [P10-871 — Budgeted reverse buffering](docs/P10-871.md)
 - [P10-870 — Transactional lazy plan ownership](docs/P10-870.md)
