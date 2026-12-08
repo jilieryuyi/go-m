@@ -1,3 +1,7 @@
+## P10-1244 — Join search under statistics perturbation
+
+Added a deterministic dense eight-relation regret matrix with accurate, 4x NDV under/over-estimation, 4x MaxKeyFrequency under/over-estimation, and conflicting-error profiles. Each perturbed profile is compared with its own exhaustive connected-order oracle at adaptive K=0 and explicit K=1/4/16/32/64/128. The test checks complete plans and adaptive-capacity diagnostics while logging regret; it deliberately does not assert monotonic regret. Test-only change; production policy and API unchanged. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1244.md`.
+
 ## P10-1243 — Join statistics quality boundary profiles
 
 Added deterministic regression coverage for absent, empty, explicit-zero, mixed-validity, and out-of-range NDV/MaxKeyFrequency profiles on a connected seven-relation graph. Each profile is run twice at K=0/1/4/16/64; tests require complete plans and repeatable relation order, estimated work, and heuristic status without incorrectly equating malformed and valid statistics. Test-only change; production behavior and public APIs unchanged. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1243.md`.
