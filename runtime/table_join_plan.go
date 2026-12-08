@@ -990,17 +990,29 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return left.signature < right.signature
 	}
 
-	// A reserved candidate may replace only a non-baseline slot. Keep this
-	// operation independent for each signal: finding the minimum-row state
-	// already in Top-K must not short-circuit the high-NDV reservation.
+	// Keep the baseline and each selected continuation signal protected
+	// while composing reservations. Otherwise a later signal can evict an
+	// earlier one and silently turn independent reserves back into last-wins.
+	protected := make(map[string]struct{}, 4)
+	if reserveBaseline {
+		for signature, state := range kept {
+			if !state.feedbackApplied {
+				protected[signature] = struct{}{}
+			}
+		}
+	}
 	reserve := func(candidate joinOrderDPRankedState) {
 		if _, exists := kept[candidate.signature]; exists {
+			protected[candidate.signature] = struct{}{}
 			return
 		}
 		worstSignature := ""
 		var worst joinOrderDPRankedState
 		hasWorst := false
 		for signature, state := range kept {
+			if _, reserved := protected[signature]; reserved {
+				continue
+			}
 			if reserveBaseline && !state.feedbackApplied {
 				continue
 			}
@@ -1015,6 +1027,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		delete(kept, worstSignature)
 		candidate.state.heuristic = true
 		kept[candidate.signature] = candidate.state
+		protected[candidate.signature] = struct{}{}
 	}
 
 	var smallest joinOrderDPRankedState
@@ -1030,30 +1043,28 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		reserve(smallest)
 	}
 
-	// A low-row reserve protects small intermediate results, but it does not
-	// protect a path whose larger NDV can make a later equality join much more
-	// selective. Keep the strongest observed per-key NDV as a second signal.
-	ndvOf := func(state joinOrderDPState) uint64 {
-		var maximum uint64
-		for _, ndv := range state.distinct {
-			if ndv > maximum {
-				maximum = ndv
-			}
-		}
-		return maximum
-	}
-	var highestNDV joinOrderDPRankedState
-	hasHighestNDV := false
+	// NDV is useful only relative to the key used by a future equality join.
+	// A global maximum can belong to an unrelated key and hide a valuable
+	// continuation for another key, so select one candidate independently
+	// for every observed key in deterministic key order.
+	highestByKey := make(map[string]joinOrderDPRankedState)
 	for i := 0; i < source.len(); i++ {
 		item := source.at(i)
-		ndv := ndvOf(item.state)
-		if !hasHighestNDV || ndv > ndvOf(highestNDV.state) ||
-			(ndv == ndvOf(highestNDV.state) && less(item, highestNDV)) {
-			highestNDV, hasHighestNDV = item, true
+		for key, ndv := range item.state.distinct {
+			current, exists := highestByKey[key]
+			if !exists || ndv > current.state.distinct[key] ||
+				(ndv == current.state.distinct[key] && less(item, current)) {
+				highestByKey[key] = item
+			}
 		}
 	}
-	if hasHighestNDV {
-		reserve(highestNDV)
+	keys := make([]string, 0, len(highestByKey))
+	for key := range highestByKey {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		reserve(highestByKey[key])
 	}
 	return kept
 }
