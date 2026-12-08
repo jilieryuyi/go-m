@@ -1,3 +1,7 @@
+## P10-849 — Materialize cleanup failure audit
+
+Extend reservation lifecycle coverage to iterator cleanup failures. A materialization is not successfully published if closing its source iterator fails: return no snapshot, preserve the close error, and roll back the full reservation. Add a regression proving the evaluation byte budget returns to its pre-call value. Continue with failure-path and ownership audits before designing table-level disposal.
+
 ## P10-848 — Audit public Buffer handoff
 
 Verify that public `Table.Buffer` routes through `Table.Materialize` and therefore detaches the internal reservation while preserving the output charge. Add an explicit regression for Buffer so future refactors cannot bypass the public handoff. Keep delayed Buffer's shared token ownership separate. Continue auditing all internal materialization callers and design a table-level lifetime protocol before adding automatic release.
