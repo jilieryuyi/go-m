@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestTableSortByMatchesStableReferenceAcrossGeneratedInputs(t *testing.T) {
 	const rowCount = 127
@@ -60,13 +63,15 @@ func TestTableSortByMatchesStableReferenceAcrossGeneratedInputs(t *testing.T) {
 
 func BenchmarkTableSortByMaterializedRows(b *testing.B) {
 	for _, rowCount := range []int{128, 1024, 8192} {
-		b.Run(string(rune('0'+rowCount/1024)), func(b *testing.B) {
+		b.Run(strconv.Itoa(rowCount), func(b *testing.B) {
 			rows := make([]Value, rowCount)
 			for i := range rows {
-				rows[i] = mustRecord(b,
+				row, err := RecordValue(
 					RecordField{Name: "group", Value: NumberFromInt64(int64((i*37)%101))},
 					RecordField{Name: "rank", Value: NumberFromInt64(int64((i*19)%67))},
 				)
+				if err != nil { b.Fatal(err) }
+				rows[i] = row
 			}
 			table, err := NewTable([]TableColumn{{Name: "group"}, {Name: "rank"}}, rows)
 			if err != nil { b.Fatal(err) }
