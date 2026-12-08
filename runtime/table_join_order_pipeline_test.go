@@ -51,3 +51,18 @@ func TestBuildInnerJoinPipelineRejectsUnsupportedResidualAndAmbiguousColumns(t *
 		t.Fatal("expected ambiguous input columns to be rejected")
 	}
 }
+
+func TestBuildInnerJoinPipelineRejectsKeysOwnedByWrongRelation(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"left_id"}}, []Value{mustRecord(t, RecordField{Name:"left_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t, RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	// Both names exist, but the predicate metadata assigns them to the opposite
+	// relation. The builder must not silently join on swapped ownership.
+	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"right_id",RightKey:"left_id"}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates,
+		JoinOrderPlan{RelationOrder:[]int{0,1}}); err == nil {
+		t.Fatal("expected mismatched key ownership to be rejected")
+	}
+}
