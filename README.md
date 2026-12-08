@@ -1,3 +1,4 @@
+- [P10-988 — Transfer retained Join build snapshots on retry](docs/P10-988.md)
 - [P10-987 — Transfer fallback-key budget across transient comparer retry](docs/P10-987.md)
 - [P10-986 — Keep transient comparer retry ahead of source cleanup](docs/P10-986.md)
 - [P10-985 — Preserve comparer and source-close failures after budget handoff](docs/P10-985.md)
