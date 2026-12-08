@@ -297,3 +297,73 @@ func TestOptimizeInnerJoinOrderOracleHandlesCompositeKeysAndResidualSelectivity(
 	}
 	assertJoinOrderMatchesOracle(t, relations, predicates)
 }
+
+func TestOptimizeInnerJoinOrderFrontierPruningIsStableAcrossInputPermutation(t *testing.T) {
+	const relationCount = 10
+	relations := make([]JoinOrderRelation, relationCount)
+	for i := range relations {
+		stats := make(map[string]uint64, relationCount-1)
+		for j := 0; j < relationCount; j++ {
+			if i == j {
+				continue
+			}
+			stats[fmt.Sprintf("k%d", j)] = uint64(20 + i*7 + j*3)
+		}
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("r%02d", i),
+			Rows: uint64(1000 + i*113),
+			DistinctKeys: stats,
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+	for i := 0; i < relationCount; i++ {
+		for j := i + 1; j < relationCount; j++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i, RightRelation: j,
+				LeftKey: fmt.Sprintf("k%d", j), RightKey: fmt.Sprintf("k%d", i),
+			})
+		}
+	}
+	first, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("optimize original input: %v", err)
+	}
+	if !first.UsedHeuristic {
+		t.Fatal("dense ten-relation graph should exercise bounded frontier pruning")
+	}
+
+	permuted := make([]JoinOrderRelation, relationCount)
+	oldToNew := make([]int, relationCount)
+	for old := 0; old < relationCount; old++ {
+		newIndex := relationCount - old - 1
+		permuted[newIndex] = relations[old]
+		oldToNew[old] = newIndex
+	}
+	permutedPredicates := make([]JoinOrderPredicate, len(predicates))
+	for i, predicate := range predicates {
+		predicate.LeftRelation = oldToNew[predicate.LeftRelation]
+		predicate.RightRelation = oldToNew[predicate.RightRelation]
+		permutedPredicates[i] = predicate
+	}
+	second, err := OptimizeInnerJoinOrder(permuted, permutedPredicates)
+	if err != nil {
+		t.Fatalf("optimize permuted input: %v", err)
+	}
+	nameOrder := func(plan JoinOrderPlan, input []JoinOrderRelation) []string {
+		names := make([]string, len(plan.RelationOrder))
+		for i, relationIndex := range plan.RelationOrder {
+			names[i] = input[relationIndex].Name
+		}
+		return names
+	}
+	if !reflect.DeepEqual(nameOrder(first, relations), nameOrder(second, permuted)) {
+		t.Fatalf("frontier result depends on input order: original=%v permuted=%v",
+			nameOrder(first, relations), nameOrder(second, permuted))
+	}
+	if first.EstimatedWork != second.EstimatedWork {
+		t.Fatalf("estimated work differs after input permutation: %d vs %d", first.EstimatedWork, second.EstimatedWork)
+	}
+	if first.UsedHeuristic != second.UsedHeuristic {
+		t.Fatalf("heuristic lineage differs after input permutation: %t vs %t", first.UsedHeuristic, second.UsedHeuristic)
+	}
+}
