@@ -1,6 +1,9 @@
 package runtime
 
-import ("fmt"; "strings")
+import (
+	"fmt"
+	"strings"
+)
 
 // JoinBuildSide identifies which logical input is retained by the physical
 // join's blocking build phase. The current streaming iterator builds the
@@ -24,7 +27,8 @@ func (side JoinBuildSide) String() string {
 }
 
 // JoinOrderRelation is the planning metadata for one relation in an
-// inner-join component. DistinctKeys is keyed by the local join-column name.
+// inner-join component. DistinctKeys is keyed by a local column name for
+// single-column joins, or by local column names joined with \\x1f for composites.
 type JoinOrderRelation struct {
 	Name string
 	Rows uint64
