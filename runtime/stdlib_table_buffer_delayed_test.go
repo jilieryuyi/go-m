@@ -865,11 +865,6 @@ func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := buffered.Iterate()
-	if err != nil {
-		t.Fatalf("creating a second reader while materialization is active must not block: %v", err)
-	}
-
 	host, cancel := context.WithCancel(context.Background())
 	firstDone := make(chan error, 1)
 	go func() {
@@ -881,6 +876,13 @@ func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) 
 		firstDone <- nil
 	}()
 	<-canceledSource.entered
+
+	// Iterator construction has no EvaluationContext, so it must remain
+	// nonblocking even while another reader owns the shared materialization gate.
+	second, err := buffered.Iterate()
+	if err != nil {
+		t.Fatalf("create reader during active materialization: %v", err)
+	}
 
 	secondDone := make(chan error, 1)
 	go func() {
