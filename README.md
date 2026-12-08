@@ -1,3 +1,4 @@
+- [P10-1294 — Stable compatibility-group traversal](docs/P10-1294.md)
 - [P10-1293 — Deterministic Pareto comparison traversal](docs/P10-1293.md)
 - [P10-1292 — Adaptive Pareto pruning for small frontiers](docs/P10-1292.md)
 - [P10-1291 — Verify Pareto fingerprint insertion-order independence](docs/P10-1291.md)
