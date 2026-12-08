@@ -1740,16 +1740,23 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		result.columnLineage = make([]ColumnLineage, 0, len(columns))
 		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
 		for _, item := range t.columnLineage { lineageByOutput[item.OutputName] = item }
+		sourceOperation := ""
+		sourceOperationKnown := false
 		for _, column := range columns {
 			oldName := column.Name
 			for source, target := range renameMap { if target == column.Name { oldName = source; break } }
 			if item, exists := lineageByOutput[oldName]; exists {
 				item.OutputName = column.Name
-				result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
+				result.columnLineage = append(result.columnLineage, item)
 			} else {
-				result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, oldName, t.planNode().Operation))
+				if !sourceOperationKnown {
+					sourceOperation = t.planNode().Operation
+					sourceOperationKnown = true
+				}
+				result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, oldName, sourceOperation))
 			}
 		}
+		result.columnLineage = cloneColumnLineage(result.columnLineage)
 		return result, nil
 	}
 	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "RenameColumns"); err != nil { return nil, err }
@@ -1770,6 +1777,8 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	for _, item := range t.columnLineage {
 		lineageByOutput[item.OutputName] = item
 	}
+	sourceOperation := ""
+	sourceOperationKnown := false
 	for _, column := range columns {
 		oldName := column.Name
 		for source, target := range renameMap {
@@ -1780,13 +1789,17 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		}
 		if item, exists := lineageByOutput[oldName]; exists {
 			item.OutputName = column.Name
-			item.OutputName = column.Name
-			result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
+			result.columnLineage = append(result.columnLineage, item)
 		} else {
+			if !sourceOperationKnown {
+				sourceOperation = t.planNode().Operation
+				sourceOperationKnown = true
+			}
 			result.columnLineage = append(result.columnLineage,
-				directColumnLineage(column.Name, oldName, t.planNode().Operation))
+				directColumnLineage(column.Name, oldName, sourceOperation))
 		}
 	}
+	result.columnLineage = cloneColumnLineage(result.columnLineage)
 	result.planOperation = "RenameColumns"
 	result.planDetails = fmt.Sprintf("renames=%v", renames)
 	result.planSourceNodes = []TablePlanNode{t.Plan()}
@@ -1902,13 +1915,20 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 		result.planSources = []*Table{t}
 		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
 		for _, item := range t.columnLineage { lineageByOutput[item.OutputName] = item }
+		sourceOperation := ""
+		sourceOperationKnown := false
 		for _, name := range outputNames {
 			if item, exists := lineageByOutput[name]; exists {
-				result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
+				result.columnLineage = append(result.columnLineage, item)
 			} else {
-				result.columnLineage = append(result.columnLineage, directColumnLineage(name, name, t.planNode().Operation))
+				if !sourceOperationKnown {
+					sourceOperation = t.planNode().Operation
+					sourceOperationKnown = true
+				}
+				result.columnLineage = append(result.columnLineage, directColumnLineage(name, name, sourceOperation))
 			}
 		}
+		result.columnLineage = cloneColumnLineage(result.columnLineage)
 		return result, nil
 	}
 	columnsByName := make(map[string]TableColumn, len(t.columns))
@@ -1946,14 +1966,21 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	for _, item := range t.columnLineage {
 		lineageByOutput[item.OutputName] = item
 	}
+	sourceOperation := ""
+	sourceOperationKnown := false
 	for _, name := range names {
 		if item, exists := lineageByOutput[name]; exists {
-			result.columnLineage = append(result.columnLineage, cloneColumnLineage([]ColumnLineage{item})[0])
+			result.columnLineage = append(result.columnLineage, item)
 		} else {
+			if !sourceOperationKnown {
+				sourceOperation = t.planNode().Operation
+				sourceOperationKnown = true
+			}
 			result.columnLineage = append(result.columnLineage,
-				directColumnLineage(name, name, t.planNode().Operation))
+				directColumnLineage(name, name, sourceOperation))
 		}
 	}
+	result.columnLineage = cloneColumnLineage(result.columnLineage)
 	result.planOperation = "SelectColumns"
 	result.planDetails = fmt.Sprintf("columns=%v", names)
 	result.planSourceNodes = []TablePlanNode{t.Plan()}
