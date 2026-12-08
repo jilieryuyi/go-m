@@ -580,3 +580,65 @@ func TestRetainedByteReservationConcurrentTransferAndReleaseAreBalanced(t *testi
 		t.Fatal("released reservation unexpectedly accepted a new charge")
 	}
 }
+
+
+// Concurrent transfers without Release must leave the complete reservation
+// charged to exactly one destination, never duplicated or partially refunded.
+func TestRetainedByteReservationConcurrentTransfersKeepSingleOwner(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 4096)
+	destinations := make([]*EvaluationContext, 12)
+	for i := range destinations {
+		destinations[i] = NewEvaluationContextWithLimits(nil, 100, 4096)
+	}
+	reservation := newRetainedByteReservation(origin)
+	const retained = int64(384)
+	if err := reservation.Reserve(retained); err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	errs := make(chan error, len(destinations))
+	var wg sync.WaitGroup
+	for _, destination := range destinations {
+		destination := destination
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- reservation.Transfer(destination)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent Transfer failed: %v", err)
+		}
+	}
+
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context retained %d bytes after transfers, want 0", got)
+	}
+	var owners int
+	for i, destination := range destinations {
+		got := destination.BytesConsumed()
+		if got == retained {
+			owners++
+		} else if got != 0 {
+			t.Fatalf("destination %d retained %d bytes, want 0 or %d", i, got, retained)
+		}
+	}
+	if owners != 1 {
+		t.Fatalf("number of destination owners = %d, want exactly 1", owners)
+	}
+	if got := reservation.Bytes(); got != retained {
+		t.Fatalf("reservation owns %d bytes after transfers, want %d", got, retained)
+	}
+	reservation.Release()
+	for i, destination := range destinations {
+		if got := destination.BytesConsumed(); got != 0 {
+			t.Fatalf("destination %d retained %d bytes after Release, want 0", i, got)
+		}
+	}
+}
