@@ -677,3 +677,47 @@ func TestJoinOrderDPFrontierBudgetCountsMatchCandidateSlice(t *testing.T) {
 		t.Fatalf("count-based budget=%d, slice-based budget=%d", got, want)
 	}
 }
+
+
+func TestRetainJoinOrderDPFrontierAllCandidatesFit(t *testing.T) {
+	candidates := []joinOrderDPState{
+		{rows: 10, work: 50, order: []int{4, 5}, distinct: map[string]uint64{"key": 3}},
+		{rows: 10, work: 1, order: []int{0, 1}, distinct: map[string]uint64{"key": 3}},
+		{rows: 20, work: 2, order: []int{1, 0}, distinct: map[string]uint64{"key": 4}, feedbackApplied: true},
+		{rows: 30, work: 3, order: []int{2, 0}, distinct: map[string]uint64{"key": 5}},
+	}
+	ranked := make([]joinOrderDPRankedState, 0, len(candidates))
+	for _, candidate := range candidates {
+		ranked = append(ranked, joinOrderDPRankedState{state: candidate, signature: joinOrderStateSignature(candidate)})
+	}
+	for _, reserveBaseline := range []bool{false, true} {
+		got := retainJoinOrderDPFrontierRanked(ranked, len(ranked), reserveBaseline)
+		want := retainJoinOrderDPFrontier(candidates, len(candidates), reserveBaseline)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("all-fit frontier differs from compatibility path (reserveBaseline=%v): got=%v want=%v", reserveBaseline, got, want)
+		}
+	}
+}
+
+func BenchmarkRetainJoinOrderDPFrontierAllFit(b *testing.B) {
+	for _, size := range []int{8, 16, 32, 64} {
+		b.Run(fmt.Sprintf("candidates_%d", size), func(b *testing.B) {
+			candidates := make([]joinOrderDPRankedState, size)
+			for i := range candidates {
+				state := joinOrderDPState{
+					rows: uint64(i + 1), work: uint64((i * 17) % size),
+					order: []int{i % 12, i / 12},
+					distinct: map[string]uint64{"key": uint64(i + 1)},
+				}
+				candidates[i] = joinOrderDPRankedState{
+					state: state, signature: joinOrderStateSignature(state),
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = retainJoinOrderDPFrontierRanked(candidates, size, false)
+			}
+		})
+	}
+}
