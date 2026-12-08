@@ -174,6 +174,12 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		dynamicCandidates int
 		fixedPeak int
 		dynamicPeak int
+		adaptiveWins int
+		adaptiveTies int
+		adaptiveLosses int
+		adaptiveRegret uint64
+		adaptiveCandidates int
+		adaptivePeak int
 	}
 	policyStats := new(policyAggregate)
 	anyCapacityLimited := false
@@ -328,15 +334,24 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			if err != nil {
 				t.Fatalf("stage policy: %v", err)
 			}
+			adaptiveDiagnostics := new(joinOrderFrontierDiagnostics)
+			adaptivePlan, err := optimizeInnerJoinOrderWithAdaptiveFrontierBudget(
+				relations, predicates, nil, 0, nil, adaptiveDiagnostics)
+			if err != nil {
+				t.Fatalf("adaptive boundary-gap policy: %v", err)
+			}
 			if fixedPolicyPlan.EstimatedWork < oracle.work ||
 				dynamicPolicyPlan.EstimatedWork < oracle.work ||
-				len(dynamicPolicyPlan.RelationOrder) != relationCount {
+				adaptivePlan.EstimatedWork < oracle.work ||
+				len(dynamicPolicyPlan.RelationOrder) != relationCount ||
+				len(adaptivePlan.RelationOrder) != relationCount {
 				t.Fatalf("invalid policy result: fixed=%d dynamic=%d oracle=%d order=%v",
 					fixedPolicyPlan.EstimatedWork, dynamicPolicyPlan.EstimatedWork,
 					oracle.work, dynamicPolicyPlan.RelationOrder)
 			}
 			fixedRegret := fixedPolicyPlan.EstimatedWork - oracle.work
 			dynamicRegret := dynamicPolicyPlan.EstimatedWork - oracle.work
+			adaptiveRegret := adaptivePlan.EstimatedWork - oracle.work
 			policyStats.runs++
 			policyStats.fixedRegret = saturatingAdd(policyStats.fixedRegret, fixedRegret)
 			policyStats.dynamicRegret = saturatingAdd(policyStats.dynamicRegret, dynamicRegret)
@@ -348,6 +363,19 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			if dynamicDiagnostics.PeakCandidates > policyStats.dynamicPeak {
 				policyStats.dynamicPeak = dynamicDiagnostics.PeakCandidates
 			}
+			policyStats.adaptiveRegret = saturatingAdd(policyStats.adaptiveRegret, adaptiveRegret)
+			policyStats.adaptiveCandidates += adaptiveDiagnostics.CandidatesBeforeRetention
+			if adaptiveDiagnostics.PeakCandidates > policyStats.adaptivePeak {
+				policyStats.adaptivePeak = adaptiveDiagnostics.PeakCandidates
+			}
+			switch {
+			case adaptiveRegret < fixedRegret:
+				policyStats.adaptiveWins++
+			case adaptiveRegret == fixedRegret:
+				policyStats.adaptiveTies++
+			default:
+				policyStats.adaptiveLosses++
+			}
 			switch {
 			case dynamicRegret < fixedRegret:
 				policyStats.dynamicWins++
@@ -356,10 +384,12 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			default:
 				policyStats.dynamicLosses++
 			}
-			t.Logf("seed_policy_comparison seed=%d fixed_capacity=%d fixed_regret=%d fixed_candidates=%d fixed_peak=%d stage_policy=%v dynamic_regret=%d dynamic_candidates=%d dynamic_peak=%d",
+			t.Logf("seed_policy_comparison seed=%d fixed_capacity=%d fixed_regret=%d fixed_candidates=%d fixed_peak=%d stage_policy=%v stage_regret=%d stage_candidates=%d stage_peak=%d adaptive_regret=%d adaptive_candidates=%d adaptive_peak=%d adaptive_boundary_events=%d",
 				seed, fixedPolicyCapacity, fixedRegret, fixedDiagnostics.CandidatesBeforeRetention,
 				fixedDiagnostics.PeakCandidates, stagePolicy, dynamicRegret,
-				dynamicDiagnostics.CandidatesBeforeRetention, dynamicDiagnostics.PeakCandidates)
+				dynamicDiagnostics.CandidatesBeforeRetention, dynamicDiagnostics.PeakCandidates,
+				adaptiveRegret, adaptiveDiagnostics.CandidatesBeforeRetention,
+				adaptiveDiagnostics.PeakCandidates, adaptiveDiagnostics.RetentionBoundaryGapEvents)
 		})
 	}
 	if !anyCapacityLimited {
@@ -368,13 +398,16 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if policyStats.runs != 16 {
 		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
 	}
-	t.Logf("random_stage_policy_summary runs=%d dynamic_wins=%d ties=%d dynamic_losses=%d fixed_mean_regret=%d dynamic_mean_regret=%d fixed_mean_candidates=%d dynamic_mean_candidates=%d fixed_peak=%d dynamic_peak=%d",
+	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d",
 		policyStats.runs, policyStats.dynamicWins, policyStats.ties, policyStats.dynamicLosses,
+		policyStats.adaptiveWins, policyStats.adaptiveTies, policyStats.adaptiveLosses,
 		policyStats.fixedRegret/uint64(policyStats.runs),
 		policyStats.dynamicRegret/uint64(policyStats.runs),
+		policyStats.adaptiveRegret/uint64(policyStats.runs),
 		policyStats.fixedCandidates/policyStats.runs,
 		policyStats.dynamicCandidates/policyStats.runs,
-		policyStats.fixedPeak, policyStats.dynamicPeak)
+		policyStats.adaptiveCandidates/policyStats.runs,
+		policyStats.fixedPeak, policyStats.dynamicPeak, policyStats.adaptivePeak)
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
 		if aggregate.runs != 16 {
