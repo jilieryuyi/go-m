@@ -1,3 +1,7 @@
+## P10-1236 — Join frontier reservation capacity allocation matrix
+
+Added a nine-candidate capacity matrix for K=2..8 covering baseline, minimum rows, per-key maximum NDV, and per-key minimum normalized skew. Added candidate-order permutation invariance and K=2/4/8 allocation benchmarks. No production policy changed: the matrix documents the current priority order and exposes signal starvation under tight budgets. Corrected prior fixtures to model one non-feedback baseline and feedback-applied alternatives, matching the production helper's baseline-protection semantics; also fixed the missing seeded-random import. Tests/race/vet/benchmarks remain unexecuted locally; Actions diagnostics unavailable. Details: `docs/P10-1236.md`.
+
 ## P10-1235 — Skew-aware Join frontier reservation
 
 Extended bounded Join frontier retention with a per-key low-skew reservation. Candidates are compared by the normalized largest-bucket ratio `maxFrequency*NDV/rows`, using exact integer cross-products rather than raw frequency counts. Candidates lacking positive row/NDV/frequency evidence are ignored. Added positive retention, 64-permutation determinism, and normalized-ratio regressions; retained P10-1234 cost benchmarks. This remains a heuristic and no performance gain is claimed. Tests/race/vet/benchmarks have not been executed locally. Details: `docs/P10-1235.md`.
