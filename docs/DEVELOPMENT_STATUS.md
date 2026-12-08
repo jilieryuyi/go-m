@@ -1,3 +1,7 @@
+## P10-1036 — Consolidate Table.Sort key storage
+
+Replaced one `[]Value` allocation per source row with a single contiguous key-value backing slice. Ranked rows now retain fixed-width views into that storage. Added a native-int size guard and a multi-criterion stable-order regression. Existing byte-budget reservation remains based on the same aggregate number of key slots. Production change and regression test are committed; Go compiler/test, race, and vet results remain unavailable in this environment. Details: `docs/P10-1036.md`.
+
 ## P10-984 — Distinct terminal comparer error after budget handoff
 
 Added a three-way regression for ordinary Distinct and both fused Filter/Project/Distinct orders. A first unique row retains fallback-index budget under one EvaluationContext; the next call transfers ownership to a second context, then the comparer returns a terminal sentinel error. Assertions cover error identity, complete release from both contexts, clearing of retained Distinct state, exactly-once callbacks/source reads, and safe Close after terminal cleanup. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-984.md`.
