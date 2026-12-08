@@ -87,6 +87,9 @@ func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64,
 	}
 
 	old, replacing := catalog.entries[name]
+	if replacing && sourceVersion < old.snapshot.SourceVersion {
+		return 0, fmt.Errorf("statistics source version cannot move backwards from %d to %d", old.snapshot.SourceVersion, sourceVersion)
+	}
 	baseBytes := catalog.retainedBytes
 	if replacing {
 		baseBytes -= old.snapshot.EstimatedBytes
@@ -356,6 +359,9 @@ func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRev
 	if (!exists && expectedRevision != 0) || (exists && current.snapshot.Revision != expectedRevision) {
 		return 0, false, nil
 	}
+	if exists && sourceVersion < current.snapshot.SourceVersion {
+		return 0, false, fmt.Errorf("statistics source version cannot move backwards from %d to %d", current.snapshot.SourceVersion, sourceVersion)
+	}
 	if catalog.nextRevision == math.MaxUint64 || catalog.nextOrder == math.MaxUint64 {
 		return 0, false, fmt.Errorf("statistics catalog revision counter exhausted")
 	}
@@ -390,6 +396,9 @@ func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRev
 func (catalog *JoinStatisticsCatalog) ApplyDeltaAndPublish(name string, expectedRevision, newSourceVersion uint64, delta TableJoinStatisticsDelta) (uint64, bool, error) {
 	snapshot, ok := catalog.GetByRevision(name, expectedRevision)
 	if !ok { return 0, false, nil }
+	if newSourceVersion <= snapshot.SourceVersion {
+		return 0, false, fmt.Errorf("delta publication requires a newer source version than %d", snapshot.SourceVersion)
+	}
 	updated, err := ApplyTableJoinStatisticsDelta(snapshot.Statistics, delta)
 	if err != nil { return 0, false, err }
 	return catalog.PublishIfRevision(name, expectedRevision, newSourceVersion, updated)
