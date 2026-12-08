@@ -1454,3 +1454,12 @@ After successful right-side materialization, streaming Join drops the original b
 - Confirmed the intended ownership contract: nil branch overlays read immutable parent maps; non-nil overlays are branch-owned. Nested exact-frequency buckets remain shared immutable data and are not mutated by this change.
 - Details: `docs/P10-1332.md`.
 - Local tests, race detector, vet, and benchmarks were not executed in this environment. CI root-cause investigation remains open.
+
+
+## P10-1333 — Exact value-frequency ownership boundary
+
+- Audited the three Join DP statistics structures and documented their distinct ownership models: branch-local COW overlays for `distinct`/`maxFrequency`; clone-once/share-twice immutable nested buckets for exact `valueFrequency`; cloned initial relation distributions.
+- Extracted `joinOrderValueFrequencyForJoinedKeys` from the DP transition and added tests for shared bucket identity, source-map isolation, and empty distribution handling.
+- Exact histogram propagation remains restricted to one connecting predicate with no residual selectivity factors; unrelated distributions are not carried forward.
+- Details: `docs/P10-1333.md`.
+- Local tests, race, vet, and benchmarks were not executed. The latest five-job workflow failed, but GitHub job-log download returned 404 BlobNotFound; no test output was available and the cause remains unresolved.
