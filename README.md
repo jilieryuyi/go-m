@@ -1,4 +1,5 @@
 - [P10-1096 — Join-order key-frequency skew propagation](docs/P10-1096.md)
+- [P10-1096 — Join-order key-frequency skew propagation](docs/P10-1096.md)
 - [P10-1095 — Connected-order oracle correction and hot-key skew baseline](docs/P10-1095.md)
 - [P10-1094 — Exhaustive join-order work oracle](docs/P10-1094.md)
 - [P10-1093 — Exhaustive multi-stage Join order oracle](docs/P10-1093.md)
