@@ -2498,7 +2498,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				joinedNDV = minUint64(joinedNDV, minUint64(estimatedPriorNDV, estimatedCandidateNDV))
 			}
 			nextRows := applyJoinSelectivityFactors(estimate.Rows, factors)
-			if residualDistributionApplied && len(connecting) == 1 { nextRows = estimate.Rows }
+			if residualDistributionApplied && len(connecting) == 1 && len(factors) == 0 { nextRows = estimate.Rows }
 			factorScratch = factors
 			nextOrder := append(append([]int(nil), state.order...), candidate)
 			feedbackApplied := false
