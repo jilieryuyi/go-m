@@ -453,7 +453,9 @@ func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *
 	columns := make([]TableColumn, int(length))
 	for i := int64(0); i < length; i++ {
 		if err := ctx.HostContext().Err(); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
-		if err := ctx.consumeRows(1); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
+		if known {
+			if err := ctx.consumeRows(1); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
+		}
 		item, err := value.ListItem(ctx, i)
 		if err != nil { return nil, 0, fmt.Errorf("%s column names: %w", function, err) }
 		name, ok := item.Text()
