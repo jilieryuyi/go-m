@@ -5377,3 +5377,8 @@ The optimizer's bounded frontier previously ranked candidates by accumulated wor
 ## P10-1214 — Conservative Pareto pruning
 
 Added a conservative multi-dimensional Pareto pass to Join DP frontier pruning. It removes only states dominated across accumulated work, intermediate rows, per-key NDV, and maximum bucket frequency, while requiring matching exact distributions and protecting exact-accuracy paths from heuristic replacements. The production pass is skipped when order-specific execution feedback is configured, since future feedback matching depends on the ordered prefix. Incomparable trade-offs remain available to the bounded Top-K stage. Added deterministic regression coverage. No public API or dependency change. Validation remains pending. Details: `docs/P10-1214.md`.
+
+
+## P10-1215 — Exhaustive Join-order oracle
+
+Added a test-only exhaustive search oracle for connected left-deep join orders in a constrained single-equality-edge model. A nine-relation star exercises a large permutation space and compares the bounded optimizer's result against the exhaustive minimum under the same cardinality estimator. This provides a baseline for measuring future frontier-pruning loss without claiming general exactness across unsupported statistics and feedback modes. Details: `docs/P10-1215.md`.
