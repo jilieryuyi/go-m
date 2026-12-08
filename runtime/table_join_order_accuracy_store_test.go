@@ -969,3 +969,38 @@ func TestFileJoinOrderAccuracyStoreRotationPreservesHighestGeneration(t *testing
 		t.Fatalf("rotation downgraded retained generations: primary=%d previous=%d", primary.Generation, previous.Generation)
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreRejectsFutureSchemaWithUnknownFields(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Version = CurrentJoinOrderAccuracySnapshotVersion + 1
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = bytes.Replace(data, []byte("}"), []byte(`, "FutureSchemaField": true}`), 1)
+	if err := os.WriteFile(store.Path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Load(); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		t.Fatalf("future schema with new fields must remain identifiable, got %v", err)
+	}
+	if err := store.Save(snapshot); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		t.Fatalf("save must refuse to overwrite future schema with new fields, got %v", err)
+	}
+	after, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, data) {
+		t.Fatal("future schema bytes changed after rejected downgrade")
+	}
+}
