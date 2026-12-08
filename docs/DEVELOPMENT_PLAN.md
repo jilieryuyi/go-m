@@ -1,3 +1,9 @@
+## P10-1056 — Larger Join cardinality benchmark matrix
+
+- [x] Add 4,096-row unique, high-duplicate, all-duplicate, and composite-fallback Join benchmarks.
+- [x] Keep fixture construction outside timed iterations and allocation reporting enabled.
+- [ ] Execute benchmarks and record ns/op, B/op, and allocs/op when a Go runner is available.
+
 ## P10-1055 — Right-tail Join reservation release
 
 - [x] Cover unmatched right-tail emission across multiple rows.
