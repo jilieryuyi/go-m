@@ -410,6 +410,11 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		if err != nil {
 			return nil, err
 		}
+		// The schema-indexed Value staging slice is no longer retained after
+		// RecordValue has copied the ordered fields into the normalized row.
+		if err := reservation.ReleaseBytes(int64(len(columnCopy)) * 24); err != nil {
+			return nil, fmt.Errorf("table row %d staging release: %w", rowIndex, err)
+		}
 		rowCopy[rowIndex] = normalized
 	}
 	reservation.Detach()
