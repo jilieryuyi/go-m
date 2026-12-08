@@ -2,7 +2,7 @@
 
 - Added a two-row Join → Project → Filter regression. Each row's nested predicate dependency completes and cancels its active consumer context; a fresh context resumes the committed row and proceeds to the next cancellation boundary.
 - Verifies each dependency/predicate executes once, source rows are not replayed or skipped, EOF is clean, and upstream Close occurs exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-794.md`.
-- Exact-HEAD CI pending; local execution unavailable in this environment.
+- Exact code-commit workflow `47955697258` completed with all five jobs marked failed (unit tests, fuzz campaigns, static/race, runner smoke, Unicode validation). Job logs have not yet been retrieved, so causes and test assertions remain unverified; local execution is unavailable in this environment.
 
 ## P10-793 — Completed predicate dependency before budget failure
 
