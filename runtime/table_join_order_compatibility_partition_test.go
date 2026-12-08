@@ -1,0 +1,125 @@
+package runtime
+
+import (
+	"fmt"
+	"math/rand"
+	"reflect"
+	"sort"
+	"testing"
+)
+
+// TestJoinOrderParetoCompatibilityPartitionMatchesPairwiseReference verifies
+// that partitioning never removes a candidate that the full dominance
+// relation would retain. Generated states vary feedback lineage and every
+// statistics-map cardinality, including equal-sized maps with different keys.
+func TestJoinOrderParetoCompatibilityPartitionMatchesPairwiseReference(t *testing.T) {
+	for seed := int64(1); seed <= 128; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		count := 8 + rng.Intn(48)
+		states := make(map[string]joinOrderDPState, count)
+		for i := 0; i < count; i++ {
+			distinct := make(map[string]uint64)
+			maxFrequency := make(map[string]uint64)
+			valueFrequency := make(map[string]map[string]uint64)
+			for keyIndex := 0; keyIndex < rng.Intn(5); keyIndex++ {
+				key := fmt.Sprintf("d%d", rng.Intn(7))
+				distinct[key] = uint64(1 + rng.Intn(100))
+			}
+			for keyIndex := 0; keyIndex < rng.Intn(5); keyIndex++ {
+				key := fmt.Sprintf("m%d", rng.Intn(7))
+				maxFrequency[key] = uint64(1 + rng.Intn(50))
+			}
+			for keyIndex := 0; keyIndex < rng.Intn(4); keyIndex++ {
+				key := fmt.Sprintf("v%d", rng.Intn(6))
+				buckets := make(map[string]uint64)
+				for bucket := 0; bucket < rng.Intn(4); bucket++ {
+					buckets[fmt.Sprintf("value%d", bucket)] = uint64(1 + rng.Intn(20))
+				}
+				valueFrequency[key] = buckets
+			}
+			states[fmt.Sprintf("candidate-%03d", i)] = joinOrderDPState{
+				work: uint64(1 + rng.Intn(1000)),
+				rows: uint64(1 + rng.Intn(500)),
+				feedbackApplied: rng.Intn(2) == 0,
+				heuristic: rng.Intn(3) == 0,
+				distinct: distinct,
+				maxFrequency: maxFrequency,
+				valueFrequency: valueFrequency,
+			}
+		}
+
+		want := make([]string, 0, len(states))
+		for candidateKey, candidate := range states {
+			dominated := false
+			for otherKey, other := range states {
+				if candidateKey != otherKey && joinOrderDPStateDominates(other, candidate) {
+					dominated = true
+					break
+				}
+			}
+			if !dominated {
+				want = append(want, candidateKey)
+			}
+		}
+		sort.Strings(want)
+
+		got := make(map[string]joinOrderDPState, len(states))
+		for key, state := range states {
+			got[key] = state
+		}
+		pruneJoinOrderDominatedStates(got)
+		gotKeys := make([]string, 0, len(got))
+		for key := range got {
+			gotKeys = append(gotKeys, key)
+		}
+		sort.Strings(gotKeys)
+		if !reflect.DeepEqual(gotKeys, want) {
+			t.Fatalf("seed=%d: partitioned frontier differs from reference: got=%v want=%v", seed, gotKeys, want)
+		}
+	}
+}
+
+func makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count int) map[string]joinOrderDPState {
+	states := make(map[string]joinOrderDPState, count)
+	for i := 0; i < count; i++ {
+		distinct := make(map[string]uint64)
+		maxFrequency := make(map[string]uint64)
+		valueFrequency := make(map[string]map[string]uint64)
+		shape := i % 8
+		for key := 0; key < shape%4; key++ {
+			distinct[fmt.Sprintf("d%d", key)] = uint64(1 + (i+key)%100)
+		}
+		for key := 0; key < shape%3; key++ {
+			maxFrequency[fmt.Sprintf("m%d", key)] = uint64(1 + (i+key)%50)
+		}
+		if shape%2 == 0 {
+			valueFrequency["exact"] = map[string]uint64{"a": 3, "b": 7}
+		}
+		states[fmt.Sprintf("state-%05d", i)] = joinOrderDPState{
+			work: uint64(1 + i),
+			rows: uint64(count - i),
+			feedbackApplied: shape >= 4,
+			heuristic: shape%3 == 0,
+			distinct: distinct,
+			maxFrequency: maxFrequency,
+			valueFrequency: valueFrequency,
+		}
+	}
+	return states
+}
+
+func BenchmarkJoinOrderParetoPruningMixedCompatibility(b *testing.B) {
+	for _, count := range []int{64, 256, 1024} {
+		b.Run(fmt.Sprintf("states_%d", count), func(b *testing.B) {
+			base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
+				pruneJoinOrderDominatedStates(states)
+			}
+		})
+	}
+}
