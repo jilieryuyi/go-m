@@ -182,6 +182,7 @@ type joinOrderDPState struct {
 	rows uint64
 	work uint64
 	heuristic bool
+	feedbackApplied bool
 	order []int
 	distinct map[string]uint64
 	maxFrequency map[string]uint64
@@ -307,7 +308,7 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 	for key := range state.distinct { keys = append(keys, key) }
 	sort.Strings(keys)
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "%d|", state.rows)
+	fmt.Fprintf(&builder, "%d|F%t|", state.rows, state.feedbackApplied)
 	for _, key := range keys {
 		fmt.Fprintf(&builder, "%d:%s=%d/%d;", len(key), key, state.distinct[key], state.maxFrequency[key])
 	}
@@ -700,7 +701,8 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
-				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 || feedbackApplied ||
+				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 || feedbackApplied,
+				feedbackApplied: state.feedbackApplied || feedbackApplied,
 					(exactFrequencyAttempted && !exactDistributionAvailable) ||
 					(residualDistributionRequested && !residualDistributionApplied),
 				order: nextOrder,
@@ -723,21 +725,47 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				current.heuristic = true
 				states[nextMask][nextSignature] = current
 			}
-			// Keep a bounded frontier. Exact-statistics duplicates are already
-			// collapsed; when the cap is reached, retain the cheapest states.
-			// This bounded fallback is explicitly surfaced as heuristic.
+			// Keep a bounded frontier. When execution feedback is active, reserve
+			// one slot for the cheapest path that has never consumed feedback.
+			// This keeps an unmodified search lineage alive through every subset
+			// where such a path exists, rather than allowing feedback-driven
+			// estimates to crowd every baseline state out of the frontier.
 			if len(states[nextMask]) > maxStatesPerSubset {
 				candidates := make([]joinOrderDPState, 0, len(states[nextMask]))
-				for _, candidateState := range states[nextMask] { candidates = append(candidates, candidateState) }
+				for _, candidateState := range states[nextMask] {
+					candidates = append(candidates, candidateState)
+				}
 				sort.Slice(candidates, func(i, j int) bool {
-					if candidates[i].work != candidates[j].work { return candidates[i].work < candidates[j].work }
+					if candidates[i].work != candidates[j].work {
+						return candidates[i].work < candidates[j].work
+					}
 					return joinOrderLexicographicallyLess(candidates[i].order, candidates[j].order)
 				})
 				kept := make(map[string]joinOrderDPState, maxStatesPerSubset)
-				for _, candidateState := range candidates[:maxStatesPerSubset] {
-					candidateState.heuristic = true
-					kept[joinOrderStateSignature(candidateState)] = candidateState
+				baselineReserved := false
+				if len(feedbackByStage) > 0 {
+					for _, candidateState := range candidates {
+						if candidateState.feedbackApplied {
+							continue
+						}
+						candidateState.heuristic = true
+						kept[joinOrderStateSignature(candidateState)] = candidateState
+						baselineReserved = true
+						break
+					}
 				}
+				for _, candidateState := range candidates {
+					if len(kept) >= maxStatesPerSubset {
+						break
+					}
+					signature := joinOrderStateSignature(candidateState)
+					if _, exists := kept[signature]; exists {
+						continue
+					}
+					candidateState.heuristic = true
+					kept[signature] = candidateState
+				}
+				_ = baselineReserved // documents that the reserved slot is optional when no baseline lineage exists
 				states[nextMask] = kept
 			}
 			}
