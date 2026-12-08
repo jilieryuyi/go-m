@@ -236,3 +236,21 @@ func TestJoinStatisticsCatalogRevisionGuardedInvalidation(t *testing.T) {
 		t.Fatalf("revision invalidation did not release bytes: %+v", catalog.Usage())
 	}
 }
+
+
+func TestJoinStatisticsCatalogRejectsSourceVersionRegression(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil { t.Fatal(err) }
+	revision, err := catalog.Publish("orders", 10, catalogFixtureStatistics("orders", "A", 2))
+	if err != nil { t.Fatal(err) }
+	if _, err := catalog.Publish("orders", 9, catalogFixtureStatistics("orders", "B", 3)); err == nil {
+		t.Fatal("Publish accepted a stale source version")
+	}
+	if _, published, err := catalog.PublishIfRevision("orders", revision, 8, catalogFixtureStatistics("orders", "C", 4)); err == nil || published {
+		t.Fatalf("CAS accepted a stale source version: published=%v err=%v", published, err)
+	}
+	snapshot, ok := catalog.Get("orders", 10)
+	if !ok || snapshot.Revision != revision || snapshot.Statistics.Relation.KeyFrequencyByValue[joinOrderKeyName([]string{"key"})]["A"] != 2 {
+		t.Fatalf("source version regression changed catalog: %+v", snapshot)
+	}
+}
