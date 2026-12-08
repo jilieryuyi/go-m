@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestOptimizeInnerJoinOrderExactHotKeyDistribution(t *testing.T) {
 	relations := []JoinOrderRelation{
@@ -325,4 +328,32 @@ func TestOptimizeInnerJoinOrderCombinesExactResidualDistributionAndSelectivity(t
 		t.Fatalf("combined residual estimate = %v, want [3] (order=%v)", plan.EstimatedRowsAfterStep, plan.RelationOrder)
 	}
 	if !plan.UsedHeuristic { t.Fatalf("additional selectivity should retain heuristic marker: %+v", plan) }
+}
+
+func TestOptimizeInnerJoinOrderPublishedStatisticsStayWithinCardinality(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "orders", Rows: 120, DistinctKeys: map[string]uint64{"customer": 80, "region": 8}, MaxKeyFrequency: map[string]uint64{"customer": 12, "region": 35}},
+		{Name: "customers", Rows: 80, DistinctKeys: map[string]uint64{"id": 80, "region": 8}, MaxKeyFrequency: map[string]uint64{"id": 1, "region": 20}},
+		{Name: "regions", Rows: 8, DistinctKeys: map[string]uint64{"id": 8}, MaxKeyFrequency: map[string]uint64{"id": 1}},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "customer", RightKey: "id"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "region", RightKey: "region"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "region", RightKey: "id"},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != len(relations)-1 ||
+		len(plan.EstimatedJoinKeyDistinctAfterStep) != len(relations)-1 ||
+		len(plan.EstimatedJoinSkewRatioAfterStep) != len(relations)-1 {
+		t.Fatalf("plan statistics have inconsistent lengths: rows=%v ndv=%v skew=%v", plan.EstimatedRowsAfterStep, plan.EstimatedJoinKeyDistinctAfterStep, plan.EstimatedJoinSkewRatioAfterStep)
+	}
+	for step, rows := range plan.EstimatedRowsAfterStep {
+		ndv := plan.EstimatedJoinKeyDistinctAfterStep[step]
+		skew := plan.EstimatedJoinSkewRatioAfterStep[step]
+		if ndv > rows { t.Errorf("step %d: estimated NDV %d exceeds rows %d", step, ndv, rows) }
+		if math.IsNaN(skew) || math.IsInf(skew, 0) || skew < 0 {
+			t.Errorf("step %d: invalid skew ratio %v", step, skew)
+		}
+	}
 }
