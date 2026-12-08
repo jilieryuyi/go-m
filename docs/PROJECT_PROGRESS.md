@@ -5438,3 +5438,8 @@ Added an eight-candidate, three-slot frontier fixture with four distinct future 
 ## P10-1228 — Frontier retention invariance under candidate ordering
 
 Extended the multi-key, capacity-constrained Frontier regression to compare original candidate/key insertion order, reversed key insertion order, and reversed candidate slice order. All three representations must retain the same semantic candidate identities. This checks that candidate generation order and map iteration do not influence which continuation reservations fit. It establishes determinism, not global optimality of work-first ranking; downstream regret still requires a full multi-stage cost comparison. Details: `docs/P10-1228.md`. CI and local Go execution remain unverified; recent Actions runs expose five failed jobs without logs.
+
+
+## P10-1229 — Join frontier candidate-order permutation stress
+
+Extended the multi-key continuation-reservation regression with 128 deterministic candidate-source permutations. Every permutation must retain the same semantic candidates `[0, 4, 5]`, supplementing the original/reversed source-order and key-insertion-order cases. The local deterministic generator keeps failures reproducible and adds no dependency. This establishes fixture-level candidate-order invariance only; global optimality still requires downstream multi-stage regret analysis. Details: `docs/P10-1229.md`. Go tests, race, vet, and CI remain unverified; current workflow logs are unavailable through the GitHub log endpoint.
