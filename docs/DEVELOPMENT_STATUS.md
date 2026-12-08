@@ -1,3 +1,10 @@
+## P10-788 — Join → Filter → Project lazy-field demand
+
+- Added a Join → Filter → Project regression proving a row rejected by Filter does not force an unrelated lazy field selected by Project.
+- Asserts one predicate call, zero payload-thunk calls, source exhaustion, and exactly-once Close.
+- Test-only; no production/API/dependency/StandardLibraryVersion change. Task record: `docs/P10-788.md`.
+- Local execution remains unverified; exact-HEAD CI is required.
+
 ## P10-787 — RightOuter multi-match Join → Filter match-state semantics
 
 - Added RightOuter multi-match coverage: two probe rows match one build row; Filter rejects one and retains one while explicitly accepting any erroneous unmatched-tail re-emission.
