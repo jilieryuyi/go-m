@@ -392,3 +392,37 @@ func TestOptimizeInnerJoinOrderRejectsMalformedCompositeKeys(t *testing.T) {
 	}})
 	if err == nil { t.Fatal("expected empty composite key column to be rejected") }
 }
+
+
+func TestOptimizeInnerJoinOrderAppliesResidualSelectivity(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "events", Rows: 1000, DistinctKeys: map[string]uint64{"tenant_id": 100}},
+		{Name: "tenants", Rows: 100, DistinctKeys: map[string]uint64{"id": 20}},
+	}
+	predicate := JoinOrderPredicate{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "tenant_id", RightKey: "id",
+		ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 10,
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{predicate})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 100 {
+		t.Fatalf("residual selectivity was not applied: %+v", plan)
+	}
+	if !plan.UsedHeuristic { t.Fatal("residual selectivity must be marked as heuristic") }
+
+	predicate.ResidualSelectivityNumerator = 0
+	plan, err = OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{predicate})
+	if err != nil { t.Fatal(err) }
+	if plan.EstimatedRowsAfterStep[0] != 0 {
+		t.Fatalf("zero selectivity should produce zero rows: %+v", plan)
+	}
+}
+
+func TestOptimizeInnerJoinOrderRejectsInvalidResidualSelectivity(t *testing.T) {
+	relations := []JoinOrderRelation{{Name: "a", Rows: 10}, {Name: "b", Rows: 10}}
+	_, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualSelectivityNumerator: 11, ResidualSelectivityDenominator: 10,
+	}})
+	if err == nil { t.Fatal("expected selectivity greater than one to be rejected") }
+}
