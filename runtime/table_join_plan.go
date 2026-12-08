@@ -703,31 +703,56 @@ func retainJoinOrderDPFrontierRanked(
 
 	var baseline joinOrderDPRankedState
 	hasBaseline := false
+	// Signatures evicted from the Top-K heap cannot re-enter unless a later
+	// path produces a better representative. Remember their best rejected
+	// representative so duplicate-heavy input does not repeatedly compare
+	// the same signature against the heap root.
+	var discarded map[string]joinOrderDPRankedState
+	rememberDiscarded := func(item joinOrderDPRankedState) {
+		if discarded == nil {
+			discarded = make(map[string]joinOrderDPRankedState)
+		}
+		if current, exists := discarded[item.signature]; !exists || less(item, current) {
+			discarded[item.signature] = item
+		}
+	}
 	for _, item := range candidates {
 		candidate := item.state
 		if reserveBaseline && !candidate.feedbackApplied && (!hasBaseline || less(item, baseline)) {
 			baseline, hasBaseline = item, true
 		}
 		if index, exists := positions[item.signature]; exists {
-			// Equivalent statistical states can arrive through different
-			// paths. Preserve the representative that the full sorted scan
-			// would encounter first (lowest work, then relation order).
+			// A retained signature may still improve its heap representative.
 			if less(item, heap[index]) {
 				heap[index] = item
 				siftDown(index)
 			}
 			continue
 		}
-		if len(heap) < capacity {
+		if previous, exists := discarded[item.signature]; exists {
+			// The signature is currently outside the frontier. Ignore equal or
+			// worse paths; only a better representative can justify heap work.
+			if !less(item, previous) {
+				continue
+			}
+			discarded[item.signature] = item
+		} else if len(heap) < capacity {
+			// This signature has not been seen before and there is still room.
 			heap = append(heap, item)
 			positions[item.signature] = len(heap) - 1
 			siftUp(len(heap) - 1)
 			continue
 		}
 		if capacity == 0 || !less(item, heap[0]) {
+			rememberDiscarded(item)
 			continue
 		}
-		delete(positions, heap[0].signature)
+		// A better discarded representative (or a new candidate) enters the
+		// heap; preserve the displaced root in the rejected-signature index.
+		evicted := heap[0]
+		delete(positions, evicted.signature)
+		rememberDiscarded(evicted)
+		delete(discarded, item.signature)
 		heap[0] = item
 		positions[item.signature] = 0
 		siftDown(0)

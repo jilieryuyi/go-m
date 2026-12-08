@@ -453,3 +453,79 @@ func TestCompareJoinOrderRelationOrderMatchesLexicographicReference(t *testing.T
 		t.Fatalf("a longer sequence must sort after its strict prefix, got %d", got)
 	}
 }
+
+
+func TestRetainJoinOrderDPFrontierDiscardedDuplicateImprovementMatchesSortedReference(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{state: joinOrderDPState{work: 1, order: []int{0}, feedbackApplied: true}, signature: "kept-a"},
+		{state: joinOrderDPState{work: 2, order: []int{1}, feedbackApplied: true}, signature: "kept-b"},
+		{state: joinOrderDPState{work: 90, order: []int{9}, feedbackApplied: true}, signature: "discarded-x"},
+		{state: joinOrderDPState{work: 91, order: []int{9, 1}, feedbackApplied: true}, signature: "discarded-x"},
+		{state: joinOrderDPState{work: 3, order: []int{2}, feedbackApplied: true}, signature: "discarded-x"},
+		{state: joinOrderDPState{work: 4, order: []int{3}, feedbackApplied: true}, signature: "discarded-y"},
+		{state: joinOrderDPState{work: 0, order: []int{8}, feedbackApplied: false}, signature: "baseline"},
+	}
+	got := retainJoinOrderDPFrontierRanked(candidates, 2, true)
+	want := referenceRetainJoinOrderDPFrontierRanked(candidates, 2, true)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("discarded duplicate improvement differs from sorted reference: got %#v, want %#v", got, want)
+	}
+	if state, ok := got["discarded-x"]; !ok || state.work != 3 {
+		t.Fatalf("expected improved discarded representative to enter frontier, got %#v, present=%t", state, ok)
+	}
+	if _, ok := got["baseline"]; !ok {
+		t.Fatal("expected cheapest non-feedback baseline to remain reserved")
+	}
+}
+
+func referenceRetainJoinOrderDPFrontierRanked(candidates []joinOrderDPRankedState, limit int, reserveBaseline bool) map[string]joinOrderDPState {
+	if limit <= 0 { return map[string]joinOrderDPState{} }
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work { return left.state.work < right.state.work }
+		if order := referenceJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 { return order < 0 }
+		return left.signature < right.signature
+	}
+	best := make(map[string]joinOrderDPRankedState, len(candidates))
+	var baseline joinOrderDPRankedState
+	hasBaseline := false
+	for _, item := range candidates {
+		if current, ok := best[item.signature]; !ok || less(item, current) { best[item.signature] = item }
+		if reserveBaseline && !item.state.feedbackApplied && (!hasBaseline || less(item, baseline)) {
+			baseline, hasBaseline = item, true
+		}
+	}
+	unique := make([]joinOrderDPRankedState, 0, len(best))
+	for _, item := range best { unique = append(unique, item) }
+	sort.Slice(unique, func(i, j int) bool { return less(unique[i], unique[j]) })
+	if len(unique) > limit { unique = unique[:limit] }
+	if hasBaseline {
+		found := false
+		for _, item := range unique { if item.signature == baseline.signature { found = true; break } }
+		if !found && len(unique) > 0 { unique[len(unique)-1] = baseline; sort.Slice(unique, func(i, j int) bool { return less(unique[i], unique[j]) }) }
+	}
+	out := make(map[string]joinOrderDPState, len(unique))
+	for _, item := range unique { state := item.state; state.heuristic = true; out[item.signature] = state }
+	return out
+}
+
+
+func BenchmarkRetainJoinOrderDPFrontierRepeatedDiscardedSignatures(b *testing.B) {
+	for _, duplicateCount := range []int{4, 16, 64} {
+		b.Run(fmt.Sprintf("duplicates_%d", duplicateCount), func(b *testing.B) {
+			const unique = 1024
+			candidates := make([]joinOrderDPRankedState, unique*duplicateCount)
+			for i := range candidates {
+				id := i % unique
+				// Most signatures rank beyond the initial Top-K boundary; each
+				// later copy repeats the same rank and should avoid heap checks.
+				candidates[i] = joinOrderDPRankedState{
+					state: joinOrderDPState{work: uint64(1000 + id), order: []int{id}, feedbackApplied: true},
+					signature: fmt.Sprintf("rejected-%04d", id),
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ { _ = retainJoinOrderDPFrontierRanked(candidates, 128, false) }
+		})
+	}
+}
