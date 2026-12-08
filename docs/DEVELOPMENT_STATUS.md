@@ -1,3 +1,8 @@
+## P10-965 — Fuzz Table plan clone ownership and range invariants
+
+Added a bounded fuzz target for `cloneTablePlanNode`. Generated trees vary branching, depth, output columns, and nested lineage metadata. Each input checks structural equivalence, capacity-clipped child/metadata ranges, and bidirectional mutation isolation between source and clone. Standard-library-only; no runtime/API behavior change. Details: `docs/P10-965.md`.
+- Validation pending: gofmt, focused clone tests, 60-second fuzz campaign, race, and vet have not been run. Exact-HEAD Actions run for the code commit failed; inspect job logs before drawing conclusions. No successful Go test result is available.
+
 ## P10-942 — Validate deep plan JSON and add traversal benchmarks
 
 Added a deep JSON round-trip regression for a 1,200-edge Table plan and allocation-reporting benchmarks for Plan, Explain, and JSON serialization at 256 edges. The test checks the decoded plan's depth and deterministic leaf ID. No benchmark numbers are claimed until execution is available. Details: `docs/P10-942.md`.
