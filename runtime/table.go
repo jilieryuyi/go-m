@@ -2244,6 +2244,7 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	unique := make([]Value, 0)
 	hashes := make(map[string]struct{})
 	fallback := make(map[uint64][]int)
+	const maxInt64 = int64(^uint64(0) >> 1)
 	for rowIndex, candidate := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		// Reserve the schema-sized field vector before forcing or allocating
