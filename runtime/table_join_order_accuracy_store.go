@@ -3,6 +3,7 @@ package runtime
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -85,6 +86,9 @@ func (store *FileJoinOrderAccuracyStore) Load() (JoinOrderAccuracySnapshot, erro
 	defer store.mu.Unlock()
 	file, err := os.Open(store.Path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return JoinOrderAccuracySnapshot{}, fmt.Errorf("%w: %s", ErrJoinOrderAccuracySnapshotNotFound, store.Path)
+		}
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("open Join accuracy snapshot: %w", err)
 	}
 	defer file.Close()
