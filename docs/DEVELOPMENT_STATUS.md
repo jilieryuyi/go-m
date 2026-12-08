@@ -1,3 +1,7 @@
+## P10-859 — Transactional schema argument staging
+
+FromRows and FromColumns now build typed or name-list schemas under their constructor reservation, charge the TableColumn staging slice before allocation, and refund that staging charge after the normalized Table has published its own schema snapshots. The standalone type-schema helper retains its detached reservation contract. Table.FromRecords explicit-name construction now refunds its wrapper's temporary schema slice after the inner lazy table publishes retained copies. Added rollback tests for typed schema mismatches and an exact retained-budget test for FromRecords staging. Go test, gofmt, race, and vet remain pending.
+
 ## P10-858 — Transactional materialized and FromRecords construction
 
 `newTableWithContext` now owns schema, row, normalized-record, and staging charges through one retained reservation. Failures roll back all constructor-owned charges, and per-row Value staging is released immediately after normalized Record materialization. `TableFromRecordsValueWithOptions` reserves explicit schema before allocating it; the FromRecords builder owns inferred and retained schema reservations until `NewLazyTable` succeeds. Moved reservation-aware size/slot helpers into the shared reservation module. Added regressions for late validation rollback, invalid explicit schema rollback, and exact peak-versus-retained staging budgets. Go test, gofmt, race, and vet remain pending.
