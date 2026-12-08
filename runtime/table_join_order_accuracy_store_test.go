@@ -930,3 +930,42 @@ func TestFileJoinOrderAccuracyStoreMigratesV2AndRetainsGeneration(t *testing.T) 
 		t.Fatalf("unexpected V2 migration result: %+v", loaded)
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreRotationPreservesHighestGeneration(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := base
+	stale.Generation = 3
+	newest := base
+	newest.Generation = 8
+	staleData := marshalSealedJoinAccuracySnapshotForTest(t, stale)
+	newestData := marshalSealedJoinAccuracySnapshotForTest(t, newest)
+	if err := os.WriteFile(store.Path, staleData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", newestData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(base); err != nil {
+		t.Fatal(err)
+	}
+	primary, err := readJoinAccuracySnapshotFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous, err := readJoinAccuracySnapshotFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if primary.Generation != 9 || previous.Generation != 8 {
+		t.Fatalf("rotation downgraded retained generations: primary=%d previous=%d", primary.Generation, previous.Generation)
+	}
+}
