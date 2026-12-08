@@ -1,3 +1,9 @@
+## P10-1099 — Histogram-backed Join skew statistics
+
+Added optional per-key-vector frequency bucket summaries to Join-order relation metadata. The optimizer now derives skew bounds from the largest histogram bucket when no explicit positive maximum is supplied, with explicit maximum metadata taking precedence. Observations are bounded by source and intermediate row counts. Added regression coverage. Details: `docs/P10-1099.md`.
+
+Implementation and tests are committed. Hosted Actions has recently failed before job steps start (runner ID zero); no passing test result is claimed.
+
 ## P10-1098 — Bound propagated Join frequency by intermediate cardinality
 
 Fixed Join-order skew propagation so carried and newly introduced maximum-frequency estimates never exceed the current intermediate row estimate. The product-based key-alignment proxy is now bounded before it enters DP state, preventing impossible bucket counts from compounding across joins. Added zero-selectivity coverage and updated multi-stage skew expectations. Details: `docs/P10-1098.md`.
