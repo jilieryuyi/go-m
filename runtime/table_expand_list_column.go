@@ -184,7 +184,13 @@ func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) 
 	column, ok := args[1].Text()
 	if !ok || column == "" { return Value{}, fmt.Errorf("Table.ExpandListColumn column must be non-empty text") }
 	if tableColumnIndex(table.columns, column) < 0 { return Value{}, fmt.Errorf("Table.ExpandListColumn: column %q not found", column) }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ExpandListColumn input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	columnIndex := tableColumnIndex(columns, column)
 	if columnIndex >= 0 {
 		itemType := semantic.AnyType()
@@ -206,6 +212,7 @@ func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) 
 		columns[columnIndex].Type = typePointer(itemType)
 		columns[columnIndex].TypeName = itemType.String()
 	}
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.ExpandListColumn"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
