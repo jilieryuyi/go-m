@@ -248,6 +248,12 @@ func TestJoinOrderFrontierSignalAllocationAgainstExhaustiveOracle(t *testing.T) 
 		actual := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			joinOrderFrontierCandidateSource{ranked: candidates}, capacity, true, nil,
 		)
+		if len(actual) != capacity {
+			t.Fatalf("capacity %d retained %d candidates", capacity, len(actual))
+		}
+		if _, exists := actual["baseline"]; !exists {
+			t.Fatalf("capacity %d omitted required baseline lineage", capacity)
+		}
 		var actualMask uint64
 		for signature := range actual { actualMask |= oracle.maskBySignature[signature] }
 		optimalSet, optimalMask := exhaustiveJoinFrontierSignalSelection(candidates, capacity, oracle)
@@ -259,5 +265,22 @@ func TestJoinOrderFrontierSignalAllocationAgainstExhaustiveOracle(t *testing.T) 
 		t.Logf("capacity=%d actual_coverage=%d/%d oracle_coverage=%d/%d coverage_regret=%d actual=%v oracle=%v",
 			capacity, actualCoverage, len(oracle.names), optimalCoverage, len(oracle.names),
 			optimalCoverage-actualCoverage, frontierSignatures(actual), optimalSet)
+	}
+}
+
+func TestJoinOrderFrontierSignalOracleIsPermutationInvariant(t *testing.T) {
+	candidates := frontierAllocationFixture()
+	want := buildJoinFrontierSignalOracle(candidates)
+	for shift := 1; shift < len(candidates); shift++ {
+		permuted := append(append([]joinOrderDPRankedState(nil), candidates[shift:]...), candidates[:shift]...)
+		got := buildJoinFrontierSignalOracle(permuted)
+		if len(got.maskBySignature) != len(want.maskBySignature) {
+			t.Fatalf("shift %d changed signal winner count", shift)
+		}
+		for signature, mask := range want.maskBySignature {
+			if got.maskBySignature[signature] != mask {
+				t.Fatalf("shift %d changed signal mask for %q: got %b want %b", shift, signature, got.maskBySignature[signature], mask)
+			}
+		}
 	}
 }
