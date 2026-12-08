@@ -39,6 +39,7 @@ func (it *removeRowsTableIterator) finish(err error) error {
 }
 
 func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, it.closeErr
