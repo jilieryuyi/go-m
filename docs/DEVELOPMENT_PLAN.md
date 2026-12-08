@@ -1,3 +1,10 @@
+## P10-1052 — Lazy thunk memoization across evaluation contexts
+
+- [x] Verify a completed thunk is reused across independent EvaluationContexts.
+- [x] Verify cache hits do not re-run the evaluator or charge the reader's byte budget.
+- [x] Verify caller cancellation is honored on cache hits without poisoning the memoized result.
+- [ ] Run focused tests, full suite, race, and vet on exact HEAD.
+
 ## P10-1051 — Retry fused lazy projection with a replacement evaluation context
 
 - [x] Simulate a context-local byte-budget failure during lazy field projection.
