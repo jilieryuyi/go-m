@@ -1,3 +1,7 @@
+## P10-856 — Transactional Table.FromList output ownership
+
+Table.FromList now owns all output-related byte reservations through one constructor-scoped retainedByteReservation. Per-row CSV staging bytes are still refunded immediately after the row is materialized, while retained split text and output row/nested-list storage remain in the transaction. Any later failure rolls back all prior rows; the token is detached only after table construction succeeds. Added regressions for a second-row budget failure and a malformed later CSV row. Go test, gofmt, race, and vet remain pending.
+
 ## P10-855 — Table.FromList row-scoped splitter scratch ownership
 
 Default Table.FromList CSV splitting now charges parts/Value staging storage through a row-owned retainedByteReservation rather than accumulating it directly on EvaluationContext. The reservation includes a retained text-byte component and a temporary staging component. After the output RecordValue is built, only the temporary component is refunded; the split text charge is detached to the output table lifetime. A function-level cleanup guard releases the active row token on errors. Budget tests now cover rollback and a multi-row case proving prior-row scratch does not accumulate. Go execution and race/vet validation remain pending.
