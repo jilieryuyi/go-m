@@ -362,14 +362,16 @@ func TestJoinBuildEstimateReportsHashCardinalityAcrossDistributions(t *testing.T
 		rows int
 		key func(int) Value
 		wantDistinct int
+		wantDuplicates int
+		wantMaxBucket int
 		wantFallback int
 	}{
-		{name: "high-cardinality", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i)) }, wantDistinct: 257},
-		{name: "high-duplication", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i % 8)) }, wantDistinct: 8},
+		{name: "high-cardinality", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i)) }, wantDistinct: 257, wantDuplicates: 0, wantMaxBucket: 1},
+		{name: "high-duplication", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i % 8)) }, wantDistinct: 8, wantDuplicates: 249, wantMaxBucket: 33},
 		{name: "mixed-hash-and-composite-fallback", rows: 257, key: func(i int) Value {
 			if i%4 == 0 { return ListValue(NumberFromInt64(int64(i % 8))) }
 			return NumberFromInt64(int64(i % 64))
-		}, wantDistinct: 48, wantFallback: 65},
+		}, wantDistinct: 48, wantDuplicates: 144, wantMaxBucket: 4, wantFallback: 65},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			rightRows := make([]Value, scenario.rows)
@@ -379,6 +381,9 @@ func TestJoinBuildEstimateReportsHashCardinalityAcrossDistributions(t *testing.T
 			right := joinTestTable(t, []TableColumn{{Name: "key"}}, rightRows...)
 			estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindFullOuter)
 			if err != nil { t.Fatal(err) }
+			if estimate.HashDuplicateRows != scenario.wantDuplicates || estimate.MaxHashBucketRows != scenario.wantMaxBucket {
+				t.Fatalf("hash skew duplicates=%d maxBucket=%d, want %d/%d (estimate=%+v)", estimate.HashDuplicateRows, estimate.MaxHashBucketRows, scenario.wantDuplicates, scenario.wantMaxBucket, estimate)
+			}
 			if estimate.HashDistinctKeys != scenario.wantDistinct {
 				t.Fatalf("distinct hash keys=%d, want %d (estimate=%+v)", estimate.HashDistinctKeys, scenario.wantDistinct, estimate)
 			}
