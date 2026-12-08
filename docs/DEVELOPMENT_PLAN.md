@@ -1,3 +1,12 @@
+# P10-1146 — Post-rename crash recovery and scoped temp cleanup
+
+- [x] Subprocess exit immediately after backup Rename; verify both snapshot generations and recovery selection.
+- [x] Subprocess exit immediately after primary Rename; verify new primary and previous generation remain readable.
+- [x] Add explicit, age-bounded orphan-temp cleanup guarded by lifecycle lock and unmanaged-writer confirmation.
+- [x] Scope temp names by target snapshot path to prevent cross-store cleanup in shared directories.
+- [x] Add concurrent Save/Load and cleanup lock-contention regressions.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and platform-specific durability checks on exact HEAD.
+
 - [x] Inject Chmod failure and verify pre-rename destination preservation.
 - [x] Add subprocess termination after temp-file Sync and before Rename; verify primary remains recoverable.
 # P10-1145 — Atomic snapshot write fault injection
