@@ -1372,3 +1372,11 @@ After successful right-side materialization, streaming Join drops the original b
 - Added `runtime/table_join_order_frontier_stable_rank_test.go`: validates stable-rank Top-K retention against a complete sorted reference for 96 equal-cost candidates, plus cross-namespace logical-sequence comparison.
 - Test-only change; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1212.md`.
 - Validation: tests have not been executed in this environment; focused Go test, full suite, race, vet, and exact-HEAD CI remain required.
+
+
+## P10-1213 — Cardinality-aware frontier reservation
+
+- Production optimizer now uses a retention wrapper that keeps one minimum-row continuation alongside ordinary work-ranked Top-K candidates. This addresses the fact that accumulated work is sunk cost and alone does not predict future transition cost.
+- When feedback is active, the minimum-row candidate is selected across all lineages while the existing cheapest non-feedback baseline is protected from replacement.
+- Added `runtime/table_join_order_frontier_cardinality_reserve_test.go` covering a case where the retained low-row prefix has a cheaper next-stage continuation, and a case preserving both feedback cardinality path and baseline.
+- Details: `docs/P10-1213.md`. Tests and gofmt have not been executed in this environment.
