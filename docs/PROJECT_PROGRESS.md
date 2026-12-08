@@ -1,3 +1,7 @@
+## P10-1026 — Table equality cancellation boundary
+
+Added a context-aware paired-iterator regression for cancellation after the left table row has been delivered but before the right iterator can read. The test requires the left row to remain buffered, the right iterator to retry under a fresh context, and both iterators to close after completion. No production change was justified because the existing independent readiness flags already implement the required checkpoint. Local Go tests and race checks remain unverified; the latest prior GitHub Actions run failed immediately and its logs were unavailable.
+
 ## P10-902 — mixed waiter cancellation during nested budget handoff
 
 Added a three-level nested List regression combining pending-value publication, byte-budget exhaustion, and concurrent consumers. Three waiters cancel while five remain active; the owner completes the outer callback but cannot allocate its cache, so live waiters race to publish the pending value. The test verifies cancellation isolation, a single successful cache publication, exactly-once inner/middle producers and the expected outer retry, independent budget accounting, and clean idle final states. Synchronization uses the generator waiter count and channel barriers. No Runtime change was justified. Local tests/race detector remain unverified.
