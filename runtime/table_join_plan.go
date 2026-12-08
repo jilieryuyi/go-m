@@ -1562,10 +1562,11 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				LeftDistinctKeys: minUint64(existingNDV, state.rows), RightDistinctKeys: newNDV,
 			})
 			if err != nil { continue }
-			// Exact value-frequency maps can replace the uniform prior for a
-			// first-stage join between two base relations. Joined intermediate
-			// value distributions are not yet materialized, so later stages
-			// conservatively retain the existing estimator.
+			// Complete value-frequency maps can replace the uniform prior
+			// whenever both sides have exact distributions. A previous join
+			// may supply the existing side's distribution through state; only
+			// the current equality-key vector is propagated, because unrelated
+			// column distributions are not derivable from per-key summaries.
 			leftValueKey, rightValueKey := joinOrderKeyName(existingKeys), joinOrderKeyName(newKeys)
 			leftValueID, rightValueID := joinKeyID(existing, leftValueKey), joinKeyID(candidate, rightValueKey)
 			leftBuckets := state.valueFrequency[leftValueID]
