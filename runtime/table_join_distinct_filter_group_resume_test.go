@@ -53,8 +53,8 @@ func TestJoinDistinctFilterLocalGroupResumesAfterCancellation(t *testing.T) {
 	if predicateCalls != 1 {
 		t.Fatalf("predicate calls after cancellation=%d, want 1", predicateCalls)
 	}
-	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
-		t.Fatalf("source lifecycle while suspended: opens=(%d,%d) closes=(%d,%d), want one each",
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 0 || rightCloses != 0 {
+		t.Fatalf("source lifecycle while suspended: opens=(%d,%d) closes=(%d,%d), want opened once and still retained",
 			leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 
