@@ -153,6 +153,38 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 					diagnostics.PruneEvents, diagnostics.CapacityLimitedEvents,
 					diagnostics.PeakCandidates, diagnostics.CandidatesBeforeRetention,
 					diagnostics.CandidatesAfterRetention, plan.RelationOrder)
+				permutedRelations := make([]JoinOrderRelation, relationCount)
+				oldToNew := make([]int, relationCount)
+				for old := range relations {
+					newIndex := relationCount - old - 1
+					permutedRelations[newIndex] = relations[old]
+					oldToNew[old] = newIndex
+				}
+				permutedPredicates := make([]JoinOrderPredicate, len(predicates))
+				for index, predicate := range predicates {
+					predicate.LeftRelation = oldToNew[predicate.LeftRelation]
+					predicate.RightRelation = oldToNew[predicate.RightRelation]
+					permutedPredicates[index] = predicate
+				}
+				permutedPlan, err := optimizeInnerJoinOrderWithFrontierLimit(
+					permutedRelations, permutedPredicates, nil, capacity)
+				if err != nil {
+					t.Fatalf("capacity %d permuted input: %v", capacity, err)
+				}
+				orderNames := func(candidate JoinOrderPlan, input []JoinOrderRelation) []string {
+					names := make([]string, len(candidate.RelationOrder))
+					for index, relationIndex := range candidate.RelationOrder {
+						names[index] = input[relationIndex].Name
+					}
+					return names
+				}
+				if plan.EstimatedWork != permutedPlan.EstimatedWork ||
+					plan.UsedHeuristic != permutedPlan.UsedHeuristic ||
+					fmt.Sprint(orderNames(plan, relations)) != fmt.Sprint(orderNames(permutedPlan, permutedRelations)) {
+					t.Fatalf("capacity %d changed under relation permutation: work/order/heuristic %d/%v/%t vs %d/%v/%t",
+						capacity, plan.EstimatedWork, orderNames(plan, relations), plan.UsedHeuristic,
+						permutedPlan.EstimatedWork, orderNames(permutedPlan, permutedRelations), permutedPlan.UsedHeuristic)
+				}
 			}
 		})
 	}
