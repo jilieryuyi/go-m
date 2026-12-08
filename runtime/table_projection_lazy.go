@@ -124,67 +124,121 @@ func (t *Table) RemoveColumnsLazy(names []string)(*Table,error){
 }
 
 // RenameColumnsLazy renames schema fields as rows are consumed.
-func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
-	if t==nil{return nil,fmt.Errorf("nil table")}
-	columns:=t.Columns()
-	renameMap:=make(map[string]string,len(renames))
-	seenSources:=make(map[string]struct{},len(renames))
-	targets:=make(map[string]struct{},len(columns))
-	for _,column:=range columns{targets[column.Name]=struct{}{}}
-	for _,pair:=range renames {
-		oldName,newName:=pair[0],pair[1]
-		if oldName==""||newName==""{return nil,fmt.Errorf("column names must not be empty")}
-		if _,exists:=seenSources[oldName];exists{return nil,fmt.Errorf("duplicate rename source %q",oldName)}
-		seenSources[oldName]=struct{}{}
-		if _,exists:=targets[oldName];!exists{return nil,fmt.Errorf("unknown rename source %q",oldName)}
+func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
 	}
-	for _,pair:=range renames{delete(targets,pair[0]);renameMap[pair[0]]=pair[1]}
-	for _,pair:=range renames {
-		if _,exists:=targets[pair[1]];exists{return nil,fmt.Errorf("rename target %q already exists",pair[1])}
-		targets[pair[1]]=struct{}{}
+	columns := t.Columns()
+	renameMap := make(map[string]string, len(renames))
+	seenSources := make(map[string]struct{}, len(renames))
+	targets := make(map[string]struct{}, len(columns))
+	for _, column := range columns {
+		targets[column.Name] = struct{}{}
 	}
-	for i:=range columns{if replacement,ok:=renameMap[columns[i].Name];ok{columns[i].Name=replacement}}
-	result, err := NewLazyTable(columns,func()(TableRowIterator,error){
-		source,err:=t.Iterate();if err!=nil{return nil,err}
-		return &transformTableIterator{inner:source,label:"Table.RenameColumns",transform:func(row Value,ctx *EvaluationContext)(Value,error){
-			// Renaming changes only field labels. Preserve lazy field thunks
-			// rather than forcing every field merely to rebuild the record.
-			if row.lazyFields != nil {
-				fields := make([]LazyRecordField, len(row.lazyFields))
-				for i, field := range row.lazyFields {
-					name := field.Name
-					if replacement, ok := renameMap[name]; ok { name = replacement }
-					fields[i] = LazyRecordField{Name: name, Thunk: field.Thunk}
-				}
-				return lazyRecordValue(fields), nil
-			}
-			fields,err:=row.FieldsWithContext(ctx);if err!=nil{return Value{},err}
-			for i:=range fields{if replacement,ok:=renameMap[fields[i].Name];ok{fields[i].Name=replacement}}
-			return RecordValue(fields...)
-		}},nil
-	})
-	if err != nil { return nil, err }
-	// Resolve and store each renamed output's physical field lineage. The
-	// source node remains the nearest semantic barrier (for example Filter).
+	for _, pair := range renames {
+		oldName, newName := pair[0], pair[1]
+		if oldName == "" || newName == "" {
+			return nil, fmt.Errorf("column names must not be empty")
+		}
+		if _, exists := seenSources[oldName]; exists {
+			return nil, fmt.Errorf("duplicate rename source %q", oldName)
+		}
+		seenSources[oldName] = struct{}{}
+		if _, exists := targets[oldName]; !exists {
+			return nil, fmt.Errorf("unknown rename source %q", oldName)
+		}
+	}
+	for _, pair := range renames {
+		delete(targets, pair[0])
+		renameMap[pair[0]] = pair[1]
+	}
+	for _, pair := range renames {
+		if _, exists := targets[pair[1]]; exists {
+			return nil, fmt.Errorf("rename target %q already exists", pair[1])
+		}
+		targets[pair[1]] = struct{}{}
+	}
+	for i := range columns {
+		if replacement, ok := renameMap[columns[i].Name]; ok {
+			columns[i].Name = replacement
+		}
+	}
+
+	// Resolve the complete output schema to the nearest non-rename source.
+	// This composes adjacent Rename operations into one row transformation,
+	// and also keeps projections/filters as explicit semantic boundaries.
 	renameSource := t
-	result.renameNames = make(map[string]string, len(columns))
+	outputToSource := make(map[string]string, len(columns))
 	for _, column := range t.columns {
 		outputName := column.Name
-		if renamed, ok := renameMap[column.Name]; ok { outputName = renamed }
+		if renamed, ok := renameMap[column.Name]; ok {
+			outputName = renamed
+		}
 		resolvedSource, physicalName, resolveErr := resolveLazyTableFieldLineage(t, column.Name)
-		if resolveErr != nil { return nil, resolveErr }
-		if renameSource == t { renameSource = resolvedSource } else if renameSource != resolvedSource {
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		if renameSource == t {
+			renameSource = resolvedSource
+		} else if renameSource != resolvedSource {
 			return nil, fmt.Errorf("rename fields resolve to different source tables")
 		}
-		result.renameNames[outputName] = physicalName
+		outputToSource[outputName] = physicalName
+	}
+	if renameSource == nil {
+		return nil, fmt.Errorf("cannot resolve rename source")
+	}
+
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		inner, err := renameSource.Iterate()
+		if err != nil {
+			return nil, err
+		}
+		return &transformTableIterator{
+			inner: inner,
+			label: "Table.RenameColumns",
+			transform: func(row Value, ctx *EvaluationContext) (Value, error) {
+				if row.lazyFields != nil {
+					fields := make([]LazyRecordField, 0, len(columns))
+					for _, column := range columns {
+						sourceName := outputToSource[column.Name]
+						index, exists := row.lazyRecordIndex[sourceName]
+						if !exists {
+							return Value{}, fmt.Errorf("renamed row is missing column %q", sourceName)
+						}
+						fields = append(fields, LazyRecordField{Name: column.Name, Thunk: row.lazyFields[index].Thunk})
+					}
+					return lazyRecordValue(fields), nil
+				}
+				fields := make([]RecordField, 0, len(columns))
+				for _, column := range columns {
+					sourceName := outputToSource[column.Name]
+					value, found, fieldErr := row.FieldWithContext(sourceName, ctx)
+					if fieldErr != nil {
+						return Value{}, fieldErr
+					}
+					if !found {
+						return Value{}, fmt.Errorf("renamed row is missing column %q", sourceName)
+					}
+					fields = append(fields, RecordField{Name: column.Name, Value: value})
+				}
+				return RecordValue(fields...)
+			},
+		}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	result.renameSource = renameSource
+	result.renameNames = make(map[string]string, len(columns))
 	sourceOperation := renameSource.planNode().Operation
 	result.columnLineage = make([]ColumnLineage, len(columns))
 	for i, column := range columns {
+		sourceName := outputToSource[column.Name]
+		result.renameNames[column.Name] = sourceName
 		result.columnLineage[i] = ColumnLineage{
 			OutputName: column.Name,
-			SourceName: result.renameNames[column.Name],
+			SourceName: sourceName,
 			SourceOperation: sourceOperation,
 		}
 	}
