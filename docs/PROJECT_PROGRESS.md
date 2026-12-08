@@ -1,3 +1,8 @@
+## P10-1135 — Bounded automatic Join stage accuracy tracking
+
+Added a concurrency-safe in-memory Join accuracy tracker with explicit memory bounds. It consumes plan-scoped execution feedback, maps observed rows to the corresponding estimated Join stages, calculates relative error using overflow-safe integer arithmetic, and aggregates rolling per-stage accuracy summaries. Full statistics-aware fingerprints isolate histories when base statistics or distributions change. A tracked optimizer entry point now supplies these summaries to the existing adaptive feedback gates and baseline regression guard. Added tests for aggregation, identity validation, zero cardinalities, rolling eviction, detached snapshots, and statistics drift. The tracker is process-local; durable persistence and cross-process aggregation remain open. CI validation remains unverified pending a runner that executes steps.
+
+
 ## P10-1134 — Accuracy-gated adaptive Join feedback and baseline protection
 
 Added a new adaptive Join optimizer API requiring historical per-stage accuracy summaries. Mean absolute relative estimation error scales feedback influence; missing or undersampled accuracy evidence disables that feedback. Existing statistics-rich stage fingerprints prevent stale accuracy evidence from authorizing feedback after a statistics/distribution change. The API evaluates a feedback candidate against the no-feedback baseline and returns the baseline when estimated work regresses beyond the configured tolerance, with an explicit diagnostic reason. This guard concerns estimated work only; automatic accuracy-summary persistence and measured runtime resource-cost protection remain future work. Tests were added, but execution is unverified pending a functioning CI runner.
