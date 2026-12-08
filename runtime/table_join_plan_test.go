@@ -1263,3 +1263,36 @@ func BenchmarkOptimizeInnerJoinOrderTwelveRelationChain(b *testing.B) {
 		}
 	}
 }
+
+
+func BenchmarkOptimizeInnerJoinOrderChainScales(b *testing.B) {
+	for _, relationCount := range []int{8, 10, 12} {
+		b.Run(fmt.Sprintf("relations_%d", relationCount), func(b *testing.B) {
+			relations := make([]JoinOrderRelation, relationCount)
+			predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name: fmt.Sprintf("scale_%02d", i),
+					Rows: uint64(900 + i*113),
+					DistinctKeys: map[string]uint64{"k": uint64(80 + i*13)},
+					MaxKeyFrequency: map[string]uint64{"k": uint64(7 + i)},
+				}
+				if i > 0 {
+					predicates = append(predicates, JoinOrderPredicate{
+						LeftRelation: i - 1,
+						RightRelation: i,
+						LeftKey: "k",
+						RightKey: "k",
+					})
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := OptimizeInnerJoinOrder(relations, predicates); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
