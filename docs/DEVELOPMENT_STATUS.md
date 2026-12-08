@@ -3,7 +3,7 @@
 - Added a regression where Filter successfully forces and memoizes a nested Project dependency, then exhausts the active context budget before the predicate result is published.
 - Verifies the outer predicate retries, the completed nested thunk does not rerun, and the Join source row is not reacquired.
 - Verifies the emitted nested value, clean EOF, and exactly-once Close. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-793.md`.
-- Exact code-commit workflow `47955312374` completed with all five jobs marked failed (unit tests, fuzz campaigns, static/race, runner smoke, Unicode validation). Job-log downloads returned BlobNotFound, so the failure causes and actual test assertions remain unverified. A failed-job rerun was requested; rerun result is pending.
+- Exact code-commit workflow `47955312374` and its failed-job rerun both completed with all five jobs marked failed (unit tests, fuzz campaigns, static/race, runner smoke, Unicode validation). Job-log downloads returned BlobNotFound, so the failure causes and actual test assertions remain unverified. Treat this as a CI infrastructure/validation blocker until logs are accessible; do not infer that the new test passed.
 
 ## P10-792 — Join → Project → Filter predicate dependency byte-budget recovery
 
