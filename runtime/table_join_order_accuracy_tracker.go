@@ -223,6 +223,9 @@ func (tracker *JoinOrderAccuracyTracker) ObserveStats(
 	snapshot TableExecutionStatsSnapshot,
 	observedAt time.Time,
 ) error {
+	if observedAt.IsZero() {
+		return fmt.Errorf("Join accuracy stats observation requires a non-zero timestamp")
+	}
 	if len(snapshot.JoinOrderRelationOrder) != len(plan.RelationOrder) {
 		return fmt.Errorf("Join execution snapshot relation order does not match optimizer plan")
 	}
