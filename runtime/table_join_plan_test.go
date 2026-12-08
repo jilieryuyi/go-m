@@ -27,7 +27,7 @@ func TestPlanJoinPhysicalSupportsEveryJoinKindWithoutReversingInputs(t *testing.
 }
 
 func TestPlanJoinPhysicalDoesNotClaimMissingNestedLoopExecutor(t *testing.T) {
-	stats := TableOperatorStats{BuildRows: 2, ProbeRows: 2}
+	stats := TableOperatorStats{BuildRows: 2, ProbeRows: 2, CandidatePairs: 2}
 	plan, err := PlanJoinPhysical(JoinKindInner, stats, 1<<20)
 	if err != nil { t.Fatal(err) }
 	if plan.PreferredStrategy != JoinStrategyNestedLoop {
