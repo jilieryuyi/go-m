@@ -1,3 +1,11 @@
+## P10-912 — exact-capacity table construction
+
+- [x] Reserve Table.FromList's known result row capacity before allocation.
+- [x] Allocate Table.FromList rows at exact input length and retain transactional rollback.
+- [x] Verify exact-capacity behavior in Table.FromList and Table.FromRows regression tests.
+- [x] Audit Table.FromRows and Table.FromColumns: both already allocate exact-capacity row slices.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-911 — Table.ToList retained-capacity accounting
 
 - [x] Replace implicit append growth with explicit capacity-aware reservation.
