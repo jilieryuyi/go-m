@@ -847,13 +847,15 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// This keeps an unmodified search lineage alive through every subset
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
-			if len(states[nextMask]) > 128 {
+			if len(states[nextMask]) > 32 {
 				candidates := make([]joinOrderDPState, 0, len(states[nextMask]))
 				for _, candidateState := range states[nextMask] {
 					candidates = append(candidates, candidateState)
 				}
 				budget := joinOrderDPFrontierBudgetForSubset(feedbackByStage, candidates)
-				states[nextMask] = retainJoinOrderDPFrontier(candidates, budget, len(feedbackByStage) > 0)
+				if len(candidates) > budget {
+					states[nextMask] = retainJoinOrderDPFrontier(candidates, budget, len(feedbackByStage) > 0)
+				}
 			}
 			}
 		}
