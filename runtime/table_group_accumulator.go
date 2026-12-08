@@ -56,6 +56,25 @@ type IncrementalTableAggregation struct {
 	NewAccumulator func() TableAccumulator
 }
 
+// tableAccumulatorSliceAddressRange computes the byte interval exposed by a
+// slice's capacity. It deliberately checks both multiplication and addition:
+// either can overflow uintptr on 32-bit and 64-bit platforms.
+func tableAccumulatorSliceAddressRange(start uintptr, capacity int, elementSize uintptr) (uintptr, uintptr, bool, error) {
+	if capacity <= 0 || elementSize == 0 {
+		return 0, 0, false, nil
+	}
+	maxUintptr := ^uintptr(0)
+	capacityUint := uintptr(capacity)
+	if capacityUint > maxUintptr/elementSize {
+		return 0, 0, false, fmt.Errorf("slice capacity range overflows address space")
+	}
+	span := capacityUint * elementSize
+	if span > maxUintptr-start {
+		return 0, 0, false, fmt.Errorf("slice capacity range overflows address space")
+	}
+	return start, start + span, true, nil
+}
+
 // GroupIncremental groups a table while retaining only group keys and
 // accumulator states. Unlike Group, it never materializes subgroup row tables.
 // The source is consumed once; global groups preserve first-seen key order and
@@ -294,12 +313,17 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					// their first-element pointers, so offset subslices cannot
 					// silently share mutable accumulator state.
 					if accumulatorValue.Cap() > 0 && accumulatorValue.Type().Elem().Size() > 0 {
-						start := accumulatorValue.Pointer()
-						span := uintptr(accumulatorValue.Cap()) * accumulatorValue.Type().Elem().Size()
-						if span > ^uintptr(0)-start {
-							return nil, fmt.Errorf("group aggregation %q accumulator slice range overflows address space", aggregation.Name)
+						start, end, hasRange, rangeErr := tableAccumulatorSliceAddressRange(
+							accumulatorValue.Pointer(),
+							accumulatorValue.Cap(),
+							accumulatorValue.Type().Elem().Size(),
+						)
+						if rangeErr != nil {
+							return nil, fmt.Errorf("group aggregation %q accumulator slice range: %w", aggregation.Name, rangeErr)
 						}
-						end := start + span
+						if !hasRange {
+							break
+						}
 						for _, existing := range createdAccumulatorSlices {
 							if start < existing.end && existing.start < end {
 								return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
