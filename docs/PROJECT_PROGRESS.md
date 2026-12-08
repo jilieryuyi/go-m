@@ -1,3 +1,7 @@
+## P10-1253 — Aggregate Join frontier retention diagnostics by DP stage
+
+Extended the statistics-profile exhaustive-oracle experiment with stage-size aggregation. For each profile/capacity, logs now include retention event count, mean/max Top-K boundary gap, max candidate work spread, and mean candidate/budget counts grouped by the number of relations in the truncated subset. This is descriptive, not causal or statistically independent evidence; adaptive allocation remains disabled. Test-only change; Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1253.md`.
+
 ## P10-1252 — Attribute Join frontier observations to DP subsets
 
 Added the relation subset mask to each opt-in frontier retention event, allowing candidate spread and Top-K boundary gaps to be tied to the DP stage that was truncated. The statistics-profile exhaustive-oracle regression validates mask range and subset cardinality alongside existing event invariants. This improves attribution but does not prove event-level causality for final plan regret. No production ranking/budget/API changes. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1252.md`.
