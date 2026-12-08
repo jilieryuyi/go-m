@@ -79,6 +79,86 @@ func tableAccumulatorSliceAddressRange(start uintptr, capacity int, elementSize 
 	return start, start + span, true, nil
 }
 
+
+// tableAccumulatorOwnershipRegistry tracks reference-backed accumulator
+// storage for one complete GroupIncremental invocation. It intentionally
+// checks only identities that can be established from the dynamic value;
+// aliases hidden inside structs and closures remain the implementation's
+// responsibility.
+type tableAccumulatorOwnershipRegistry struct {
+	pointers       map[uintptr]struct{}
+	maps           map[uintptr]struct{}
+	channels       map[uintptr]struct{}
+	unsafePointers map[uintptr]struct{}
+	slices         []tableAccumulatorSliceRange
+}
+
+type tableAccumulatorSliceRange struct {
+	start uintptr
+	end   uintptr
+}
+
+func newTableAccumulatorOwnershipRegistry() *tableAccumulatorOwnershipRegistry {
+	return &tableAccumulatorOwnershipRegistry{
+		pointers:       make(map[uintptr]struct{}),
+		maps:           make(map[uintptr]struct{}),
+		channels:       make(map[uintptr]struct{}),
+		unsafePointers: make(map[uintptr]struct{}),
+	}
+}
+
+// claim records the mutable storage represented by value. A duplicate claim
+// is rejected before the caller takes ownership or invokes accumulator code.
+func (r *tableAccumulatorOwnershipRegistry) claim(value reflect.Value) error {
+	const reused = "factory reused an accumulator instance"
+	switch value.Kind() {
+	case reflect.Ptr:
+		pointer := value.Pointer()
+		if _, exists := r.pointers[pointer]; exists {
+			return fmt.Errorf("%s", reused)
+		}
+		r.pointers[pointer] = struct{}{}
+	case reflect.Map:
+		pointer := value.Pointer()
+		if _, exists := r.maps[pointer]; exists {
+			return fmt.Errorf("%s", reused)
+		}
+		r.maps[pointer] = struct{}{}
+	case reflect.Chan:
+		pointer := value.Pointer()
+		if _, exists := r.channels[pointer]; exists {
+			return fmt.Errorf("%s", reused)
+		}
+		r.channels[pointer] = struct{}{}
+	case reflect.UnsafePointer:
+		pointer := uintptr(value.UnsafePointer())
+		if _, exists := r.unsafePointers[pointer]; exists {
+			return fmt.Errorf("%s", reused)
+		}
+		r.unsafePointers[pointer] = struct{}{}
+	case reflect.Slice:
+		if value.Cap() == 0 || value.Type().Elem().Size() == 0 {
+			return nil
+		}
+		start, end, hasRange, err := tableAccumulatorSliceAddressRange(
+			value.Pointer(), value.Cap(), value.Type().Elem().Size(),
+		)
+		if err != nil {
+			return fmt.Errorf("accumulator slice range: %w", err)
+		}
+		if !hasRange {
+			return nil
+		}
+		for _, existing := range r.slices {
+			if start < existing.end && existing.start < end {
+				return fmt.Errorf("%s", reused)
+			}
+		}
+		r.slices = append(r.slices, tableAccumulatorSliceRange{start: start, end: end})
+	}
+	return nil
+}
+
 // GroupIncremental groups a table while retaining only group keys and
 // accumulator states. Unlike Group, it never materializes subgroup row tables.
 // The source is consumed once; global groups preserve first-seen key order and
@@ -106,15 +186,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
 	createdAccumulators := make([]TableAccumulator, 0)
-	createdAccumulatorPointers := make(map[any]struct{})
-	createdAccumulatorMaps := make(map[uintptr]struct{})
-	createdAccumulatorChannels := make(map[uintptr]struct{})
-	createdAccumulatorUnsafePointers := make(map[uintptr]struct{})
-	type sliceAccumulatorRange struct {
-		start uintptr
-		end   uintptr
-	}
-	var createdAccumulatorSlices []sliceAccumulatorRange
+	ownership := newTableAccumulatorOwnershipRegistry()
 	defer func() {
 		for i := len(createdAccumulators)-1; i >= 0; i-- {
 			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
@@ -281,60 +353,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 						return nil, fmt.Errorf("group aggregation %q factory returned a typed nil accumulator", aggregation.Name)
 					}
 				}
-				switch accumulatorValue.Kind() {
-				case reflect.Ptr:
-					// The dynamic key is a pointer-backed interface and is
-					// therefore comparable even when non-pointer accumulator
-					// implementations are not comparable.
-					if _, exists := createdAccumulatorPointers[state.accumulators[i]]; exists {
-						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
-					}
-					createdAccumulatorPointers[state.accumulators[i]] = struct{}{}
-				case reflect.Map:
-					// Named map types may implement accumulator methods using
-					// value receivers. Their interface values are not comparable,
-					// but Pointer identifies the shared map allocation.
-					mapPointer := accumulatorValue.Pointer()
-					if _, exists := createdAccumulatorMaps[mapPointer]; exists {
-						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
-					}
-					createdAccumulatorMaps[mapPointer] = struct{}{}
-				case reflect.Chan:
-					channelPointer := accumulatorValue.Pointer()
-					if _, exists := createdAccumulatorChannels[channelPointer]; exists {
-						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
-					}
-					createdAccumulatorChannels[channelPointer] = struct{}{}
-				case reflect.UnsafePointer:
-					pointer := uintptr(accumulatorValue.UnsafePointer())
-					if _, exists := createdAccumulatorUnsafePointers[pointer]; exists {
-						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
-					}
-					createdAccumulatorUnsafePointers[pointer] = struct{}{}
-				case reflect.Slice:
-					// Slices can be distinct headers over overlapping portions
-					// of one backing array. Compare capacity ranges, not only
-					// their first-element pointers, so offset subslices cannot
-					// silently share mutable accumulator state.
-					if accumulatorValue.Cap() > 0 && accumulatorValue.Type().Elem().Size() > 0 {
-						start, end, hasRange, rangeErr := tableAccumulatorSliceAddressRange(
-							accumulatorValue.Pointer(),
-							accumulatorValue.Cap(),
-							accumulatorValue.Type().Elem().Size(),
-						)
-						if rangeErr != nil {
-							return nil, fmt.Errorf("group aggregation %q accumulator slice range: %w", aggregation.Name, rangeErr)
-						}
-						if !hasRange {
-							break
-						}
-						for _, existing := range createdAccumulatorSlices {
-							if start < existing.end && existing.start < end {
-								return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
-							}
-						}
-						createdAccumulatorSlices = append(createdAccumulatorSlices, sliceAccumulatorRange{start:start, end:end})
-					}
+				if ownershipErr := ownership.claim(accumulatorValue); ownershipErr != nil {
+					return nil, fmt.Errorf("group aggregation %q factory: %w", aggregation.Name, ownershipErr)
 				}
 				createdAccumulators = append(createdAccumulators, state.accumulators[i])
 				// Register ownership before observing cancellation so the deferred
