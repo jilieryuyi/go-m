@@ -1,3 +1,12 @@
+## P10-1314 — Remove temporary maps from partitioned incremental pruning
+
+Partitioned Incremental now uses an ordered frontier-key slice and deletes
+rejected candidates in place after each group, removing per-group frontier
+maps, the global retained-state map, and the final copy-back pass. Added
+large-frontier allocation benchmarks at 1,024, 2,048, and 4,096 candidates.
+The production batch algorithm remains unchanged. CI remains unverified due
+to jobs failing before step execution. Details: `docs/P10-1314.md`.
+
 ## P10-1313 — Avoid grouping overhead for small Pareto frontiers
 
 Adaptive dispatch now selects Pairwise immediately below the existing size
