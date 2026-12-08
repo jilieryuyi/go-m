@@ -120,7 +120,8 @@ func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 		node *TablePlanNode
 		id   string
 	}
-	stack := []pendingNode{{node: node, id: id}}
+	stack := make([]pendingNode, 1, len(node.Children)+1)
+	stack[0] = pendingNode{node: node, id: id}
 	for len(stack) > 0 {
 		last := len(stack) - 1
 		current := stack[last]
@@ -149,7 +150,8 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 		target *TablePlanNode
 	}
 	clone.Children = make([]TablePlanNode, len(node.Children))
-	stack := []cloneFrame{{source: &node, target: &clone}}
+	stack := make([]cloneFrame, 1, len(node.Children))
+	stack[0] = cloneFrame{source: &node, target: &clone}
 	for len(stack) > 0 {
 		last := len(stack) - 1
 		frame := stack[last]
@@ -229,9 +231,15 @@ func (t *Table) planNode() TablePlanNode {
 	// Track only the current DFS ancestry. A shared source referenced by two
 	// sibling edges is rendered twice, while a back-edge is represented as a
 	// terminal Cycle node instead of causing unbounded traversal.
-	active := make(map[*Table]bool)
-	if t != nil {
-		active[t] = true
+	// Most materialized tables have no live source edges. Avoid allocating
+	// an ancestry map for those plans; a live source graph necessarily starts
+	// with at least one root edge and enables cycle tracking here.
+	var active map[*Table]bool
+	if len(rootSources) > 0 {
+		active = make(map[*Table]bool)
+		if t != nil {
+			active[t] = true
+		}
 	}
 	var rootDetached []TablePlanNode
 	if t != nil {
