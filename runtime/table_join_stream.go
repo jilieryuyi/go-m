@@ -328,6 +328,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	var fallbackRows []int
 	hashable := true
 	var matchTrackingBytes, hashIndexBytes, fallbackIndexBytes int64
+	var hashDistinctKeys uint64
 	indexReservation := newRetainedByteReservation(ctx)
 	matchTrackingReservation := newRetainedByteReservation(ctx)
 	published := false
@@ -405,6 +406,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		var entryBytes int64
 		if !exists {
 			entryBytes = tableHashIndexKeyEntryBytes(key)
+			hashDistinctKeys++
 		}
 		// The key directory entry, row slot, and bucket growth are one
 		// reservation. The local index is mutated only after admission.
@@ -436,6 +438,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			BuildRows: uint64(len(right.rows)),
 			JoinMatchTrackingBytes: uint64(matchTrackingBytes),
 			JoinHashIndexBytes: uint64(hashIndexBytes),
+			JoinHashDistinctKeys: hashDistinctKeys,
 			JoinFallbackIndexBytes: uint64(fallbackIndexBytes),
 		}
 		it.stats.addOperatorAtNode("Join", it.nodeID, delta)
