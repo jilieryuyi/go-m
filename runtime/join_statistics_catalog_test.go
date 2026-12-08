@@ -195,3 +195,22 @@ func TestCollectAndPublishFailureDoesNotReplaceExistingSnapshot(t *testing.T) {
 		t.Fatalf("failed collection replaced existing snapshot: %+v", snapshot)
 	}
 }
+
+
+func TestJoinStatisticsCatalogEvictsByEstimatedByteBudget(t *testing.T) {
+	probe, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil { t.Fatal(err) }
+	if _, err := probe.Publish("a", 1, catalogFixtureStatistics("a", "A", 1)); err != nil { t.Fatal(err) }
+	oneSnapshotBytes := probe.Usage().RetainedBytes
+	if oneSnapshotBytes <= 0 { t.Fatalf("invalid snapshot estimate: %d", oneSnapshotBytes) }
+
+	catalog, err := NewJoinStatisticsCatalog(10, oneSnapshotBytes)
+	if err != nil { t.Fatal(err) }
+	if _, err := catalog.Publish("a", 1, catalogFixtureStatistics("a", "A", 1)); err != nil { t.Fatal(err) }
+	if _, err := catalog.Publish("b", 1, catalogFixtureStatistics("b", "B", 1)); err != nil { t.Fatal(err) }
+	if _, ok := catalog.Get("a", 1); ok { t.Fatal("byte budget should evict the earlier snapshot") }
+	if _, ok := catalog.Get("b", 1); !ok { t.Fatal("new snapshot should fit the byte budget") }
+	if usage := catalog.Usage(); usage.Entries != 1 || usage.RetainedBytes > usage.MaxBytes {
+		t.Fatalf("byte budget violated: %+v", usage)
+	}
+}
