@@ -1,3 +1,4 @@
+- [P10-1120 — Plan-correlated Join execution feedback](docs/P10-1120.md)
 - [P10-1119 — Join cardinality error aggregation](docs/P10-1119.md)
 - [P10-1118 — Join cardinality estimate error diagnostics](docs/P10-1118.md)
 - [P10-1117 — Join statistics evidence coverage diagnostics](docs/P10-1117.md)
