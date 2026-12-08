@@ -237,9 +237,7 @@ func TestHashAndNestedLoopJoinProduceIdenticalRows(t *testing.T) {
 			}
 			for i := range hashSerialized {
 				if hashSerialized[i] != nestedSerialized[i] {
-					t.Fatalf("row %d differs:
-hash:        %s
-nested-loop: %s", i, hashSerialized[i], nestedSerialized[i])
+					t.Fatalf("row %d differs: hash=%q nested-loop=%q", i, hashSerialized[i], nestedSerialized[i])
 				}
 			}
 		})
