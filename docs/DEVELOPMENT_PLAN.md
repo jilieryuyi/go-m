@@ -2,6 +2,7 @@
 
 - [x] Simulate a context-local byte-budget failure during lazy field projection.
 - [x] Retry with a fresh context and assert the row is emitted without rereading the source.
+- [x] Assert the completed predicate is not re-evaluated.
 - [ ] Run focused tests, full suite, race, and vet.
 
 ## CI blocker — runner startup / log availability
