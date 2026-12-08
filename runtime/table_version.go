@@ -90,6 +90,31 @@ func ApplyTableMutationAndPublish(
 	return applyTableChangeSetAndPublish(catalog, snapshotName, expectedRevision, mutatedTable, change, context)
 }
 
+// ApplyTableMutationChainAndPublishValidated verifies the aggregate row
+// delta against both endpoint snapshots before publishing incremental stats.
+// This is the preferred entry point when the caller retains the base Table.
+func ApplyTableMutationChainAndPublishValidated(
+	catalog *JoinStatisticsCatalog,
+	snapshotName string,
+	expectedRevision uint64,
+	baseTable *Table,
+	finalTable *Table,
+	context *EvaluationContext,
+	changes ...*TableChangeSet,
+) (uint64, bool, error) {
+	if baseTable == nil || finalTable == nil {
+		return 0, false, fmt.Errorf("base and final Tables must be non-nil")
+	}
+	composed, err := ComposeTableChangeSets(changes...)
+	if err != nil {
+		return 0, false, fmt.Errorf("compose Table mutation chain: %w", err)
+	}
+	if err := ValidateTableChangeSetAgainstTables(composed, baseTable, finalTable, context); err != nil {
+		return 0, false, fmt.Errorf("Table mutation chain does not match endpoint snapshots: %w", err)
+	}
+	return applyTableChangeSetAndPublish(catalog, snapshotName, expectedRevision, finalTable, composed, context)
+}
+
 // ApplyTableMutationChainAndPublish composes a contiguous sequence of Table
 // row mutations and publishes the aggregate delta against the final snapshot.
 // The final Table must carry the chain's TargetVersion.
