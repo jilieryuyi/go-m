@@ -1,3 +1,8 @@
+## P10-924 — ToRecords public snapshot-isolation regression
+
+Added a focused ownership-boundary matrix around the P10-923 eager row-slice sharing optimization. It verifies that internal ToRecords storage is shared while Value.List, Table.Rows, ListValue, TableValue, and Value.Table retain detached public snapshots; also covers empty and nil-table results. Details: `docs/P10-924.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-923 — eager ToRecords row-storage sharing
 
 Removed an avoidable full row-slice copy in `Table.ToRecords()`. Added internal `listValueOwned` to share the immutable table row backing array while preserving defensive copies in public `ListValue` and `Value.List()`. Added `TestTableToRecordsSharesImmutableRowsWithoutCopying`. Details: `docs/P10-923.md`.
