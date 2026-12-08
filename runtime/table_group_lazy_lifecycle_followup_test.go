@@ -46,14 +46,9 @@ func TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences(t *tes
 	source := &Table{columns: []TableColumn{{Name: "key"}}}
 	aggregation := TableAggregation{
 		Name: "count",
-		Function: FunctionValue(NewNativeFunction("count", func([]Value, *EvaluationContext) (Value, error) {
-			return NumberFromInt64(0), nil
-		})),
 		InputColumns: []string{"value"},
 	}
-	comparer := FunctionValue(NewNativeFunction("compare", func([]Value, *EvaluationContext) (Value, error) {
-		return BooleanValue(true), nil
-	}))
+	comparer := TextValue("retained comparer sentinel")
 	iterator := &groupLazyIterator{
 		source: source,
 		keys: []string{"key"},
@@ -71,7 +66,7 @@ func TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences(t *tes
 		t.Fatalf("Close before initialization = %v", err)
 	}
 	if !iterator.closed || iterator.source != nil || iterator.keys != nil ||
-		iterator.aggregations != nil || iterator.comparer.IsValid() ||
+		iterator.aggregations != nil || iterator.comparer.Kind() != KindInvalid ||
 		iterator.stats != nil || iterator.nodeID != "" || iterator.inner != nil {
 		t.Fatal("Close before initialization retained GroupLazy plan references")
 	}
