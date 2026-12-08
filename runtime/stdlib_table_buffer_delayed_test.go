@@ -244,3 +244,55 @@ func TestTableBufferDelayedSnapshotBytesChargedOnlyToMaterializingContext(t *tes
 		t.Fatalf("source opened %d times, want one shared materialization", opens)
 	}
 }
+
+type delayedBufferCancelAfterFirstRowIterator struct {
+	row Value
+	cancel context.CancelFunc
+	done bool
+	closed int
+}
+
+func (it *delayedBufferCancelAfterFirstRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.done {
+		return Value{}, false, nil
+	}
+	it.done = true
+	row := it.row
+	it.cancel()
+	return row, true, nil
+}
+
+func (it *delayedBufferCancelAfterFirstRowIterator) Close() error {
+	it.closed++
+	return nil
+}
+
+func TestTableBufferDelayedFailedPartialMaterializationRollsBackSnapshotBytes(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	iterator := &delayedBufferCancelAfterFirstRowIterator{
+		row: retryTestRow(1),
+		cancel: cancel,
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := result.Table()
+
+	evaluation := NewEvaluationContextWithContext(host)
+	if _, countErr := buffered.CountRows(evaluation); !errors.Is(countErr, context.Canceled) {
+		t.Fatalf("CountRows error = %v, want context.Canceled", countErr)
+	}
+	if got := evaluation.BytesConsumed(); got != 0 {
+		t.Fatalf("failed partial delayed snapshot retained %d bytes, want complete rollback", got)
+	}
+	if iterator.closed != 1 {
+		t.Fatalf("source iterator close count=%d, want exactly once", iterator.closed)
+	}
+}
