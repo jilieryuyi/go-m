@@ -1,3 +1,4 @@
+- [P10-1011 — Typed-nil GroupIncremental accumulator validation](docs/P10-1011.md)
 - [P10-1010 — Concurrent reservation transfer and release](docs/P10-1010.md)
 - [P10-1009 — Materialization cancellation and cleanup rollback](docs/P10-1009.md)
 - [P10-1008 — Materialization rollback when iterator cleanup panics](docs/P10-1008.md)
