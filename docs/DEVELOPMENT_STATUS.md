@@ -1,3 +1,9 @@
+## P10-1079 — Separate LeftSemi short-circuit observation
+
+Corrected a telemetry ambiguity: candidate-scan observation from any Join kind no longer implies that LeftSemi short-circuit telemetry was measured. Added `ShortCircuitProbeRowsObserved`, merged independently and monotonically, and set it only after a LeftSemi probe scan completes (including observed zero). Cost conversion now uses this dedicated marker. Expanded cost, merge, and all-Join-kind integration regressions. Details: `docs/P10-1079.md`.
+
+Changes are committed. Validation is pending; no successful Go test result is claimed.
+
 ## P10-1078 — Nested-loop and hash-join telemetry separation
 
 Added an end-to-end regression for an executed Nested Loop Join. It verifies that actual build/probe and candidate-comparison counters are preserved, while hash-index cardinality and memory counters remain zero. Cost conversion must not misclassify nested-loop execution as an observed hash-build distribution; any cardinality prior for a hypothetical hash alternative remains explicitly heuristic. Details: `docs/P10-1078.md`.
