@@ -1,3 +1,7 @@
+## P10-1037 — Differentially verify stable multi-key Table.Sort
+
+Added a deterministic 127-row generated-input regression that compares `Table.SortBy` with an independent stable insertion-sort oracle for ascending primary and descending secondary keys, including duplicate-key stability. Added allocation-reporting benchmarks for 128, 1,024, and 8,192 materialized rows. Dependency-free. Go execution is unavailable in this session; gofmt, compilation, focused tests, benchmarks, race, and vet remain unverified. Details: `docs/P10-1037.md`.
+
 ## P10-1036 — Consolidate Table.Sort key storage
 
 Replaced one `[]Value` allocation per source row with a single contiguous key-value backing slice. Ranked rows now retain fixed-width views into that storage. Added a native-int size guard and a multi-criterion stable-order regression. Existing byte-budget reservation remains based on the same aggregate number of key slots. Production change and regression test are committed; Go compiler/test, race, and vet results remain unavailable in this environment. Details: `docs/P10-1036.md`.
