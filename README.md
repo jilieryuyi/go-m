@@ -1,3 +1,4 @@
+- [P10-937 — Detach eager operator plan inputs](docs/P10-937.md)
 - [P10-936 — Detach materialized table plan metadata](docs/P10-936.md)
 - [P10-935 — Detach delayed Buffer plan metadata from source tables](docs/P10-935.md)
 - [P10-934 — Delayed Buffer multi-reader close isolation](docs/P10-934.md)
