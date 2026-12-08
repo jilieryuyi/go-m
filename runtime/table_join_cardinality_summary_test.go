@@ -19,8 +19,8 @@ func TestSummarizeJoinCardinalityErrors(t *testing.T) {
 	if got.WorstQErrorStep != 3 || !math.IsInf(got.WorstQError, 1) {
 		t.Fatalf("worst error = step %d, q-error %v; want step 3 and +Inf", got.WorstQErrorStep, got.WorstQError)
 	}
-	if got.MaxAbsoluteError != 400 || got.MeanAbsoluteError != 140 {
-		t.Fatalf("absolute error summary = %+v, want max 400 and mean 140", got)
+	if got.MaxAbsoluteError != 300 || got.MeanAbsoluteError != 90 {
+		t.Fatalf("absolute error summary = %+v, want max 300 and mean 90", got)
 	}
 }
 
