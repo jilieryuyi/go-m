@@ -132,14 +132,14 @@ var ErrUnsupportedJoinOrderAccuracySnapshotVersion = fmt.Errorf("unsupported Joi
 const CurrentJoinOrderAccuracySnapshotVersion = 3
 
 type JoinOrderAccuracySnapshot struct {
-	Version int
-	Generation uint64
-	IntegritySHA256 string
-	MaxSamples int
+	Version              int
+	Generation           uint64
+	IntegritySHA256      string
+	MaxSamples           int
 	MaxStageFingerprints int
-	StageSamples map[string][]uint64
-	StageOrder []string
-	ExecutionOrder []string
+	StageSamples         map[string][]uint64
+	StageOrder           []string
+	ExecutionOrder       []string
 }
 
 // Export returns a deep copy suitable for durable storage or transfer.
