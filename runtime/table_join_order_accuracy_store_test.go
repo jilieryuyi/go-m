@@ -874,6 +874,74 @@ func TestFileJoinOrderAccuracyStoreRejectsConflictingEqualGenerations(t *testing
 }
 
 
+func TestFileJoinOrderAccuracyStoreSaveRejectsConflictingEqualGenerationsWithoutMutation(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := first
+	second.MaxSamples++
+	primaryBefore := marshalSealedJoinAccuracySnapshotForTest(t, first)
+	previousBefore := marshalSealedJoinAccuracySnapshotForTest(t, second)
+	if err := os.WriteFile(store.Path, primaryBefore, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", previousBefore, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(first); err == nil || !strings.Contains(err.Error(), "conflict at generation") {
+		t.Fatalf("Save must reject divergent equal generations, got %v", err)
+	}
+	primaryAfter, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousAfter, err := os.ReadFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(primaryAfter, primaryBefore) || !bytes.Equal(previousAfter, previousBefore) {
+		t.Fatal("conflicting snapshots changed despite rejected Save")
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreLoadReportsNewerPreviousGeneration(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	primary := snapshot
+	primary.Generation = 4
+	previous := snapshot
+	previous.Generation = 9
+	if err := os.WriteFile(store.Path, marshalSealedJoinAccuracySnapshotForTest(t, primary), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", marshalSealedJoinAccuracySnapshotForTest(t, previous), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := store.LoadWithReport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Snapshot.Generation != 9 || !result.Report.UsedPrevious || result.Report.Generation != 9 {
+		t.Fatalf("newer previous generation was not selected and reported: snapshot=%d report=%+v", result.Snapshot.Generation, result.Report)
+	}
+	if result.Report.RecoveryReason != "previous-generation-newer" || result.Report.Source != store.Path+".previous" {
+		t.Fatalf("unexpected recovery provenance: %+v", result.Report)
+	}
+}
+
 func TestFileJoinOrderAccuracyStoreRenameFailurePreservesPrevious(t *testing.T) {
 	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
 	if err := os.Mkdir(store.Path, 0700); err != nil {
