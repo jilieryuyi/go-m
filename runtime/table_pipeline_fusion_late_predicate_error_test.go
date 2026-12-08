@@ -19,10 +19,8 @@ func TestFusedDistinctIteratorsCacheLaterPredicateAndCloseErrors(t *testing.T) {
 			name: "project-filter-distinct",
 			build: func(source TableRowIterator, predicates []Value) TableRowIterator {
 				return &filterProjectDistinctTableIterator{
-					inner: source,
-					names: []string{"id", "keep"},
-					predicates: predicates,
-					indexes: []int{0, 0},
+					inner: source, names: []string{"id", "keep"},
+					predicates: predicates, indexes: []int{0, 0},
 					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
 				}
 			},
@@ -31,10 +29,8 @@ func TestFusedDistinctIteratorsCacheLaterPredicateAndCloseErrors(t *testing.T) {
 			name: "filter-project-distinct",
 			build: func(source TableRowIterator, predicates []Value) TableRowIterator {
 				return &filterThenProjectDistinctTableIterator{
-					inner: source,
-					names: []string{"id"},
-					predicates: predicates,
-					indexes: []int{0, 0},
+					inner: source, names: []string{"id"},
+					predicates: predicates, indexes: []int{0, 0},
 					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
 				}
 			},
@@ -52,14 +48,8 @@ func TestFusedDistinctIteratorsCacheLaterPredicateAndCloseErrors(t *testing.T) {
 				secondCalls++
 				return Value{}, predicateFailure
 			})
-			source := &fusionCleanupIterator{closeErr: closeFailure}
-			iterator := builder.build(&singleRowFusionSource{row: row}, []Value{first, second})
-			// The failing source's Close error must be joined with the callback error.
-			if builder.name == "project-filter-distinct" {
-				iterator.(*filterProjectDistinctTableIterator).inner = source
-			} else {
-				iterator.(*filterThenProjectDistinctTableIterator).inner = source
-			}
+			source := &scriptedFusionSource{rows: []Value{row}, closeErr: closeFailure}
+			iterator := builder.build(source)
 
 			for attempt := 1; attempt <= 2; attempt++ {
 				_, ok, err := iterator.Next(NewEvaluationContext())
@@ -73,26 +63,9 @@ func TestFusedDistinctIteratorsCacheLaterPredicateAndCloseErrors(t *testing.T) {
 			if firstCalls != 1 || secondCalls != 1 {
 				t.Fatalf("predicate calls first=%d second=%d, want exactly once each", firstCalls, secondCalls)
 			}
-			if source.closeCalls != 1 {
-				t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+			if source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("source calls Next=%d Close=%d, want exactly once each", source.nextCalls, source.closeCalls)
 			}
 		})
 	}
-}
-
-type singleRowFusionSource struct {
-	row Value
-	done bool
-	closeCalls int
-}
-
-func (it *singleRowFusionSource) Next(*EvaluationContext) (Value, bool, error) {
-	if it.done { return Value{}, false, nil }
-	it.done = true
-	return it.row, true, nil
-}
-
-func (it *singleRowFusionSource) Close() error {
-	it.closeCalls++
-	return nil
 }
