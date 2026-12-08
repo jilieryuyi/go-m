@@ -351,7 +351,10 @@ func retainJoinOrderDPFrontierSortedReference(
 		return left.signature < right.signature
 	}
 	sort.Slice(items, func(i, j int) bool { return less(items[i], items[j]) })
-	kept := make(map[string]joinOrderDPState, minInt(limit, len(items)))
+	capacity := limit
+	if capacity < 0 { capacity = 0 }
+	if capacity > len(items) { capacity = len(items) }
+	kept := make(map[string]joinOrderDPState, capacity)
 	if limit <= 0 {
 		return kept
 	}
