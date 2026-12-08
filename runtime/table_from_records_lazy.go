@@ -285,14 +285,6 @@ func addTableSchemaBudget(total *int64, amount int64) error {
 	return nil
 }
 
-func addTableSchemaProduct(total *int64, count int, unit int64) error {
-	const maxInt64 = int64(^uint64(0) >> 1)
-	if count < 0 || unit < 0 || int64(count) > maxInt64/unit {
-		return fmt.Errorf("schema allocation size overflow")
-	}
-	return addTableSchemaBudget(total, int64(count)*unit)
-}
-
 // walkSemanticTypeGraph accounts for each inline node and each pointed node
 // once. The callback runs before child work items are appended, allowing the
 // caller to reserve memory before the traversal grows its stack.
