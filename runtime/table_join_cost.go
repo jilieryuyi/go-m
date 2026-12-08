@@ -11,6 +11,9 @@ type JoinCostInput struct {
 	MaxBucketRows   uint64
 	FallbackRows    uint64
 	TracksBuildRows bool
+	// CandidatePairs is populated only when HasObservedCandidates is true.
+	CandidatePairs uint64
+	HasObservedCandidates bool
 }
 
 // JoinCostEstimate is a deterministic, unit-less relative cost estimate.
@@ -24,6 +27,9 @@ type JoinCostEstimate struct {
 	FallbackCost    uint64
 	TotalCost       uint64
 	WorstCaseCandidateCost uint64
+	ObservedCandidatePairs uint64
+	ObservedCandidateCost uint64
+	HasObservedCandidates bool
 	EstimatedMemoryBytes uint64
 	AverageBucket   float64
 	SkewRatio       float64
@@ -78,6 +84,12 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 		averageBucket = ceilDiv(hashableRows, distinctKeys)
 	}
 	out.CandidateCost = saturatingMul(saturatingMul(in.ProbeRows, averageBucket), candidateWeight)
+	if in.HasObservedCandidates {
+		out.HasObservedCandidates = true
+		out.ObservedCandidatePairs = in.CandidatePairs
+		out.ObservedCandidateCost = saturatingMul(in.CandidatePairs, candidateWeight)
+		out.CandidateCost = out.ObservedCandidateCost
+	}
 	out.WorstCaseCandidateCost = saturatingMul(saturatingMul(in.ProbeRows, maxUint64(averageBucket, in.MaxBucketRows)), candidateWeight)
 	out.TotalCost = saturatingAdd(out.BuildCost, out.ProbeCost)
 	out.TotalCost = saturatingAdd(out.TotalCost, out.CandidateCost)
@@ -104,6 +116,8 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 		MaxBucketRows: stats.JoinMaxHashBucketRows,
 		FallbackRows: fallbackRows,
 		TracksBuildRows: stats.JoinMatchTrackingBytes > 0,
+		CandidatePairs: stats.CandidatePairs,
+		HasObservedCandidates: stats.ProbeRows > 0 || stats.BuildRows == 0,
 	})
 	cost.EstimatedMemoryBytes = saturatingAdd(stats.JoinHashIndexBytes, stats.JoinMatchTrackingBytes)
 	cost.EstimatedMemoryBytes = saturatingAdd(cost.EstimatedMemoryBytes, stats.JoinFallbackIndexBytes)
