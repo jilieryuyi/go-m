@@ -466,7 +466,7 @@ func TestOptimizeInnerJoinOrderUsesAllPredicatesBetweenRelations(t *testing.T) {
 		{LeftRelation: 0, RightRelation: 1, LeftKey: "region", RightKey: "region_code"},
 	})
 	if err != nil { t.Fatal(err) }
-	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 10000 {
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 1000 {
 		t.Fatalf("second equality predicate was not applied to cardinality: %+v", plan)
 	}
 	if !plan.UsedHeuristic { t.Fatal("multiple equality constraints must be marked heuristic") }
