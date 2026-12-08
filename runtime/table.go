@@ -244,76 +244,76 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 		childOffset = end
 	}
 
-	// Batch the mutable OutputColumns slice containers across the full tree.
+	// Count both metadata families in one tree pass. Their backing arrays are
+	// separate because they have different element types, but their source
+	// traversal and destination-node mapping are identical.
 	outputColumnCount := 0
-	for i := range pairs {
-		outputColumnCount += len(pairs[i].source.OutputColumns)
-	}
-	if outputColumnCount == 0 {
-		for i := range pairs {
-			target := &clone
-			if i > 0 {
-			target = &nodeStorage[i-1]
-		}
-			target.OutputColumns = nil
-		}
-	} else {
-		allOutputColumns := make([]string, outputColumnCount)
-		offset := 0
-		for i := range pairs {
-			frame := &pairs[i]
-			target := &clone
-			if i > 0 {
-			target = &nodeStorage[i-1]
-		}
-			end := offset + len(frame.source.OutputColumns)
-			if offset == end {
-				target.OutputColumns = nil
-			} else {
-				copy(allOutputColumns[offset:end], frame.source.OutputColumns)
-				target.OutputColumns = allOutputColumns[offset:end:end]
-			}
-			offset = end
-		}
-	}
-
 	lineageCount := 0
 	for i := range pairs {
-		lineageCount += len(pairs[i].source.ColumnLineage)
+		source := pairs[i].source
+		outputColumnCount += len(source.OutputColumns)
+		lineageCount += len(source.ColumnLineage)
 	}
-	if lineageCount == 0 {
-		for i := range pairs {
-			target := &clone
-			if i > 0 {
-			target = &nodeStorage[i-1]
-		}
-			target.ColumnLineage = nil
-		}
-		return clone
+
+	var allOutputColumns []string
+	if outputColumnCount > 0 {
+		allOutputColumns = make([]string, outputColumnCount)
 	}
-	allLineage := make([]ColumnLineage, lineageCount)
-	offset := 0
-	for i := range pairs {
-		frame := &pairs[i]
-		end := offset + len(frame.source.ColumnLineage)
-		copy(allLineage[offset:end], frame.source.ColumnLineage)
-		offset = end
+	var allLineage []ColumnLineage
+	if lineageCount > 0 {
+		allLineage = make([]ColumnLineage, lineageCount)
 	}
-	ownedLineage := cloneColumnLineage(allLineage)
-	offset = 0
+
+	outputOffset, lineageOffset := 0, 0
 	for i := range pairs {
 		frame := &pairs[i]
 		target := &clone
 		if i > 0 {
 			target = &nodeStorage[i-1]
 		}
-		end := offset + len(frame.source.ColumnLineage)
-		if offset == end {
+
+		outputEnd := outputOffset + len(frame.source.OutputColumns)
+		if outputOffset == outputEnd {
+			target.OutputColumns = nil
+		} else {
+			copy(allOutputColumns[outputOffset:outputEnd], frame.source.OutputColumns)
+			target.OutputColumns = allOutputColumns[outputOffset:outputEnd:outputEnd]
+		}
+		outputOffset = outputEnd
+
+		lineageEnd := lineageOffset + len(frame.source.ColumnLineage)
+		if lineageOffset < lineageEnd {
+			copy(allLineage[lineageOffset:lineageEnd], frame.source.ColumnLineage)
+		}
+		lineageOffset = lineageEnd
+	}
+
+	if lineageCount == 0 {
+		for i := range pairs {
+			target := &clone
+			if i > 0 {
+				target = &nodeStorage[i-1]
+			}
+			target.ColumnLineage = nil
+		}
+		return clone
+	}
+
+	ownedLineage := cloneColumnLineage(allLineage)
+	lineageOffset = 0
+	for i := range pairs {
+		frame := &pairs[i]
+		target := &clone
+		if i > 0 {
+			target = &nodeStorage[i-1]
+		}
+		lineageEnd := lineageOffset + len(frame.source.ColumnLineage)
+		if lineageOffset == lineageEnd {
 			target.ColumnLineage = nil
 		} else {
-			target.ColumnLineage = ownedLineage[offset:end:end]
+			target.ColumnLineage = ownedLineage[lineageOffset:lineageEnd:lineageEnd]
 		}
-		offset = end
+		lineageOffset = lineageEnd
 	}
 	return clone
 }
