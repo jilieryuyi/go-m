@@ -778,7 +778,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			
 			nested, nestedErr := newTableWithContext(rightMaterialized.columns, []Value{rightRow}, context)
 			if nestedErr != nil { return nil, nestedErr }
-			fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
+			fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 			row, rowErr := RecordValue(fields...)
 			if rowErr != nil { return nil, rowErr }
 			if err := context.consumeRows(1); err != nil { return nil, err }
