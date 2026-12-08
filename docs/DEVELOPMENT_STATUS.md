@@ -1,3 +1,7 @@
+## CI execution note — P10-1057
+
+The exact benchmark-change push workflow (run `48048536300`, commit `b49782d`) completed with all five jobs marked failed in approximately two seconds. Every job reports an empty `steps` list and runner ID 0, so no workflow command or Go test result is available. Keep formatting, compilation, benchmark, unit tests, race, vet, fuzz, and Unicode validation unverified; this is not evidence of a source-level failure or a pass.
+
 ## P10-1057 — Join fallback and selectivity benchmark expansion
 
 Extended `BenchmarkStreamingJoin` with 4,096-row composite high-duplicate fallback and scalar low-selectivity (no-match) cases. Fixtures remain outside timed iterations; Join construction and materialization are measured with allocation reporting. Benchmark execution and Go validation remain pending; no performance claim is made. Details: `docs/P10-1057.md`.
