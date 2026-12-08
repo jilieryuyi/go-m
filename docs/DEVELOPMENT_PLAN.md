@@ -1,3 +1,10 @@
+## P10-861 — Constructor rollback reuse and retry safety
+
+- [x] Verify FromRows and FromColumns release malformed-schema staging before same-context retry.
+- [x] Verify Table.FromRecords releases duplicate-schema staging before same-context retry.
+- [x] Document reservation ownership boundaries for failed and successful constructors.
+- [ ] Run focused tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-860 — Indexed schema-name parsing and transactional staging
 
 - [x] Remove unowned `[]Value` and `[]string` intermediates from FromRows/FromColumns schema-name parsing.
