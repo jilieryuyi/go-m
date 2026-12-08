@@ -1,3 +1,4 @@
+- [P10-1124 — Plan-derived Join feedback identity and ordering](docs/P10-1124.md)
 - [P10-1123 — Completed Join cardinality feedback](docs/P10-1123.md)
 - [P10-1123 — Completed Join cardinality feedback](docs/P10-1123.md)
 - [P10-1122 — Per-node Join output cardinality telemetry](docs/P10-1122.md)
