@@ -1458,7 +1458,12 @@ func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][2]string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.RenameColumns input schema snapshot"); err != nil { return nil, err }
 	columns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
 	seenSources := make(map[string]struct{}, len(renames))
 	targets := make(map[string]struct{}, len(columns))
 	for _, column := range columns { targets[column.Name] = struct{}{} }
