@@ -1,3 +1,4 @@
+- [P10-938 — Verify lazy execution edges across eager snapshot boundaries](docs/P10-938.md)
 - [P10-937 — Detach eager operator plan inputs](docs/P10-937.md)
 - [P10-936 — Detach materialized table plan metadata](docs/P10-936.md)
 - [P10-935 — Detach delayed Buffer plan metadata from source tables](docs/P10-935.md)
