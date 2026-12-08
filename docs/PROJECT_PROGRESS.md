@@ -1,3 +1,13 @@
+## P10-1265 — Measure marginal value of adaptive Join frontier budgets
+
+Extended the seeded adaptive-frontier experiment with a retained-slot cost
+proxy and event classification: expansions that narrow the cutoff gap versus
+expansions that do not, plus contraction slot totals and gap-widening counts.
+Added an accounting invariant for expansion classification. These are
+descriptive frontier-cost proxies, not runtime/memory measurements; plan
+regret remains a separate outcome. Production policy/defaults are unchanged.
+CI pending. Details: `docs/P10-1265.md`.
+
 ## P10-1264 — Classify adaptive Join frontier boundary movement
 
 Extended the deterministic 16-seed experiment to count narrowed, widened, and
