@@ -207,7 +207,7 @@ func (it *expandTableColumnIterator) closeNested() error {
 	if it.nested == nil { return nil }
 	nested := it.nested
 	it.nested = nil
-	if err := nested.Close(); err != nil {
+	if err := invokeTableIteratorClose(nested); err != nil {
 		it.nestedCloseErr = fmt.Errorf("nested iterator close: %w", err)
 		return err
 	}
@@ -232,7 +232,7 @@ func (it *expandTableColumnIterator) Close() error {
 	if it.outer != nil {
 		outer := it.outer
 		it.outer = nil
-		outerErr = outer.Close()
+		outerErr = invokeTableIteratorClose(outer)
 	}
 	it.fields = nil
 	it.outputNames = nil
