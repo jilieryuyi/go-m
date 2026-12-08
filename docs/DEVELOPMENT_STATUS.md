@@ -1,3 +1,9 @@
+## P10-826 — Join tail output ownership across EvaluationContexts
+
+Extended the RightSemi/RightAnti ownership regression coverage to multiple emitted build-side rows and multiple EvaluationContexts. Each emitted row must detach exactly one output charge in the context that receives it; subsequent iterator calls may use a different context without moving or refunding previously detached output charges. The test also verifies that iterator Close releases iterator-owned build state while all emitted-row charges remain with their respective consumers. Test file: `runtime/table_join_right_semi_anti_multi_context_test.go`.
+
+Validation remains pending: CI has historically failed before runner allocation (runner_id=0, no steps). The new test and preceding P10-825 tests have not been executed here. Run focused unit/race tests and the full suite on the exact HEAD before claiming success.
+
 ## P10-825 — RightSemi/RightAnti emitted-row ownership
 
 Fixed a resource-ownership gap in `runtime/table_join_stream.go`: RightSemi and RightAnti previously returned a build-side row directly without detaching an output charge, even though iterator Close releases the materialized build snapshot reservation. Both paths now reserve an output-row charge, re-check cancellation, advance the tail cursor only on commit, and detach the charge to the caller. Added `runtime/table_join_right_semi_anti_output_ownership_test.go` covering byte-limit retry, cursor stability, and charge survival after Close. Details: `docs/P10-825.md`. Tests are committed but not yet executed; exact-HEAD focused, race, and full-suite validation remain required.
