@@ -238,6 +238,8 @@ func (it *expandTableColumnIterator) Close() error {
 	it.outputNames = nil
 	it.optionalFields = nil
 	it.column = ""
+	it.outerColumnCount = 0
+	it.columnOptional = false
 	if nestedErr != nil && outerErr != nil {
 		it.closeErr = errors.Join(
 			nestedErr,
