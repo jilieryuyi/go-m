@@ -1,3 +1,7 @@
+## P10-893 — exact nested outer memoized-prefix length
+
+Strengthened the concurrent nested List generator regression to assert the exact outer memoized prefix length implied by the maximum requested index. This catches both missing prefix entries and unexpected over-production, complementing per-index exactly-once producer assertions and final lifecycle-state checks. Test/documentation only; runtime/API/M semantics/dependencies unchanged. GitHub Actions push-run lookup returned no associated run; local Go test/race/vet results remain unverified.
+
 ## P10-892 — concurrent nested generator readers
 
 Added concurrent mixed-index coverage for nested memoized list generators. Direct inner readers and outer-generator readers race to extend the same inner prefix; the test verifies values, exactly-once production, and stable non-terminal lifecycle state. Test-only; no runtime/API/dependency changes.
