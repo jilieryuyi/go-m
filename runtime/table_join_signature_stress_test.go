@@ -1,0 +1,105 @@
+package runtime
+
+import (
+	"fmt"
+	"math/rand"
+	"testing"
+)
+
+func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *testing.T) {
+	rng := rand.New(rand.NewSource(1190))
+	keys := make([]string, 24)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("key|%02d:\\x1f", i)
+	}
+	values := make([]string, 17)
+	for i := range values {
+		values[i] = fmt.Sprintf("value;=%02d/\\x00", i)
+	}
+
+	want := joinOrderDPState{
+		rows: 987654,
+		feedbackApplied: true,
+		distinct: make(map[string]uint64, len(keys)),
+		maxFrequency: make(map[string]uint64, len(keys)),
+		valueFrequency: make(map[string]map[string]uint64, len(keys)),
+	}
+	for i, key := range keys {
+		want.distinct[key] = uint64(i*13 + 1)
+		want.maxFrequency[key] = uint64(i*7 + 2)
+		buckets := make(map[string]uint64, len(values))
+		for j, value := range values {
+			buckets[value] = uint64((i+1)*(j+3))
+		}
+		want.valueFrequency[key] = buckets
+	}
+	wantSignature := joinOrderStateSignature(want)
+
+	for iteration := 0; iteration < 100; iteration++ {
+		keyOrder := append([]string(nil), keys...)
+		valueOrder := append([]string(nil), values...)
+		rng.Shuffle(len(keyOrder), func(i, j int) { keyOrder[i], keyOrder[j] = keyOrder[j], keyOrder[i] })
+		rng.Shuffle(len(valueOrder), func(i, j int) { valueOrder[i], valueOrder[j] = valueOrder[j], valueOrder[i] })
+
+		got := joinOrderDPState{
+			rows: want.rows,
+			feedbackApplied: want.feedbackApplied,
+			distinct: make(map[string]uint64, len(keys)),
+			maxFrequency: make(map[string]uint64, len(keys)),
+			valueFrequency: make(map[string]map[string]uint64, len(keys)),
+		}
+		for _, key := range keyOrder {
+			got.distinct[key] = want.distinct[key]
+			got.maxFrequency[key] = want.maxFrequency[key]
+			buckets := make(map[string]uint64, len(values))
+			for _, value := range valueOrder {
+				buckets[value] = want.valueFrequency[key][value]
+			}
+			got.valueFrequency[key] = buckets
+		}
+		if signature := joinOrderStateSignature(got); signature != wantSignature {
+			t.Fatalf("iteration %d: signature changed with map insertion order", iteration)
+		}
+	}
+}
+
+func BenchmarkJoinOrderStateSignatureShape(b *testing.B) {
+	shapes := []struct {
+		name string
+		keys int
+		values int
+	}{
+		{name: "single_key_no_distribution", keys: 1},
+		{name: "single_key_single_value", keys: 1, values: 1},
+		{name: "single_key_many_values", keys: 1, values: 16},
+		{name: "many_keys_single_values", keys: 8, values: 1},
+		{name: "many_keys_many_values", keys: 8, values: 16},
+	}
+	for _, shape := range shapes {
+		b.Run(shape.name, func(b *testing.B) {
+			state := joinOrderDPState{
+				rows: 100000,
+				distinct: make(map[string]uint64, shape.keys),
+				maxFrequency: make(map[string]uint64, shape.keys),
+				valueFrequency: make(map[string]map[string]uint64, shape.keys),
+			}
+			for i := 0; i < shape.keys; i++ {
+				key := fmt.Sprintf("key-%02d", i)
+				state.distinct[key] = uint64(i + 10)
+				state.maxFrequency[key] = uint64(i + 20)
+				if shape.values > 0 {
+					buckets := make(map[string]uint64, shape.values)
+					for j := 0; j < shape.values; j++ {
+						buckets[fmt.Sprintf("value-%02d", j)] = uint64(j + 1)
+					}
+					state.valueFrequency[key] = buckets
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = joinOrderStateSignature(state)
+			}
+		})
+	}
+}
