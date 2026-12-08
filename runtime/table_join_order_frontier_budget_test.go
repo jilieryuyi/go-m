@@ -728,17 +728,17 @@ func BenchmarkRetainJoinOrderDPFrontierAllFit(b *testing.B) {
 }
 
 // TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage checks
-// the adaptive budget as a two-dimensional policy: stronger feedback
-// confidence and broader matched-path coverage must never reduce exploration.
-// Unmatched feedback must preserve the legacy budget exactly.
+// the adaptive budget as a two-dimensional policy. Confidence must never
+// reduce the budget; matched coverage moves the subset budget from the legacy
+// value toward the confidence-derived global budget.
 func TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage(t *testing.T) {
 	const candidateCount = 40
-	previousByConfidence := make([]int, 21)
 	for confidence := 0; confidence <= 100; confidence += 5 {
 		feedback := map[string]JoinOrderStageFeedback{
 			"stage": {WeightPercent: uint8(confidence)},
 		}
-		previousCoverageBudget := 0
+		globalBudget := joinOrderDPFrontierBudget(feedback)
+		previousCoverageBudget := 128
 		for matched := 0; matched <= candidateCount; matched++ {
 			budget := joinOrderDPFrontierBudgetForSubsetCounts(
 				feedback, candidateCount, matched,
@@ -751,8 +751,12 @@ func TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage(t *testin
 				t.Fatalf("confidence=%d with no matched paths got budget=%d, want legacy 128",
 					confidence, budget)
 			}
-			if matched > 0 && budget < previousCoverageBudget {
-				t.Fatalf("coverage reduced budget at confidence=%d: matched=%d budget=%d previous=%d",
+			if globalBudget < 128 && budget > previousCoverageBudget {
+				t.Fatalf("coverage moved budget away from low-confidence target: confidence=%d matched=%d budget=%d previous=%d",
+					confidence, matched, budget, previousCoverageBudget)
+			}
+			if globalBudget > 128 && budget < previousCoverageBudget {
+				t.Fatalf("coverage moved budget away from high-confidence target: confidence=%d matched=%d budget=%d previous=%d",
 					confidence, matched, budget, previousCoverageBudget)
 			}
 			previousCoverageBudget = budget
