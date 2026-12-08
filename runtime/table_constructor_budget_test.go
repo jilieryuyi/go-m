@@ -58,3 +58,16 @@ func TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots(t *testin
 		t.Fatalf("normalized constructor consumed %d bytes, want 129", got)
 	}
 }
+
+
+func TestNewTableFromNormalizedRowsRollsBackValidationReservations(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "unexpected", Value: NumberFromInt64(7)})
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	_, err := newTableFromNormalizedRowsWithContext([]TableColumn{{Name: "expected"}}, []Value{row}, ctx)
+	if err == nil {
+		t.Fatal("normalized constructor unexpectedly accepted an unknown column")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after validation rollback", got)
+	}
+}
