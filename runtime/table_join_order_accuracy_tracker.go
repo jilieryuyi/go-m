@@ -127,6 +127,10 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 
 // JoinOrderAccuracySnapshot is a versioned, detached representation of
 // tracker state. It contains only bounded counters and stage identities.
+var ErrUnsupportedJoinOrderAccuracySnapshotVersion = fmt.Errorf("unsupported Join accuracy snapshot schema version")
+
+const CurrentJoinOrderAccuracySnapshotVersion = 1
+
 type JoinOrderAccuracySnapshot struct {
 	Version int
 	MaxSamples int
@@ -144,7 +148,7 @@ func (tracker *JoinOrderAccuracyTracker) Export() (JoinOrderAccuracySnapshot, er
 	tracker.mu.RLock()
 	defer tracker.mu.RUnlock()
 	snapshot := JoinOrderAccuracySnapshot{
-		Version: 1,
+		Version: CurrentJoinOrderAccuracySnapshotVersion,
 		MaxSamples: tracker.maxSamples,
 		MaxStageFingerprints: tracker.maxStageFingerprints,
 		StageSamples: make(map[string][]uint64, len(tracker.stages)),
@@ -159,8 +163,8 @@ func (tracker *JoinOrderAccuracyTracker) Export() (JoinOrderAccuracySnapshot, er
 
 // RestoreJoinOrderAccuracyTracker validates and restores a detached snapshot.
 func RestoreJoinOrderAccuracyTracker(snapshot JoinOrderAccuracySnapshot) (*JoinOrderAccuracyTracker, error) {
-	if snapshot.Version != 1 {
-		return nil, fmt.Errorf("unsupported Join accuracy snapshot version %d", snapshot.Version)
+	if snapshot.Version != CurrentJoinOrderAccuracySnapshotVersion {
+		return nil, fmt.Errorf("%w: got %d, current %d", ErrUnsupportedJoinOrderAccuracySnapshotVersion, snapshot.Version, CurrentJoinOrderAccuracySnapshotVersion)
 	}
 	if snapshot.MaxSamples <= 0 || snapshot.MaxSamples > int(^uint(0)>>1)/16 ||
 		snapshot.MaxStageFingerprints != snapshot.MaxSamples*16 {
