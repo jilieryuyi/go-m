@@ -1,3 +1,10 @@
+## P10-787 — RightOuter multi-match Join → Filter match-state semantics
+
+- Added RightOuter multi-match coverage: two probe rows match one build row; Filter rejects one and retains one while explicitly accepting any erroneous unmatched-tail re-emission.
+- Verifies a matched build row is not re-emitted as unmatched because a downstream Filter rejected one joined output.
+- Test-only; no production/API/dependency/StandardLibraryVersion change. Task record: `docs/P10-787.md`.
+- Actions currently fail rapidly across all jobs and logs are unavailable; local Go validation remains unverified.
+
 ## P10-786 — FullOuter multi-match Join → Filter tail semantics
 
 - Added a lazy FullOuter regression with two matches for one probe row, a Filter retaining one and rejecting one, and a genuinely unmatched build-side row.
