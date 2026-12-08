@@ -1189,8 +1189,23 @@ func writeTableValueKey(builder *strings.Builder, value Value) (bool, error) {
 }
 
 // Unsupported composite kinds return ok=false and are handled by equality scans.
+// tableKeyBuilderInitialCapacity reserves the fixed framing overhead for a
+// key vector up front. Variable-length text and rational payloads may still
+// grow the builder, but high-arity scalar keys avoid repeated small growths.
+func tableKeyBuilderInitialCapacity(componentCount int) int {
+	if componentCount <= 0 {
+		return 0
+	}
+	maxInt := int(^uint(0) >> 1)
+	if componentCount > maxInt/8 {
+		return maxInt
+	}
+	return componentCount * 8
+}
+
 func tableRecordFieldsKey(fields []RecordField) (string, bool, error) {
 	var builder strings.Builder
+	builder.Grow(tableKeyBuilderInitialCapacity(len(fields)))
 	for _, field := range fields {
 		ok, err := writeTableValueKey(&builder, field.Value)
 		if err != nil { return "", false, err }
@@ -1201,6 +1216,7 @@ func tableRecordFieldsKey(fields []RecordField) (string, bool, error) {
 
 func tableValuesKey(values []Value) (string, bool, error) {
 	var builder strings.Builder
+	builder.Grow(tableKeyBuilderInitialCapacity(len(values)))
 	for _, value := range values {
 		ok, err := writeTableValueKey(&builder, value)
 		if err != nil { return "", false, err }
@@ -1222,6 +1238,7 @@ func tableRowKeyValue(row Value, keys []string, context *EvaluationContext) (Val
 
 func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
 	var builder strings.Builder
+	builder.Grow(tableKeyBuilderInitialCapacity(len(keys)))
 	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
 		if err != nil { return "", false, err }
@@ -1239,6 +1256,7 @@ func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, 
 // component was composite; preserve that observable lazy-field behavior.
 func tableGroupRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
 	var builder strings.Builder
+	builder.Grow(tableKeyBuilderInitialCapacity(len(keys)))
 	hashable := true
 	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
