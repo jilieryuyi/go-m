@@ -146,11 +146,10 @@ func TestListGeneratorPendingValueConcurrentBudgetHandoff(t *testing.T) {
 	wait.Wait()
 	close(results)
 
-	var rejectedErr, admittedValue bool
+	var admittedValue bool
 	for result := range results {
 		if result.err != nil {
 			if errors.Is(result.err, ErrEvaluationByteLimit) {
-				rejectedErr = true
 				continue
 			}
 			t.Fatalf("concurrent handoff error = %v", result.err)
