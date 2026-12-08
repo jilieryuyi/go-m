@@ -34,6 +34,7 @@ func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *test
 		want.valueFrequency[key] = buckets
 	}
 	wantSignature := joinOrderStateSignature(want)
+	workspace := new(joinOrderSignatureWorkspace)
 
 	for iteration := 0; iteration < 100; iteration++ {
 		keyOrder := append([]string(nil), keys...)
@@ -57,8 +58,8 @@ func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *test
 			}
 			got.valueFrequency[key] = buckets
 		}
-		if signature := joinOrderStateSignature(got); signature != wantSignature {
-			t.Fatalf("iteration %d: signature changed with map insertion order", iteration)
+		if signature := workspace.signature(got); signature != wantSignature {
+			t.Fatalf("iteration %d: reusable workspace signature changed with map insertion order", iteration)
 		}
 	}
 }
