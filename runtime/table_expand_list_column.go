@@ -168,6 +168,8 @@ func (it *expandListColumnIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.clearPending()
+	it.column = ""
+	it.outerColumnCount = 0
 	if it.inner != nil {
 		inner := it.inner
 		it.inner = nil
