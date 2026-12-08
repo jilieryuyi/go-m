@@ -136,13 +136,6 @@ func TestJoinFilterGroupPreservesEarlierAggregationsWhenLaterAggregationCancels(
 	}
 }
 
-package runtime
-
-import (
-	"context"
-	"errors"
-	"testing"
-)
 
 func TestJoinFilterGroupRetainsLookaheadAcrossAggregationCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
