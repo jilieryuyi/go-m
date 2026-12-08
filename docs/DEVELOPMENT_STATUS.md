@@ -1,3 +1,7 @@
+## P10-849 — Materialize close-failure rollback
+
+Audited the public materialization failure path and added `TestMaterializeCloseFailureRollsBackSnapshotReservation` in `runtime/table_iterator_close_lifecycle_test.go`. It exercises a source iterator that reaches EOF but reports an error from Close; Materialize must surface that close error, discard the would-be snapshot, and release the complete schema/row-slot reservation. This locks down the deferred cleanup ordering in `materializeWithReservationAndStats`. Local Go tests have not been executed.
+
 ## P10-848 — Buffer public snapshot reservation handoff
 
 Audited the public eager snapshot path: `Table.Buffer` delegates to `Table.Materialize`, so it inherits the explicit reservation Detach boundary introduced in P10-847. Added `TestTableBufferDetachesSnapshotReservationCharge` to lock down this public alias contract. The internal delayed Buffer path remains distinct and retains its exact reservation in shared delayed state. No table-level Dispose/Lease API was introduced; safely reclaiming snapshots shared by multiple readers still requires a separate ownership design. Local Go validation has not been executed; CI remains unverified where jobs fail with empty step lists.
