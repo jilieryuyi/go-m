@@ -1480,7 +1480,13 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
 			if len(states[nextMask]) > 32 {
-				pruneJoinOrderDominatedStates(states[nextMask])
+				// Execution feedback is keyed by ordered-prefix fingerprints.
+				// Different paths through the same subset can therefore have
+				// different future feedback opportunities even when their current
+				// statistics appear Pareto-comparable.
+				if len(feedbackByStage) == 0 {
+					pruneJoinOrderDominatedStates(states[nextMask])
+				}
 				frontierCandidates = frontierCandidates[:0]
 				matchedFeedback := 0
 				for signature, candidateState := range states[nextMask] {
