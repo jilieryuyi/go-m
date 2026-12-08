@@ -580,3 +580,37 @@ func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnPermanentFieldFailure
 		t.Fatalf("unpublished row retained %d budget bytes after permanent failure, want 0", got)
 	}
 }
+
+
+func TestRecordsTableIteratorPreCanceledReadDoesNotPoisonRetry(t *testing.T) {
+	generated := 0
+	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generated++
+		if index > 0 { return Value{}, false, nil }
+		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(31)})
+		return row, true, err
+	}
+	// Explicit schema keeps table construction independent of the source.
+	table, err := TableFromRecordsValueWithOptions(source, []string{"id"}, true, missingFieldError, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-canceled Next = (ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if generated != 0 {
+		t.Fatalf("source generated %d records before cancellation was cleared, want 0", generated)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("healthy retry = (ok=%t, err=%v), want first row", ok, err) }
+	value, found := row.Field("id")
+	if !found || value.String() != "31" { t.Fatalf("retried row id=%v found=%t, want 31", value, found) }
+	if generated != 1 { t.Fatalf("source generated %d records after retry, want 1", generated) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
