@@ -1,3 +1,7 @@
+## P10-850 — Table conversion result publication
+
+Audit eager table-to-list conversions for result/error consistency. When iteration succeeds but required iterator cleanup fails, the conversion must return an error and no publishable result. Apply the same contract to ToRows, ToColumns, and ToList, and test all three. Follow up with tests for read-error plus close-error combinations and budget behavior.
+
 ## P10-849 — Materialize cleanup failure audit
 
 Extend reservation lifecycle coverage to iterator cleanup failures. A materialization is not successfully published if closing its source iterator fails: return no snapshot, preserve the close error, and roll back the full reservation. Add a regression proving the evaluation byte budget returns to its pre-call value. Continue with failure-path and ownership audits before designing table-level disposal.
