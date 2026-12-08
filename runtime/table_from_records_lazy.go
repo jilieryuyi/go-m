@@ -209,11 +209,27 @@ func tableColumnsFromTypeValue(value Value) ([]TableColumn, error) {
 // tableColumnsFromTypeValueWithContext detaches the structural field types
 // before exposing them as a mutable TableColumn slice.
 func tableColumnsFromTypeValueWithContext(value Value, context *EvaluationContext) ([]TableColumn, error) {
+	if context == nil { context = NewEvaluationContext() }
+	reservation := newRetainedByteReservation(context)
+	columns, err := tableColumnsFromTypeValueWithReservation(value, reservation)
+	if err != nil {
+		reservation.Release()
+		return nil, err
+	}
+	reservation.Detach()
+	return columns, nil
+}
+
+// tableColumnsFromTypeValueWithReservation builds a detached schema under the
+// caller's constructor transaction. The caller commits or rolls back the
+// schema charge together with the rows and final Table allocation.
+func tableColumnsFromTypeValueWithReservation(value Value, reservation *retainedByteReservation) ([]TableColumn, error) {
 	typ, ok := value.TypeInfo()
 	if !ok || typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
 		return nil, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
 	}
-	if err := reserveTableSchemaBytes(context, int64(len(typ.Row.Fields)), "Table type schema snapshot"); err != nil {
+	if reservation == nil { return nil, fmt.Errorf("nil table schema reservation") }
+	if err := reservation.ReserveSchema(int64(len(typ.Row.Fields)), "Table type schema snapshot"); err != nil {
 		return nil, err
 	}
 	columns := make([]TableColumn, len(typ.Row.Fields))
