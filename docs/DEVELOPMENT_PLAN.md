@@ -1,3 +1,7 @@
+## P10-844 — Repeated cancellation after delayed snapshot publication
+
+Extend the delayed Buffer publication-boundary matrix beyond a single interrupted consumer read. Cancel the first consumer after source EOF has published the snapshot, cancel a second read using another EvaluationContext, then resume the original cursor and traverse independently from a second cursor. Verify cursor position, full row sequence, shared snapshot retention, and exactly-once source lifecycle. Keep runtime changes separate from test-only evidence; validate exact HEAD with focused, race, full-suite, and vet runs.
+
 ## P10-823 — Budget reservation transfer and reclamation audit
 
 Started the composed reservation audit with `runtime/table_nested_list_reservation_transfer_test.go` and `docs/P10-823.md`. The test exercises Table → nested Table → List expansion across three EvaluationContexts, checking output-charge ownership, clean EOF accounting, and idempotent Close. Next extend the same chain with cancellation, transient byte-budget failure/retry, and early Close before EOF; inspect failed-transfer rollback and every terminal reclamation path. Do not mark complete until exact-HEAD Go tests and race validation pass.
