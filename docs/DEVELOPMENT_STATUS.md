@@ -1,6 +1,7 @@
 ## P10-809 — Combine input transition cleanup regression
 
 Added a two-input streaming regression: when input 0 panics during EOF Close, Combine caches an input-indexed terminal error, closes input 0 once, and never opens input 1. Existing production state machine already enforces this; no production source change was needed. Details: `docs/P10-809.md`.
+- Exact regression-test commit Actions run `47959994852` failed all five jobs with zero steps recorded. No Go compile/test output was produced; validation remains blocked before runner steps.
 
 ## P10-808 — View and Combine cleanup lifecycle regressions
 
