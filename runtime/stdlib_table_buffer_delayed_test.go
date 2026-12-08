@@ -1170,10 +1170,13 @@ func TestTableBufferDelayedInvocationsOwnIndependentSharedState(t *testing.T) {
 
 type delayedBufferCanceledCloseIterator struct {
 	closeErr error
+	entered chan struct{}
 	closed int
 }
 
 func (it *delayedBufferCanceledCloseIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	close(it.entered)
+	<-context.HostContext().Done()
 	return Value{}, false, context.HostContext().Err()
 }
 
@@ -1184,7 +1187,7 @@ func (it *delayedBufferCanceledCloseIterator) Close() error {
 
 func TestTableBufferDelayedCancellationWithCloseErrorRemainsRetryable(t *testing.T) {
 	closeErr := errors.New("canceled delayed buffer source close failed")
-	first := &delayedBufferCanceledCloseIterator{closeErr: closeErr}
+	first := &delayedBufferCanceledCloseIterator{closeErr: closeErr, entered: make(chan struct{})}
 	rows := []Value{retryTestRow(401), retryTestRow(402)}
 	opens := 0
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
@@ -1208,10 +1211,19 @@ func TestTableBufferDelayedCancellationWithCloseErrorRemainsRetryable(t *testing
 		t.Fatal(err)
 	}
 	host, cancel := context.WithCancel(context.Background())
+	nextDone := make(chan error, 1)
+	go func() {
+		_, rowOK, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+		if rowOK || !errors.Is(nextErr, context.Canceled) || !errors.Is(nextErr, closeErr) {
+			nextDone <- fmt.Errorf("canceled materialization Next=(ok=%t, err=%v), want cancellation and source close error", rowOK, nextErr)
+			return
+		}
+		nextDone <- nil
+	}()
+	<-first.entered
 	cancel()
-	_, rowOK, countErr := iterator.Next(NewEvaluationContextWithContext(host))
-	if rowOK || !errors.Is(countErr, context.Canceled) || !errors.Is(countErr, closeErr) {
-		t.Fatalf("canceled materialization Next=(ok=%t, err=%v), want cancellation and source close error", rowOK, countErr)
+	if nextErr := <-nextDone; nextErr != nil {
+		t.Fatal(nextErr)
 	}
 	if first.closed != 1 {
 		t.Fatalf("canceled source Close calls=%d, want exactly one", first.closed)
