@@ -1,3 +1,9 @@
+## P10-1085 — Subset-DP Join ordering
+
+Replaced factorial order enumeration with subset dynamic programming, supporting connected cyclic predicate graphs, multiple equality predicates between relation pairs, and up to 12 relations. The optimizer applies every predicate crossing the current joined subset, carries intermediate row/NDV estimates, and uses deterministic lexicographic tie-breaking for equal-work plans. Added cycle, multi-predicate, and 12-relation tests. The one-best-state-per-subset model remains a heuristic when statistics are path-dependent. Details: `docs/P10-1085.md`.
+
+Implementation and regression tests are committed. CI validation is pending; no successful Go test result is claimed.
+
 ## P10-1084 — Residual predicate selectivity
 
 Added optional rational residual selectivity to Join-order predicates. The planner applies the exact integer ratio after equality-key cardinality estimation, uses the filtered estimate for cost and subsequent NDV propagation, and marks plans using this estimate as heuristic. Invalid ratios are rejected. Added regression tests for fractional and zero selectivity malformed inputs, and overflow-safe integer scaling. Details: `docs/P10-1084.md`.
