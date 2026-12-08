@@ -105,3 +105,49 @@ func BenchmarkJoinOrderFrontierRetentionPolicy(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderLeastSkewReservationIsPermutationInvariant(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, order: []int{0, 1}, distinct: map[string]uint64{"customer_id": 10}, maxFrequency: map[string]uint64{"customer_id": 50}}},
+		{signature: "cheap-2", state: joinOrderDPState{work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
+		{signature: "cheap-3", state: joinOrderDPState{work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30}}},
+		{signature: "cheap-4", state: joinOrderDPState{work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20}}},
+		{signature: "least-skew", state: joinOrderDPState{work: 90, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
+	}
+	retain := func(input []joinOrderDPRankedState) map[string]joinOrderDPState {
+		return retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{ranked: input}, 4, true, nil,
+		)
+	}
+	want := retain(candidates)
+	random := rand.New(rand.NewSource(12351235))
+	for permutation := 0; permutation < 64; permutation++ {
+		shuffled := append([]joinOrderDPRankedState(nil), candidates...)
+		random.Shuffle(len(shuffled), func(i, j int) {
+			shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+		})
+		got := retain(shuffled)
+		if len(got) != len(want) {
+			t.Fatalf("permutation %d changed frontier size: got %d want %d", permutation, len(got), len(want))
+		}
+		for signature, expected := range want {
+			actual, exists := got[signature]
+			if !exists || actual.work != expected.work || actual.rows != expected.rows ||
+				compareJoinOrderRelationOrder(actual.order, expected.order) != 0 {
+				t.Fatalf("permutation %d changed retained representative for %q", permutation, signature)
+			}
+		}
+	}
+	if _, exists := want["least-skew"]; !exists {
+		t.Fatalf("reference frontier omitted least-skew candidate: %v", frontierSignatures(want))
+	}
+}
+
+func TestJoinOrderSkewRatioUsesNormalizedLargestBucket(t *testing.T) {
+	// 5/100 rows in 2 buckets is less skewed than 10/100 rows in 10 buckets,
+	// despite the former having a smaller absolute maximum frequency.
+	if got := compareJoinOrderSkewRatio(5, 2, 100, 10, 10, 100); got >= 0 {
+		t.Fatalf("normalized skew comparison=%d, want left candidate less skewed", got)
+	}
+}
