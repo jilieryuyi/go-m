@@ -405,6 +405,11 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	}
 	capacity := 24 + len(keys)*24 + len(singleKey)
 	for _, key := range keys { capacity += len(key) + 24 }
+	for key, frequency := range state.maxFrequency {
+		if _, hasDistinct := state.distinct[key]; !hasDistinct && frequency != 0 {
+			capacity += len(key) + 24
+		}
+	}
 	if len(state.valueFrequency) > 0 {
 		capacity += len(singleValueKey) + 24
 		for _, key := range valueKeys { capacity += len(key) + 24 }
