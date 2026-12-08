@@ -1465,7 +1465,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	}
 	type groupBucket struct { keyValues []Value; rows []Value }
 	groups := make([]groupBucket, 0)
-	groupBuckets := make(map[string][]int)
+	groupBuckets := make(map[string]int)
 	var groupComparer Value
 	if len(comparer) > 0 { groupComparer = comparer[0] }
 	if groupComparer.Kind() != KindInvalid && groupComparer.Kind() != KindNull && groupComparer.Kind() != KindFunction {
@@ -1487,11 +1487,13 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 			encodedGroupKey, encodedGroupKeyOK, keyErr = tableGroupRowKey(row, keys, context)
 			if keyErr != nil { return nil, fmt.Errorf("group row %d: %w", rowIndex, keyErr) }
 			if encodedGroupKeyOK {
-				for _, candidate := range groupBuckets[encodedGroupKey] {
+				// The scalar key encoding is injective: kind tags and byte-length
+				// prefixes make each component unambiguous. Equal encoded keys
+					// therefore identify exactly one semantic key tuple; retain a
+					// single group index instead of a per-key candidate slice.
+				if candidate, exists := groupBuckets[encodedGroupKey]; exists {
 					if err := context.HostContext().Err(); err != nil { return nil, err }
-					equal, compareErr := tableRowMatchesGroupKey(row, keys, groups[candidate].keyValues, context)
-					if compareErr != nil { return nil, compareErr }
-					if equal { matchIndex = candidate; break }
+					matchIndex = candidate
 				}
 			} else {
 				hashableGroups = false
@@ -1541,15 +1543,10 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 			index := len(groups)
 			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
 			if kind == GroupKindGlobal && hashableGroups && encodedGroupKeyOK {
-				hashIndexBytes := int64(8)
-				if _, exists := groupBuckets[encodedGroupKey]; !exists {
-					entryBytes := int64(len(encodedGroupKey) + 88)
-					if err := reserveGroupWorkingBytes(entryBytes); err != nil { return nil, err }
-					hashIndexBytes += entryBytes
-				}
-				if err := reserveGroupWorkingBytes(8); err != nil { return nil, err }
-				if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(hashIndexBytes)}) }
-				groupBuckets[encodedGroupKey] = append(groupBuckets[encodedGroupKey], index)
+				entryBytes := int64(len(encodedGroupKey) + 88)
+				if err := reserveGroupWorkingBytes(entryBytes); err != nil { return nil, err }
+				if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(entryBytes)}) }
+				groupBuckets[encodedGroupKey] = index
 			}
 		} else {
 			// Each group retains another Value in its row slice until all
