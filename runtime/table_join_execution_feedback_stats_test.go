@@ -5,7 +5,7 @@ import "testing"
 func TestJoinExecutionFeedbackFromStatsUsesExactNodeAttribution(t *testing.T) {
 	snapshot := TableExecutionStatsSnapshot{
 		Nodes: map[string]TableOperatorStats{
-			"join-b": {BuildRows: 20, ProbeRows: 10, CandidatePairs: 8, CandidatePairsObserved: true, Matches: 6, UnmatchedLeft: 2},
+			"join-b": {BuildRows: 20, RowsOut: 13, ProbeRows: 10, CandidatePairs: 8, CandidatePairsObserved: true, Matches: 6, UnmatchedLeft: 2},
 			"join-a": {BuildRows: 5, ProbeRows: 7, CandidatePairs: 9, Matches: 4, UnmatchedRight: 1},
 			"filter": {RowsIn: 100},
 		},
@@ -22,7 +22,7 @@ func TestJoinExecutionFeedbackFromStatsUsesExactNodeAttribution(t *testing.T) {
 	if len(joins) != 2 || joins[0].NodeID != "join-a" || joins[1].NodeID != "join-b" {
 		t.Fatalf("Join nodes are not deterministically ordered: %+v", joins)
 	}
-	if joins[1].BuildRows != 20 || joins[1].ProbeRows != 10 || joins[1].Matches != 6 || !joins[1].CandidatePairsObserved {
+	if joins[1].BuildRows != 20 || joins[1].RowsOut != 13 || joins[1].ProbeRows != 10 || joins[1].Matches != 6 || !joins[1].CandidatePairsObserved {
 		t.Fatalf("Join telemetry lost: %+v", joins[1])
 	}
 }
