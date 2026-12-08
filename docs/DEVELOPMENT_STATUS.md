@@ -2,7 +2,7 @@
 
 - Added Join → Filter → Project → Distinct coverage with two identical projected rows. The first unique row is emitted; the comparer fails transiently on the duplicate and succeeds on retry.
 - Verifies the first output remains committed, Filter/source work is not replayed, the pending duplicate is re-compared exactly once, duplicate suppression completes, and EOF/Close occur once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-796.md`.
-- Exact-HEAD CI pending; local execution remains unavailable because the environment cannot resolve github.com. Prior Actions job logs returned BlobNotFound, so earlier failures remain unexplained.
+- Exact code-commit workflow `47956512262` completed with all five jobs marked failed (unit tests, fuzz campaigns, static/race, runner smoke, Unicode validation). The run exposes zero uploaded artifacts; job-log downloads in prior runs returned BlobNotFound. Local execution remains unavailable because this environment cannot resolve github.com. Failure causes and test assertions remain unverified; do not infer that the regression passed.
 
 ## P10-795 — Budget retry after a previously committed output row
 
