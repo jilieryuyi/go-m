@@ -2447,10 +2447,19 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				leftBuckets, state.rows, rightBuckets, relations[candidate].Rows)
 			residualDistributionRequested := first.ResidualKeyFrequencyByValue != nil
 			residualDistributionApplied := false
-			if exactDistributionAvailable && residualDistributionRequested && len(connecting) == 1 {
+			if exactDistributionAvailable && residualDistributionRequested {
 				if filteredRows, filteredDistribution, valid := joinOrderApplyExactResidualDistribution(
 					exactDistribution, first.ResidualKeyFrequencyByValue); valid {
-					exactMatches, exactDistribution = filteredRows, filteredDistribution
+					if len(connecting) == 1 {
+						// With one predicate the filtered buckets are the exact output
+						// distribution and can be propagated to a later join.
+						exactMatches, exactDistribution = filteredRows, filteredDistribution
+					} else if exactMatches > 0 {
+						// For multiple predicates this map describes only the first
+						// predicate. Apply its exact reduction ratio to the combined
+						// estimate, but never treat its buckets as the final Join result.
+						factors = append(factors, joinSelectivityFactor{filteredRows, exactMatches})
+					}
 					residualDistributionApplied = true
 				} else {
 					exactDistributionAvailable = false
