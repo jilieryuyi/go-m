@@ -28,6 +28,7 @@ func frontierDiversityFixture() []joinOrderDPRankedState {
 			state: joinOrderDPState{
 				work: item.work, rows: item.rows, order: []int{i, (i + 1) % len(items)},
 				distinct: map[string]uint64{"customer_id": item.k1, "region_id": item.k2},
+				feedbackApplied: item.name != "baseline",
 			},
 			signature: item.name,
 		}
