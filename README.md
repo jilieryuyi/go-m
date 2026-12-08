@@ -1,3 +1,4 @@
+- [P10-982 — Fused Distinct fallback growth retry](docs/P10-982.md)
 - [P10-981 — Fused comparer retry across retained-budget transfer failure](docs/P10-981.md)
 - [P10-980 — Alternate fused Distinct comparer error and cancellation](docs/P10-980.md)
 - [P10-979 — Commit fused Distinct comparer decisions across cancellation](docs/P10-979.md)
