@@ -1154,3 +1154,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Use overflow-safe arithmetic for relative-gap reporting.
 - [ ] Add deliberately adversarial fixtures that exercise bounded Frontier truncation and quantify any optimal-plan loss.
 - [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1218 — High-NDV continuation reservation
+
+- [x] Confirm the no-feedback Top-K budget is 128 (maintenance begins once a subset exceeds 32 states).
+- [x] Construct 129 Pareto-incomparable states where a high-NDV path ranks outside work-only Top-K but wins a later equality-join continuation.
+- [x] Preserve the highest per-key NDV continuation alongside the smallest-row continuation and feedback baseline.
+- [x] Add deterministic regression coverage for the loss and recovery.
+- [ ] Build an end-to-end connected relation graph that reaches the same frontier shape and validates returned-plan quality.
+- [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
