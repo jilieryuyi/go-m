@@ -1,3 +1,8 @@
+## P10-919 — combined iterator-error rollback for eager conversions
+
+Added a three-way regression matrix for `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` when both iterator read and close fail. It verifies both errors survive, no partial result is published, Close runs once, and schema/output budget reservations fully roll back. Existing production cleanup already meets this contract. Details: `docs/P10-919.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-918 — concurrent reservation ownership transitions
 
 Added race regression tests for Transfer vs Release and Detach vs Release on the same retained-byte token. Tests verify closed-token state, absence of leaked ownership, and the two valid Detach/Release budget outcomes. No production change was necessary. Details: `docs/P10-918.md`.
