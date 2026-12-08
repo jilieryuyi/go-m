@@ -503,3 +503,41 @@ func TestTablePlanCloneAndIDsHandleDeepTreesIteratively(t *testing.T) {
 		t.Fatal("clone shares mutable root metadata with source")
 	}
 }
+
+
+func TestTablePlanBuildAndExplainHandleDeepLiveSourceChains(t *testing.T) {
+	const depth = 1200
+	root := &Table{planOperation: "SyntheticRoot"}
+	current := root
+	for i := 0; i < depth; i++ {
+		child := &Table{planOperation: "SyntheticNode"}
+		current.planSources = []*Table{child}
+		current = child
+	}
+
+	plan := root.Plan()
+	if plan.Operation != "SyntheticRoot" || len(plan.Children) != 1 {
+		t.Fatalf("unexpected plan root: operation=%q children=%d", plan.Operation, len(plan.Children))
+	}
+	node := plan
+	for i := 0; i < depth; i++ {
+		if len(node.Children) != 1 {
+			t.Fatalf("plan chain ended at depth %d", i)
+		}
+		node = node.Children[0]
+	}
+	if node.Operation != "SyntheticNode" || node.ID == "" {
+		t.Fatalf("deep plan leaf = operation %q ID %q", node.Operation, node.ID)
+	}
+
+	explain := root.Explain()
+	if got := strings.Count(explain, "SyntheticNode"); got != depth {
+		t.Fatalf("Explain rendered %d synthetic nodes, want %d", got, depth)
+	}
+	analyzed := root.ExplainAnalyze(nil)
+	if !strings.Contains(analyzed, "Execution plan:") ||
+		strings.Count(analyzed, "SyntheticNode") != depth ||
+		!strings.Contains(analyzed, "Observed operator totals: unavailable") {
+		t.Fatal("ExplainAnalyze did not render the complete deep plan")
+	}
+}
