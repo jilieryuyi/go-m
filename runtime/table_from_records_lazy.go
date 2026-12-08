@@ -288,6 +288,14 @@ func addTableSchemaBudget(total *int64, amount int64) error {
 	return nil
 }
 
+func addTableSchemaProduct(total *int64, count int, unit int64) error {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if count < 0 || unit < 0 || int64(count) > maxInt64/unit {
+		return fmt.Errorf("schema allocation size overflow")
+	}
+	return addTableSchemaBudget(total, int64(count)*unit)
+}
+
 // semanticTypeGraphBudgetBytes counts each inline type node and each pointed
 // node once, so shared subgraphs and recursive pointers terminate safely.
 func semanticTypeGraphBudgetBytes(root semantic.Type, context *EvaluationContext) (int64, error) {
@@ -305,8 +313,8 @@ func semanticTypeGraphBudgetBytes(root semantic.Type, context *EvaluationContext
 		stack = stack[:last]
 		if err := addTableSchemaBudget(&total, tableSchemaTypeNodeBudgetBytes); err != nil { return 0, err }
 		if err := addTableSchemaBudget(&total, int64(len(typ.Name))); err != nil { return 0, err }
-		if err := addTableSchemaBudget(&total, int64(len(typ.Fields))*tableSchemaTypeFieldBudgetBytes); err != nil { return 0, err }
-		if err := addTableSchemaBudget(&total, int64(len(typ.Parameters))*tableSchemaTypeParameterBudgetBytes); err != nil { return 0, err }
+		if err := addTableSchemaProduct(&total, len(typ.Fields), tableSchemaTypeFieldBudgetBytes); err != nil { return 0, err }
+		if err := addTableSchemaProduct(&total, len(typ.Parameters), tableSchemaTypeParameterBudgetBytes); err != nil { return 0, err }
 		for _, field := range typ.Fields {
 			if err := addTableSchemaBudget(&total, int64(len(field.Name))); err != nil { return 0, err }
 			fieldType := field.Type
