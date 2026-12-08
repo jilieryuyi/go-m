@@ -1,7 +1,7 @@
 ## P10-800 — Next after explicit Close
 
 - Added a composed Join → Filter → Project → Distinct lifecycle regression: after one output row, explicit Close must refund retained budget, close the source once, and make subsequent Next calls return stable clean EOF without reading another source row or replaying the predicate. The existing fused iterator's closed-state guard already provides this behavior; test-only, no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-800.md`.
-- Test committed; local execution and exact-HEAD CI remain unverified.
+- Exact-HEAD workflow `47957698402` completed with failure: Pinned Unicode table validation: failure; Runner and artifact smoke test: failure; Static analysis and race detector: failure; Lexer and parser fuzz campaigns: failure; Unit tests: failure. Job-level logs have not yet yielded actionable diagnostics; root cause and test result remain unverified. Local execution remains unavailable because this environment cannot resolve github.com.
 
 ## P10-799 — Stable repeated EOF and Close lifecycle
 
