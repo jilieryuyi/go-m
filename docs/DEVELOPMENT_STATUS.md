@@ -1,3 +1,8 @@
+## P10-912 — exact-capacity table construction
+
+Fixed `Table.FromList` result storage: reserve the complete known row-slot count before allocating and use exact capacity instead of geometric append growth. Confirmed `Table.FromRows` and `Table.FromColumns` already allocate exact-capacity row slices. Added capacity regression tests for FromList and FromRows. Details: `docs/P10-912.md`.
+- Local Go tests were not run; verify CI on exact final HEAD.
+
 ## P10-911 — Table.ToList retained-capacity accounting
 
 Fixed `Table.ToList` to explicitly grow and budget the result-list backing capacity, reserving before allocation and releasing superseded capacity after copying. Added a lazy three-row regression that checks capacity-four accounting, output values, and iterator cleanup. Details: `docs/P10-911.md`.
