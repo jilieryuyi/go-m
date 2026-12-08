@@ -1,3 +1,4 @@
+- [P10-847 — Materialize reservation detachment](docs/P10-847.md)
 - [P10-846 — Delayed Buffer snapshot reservation ownership](docs/P10-846.md)
 - [P10-845 — Table.View over delayed Buffer publication retry](docs/P10-845.md)
 - [P10-801 — Pre-start Close and cached close failures](docs/P10-801.md)
