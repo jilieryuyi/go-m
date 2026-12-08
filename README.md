@@ -1,3 +1,4 @@
+- [P10-986 — Keep transient comparer retry ahead of source cleanup](docs/P10-986.md)
 - [P10-985 — Preserve comparer and source-close failures after budget handoff](docs/P10-985.md)
 - [P10-984 — Distinct terminal comparer error after budget handoff](docs/P10-984.md)
 - [P10-983 — Distinct fallback budget refund after context handoff and Close](docs/P10-983.md)
