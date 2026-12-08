@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 type compositionCloseIterator struct {
 	inner TableRowIterator
@@ -68,4 +72,38 @@ func TestReverseRemoveLazyCompositionIsRepeatableAndClosesSources(t *testing.T) 
 	}
 	if opens != 2 { t.Fatalf("source opens = %d, want 2", opens) }
 	if closes != 2 { t.Fatalf("source closes = %d, want 2", closes) }
+}
+
+func TestReverseRemoveLazyCompositionResumesAfterTransientSourceError(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4), retryTestRow(5)}
+	opens := 0
+	var upstream *retryOnceTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		upstream = &retryOnceTableIterator{rows: rows}
+		return upstream, nil
+	})
+	if err != nil { t.Fatal(err) }
+	reversed, err := source.ReverseRowsLazy()
+	if err != nil { t.Fatal(err) }
+	result, err := reversed.RemoveRowsLazy(1, 2)
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first composed Next = (ok=%v, err=%v), want transient cancellation", ok, err)
+	}
+	for i, want := range []int64{5, 2, 1} {
+		row := nextRetryTestRow(t, iterator)
+		value, found := row.Field("id")
+		if !found { t.Fatalf("row %d missing id", i) }
+		number, valid := value.Number()
+		if !valid || number.Num().Int64() != want {
+			t.Fatalf("row %d id = %v, want %d", i, value, want)
+		}
+	}
+	if opens != 1 { t.Fatalf("source opens = %d, want 1", opens) }
+	if upstream == nil || !upstream.closed { t.Fatal("upstream iterator was not closed after successful retry") }
 }
