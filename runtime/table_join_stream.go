@@ -771,6 +771,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// build row for its later right-side emission.
 				if it.kind == JoinKindLeftSemi {
 					it.candidateIndex = len(it.candidates)
+					if it.stats != nil {
+						it.stats.addOperator("Join", TableOperatorStats{ShortCircuitProbeRows: 1})
+					}
 				}
 			}
 			// Mark candidate telemetry observed only after this probe row's
