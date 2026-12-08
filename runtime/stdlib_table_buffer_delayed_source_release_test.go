@@ -82,3 +82,51 @@ func TestTableBufferDelayedCloseBeforeFirstReadDropsSourceReference(t *testing.T
 		t.Fatal("Close retained shared state before first read")
 	}
 }
+
+func TestTableBufferDelayedReadersReleaseLocalReferencesIndependently(t *testing.T) {
+	snapshot, err := NewTable([]TableColumn{{Name: "id"}}, []Value{retryTestRow(11), retryTestRow(12)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		t.Fatal("published snapshot must prevent reopening source")
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := newDelayedBufferState()
+	state.snapshot = snapshot
+
+	first := &delayedBufferIterator{source: source, state: state}
+	second := &delayedBufferIterator{source: source, state: state}
+
+	if _, ok, err := first.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first reader Next=(ok=%t, err=%v)", ok, err)
+	}
+	if first.source != nil || first.state != state {
+		t.Fatal("first reader did not release only its source reference")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("close first reader: %v", err)
+	}
+	if first.state != nil {
+		t.Fatal("closed first reader retains shared state")
+	}
+	if state.snapshot != snapshot {
+		t.Fatal("closing first reader discarded the shared snapshot")
+	}
+
+	if _, ok, err := second.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("second reader Next after first Close=(ok=%t, err=%v)", ok, err)
+	}
+	if second.source != nil || second.state != state {
+		t.Fatal("second reader did not release its own source reference")
+	}
+	if err := second.Close(); err != nil {
+		t.Fatalf("close second reader: %v", err)
+	}
+	if state.snapshot != snapshot {
+		t.Fatal("closing all cursors unexpectedly mutated table-owned snapshot state")
+	}
+}
