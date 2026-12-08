@@ -1,3 +1,7 @@
+## P10-1173 — Reduce signature scratch allocations
+
+Reused a single scratch slice while sorting value-frequency keys in the canonical Join DP signature encoder. Added determinism coverage for equivalent maps with different insertion orders. Validation pending.
+
 ## P10-1172 — Persistent Join DP metric history
 
 Candidate states now share immutable metric-history prefixes rather than copying rows, NDV, and skew slices at every transition. Public plan arrays are materialized once for the winner. Validation pending.

@@ -1,3 +1,7 @@
+## P10-1173 — Reuse Join DP signature scratch storage
+
+The signature encoder now reuses one value-key scratch slice across exact distributions instead of allocating one per key. Canonical sorting and encoded output remain unchanged. Added map-insertion-order determinism coverage. Validation pending. Details: docs/P10-1173.md.
+
 ## P10-1172 — Share Join DP metric history
 
 Replaced three per-transition metric-slice copies with an immutable parent-linked history. Winning-plan materialization restores the public arrays in forward order; relation-order handling is unchanged. Added branch/materialization tests and a benchmark. Validation pending. Details: docs/P10-1172.md.

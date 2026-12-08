@@ -376,8 +376,18 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 		encoded = strconv.AppendUint(encoded, state.maxFrequency[key], 10)
 		encoded = append(encoded, ';')
 	}
+	// Reuse one scratch slice across all distributions. Allocating a fresh
+	// values slice for every key creates avoidable garbage in candidate-heavy
+	// DP frontiers; encoded bytes are copied before the scratch is reset.
+	maxValues := 0
 	for _, key := range valueKeys {
-		values := make([]string, 0, len(state.valueFrequency[key]))
+		if count := len(state.valueFrequency[key]); count > maxValues {
+			maxValues = count
+		}
+	}
+	values := make([]string, 0, maxValues)
+	for _, key := range valueKeys {
+		values = values[:0]
 		for value := range state.valueFrequency[key] {
 			values = append(values, value)
 		}

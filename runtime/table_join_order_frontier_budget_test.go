@@ -219,3 +219,27 @@ func BenchmarkAppendJoinOrderDPHistory(b *testing.B) {
 		_, _, _ = materializeJoinOrderDPHistory(history)
 	}
 }
+
+func TestJoinOrderStateSignatureStableAcrossMapInsertionOrder(t *testing.T) {
+	left := joinOrderDPState{
+		rows: 12,
+		distinct: map[string]uint64{"a": 3, "b": 4},
+		maxFrequency: map[string]uint64{"a": 5, "b": 6},
+		valueFrequency: map[string]map[string]uint64{
+			"a": {"x": 2, "y": 1},
+			"b": {"m": 3, "n": 2},
+		},
+	}
+	right := joinOrderDPState{
+		rows: 12,
+		distinct: map[string]uint64{"b": 4, "a": 3},
+		maxFrequency: map[string]uint64{"b": 6, "a": 5},
+		valueFrequency: map[string]map[string]uint64{
+			"b": {"n": 2, "m": 3},
+			"a": {"y": 1, "x": 2},
+		},
+	}
+	if got, want := joinOrderStateSignature(left), joinOrderStateSignature(right); got != want {
+		t.Fatalf("signature depends on map insertion order: %q != %q", got, want)
+	}
+}
