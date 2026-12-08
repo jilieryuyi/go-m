@@ -34,6 +34,50 @@ func resolveLazyTableFieldLineage(table *Table, fieldName string) (*Table, strin
 	return current, name, nil
 }
 
+// projectLazyRecord remaps a selected set of lazy record fields without
+// forcing their thunks. It is shared by ordinary and fused projection paths.
+func projectLazyRecord(row Value, sourceNames, outputNames []string) (Value, error) {
+	if row.lazyFields != nil {
+		fields := make([]LazyRecordField, 0, len(sourceNames))
+		for i, sourceName := range sourceNames {
+			index, found := row.lazyRecordIndex[sourceName]
+			if !found && row.lazyRecordIndex == nil {
+				for candidate, field := range row.lazyFields {
+					if field.Name == sourceName {
+						index, found = candidate, true
+						break
+					}
+				}
+			}
+			if !found {
+				return Value{}, fmt.Errorf("projected row is missing column %q", sourceName)
+			}
+			outputName := sourceName
+			if i < len(outputNames) {
+				outputName = outputNames[i]
+			}
+			fields = append(fields, LazyRecordField{Name: outputName, Thunk: row.lazyFields[index].Thunk})
+		}
+		return lazyRecordValue(fields), nil
+	}
+	fields := make([]RecordField, 0, len(sourceNames))
+	for i, sourceName := range sourceNames {
+		value, found, err := row.Field(sourceName)
+		if err != nil {
+			return Value{}, err
+		}
+		if !found {
+			return Value{}, fmt.Errorf("projected row is missing column %q", sourceName)
+		}
+		outputName := sourceName
+		if i < len(outputNames) {
+			outputName = outputNames[i]
+		}
+		fields = append(fields, RecordField{Name: outputName, Value: value})
+	}
+	return RecordValue(fields...)
+}
+
 // SelectColumnsLazy projects columns in the requested order without
 // materializing the source. Projection preserves the selected column metadata.
 func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
