@@ -1,3 +1,11 @@
+## P10-922 — nested table ownership transfer
+
+- [x] Audit TableValue and Value.Table snapshot-copy behavior in nested operators.
+- [x] Add internal ownership-transfer wrapper for freshly constructed immutable tables.
+- [x] Remove redundant clones in NestedJoin (both matched and right-only paths) and Group aggregation inputs.
+- [x] Preserve and test public defensive snapshot semantics.
+- [ ] Execute focused tests and full Go validation on exact HEAD.
+
 ## P10-921 — nested immutable values in table constructors
 
 - [x] Audit nested Value ownership in FromRows and FromColumns.
