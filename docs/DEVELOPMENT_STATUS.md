@@ -1,3 +1,9 @@
+## P10-1080 — Join output cardinality estimation
+
+Added `EstimateJoinCardinality` and its input/result types. The estimator supports all eight Join kinds, uses deterministic integer arithmetic with saturating multiplication, derives a square-root distinct-key prior when statistics are missing, clamps inconsistent distinct-key estimates to input row counts, and treats empty-side cardinality as exact. Documented the uniformity/independence assumptions and added tests for all Join kinds, empty inputs, missing/inconsistent distinct counts, and uint64 saturation. Details: `docs/P10-1080.md`.
+
+Changes and regression tests are committed. Validation is pending; no successful Go test result is claimed.
+
 ## P10-1079 — Separate LeftSemi short-circuit observation
 
 Corrected a telemetry ambiguity: candidate-scan observation from any Join kind no longer implies that LeftSemi short-circuit telemetry was measured. Added `ShortCircuitProbeRowsObserved`, merged independently and monotonically, and set it only after a LeftSemi probe scan completes (including observed zero). Cost conversion now uses this dedicated marker. Expanded cost, merge, and all-Join-kind integration regressions. Details: `docs/P10-1079.md`.
