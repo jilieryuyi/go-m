@@ -335,7 +335,32 @@ func joinOrderLexicographicallyLess(left, right []int) bool {
 // pair are supported. Each subset retains distinct path-dependent statistical
 // states, deduplicating equivalent row-count/NDV signatures. The bounded
 // frontier is a planning heuristic, not a proof of global optimality.
+// OptimizeInnerJoinOrder computes a plan without historical execution feedback.
 func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (JoinOrderPlan, error) {
+	return optimizeInnerJoinOrder(relations, predicates, nil)
+}
+
+// OptimizeInnerJoinOrderWithExecutionFeedback applies only feedback whose
+// stage fingerprint exactly matches a candidate's ordered relation prefix and
+// predicate set. Unmatched feedback is ignored rather than misapplied.
+func OptimizeInnerJoinOrderWithExecutionFeedback(relations []JoinOrderRelation, predicates []JoinOrderPredicate, feedback []JoinOrderStageFeedback) (JoinOrderPlan, error) {
+	byStage := make(map[string]JoinOrderStageFeedback, len(feedback))
+	for _, item := range feedback {
+		if item.StageFingerprint == "" || item.SampleCount <= 0 {
+			return JoinOrderPlan{}, fmt.Errorf("Join stage feedback requires a fingerprint and positive sample count")
+		}
+		if item.WeightPercent > 100 {
+			return JoinOrderPlan{}, fmt.Errorf("Join stage feedback weight must not exceed 100 percent")
+		}
+		if _, exists := byStage[item.StageFingerprint]; exists {
+			return JoinOrderPlan{}, fmt.Errorf("Join stage feedback repeats fingerprint %q", item.StageFingerprint)
+		}
+		byStage[item.StageFingerprint] = item
+	}
+	return optimizeInnerJoinOrder(relations, predicates, byStage)
+}
+
+func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate, feedbackByStage map[string]JoinOrderStageFeedback) (JoinOrderPlan, error) {
 	const maxRelations = 12
 	if len(relations) < 2 || len(relations) > maxRelations {
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires 2 to %d relations", maxRelations)
@@ -573,6 +598,18 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 			nextRows := applyJoinSelectivityFactors(estimate.Rows, factors)
 			if residualDistributionApplied { nextRows = estimate.Rows }
+			nextOrder := append(append([]int(nil), state.order...), candidate)
+			feedbackApplied := false
+			if len(feedbackByStage) > 0 {
+				stageFingerprint, fingerprintErr := joinOrderStageFingerprint(relations, predicates, nextOrder)
+				if fingerprintErr != nil {
+					return JoinOrderPlan{}, fingerprintErr
+				}
+				if stageFeedback, exists := feedbackByStage[stageFingerprint]; exists {
+					nextRows = blendJoinCardinalityRows(nextRows, stageFeedback.ObservedRows, stageFeedback.WeightPercent)
+					feedbackApplied = true
+				}
+			}
 			nextWork := saturatingAdd(state.work, saturatingMul(state.rows, relations[candidate].Rows))
 			nextWork = saturatingAdd(nextWork, nextRows)
 			nextDistinct := cloneJoinDistinct(state.distinct)
@@ -660,10 +697,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
-				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
+				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 || feedbackApplied ||
 					(exactFrequencyAttempted && !exactDistributionAvailable) ||
 					(residualDistributionRequested && !residualDistributionApplied),
-				order: append(append([]int(nil), state.order...), candidate),
+				order: nextOrder,
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
