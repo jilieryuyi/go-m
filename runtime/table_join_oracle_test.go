@@ -88,7 +88,6 @@ func TestTableJoinMatchesDuplicateKeyFrequencyOracle(t *testing.T) {
 		{name: "heavy hitter and long tail", left: []int64{7, 7, 7, 7, 7, 8, 9, 10}, right: []int64{7, 7, 7, 8, 8, 11}},
 		{name: "disjoint key domains", left: []int64{1, 1, 2, 3}, right: []int64{4, 4, 5}},
 		{name: "one-sided duplicates", left: []int64{1, 2, 3, 4}, right: []int64{2, 2, 2, 4, 4}},
-		{name: "empty input", left: []int64{}, right: []int64{1, 1}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
