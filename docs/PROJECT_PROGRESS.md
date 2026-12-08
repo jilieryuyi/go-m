@@ -1,3 +1,8 @@
+## P10-1132 — Stage-scoped execution feedback in Join DP
+
+Implemented prefix-and-predicate stage fingerprints and an explicit calibration adapter. The new feedback-aware Join optimizer applies cardinality observations only to exact matching DP prefixes, before calculating downstream work and retaining candidate states. Unmatched evidence is ignored, applied feedback marks the plan heuristic, and the original optimizer entry point remains unchanged. Timestamp-based decay and full CI validation remain outstanding.
+
+
 ## P10-1131 — Plan-scoped calibrated cardinality blending
 
 Added a fingerprint-gated, sample-weighted cardinality blending boundary. Stable, sufficiently sampled execution medians can contribute a bounded share to detached stage estimates; malformed, mismatched, or rejected feedback cannot produce adjusted estimates. Blending is overflow-safe and does not mutate base statistics or optimizer plans. Direct DP candidate-transition integration and time decay remain follow-ups; the latter requires trustworthy timestamps. Hosted Actions remains blocked before workflow steps; no Go validation pass is claimed.
