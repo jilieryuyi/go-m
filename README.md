@@ -1,4 +1,5 @@
 - [P10-1123 — Completed Join cardinality feedback](docs/P10-1123.md)
+- [P10-1123 — Completed Join cardinality feedback](docs/P10-1123.md)
 - [P10-1122 — Per-node Join output cardinality telemetry](docs/P10-1122.md)
 - [P10-1121 — Join operator telemetry bridge](docs/P10-1121.md)
 - [P10-1120 — Plan-correlated Join execution feedback](docs/P10-1120.md)
