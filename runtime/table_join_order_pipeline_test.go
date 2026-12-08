@@ -283,4 +283,9 @@ func TestBuiltJoinStatsObserveZeroRowsAtEveryStage(t *testing.T) {
 	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("empty-result", plan, pipeline.Plan(), snapshot); err != nil {
 		t.Fatalf("strict feedback must accept completed zero-row stages: %v", err)
 	}
+	report, err := AnalyzeJoinExecutionReportForBuiltPlan(plan, pipeline.Plan(), snapshot)
+	if err != nil { t.Fatalf("zero-row execution report: %v", err) }
+	if len(report.Stages) != 2 || report.Stages[0].ActualRows != 0 || report.Stages[1].ActualRows != 0 {
+		t.Fatalf("zero-row stage report lost observed cardinalities: %+v", report.Stages)
+	}
 }
