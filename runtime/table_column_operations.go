@@ -281,8 +281,14 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	sourceColumn := columns[tableColumnIndex(columns, sourceName)]
-	sourceColumn.Name = newName; columns = append(columns, sourceColumn)
-	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.DuplicateColumn"); err != nil { return Value{}, err }
+	sourceColumn.Name = newName
+	if err := reserveLazyProjectionSchema(ctx, len(columns)+1, "Table.DuplicateColumn"); err != nil { return Value{}, err }
+	// Allocate the exact output schema length. append could grow capacity
+	// geometrically beyond the schema slots admitted by the reservation.
+	outputColumns := make([]TableColumn, len(columns)+1)
+	copy(outputColumns, columns)
+	outputColumns[len(columns)] = sourceColumn
+	columns = outputColumns
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
 		return &transformTableIterator{inner:inner, label:"Table.DuplicateColumn", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
