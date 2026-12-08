@@ -5,7 +5,7 @@ Released terminal-only metadata retained by the two expansion adapters:
 - `expandTableColumnIterator.Close` now resets the outer schema column count and optional-column flag in addition to detaching both iterators and clearing pending rows, field/output slices, optional-field map, and column name.
 
 Added structural cleanup tests for both adapters, including confirmation that ListIterator releases its list and construction context. Added interleaved independent-cursor tests for ExpandListColumn and ExpandTableColumn; closing one cursor must not affect the other cursor over the same immutable source. No public API/dependency/StandardLibraryVersion change. Details: `docs/P10-820.md`.
-- Exact test commit Actions result pending inspection.
+- Exact test commit Actions run `47963705178` completed with all five jobs failed and zero steps recorded. No Go compiler/test output was produced; validation remains blocked before runner startup.
 
 ## P10-819 — Nested iterator cleanup failures and ownership handoff
 
