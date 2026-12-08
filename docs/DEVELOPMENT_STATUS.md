@@ -1,3 +1,9 @@
+## P10-1102 — Composite-key and exact residual Join distributions
+
+Extended Join-order metadata to support exact composite-key histograms and caller-supplied exact post-residual frequency distributions. Valid filtered distributions now produce exact row counts, NDV, skew, and can propagate into subsequent single-key-vector joins. Invalid/inapplicable metadata safely falls back to heuristic estimates. Exact histogram multiplication and accumulation now reject uint64 overflow rather than reporting saturated values as exact. Details: `docs/P10-1102.md`.
+
+Implementation and regression tests are committed. Hosted Actions runner allocation failures have prevented job execution; no passing test result is claimed.
+
 ## P10-1101 — Multi-stage exact Join key-distribution propagation
 
 Extended DP states to retain complete exact value-frequency distributions for join-key vectors. Exact distributions now flow through eligible single-key, no-residual Join stages, allowing later joins to calculate exact overlap, output cardinality, NDV, and maximum bucket frequency. DP signatures include the distributions to avoid merging statistically different paths. Incomplete, multi-predicate, and residual-filter cases conservatively fall back to heuristic estimates. Details: `docs/P10-1101.md`.
