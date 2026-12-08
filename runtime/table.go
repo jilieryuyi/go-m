@@ -1189,6 +1189,16 @@ func writeTableValueKey(builder *strings.Builder, value Value) (bool, error) {
 }
 
 // Unsupported composite kinds return ok=false and are handled by equality scans.
+func tableRecordFieldsKey(fields []RecordField) (string, bool, error) {
+	var builder strings.Builder
+	for _, field := range fields {
+		ok, err := writeTableValueKey(&builder, field.Value)
+		if err != nil { return "", false, err }
+		if !ok { return "", false, nil }
+	}
+	return builder.String(), true, nil
+}
+
 func tableValuesKey(values []Value) (string, bool, error) {
 	var builder strings.Builder
 	for _, value := range values {
@@ -2238,9 +2248,10 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 				return nil, fmt.Errorf("Table.Distinct row %d extra field vector: %w", rowIndex, err)
 			}
 		}
-		values := make([]Value, len(fields))
-		for i := range fields { values[i] = fields[i].Value }
-		key, hashable, err := tableValuesKey(values)
+		// Encode directly from the detached record-field vector. Building a
+		// second []Value of identical length only to feed the key encoder adds
+		// one allocation per row and duplicates the field references.
+		key, hashable, err := tableRecordFieldsKey(fields)
 		if err != nil { return nil, err }
 		if hashable {
 			if _, exists := hashes[key]; exists { continue }
