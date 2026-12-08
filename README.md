@@ -1,3 +1,4 @@
+- [P10-795 — Budget retry after a previously committed output row](docs/P10-795.md)
 - [P10-794 — Repeated row-level predicate dependency cancellation](docs/P10-794.md)
 - [P10-793 — Completed predicate dependency before budget failure](docs/P10-793.md)
 - [P10-792 — Join → Project → Filter predicate dependency byte-budget recovery](docs/P10-792.md)
