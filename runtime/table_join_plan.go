@@ -1016,6 +1016,11 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				if nextDistinct != nil { return nextDistinct[key] }
 				return state.distinct[key]
 			}
+			hasDistinct := func(key string) bool {
+				if nextDistinct != nil { _, ok := nextDistinct[key]; return ok }
+				_, ok := state.distinct[key]
+				return ok
+			}
 			setDistinct := func(key string, value uint64) {
 				if nextDistinct == nil {
 					if prior, ok := state.distinct[key]; ok && prior == value { return }
@@ -1060,9 +1065,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 			for key := range relations[candidate].MaxKeyFrequency {
 				id := joinKeyID(candidate, key)
-				if _, exists := nextDistinct[id]; !exists {
-					nextDistinct[id] = 0
-				}
+				if !hasDistinct(id) { setDistinct(id, 0) }
 				setMaxFrequency(id, minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows))
 			}
 			for key := range relations[candidate].KeyFrequencyHistogram {
@@ -1085,11 +1088,11 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				}
 				leftFrequency := getMaxFrequency(leftID)
 				if leftFrequency == 0 {
-					leftFrequency = joinOrderEstimatedMaxFrequency(leftRows, state.distinct[leftID])
+					leftFrequency = joinOrderEstimatedMaxFrequency(leftRows, getDistinct(leftID))
 				}
 				rightFrequency := getMaxFrequency(rightID)
 				if rightFrequency == 0 {
-					rightFrequency = joinOrderEstimatedMaxFrequency(rightRows, state.distinct[rightID])
+					rightFrequency = joinOrderEstimatedMaxFrequency(rightRows, getDistinct(rightID))
 				}
 				eqNDV := minUint64(getDistinct(leftID), getDistinct(rightID))
 				eqNDV = minUint64(eqNDV, nextRows)
