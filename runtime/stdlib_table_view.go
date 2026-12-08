@@ -110,7 +110,13 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 		*entry.dst = value
 	}
 
-	result, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, source.columns, "Table.View input schema snapshot"); err != nil { return Value{}, err }
+	columns := source.Columns()
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &tableViewIterator{source: source, handlers: handlers}, nil
 	})
 	if err != nil {
