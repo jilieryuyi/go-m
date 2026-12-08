@@ -1,3 +1,11 @@
+## P10-860 — Indexed schema-name parsing and transactional staging
+
+- [x] Remove unowned `[]Value` and `[]string` intermediates from FromRows/FromColumns schema-name parsing.
+- [x] Reserve TableColumn staging before allocation and read names by index.
+- [x] Preserve cancellation and row-work checks during schema traversal.
+- [x] Add malformed-name rollback coverage for both constructors.
+- [ ] Run gofmt, focused runtime tests, full tests, race tests, and vet on exact HEAD.
+
 ## P10-859 — Transactional schema argument staging
 
 - [x] Parse typed TableColumn schemas under the FromRows/FromColumns constructor reservation.
