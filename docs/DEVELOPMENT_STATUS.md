@@ -1,5 +1,11 @@
 ## P10-1105 — Incremental exact Join statistics
 
+Added exact delta collection from inserted/deleted Table row sets, incremental application for single and composite Join keys, and recomputation of NDV, frequency histograms, and maximum buckets. Added revision-CAS publication, stale source-version rejection, and an end-to-end collect/apply/publish helper. Regression tests compare incremental output with a full Table rescan. See `docs/P10-1105.md`.
+
+Implementation and regression tests are committed. Hosted Actions runner allocation has prevented test execution; no passing Go test result is claimed.
+
+## P10-1105 — Incremental exact Join statistics
+
 Added exact observed-row delta collection and application for single and composite Join key vectors. The delta updater validates row and bucket arithmetic, rejects incomplete distributions, and recomputes NDV, frequency histograms, and maximum bucket sizes. The statistics catalog now supports revision-CAS publication, revision reads, atomic delta-and-publish, and source-version regression protection. See `docs/P10-1105.md`.
 
 Implementation and regression tests are committed. Hosted Actions runner allocation has prevented test execution; no passing test result is claimed.
