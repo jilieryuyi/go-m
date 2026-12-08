@@ -6,7 +6,7 @@ import "fmt"
 // the table's schema, row order, and lazy execution. The runtime currently has
 // no remote folding planner; the plan marker is retained so future connector
 // planners can stop pushdown at this node without changing the M surface API.
-func tableStopFolding(args []Value, _ *EvaluationContext) (Value, error) {
+func tableStopFolding(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) != 1 {
 		return Value{}, fmt.Errorf("Table.StopFolding requires exactly one table")
 	}
@@ -14,7 +14,14 @@ func tableStopFolding(args []Value, _ *EvaluationContext) (Value, error) {
 	if !ok || source == nil {
 		return Value{}, fmt.Errorf("Table.StopFolding table: %w", ErrTypeMismatch)
 	}
-	result, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, source.columns, "Table.StopFolding input schema snapshot"); err != nil { return Value{}, err }
+	columns := source.Columns()
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return source.Iterate()
 	})
 	if err != nil {
