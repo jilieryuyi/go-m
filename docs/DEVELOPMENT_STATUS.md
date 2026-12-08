@@ -1,3 +1,7 @@
+## P10-1116 补充 — Histogram 顺序兼容
+
+统计可信度分类对 Histogram 采用多重集合比较，先排序副本再与精确频率桶比较，符合 `JoinOrderRelation` 对输入顺序不作要求的约定；增加了乱序但内容一致的回归用例。Commits: `f3b932a`, `b8b0653`, `1c588f6`.
+
 ## P10-1116 — Join 优化器统计证据诊断
 
 `JoinOrderPlan` now exposes per-predicate `StatisticsEvidence`: both sides' exact/estimated/unavailable confidence, key-vector names, exact-join eligibility, and reasons. Base-input exact frequency matching now requires the confidence classifier to confirm complete, internally consistent frequency evidence; conflicting aggregate metadata cannot be consumed by the exact path. Residual selectivity is not mislabeled as an exact join. Added optimizer regression tests for exact evidence, contradictory NDV, missing statistics, and residual predicates. Details: `docs/P10-1116.md`.
