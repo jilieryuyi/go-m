@@ -75,9 +75,11 @@ func TestRecordFromTableMissingValueRollsBackMaterializedReservation(t *testing.
 	missingValue := mustRecord(t,
 		RecordField{Name: "Name", Value: TextValue("broken")},
 	)
-	table, err := NewTable(
+	table, err := NewLazyTable(
 		[]TableColumn{{Name: "Name", TypeName: "text"}, {Name: "Value", TypeName: "any"}},
-		[]Value{valid, missingValue},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{valid, missingValue}}, nil
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
