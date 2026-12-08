@@ -1,3 +1,9 @@
+## P10-1154 — Snapshot path identity and filesystem boundaries
+
+Hardened snapshot loading against symlink and non-regular path slots. The reader now Lstats before opening, validates the opened handle is regular, and compares file identity with `os.SameFile` to detect path replacement between checks. Added tests for symlink rejection without modifying its target and explicit directory rejection. Details: `docs/P10-1154.md`.
+
+Validation remains pending; no local Go test, race, or CI pass is claimed.
+
 ## P10-1153 — Dual-generation snapshot consistency boundaries
 
 Added regression tests for Save rejecting divergent snapshots that claim the same generation, with byte-for-byte assertions that neither primary nor previous file is modified. Added LoadWithReport coverage proving a newer valid previous generation is selected with accurate source, generation, and recovery reason. Details: `docs/P10-1153.md`.
