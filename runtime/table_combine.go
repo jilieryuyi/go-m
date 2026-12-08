@@ -105,21 +105,53 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	for i, source := range tables {
 		sourceOperations[i] = source.planNode().Operation
 	}
+
+	// Count the exact number of source edges before constructing lineage.
+	// This avoids one independently growing Sources slice per output column.
+	sourceCount := 0
 	for _, column := range columns {
+		for _, source := range tables {
+			if tableColumnIndex(source.columns, column.Name) >= 0 {
+				sourceCount++
+			}
+		}
+	}
+	result.columnLineage = make([]ColumnLineage, len(columns))
+	var sourcesBacking []ColumnLineageSource
+	if sourceCount > 0 {
+		sourcesBacking = make([]ColumnLineageSource, sourceCount)
+	}
+	sourceOffset := 0
+	for columnIndex, column := range columns {
 		mapping := ColumnLineage{OutputName: column.Name}
-		for inputIndex, source := range tables {
-			if tableColumnIndex(source.columns, column.Name) < 0 { continue }
-			mapping.Sources = append(mapping.Sources, ColumnLineageSource{
-				InputIndex: inputIndex, ColumnName: column.Name,
-				Operation: sourceOperations[inputIndex],
-			})
+		columnSourceCount := 0
+		for _, source := range tables {
+			if tableColumnIndex(source.columns, column.Name) >= 0 {
+				columnSourceCount++
+			}
+		}
+		if columnSourceCount > 0 {
+			sourceEnd := sourceOffset + columnSourceCount
+			mapping.Sources = sourcesBacking[sourceOffset:sourceEnd:sourceEnd]
+			sourceIndex := 0
+			for inputIndex, source := range tables {
+				if tableColumnIndex(source.columns, column.Name) < 0 {
+					continue
+				}
+				mapping.Sources[sourceIndex] = ColumnLineageSource{
+					InputIndex: inputIndex, ColumnName: column.Name,
+					Operation: sourceOperations[inputIndex],
+				}
+				sourceIndex++
+			}
+			sourceOffset = sourceEnd
 		}
 		if len(mapping.Sources) == 1 {
 			mapping.SourceName = mapping.Sources[0].ColumnName
 			mapping.SourceInputIndex = mapping.Sources[0].InputIndex
 			mapping.SourceOperation = mapping.Sources[0].Operation
 		}
-		result.columnLineage = append(result.columnLineage, mapping)
+		result.columnLineage[columnIndex] = mapping
 	}
 	return TableValue(result), nil
 }
