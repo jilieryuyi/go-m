@@ -396,3 +396,34 @@ func BenchmarkJoinOrderDominanceStatisticsShapes(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkJoinOrderDominanceCachedSummaries(b *testing.B) {
+	profiles := []struct {
+		name string
+		distinctKeys, maxFrequencyKeys, histogramKeys, bucketsPerHistogram int
+	}{
+		{name: "distinct_heavy", distinctKeys: 256, maxFrequencyKeys: 64, histogramKeys: 64, bucketsPerHistogram: 4},
+		{name: "max_frequency_heavy", distinctKeys: 64, maxFrequencyKeys: 256, histogramKeys: 64, bucketsPerHistogram: 4},
+		{name: "many_histogram_maps", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 256, bucketsPerHistogram: 4},
+		{name: "few_wide_histograms", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 2, bucketsPerHistogram: 512},
+	}
+	for _, profile := range profiles {
+		left, right := makeJoinOrderDominanceBenchmarkPair(profile.distinctKeys, profile.maxFrequencyKeys, profile.histogramKeys, profile.bucketsPerHistogram)
+		leftSummary := summarizeJoinOrderDPState(left)
+		rightSummary := summarizeJoinOrderDPState(right)
+		b.Run(profile.name+"/cached_summary", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = joinOrderDPStateDominatesSummarized(left, right, leftSummary, rightSummary)
+			}
+		})
+		b.Run(profile.name+"/uncached_reordered", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = joinOrderDPStateDominates(left, right)
+			}
+		})
+	}
+}
