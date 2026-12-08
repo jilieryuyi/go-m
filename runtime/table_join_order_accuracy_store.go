@@ -628,6 +628,28 @@ type JoinOrderAccuracyLoadResult struct {
 }
 
 // LoadWithReport returns the selected snapshot and its recovery provenance.
+func validateJoinAccuracyLoadSlotErrors(primaryErr, previousErr error) error {
+	for _, slot := range []struct {
+		name string
+		err error
+	}{
+		{name: "primary", err: primaryErr},
+		{name: "previous", err: previousErr},
+	} {
+		if slot.err == nil || errors.Is(slot.err, os.ErrNotExist) {
+			continue
+		}
+		if errors.Is(slot.err, errJoinAccuracySnapshotUnsafePath) {
+			return fmt.Errorf("refusing to load through unsafe %s Join accuracy snapshot slot: %w", slot.name, slot.err)
+		}
+		var pathErr *os.PathError
+		if errors.As(slot.err, &pathErr) {
+			return fmt.Errorf("cannot safely inspect %s Join accuracy snapshot slot: %w", slot.name, slot.err)
+		}
+	}
+	return nil
+}
+
 func (store *FileJoinOrderAccuracyStore) LoadWithReport() (result JoinOrderAccuracyLoadResult, retErr error) {
 	if store == nil || store.Path == "" {
 		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("Join accuracy file store requires a path")
@@ -650,6 +672,9 @@ func (store *FileJoinOrderAccuracyStore) LoadWithReport() (result JoinOrderAccur
 	}
 	if errors.Is(previousErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
 		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("previous Join accuracy snapshot requires a newer runtime: %w", previousErr)
+	}
+	if err := validateJoinAccuracyLoadSlotErrors(primaryErr, previousErr); err != nil {
+		return JoinOrderAccuracyLoadResult{}, err
 	}
 	if primaryErr == nil && previousErr == nil {
 		if primary.Generation == previous.Generation {
