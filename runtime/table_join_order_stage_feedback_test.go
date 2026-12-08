@@ -3,6 +3,7 @@ package runtime
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestJoinOrderStageFingerprintScopesRelationPrefixAndPredicates(t *testing.T) {
@@ -96,4 +97,71 @@ func TestJoinOrderStageFeedbackFromCalibrationRequiresMatchingPlanAndAcceptedSam
 	feedback,assessment,err=JoinOrderStageFeedbackFromCalibration("plan-id",relations,predicates,plan,calibration,policy,app)
 	if err!=nil{t.Fatal(err)}
 	if assessment.Accepted||len(feedback)!=0{t.Fatalf("rejected calibration produced stage feedback: %+v",feedback)}
+}
+
+func TestJoinOrderStageFingerprintIncludesStatisticsAndResidualDistribution(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name:"A",Rows:10,DistinctKeys:map[string]uint64{"id":10},KeyFrequencyHistogram:map[string][]uint64{"id":{5,3,2}}},
+		{Name:"B",Rows:10,DistinctKeys:map[string]uint64{"id":10}},
+	}
+	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"id",RightKey:"id",ResidualKeyFrequencyByValue:map[string]uint64{"x":2}}}
+	base,err:=joinOrderStageFingerprint(relations,predicates,[]int{0,1});if err!=nil{t.Fatal(err)}
+	permuted:=[]JoinOrderRelation{
+		{Name:"A",Rows:10,DistinctKeys:map[string]uint64{"id":10},KeyFrequencyHistogram:map[string][]uint64{"id":{2,5,3}}},
+		relations[1],
+	}
+	same,err:=joinOrderStageFingerprint(permuted,predicates,[]int{0,1});if err!=nil{t.Fatal(err)}
+	if base!=same{t.Fatal("histogram bucket ordering changed semantic fingerprint")}
+	changedStats:=[]JoinOrderRelation{relations[0],relations[1]}
+	changedStats[0].Rows=11
+	changed,err:=joinOrderStageFingerprint(changedStats,predicates,[]int{0,1});if err!=nil{t.Fatal(err)}
+	if base==changed{t.Fatal("base relation row-count change did not change fingerprint")}
+	changedPredicate:=[]JoinOrderPredicate{predicates[0]}
+	changedPredicate[0].ResidualKeyFrequencyByValue=map[string]uint64{"x":3}
+	changed,err=joinOrderStageFingerprint(relations,changedPredicate,[]int{0,1});if err!=nil{t.Fatal(err)}
+	if base==changed{t.Fatal("residual frequency change did not change fingerprint")}
+}
+
+func TestOptimizeInnerJoinOrderWithFreshFeedbackDecaysAndExpires(t *testing.T) {
+	now:=time.Date(2026,12,8,12,0,0,0,time.UTC)
+	relations:=[]JoinOrderRelation{
+		{Name:"A",Rows:10,DistinctKeys:map[string]uint64{"a":10}},
+		{Name:"B",Rows:10,DistinctKeys:map[string]uint64{"b":10}},
+	}
+	predicates:=[]JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"a",RightKey:"b"}}
+	baseline,err:=OptimizeInnerJoinOrder(relations,predicates);if err!=nil{t.Fatal(err)}
+	fingerprint,err:=joinOrderStageFingerprint(relations,predicates,baseline.RelationOrder);if err!=nil{t.Fatal(err)}
+	policy:=JoinOrderStageFeedbackPolicy{Now:now,MaxAge:10*time.Hour}
+	fresh:=JoinOrderStageFeedback{StageFingerprint:fingerprint,SampleCount:4,ObservedRows:1000,WeightPercent:100,ObservedAt:now.Add(-5*time.Hour)}
+	got,err:=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,[]JoinOrderStageFeedback{fresh},policy);if err!=nil{t.Fatal(err)}
+	if got.EstimatedRowsAfterStep[0] != 505 {t.Fatalf("half-life linear decay rows=%d, want 505",got.EstimatedRowsAfterStep[0])}
+	expired:=fresh;expired.ObservedAt=now.Add(-10*time.Hour)
+	got,err=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,[]JoinOrderStageFeedback{expired},policy);if err!=nil{t.Fatal(err)}
+	if !reflect.DeepEqual(got.EstimatedRowsAfterStep,baseline.EstimatedRowsAfterStep)||got.EstimatedWork!=baseline.EstimatedWork{t.Fatal("expired feedback affected optimizer")}
+	unknown:=fresh;unknown.ObservedAt=time.Time{}
+	got,err=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,[]JoinOrderStageFeedback{unknown},policy);if err!=nil{t.Fatal(err)}
+	if !reflect.DeepEqual(got.EstimatedRowsAfterStep,baseline.EstimatedRowsAfterStep){t.Fatal("unknown-time feedback affected optimizer")}
+}
+
+func TestOptimizeInnerJoinOrderWithFreshFeedbackRejectsFutureTimeAndInvalidPolicy(t *testing.T) {
+	now:=time.Date(2026,12,8,12,0,0,0,time.UTC)
+	relations:=[]JoinOrderRelation{{Name:"A",Rows:1,DistinctKeys:map[string]uint64{"a":1}},{Name:"B",Rows:1,DistinctKeys:map[string]uint64{"b":1}}}
+	predicates:=[]JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"a",RightKey:"b"}}
+	feedback:=[]JoinOrderStageFeedback{{StageFingerprint:"fp",SampleCount:1,WeightPercent:50,ObservedAt:now.Add(time.Minute)}}
+	if _,err:=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,feedback,JoinOrderStageFeedbackPolicy{Now:now,MaxAge:time.Hour});err==nil{t.Fatal("expected future timestamp rejection")}
+	if _,err:=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,nil,JoinOrderStageFeedbackPolicy{Now:now});err==nil{t.Fatal("expected missing max-age rejection")}
+	if _,err:=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,nil,JoinOrderStageFeedbackPolicy{MaxAge:time.Hour});err==nil{t.Fatal("expected missing current time rejection")}
+}
+
+func TestJoinExecutionCalibrationRetainsTimestampBoundsOnlyWhenComplete(t *testing.T) {
+	base:=time.Date(2026,12,8,12,0,0,0,time.UTC)
+	samples:=[]JoinExecutionFeedback{
+		{PlanID:"p",ExecutionID:"e1",ActualRowsAfterStep:[]uint64{10},ObservedAt:base.Add(-time.Hour)},
+		{PlanID:"p",ExecutionID:"e2",ActualRowsAfterStep:[]uint64{12},ObservedAt:base},
+	}
+	calibration,err:=CalibrateJoinExecutionFeedback(samples);if err!=nil{t.Fatal(err)}
+	if !calibration.OldestObservedAt.Equal(base.Add(-time.Hour))||!calibration.LatestObservedAt.Equal(base){t.Fatalf("unexpected timestamp bounds: %+v",calibration)}
+	samples[1].ObservedAt=time.Time{}
+	calibration,err=CalibrateJoinExecutionFeedback(samples);if err!=nil{t.Fatal(err)}
+	if !calibration.OldestObservedAt.IsZero()||!calibration.LatestObservedAt.IsZero(){t.Fatal("partial timestamp coverage must not claim a complete observation window")}
 }
