@@ -1,3 +1,13 @@
+## P10-1316 — Order dominance checks by statistics-map width
+
+The experimental dominance predicate now checks the smallest top-level
+statistics map first, allowing cheap shape mismatches to reject candidates
+before larger map traversals. Exact scalar, key, and value checks remain
+mandatory; the production measured predicate is unchanged. Added a
+deterministic 256-state all-pairs equivalence test against that measured
+predicate. CI remains unverified because Actions fails before job steps.
+Details: `docs/P10-1316.md`.
+
 ## P10-1315 — Remove temporary map from Incremental Pareto pruning
 
 Incremental now keeps its Pareto frontier as an ordered key slice and removes
