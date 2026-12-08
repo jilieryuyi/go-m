@@ -1,3 +1,7 @@
+## P10-823 — Nested Table → Table → List reservation ownership
+
+Added `runtime/table_nested_list_reservation_transfer_test.go` and `docs/P10-823.md`. The composed integration test expands a nested Table and then a dynamic List while advancing the same cursor with three distinct EvaluationContexts. It asserts ordered item production, exactly the expected generator calls, per-caller output-charge ownership (72 bytes per emitted two-field row), zero charge in the EOF-only context, and no change to caller-owned charges after EOF/Close. The test commit is `bdeb65ef75bf8d5b9a44fd4c5fc13b43e0c9d3f7`; the documentation commit is `ceca048634e5cb55420477a37af9adba23f162ae`. No Actions run was returned for the exact test commit at inspection time, so Go test/race validation is pending. Follow-up: cancellation, transient budget retry, and early-close cases on the same composed chain.
+
 ## P10-822 — Long-running cursor retention stress
 
 Added `runtime/cursor_retention_stress_test.go`:
