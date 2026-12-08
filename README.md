@@ -1,3 +1,4 @@
+- [P10-989 — Transfer local Group retained-row budget on retry](docs/P10-989.md)
 - [P10-988 — Transfer retained Join build snapshots on retry](docs/P10-988.md)
 - [P10-987 — Transfer fallback-key budget across transient comparer retry](docs/P10-987.md)
 - [P10-986 — Keep transient comparer retry ahead of source cleanup](docs/P10-986.md)
