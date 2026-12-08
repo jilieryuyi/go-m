@@ -1,3 +1,7 @@
+## P10-1047 — Verify Distinct reserves working memory before forcing rows
+
+Added a budget-boundary regression with lazy row fields and an observable callback counter. A byte limit one unit below the eager Distinct initial reservation must fail before any field is forced, and the failed operation must leave zero retained bytes. Test-only; no production/API/dependency/StandardLibraryVersion change. Validation has not yet been run. Details: `docs/P10-1047.md`.
+
 ## P10-1046 — Prove Distinct fingerprint collisions cannot change results
 
 Added a 96-candidate fallback regression where all unequal list payloads intentionally share one shape fingerprint, followed by a duplicate of the first row. The test checks exact output cardinality and first-seen order, ensuring fingerprint collisions only add semantic comparisons and never suppress unequal values. Test-only; no production/API/dependency/StandardLibraryVersion change. Validation has not yet been run in this session. Details: `docs/P10-1046.md`.
