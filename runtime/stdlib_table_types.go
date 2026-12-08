@@ -51,6 +51,7 @@ func (t *Table) TransformColumnTypesWithCultureLazyWithContext(context *Evaluati
 		columns[index].Type = &target
 		columns[index].TypeName = target.String()
 	}
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.TransformColumnTypes"); err != nil { return nil, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
