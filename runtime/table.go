@@ -1211,16 +1211,36 @@ func tableRowKeyValue(row Value, keys []string, context *EvaluationContext) (Val
 }
 
 func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
+	return tableRowKeyForOperation(row, keys, context, "join")
+}
+
+func tableRowKeyForOperation(row Value, keys []string, context *EvaluationContext, operation string) (string, bool, error) {
 	var builder strings.Builder
 	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
 		if err != nil { return "", false, err }
-		if !found { return "", false, fmt.Errorf("join key %q missing from row", name) }
+		if !found { return "", false, fmt.Errorf("%s key %q missing from row", operation, name) }
 		ok, err := writeTableValueKey(&builder, value)
 		if err != nil { return "", false, err }
 		if !ok { return "", false, nil }
 	}
 	return builder.String(), true, nil
+}
+
+// tableRowMatchesGroupKey compares a row directly with a retained group key.
+// It avoids constructing a temporary []Value for rows that join an existing
+// hashable group.
+func tableRowMatchesGroupKey(row Value, keys []string, expected []Value, context *EvaluationContext) (bool, error) {
+	if len(keys) != len(expected) { return false, nil }
+	for i, name := range keys {
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		actual, found, err := row.FieldWithContext(name, context)
+		if err != nil { return false, err }
+		if !found { return false, fmt.Errorf("group key %q missing from row", name) }
+		equal, err := valuesEqualWithContext(actual, expected[i], context)
+		if err != nil || !equal { return equal, err }
+	}
+	return true, nil
 }
 
 
@@ -1432,31 +1452,33 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	for rowIndex, row := range materialized.rows {
 		if stats != nil { stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		values := make([]Value, len(keys))
-		for i, key := range keys {
-			value, found, fieldErr := row.FieldWithContext(key, context)
-			if fieldErr != nil { return nil, fieldErr }
-			if !found { return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key) }
-			values[i] = value
-		}
+		var values []Value
 		matchIndex := -1
+		var encodedGroupKey string
+		encodedGroupKeyOK := false
 		if kind == GroupKindGlobal && hashableGroups {
-			key, ok, keyErr := tableValuesKey(values)
-			if keyErr != nil { return nil, keyErr }
-			if ok {
-				for _, candidate := range groupBuckets[key] {
+			var keyErr error
+			encodedGroupKey, encodedGroupKeyOK, keyErr = tableRowKeyForOperation(row, keys, context, "group")
+			if keyErr != nil { return nil, fmt.Errorf("group row %d: %w", rowIndex, keyErr) }
+			if encodedGroupKeyOK {
+				for _, candidate := range groupBuckets[encodedGroupKey] {
 					if err := context.HostContext().Err(); err != nil { return nil, err }
-					equal := true
-					for k := range values {
-						same, compareErr := valuesEqualWithContext(values[k], groups[candidate].keyValues[k], context)
-						if compareErr != nil { return nil, compareErr }
-						if !same { equal = false; break }
-					}
+					equal, compareErr := tableRowMatchesGroupKey(row, keys, groups[candidate].keyValues, context)
+					if compareErr != nil { return nil, compareErr }
 					if equal { matchIndex = candidate; break }
 				}
 			} else {
 				hashableGroups = false
 				groupBuckets = nil
+			}
+		}
+		if kind == GroupKindLocal || (kind == GroupKindGlobal && !hashableGroups) {
+			values = make([]Value, len(keys))
+			for i, key := range keys {
+				value, found, fieldErr := row.FieldWithContext(key, context)
+				if fieldErr != nil { return nil, fieldErr }
+				if !found { return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key) }
+				values[i] = value
 			}
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
@@ -1474,6 +1496,15 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 			}
 		}
 		if matchIndex < 0 {
+			if values == nil {
+				values = make([]Value, len(keys))
+				for i, key := range keys {
+					value, found, fieldErr := row.FieldWithContext(key, context)
+					if fieldErr != nil { return nil, fieldErr }
+					if !found { return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key) }
+					values[i] = value
+				}
+			}
 			if err := context.consumeRows(1); err != nil { return nil, err }
 			// Account for the retained group descriptor, key-value slice, and
 			// initial row-slice header. This is a deterministic estimate rather
@@ -1483,20 +1514,16 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 			if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: uint64(retainedBytes)}) }
 			index := len(groups)
 			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
-			if kind == GroupKindGlobal && hashableGroups {
-				key, ok, keyErr := tableValuesKey(values)
-				if keyErr != nil { return nil, keyErr }
-				if ok {
-					hashIndexBytes := int64(8)
-					if _, exists := groupBuckets[key]; !exists {
-						entryBytes := int64(len(key) + 88)
-						if err := reserveGroupWorkingBytes(entryBytes); err != nil { return nil, err }
-						hashIndexBytes += entryBytes
-					}
-					if err := reserveGroupWorkingBytes(8); err != nil { return nil, err }
-					if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(hashIndexBytes)}) }
-					groupBuckets[key] = append(groupBuckets[key], index)
-				} else { hashableGroups = false }
+			if kind == GroupKindGlobal && hashableGroups && encodedGroupKeyOK {
+				hashIndexBytes := int64(8)
+				if _, exists := groupBuckets[encodedGroupKey]; !exists {
+					entryBytes := int64(len(encodedGroupKey) + 88)
+					if err := reserveGroupWorkingBytes(entryBytes); err != nil { return nil, err }
+					hashIndexBytes += entryBytes
+				}
+				if err := reserveGroupWorkingBytes(8); err != nil { return nil, err }
+				if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(hashIndexBytes)}) }
+				groupBuckets[encodedGroupKey] = append(groupBuckets[encodedGroupKey], index)
 			}
 		} else {
 			// Each group retains another Value in its row slice until all
