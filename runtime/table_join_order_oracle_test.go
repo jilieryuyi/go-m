@@ -645,6 +645,21 @@ func TestJoinOrderFrontierMultiKeyReservationsUseStableCandidatePriority(t *test
 		reversedCandidates[left], reversedCandidates[right] = reversedCandidates[right], reversedCandidates[left]
 	}
 	third := retain(reversedCandidates)
+	// Exercise many deterministic candidate-source permutations. Reverse-only
+	// coverage can miss order-sensitive heap and reservation interactions.
+	for seed := uint64(1); seed <= 128; seed++ {
+		permuted := buildCandidates(false)
+		rng := seed
+		for i := len(permuted) - 1; i > 0; i-- {
+			rng = rng*6364136223846793005 + 1442695040888963407
+			j := int(rng % uint64(i+1))
+			permuted[i], permuted[j] = permuted[j], permuted[i]
+		}
+		got := retain(permuted)
+		if !reflect.DeepEqual(got, []int{0, 4, 5}) {
+			t.Fatalf("retained candidates changed for deterministic permutation seed %d: got %v, want [0 4 5]", seed, got)
+		}
+	}
 	want := []int{0, 4, 5}
 	if !reflect.DeepEqual(first, want) {
 		t.Fatalf("retained candidates=%v, want stable-priority reservations %v", first, want)
