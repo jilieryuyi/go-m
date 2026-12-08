@@ -1,3 +1,7 @@
+## P10-1232 — Frontier capacity permutation invariance
+
+Added a deterministic 768-candidate/192-signature regression that checks K=16/32/64/128/256 under baseline reservation. Twenty-four seeded permutations must produce deeply identical retained frontiers at every capacity, covering duplicate signatures, late improved representatives, work/order ties, and feedback lineages. No production policy changed. Tests, race, vet, and benchmarks remain unverified; hosted Actions jobs currently fail before step summaries and their logs return BlobNotFound. Details: `docs/P10-1232.md`.
+
 ## P10-1231 — Join frontier capacity and diversity matrix
 
 Added a deterministic 4,096-candidate/1,024-signature frontier experiment comparing bounded retention with an independent full-sort reference at K=16/32/64/128/256, with baseline reservation enabled. The regression verifies exact retained representatives and reports retained signatures, distinct starting relations, order-endpoint diversity, feedback lineages, and minimum retained work. Added allocation-reporting benchmarks for each capacity. This isolates Top-K retention; it does not establish end-to-end plan-quality gains from larger K. Tests, race, vet, and benchmarks remain unverified pending execution. Details: `docs/P10-1231.md`.
