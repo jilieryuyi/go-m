@@ -1,3 +1,7 @@
+## P10-901 — nested generator cancellation after downstream commit
+
+Added a three-level cancellation/budget regression. The first evaluation commits the inner cache and leaves the middle value pending; the second admits the middle cache, then its outer callback is canceled after reading that committed value. The test verifies that cancellation prevents outer publication without rolling back inner/middle caches, and a fresh context completes the outer cache without repeating lower-level producers. Channel barriers control the cancellation boundary; no sleeps are used. No Runtime change was justified. Local tests/race detector remain unverified.
+
 ## P10-900 — three-level generator budget handoff
 
 Added a three-level outer/middle/inner Generator regression with one cache-allocation worth of budget per evaluation. The first traversal commits the inner cache and leaves the middle result pending; the second admits the middle result and leaves the outer result pending; the third admits the outer result. The test checks all lifecycle states, pending-value consistency, callback counts, and per-context byte charges. No Runtime change was justified. Local tests/race detector were not run.
