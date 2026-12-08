@@ -351,12 +351,19 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows)
 			}
 			nextMaxFrequency := cloneJoinDistinct(state.maxFrequency)
+			// A propagated maximum frequency is a bucket count in the current
+			// intermediate result. Filtering can only reduce its upper bound;
+			// retaining a pre-filter count would let later joins report a bucket
+			// larger than the entire intermediate relation.
+			for key, frequency := range nextMaxFrequency {
+				nextMaxFrequency[key] = minUint64(frequency, nextRows)
+			}
 			for key, frequency := range relations[candidate].MaxKeyFrequency {
 				id := joinKeyID(candidate, key)
 				if _, exists := nextDistinct[id]; !exists {
 					nextDistinct[id] = 0
 				}
-				nextMaxFrequency[id] = minUint64(frequency, relations[candidate].Rows)
+				nextMaxFrequency[id] = minUint64(minUint64(frequency, relations[candidate].Rows), nextRows)
 			}
 			stepMaxFrequency := uint64(0)
 			for _, predicateIndex := range connecting {
@@ -381,7 +388,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				eqNDV := minUint64(nextDistinct[leftID], nextDistinct[rightID])
 				eqNDV = minUint64(eqNDV, nextRows)
 				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
-				joinedMaxFrequency := saturatingMul(leftFrequency, rightFrequency)
+				// The product is a key-alignment risk proxy, not a histogram
+				// observation. Bound it by the estimated output cardinality so it
+				// remains a valid maximum-bucket count for the next DP stage.
+				joinedMaxFrequency := minUint64(saturatingMul(leftFrequency, rightFrequency), nextRows)
 				nextMaxFrequency[leftID], nextMaxFrequency[rightID] = joinedMaxFrequency, joinedMaxFrequency
 				stepMaxFrequency = maxUint64(stepMaxFrequency, joinedMaxFrequency)
 			}
