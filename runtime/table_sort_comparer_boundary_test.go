@@ -175,3 +175,43 @@ func TestTableSortCancellationWhileMaterializingUnselectedLazyFieldReleasesWorki
 		t.Fatalf("temporary sort working set retained %d bytes after cancellation, want 0", got)
 	}
 }
+
+func TestTableSortCancellationBetweenOutputRowsStopsLaterLazyFields(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	laterPayloadCalls := 0
+	firstRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			cancel()
+			return TextValue("first"), nil
+		})},
+	})
+	secondRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(2), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			laterPayloadCalls++
+			return TextValue("must-not-run"), nil
+		})},
+	})
+	source := &Table{
+		columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+		rows: []Value{firstRow, secondRow},
+	}
+	ctx := NewEvaluationContextWithContext(host)
+	_, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("SortBy error = %v, want context.Canceled", err)
+	}
+	if laterPayloadCalls != 0 {
+		t.Fatalf("later row payload thunk calls = %d, want 0 after cancellation", laterPayloadCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary sort working set retained %d bytes after cancellation, want 0", got)
+	}
+}
