@@ -104,3 +104,61 @@ func TestFilterThenProjectUsesFusedIterator(t *testing.T) {
 		t.Fatalf("project stats=%#v",got["Project"])
 	}
 }
+
+
+func TestLazyRenamePreservesUnforcedFieldThunks(t *testing.T) {
+	calls := map[string]int{}
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls["id"]++
+			return NumberFromInt64(41), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls["payload"]++
+			return TextValue("deferred"), nil
+		})},
+	})
+	source, err := NewLazyTable(
+		[]TableColumn{{Name: "id"}, {Name: "payload"}},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{row}}, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := source.RenameColumnsLazy([][2]string{{"payload", "body"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := renamed.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	ctx := NewEvaluationContext()
+	projected, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want row", ok, err)
+	}
+	if calls["id"] != 0 || calls["payload"] != 0 {
+		t.Fatalf("rename forced source fields: calls=%v, want no field evaluation", calls)
+	}
+
+	body, found, err := projected.FieldWithContext("body", ctx)
+	if err != nil || !found || body.String() != "`"deferred"`" {
+		t.Fatalf("renamed body = (%v, %v, %v), want deferred", body, found, err)
+	}
+	if calls["payload"] != 1 || calls["id"] != 0 {
+		t.Fatalf("field calls after reading body = %v, want payload=1 id=0", calls)
+	}
+
+	id, found, err := projected.FieldWithContext("id", ctx)
+	if err != nil || !found || id.String() != "41" {
+		t.Fatalf("identity field = (%v, %v, %v), want 41", id, found, err)
+	}
+	if calls["id"] != 1 || calls["payload"] != 1 {
+		t.Fatalf("final field calls = %v, want id=1 payload=1", calls)
+	}
+}
