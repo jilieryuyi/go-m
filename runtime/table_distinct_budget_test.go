@@ -263,3 +263,45 @@ func TestProjectDistinctRebindsRetainedBudgetBeforeResuming(t *testing.T) {
 		t.Fatalf("new context retained %d bytes after Close, want 0", got)
 	}
 }
+
+func TestTableRecordFieldsKeyMatchesValueVectorEncoding(t *testing.T) {
+	fraction, err := NumberFromString("-7/5")
+	if err != nil { t.Fatal(err) }
+	values := []Value{
+		NullValue(),
+		LogicalValue(true),
+		NumberFromInt64(-42),
+		fraction,
+		TextValue("a:b"),
+		TextValue("新加坡🙂"),
+	}
+	fields := make([]RecordField, len(values))
+	for i, value := range values {
+		fields[i] = RecordField{Name: "field", Value: value}
+	}
+	want, wantOK, wantErr := tableValuesKey(values)
+	got, gotOK, gotErr := tableRecordFieldsKey(fields)
+	if wantErr != nil || gotErr != nil { t.Fatalf("encoding errors: values=%v fields=%v", wantErr, gotErr) }
+	if got != want || gotOK != wantOK {
+		t.Fatalf("field key = (%q, %t), value key = (%q, %t)", got, gotOK, want, wantOK)
+	}
+}
+
+func BenchmarkTableDistinctRepeatedRows(b *testing.B) {
+	rows := make([]Value, 0, 1024)
+	for i := 0; i < 1024; i++ {
+		row, err := RecordValue(
+			RecordField{Name: "key", Value: TextValue(string(rune('A' + i%32)))},
+			RecordField{Name: "value", Value: NumberFromInt64(int64(i))},
+		)
+		if err != nil { b.Fatal(err) }
+		rows = append(rows, row)
+	}
+	table, err := NewTable([]TableColumn{{Name: "key"}, {Name: "value"}}, rows)
+	if err != nil { b.Fatal(err) }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := table.Distinct(NewEvaluationContext()); err != nil { b.Fatal(err) }
+	}
+}
