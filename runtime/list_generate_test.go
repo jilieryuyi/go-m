@@ -768,3 +768,52 @@ func TestListGenerateBudgetsSelectorAfterCondition(t *testing.T) {
 		t.Fatalf("selector calls = %d, want 0", selectorCalls)
 	}
 }
+
+
+func TestListGenerateRunsCallbacksInMStateMachineOrder(t *testing.T) {
+	var events []string
+	initial := FunctionValue(stdlibFunction("ordered.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		events = append(events, "initial")
+		return NumberFromInt64(1), nil
+	}))
+	condition := FunctionValue(stdlibFunction("ordered.condition", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+		events = append(events, "condition:"+args[0].String())
+		return LogicalValue(args[0].String() <= "2"), nil
+	}))
+	next := FunctionValue(stdlibFunction("ordered.next", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+		events = append(events, "next:"+args[0].String())
+		value, _ := args[0].Number()
+		return NumberValue(value.AddInt64(1)), nil
+	}))
+	selector := FunctionValue(stdlibFunction("ordered.selector", []string{"state"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+		events = append(events, "selector:"+args[0].String())
+		return args[0], nil
+	}))
+
+	generated, err := listGenerateValue([]Value{initial, condition, next, selector}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, want := range []string{"1", "2"} {
+		item, itemErr := generated.ListItem(NewEvaluationContext(), int64(index))
+		if itemErr != nil || item.String() != want {
+			t.Fatalf("item %d = %v, %v; want %s", index, item, itemErr, want)
+		}
+	}
+	if _, err := generated.ListItem(NewEvaluationContext(), 2); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("EOF = %v, want ErrListIndexOutOfRange", err)
+	}
+	wantEvents := []string{
+		"initial", "condition:1", "selector:1",
+		"next:1", "condition:2", "selector:2",
+		"next:2", "condition:3",
+	}
+	if len(events) != len(wantEvents) {
+		t.Fatalf("callback events = %v, want %v", events, wantEvents)
+	}
+	for i := range wantEvents {
+		if events[i] != wantEvents[i] {
+			t.Fatalf("callback event %d = %q, want %q; all events: %v", i, events[i], wantEvents[i], events)
+		}
+	}
+}
