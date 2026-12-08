@@ -1,0 +1,283 @@
+package runtime
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"sync"
+)
+
+// JoinStatisticsSnapshot is an immutable, versioned copy of collected table
+// statistics. SourceVersion is supplied by the owner of the underlying data
+// source and must change whenever that source changes.
+type JoinStatisticsSnapshot struct {
+	Name          string
+	SourceVersion uint64
+	Revision      uint64
+	Statistics    TableJoinStatistics
+	EstimatedBytes int64
+}
+
+type joinStatisticsCatalogEntry struct {
+	snapshot JoinStatisticsSnapshot
+	order    uint64
+}
+
+// JoinStatisticsCatalog stores bounded, immutable statistics snapshots.
+// It deliberately does not infer source mutations: callers provide a source
+// version and stale snapshots are never returned for a different version.
+type JoinStatisticsCatalog struct {
+	mu sync.Mutex
+	entries map[string]joinStatisticsCatalogEntry
+	maxEntries int
+	maxBytes int64
+	retainedBytes int64
+	nextRevision uint64
+	nextOrder uint64
+}
+
+// JoinStatisticsCatalogUsage reports the catalog's current retained estimate
+// and configured capacity. Estimated bytes account for retained payload, not
+// Go allocator metadata or shared Value graphs.
+type JoinStatisticsCatalogUsage struct {
+	Entries int
+	RetainedBytes int64
+	MaxEntries int
+	MaxBytes int64
+}
+
+func NewJoinStatisticsCatalog(maxEntries int, maxBytes int64) (*JoinStatisticsCatalog, error) {
+	if maxEntries <= 0 {
+		return nil, fmt.Errorf("JoinStatisticsCatalog maxEntries must be positive")
+	}
+	if maxBytes <= 0 {
+		return nil, fmt.Errorf("JoinStatisticsCatalog maxBytes must be positive")
+	}
+	return &JoinStatisticsCatalog{
+		entries: make(map[string]joinStatisticsCatalogEntry),
+		maxEntries: maxEntries,
+		maxBytes: maxBytes,
+	}, nil
+}
+
+// Publish atomically replaces name's snapshot and evicts the oldest snapshots
+// as needed to remain within both configured budgets. An oversized snapshot
+// is rejected without changing the current catalog entry.
+func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64, statistics TableJoinStatistics) (uint64, error) {
+	if catalog == nil {
+		return 0, fmt.Errorf("nil JoinStatisticsCatalog")
+	}
+	if name == "" {
+		return 0, fmt.Errorf("statistics snapshot name must not be empty")
+	}
+	copyOfStatistics := cloneTableJoinStatistics(statistics)
+	estimatedBytes, err := estimateTableJoinStatisticsBytes(name, copyOfStatistics)
+	if err != nil {
+		return 0, err
+	}
+	if estimatedBytes > catalog.maxBytes {
+		return 0, fmt.Errorf("statistics snapshot requires %d bytes, catalog limit is %d", estimatedBytes, catalog.maxBytes)
+	}
+
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	if catalog.nextRevision == math.MaxUint64 || catalog.nextOrder == math.MaxUint64 {
+		return 0, fmt.Errorf("statistics catalog revision counter exhausted")
+	}
+
+	old, replacing := catalog.entries[name]
+	baseBytes := catalog.retainedBytes
+	if replacing {
+		baseBytes -= old.snapshot.EstimatedBytes
+	}
+	for (len(catalog.entries)-boolInt(replacing) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
+		oldestName := ""
+		oldestOrder := uint64(math.MaxUint64)
+		for candidate, entry := range catalog.entries {
+			if replacing && candidate == name {
+				continue
+			}
+			if entry.order < oldestOrder {
+				oldestName, oldestOrder = candidate, entry.order
+			}
+		}
+		if oldestName == "" {
+			return 0, fmt.Errorf("statistics catalog cannot satisfy capacity constraints")
+		}
+		evicted := catalog.entries[oldestName]
+		baseBytes -= evicted.snapshot.EstimatedBytes
+		delete(catalog.entries, oldestName)
+	}
+
+	catalog.nextRevision++
+	catalog.nextOrder++
+	snapshot := JoinStatisticsSnapshot{
+		Name: name,
+		SourceVersion: sourceVersion,
+		Revision: catalog.nextRevision,
+		Statistics: copyOfStatistics,
+		EstimatedBytes: estimatedBytes,
+	}
+	catalog.entries[name] = joinStatisticsCatalogEntry{snapshot: snapshot, order: catalog.nextOrder}
+	catalog.retainedBytes = baseBytes + estimatedBytes
+	return snapshot.Revision, nil
+}
+
+// Get returns a detached snapshot only when the requested source version
+// matches. A version mismatch is a cache miss, never a stale-statistics hit.
+func (catalog *JoinStatisticsCatalog) Get(name string, sourceVersion uint64) (JoinStatisticsSnapshot, bool) {
+	if catalog == nil {
+		return JoinStatisticsSnapshot{}, false
+	}
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	entry, ok := catalog.entries[name]
+	if !ok || entry.snapshot.SourceVersion != sourceVersion {
+		return JoinStatisticsSnapshot{}, false
+	}
+	return cloneJoinStatisticsSnapshot(entry.snapshot), true
+}
+
+// Invalidate removes name only when its current source version matches.
+// This conditional form prevents a delayed invalidation for an old version
+// from deleting a newer snapshot that has already been published.
+func (catalog *JoinStatisticsCatalog) Invalidate(name string, sourceVersion uint64) bool {
+	if catalog == nil {
+		return false
+	}
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	entry, ok := catalog.entries[name]
+	if !ok || entry.snapshot.SourceVersion != sourceVersion {
+		return false
+	}
+	delete(catalog.entries, name)
+	catalog.retainedBytes -= entry.snapshot.EstimatedBytes
+	return true
+}
+
+// Remove unconditionally removes a named snapshot.
+func (catalog *JoinStatisticsCatalog) Remove(name string) bool {
+	if catalog == nil {
+		return false
+	}
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	entry, ok := catalog.entries[name]
+	if !ok {
+		return false
+	}
+	delete(catalog.entries, name)
+	catalog.retainedBytes -= entry.snapshot.EstimatedBytes
+	return true
+}
+
+func (catalog *JoinStatisticsCatalog) Usage() JoinStatisticsCatalogUsage {
+	if catalog == nil {
+		return JoinStatisticsCatalogUsage{}
+	}
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	return JoinStatisticsCatalogUsage{
+		Entries: len(catalog.entries),
+		RetainedBytes: catalog.retainedBytes,
+		MaxEntries: catalog.maxEntries,
+		MaxBytes: catalog.maxBytes,
+	}
+}
+
+func boolInt(value bool) int {
+	if value { return 1 }
+	return 0
+}
+
+func cloneTableJoinStatistics(source TableJoinStatistics) TableJoinStatistics {
+	result := TableJoinStatistics{
+		Relation: JoinOrderRelation{
+			Name: source.Relation.Name,
+			Rows: source.Relation.Rows,
+		},
+		CompleteKeyVectors: make([][]string, len(source.CompleteKeyVectors)),
+	}
+	for i := range source.CompleteKeyVectors {
+		result.CompleteKeyVectors[i] = append([]string(nil), source.CompleteKeyVectors[i]...)
+	}
+	if source.Relation.DistinctKeys != nil {
+		result.Relation.DistinctKeys = make(map[string]uint64, len(source.Relation.DistinctKeys))
+		for key, value := range source.Relation.DistinctKeys { result.Relation.DistinctKeys[key] = value }
+	}
+	if source.Relation.MaxKeyFrequency != nil {
+		result.Relation.MaxKeyFrequency = make(map[string]uint64, len(source.Relation.MaxKeyFrequency))
+		for key, value := range source.Relation.MaxKeyFrequency { result.Relation.MaxKeyFrequency[key] = value }
+	}
+	if source.Relation.KeyFrequencyHistogram != nil {
+		result.Relation.KeyFrequencyHistogram = make(map[string][]uint64, len(source.Relation.KeyFrequencyHistogram))
+		for key, values := range source.Relation.KeyFrequencyHistogram {
+			result.Relation.KeyFrequencyHistogram[key] = append([]uint64(nil), values...)
+		}
+	}
+	if source.Relation.KeyFrequencyByValue != nil {
+		result.Relation.KeyFrequencyByValue = make(map[string]map[string]uint64, len(source.Relation.KeyFrequencyByValue))
+		for key, buckets := range source.Relation.KeyFrequencyByValue {
+			copied := make(map[string]uint64, len(buckets))
+			for value, frequency := range buckets { copied[value] = frequency }
+			result.Relation.KeyFrequencyByValue[key] = copied
+		}
+	}
+	return result
+}
+
+func cloneJoinStatisticsSnapshot(source JoinStatisticsSnapshot) JoinStatisticsSnapshot {
+	result := source
+	result.Statistics = cloneTableJoinStatistics(source.Statistics)
+	return result
+}
+
+func estimateTableJoinStatisticsBytes(name string, statistics TableJoinStatistics) (int64, error) {
+	total := int64(256 + len(name) + len(statistics.Relation.Name))
+	add := func(amount int64) error {
+		if amount < 0 || total > math.MaxInt64-amount {
+			return fmt.Errorf("statistics snapshot size estimate overflow")
+		}
+		total += amount
+		return nil
+	}
+	addStrings := func(values []string) error {
+		for _, value := range values {
+			if err := add(int64(len(value)) + 16); err != nil { return err }
+		}
+		return nil
+	}
+	if err := add(int64(len(statistics.CompleteKeyVectors))*24); err != nil { return 0, err }
+	for _, vector := range statistics.CompleteKeyVectors {
+		if err := addStrings(vector); err != nil { return 0, err }
+	}
+	for key, value := range statistics.Relation.DistinctKeys {
+		if err := add(int64(len(key)) + 32); err != nil { return 0, err }
+		_ = value
+	}
+	for key := range statistics.Relation.MaxKeyFrequency {
+		if err := add(int64(len(key)) + 32); err != nil { return 0, err }
+	}
+	for key, histogram := range statistics.Relation.KeyFrequencyHistogram {
+		if err := add(int64(len(key)) + 32 + int64(len(histogram))*8); err != nil { return 0, err }
+	}
+	for key, buckets := range statistics.Relation.KeyFrequencyByValue {
+		if err := add(int64(len(key)) + 64); err != nil { return 0, err }
+		for value := range buckets {
+			if err := add(int64(len(value)) + 32); err != nil { return 0, err }
+		}
+	}
+	return total, nil
+}
+
+// SortedNames returns a stable list of currently retained snapshot names.
+func (catalog *JoinStatisticsCatalog) SortedNames() []string {
+	if catalog == nil { return nil }
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	names := make([]string, 0, len(catalog.entries))
+	for name := range catalog.entries { names = append(names, name) }
+	sort.Strings(names)
+	return names
+}
