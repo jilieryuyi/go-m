@@ -876,3 +876,34 @@ func TestFileJoinOrderAccuracyStoreRejectsConflictingEqualGenerations(t *testing
 		t.Fatal("divergent snapshots with the same generation must be rejected")
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreRenameFailurePreservesPrevious(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	if err := os.Mkdir(store.Path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Generation = 5
+	backup := marshalSealedJoinAccuracySnapshotForTest(t, snapshot)
+	if err := os.WriteFile(store.Path+".previous", backup, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err == nil {
+		t.Fatal("renaming a temporary file over a directory must fail")
+	}
+	after, err := os.ReadFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, backup) {
+		t.Fatal("failed primary replacement changed the known-good previous snapshot")
+	}
+}
