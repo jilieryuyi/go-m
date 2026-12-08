@@ -433,3 +433,32 @@ func TestTableDistinctFallbackFingerprintCollisionsPreserveUnequalRows(t *testin
 		}
 	}
 }
+
+
+// P10-1047: reserve the complete eager Distinct working-set estimate before
+// forcing any lazy row fields. A failed initial reservation must be atomic.
+func TestTableDistinctInitialWorkingSetBudgetFailsBeforeForcingRows(t *testing.T) {
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			return ListValue(NumberFromInt64(1)), nil
+		})},
+	})
+	table := &Table{
+		columns: []TableColumn{{Name: "key"}},
+		rows:    []Value{row, row},
+	}
+	// Distinct reserves 64 bytes plus 80 bytes per input row before it
+	// allocates the indexes or asks a row for its fields.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 223)
+	if _, err := table.Distinct(ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Distinct error = %v, want initial working-set byte limit", err)
+	}
+	if fieldCalls != 0 {
+		t.Fatalf("lazy field evaluations = %d, want 0 before working-set reservation succeeds", fieldCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed initial reservation = %d, want 0", got)
+	}
+}
