@@ -1,0 +1,116 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+type recordFromTableLifecycleIterator struct {
+	rows       []Value
+	index      int
+	closeCalls int
+	closeErr   error
+}
+
+func (it *recordFromTableLifecycleIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *recordFromTableLifecycleIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestRecordFromTableFailureRollsBackAllOutputReservations(t *testing.T) {
+	first := mustRecord(t,
+		RecordField{Name: "Name", Value: TextValue("first")},
+		RecordField{Name: "Value", Value: NumberFromInt64(1)},
+	)
+	duplicate := mustRecord(t,
+		RecordField{Name: "Name", Value: TextValue("first")},
+		RecordField{Name: "Value", Value: NumberFromInt64(2)},
+	)
+	closeErr := errors.New("record source close failed")
+	var source *recordFromTableLifecycleIterator
+	table, err := NewLazyTable(
+		[]TableColumn{{Name: "Name", TypeName: "text"}, {Name: "Value", TypeName: "any"}},
+		func() (TableRowIterator, error) {
+			source = &recordFromTableLifecycleIterator{
+				rows: []Value{first, duplicate},
+				closeErr: closeErr,
+			}
+			return source, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContext()
+	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
+	if err == nil || !errors.Is(err, closeErr) {
+		t.Fatalf("Record.FromTable error = %v, want duplicate-name and close errors", err)
+	}
+	if source == nil {
+		t.Fatal("source iterator was not opened")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly one", source.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed conversion retained %d bytes, want complete rollback", got)
+	}
+}
+
+func TestRecordFromTableMissingValueRollsBackMaterializedReservation(t *testing.T) {
+	valid := mustRecord(t,
+		RecordField{Name: "Name", Value: TextValue("valid")},
+		RecordField{Name: "Value", Value: NumberFromInt64(1)},
+	)
+	missingValue := mustRecord(t,
+		RecordField{Name: "Name", Value: TextValue("broken")},
+	)
+	table, err := NewTable(
+		[]TableColumn{{Name: "Name", TypeName: "text"}, {Name: "Value", TypeName: "any"}},
+		[]Value{valid, missingValue},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContext()
+	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
+	if err == nil {
+		t.Fatal("Record.FromTable succeeded with a row missing Value")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed materialized conversion retained %d bytes, want complete rollback", got)
+	}
+}
+
+func TestRecordFromTableSuccessfulConversionRetainsOutputReservation(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "answer", Value: NumberFromInt64(42)},
+	)
+	tableValue, err := recordToTable([]Value{row}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContext()
+	result, err := recordFromTable([]Value{tableValue}, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := result.String(), row.String(); got != want {
+		t.Fatalf("Record.FromTable = %s, want %s", got, want)
+	}
+	if got := ctx.BytesConsumed(); got <= 0 {
+		t.Fatalf("successful conversion retained %d bytes, want positive output charge", got)
+	}
+}
