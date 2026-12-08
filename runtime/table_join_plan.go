@@ -906,9 +906,6 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	hasSmallest := false
 	for i := 0; i < source.len(); i++ {
 		item := source.at(i)
-		if reserveBaseline && item.state.feedbackApplied {
-			continue
-		}
 		if !hasSmallest || item.state.rows < smallest.state.rows ||
 			(item.state.rows == smallest.state.rows && less(item, smallest)) {
 			smallest, hasSmallest = item, true
