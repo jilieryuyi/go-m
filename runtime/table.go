@@ -111,8 +111,9 @@ func (t *Table) planNode() TablePlanNode {
 	for i, column := range t.columns { columns[i] = column.Name }
 	lineage := cloneColumnLineage(t.columnLineage)
 	if t.planOperation != "" {
-		children := make([]TablePlanNode, 0, len(t.planSources))
+		children := make([]TablePlanNode, 0, len(t.planSources)+len(t.planSourceNodes))
 		for _, source := range t.planSources { children = append(children, source.planNode()) }
+		children = append(children, t.planSourceNodes...)
 		return TablePlanNode{Operation: t.planOperation, Details: t.planDetails, OutputColumns: columns, ColumnLineage: lineage, Children: children}
 	}
 	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, ColumnLineage:lineage, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
@@ -285,6 +286,9 @@ type Table struct {
 	planOperation string
 	planDetails string
 	planSources []*Table
+	// planSourceNodes retain detached plan metadata without retaining source
+	// Table values and their potentially large row/callback graphs.
+	planSourceNodes []TablePlanNode
 	columnLineage []ColumnLineage
 }
 
