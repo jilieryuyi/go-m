@@ -86,6 +86,30 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	return out
 }
 
+// EstimateJoinCostFromOperatorStats converts counters emitted by the
+// streaming Join iterator into a reusable cost estimate. Fallback row count
+// is derived from BuildRows minus hashable rows (distinct plus duplicates),
+// avoiding capacity-slack distortion in JoinFallbackIndexBytes.
+func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimate {
+	hashableRows := saturatingAdd(stats.JoinHashDistinctKeys, stats.JoinHashDuplicateRows)
+	fallbackRows := uint64(0)
+	if stats.BuildRows > hashableRows {
+		fallbackRows = stats.BuildRows - hashableRows
+	}
+	cost := EstimateJoinCost(JoinCostInput{
+		BuildRows: stats.BuildRows,
+		ProbeRows: stats.ProbeRows,
+		DistinctKeys: stats.JoinHashDistinctKeys,
+		DuplicateRows: stats.JoinHashDuplicateRows,
+		MaxBucketRows: stats.JoinMaxHashBucketRows,
+		FallbackRows: fallbackRows,
+		TracksBuildRows: stats.JoinMatchTrackingBytes > 0,
+	})
+	cost.EstimatedMemoryBytes = saturatingAdd(stats.JoinHashIndexBytes, stats.JoinMatchTrackingBytes)
+	cost.EstimatedMemoryBytes = saturatingAdd(cost.EstimatedMemoryBytes, stats.JoinFallbackIndexBytes)
+	return cost
+}
+
 // EstimateJoinCostFromBuildMemory reuses the exact build-side distribution
 // observed by EstimateJoinBuildMemory instead of reconstructing key statistics.
 func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows uint64) JoinCostEstimate {
