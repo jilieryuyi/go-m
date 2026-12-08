@@ -308,3 +308,35 @@ func BenchmarkJoinOrderParetoStrategyMatrix(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkJoinOrderParetoLargeFrontierAllocations(b *testing.B) {
+	strategies := []struct {
+		name string
+		prune func(map[string]joinOrderDPState)
+	}{
+		{name: "batch_partitioned", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStates(states)
+		}},
+		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+		}},
+		{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesAdaptive(states, nil)
+		}},
+	}
+	for _, count := range []int{1024, 2048, 4096} {
+		base := makeJoinOrderParetoBenchmarkStates(count)
+		for _, strategy := range strategies {
+			b.Run(fmt.Sprintf("states_%d/%s", count, strategy.name), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					states := cloneJoinOrderDPStateMap(base)
+					b.StartTimer()
+					strategy.prune(states)
+				}
+			})
+		}
+	}
+}
