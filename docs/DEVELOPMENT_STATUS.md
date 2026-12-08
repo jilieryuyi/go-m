@@ -1,3 +1,11 @@
+## P10-784 — RightOuter and anti Join → Filter semantics
+
+- Added lazy RightOuter Join → Filter coverage: rejecting matched output retains only the genuinely unmatched build-side row.
+- Added LeftAnti and RightAnti Join → Filter rejection coverage; rejecting all anti rows returns no rows and does not synthesize replacements.
+- Complements P10-782 FullOuter and P10-783 Inner/LeftOuter operator-boundary regressions. Test-only; no production/API/dependency/StandardLibraryVersion change.
+- Task record: `docs/P10-784.md`.
+- Local gofmt/tests/race/vet/fuzz/benchmarks remain unverified; exact-HEAD CI is required.
+
 ## P10-774 — Distinct comparer cancellation and retry state
 
 - Added regression tests for successful custom-comparer decisions followed by host cancellation and transient comparer failures.
