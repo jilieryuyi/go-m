@@ -502,10 +502,19 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			leftValueKey, rightValueKey := joinOrderKeyName(existingKeys), joinOrderKeyName(newKeys)
 			leftValueID, rightValueID := joinKeyID(existing, leftValueKey), joinKeyID(candidate, rightValueKey)
 			leftBuckets := state.valueFrequency[leftValueID]
-			if len(leftBuckets) == 0 && len(state.order) == 1 {
-				leftBuckets = relations[existing].KeyFrequencyByValue[leftValueKey]
+			if len(state.order) == 1 {
+				leftCoverage := ClassifyJoinOrderKeyStatistics(relations[existing], existingKeys)
+				if leftCoverage.Confidence == JoinStatisticsExact {
+					leftBuckets = relations[existing].KeyFrequencyByValue[leftValueKey]
+				} else {
+					leftBuckets = nil
+				}
 			}
+			rightCoverage := ClassifyJoinOrderKeyStatistics(relations[candidate], newKeys)
 			rightBuckets := relations[candidate].KeyFrequencyByValue[rightValueKey]
+			if rightCoverage.Confidence != JoinStatisticsExact {
+				rightBuckets = nil
+			}
 			exactFrequencyAttempted := leftBuckets != nil || rightBuckets != nil
 			exactMatches, exactDistribution, exactDistributionAvailable := joinOrderExactFrequencyJoin(
 				leftBuckets, state.rows, rightBuckets, relations[candidate].Rows)
