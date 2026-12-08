@@ -1,3 +1,4 @@
+- [P10-1018 — Budget accumulator ownership metadata](docs/P10-1018.md)
 - [P10-1017 — Centralize incremental accumulator ownership tracking](docs/P10-1017.md)
 - [P10-1016 — Cross-aggregation slice and channel ownership matrix](docs/P10-1016.md)
 - [P10-1015 — Cross-aggregation accumulator ownership regression](docs/P10-1015.md)
