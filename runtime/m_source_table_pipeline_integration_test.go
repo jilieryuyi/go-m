@@ -1,7 +1,8 @@
 package runtime
 
 import (
-	"testing"\n\t"errors"
+	"errors"
+	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
