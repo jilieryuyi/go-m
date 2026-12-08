@@ -205,3 +205,131 @@ func BenchmarkJoinOrderParetoPruningSameCardinalityDifferentKeys(b *testing.B) {
 		})
 	}
 }
+
+
+func makeJoinOrderParetoSameOuterDifferentBucketKeys(count int) map[string]joinOrderDPState {
+	states := make(map[string]joinOrderDPState, count)
+	for i := 0; i < count; i++ {
+		states[fmt.Sprintf("state-%05d", i)] = joinOrderDPState{
+			work: uint64(i + 1),
+			rows: uint64(count - i),
+			valueFrequency: map[string]map[string]uint64{
+				"shared-key": {fmt.Sprintf("bucket-%d", i): uint64(i + 1)},
+			},
+		}
+	}
+	return states
+}
+
+// pruneJoinOrderDominatedStatesByCardinalityReference preserves the previous
+// partition strategy for differential tests and benchmarks.
+func pruneJoinOrderDominatedStatesByCardinalityReference(states map[string]joinOrderDPState) {
+	type groupKey struct {
+		feedback bool
+		distinct, maximum, distributions int
+	}
+	groups := make(map[groupKey][]string)
+	for key, state := range states {
+		group := groupKey{
+			feedback: state.feedbackApplied,
+			distinct: len(state.distinct),
+			maximum: len(state.maxFrequency),
+			distributions: len(state.valueFrequency),
+		}
+		groups[group] = append(groups[group], key)
+	}
+	dominated := make([]string, 0, len(states)/2)
+	for _, keys := range groups {
+		for _, candidateKey := range keys {
+			for _, otherKey := range keys {
+				if candidateKey != otherKey && joinOrderDPStateDominates(states[otherKey], states[candidateKey]) {
+					dominated = append(dominated, candidateKey)
+					break
+				}
+			}
+		}
+	}
+	for _, key := range dominated {
+		delete(states, key)
+	}
+}
+
+func TestJoinOrderParetoNestedBucketKeyFingerprintSeparatesCandidates(t *testing.T) {
+	states := makeJoinOrderParetoSameOuterDifferentBucketKeys(64)
+	stats := joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesMeasured(states, &stats)
+	if stats.Groups != 64 {
+		t.Fatalf("groups=%d, want 64 for distinct nested bucket key sets", stats.Groups)
+	}
+	if stats.DominanceComparisons != 0 {
+		t.Fatalf("comparisons=%d, want 0 for distinct nested bucket key sets", stats.DominanceComparisons)
+	}
+	if len(states) != 64 {
+		t.Fatalf("frontier size=%d, want 64", len(states))
+	}
+}
+
+func TestJoinOrderParetoKeySetPartitionMatchesCardinalityReference(t *testing.T) {
+	fixtures := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{name: "mixed", make: makeJoinOrderParetoMixedCompatibilityBenchmarkStates},
+		{name: "distinct_keys", make: makeJoinOrderParetoSameCardinalityDifferentKeys},
+		{name: "nested_bucket_keys", make: makeJoinOrderParetoSameOuterDifferentBucketKeys},
+		{name: "mostly_incomparable", make: makeJoinOrderParetoBenchmarkStates},
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			base := fixture.make(96)
+			want := cloneJoinOrderDPStateMap(base)
+			got := cloneJoinOrderDPStateMap(base)
+			pruneJoinOrderDominatedStatesByCardinalityReference(want)
+			pruneJoinOrderDominatedStates(got)
+			if len(got) != len(want) {
+				t.Fatalf("frontier size differs: optimized=%d reference=%d", len(got), len(want))
+			}
+			for key := range want {
+				if _, ok := got[key]; !ok {
+					t.Fatalf("optimized frontier omitted %q", key)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkJoinOrderParetoPruningPartitionStrategies(b *testing.B) {
+	workloads := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{name: "mixed", make: makeJoinOrderParetoMixedCompatibilityBenchmarkStates},
+		{name: "same_cardinality_different_keys", make: makeJoinOrderParetoSameCardinalityDifferentKeys},
+		{name: "same_outer_different_bucket_keys", make: makeJoinOrderParetoSameOuterDifferentBucketKeys},
+	}
+	for _, workload := range workloads {
+		for _, count := range []int{64, 256, 1024} {
+			base := workload.make(count)
+			b.Run(fmt.Sprintf("%s/states_%d/cardinality", workload.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					states := cloneJoinOrderDPStateMap(base)
+					b.StartTimer()
+					pruneJoinOrderDominatedStatesByCardinalityReference(states)
+				}
+			})
+			b.Run(fmt.Sprintf("%s/states_%d/keyset", workload.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					states := cloneJoinOrderDPStateMap(base)
+					b.StartTimer()
+					pruneJoinOrderDominatedStates(states)
+				}
+			})
+		}
+	}
+}
