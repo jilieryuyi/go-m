@@ -1211,19 +1211,35 @@ func tableRowKeyValue(row Value, keys []string, context *EvaluationContext) (Val
 }
 
 func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
-	return tableRowKeyForOperation(row, keys, context, "join")
-}
-
-func tableRowKeyForOperation(row Value, keys []string, context *EvaluationContext, operation string) (string, bool, error) {
 	var builder strings.Builder
 	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
 		if err != nil { return "", false, err }
-		if !found { return "", false, fmt.Errorf("%s key %q missing from row", operation, name) }
+		if !found { return "", false, fmt.Errorf("join key %q missing from row", name) }
 		ok, err := writeTableValueKey(&builder, value)
 		if err != nil { return "", false, err }
 		if !ok { return "", false, nil }
 	}
+	return builder.String(), true, nil
+}
+
+// tableGroupRowKey deliberately evaluates every key field in declaration
+// order before deciding whether the row can use the hash index. Group's
+// original key-vector construction forced all key fields even when an early
+// component was composite; preserve that observable lazy-field behavior.
+func tableGroupRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
+	var builder strings.Builder
+	hashable := true
+	for _, name := range keys {
+		value, found, err := row.FieldWithContext(name, context)
+		if err != nil { return "", false, err }
+		if !found { return "", false, fmt.Errorf("group key %q missing from row", name) }
+		if !hashable { continue }
+		ok, err := writeTableValueKey(&builder, value)
+		if err != nil { return "", false, err }
+		if !ok { hashable = false }
+	}
+	if !hashable { return "", false, nil }
 	return builder.String(), true, nil
 }
 
@@ -1458,7 +1474,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		encodedGroupKeyOK := false
 		if kind == GroupKindGlobal && hashableGroups {
 			var keyErr error
-			encodedGroupKey, encodedGroupKeyOK, keyErr = tableRowKeyForOperation(row, keys, context, "group")
+			encodedGroupKey, encodedGroupKeyOK, keyErr = tableGroupRowKey(row, keys, context)
 			if keyErr != nil { return nil, fmt.Errorf("group row %d: %w", rowIndex, keyErr) }
 			if encodedGroupKeyOK {
 				for _, candidate := range groupBuckets[encodedGroupKey] {
