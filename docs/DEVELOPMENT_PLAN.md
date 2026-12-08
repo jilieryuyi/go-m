@@ -1,3 +1,11 @@
+## P10-1036 — Consolidate Table.Sort key storage
+
+- [x] Replace per-row sort-key backing allocations with one contiguous key-value allocation.
+- [x] Add native-int allocation-size overflow protection.
+- [x] Preserve aggregate byte-budget accounting and per-row key views.
+- [x] Add stable multi-criterion ordering regression coverage.
+- [ ] Run focused Go tests, full suite, race, and vet on exact HEAD.
+
 ## P10-942 — Validate deep plan JSON and add traversal benchmarks
 
 - [x] Round-trip a 1,200-edge Table plan through standard-library JSON.
