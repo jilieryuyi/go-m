@@ -188,6 +188,11 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		adaptiveBudgetUnchanged int
 		adaptiveBaselineGapTotal uint64
 		adaptiveFinalGapTotal uint64
+		adaptiveGapNarrowed int
+		adaptiveGapWidened int
+		adaptiveGapUnchanged int
+		adaptiveGapNarrowingTotal uint64
+		adaptiveGapWideningTotal uint64
 	}
 	policyStats := new(policyAggregate)
 	anyCapacityLimited := false
@@ -360,8 +365,18 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 					event.FinalBoundaryGap > event.WorkSpread {
 					t.Fatalf("adaptive policy produced invalid cutoff-gap diagnostics: %+v", event)
 				}
-				policyStats.adaptiveBaselineGapTotal += event.BaselineBoundaryGap
-				policyStats.adaptiveFinalGapTotal += event.FinalBoundaryGap
+				policyStats.adaptiveBaselineGapTotal = saturatingAdd(policyStats.adaptiveBaselineGapTotal, event.BaselineBoundaryGap)
+				policyStats.adaptiveFinalGapTotal = saturatingAdd(policyStats.adaptiveFinalGapTotal, event.FinalBoundaryGap)
+				switch {
+				case event.FinalBoundaryGap < event.BaselineBoundaryGap:
+					policyStats.adaptiveGapNarrowed++
+					policyStats.adaptiveGapNarrowingTotal = saturatingAdd(policyStats.adaptiveGapNarrowingTotal, event.BaselineBoundaryGap-event.FinalBoundaryGap)
+				case event.FinalBoundaryGap > event.BaselineBoundaryGap:
+					policyStats.adaptiveGapWidened++
+					policyStats.adaptiveGapWideningTotal = saturatingAdd(policyStats.adaptiveGapWideningTotal, event.FinalBoundaryGap-event.BaselineBoundaryGap)
+				default:
+					policyStats.adaptiveGapUnchanged++
+				}
 				policyStats.adaptiveBudgetEvents++
 				policyStats.adaptiveBaselineBudget += event.BaselineBudget
 				policyStats.adaptiveFinalBudget += event.Budget
@@ -432,7 +447,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if policyStats.runs != 16 {
 		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
 	}
-	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d adaptive_budget_events=%d adaptive_baseline_budget=%d adaptive_final_budget=%d adaptive_expansions=%d adaptive_contractions=%d adaptive_unchanged=%d adaptive_baseline_gap_total=%d adaptive_final_gap_total=%d",
+	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d adaptive_budget_events=%d adaptive_baseline_budget=%d adaptive_final_budget=%d adaptive_expansions=%d adaptive_contractions=%d adaptive_unchanged=%d adaptive_baseline_gap_total=%d adaptive_final_gap_total=%d adaptive_gap_narrowed=%d adaptive_gap_widened=%d adaptive_gap_unchanged=%d adaptive_gap_narrowing_total=%d adaptive_gap_widening_total=%d",
 		policyStats.runs, policyStats.dynamicWins, policyStats.ties, policyStats.dynamicLosses,
 		policyStats.adaptiveWins, policyStats.adaptiveTies, policyStats.adaptiveLosses,
 		policyStats.fixedRegret/uint64(policyStats.runs),
@@ -445,7 +460,9 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		policyStats.adaptiveBudgetEvents, policyStats.adaptiveBaselineBudget,
 		policyStats.adaptiveFinalBudget, policyStats.adaptiveBudgetExpansions,
 		policyStats.adaptiveBudgetContractions, policyStats.adaptiveBudgetUnchanged,
-		policyStats.adaptiveBaselineGapTotal, policyStats.adaptiveFinalGapTotal)
+		policyStats.adaptiveBaselineGapTotal, policyStats.adaptiveFinalGapTotal,
+		policyStats.adaptiveGapNarrowed, policyStats.adaptiveGapWidened, policyStats.adaptiveGapUnchanged,
+		policyStats.adaptiveGapNarrowingTotal, policyStats.adaptiveGapWideningTotal)
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
 		if aggregate.runs != 16 {
