@@ -1,3 +1,11 @@
+## P10-1313 — Avoid grouping overhead for small Pareto frontiers
+
+Adaptive dispatch now selects Pairwise immediately below the existing size
+threshold, avoiding unnecessary compatibility fingerprints and group
+allocations. Larger frontiers build compatibility groups once and reuse them.
+Production pruning and thresholds remain unchanged. CI runner failure remains
+unresolved. Details: `docs/P10-1313.md`.
+
 ## P10-1312 — Reuse compatibility groups in adaptive Pareto dispatch
 
 Adaptive dispatch now fingerprints candidate statistics once and reuses the
