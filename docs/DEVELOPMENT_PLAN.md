@@ -1,3 +1,7 @@
+## P10-817 — Nested adapter cancellation and cursor handoff matrix
+
+Extend the composed Table → Table → List chain to cancellation after a nested cursor has produced an item, byte-budget exhaustion during output row construction, explicit early Close while the list cursor is active, and permanent nested failures. Verify no duplicate item publication, exactly-once close of every owner, and reservation rollback across fresh EvaluationContexts.
+
 ## P10-816 — Audit list/table nested adapter handoff
 
 Extend the lifecycle matrix to nested List/Table adapters and context handoff boundaries. Cover transient failures while acquiring nested cursors, replaying committed prefixes, and closing partially initialized nested iterators; assert exact source advancement, retryability, and exactly-once cleanup.
