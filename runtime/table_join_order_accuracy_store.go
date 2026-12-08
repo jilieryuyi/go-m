@@ -170,7 +170,7 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 // Save calls from other store instances are not coordinated by the lock.
 // olderThan must be positive so a currently-created temp file is never
 // selected merely because its name matches the atomic-writer pattern.
-func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time.Duration, confirmedNoUnmanagedWriter bool) (int, error) {
+func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time.Duration, confirmedNoUnmanagedWriter bool) (removed int, retErr error) {
 	if store == nil || store.Path == "" {
 		return 0, fmt.Errorf("Join accuracy file store requires a path")
 	}
@@ -184,18 +184,25 @@ func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time
 	if err != nil {
 		return 0, fmt.Errorf("acquire lifecycle lock for temporary-file cleanup: %w", err)
 	}
-	defer func() { _ = release() }()
+	defer func() {
+		if releaseErr := release(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release lifecycle lock after temporary-file cleanup: %w", releaseErr))
+		}
+	}()
 
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
 	dir := filepath.Dir(store.Path)
 	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
 	if err != nil {
 		return 0, fmt.Errorf("read Join accuracy snapshot directory: %w", err)
 	}
 	cutoff := time.Now().Add(-olderThan)
-	removed := 0
+	removed = 0
 	var cleanupErr error
 	for _, entry := range entries {
 		name := entry.Name()
