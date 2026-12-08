@@ -1174,6 +1174,10 @@ type joinOrderFrontierRetentionEvent struct {
 	// truncated. It makes event observations attributable to a DP stage.
 	SubsetMask uint16
 	CandidateCount int
+	// BaselineBudget is the feedback-derived budget after explicit ceilings
+	// but before the optional adaptive adjustment.
+	BaselineBudget int
+	// Budget is the final budget after adaptive adjustment and hard ceilings.
 	Budget int
 	WorkSpread uint64
 	BoundaryGap uint64
@@ -1246,6 +1250,7 @@ func adjustJoinOrderFrontierBudgetByBoundaryGap(
 
 func recordJoinOrderFrontierCostDiagnostics(
 	candidates []joinOrderDPRankedState,
+	baselineBudget int,
 	budget int,
 	subsetMask uint16,
 	diagnostics *joinOrderFrontierDiagnostics,
@@ -1272,7 +1277,8 @@ func recordJoinOrderFrontierCostDiagnostics(
 	}
 	diagnostics.RetentionEvents = append(diagnostics.RetentionEvents, joinOrderFrontierRetentionEvent{
 		SubsetMask: subsetMask,
-		CandidateCount: len(works), Budget: budget, WorkSpread: spread, BoundaryGap: gap,
+		CandidateCount: len(works), BaselineBudget: baselineBudget, Budget: budget,
+		WorkSpread: spread, BoundaryGap: gap,
 	})
 }
 
@@ -1797,6 +1803,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 					budget = stageLimit
 					limited = true
 				}
+				baselineBudget := budget
 				if adaptiveBudget {
 					budget = adjustJoinOrderFrontierBudgetByBoundaryGap(frontierCandidates, budget)
 				}
@@ -1811,7 +1818,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				if limited && diagnostics != nil {
 					diagnostics.CapacityLimitedEvents++
 				}
-				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, budget, uint16(nextMask), diagnostics)
+				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, baselineBudget, budget, uint16(nextMask), diagnostics)
 				if len(frontierCandidates) > budget {
 					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
