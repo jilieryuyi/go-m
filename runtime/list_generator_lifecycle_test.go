@@ -135,6 +135,12 @@ func TestListGeneratorLifecycleStateMatrix(t *testing.T) {
 		{name: "invalid EOF retains producer", generator: &listGeneratorData{done: true, next: producer}, want: listGeneratorInvalid},
 		{name: "invalid failure retains producer", generator: &listGeneratorData{err: permanentErr, next: producer}, want: listGeneratorInvalid},
 		{name: "invalid terminal pipeline retention", generator: &listGeneratorData{done: true, pipeline: &listTransformPipeline{}}, want: listGeneratorInvalid},
+		{name: "pending value", generator: &listGeneratorData{next: producer, hasPendingValue: true, pendingValue: NumberFromInt64(2)}, want: listGeneratorIdle},
+		{name: "invalid pending value without flag", generator: &listGeneratorData{next: producer, pendingValue: NumberFromInt64(2)}, want: listGeneratorInvalid},
+		{name: "invalid pending value while running", generator: &listGeneratorData{generating: true, next: producer, hasPendingValue: true, pendingValue: NumberFromInt64(2)}, want: listGeneratorInvalid},
+		{name: "invalid pending value after EOF", generator: &listGeneratorData{done: true, hasPendingValue: true, pendingValue: NumberFromInt64(2)}, want: listGeneratorInvalid},
+		{name: "invalid pending value after failure", generator: &listGeneratorData{err: permanentErr, hasPendingValue: true, pendingValue: NumberFromInt64(2)}, want: listGeneratorInvalid},
+		{name: "invalid pending flag without value", generator: &listGeneratorData{next: producer, hasPendingValue: true}, want: listGeneratorInvalid},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
