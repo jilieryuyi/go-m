@@ -1106,13 +1106,13 @@ func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, s
 		keys = append(keys, key)
 	}
 	if stats != nil {
-			sort.Slice(keys, func(i, j int) bool {
-				stats.SortComparisons++
-				return keys[i] < keys[j]
-			})
-		} else {
-			sort.Strings(keys)
-		}
+		sort.Slice(keys, func(i, j int) bool {
+			stats.SortComparisons++
+			return keys[i] < keys[j]
+		})
+	} else {
+		sort.Strings(keys)
+	}
 	if stats != nil {
 		stats.Candidates = len(keys)
 		if len(keys) > 0 { stats.Groups = 1 }
@@ -1428,7 +1428,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	for key, state := range states {
 		if stats != nil {
 			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
-				for _, buckets := range state.valueFrequency {
+			for _, buckets := range state.valueFrequency {
 					stats.FingerprintBuckets += len(buckets)
 				}
 		}
