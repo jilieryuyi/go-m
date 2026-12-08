@@ -511,8 +511,8 @@ func BenchmarkJoinOrderParetoStrategyCalibration(b *testing.B) {
 						b.StartTimer()
 						strategy.run(states, &stats)
 					}
-					b.ReportMetric(float64(stats.DominanceComparisons)/float64(max(1, b.N)), "comparisons/op")
-					b.ReportMetric(float64(stats.Groups)/float64(max(1, b.N)), "groups/op")
+					b.ReportMetric(float64(stats.DominanceComparisons)/float64(b.N), "comparisons/op")
+					b.ReportMetric(float64(stats.Groups)/float64(b.N), "groups/op")
 				})
 			}
 		}
