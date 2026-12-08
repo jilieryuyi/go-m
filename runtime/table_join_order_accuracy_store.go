@@ -183,29 +183,52 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("create Join accuracy snapshot directory: %w", err)
 	}
+
+	// Preserve the current primary only when it is fully readable and valid.
+	// A corrupt primary must never replace a known-good previous generation.
+	if current, readErr := readJoinAccuracySnapshotFile(store.Path); readErr == nil {
+		previousData, marshalErr := json.Marshal(current)
+		if marshalErr != nil {
+			return fmt.Errorf("encode previous Join accuracy snapshot: %w", marshalErr)
+		}
+		if err := writeJoinAccuracySnapshotAtomically(store.Path+".previous", previousData); err != nil {
+			return fmt.Errorf("preserve previous Join accuracy snapshot: %w", err)
+		}
+	} else if !errors.Is(readErr, os.ErrNotExist) {
+		// Keep the last known-good .previous file intact and proceed with the
+		// new validated snapshot; callers can still recover from that backup.
+	}
+	if err := writeJoinAccuracySnapshotAtomically(store.Path, data); err != nil {
+		return fmt.Errorf("replace Join accuracy snapshot: %w", err)
+	}
+	return nil
+}
+
+func writeJoinAccuracySnapshotAtomically(path string, data []byte) error {
+	dir := filepath.Dir(path)
 	file, err := os.CreateTemp(dir, ".join-accuracy-*.tmp")
 	if err != nil {
-		return fmt.Errorf("create temporary Join accuracy snapshot: %w", err)
+		return fmt.Errorf("create temporary snapshot: %w", err)
 	}
 	tempPath := file.Name()
 	defer os.Remove(tempPath)
 	if err := file.Chmod(0600); err != nil {
-		file.Close()
-		return fmt.Errorf("set Join accuracy snapshot permissions: %w", err)
+		_ = file.Close()
+		return fmt.Errorf("set snapshot permissions: %w", err)
 	}
 	if _, err := file.Write(data); err != nil {
-		file.Close()
-		return fmt.Errorf("write Join accuracy snapshot: %w", err)
+		_ = file.Close()
+		return fmt.Errorf("write snapshot: %w", err)
 	}
 	if err := file.Sync(); err != nil {
-		file.Close()
-		return fmt.Errorf("sync Join accuracy snapshot: %w", err)
+		_ = file.Close()
+		return fmt.Errorf("sync snapshot: %w", err)
 	}
 	if err := file.Close(); err != nil {
-		return fmt.Errorf("close Join accuracy snapshot: %w", err)
+		return fmt.Errorf("close snapshot: %w", err)
 	}
-	if err := os.Rename(tempPath, store.Path); err != nil {
-		return fmt.Errorf("replace Join accuracy snapshot: %w", err)
+	if err := os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("rename snapshot: %w", err)
 	}
 	if directory, err := os.Open(dir); err == nil {
 		_ = directory.Sync()
@@ -214,18 +237,10 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 	return nil
 }
 
-func (store *FileJoinOrderAccuracyStore) Load() (JoinOrderAccuracySnapshot, error) {
-	if store == nil || store.Path == "" {
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy file store requires a path")
-	}
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	file, err := os.Open(store.Path)
+func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error) {
+	file, err := os.Open(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return JoinOrderAccuracySnapshot{}, fmt.Errorf("%w: %s", ErrJoinOrderAccuracySnapshotNotFound, store.Path)
-		}
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("open Join accuracy snapshot: %w", err)
+		return JoinOrderAccuracySnapshot{}, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
@@ -255,6 +270,29 @@ func (store *FileJoinOrderAccuracyStore) Load() (JoinOrderAccuracySnapshot, erro
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("validate Join accuracy snapshot: %w", err)
 	}
 	return snapshot, nil
+}
+
+func (store *FileJoinOrderAccuracyStore) Load() (JoinOrderAccuracySnapshot, error) {
+	if store == nil || store.Path == "" {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy file store requires a path")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	primary, primaryErr := readJoinAccuracySnapshotFile(store.Path)
+	if primaryErr == nil {
+		return primary, nil
+	}
+	previous, previousErr := readJoinAccuracySnapshotFile(store.Path + ".previous")
+	if previousErr == nil {
+		return previous, nil
+	}
+	if errors.Is(primaryErr, os.ErrNotExist) && errors.Is(previousErr, os.ErrNotExist) {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("%w: %s", ErrJoinOrderAccuracySnapshotNotFound, store.Path)
+	}
+	return JoinOrderAccuracySnapshot{}, errors.Join(
+		fmt.Errorf("primary Join accuracy snapshot unavailable: %w", primaryErr),
+		fmt.Errorf("previous Join accuracy snapshot unavailable: %w", previousErr),
+	)
 }
 
 // SaveJoinOrderAccuracyTracker exports and persists a consistent tracker state.
