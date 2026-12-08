@@ -30,6 +30,13 @@ func tableJoinProbeKeyCacheBytes(keyCount int) (int64, error) {
 // JoinLazy buffers the right/build side and streams the left/probe side.
 // The build side is initialized on first Next, not when this plan is created.
 func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKind) (*Table, error) {
+	return t.joinLazyWithStrategy(right, leftKeys, rightKeys, kind, JoinStrategyHash)
+}
+
+func (t *Table) joinLazyWithStrategy(right *Table, leftKeys, rightKeys []string, kind JoinKind, strategy JoinStrategy) (*Table, error) {
+	if strategy != JoinStrategyHash && strategy != JoinStrategyNestedLoop {
+		return nil, fmt.Errorf("unsupported join strategy %d", strategy)
+	}
 	if t == nil || right == nil { return nil, fmt.Errorf("Table.JoinLazy requires two tables") }
 	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) { return nil, fmt.Errorf("Table.JoinLazy requires equally sized, non-empty key lists") }
 	if kind < JoinKindInner || kind > JoinKindRightSemi { return nil, fmt.Errorf("unsupported join kind %d", kind) }
@@ -65,7 +72,7 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 	joined, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		left, err := t.Iterate()
 		if err != nil { return nil, err }
-		return &streamJoinIterator{left:left, right:right, leftKeys:leftKeyPlan, rightKeys:rightKeyPlan, kind:kind, leftColumns:leftColumns}, nil
+		return &streamJoinIterator{left:left, right:right, leftKeys:leftKeyPlan, rightKeys:rightKeyPlan, kind:kind, strategy:strategy, leftColumns:leftColumns}, nil
 	})
 	if err != nil { return nil, err }
 	joined.planOperation = "Join"
