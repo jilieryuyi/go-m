@@ -38,6 +38,58 @@ type JoinOrderAccuracyLifecycleLocker interface {
 	AcquireLifecycleLock() (release func() error, err error)
 }
 
+// RecoverStaleJoinOrderAccuracyLock removes a stale lifecycle lock only after
+// an operator has independently confirmed that no process can still write the
+// associated snapshot. expectedOwner must exactly match the persisted owner
+// token; this prevents accidentally recovering a lock that changed since it
+// was inspected. The lock directory is first atomically moved aside so a new
+// owner can acquire the canonical path without racing cleanup of the old one.
+func RecoverStaleJoinOrderAccuracyLock(snapshotPath, expectedOwner string, confirmedNoActiveWriter bool) error {
+	if snapshotPath == "" {
+		return fmt.Errorf("Join accuracy snapshot path is required")
+	}
+	if expectedOwner == "" {
+		return fmt.Errorf("expected Join accuracy lock owner token is required")
+	}
+	if !confirmedNoActiveWriter {
+		return fmt.Errorf("refusing stale Join accuracy lock recovery without explicit no-active-writer confirmation")
+	}
+	lockPath := snapshotPath + ".lock"
+	ownerPath := filepath.Join(lockPath, "owner")
+	owner, err := os.ReadFile(ownerPath)
+	if err != nil {
+		return fmt.Errorf("read stale Join accuracy lock owner: %w", err)
+	}
+	if string(owner) != expectedOwner {
+		return fmt.Errorf("Join accuracy lock owner token changed; refusing recovery")
+	}
+	var suffix [12]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return fmt.Errorf("generate Join accuracy recovery quarantine name: %w", err)
+	}
+	quarantine := lockPath + ".recovery-" + hex.EncodeToString(suffix[:])
+	if err := os.Rename(lockPath, quarantine); err != nil {
+		return fmt.Errorf("quarantine stale Join accuracy lock: %w", err)
+	}
+	quarantinedOwner, err := os.ReadFile(filepath.Join(quarantine, "owner"))
+	if err != nil || string(quarantinedOwner) != expectedOwner {
+		restoreErr := os.Rename(quarantine, lockPath)
+		if err != nil {
+			err = fmt.Errorf("verify quarantined Join accuracy lock owner: %w", err)
+		} else {
+			err = fmt.Errorf("quarantined Join accuracy lock owner changed; refusing recovery")
+		}
+		if restoreErr != nil {
+			return errors.Join(err, fmt.Errorf("restore quarantined Join accuracy lock: %w", restoreErr))
+		}
+		return err
+	}
+	if err := os.RemoveAll(quarantine); err != nil {
+		return fmt.Errorf("remove quarantined stale Join accuracy lock %q: %w", quarantine, err)
+	}
+	return nil
+}
+
 // AcquireLifecycleLock reserves <snapshot-path>.lock using atomic directory
 // creation. The owner token prevents a delayed release from deleting a lock
 // directory that was externally replaced after the original lock disappeared.
