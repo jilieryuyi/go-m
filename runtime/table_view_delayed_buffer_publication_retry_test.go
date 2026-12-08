@@ -107,6 +107,7 @@ func TestTableViewOverDelayedBufferRetriesAfterSnapshotPublicationCancellation(t
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer independent.Close()
 	independentRow, independentOK, independentErr := independent.Next(NewEvaluationContext())
 	if independentErr != nil || !independentOK {
 		t.Fatalf("independent view Next=(row=%v, ok=%t, err=%v)", independentRow, independentOK, independentErr)
