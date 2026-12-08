@@ -1258,3 +1258,46 @@ func TestCloneTablePlanNodeWritesLineageDirectlyToDetachedRanges(t *testing.T) {
 		t.Fatal("mutating one node's lineage range corrupted another node")
 	}
 }
+
+func TestCloneTablePlanNodeHandlesVeryWidePreallocatedStorage(t *testing.T) {
+	const width = 2048
+	source := TablePlanNode{Operation: "Root", Children: make([]TablePlanNode, width)}
+	for i := range source.Children {
+		source.Children[i] = TablePlanNode{
+			ID:        strconv.Itoa(i),
+			Operation: "Branch",
+			Children: []TablePlanNode{{Operation: "Leaf"}},
+		}
+	}
+
+	clone := cloneTablePlanNode(source)
+	if len(clone.Children) != width || cap(clone.Children) != width {
+		t.Fatalf("root child range len/cap = %d/%d, want %d/%d", len(clone.Children), cap(clone.Children), width, width)
+	}
+	for i := range clone.Children {
+		child := &clone.Children[i]
+		if child.ID != strconv.Itoa(i) || len(child.Children) != 1 || child.Children[0].Operation != "Leaf" {
+			t.Fatalf("cloned branch %d is incomplete: %#v", i, child)
+		}
+		if cap(child.Children) != len(child.Children) {
+			t.Fatalf("branch %d child range capacity = %d, want %d", i, cap(child.Children), len(child.Children))
+		}
+	}
+	clone.Children[0].Children[0].Operation = "changed"
+	if source.Children[0].Children[0].Operation != "Leaf" || clone.Children[1].Children[0].Operation != "Leaf" {
+		t.Fatal("wide clone child ranges are not independently detached")
+	}
+}
+
+func BenchmarkCloneTablePlanNodeVeryWide(b *testing.B) {
+	const width = 4096
+	root := TablePlanNode{Operation: "Root", Children: make([]TablePlanNode, width)}
+	for i := range root.Children {
+		root.Children[i] = TablePlanNode{ID: strconv.Itoa(i), Operation: "Branch"}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneTablePlanNode(root)
+	}
+}
