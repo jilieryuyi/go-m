@@ -43,8 +43,10 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	staging := newRetainedByteReservation(context)
 	defer staging.Release()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.TransformColumnNames input schema snapshot"); err != nil { return Value{}, err }
-	if err := reserveTableColumnWorkspace(context, "Table.TransformColumnNames", int64(len(table.columns)), 160); err != nil {
-		return Value{}, err
+	planReservation := newRetainedByteReservation(context)
+	defer planReservation.Release()
+	if err := planReservation.Reserve(int64(len(table.columns)) * 160); err != nil {
+		return Value{}, fmt.Errorf("Table.TransformColumnNames workspace: %w", err)
 	}
 	columns := table.Columns()
 	if err := context.HostContext().Err(); err != nil { return Value{}, err }
@@ -73,7 +75,9 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	}
 
 	if err := context.HostContext().Err(); err != nil { return Value{}, err }
-	if err := reserveLazyProjectionSchema(context, len(columns), "Table.TransformColumnNames"); err != nil { return Value{}, err }
+	if err := planReservation.Reserve(int64(len(columns)) * 96); err != nil {
+		return Value{}, fmt.Errorf("Table.TransformColumnNames lineage workspace: %w", err)
+	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
@@ -85,17 +89,18 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 		}}, nil
 	})
 	if err != nil { return Value{}, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.TransformColumnNames"); err != nil { return Value{}, err }
 	result.planOperation = "TransformColumnNames"
 	result.planDetails = fmt.Sprintf("renames=%v maxLength=%d comparer=%t", renames, maxLength, comparer.Kind() == KindFunction)
 	result.planSources = []*Table{table}
-	if err := reserveTableColumnWorkspace(context, "Table.TransformColumnNames lineage", int64(len(columns)), 96); err != nil {
-		return Value{}, err
-	}
 	lineageOverrides := make(map[string]string, len(columns))
 	for i, column := range columns {
 		lineageOverrides[column.Name] = sourceNames[i]
 	}
 	result.columnLineage = tableIdentityColumnLineage(table, columns, lineageOverrides)
+	// The plan retains its rename map, source-name map, and lineage workspace.
+	// Transfer those charges only after every construction step succeeds.
+	planReservation.Detach()
 	return TableValue(result), nil
 }
 
