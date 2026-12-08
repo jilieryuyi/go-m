@@ -39,6 +39,10 @@ func BenchmarkStreamingJoin(b *testing.B) {
 		{"ScalarTwoKeys", false, 2, false, 256},
 		{"CompositeUniqueFallback", true, 0, false, 256},
 		{"CompositeHighDuplicateFallback", true, 16, false, 256},
+		{"ScalarUnique4096", false, 0, false, 4096},
+		{"ScalarHighDuplicate4096", false, 16, false, 4096},
+		{"ScalarAllDuplicate4096", false, 1, false, 4096},
+		{"CompositeUniqueFallback4096", true, 0, false, 4096},
 		{"ScalarLowSelectivity", false, 0, true, 1024},
 		{"CompositeLowSelectivityFallback", true, 0, true, 256},
 	} {
