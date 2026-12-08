@@ -624,7 +624,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	it.haveLeft = true
 	it.leftKeyPending = true
 	if it.stats != nil {
-		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1})
+		it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{ProbeRows: 1})
 	}
 	// Retain the fetched probe row before checking cancellation. A retry can
 	// resume key preparation without advancing the upstream iterator again.
@@ -728,7 +728,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if !equal {
 					it.candidateIndex++
 					it.resetPendingEquality()
-					if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
+					if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{CandidatePairs: 1}) }
 					continue
 				}
 				// Construct the output before committing the candidate cursor.
@@ -754,16 +754,17 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 					it.matched=true
 					if it.trackRight {it.rightMatched[ri]=true}
 					if it.stats != nil {
-						it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1, Matches: 1})
+						it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{CandidatePairs: 1, Matches: 1})
 					}
-					return row, true, nil
+					if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
+				return row, true, nil
 				}
 				it.candidateIndex++
 				it.resetPendingEquality()
 				it.matched=true
 				if it.trackRight {it.rightMatched[ri]=true}
 				if it.stats != nil {
-					it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1, Matches: 1})
+					it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{CandidatePairs: 1, Matches: 1})
 				}
 				// Left Semi Join is an existence test: after the first match,
 				// remaining rows in this key bucket cannot change the output.
@@ -772,7 +773,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if it.kind == JoinKindLeftSemi {
 					it.candidateIndex = len(it.candidates)
 					if it.stats != nil {
-						it.stats.addOperator("Join", TableOperatorStats{ShortCircuitProbeRows: 1})
+						it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{ShortCircuitProbeRows: 1})
 					}
 				}
 			}
@@ -780,9 +781,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			// candidate scan has completed. A cancellation during key extraction
 			// or comparison must not turn a partial zero into a measured zero.
 			if it.stats != nil {
-				it.stats.addOperator("Join", TableOperatorStats{CandidatePairsObserved: true})
+				it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{CandidatePairsObserved: true})
 				if it.kind == JoinKindLeftSemi {
-					it.stats.addOperator("Join", TableOperatorStats{ShortCircuitProbeRowsObserved: true})
+					it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{ShortCircuitProbeRowsObserved: true})
 				}
 			}
 			left,matched:=it.currentLeft,it.matched
@@ -793,7 +794,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			if !matched && it.kind == JoinKindLeftAnti {
 				it.haveLeft=false
 				it.commitOutputReservation()
-				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1}) }
 				return left, true, nil
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
@@ -810,11 +811,12 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				it.hasPendingOutput = false
 				it.haveLeft=false
 				it.commitOutputReservation()
-				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
-				return row,true,nil
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
+				return row, true, nil
 			}
 			it.haveLeft=false
-			if !matched && it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
+			if !matched && it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1}) }
 		}
 		ok,err:=it.loadLeft(ctx)
 		if err!=nil{return Value{},false,err}
@@ -836,7 +838,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if !it.rightMatched[i] {
 					it.commitRightTailRow(i)
 					if it.stats != nil {
-						it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1})
+						it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedRight: 1})
 					}
 					continue
 				}
@@ -852,6 +854,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				row := it.rightRows.rows[i]
 				it.commitRightTailRow(i)
 				it.commitOutputReservation()
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
 				return row, true, nil
 			}
 			if it.rightMatched[i] { it.commitRightTailRow(i); continue }
@@ -865,7 +868,8 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				row := it.rightRows.rows[i]
 				it.commitRightTailRow(i)
 				it.commitOutputReservation()
-				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedRight: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
 				return row, true, nil
 			}
 			if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
@@ -881,8 +885,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			it.hasPendingOutput = false
 			it.commitRightTailRow(i)
 			it.commitOutputReservation()
-			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
-			return row,true,nil
+			if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedRight: 1}) }
+			if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
+				return row, true, nil
 		}
 		// Exhaustion is terminal for this iterator. Release the probe cursor
 		// and retained build/index state now, and surface a close failure.
