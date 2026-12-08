@@ -129,6 +129,18 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 // with an M comparer. Single-column keys are passed as scalar values; multiple
 // keys are passed as a list in the declared key-column order.
 func (t *Table) GroupLazyWithComparer(keys []string, aggregations []TableAggregation, kind GroupKind, comparer Value) (*Table, error) {
+	return t.GroupLazyWithComparerAndContext(NewEvaluationContext(), keys, aggregations, kind, comparer)
+}
+
+// GroupLazyWithComparerAndContext accounts for the detached source-schema
+// snapshot and retained projected schema at lazy-plan construction time.
+func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, comparer Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.Group input schema snapshot"); err != nil { return nil, err }
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull && comparer.Kind() != KindFunction {
 		return nil, fmt.Errorf("Table.Group comparer must be a function or null")
 	}
@@ -154,6 +166,8 @@ func (t *Table) GroupLazyWithComparer(keys []string, aggregations []TableAggrega
 	}
 	keyCopy := append([]string(nil), keys...)
 	aggregationCopy := cloneTableAggregations(aggregations)
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.Group"); err != nil { return nil, err }
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind, comparer: comparer}, nil
 	})
@@ -192,7 +206,21 @@ func cloneTableAggregations(aggregations []TableAggregation) []TableAggregation 
 // contiguous grouping. It buffers only the active group and one lookahead row.
 // Unlike GroupLazy, it can emit the first group before consuming the full input.
 func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregation) (*Table, error) {
+	return t.GroupLocalStreamingWithContext(NewEvaluationContext(), keys, aggregations)
+}
+
+// GroupLocalStreamingWithContext snapshots the input schema before publishing
+// a streaming grouping plan, so iterator creation never performs an
+// unbudgeted schema copy after opening the source.
+func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys []string, aggregations []TableAggregation) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
+	inputColumns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
@@ -215,10 +243,12 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 	// aggregation dependency lists just as GroupLazy does, so caller mutation
 	// cannot rewrite retained plan metadata after construction.
 	aggregationCopy := cloneTableAggregations(aggregations)
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.GroupLocalStreaming"); err != nil { return nil, err }
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
-		return &localGroupStreamingIterator{inner: source, inputColumns: t.Columns(), keys: keyCopy, aggregations: aggregationCopy}, nil
+		return &localGroupStreamingIterator{inner: source, inputColumns: inputColumns, keys: keyCopy, aggregations: aggregationCopy}, nil
 	})
 	if err != nil { return nil, err }
 	grouped.planOperation = "Group"
