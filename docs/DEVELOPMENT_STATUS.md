@@ -1,3 +1,8 @@
+## P10-942 — Validate deep plan JSON and add traversal benchmarks
+
+Added a deep JSON round-trip regression for a 1,200-edge Table plan and allocation-reporting benchmarks for Plan, Explain, and JSON serialization at 256 edges. The test checks the decoded plan's depth and deterministic leaf ID. No benchmark numbers are claimed until execution is available. Details: `docs/P10-942.md`.
+- Validation pending: local Go tests, benchmarks, gofmt, race, and vet have not been run.
+
 ## P10-941 — Make live plan construction and rendering iterative
 
 Live Table plan construction now uses an explicit work stack, preserving live-source and detached-snapshot ordering. Explain and ExplainAnalyze also render with iterative preorder traversal. A 1,200-edge live Table chain regression covers plan construction and both text renderers. Standard-library JSON encoding remains a separate validation boundary. Details: `docs/P10-941.md`.
