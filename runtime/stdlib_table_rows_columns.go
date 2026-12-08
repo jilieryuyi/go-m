@@ -92,6 +92,16 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 			values[i] = make([]Value, 0, len(table.rows))
 		}
 	}
+	// Lazy sources do not expose a trustworthy row count. Grow each output
+	// column explicitly so the reservation tracks actual retained capacity,
+	// rather than charging one logical row while append may double capacity.
+	dynamicCapacity := 0
+	cellBytesPerRow := int64(len(columns))
+	const valueSlotBytes int64 = 24
+	if cellBytesPerRow > int64(^uint64(0)>>1)/valueSlotBytes {
+		return Value{}, fmt.Errorf("Table.ToColumns output capacity size overflow")
+	}
+	cellBytesPerRow *= valueSlotBytes
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
 	defer func() {
@@ -108,10 +118,34 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		row, ok, nextErr := iterator.Next(ctx)
 		if nextErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d: %w", rowIndex, nextErr) }
 		if !ok { break }
-		if !materialized {
-			if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToColumns"); err != nil {
-				return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+		if !materialized && rowIndex == dynamicCapacity {
+			newCapacity := 1
+			if dynamicCapacity > 0 {
+				if dynamicCapacity > int(^uint(0)>>1)/2 {
+					return Value{}, fmt.Errorf("Table.ToColumns row %d output capacity overflow", rowIndex)
+				}
+				newCapacity = dynamicCapacity * 2
 			}
+			maxInt64 := int64(^uint64(0) >> 1)
+			if cellBytesPerRow > 0 && int64(newCapacity) > maxInt64/cellBytesPerRow {
+				return Value{}, fmt.Errorf("Table.ToColumns row %d output capacity size overflow", rowIndex)
+			}
+			newBytes := int64(newCapacity) * cellBytesPerRow
+			if err := reservation.Reserve(newBytes); err != nil {
+				return Value{}, fmt.Errorf("Table.ToColumns row %d output capacity: %w", rowIndex, err)
+			}
+			for i := range values {
+				grown := make([]Value, len(values[i]), newCapacity)
+				copy(grown, values[i])
+				values[i] = grown
+			}
+			oldBytes := int64(dynamicCapacity) * cellBytesPerRow
+			if oldBytes > 0 {
+				if err := reservation.ReleaseBytes(oldBytes); err != nil {
+					return Value{}, fmt.Errorf("Table.ToColumns row %d release prior capacity: %w", rowIndex, err)
+				}
+			}
+			dynamicCapacity = newCapacity
 		}
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
