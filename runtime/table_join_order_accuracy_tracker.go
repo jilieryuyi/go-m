@@ -50,13 +50,13 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 	if feedback.ExecutionID == "" {
 		return fmt.Errorf("Join accuracy observation requires a distinct execution ID")
 	}
-	if len(plan.RelationOrder) != len(plan.EstimatedRowsAfterStep) ||
+	if len(plan.RelationOrder) != len(plan.EstimatedRowsAfterStep)+1 ||
 		len(feedback.ActualRowsAfterStep) != len(plan.EstimatedRowsAfterStep) {
 		return fmt.Errorf("Join accuracy observation stage shape does not match the optimizer plan")
 	}
-	fingerprints := make([]string, len(plan.RelationOrder))
-	for stage := range plan.RelationOrder {
-		fingerprint, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:stage+1])
+	fingerprints := make([]string, len(plan.EstimatedRowsAfterStep))
+	for stage := range fingerprints {
+		fingerprint, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:stage+2])
 		if err != nil {
 			return fmt.Errorf("Join accuracy stage %d fingerprint: %w", stage+1, err)
 		}
