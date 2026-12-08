@@ -569,8 +569,8 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 			}
 
 			// Apply the same stage policy to each statistics profile. This
-			// isolates whether a policy calibrated on topology/seed experiments
-			// behaves consistently when NDV and skew evidence changes.
+			// checks whether the policy previously used in topology/seed
+			// experiments behaves consistently as NDV and skew evidence changes.
 			const fixedCapacity = 32
 			fixedDiagnostics := new(joinOrderFrontierDiagnostics)
 			fixedPlan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
