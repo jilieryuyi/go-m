@@ -1,3 +1,7 @@
+## P10-1051 — Retry fused lazy projection with a replacement evaluation context
+
+Added a regression for a lazy projected field that exceeds the first context's byte budget. The fused Project → Filter → Distinct iterator must retain its pending row, accept a replacement context, retry only the failing field thunk, and avoid advancing the source twice. Validation pending. Details: `docs/P10-1051.md`.
+
 ## CI execution note — 2026-12-08
 
 The Actions runs for commits `255d0fb`, `dc8c27d`, and `2da1f5e` report all five jobs failing. Each job starts and completes within approximately two seconds, including the runner-only smoke job; the job-step API returns no steps and the log download endpoint returns `BlobNotFound`. This is consistent with a runner/job initialization failure before workflow steps execute, not evidence of a Go test failure. The exact cause remains unconfirmed because GitHub exposes no step logs. Do not mark formatting, tests, race, vet, fuzz, or Unicode validation as passed until a run actually executes its steps.
