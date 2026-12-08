@@ -149,3 +149,49 @@ func TestJoinStatisticsCatalogRemoveAndNilReceiver(t *testing.T) {
 		t.Fatalf("Remove did not release retained estimate: %+v", catalog.Usage())
 	}
 }
+
+
+func TestCollectAndPublishTableJoinStatisticsFeedsOptimizer(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
+	})
+	if err != nil { t.Fatal(err) }
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil { t.Fatal(err) }
+	if _, err := CollectAndPublishTableJoinStatistics(catalog, "left", 11, left, "left", [][]string{{"key"}}, NewEvaluationContext()); err != nil { t.Fatal(err) }
+	if _, err := CollectAndPublishTableJoinStatistics(catalog, "right", 22, right, "right", [][]string{{"key"}}, NewEvaluationContext()); err != nil { t.Fatal(err) }
+	leftRelation, ok := catalog.GetRelation("left", 11)
+	if !ok { t.Fatal("left relation snapshot missing") }
+	rightRelation, ok := catalog.GetRelation("right", 22)
+	if !ok { t.Fatal("right relation snapshot missing") }
+	plan, err := OptimizeInnerJoinOrder([]JoinOrderRelation{leftRelation, rightRelation}, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "key", RightKey: "key",
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 7 || plan.UsedHeuristic {
+		t.Fatalf("catalog statistics should preserve exact estimates: %+v", plan)
+	}
+}
+
+func TestCollectAndPublishFailureDoesNotReplaceExistingSnapshot(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil { t.Fatal(err) }
+	original := catalogFixtureStatistics("stable", "A", 2)
+	if _, err := catalog.Publish("stable", 1, original); err != nil { t.Fatal(err) }
+	if _, err := CollectAndPublishTableJoinStatistics(catalog, "stable", 2, nil, "stable", [][]string{{"key"}}, NewEvaluationContext()); err == nil {
+		t.Fatal("nil table should fail collection")
+	}
+	snapshot, ok := catalog.Get("stable", 1)
+	if !ok || snapshot.Statistics.Relation.KeyFrequencyByValue[joinOrderKeyName([]string{"key"})]["A"] != 2 {
+		t.Fatalf("failed collection replaced existing snapshot: %+v", snapshot)
+	}
+}
