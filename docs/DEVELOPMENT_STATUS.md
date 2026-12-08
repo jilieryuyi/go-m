@@ -1,3 +1,13 @@
+## CI execution note — P10-1068
+
+The P10-1067 workflow did not allocate runners: all five jobs failed with `runner_id: 0` and zero executed steps. P10-1068 has just been committed; its exact-HEAD workflow result is pending. No Go validation is claimed.
+
+## P10-1068 — Seeded Join strategy differential matrix
+
+Added twelve reproducible pseudo-random input seeds covering scalar numbers, text, nulls, nested list key values, duplicate distributions, and differing input cardinalities. Each seed compares complete ordered output rows from hash and nested-loop strategies across all eight Join kinds. Failure diagnostics retain the seed and Join kind. Test-only; standard library only. Details: `docs/P10-1068.md`.
+
+Validation remains pending a functioning Actions runner. Formatting, compilation, unit, race, vet, fuzz, and Unicode checks are not claimed as passing.
+
 ## CI execution note — P10-1067
 
 The exact-HEAD workflow for the prior main commit reported all five jobs failed before runner allocation: each job had `runner_id: 0` and an empty step list. No Go command ran. This remains an infrastructure/validation blocker; no test result is inferred.
