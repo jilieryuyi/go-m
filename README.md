@@ -1,3 +1,4 @@
+- [P10-1092 — Multi-stage Join cardinality oracle](docs/P10-1092.md)
 - [P10-1091 — Composite-key frequency oracle](docs/P10-1091.md)
 - [P10-1090 — Duplicate-key frequency oracle for Join execution](docs/P10-1090.md)
 - [P10-1089 — Exhaustive unique-key join cardinality oracle](docs/P10-1089.md)
