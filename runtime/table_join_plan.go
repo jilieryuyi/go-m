@@ -115,8 +115,9 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			predicate.LeftRelation == predicate.RightRelation || !validKeys {
 			return JoinOrderPlan{}, fmt.Errorf("invalid inner join predicate: %+v", predicate)
 		}
-		if predicate.ResidualSelectivityDenominator > 0 &&
-			predicate.ResidualSelectivityNumerator > predicate.ResidualSelectivityDenominator {
+		if (predicate.ResidualSelectivityDenominator == 0 && predicate.ResidualSelectivityNumerator != 0) ||
+			(predicate.ResidualSelectivityDenominator > 0 &&
+				predicate.ResidualSelectivityNumerator > predicate.ResidualSelectivityDenominator) {
 			return JoinOrderPlan{}, fmt.Errorf("invalid residual selectivity in predicate: %+v", predicate)
 		}
 		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicate)
