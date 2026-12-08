@@ -665,3 +665,57 @@ func BenchmarkRetainJoinOrderDPFrontierSignatureMaterialization(b *testing.B) {
 		})
 	}
 }
+
+func TestJoinOrderStateSignatureSeparatesEqualAggregatesWithDifferentExactDistributions(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 100,
+		work: 500,
+		order: []int{0, 1},
+		distinct: map[string]uint64{"k": 3},
+		maxFrequency: map[string]uint64{"k": 60},
+	}
+	left := base
+	left.valueFrequency = map[string]map[string]uint64{
+		"k": {"hot": 60, "warm": 30, "cold": 10},
+	}
+	right := base
+	right.valueFrequency = map[string]map[string]uint64{
+		"k": {"hot": 60, "warm": 20, "cold": 20},
+	}
+
+	leftSignature := joinOrderStateSignature(left)
+	rightSignature := joinOrderStateSignature(right)
+	if leftSignature == rightSignature {
+		t.Fatalf("different exact frequency distributions collapsed to one DP signature: %q", leftSignature)
+	}
+
+	retained := retainJoinOrderDPFrontierRanked([]joinOrderDPRankedState{
+		{state: left, signature: leftSignature},
+		{state: right, signature: rightSignature},
+	}, 2, false)
+	if len(retained) != 2 {
+		t.Fatalf("frontier retained %d states, want both distinct frequency distributions", len(retained))
+	}
+	if _, ok := retained[leftSignature]; !ok {
+		t.Fatal("frontier lost the 60/30/10 exact distribution")
+	}
+	if _, ok := retained[rightSignature]; !ok {
+		t.Fatal("frontier lost the 60/20/20 exact distribution")
+	}
+}
+
+func TestJoinOrderStateSignatureSeparatesExactDistributionsWithDifferentValueDomains(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 12,
+		distinct: map[string]uint64{"k": 2},
+		maxFrequency: map[string]uint64{"k": 8},
+	}
+	left := base
+	left.valueFrequency = map[string]map[string]uint64{"k": {"a": 8, "b": 4}}
+	right := base
+	right.valueFrequency = map[string]map[string]uint64{"k": {"a": 8, "c": 4}}
+
+	if joinOrderStateSignature(left) == joinOrderStateSignature(right) {
+		t.Fatal("different exact value domains must not share a DP state signature")
+	}
+}
