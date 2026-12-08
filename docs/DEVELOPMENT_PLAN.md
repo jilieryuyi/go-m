@@ -1,3 +1,12 @@
+# P10-1156 — Fail-closed snapshot save slot validation
+
+- [x] Distinguish missing slots from filesystem/path errors.
+- [x] Reject unsafe symlink/directory/path-replacement slots before Save mutates either file.
+- [x] Preserve existing corrupt-primary + valid-previous recovery behavior.
+- [x] Refuse to overwrite when both snapshot slots are corrupt.
+- [x] Add byte-preservation regression tests for unsafe and doubly corrupt slots.
+- [ ] Run focused/full tests, race detector, vet, fuzz, and supported-platform CI on exact HEAD.
+
 # P10-1155 — Persistent tracker shutdown and recovery retries
 
 - [x] Verify failed final flush retains dirty observations and keeps lifecycle lock held.
