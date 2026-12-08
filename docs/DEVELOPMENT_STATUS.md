@@ -1,3 +1,7 @@
+## P10-804 — Fused pipeline Close error replay
+
+Extended the cross-wrapper lifecycle matrix to both fused Project → Filter → Distinct and Filter → Project → Distinct iterators. Explicit Close errors must replay through Next and repeated Close; upstream cleanup remains exactly once. Test-only. Details: `docs/P10-804.md`.
+
 ## P10-803 — Cross-wrapper explicit Close error replay
 
 Expanded the explicit-Close lifecycle matrix across nine iterator wrappers. Each must replay an upstream Close failure through subsequent Next and repeated Close calls while closing the source exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-803.md`.
