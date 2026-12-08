@@ -83,7 +83,6 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 	columns := cloneTableColumns(original)
 	for i := range columns { columns[i].Name = names[i] }
 	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.PromoteHeaders"); err != nil { return Value{}, err }
-	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.DemoteHeaders"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
@@ -114,6 +113,7 @@ func tableDemoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 		newNames[i] = fmt.Sprintf("Column%d", i+1)
 		columns[i] = TableColumn{Name:newNames[i], TypeName:"any"}
 	}
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.DemoteHeaders"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
