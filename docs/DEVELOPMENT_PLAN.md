@@ -1,3 +1,8 @@
+## P10-1044 — Verify composite Group key framing
+
+- [x] Add boundary-collision regression for multi-component text keys.
+- [x] Add type-tag distinction regression for text versus numeric components.
+- [ ] Run gofmt, focused tests, full suite, race, and vet on exact HEAD.
 ## P10-1043 — Store one global Group index per encoded key
 
 - [x] Replace per-key candidate slices with one direct group index.
