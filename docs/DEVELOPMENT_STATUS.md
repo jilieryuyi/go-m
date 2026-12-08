@@ -1,3 +1,10 @@
+## P10-789 — Multi-row Join → Filter → Project lazy-field demand
+
+- Added a three-row Join → Filter → Project regression: first and third rows are rejected; only the retained middle row's projected payload thunk may run.
+- Verifies rejected payloads remain unforced, accepted payload is evaluated once, output is correct, upstream reaches EOF, and Close runs exactly once.
+- Test-only; no production/API/dependency/StandardLibraryVersion change. Task record: `docs/P10-789.md`.
+- Local execution remains unverified; exact-HEAD CI is required.
+
 ## P10-788 — Join → Filter → Project lazy-field demand
 
 - Added a Join → Filter → Project regression proving a row rejected by Filter does not force an unrelated lazy field selected by Project.
