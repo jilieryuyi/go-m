@@ -189,6 +189,82 @@ func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows
 	return cost
 }
 
+// JoinCardinalityInput describes row and distinct-key estimates for an equi-join.
+// Distinct-key counts should describe the join keys on their respective inputs.
+// The estimator assumes approximately uniform key frequencies and independent
+// key distributions; it is a planning prior, not an execution guarantee.
+type JoinCardinalityInput struct {
+	Kind JoinKind
+	LeftRows uint64
+	RightRows uint64
+	LeftDistinctKeys uint64
+	RightDistinctKeys uint64
+}
+
+// JoinCardinalityEstimate reports estimated output rows and the inner-match
+// component used to derive outer, semi, and anti join cardinalities.
+type JoinCardinalityEstimate struct {
+	Rows uint64
+	InnerMatches uint64
+	UsedHeuristic bool
+}
+
+// EstimateJoinCardinality estimates equi-join output cardinality without
+// floating-point arithmetic. The larger distinct-key count is used as the
+// denominator, a conservative uniform-distribution approximation. Saturating
+// multiplication keeps estimates defined for very large logical inputs.
+func EstimateJoinCardinality(in JoinCardinalityInput) (JoinCardinalityEstimate, error) {
+	if in.Kind < JoinKindInner || in.Kind > JoinKindRightSemi {
+		return JoinCardinalityEstimate{}, fmt.Errorf("unsupported join kind %d", in.Kind)
+	}
+	if in.LeftRows == 0 || in.RightRows == 0 {
+		out := JoinCardinalityEstimate{UsedHeuristic: true}
+		switch in.Kind {
+		case JoinKindLeftOuter, JoinKindFullOuter, JoinKindLeftAnti:
+			out.Rows = in.LeftRows
+		case JoinKindRightOuter, JoinKindFullOuter, JoinKindRightAnti:
+			out.Rows = in.RightRows
+		}
+		return out, nil
+	}
+	distinct := maxUint64(in.LeftDistinctKeys, in.RightDistinctKeys)
+	if distinct == 0 {
+		distinct = maxUint64(integerSqrtCeil(in.LeftRows), integerSqrtCeil(in.RightRows))
+	}
+	if distinct == 0 {
+		distinct = 1
+	}
+	matches := ceilDiv(saturatingMul(in.LeftRows, in.RightRows), distinct)
+	out := JoinCardinalityEstimate{InnerMatches: matches, UsedHeuristic: true}
+	leftMatched := minUint64(in.LeftRows, matches)
+	rightMatched := minUint64(in.RightRows, matches)
+	switch in.Kind {
+	case JoinKindInner:
+		out.Rows = matches
+	case JoinKindLeftOuter:
+		out.Rows = saturatingAdd(matches, in.LeftRows-leftMatched)
+	case JoinKindRightOuter:
+		out.Rows = saturatingAdd(matches, in.RightRows-rightMatched)
+	case JoinKindFullOuter:
+		out.Rows = saturatingAdd(matches, in.LeftRows-leftMatched)
+		out.Rows = saturatingAdd(out.Rows, in.RightRows-rightMatched)
+	case JoinKindLeftAnti:
+		out.Rows = in.LeftRows-leftMatched
+	case JoinKindRightAnti:
+		out.Rows = in.RightRows-rightMatched
+	case JoinKindLeftSemi:
+		out.Rows = leftMatched
+	case JoinKindRightSemi:
+		out.Rows = rightMatched
+	}
+	return out, nil
+}
+
+func minUint64(a, b uint64) uint64 {
+	if a < b { return a }
+	return b
+}
+
 // JoinStrategy identifies a physical join algorithm candidate.
 type JoinStrategy uint8
 
