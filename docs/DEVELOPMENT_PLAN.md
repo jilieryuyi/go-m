@@ -1,3 +1,10 @@
+## P10-938 — Verify lazy execution edges across eager snapshot boundaries
+
+- [x] Audit remaining live planSources assignments in table lazy execution paths.
+- [x] Keep live inputs for lazy Rename/Select/TransformColumns, AddIndexColumn, Combine, and standard-library adapters.
+- [x] Add a regression proving lazy execution works across a detached Materialize boundary.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-937 — Detach eager operator plan inputs
 
 - [x] Detach eager NestedJoin's two input plan edges.
