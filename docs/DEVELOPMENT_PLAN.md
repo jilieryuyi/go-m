@@ -1,3 +1,10 @@
+## P10-903 — Counted prefix terminal cursor cleanup
+
+- [x] Verify early source EOF releases the counted-prefix ListIterator and source producer.
+- [x] Verify permanent source errors release the adapter cursor and producer while remaining replayable.
+- [x] Preserve cursor retention and retry behavior for transient evaluation failures.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-863 follow-up — apply graph-aware reservations at snapshot boundaries
 
 - [x] Eager schema constructors charge one nested graph snapshot plus a separate column-only lookup index.
