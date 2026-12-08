@@ -2445,6 +2445,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			exactFrequencyAttempted := leftBuckets != nil || rightBuckets != nil
 			exactMatches, exactDistribution, exactDistributionAvailable := joinOrderExactFrequencyJoin(
 				leftBuckets, state.rows, rightBuckets, relations[candidate].Rows)
+			factors := factorScratch[:0]
 			residualDistributionRequested := first.ResidualKeyFrequencyByValue != nil
 			residualDistributionApplied := false
 			if exactDistributionAvailable && residualDistributionRequested {
@@ -2468,7 +2469,6 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			if exactDistributionAvailable {
 				estimate = JoinCardinalityEstimate{Rows: exactMatches, InnerMatches: exactMatches}
 			}
-			factors := factorScratch[:0]
 			if first.ResidualSelectivityDenominator > 0 {
 				factors = append(factors, joinSelectivityFactor{first.ResidualSelectivityNumerator, first.ResidualSelectivityDenominator})
 			}
