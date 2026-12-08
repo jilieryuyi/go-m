@@ -1,3 +1,7 @@
+## P10-825 — RightSemi/RightAnti emitted-row ownership
+
+Fixed a resource-ownership gap in `runtime/table_join_stream.go`: RightSemi and RightAnti previously returned a build-side row directly without detaching an output charge, even though iterator Close releases the materialized build snapshot reservation. Both paths now reserve an output-row charge, re-check cancellation, advance the tail cursor only on commit, and detach the charge to the caller. Added `runtime/table_join_right_semi_anti_output_ownership_test.go` covering byte-limit retry, cursor stability, and charge survival after Close. Details: `docs/P10-825.md`. Tests are committed but not yet executed; exact-HEAD focused, race, and full-suite validation remain required.
+
 ## P10-824 — Reservation Detach/Transfer linearization
 
 Added `runtime/byte_reservation_detach_transfer_test.go` with 256 concurrent rounds for the `Detach` versus `Transfer` race. It asserts both valid serializations: Transfer-first moves the retained charge before Detach makes it caller-owned; Detach-first preserves the charge in the origin and rejects the later Transfer. In both cases the token relinquishes its ownership metadata and a later Release must not refund caller-owned bytes. Details: `docs/P10-824.md`. The test is committed but has not been executed in this environment; do not treat commit creation or workflow dispatch as a test pass. Exact-HEAD focused unit/race tests and full-suite validation remain required.
