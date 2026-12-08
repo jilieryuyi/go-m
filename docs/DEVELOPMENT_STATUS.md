@@ -1,3 +1,8 @@
+## P10-910 — Table.ToRows retained-capacity accounting
+
+Fixed `Table.ToRows` to reserve its actual outer result-slice capacity before allocation and release superseded capacity reservations after growth. Added a lazy three-row regression that verifies capacity-four accounting and iterator cleanup. Details: `docs/P10-910.md`.
+- Local Go tests were not run; check CI on the exact final HEAD.
+
 ## P10-909 — Retry Table.FromRecords after pre-cancellation
 
 Fixed `recordsTableIterator.Next` so a host context canceled before the read returns cancellation without terminally closing the iterator, advancing the list, or invoking its source. Added a generated-list regression proving that a healthy retry on the same iterator returns the first row. Details: `docs/P10-909.md`.
