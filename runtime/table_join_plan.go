@@ -568,11 +568,33 @@ func joinOrderDPFrontierBudgetForSubsetCounts(
 	return legacy - int((uint64(legacy-globalBudget)*coverageScaled+99)/100)
 }
 
-func joinOrderLexicographicallyLess(left, right []int) bool {
-	for i := 0; i < len(left) && i < len(right); i++ {
-		if left[i] != right[i] { return left[i] < right[i] }
+// compareJoinOrderRelationOrder compares two relation sequences in one
+// pass. Frontier ranking calls this comparator repeatedly while maintaining
+// its bounded heap; a three-way result avoids scanning equal prefixes twice.
+func compareJoinOrderRelationOrder(left, right []int) int {
+	common := len(left)
+	if len(right) < common {
+		common = len(right)
 	}
-	return len(left) < len(right)
+	for i := 0; i < common; i++ {
+		if left[i] < right[i] {
+			return -1
+		}
+		if left[i] > right[i] {
+			return 1
+		}
+	}
+	if len(left) < len(right) {
+		return -1
+	}
+	if len(left) > len(right) {
+		return 1
+	}
+	return 0
+}
+
+func joinOrderLexicographicallyLess(left, right []int) bool {
+	return compareJoinOrderRelationOrder(left, right) < 0
 }
 
 // retainJoinOrderDPFrontier bounds one subset's path-dependent states. If
@@ -611,11 +633,8 @@ func retainJoinOrderDPFrontierRanked(
 		if left.state.work != right.state.work {
 			return left.state.work < right.state.work
 		}
-		if joinOrderLexicographicallyLess(left.state.order, right.state.order) {
-			return true
-		}
-		if joinOrderLexicographicallyLess(right.state.order, left.state.order) {
-			return false
+		if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
+			return order < 0
 		}
 		return left.signature < right.signature
 	}

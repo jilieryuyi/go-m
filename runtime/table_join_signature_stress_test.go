@@ -421,3 +421,30 @@ func BenchmarkRetainJoinOrderDPFrontierHighCardinality(b *testing.B) {
 		})
 	}
 }
+
+
+func TestCompareJoinOrderRelationOrderMatchesLexicographicReference(t *testing.T) {
+	rng := rand.New(rand.NewSource(1201))
+	for iteration := 0; iteration < 5000; iteration++ {
+		left := make([]int, rng.Intn(13))
+		right := make([]int, rng.Intn(13))
+		for i := range left { left[i] = rng.Intn(12) }
+		for i := range right { right[i] = rng.Intn(12) }
+		got := compareJoinOrderRelationOrder(left, right)
+		want := 0
+		if joinOrderLexicographicallyLess(left, right) {
+			want = -1
+		} else if joinOrderLexicographicallyLess(right, left) {
+			want = 1
+		}
+		if got != want {
+			t.Fatalf("iteration %d: compare(%v, %v) = %d, want %d", iteration, left, right, got, want)
+		}
+	}
+	if got := compareJoinOrderRelationOrder([]int{1, 2}, []int{1, 2, 0}); got >= 0 {
+		t.Fatalf("a strict prefix must sort first, got %d", got)
+	}
+	if got := compareJoinOrderRelationOrder([]int{1, 2, 0}, []int{1, 2}); got <= 0 {
+		t.Fatalf("a longer sequence must sort after its strict prefix, got %d", got)
+	}
+}

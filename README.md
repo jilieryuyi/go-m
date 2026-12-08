@@ -1,3 +1,4 @@
+- [P10-1201 — Compare Join frontier relation orders in one pass](docs/P10-1201.md)
 - [P10-1200 — High-cardinality Join DP frontier reference and benchmarks](docs/P10-1200.md)
 - [P10-1199 — Clear only populated Join signature scratch prefixes](docs/P10-1199.md)
 - [P10-1198 — Clear retained Join signature scratch references](docs/P10-1198.md)

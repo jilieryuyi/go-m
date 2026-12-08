@@ -5317,3 +5317,8 @@ Reduced per-signature scratch cleanup work. The previous call clears each entire
 ## P10-1200 — High-cardinality Join DP frontier reference and benchmarks
 
 Added a deterministic randomized differential test for bounded Join DP frontier retention. The reference implementation deduplicates by signature, ranks all unique representatives, applies the Top-K limit, and reserves the cheapest non-feedback lineage; the production heap implementation must return the same states and heuristic markings. Added allocation-reporting benchmarks at 256 unique candidates, 1,024 mixed candidates, and 4,096 duplicate-heavy candidates. This expands coverage of the frontier's high-cardinality and duplicate-heavy behavior without changing planner semantics. Tests and benchmarks have not yet been run in this environment.
+
+
+## P10-1201 — Compare Join frontier relation orders in one pass
+
+The ranked-frontier comparator previously called the lexicographic predicate twice for equal or ordered relation prefixes: once in each direction to distinguish less-than from equality. Replaced that pair with a three-way comparator that scans the common prefix once and then resolves strict-prefix ordering by length. The frontier heap and final sort now share this single-pass comparison path; the existing boolean helper delegates to it so other planner call sites retain identical ordering semantics. Added 5,000 deterministic randomized comparisons against the prior two-direction reference plus explicit strict-prefix checks. This is an algorithmic reduction in comparison work; benchmark results are not yet available and no measured speedup is claimed.
