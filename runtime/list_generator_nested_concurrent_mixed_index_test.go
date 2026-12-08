@@ -180,6 +180,9 @@ func TestNestedListGeneratorCanceledWaiterDoesNotPoisonActiveProducer(t *testing
 		waiterResult <- err
 	}()
 	<-waiterStarted
+	// Give the waiter an opportunity to enter ListItem and block on the
+	// producer before canceling its independent EvaluationContext.
+	time.Sleep(20 * time.Millisecond)
 	cancel()
 
 	select {
