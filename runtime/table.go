@@ -253,8 +253,17 @@ func (t *Table) planNode() TablePlanNode {
 func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 	var builder strings.Builder
 	builder.WriteString("Execution plan:\n")
-	var render func(TablePlanNode, int)
-	render = func(node TablePlanNode, depth int) {
+	type renderFrame struct {
+		node  TablePlanNode
+		depth int
+	}
+	plan := t.Plan()
+	stack := []renderFrame{{node: plan}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		frame := stack[last]
+		stack = stack[:last]
+		node, depth := frame.node, frame.depth
 		builder.WriteString(strings.Repeat("  ", depth))
 		fmt.Fprintf(&builder, "%s %s", node.ID, node.Operation)
 		if node.Details != "" { fmt.Fprintf(&builder, " (%s)", node.Details) }
@@ -263,14 +272,17 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 		}
 		if len(node.ColumnLineage) > 0 {
 			parts := make([]string, len(node.ColumnLineage))
-			for i, item := range node.ColumnLineage { parts[i] = item.OutputName + "<-" + item.SourceName
-		if len(item.SourcePath) > 0 { parts[i] += "." + strings.Join(item.SourcePath, ".") } }
+			for i, item := range node.ColumnLineage {
+				parts[i] = item.OutputName + "<-" + item.SourceName
+				if len(item.SourcePath) > 0 { parts[i] += "." + strings.Join(item.SourcePath, ".") }
+			}
 			fmt.Fprintf(&builder, " {lineage: %s}", strings.Join(parts, ", "))
 		}
 		builder.WriteByte('\n')
-		for _, child := range node.Children { render(child, depth+1) }
+		for i := len(node.Children) - 1; i >= 0; i-- {
+			stack = append(stack, renderFrame{node: node.Children[i], depth: depth + 1})
+		}
 	}
-	render(t.Plan(), 0)
 	if stats == nil {
 		builder.WriteString("Observed operator totals: unavailable")
 		return strings.TrimSuffix(builder.String(), "\n")
@@ -332,8 +344,17 @@ func formatColumnLineage(lineage []ColumnLineage) string {
 // Explain renders Plan as a stable indented tree suitable for logs and tests.
 func (t *Table) Explain() string {
 	var builder strings.Builder
-	var render func(TablePlanNode, int)
-	render = func(node TablePlanNode, depth int) {
+	type renderFrame struct {
+		node  TablePlanNode
+		depth int
+	}
+	plan := t.Plan()
+	stack := []renderFrame{{node: plan}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		frame := stack[last]
+		stack = stack[:last]
+		node, depth := frame.node, frame.depth
 		builder.WriteString(strings.Repeat("  ", depth))
 		builder.WriteString(node.Operation)
 		if node.Details != "" { builder.WriteString(" ("); builder.WriteString(node.Details); builder.WriteByte(')') }
@@ -344,9 +365,10 @@ func (t *Table) Explain() string {
 			builder.WriteString(" {lineage: "); builder.WriteString(formatColumnLineage(node.ColumnLineage)); builder.WriteByte('}')
 		}
 		builder.WriteByte('\n')
-		for _, child := range node.Children { render(child, depth+1) }
+		for i := len(node.Children) - 1; i >= 0; i-- {
+			stack = append(stack, renderFrame{node: node.Children[i], depth: depth + 1})
+		}
 	}
-	render(t.Plan(), 0)
 	return strings.TrimSuffix(builder.String(), "\n")
 }
 
