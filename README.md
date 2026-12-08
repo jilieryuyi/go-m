@@ -1,3 +1,4 @@
+- [P10-855 — Table.FromList row-scoped splitter scratch ownership](docs/P10-855.md)
 - [P10-854 — CSV quoting peak scratch accounting](docs/P10-854.md)
 - [P10-853 — ToList temporary scratch and ToColumns capacity accounting](docs/P10-853.md)
 - [P10-852 — Scoped budget ownership for eager table conversions](docs/P10-852.md)
