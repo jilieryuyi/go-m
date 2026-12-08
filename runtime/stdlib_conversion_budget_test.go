@@ -111,8 +111,8 @@ func TestTableFromListReservesOutputIncrementally(t *testing.T) {
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte budget error on second row", err)
 	}
-	if got := ctx.BytesConsumed(); got != 147 {
-		t.Fatalf("bytes consumed = %d, want 147 for default splitter scratch before row reservation", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after failed row releases its splitter scratch", got)
 	}
 }
 
@@ -124,8 +124,8 @@ func TestTableFromListExtraValuesListChargesRetainedOverflow(t *testing.T) {
 	}
 	// The two-column record is admitted; the nested overflow list must be
 	// rejected before its backing slice is allocated.
-	if got := ctx.BytesConsumed(); got != 189 {
-		t.Fatalf("bytes consumed = %d, want 189 for three-part splitter scratch before row reservation", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after failed row releases its splitter scratch", got)
 	}
 }
 
@@ -321,8 +321,8 @@ func TestTableFromListReservesDefaultSplitterScratchBeforeSplitting(t *testing.T
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte limit for output row after scratch reservation", err)
 	}
-	if got := ctx.BytesConsumed(); got != 147 {
-		t.Fatalf("bytes consumed = %d, want 147 for admitted splitter scratch", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after row-output rejection releases temporary splitter storage", got)
 	}
 }
 
@@ -347,5 +347,20 @@ func TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget(t *testing
 				t.Fatalf("bytes consumed = %d, want %d", got, test.wantBytes)
 			}
 		})
+	}
+}
+
+
+func TestTableFromListReleasesPreviousRowSplitterScratch(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
+	_, err := evalBudgetedM(t, `Table.FromList({"a,b", "c,d"})`, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit on second row", err)
+	}
+	// First row retains its 3 bytes of split text plus 112 bytes of row
+	// storage and a 24-byte outer row slot. Its 144-byte splitter staging
+	// charge must have been released before the second row is processed.
+	if got, want := ctx.BytesConsumed(), int64(139); got != want {
+		t.Fatalf("bytes consumed = %d, want %d for first-row output only", got, want)
 	}
 }
