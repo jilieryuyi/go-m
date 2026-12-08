@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -168,5 +169,53 @@ func BenchmarkCloneJoinValueFrequencyBuckets(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_ = cloneJoinValueFrequencyBuckets(source)
+	}
+}
+
+
+func TestJoinOrderDPHistoryMaterializesForwardOrder(t *testing.T) {
+	var history *joinOrderDPHistory
+	rows := []uint64{90, 40, 12}
+	ndv := []uint64{30, 14, 5}
+	skew := []float64{1.5, 2.25, 3.75}
+	for i := range rows {
+		history = appendJoinOrderDPHistory(history, rows[i], ndv[i], skew[i])
+	}
+	gotRows, gotNDV, gotSkew := materializeJoinOrderDPHistory(history)
+	if !reflect.DeepEqual(gotRows, rows) {
+		t.Fatalf("rows history = %v, want %v", gotRows, rows)
+	}
+	if !reflect.DeepEqual(gotNDV, ndv) {
+		t.Fatalf("NDV history = %v, want %v", gotNDV, ndv)
+	}
+	if !reflect.DeepEqual(gotSkew, skew) {
+		t.Fatalf("skew history = %v, want %v", gotSkew, skew)
+	}
+	if history.depth != len(rows) {
+		t.Fatalf("history depth = %d, want %d", history.depth, len(rows))
+	}
+}
+
+func TestJoinOrderDPHistoryBranchesShareImmutablePrefix(t *testing.T) {
+	root := appendJoinOrderDPHistory(nil, 100, 20, 1.0)
+	left := appendJoinOrderDPHistory(root, 50, 10, 1.5)
+	right := appendJoinOrderDPHistory(root, 25, 8, 2.0)
+	if left.parent != root || right.parent != root {
+		t.Fatal("branches do not share their immutable parent")
+	}
+	leftRows, _, _ := materializeJoinOrderDPHistory(left)
+	rightRows, _, _ := materializeJoinOrderDPHistory(right)
+	if !reflect.DeepEqual(leftRows, []uint64{100, 50}) || !reflect.DeepEqual(rightRows, []uint64{100, 25}) {
+		t.Fatalf("branch histories differ: left=%v right=%v", leftRows, rightRows)
+	}
+}
+
+func BenchmarkAppendJoinOrderDPHistory(b *testing.B) {
+	for i := 0; i < b.N; i++ {
+		var history *joinOrderDPHistory
+		for step := 0; step < 12; step++ {
+			history = appendJoinOrderDPHistory(history, uint64(1000-step), uint64(100-step), float64(step)/10)
+		}
+		_, _, _ = materializeJoinOrderDPHistory(history)
 	}
 }

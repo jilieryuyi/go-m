@@ -1,3 +1,7 @@
+## P10-1172 — Share Join DP metric history
+
+Replaced three per-transition metric-slice copies with an immutable parent-linked history. Winning-plan materialization restores the public arrays in forward order; relation-order handling is unchanged. Added branch/materialization tests and a benchmark. Validation pending. Details: docs/P10-1172.md.
+
 ## P10-1171 — Share immutable singleton Join DP statistics
 
 Singleton starting states now share the common initial distinct-count and max-frequency maps. DP transitions retain copy-before-write semantics, so each branch still owns mutable updates. This removes redundant initial map copies per relation. Validation pending. Details: docs/P10-1171.md.

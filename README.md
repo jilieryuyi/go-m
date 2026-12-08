@@ -1,3 +1,4 @@
+- [P10-1172 — Share Join DP metric history](docs/P10-1172.md)
 - [P10-1171 — Share immutable singleton Join DP statistics](docs/P10-1171.md)
 - [P10-1170 — Reduce exact Join frequency-map copying](docs/P10-1170.md)
 - [P10-1169 — Reduce Join DP state-signature formatting overhead](docs/P10-1169.md)

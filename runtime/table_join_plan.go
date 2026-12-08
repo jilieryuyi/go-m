@@ -178,6 +178,14 @@ func applyJoinSelectivityFactors(rows uint64, factors []joinSelectivityFactor) u
 	return n.Uint64()
 }
 
+type joinOrderDPHistory struct {
+	parent *joinOrderDPHistory
+	rows uint64
+	ndv uint64
+	skewRatio float64
+	depth int
+}
+
 type joinOrderDPState struct {
 	rows uint64
 	work uint64
@@ -189,9 +197,32 @@ type joinOrderDPState struct {
 	// valueFrequency retains complete exact distributions for join-key
 	// vectors whose frequencies remain derivable after prior joins.
 	valueFrequency map[string]map[string]uint64
-	rowsAfter []uint64
-	ndvAfter []uint64
-	skewRatioAfter []float64
+	history *joinOrderDPHistory
+}
+
+// appendJoinOrderDPHistory adds one immutable step without copying the
+// accumulated metric slices. A candidate state owns only this small node.
+func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64) *joinOrderDPHistory {
+	depth := 1
+	if parent != nil {
+		depth = parent.depth + 1
+	}
+	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, depth: depth}
+}
+
+// materializeJoinOrderDPHistory restores the public plan slices in forward
+// execution order after the winning DP state has been selected.
+func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uint64, skewRatio []float64) {
+	if history == nil {
+		return nil, nil, nil
+	}
+	rows = make([]uint64, history.depth)
+	ndv = make([]uint64, history.depth)
+	skewRatio = make([]float64, history.depth)
+	for node, index := history, history.depth-1; node != nil; node, index = node.parent, index-1 {
+		rows[index], ndv[index], skewRatio[index] = node.rows, node.ndv, node.skewRatio
+	}
+	return rows, ndv, skewRatio
 }
 
 func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
@@ -874,9 +905,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
-				rowsAfter: append(append([]uint64(nil), state.rowsAfter...), nextRows),
-				ndvAfter: append(append([]uint64(nil), state.ndvAfter...), stepNDV),
-				skewRatioAfter: append(append([]float64(nil), state.skewRatioAfter...), skewRatio),
+				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio),
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
@@ -918,11 +947,12 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			best, firstBest = candidate, false
 		}
 	}
+	rowsAfter, ndvAfter, skewRatioAfter := materializeJoinOrderDPHistory(best.history)
 	return JoinOrderPlan{
 		RelationOrder: best.order,
-		EstimatedRowsAfterStep: best.rowsAfter,
-		EstimatedJoinKeyDistinctAfterStep: best.ndvAfter,
-		EstimatedJoinSkewRatioAfterStep: best.skewRatioAfter,
+		EstimatedRowsAfterStep: rowsAfter,
+		EstimatedJoinKeyDistinctAfterStep: ndvAfter,
+		EstimatedJoinSkewRatioAfterStep: skewRatioAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
 		StatisticsEvidence: statisticsEvidence,

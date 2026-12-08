@@ -1,3 +1,7 @@
+## P10-1172 — Persistent Join DP metric history
+
+Candidate states now share immutable metric-history prefixes rather than copying rows, NDV, and skew slices at every transition. Public plan arrays are materialized once for the winner. Validation pending.
+
 ## P10-1171 — Reuse immutable singleton statistics
 
 Removed redundant per-start clones of the initial NDV and max-frequency maps. These maps are shared only while immutable; transitions clone before mutation, preserving branch isolation. Validation pending.
