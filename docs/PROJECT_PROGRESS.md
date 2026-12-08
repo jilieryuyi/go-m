@@ -5426,3 +5426,7 @@ Added an eight-relation complete equality graph with 28 predicates. Corrected th
 ## P10-1225 — Predicate-order invariance for dense Join graphs
 
 Added an eight-relation complete equality graph regression that reverses predicate order and swaps each predicate's left/right endpoints and key names. The production optimizer must return the same named relation order and estimated work. This checks determinism across predicate representation, complementing P10-1223's relation-input permutation test. The earlier GitHub Actions run and its retry both report five failed jobs, but the integration exposes no step logs or details, so the cause is unresolved. Local Go tests, race, and vet remain unverified. Details: `docs/P10-1225.md`.
+
+## P10-1226 — Frontier pruning continuation preservation
+
+Added a focused frontier-level regression with eight distinct candidates and a three-state budget. The strongest NDV candidate for a future equality-join key is intentionally the most expensive candidate, forcing ordinary Top-K to drop it; the production cardinality-reservation path must retain it alongside the minimum-cardinality state. This directly exercises a constrained frontier rather than inferring pruning from heuristic metadata. The prior P10-1225 workflow reported five failed jobs without accessible logs; cause remains unknown. This new change has not yet been validated locally or by CI. Details: `docs/P10-1226.md`.
