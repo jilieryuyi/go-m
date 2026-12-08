@@ -500,6 +500,54 @@ func TestJoinOrderAdaptiveFrontierBudgetBoundsAndInputImmutability(t *testing.T)
 	}
 }
 
+func TestJoinOrderFrontierDiagnosticsPreserveAdaptiveBudgetDecision(t *testing.T) {
+	const relationCount = 8
+	relations := make([]JoinOrderRelation, relationCount)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("adaptive_diag_r%d", i),
+			Rows: uint64(1000 + i*100),
+			DistinctKeys: make(map[string]uint64),
+			MaxKeyFrequency: make(map[string]uint64),
+		}
+	}
+	var predicates []JoinOrderPredicate
+	for left := 0; left < relationCount; left++ {
+		for right := left + 1; right < relationCount; right++ {
+			key := fmt.Sprintf("adaptive_diag_%d_%d", left, right)
+			relations[left].DistinctKeys[key] = 100 + uint64(left*3+right)
+			relations[right].DistinctKeys[key] = 110 + uint64(right*2+left)
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: key, RightKey: key,
+			})
+		}
+	}
+	diagnostics := new(joinOrderFrontierDiagnostics)
+	_, err := optimizeInnerJoinOrderWithAdaptiveFrontierBudget(
+		relations, predicates, nil, 64, nil, diagnostics,
+	)
+	if err != nil {
+		t.Fatalf("adaptive optimizer: %v", err)
+	}
+	if len(diagnostics.RetentionEvents) == 0 {
+		t.Fatal("expected retention events")
+	}
+	for i, event := range diagnostics.RetentionEvents {
+		if event.BaselineBudget <= 0 {
+			t.Fatalf("event %d has invalid baseline budget %d", i, event.BaselineBudget)
+		}
+		if event.Budget <= 0 || event.Budget > event.CandidateCount {
+			t.Fatalf("event %d has invalid final budget %d for %d candidates", i, event.Budget, event.CandidateCount)
+		}
+		if event.Budget > event.BaselineBudget*2 {
+			t.Fatalf("event %d exceeded adaptive expansion bound: baseline=%d final=%d", i, event.BaselineBudget, event.Budget)
+		}
+		if event.Budget > 64 {
+			t.Fatalf("event %d exceeded global hard cap: %d", i, event.Budget)
+		}
+	}
+}
+
 func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 	const relationCount = 8
 	profiles := []struct {
