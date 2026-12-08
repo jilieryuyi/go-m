@@ -54,6 +54,15 @@ func TestTableIterateWithStatsJoinMatchCountersAcrossKinds(t *testing.T) {
 			if got.CandidatePairs != 1 || got.Matches != 1 {
 				t.Fatalf("candidate/match counters=%#v, want 1/1", got)
 			}
+			wantShortCircuit := uint64(0)
+			if test.kind == JoinKindLeftSemi { wantShortCircuit = 1 }
+			if got.ShortCircuitProbeRows != wantShortCircuit {
+				t.Fatalf("short-circuit probe rows=%d, want %d for %s", got.ShortCircuitProbeRows, wantShortCircuit, test.name)
+			}
+			cost := EstimateJoinCostFromOperatorStats(got)
+			if cost.ShortCircuitProbeRows != wantShortCircuit || !cost.HasObservedShortCircuit {
+				t.Fatalf("cost estimate did not retain short-circuit telemetry: %+v", cost)
+			}
 			if got.UnmatchedLeft != test.wantUnmatchedLeft || got.UnmatchedRight != test.wantUnmatchedRight {
 				t.Fatalf("unmatched counters=(%d,%d), want (%d,%d); all stats=%#v",
 					got.UnmatchedLeft, got.UnmatchedRight, test.wantUnmatchedLeft, test.wantUnmatchedRight, got)
