@@ -1,3 +1,7 @@
+## P10-1060 — Reuse eager Distinct row scratch budget
+
+Distinct now refunds each detached row-field vector reservation immediately after canonical key encoding/fingerprinting instead of accumulating scratch charges across the input scan. Unique-key and composite fallback reservations remain retained for the duration of the operation. Added a 1,024-row all-duplicate regression under a 4 KiB byte budget. Go validation and benchmark measurements remain pending. Details: `docs/P10-1060.md`.
+
 ## CI execution note — P10-1059
 
 The workflow for Distinct budgeting runtime commit `c04ac72` (run `48049505229`) again failed all five jobs before runner allocation. Every job reports `runner_id: 0` and an empty `steps` array. No Go formatting, compilation, unit test, race, vet, fuzz, or Unicode command ran. P10-1059 validation remains pending.
