@@ -1,3 +1,11 @@
+## P10-926 — Release Record.ToTable source after traversal
+
+- [x] Audit Record.ToTable iterator source-reference lifecycle.
+- [x] Clear the retained source Record on explicit Close.
+- [x] Clear the retained source Record on clean EOF.
+- [x] Verify repeated Next after Close/EOF remains clean and stable.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-925 — Record/Table conversion failure ownership
 
 - [x] Audit Record.ToTable lazy row production and Record.FromTable materialization ownership.
