@@ -1,3 +1,11 @@
+# P10-1149 — Read-only snapshot lock inspection
+
+- [x] Inspect lifecycle and snapshot-I/O lock state without modifying the filesystem.
+- [x] Report missing, empty, and initialized lock directories.
+- [x] Expose only regular-file owner tokens for exact-token recovery workflows.
+- [x] Add tests for missing/empty/initialized locks, invalid paths, and owner symlink handling.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and platform-specific filesystem validation on exact HEAD.
+
 # P10-1148 — Recovery of locks interrupted before owner initialization
 
 - [x] Add explicit operator-confirmed recovery for empty lifecycle lock directories left before owner-token creation.
