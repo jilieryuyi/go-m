@@ -228,7 +228,9 @@ func EstimateJoinCardinality(in JoinCardinalityInput) (JoinCardinalityEstimate, 
 		}
 		return out, nil
 	}
-	distinct := maxUint64(in.LeftDistinctKeys, in.RightDistinctKeys)
+	leftDistinct := minUint64(in.LeftDistinctKeys, in.LeftRows)
+	rightDistinct := minUint64(in.RightDistinctKeys, in.RightRows)
+	distinct := maxUint64(leftDistinct, rightDistinct)
 	if distinct == 0 {
 		distinct = maxUint64(integerSqrtCeil(in.LeftRows), integerSqrtCeil(in.RightRows))
 	}
