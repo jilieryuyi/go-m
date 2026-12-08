@@ -1,3 +1,7 @@
+## P10-863 — Nested semantic type graph budgeting
+
+Replaced per-column-only typed-schema accounting with a deterministic logical estimate of nested semantic type graphs. The iterative estimator handles shared pointer subgraphs and recursive pointer graphs, checks cancellation and overflow, and is used to reserve staging before typed schema allocations. Table.FromRecords now accounts for nested type graphs in each of its three retained schema snapshots. Added graph-size, sharing, recursion, insufficient-budget, and rollback tests. Go tests, gofmt, race, and vet remain pending.
+
 ## P10-862 — Deep schema type isolation and single-pass snapshot cloning
 
 Typed table schema extraction now reads the immutable graph already owned by TypeValue and clones each field type only once into the published TableColumn schema, avoiding the previous whole-graph TypeInfo clone plus per-field clone. Cancellation is checked between fields, with transaction rollback on cancellation. Added nested type-graph isolation tests for NewTable, Columns, Table.clone, FromRecords and TypeValue schema extraction, plus cancellation rollback coverage. Go tests, gofmt, race, and vet remain pending.
