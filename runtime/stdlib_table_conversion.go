@@ -295,6 +295,11 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if len(args) == 0 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ToList table: %w", ErrTypeMismatch) }
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
+	var combiner Value
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.ToList combiner: %w", ErrTypeMismatch) }
+		combiner = args[1]
+	}
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	// Table.Columns deep-copies the schema and nested semantic type graphs.
 	// Admit that temporary snapshot before acquiring the source iterator.
@@ -303,11 +308,6 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-	var combiner Value
-	if len(args) > 1 && args[1].Kind() != KindNull {
-		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.ToList combiner: %w", ErrTypeMismatch) }
-		combiner = args[1]
-	}
 	reservation := newRetainedByteReservation(ctx)
 	defer func() {
 		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
