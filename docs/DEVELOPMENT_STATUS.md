@@ -1,3 +1,8 @@
+## P10-907 — Table.Column cancellation test contract alignment
+
+Corrected two lifecycle tests made inconsistent by P10-906. Pre-canceled requests now assert zero source acquisition and successful later retry; the close-failure case now cancels during the opened iterator's Next call, preserving coverage of in-flight cleanup and terminal close failure. Test-only correction. Details: `docs/P10-907.md`.
+- Local Go tests were not run. Verify CI against final HEAD.
+
 ## P10-906 — Pre-canceled Table.Column source-open boundary
 
 Fixed `tableColumnListState.next` to check the consumer context before calling the table iterator factory. A pre-canceled column read no longer opens a source only to close it on the first Next; cancellation remains retryable. Added `TestTableColumnListDoesNotOpenSourceForPreCanceledContext` to assert zero factory calls and a successful later retry. Production + regression test. Details: `docs/P10-906.md`.
