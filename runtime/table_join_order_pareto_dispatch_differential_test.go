@@ -250,3 +250,23 @@ func TestJoinOrderDominanceCheckOrderingMatchesMeasuredReference(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinOrderDominanceStatisticsShapeBenchmarksExerciseDeepChecks(t *testing.T) {
+	profiles := []struct {
+		name string
+		distinctKeys, maxFrequencyKeys, histogramKeys, bucketsPerHistogram int
+	}{
+		{name: "distinct_heavy", distinctKeys: 256, maxFrequencyKeys: 64, histogramKeys: 64, bucketsPerHistogram: 4},
+		{name: "max_frequency_heavy", distinctKeys: 64, maxFrequencyKeys: 256, histogramKeys: 64, bucketsPerHistogram: 4},
+		{name: "many_histogram_maps", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 256, bucketsPerHistogram: 4},
+		{name: "few_wide_histograms", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 2, bucketsPerHistogram: 512},
+	}
+	for _, profile := range profiles {
+		left, right := makeJoinOrderDominanceBenchmarkPair(profile.distinctKeys, profile.maxFrequencyKeys, profile.histogramKeys, profile.bucketsPerHistogram)
+		got := joinOrderDPStateDominates(left, right)
+		want := joinOrderDPStateDominatesMeasured(left, right, nil)
+		if !got || got != want {
+			t.Fatalf("%s: reordered=%t reference=%t, want both true", profile.name, got, want)
+		}
+	}
+}
