@@ -726,6 +726,7 @@ func TestJoinShortCircuitStatsMergeWithSaturatingSumAndObservation(t *testing.T)
 	delta := TableOperatorStats{
 		ShortCircuitProbeRows: 2,
 		CandidatePairsObserved: true,
+		ShortCircuitProbeRowsObserved: true,
 	}
 	got := mergeTableOperatorStats(current, delta)
 	if got.ShortCircuitProbeRows != ^uint64(0) {
@@ -734,11 +735,14 @@ func TestJoinShortCircuitStatsMergeWithSaturatingSumAndObservation(t *testing.T)
 	if !got.CandidatePairsObserved {
 		t.Fatal("candidate-scan observation was lost while merging short-circuit telemetry")
 	}
+	if !got.ShortCircuitProbeRowsObserved {
+		t.Fatal("short-circuit observation was lost while merging telemetry")
+	}
 
 	// A later snapshot with no observations must not erase an earlier one,
 	// and an observed zero remains distinguishable from missing telemetry.
 	got = mergeTableOperatorStats(got, TableOperatorStats{})
-	if got.ShortCircuitProbeRows != ^uint64(0) || !got.CandidatePairsObserved {
+	if got.ShortCircuitProbeRows != ^uint64(0) || !got.CandidatePairsObserved || !got.ShortCircuitProbeRowsObserved {
 		t.Fatalf("subsequent empty delta changed merged telemetry: %#v", got)
 	}
 }
