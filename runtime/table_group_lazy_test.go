@@ -804,3 +804,42 @@ func TestLazyGroupPlansOwnAggregationDependencySlices(t *testing.T) {
 		})
 	}
 }
+
+
+func TestLocalGroupStreamingAccountsAndTransfersKeyVectorReservation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
+	iterator := &localGroupStreamingIterator{
+		keys: []string{"key"},
+		candidate: row,
+		hasCandidate: true,
+	}
+	first := NewEvaluationContextWithLimits(nil, 100, 1024)
+	if err := iterator.prepareCandidateKeys(first); err != nil {
+		t.Fatalf("prepare candidate keys: %v", err)
+	}
+	if got := first.BytesConsumed(); got != 24 {
+		t.Fatalf("candidate key-vector bytes = %d, want 24", got)
+	}
+	if err := iterator.activateCandidate(first); err != nil {
+		t.Fatalf("activate candidate: %v", err)
+	}
+	if got := first.BytesConsumed(); got != 48 {
+		t.Fatalf("active row plus key-vector bytes = %d, want 48", got)
+	}
+	if iterator.activeKeyBytes != 24 || iterator.candidateKeyBytes != 0 {
+		t.Fatalf("key-vector reservation transfer: active=%d candidate=%d, want 24 and 0", iterator.activeKeyBytes, iterator.candidateKeyBytes)
+	}
+
+	second := NewEvaluationContextWithLimits(nil, 100, 1024)
+	if err := iterator.rechargeRetainedRows(second); err != nil {
+		t.Fatalf("recharge checkpoint in new context: %v", err)
+	}
+	if got := second.BytesConsumed(); got != 48 {
+		t.Fatalf("recharged active row plus key-vector bytes = %d, want 48", got)
+	}
+	iterator.clearActiveGroup()
+	if got := second.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after clearing active group = %d, want 0", got)
+	}
+	iterator.retainedReservation.Release()
+}
