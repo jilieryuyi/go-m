@@ -1,3 +1,4 @@
+- [P10-1164 — Deterministic feedback-aware DP frontier selection](docs/P10-1164.md)
 - [P10-1163 — Preserve baseline paths during feedback-aware DP pruning](docs/P10-1163.md)
 - [P10-1162 — Confidence-weighted Join execution feedback](docs/P10-1162.md)
 - [P10-1161 — Join accuracy distribution and P95 feedback gate](docs/P10-1161.md)
