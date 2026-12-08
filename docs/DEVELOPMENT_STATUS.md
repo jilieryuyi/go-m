@@ -1,3 +1,7 @@
+## P10-846 — Delayed Buffer snapshot reservation ownership
+
+Updated `runtime/stdlib_table_buffer.go`: delayed materialization now retains the exact `retainedByteReservation` returned with its published snapshot in shared delayed state. Added `runtime/stdlib_table_buffer_delayed_reservation_owner_test.go` to verify the shared token survives an individual reader Close and remains unchanged when another reader traverses the snapshot. This makes ownership explicit; it does not yet implement deterministic shared-snapshot disposal because Table has no table-level Close/dispose contract. Local Go validation has not been executed; CI remains unverified due to failed runs without usable job-step logs.
+
 ## P10-845 — Table.View over delayed Table.Buffer publication retry
 
 Added `runtime/table_view_delayed_buffer_publication_retry_test.go`. The test composes Table.View.GetRows with a delayed Table.Buffer table, cancels the first consumer at the source EOF/publication boundary, then verifies retry on the same view iterator and traversal from an independent view iterator. It asserts that the delayed source is opened and closed exactly once. Test-only; no production/API/dependency change. Validation is pending and exact-HEAD focused, race, full-suite, and vet runs remain required.
