@@ -1441,8 +1441,11 @@ func buildJoinOrderParetoCompatibilityGroups(states map[string]joinOrderDPState)
 	// Sort candidate keys within each group rather than sorting every key
 	// globally before grouping. This preserves deterministic frontier input
 	// order while avoiding a full-size temporary key slice and global sort.
-	for group := range result.byKey {
-		sort.Strings(result.byKey[group])
+	for group, keys := range result.byKey {
+		if len(keys) > 1 {
+			sort.Strings(keys)
+			result.byKey[group] = keys
+		}
 	}
 	sort.Slice(result.ordered, func(i, j int) bool {
 		a, b := result.ordered[i], result.ordered[j]
