@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/bits"
 	"math/rand"
 	"testing"
 )
@@ -163,6 +164,14 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	for _, capacity := range capacities {
 		aggregates[capacity] = &capacityAggregate{stages: make(map[int]stageAggregate)}
 	}
+	type adaptiveStageAggregate struct {
+		expansionEvents int
+		expansionSlots int
+		gapNarrowedEvents int
+		expandedRuns int
+		regretImprovedRuns int
+		noRegretWinRuns int
+	}
 	type policyAggregate struct {
 		runs int
 		dynamicWins int
@@ -204,8 +213,9 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		adaptiveExpansionRegretImprovedRuns int
 		adaptiveExpansionRunSlots int
 		adaptiveExpansionNoWinSlots int
+		adaptiveStages map[int]*adaptiveStageAggregate
 	}
-	policyStats := new(policyAggregate)
+	policyStats := &policyAggregate{adaptiveStages: make(map[int]*adaptiveStageAggregate)}
 	anyCapacityLimited := false
 	for seed := int64(1); seed <= 16; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
@@ -366,6 +376,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			}
 			seedExpansionSlots := 0
 			seedExpansionEvents := 0
+			seedStageExpansion := make(map[int]*adaptiveStageAggregate)
 			for _, event := range adaptiveDiagnostics.RetentionEvents {
 				if event.BaselineBudget <= 0 || event.Budget <= 0 ||
 					event.Budget > event.CandidateCount ||
@@ -391,7 +402,18 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 					policyStats.adaptiveGapUnchanged++
 				}
 				if event.Budget > event.BaselineBudget {
+					stageSize := bits.OnesCount(uint(event.SubsetMask))
+					stageStats := seedStageExpansion[stageSize]
+					if stageStats == nil {
+						stageStats = new(adaptiveStageAggregate)
+						seedStageExpansion[stageSize] = stageStats
+					}
+					stageStats.expansionEvents++
 					extraSlots := event.Budget - event.BaselineBudget
+					stageStats.expansionSlots += extraSlots
+					if event.FinalBoundaryGap < event.BaselineBoundaryGap {
+						stageStats.gapNarrowedEvents++
+					}
 					seedExpansionSlots += extraSlots
 					seedExpansionEvents++
 					policyStats.adaptiveExpansionSlots += extraSlots
@@ -434,6 +456,22 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			fixedRegret := fixedPolicyPlan.EstimatedWork - oracle.work
 			dynamicRegret := dynamicPolicyPlan.EstimatedWork - oracle.work
 			adaptiveRegret := adaptivePlan.EstimatedWork - oracle.work
+			for stageSize, seedStageStats := range seedStageExpansion {
+					stageStats := policyStats.adaptiveStages[stageSize]
+					if stageStats == nil {
+						stageStats = new(adaptiveStageAggregate)
+						policyStats.adaptiveStages[stageSize] = stageStats
+					}
+					stageStats.expansionEvents += seedStageStats.expansionEvents
+					stageStats.expansionSlots += seedStageStats.expansionSlots
+					stageStats.gapNarrowedEvents += seedStageStats.gapNarrowedEvents
+					stageStats.expandedRuns++
+					if adaptiveRegret < fixedRegret {
+						stageStats.regretImprovedRuns++
+					} else {
+						stageStats.noRegretWinRuns++
+					}
+				}
 			if seedExpansionEvents > 0 {
 				policyStats.adaptiveExpansionRuns++
 				policyStats.adaptiveExpansionRunSlots += seedExpansionSlots
@@ -525,6 +563,21 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		policyStats.adaptiveExpansionRuns, policyStats.adaptiveExpansionRegretImprovedRuns,
 		policyStats.adaptiveExpansionNoRegretWinRuns, policyStats.adaptiveExpansionRunSlots,
 		policyStats.adaptiveExpansionNoWinSlots)
+	stageSizes := make([]int, 0, len(policyStats.adaptiveStages))
+	for stageSize := range policyStats.adaptiveStages {
+		stageSizes = append(stageSizes, stageSize)
+	}
+	sort.Ints(stageSizes)
+	for _, stageSize := range stageSizes {
+		stage := policyStats.adaptiveStages[stageSize]
+		if stage.expandedRuns != stage.regretImprovedRuns+stage.noRegretWinRuns {
+			t.Fatalf("stage %d expansion regret classification mismatch: expanded=%d improved=%d no_win=%d",
+				stageSize, stage.expandedRuns, stage.regretImprovedRuns, stage.noRegretWinRuns)
+		}
+		t.Logf("adaptive_stage_budget_summary stage_size=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d regret_improved_runs=%d no_regret_win_runs=%d",
+			stageSize, stage.expandedRuns, stage.expansionEvents, stage.expansionSlots,
+			stage.gapNarrowedEvents, stage.regretImprovedRuns, stage.noRegretWinRuns)
+	}
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
 		if aggregate.runs != 16 {
