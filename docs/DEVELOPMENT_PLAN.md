@@ -1,3 +1,7 @@
+## P10-851 — Close-failure result contract completion
+
+Re-audit the three eager table conversions after P10-850. Ensure ToRows, ToColumns, and ToList all clear their named result if iterator cleanup makes the operation fail. Keep the same regression test across all three APIs. Continue budget ownership analysis separately; do not refund aggregate EvaluationContext charges without proving exclusive ownership of every allocation in the conversion.
+
 ## P10-850 — Table conversion result publication
 
 Audit eager table-to-list conversions for result/error consistency. When iteration succeeds but required iterator cleanup fails, the conversion must return an error and no publishable result. Apply the same contract to ToRows, ToColumns, and ToList, and test all three. Follow up with tests for read-error plus close-error combinations and budget behavior.
