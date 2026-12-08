@@ -2176,6 +2176,32 @@ func reserveTableProjectionWorkingSet(context *EvaluationContext, rowCount, colu
 }
 
 // Distinct preserves the first occurrence of each structurally equal row.
+// tableDistinctFallbackFingerprint is a conservative, order-independent
+// prefilter for rows that contain values unsupported by the scalar key
+// encoder. Equal records must have the same field names and equality-
+ // compatible value kinds, so they always land in the same bucket. Hash
+// collisions only add comparisons; they can never change equality results.
+func tableDistinctFallbackFingerprint(fields []RecordField) uint64 {
+	var fingerprint uint64
+	for _, field := range fields {
+		component := uint64(14695981039346656037)
+		for i := 0; i < len(field.Name); i++ {
+			component ^= uint64(field.Name[i])
+			component *= 1099511628211
+		}
+		kind := field.Value.Kind()
+		if field.Value.IsRecordLike() {
+			// Structural equality deliberately permits different record-like
+			// representations to compare equal.
+			kind = KindRecord
+		}
+		component ^= uint64(kind) + 1
+		component *= 1099511628211
+		fingerprint += component
+	}
+	return fingerprint ^ uint64(len(fields))*1099511628211
+}
+
 func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
@@ -2203,7 +2229,7 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	if err := reserveWorking(64 + rowCount*80); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
 	unique := make([]Value, 0, len(t.rows))
 	hashes := make(map[string]struct{}, len(t.rows))
-	fallback := make([]int, 0)
+	fallback := make(map[uint64][]int)
 	for rowIndex, candidate := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		// Reserve the schema-sized field vector before forcing or allocating
@@ -2240,13 +2266,14 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 			continue
 		}
 		duplicate := false
-		for _, existingIndex := range fallback {
+		fingerprint := tableDistinctFallbackFingerprint(fields)
+		for _, existingIndex := range fallback[fingerprint] {
 			equal, compareErr := valuesEqualWithContext(candidate, t.rows[existingIndex], context)
 			if compareErr != nil { return nil, compareErr }
 			if equal { duplicate = true; break }
 		}
 		if duplicate { continue }
-		fallback = append(fallback, rowIndex)
+		fallback[fingerprint] = append(fallback[fingerprint], rowIndex)
 		unique = append(unique, candidate)
 	}
 	return newTableWithContext(t.columns, unique, context)
