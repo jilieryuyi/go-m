@@ -1301,3 +1301,57 @@ func BenchmarkCloneTablePlanNodeVeryWide(b *testing.B) {
 		_ = cloneTablePlanNode(root)
 	}
 }
+
+func TestCloneTablePlanNodePreservesBalancedWideTree(t *testing.T) {
+	const width = 17
+	const depth = 5
+	root := TablePlanNode{Operation: "Root", Children: make([]TablePlanNode, width)}
+	for i := range root.Children {
+		current := &root.Children[i]
+		for level := 0; level < depth; level++ {
+			current.Operation = "Branch"
+			current.ID = strconv.Itoa(i) + "." + strconv.Itoa(level)
+			current.Children = make([]TablePlanNode, width)
+			current = &current.Children[0]
+		}
+		current.Operation = "Leaf"
+	}
+
+	clone := cloneTablePlanNode(root)
+	for i := range clone.Children {
+		current := &clone.Children[i]
+		for level := 0; level < depth; level++ {
+			if current.Operation != "Branch" || len(current.Children) != width {
+				t.Fatalf("branch %d at level %d was not cloned correctly", i, level)
+			}
+			current = &current.Children[0]
+		}
+		if current.Operation != "Leaf" {
+			t.Fatalf("branch %d leaf operation = %q, want Leaf", i, current.Operation)
+		}
+	}
+	clone.Children[0].Children[0].Operation = "changed"
+	if root.Children[0].Children[0].Operation == "changed" || clone.Children[1].Children[0].Operation == "changed" {
+		t.Fatal("balanced wide tree clone ranges are not detached")
+	}
+}
+
+func BenchmarkCloneTablePlanNodeBalancedWideTree(b *testing.B) {
+	const width = 16
+	const depth = 5
+	root := TablePlanNode{Operation: "Root", Children: make([]TablePlanNode, width)}
+	for i := range root.Children {
+		current := &root.Children[i]
+		for level := 0; level < depth; level++ {
+			current.Operation = "Branch"
+			current.Children = make([]TablePlanNode, width)
+			current = &current.Children[0]
+		}
+		current.Operation = "Leaf"
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneTablePlanNode(root)
+	}
+}
