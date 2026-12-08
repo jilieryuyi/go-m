@@ -1,5 +1,7 @@
 package runtime
 
+import "context"
+
 import (
 	"errors"
 	"sync"
@@ -117,5 +119,98 @@ func TestNestedListGeneratorsConcurrentMixedIndexReadersShareMemoizedPrefix(t *t
 	}
 	if outerLength != int(count-1) || outerDone || outerErr != nil || outerGenerating {
 		t.Fatalf("outer state: items=%d want=%d done=%t err=%v generating=%t", outerLength, count-1, outerDone, outerErr, outerGenerating)
+	}
+}
+
+
+// P10-894 verifies that cancellation of a waiting nested-list consumer does
+// not cancel the producer or another consumer sharing the same memoized prefix.
+func TestNestedListGeneratorCanceledWaiterDoesNotPoisonActiveProducer(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index != 0 {
+			return Value{}, false, errors.New("inner generator received unexpected index")
+		}
+		if calls.Add(1) != 1 {
+			return Value{}, false, errors.New("inner index produced more than once")
+		}
+		close(entered)
+		<-release
+		return NumberFromInt64(894), true, nil
+	}
+	innerList := Value{kind: KindList, listGenerator: inner}
+
+	outer := &listGeneratorData{}
+	outer.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		if index != 0 {
+			return Value{}, false, errors.New("outer generator received unexpected index")
+		}
+		value, err := innerList.ListItem(ctx, index)
+		return value, err == nil, err
+	}
+	outerList := Value{kind: KindList, listGenerator: outer}
+
+	type result struct {
+		value Value
+		err   error
+	}
+	producerResult := make(chan result, 1)
+	go func() {
+		value, err := outerList.ListItem(NewEvaluationContext(), 0)
+		producerResult <- result{value: value, err: err}
+	}()
+
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("nested producer did not enter")
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	waiterStarted := make(chan struct{})
+	waiterResult := make(chan error, 1)
+	go func() {
+		close(waiterStarted)
+		_, err := outerList.ListItem(NewEvaluationContextWithContext(host), 0)
+		waiterResult <- err
+	}()
+	<-waiterStarted
+	cancel()
+
+	select {
+	case err := <-waiterResult:
+		if !errors.Is(err, context.Canceled) {
+			close(release)
+			t.Fatalf("canceled waiter error=%v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("canceled waiter remained blocked behind active producer")
+	}
+
+	// The canceled waiter must not own or terminate the shared producer.
+	close(release)
+	select {
+	case got := <-producerResult:
+		if got.err != nil || got.value.String() != NumberFromInt64(894).String() {
+			t.Fatalf("active producer result=(%v,%v), want 894,nil", got.value, got.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("active producer did not finish after release")
+	}
+
+	// A fresh caller must observe the committed memoized value without
+	// invoking the inner producer again.
+	value, err := outerList.ListItem(NewEvaluationContext(), 0)
+	if err != nil || value.String() != NumberFromInt64(894).String() {
+		t.Fatalf("fresh-context retry=(%v,%v), want 894,nil", value, err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("inner producer calls=%d, want exactly one", got)
 	}
 }
