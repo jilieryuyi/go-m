@@ -492,6 +492,16 @@ func TestJoinOrderParetoGroupDistributionMatrix(t *testing.T) {
 					if stats.Groups != groups || stats.GroupedCandidates != count {
 						t.Fatalf("group accounting=%+v, want groups=%d candidates=%d", stats, groups, count)
 					}
+					groupSizes := make(map[string]int, groups)
+					for _, state := range base {
+						for key := range state.distinct { groupSizes[key]++ }
+					}
+					wantComparisons := 0
+					for _, size := range groupSizes { wantComparisons += size * (size - 1) }
+					if stats.DominanceComparisons != wantComparisons {
+						t.Fatalf("dominance comparisons=%d, want within-group all-pairs=%d (sizes=%v)",
+							stats.DominanceComparisons, wantComparisons, groupSizes)
+					}
 				})
 			}
 		}
