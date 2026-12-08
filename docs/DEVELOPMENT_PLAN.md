@@ -1,3 +1,7 @@
+## P10-818 — Nested iterator terminal cleanup and budget transfer
+
+Extend the nested Table → Table → List matrix with explicit early Close while a dynamic list cursor is active, permanent list-production errors, close/cleanup failures, and byte-budget rejection after a memoized item is acquired. Verify pending item ownership, cursor close counts, and reservation rollback after every terminal path.
+
 ## P10-817 — Nested adapter cancellation and cursor handoff matrix
 
 Extend the composed Table → Table → List chain to cancellation after a nested cursor has produced an item, byte-budget exhaustion during output row construction, explicit early Close while the list cursor is active, and permanent nested failures. Verify no duplicate item publication, exactly-once close of every owner, and reservation rollback across fresh EvaluationContexts.
