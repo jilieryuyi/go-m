@@ -99,6 +99,10 @@ func releaseDelayedBufferGate(gate chan struct{}) {
 type delayedBufferState struct {
 	gate chan struct{}
 	snapshot *Table
+	// reservation is the exact budget owner for the retained snapshot. Keep
+	// it beside the snapshot so ownership is not discarded at publication.
+	// Deterministic disposal still requires a table-level lifetime API.
+	reservation *retainedByteReservation
 	materializeErr error
 }
 
@@ -142,7 +146,8 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", materializeErr)
 			}
 			var err error
-			buffered, err = it.source.Buffer(context)
+			var reservation *retainedByteReservation
+			buffered, reservation, err = it.source.materializeWithReservation(context, 0)
 			if err != nil {
 				if !isTransientEvaluationError(err) {
 					it.state.materializeErr = err
@@ -151,6 +156,7 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", err)
 			}
 			it.state.snapshot = buffered
+			it.state.reservation = reservation
 		}
 		iterator, err := buffered.Iterate()
 		releaseDelayedBufferGate(it.state.gate)
