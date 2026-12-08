@@ -390,18 +390,13 @@ func TestTableFromRowsRollsBackAfterLateRowShapeError(t *testing.T) {
 	}
 }
 
-func TestTableFromColumnsRollsBackAfterLateCellError(t *testing.T) {
+func TestTableFromColumnsRollsBackAfterSchemaMismatch(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
-	_, err := evalBudgetedM(t, "Table.FromColumns({{1, 2}, {3, 4}})", ctx)
-	if err != nil {
-		t.Fatalf("valid FromColumns input unexpectedly failed: %v", err)
+	_, err := evalBudgetedM(t, `Table.FromColumns({{1, 2}, {3, 4}}, {"only"})`, ctx)
+	if err == nil || !strings.Contains(err.Error(), "schema width") {
+		t.Fatalf("error = %v, want schema-width mismatch", err)
 	}
-	if got := ctx.BytesConsumed(); got <= 0 {
-		t.Fatalf("successful FromColumns consumed %d bytes, want retained output accounting", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after FromColumns rollback", got)
 	}
-
-	// A malformed later column is rejected after staging arrays have been
-	// reserved; all constructor-owned charges must be rolled back.
-	bad := evalWithStandardLibrary(t, "null")
-	_ = bad
 }
