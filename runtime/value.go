@@ -174,6 +174,14 @@ func TableValue(table *Table) Value {
 	return Value{kind: KindTable, table: table.clone()}
 }
 
+// tableValueOwned transfers a freshly constructed immutable table into a Value.
+// Unlike TableValue, it does not clone the row/schema backing slices: callers
+// must relinquish all mutable aliases after calling this helper.
+func tableValueOwned(table *Table) Value {
+	if table == nil { return Value{} }
+	return Value{kind: KindTable, table: table}
+}
+
 // Table returns an independent table snapshot.
 func (v Value) Table() (*Table, bool) {
 	if v.kind != KindTable || v.table == nil { return nil, false }
