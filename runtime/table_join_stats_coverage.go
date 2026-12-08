@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"math"
+	"sort"
 )
 
 // JoinStatisticsConfidence describes how strongly a relation's key statistics
@@ -52,13 +53,31 @@ func ClassifyJoinOrderKeyStatistics(relation JoinOrderRelation, keys []string) J
 		}
 		coverage.CoveredRows = total
 		coverage.DistinctKeys = uint64(len(buckets))
+		maximum := uint64(0)
+		histogram := make([]uint64, 0, len(buckets))
+		for _, count := range buckets {
+			histogram = append(histogram, count)
+			if count > maximum {
+				maximum = count
+			}
+		}
+		sort.Slice(histogram, func(i, j int) bool { return histogram[i] > histogram[j] })
+		if ndv, ok := relation.DistinctKeys[name]; ok && ndv != uint64(len(buckets)) {
+			valid = false
+		}
+		if maxFrequency, ok := relation.MaxKeyFrequency[name]; ok && maxFrequency != maximum {
+			valid = false
+		}
+		if observed, ok := relation.KeyFrequencyHistogram[name]; ok && !equalUint64Slices(observed, histogram) {
+			valid = false
+		}
 		if valid && total == relation.Rows {
 			coverage.Confidence = JoinStatisticsExact
-			coverage.Reason = "positive per-value frequencies cover every relation row"
+			coverage.Reason = "positive per-value frequencies cover every row and agree with available aggregate statistics"
 			return coverage
 		}
 		coverage.Confidence = JoinStatisticsEstimated
-		coverage.Reason = "per-value frequencies are partial or invalid"
+		coverage.Reason = "per-value frequencies are partial, invalid, or conflict with aggregate statistics"
 		return coverage
 	}
 	if _, ok := relation.DistinctKeys[name]; ok {
