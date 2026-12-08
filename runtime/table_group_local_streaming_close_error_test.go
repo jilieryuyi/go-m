@@ -70,3 +70,23 @@ func TestLocalStreamingGroupCachesEOFCloseFailure(t *testing.T) {
 		t.Fatalf("source calls Next=%d Close=%d, want 2/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+func TestLocalStreamingGroupReplaysExplicitCloseFailureFromNext(t *testing.T) {
+	closeFailure := errors.New("explicit local group close failed")
+	source := &p8203GroupCloseSource{closeErr: closeFailure}
+	iterator := &localGroupStreamingIterator{inner: source}
+
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("Close()=%v, want source close failure", err)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, closeFailure) {
+			t.Fatalf("Next #%d=(ok=%t, err=%v), want replayed source close failure", attempt, ok, err)
+		}
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+}
