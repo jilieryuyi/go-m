@@ -311,13 +311,11 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 
 	// Reserve the schema snapshot and its temporary lookup index before
 	// allocating either structure.
-	if err := reserveTableColumnsSchema(reservation, columns, "Table constructor schema snapshot"); err != nil {
+	if err := reservation.ReserveSchema(int64(len(columns)), "Table constructor schema lookup"); err != nil {
 		return nil, err
 	}
-	// Validate the borrowed schema and build one lookup index for the whole
-	// constructor call. Account for nested type graphs in the detached schema
-	// snapshot and its lookup workspace before allocating either structure.
-	if err := reserveTableColumnsSchema(reservation, columns, "Table constructor schema lookup"); err != nil {
+	// The detached schema snapshot includes each nested semantic type graph.
+	if err := reserveTableColumnsSchema(reservation, columns, "Table constructor schema snapshot"); err != nil {
 		return nil, err
 	}
 	indexes := make(map[string]int, len(columns))
@@ -450,7 +448,7 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 	// Reserve the lookup index and detached schema snapshot before either
 	// structure is allocated. The eager adoption path must follow the same
 	// accounting contract as newTableWithContext.
-	if err := reserveTableColumnsSchema(reservation, columns, "Table constructor schema lookup"); err != nil {
+	if err := reservation.ReserveSchema(int64(len(columns)), "Table constructor schema lookup"); err != nil {
 		return nil, err
 	}
 	if err := reserveTableColumnsSchema(reservation, columns, "Table constructor schema snapshot"); err != nil {
