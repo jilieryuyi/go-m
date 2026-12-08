@@ -1600,3 +1600,34 @@ func TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses(t *testing.T) 
 		}
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreOperationsRespectIOLockTimeout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accuracy.json")
+	store := &FileJoinOrderAccuracyStore{Path: path, LockTimeout: 25 * time.Millisecond}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockStore := &FileJoinOrderAccuracyStore{Path: path + ".io", LockTimeout: time.Second}
+	release, err := lockStore.AcquireLifecycleLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("Save should time out while another process owns the I/O lock, got %v", err)
+	}
+	if _, err := store.Load(); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("Load should time out while another process owns the I/O lock, got %v", err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err != nil {
+		t.Fatalf("Save should succeed after I/O lock release: %v", err)
+	}
+}
