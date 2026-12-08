@@ -418,3 +418,71 @@ func TestOptimizeInnerJoinOrderDenseGraphReportsExhaustiveRegret(t *testing.T) {
 		t.Fatalf("oracle complete orders=%d, want 40320 for the eight-relation complete graph", completeOrders)
 	}
 }
+
+func TestExhaustiveJoinOrderOracleCountsDistinctGraphTopologies(t *testing.T) {
+	const n = 7
+	type edge struct{ left, right int }
+	fixtures := []struct {
+		name string
+		edges []edge
+		want uint64
+	}{
+		{
+			name: "complete",
+			want: 5040,
+		},
+		{
+			name: "star",
+			want: 1440,
+		},
+		{
+			name: "cycle",
+			want: 224,
+		},
+	}
+	for i := 0; i < n; i++ {
+		for j := i + 1; j < n; j++ {
+			fixtures[0].edges = append(fixtures[0].edges, edge{i, j})
+		}
+		fixtures[1].edges = append(fixtures[1].edges, edge{0, i})
+		fixtures[2].edges = append(fixtures[2].edges, edge{i, (i + 1) % n})
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			relations := make([]JoinOrderRelation, n)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name: fmt.Sprintf("%s_%02d", fixture.name, i),
+					Rows: uint64(1000 + i*100),
+					DistinctKeys: make(map[string]uint64),
+				}
+			}
+			predicates := make([]JoinOrderPredicate, 0, len(fixture.edges))
+			for edgeIndex, e := range fixture.edges {
+				key := fmt.Sprintf("edge_%02d", edgeIndex)
+				relations[e.left].DistinctKeys[key] = uint64(100 + edgeIndex*3)
+				relations[e.right].DistinctKeys[key] = uint64(90 + edgeIndex*2)
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: e.left,
+					RightRelation: e.right,
+					LeftKey: key,
+					RightKey: key,
+				})
+			}
+			_, completeOrders, prefixes, transitions := exhaustiveJoinOrderOracle(relations, predicates)
+			t.Logf("topology=%s complete_orders=%d visited_prefixes=%d legal_transitions=%d",
+				fixture.name, completeOrders, prefixes, transitions)
+			if completeOrders != fixture.want {
+				t.Fatalf("oracle complete orders=%d, want %d", completeOrders, fixture.want)
+			}
+			plan, err := OptimizeInnerJoinOrder(relations, predicates)
+			if err != nil {
+				t.Fatalf("bounded optimizer: %v", err)
+			}
+			oracle, _, _, _ := exhaustiveJoinOrderOracle(relations, predicates)
+			if plan.EstimatedWork < oracle.work {
+				t.Fatalf("bounded work %d below oracle work %d", plan.EstimatedWork, oracle.work)
+			}
+		})
+	}
+}
