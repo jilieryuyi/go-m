@@ -1,3 +1,4 @@
+- [P10-1019 — Cross-kind ownership identity and factory-failure cleanup](docs/P10-1019.md)
 - [P10-1018 — Budget accumulator ownership metadata](docs/P10-1018.md)
 - [P10-1017 — Centralize incremental accumulator ownership tracking](docs/P10-1017.md)
 - [P10-1016 — Cross-aggregation slice and channel ownership matrix](docs/P10-1016.md)
