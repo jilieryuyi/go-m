@@ -1,6 +1,7 @@
 ## P10-802 — Align explicit Close regression with terminal error replay
 
 Updated the fused Project/Filter/Distinct cleanup regression: after an explicit upstream Close failure, repeated Next calls must replay that failure rather than report clean EOF. Existing assertions still verify exactly-once cleanup and release of pending state. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-802.md`.
+- Exact-HEAD Actions run `47958212548` failed in all five jobs within approximately two seconds; the job records contain no steps or actionable diagnostics. Treat this as an infrastructure/runner validation blocker, not evidence that the Go tests failed or passed. The P10-802 test change remains unverified until a green exact-HEAD run is available.
 
 ## P10-801 — Pre-start Close and cached close failures
 
