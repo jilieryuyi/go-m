@@ -1472,3 +1472,12 @@ After successful right-side materialization, streaming Join drops the original b
 - Reviewed the CI workflow and latest five-job run. Every job, including runner/artifact smoke, is marked failed; log retrieval returns 404 BlobNotFound. The failure cause remains undetermined, and no unsupported workflow edits were made.
 - Local Go tests, race detector, and vet were not executed in this session.
 - Details: `docs/P10-1334.md`.
+
+
+## P10-1335 — Exact residual Join histogram validation
+
+- Added table-driven validation coverage for exact post-residual value distributions: valid partial/empty results, unknown values, zero buckets, counts exceeding raw buckets, nil input, and aggregate overflow.
+- Added an optimizer integration regression proving a valid exact residual distribution determines the resulting Join cardinality without mutating caller-owned input.
+- The residual distribution remains usable only for a single connecting predicate; multi-predicate and additional-selectivity paths do not propagate it as an exact output histogram.
+- Local Go tests, race detector, and vet were not executed. CI runs continue to fail across independent jobs including runner smoke; downloadable logs remain unavailable, so the cause is unresolved.
+- Details: `docs/P10-1335.md`.
