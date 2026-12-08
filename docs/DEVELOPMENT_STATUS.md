@@ -1513,6 +1513,16 @@ After successful right-side materialization, streaming Join drops the original b
 
 
 
+
+## P10-1341 — Expose confidence for Join skew estimates
+
+- Added a per-step exactness signal alongside estimated Join skew ratios.
+- The signal is true only when a complete exact frequency distribution determines the joined key buckets, with no rational selectivity factors or feedback blending.
+- NDV-only estimates, partial statistics, multi-predicate combinations, and feedback-adjusted cardinalities remain explicitly heuristic; a numeric zero no longer looks like proof of no skew.
+- Extended immutable DP history materialization and added exact/incomplete statistics regressions.
+- Local Go tests, race detector, and vet were not executed in this session.
+- Details: docs/P10-1341.md.
+
 ## P10-1340 — Use the fractional average in Join skew ratios
 
 - Corrected skew ratio calculation to use the mathematical average bucket size (rows / NDV) rather than rounding that average up with integer ceiling division.
