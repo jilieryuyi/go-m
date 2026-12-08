@@ -117,6 +117,12 @@ func ListValue(items ...Value) Value {
 	return Value{kind: KindList, list: append([]Value(nil), items...)}
 }
 
+// listValueOwned wraps a slice whose backing storage is exclusively owned by
+// an immutable runtime object. The slice must never be mutated after transfer.
+func listValueOwned(items []Value) Value {
+	return Value{kind: KindList, list: items}
+}
+
 // RecordValue constructs a record and rejects duplicate field names.
 func RecordValue(fields ...RecordField) (Value, error) {
 	copied := append([]RecordField(nil), fields...)
