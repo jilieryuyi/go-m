@@ -1,3 +1,10 @@
+## P10-1130 — Join execution calibration acceptance policy
+
+Added `AssessJoinExecutionCalibration` and `JoinExecutionCalibrationPolicy`. The policy requires a configurable minimum number of distinct executions and bounds per-stage relative dispersion. The assessment validates unique execution IDs, sample counts, stage shape, and min/median/max ordering; computes ceil((max-min)/max(median,1)) percentages with overflow-safe big-integer arithmetic; and returns explicit advisory rejection reasons for insufficient or unstable samples. The result is detached and does not mutate optimizer estimates or table statistics. The caller must bind PlanID to the exact plan fingerprint. Tests cover acceptance, insufficient samples, unstable stages, malformed evidence, and uint64 boundaries. Details: `docs/P10-1130.md`.
+
+Validation remains unverified because hosted runners have been failing before workflow steps execute. No Go test/race/vet/fuzz/benchmark success is claimed.
+
+
 ## P10-1129 — Multi-execution Join cardinality calibration
 
 Added `JoinExecutionCalibration` and `CalibrateJoinExecutionFeedback`. Independent executions are aggregated only when they share one plan fingerprint, have unique non-empty execution IDs, and provide the same non-zero number of stage observations. The detached result carries deterministic execution IDs plus per-stage min/median/max cardinalities. Even-sample median arithmetic avoids uint64 overflow. The calibration is read-only and does not overwrite base table statistics or automatically retrain the optimizer. Added coverage for aggregation, identity/order, overflow, malformed samples, and input alias isolation. Details: `docs/P10-1129.md`.
