@@ -5277,3 +5277,8 @@ Reused candidate predicate-index and residual-selectivity-factor scratch slices 
 ## P10-1192 — Precompute Join predicate ranking keys
 
 Changed connecting-predicate ordering to compute each predicate's estimated denominator and formatted tie-break identity once, then sort the prepared records. This preserves the prior ascending denominator/identity order while removing repeated string construction from the O(N log N) sort comparator. The rank records use a per-optimization reusable scratch slice. Existing 8/10/12-relation star and sparse topology benchmarks cover the intended workload. Tests/benchmarks have not been run locally; no measured speedup is claimed. Details: `docs/P10-1192.md`.
+
+
+## P10-1193 — Lazy exact-frequency map allocation
+
+Changed Join DP singleton initialization and candidate transitions to leave `valueFrequency` nil unless a complete exact value-frequency distribution is available or produced. This avoids allocating an empty outer map on ordinary states. Exact-distribution transitions still own their outer map and share only the immutable cloned bucket map between equivalent key identities. Added a regression test proving nil and empty statistics maps have identical state signatures, and adjusted the no-distribution signature benchmark to use nil. Tests/benchmarks have not been run locally; no measured improvement is claimed. Details: `docs/P10-1193.md`.
