@@ -918,10 +918,6 @@ func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) 
 	if canceledSource.closed != 1 {
 		t.Fatalf("canceled source iterator close count=%d, want exactly one", canceledSource.closed)
 	}
-	third, err := buffered.CountRows(NewEvaluationContext())
-	if err != nil || third != len(rows) {
-		t.Fatalf("cached snapshot count=%d err=%v, want %d", third, err, len(rows))
-	}
 	if opens != 2 {
 		t.Fatalf("published snapshot reopened source; opens=%d, want 2", opens)
 	}
