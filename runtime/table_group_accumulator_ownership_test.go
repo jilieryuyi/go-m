@@ -1,6 +1,7 @@
 package runtime
 
-import (\n\t"reflect"
+import (
+	"reflect"
 	"errors"
 	"strings"
 	"testing"
