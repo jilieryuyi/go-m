@@ -153,6 +153,9 @@ type JoinOrderPlan struct {
 	// value-frequency distribution determined the reported skew ratio.
 	// False means the ratio is a heuristic, not that skew is absent.
 	EstimatedJoinSkewIsExactAfterStep []bool
+	// EstimatedCardinalityIsHeuristicAfterStep identifies which individual
+	// join transitions used heuristic cardinality evidence.
+	EstimatedCardinalityIsHeuristicAfterStep []bool
 	EstimatedWork uint64
 	UsedHeuristic bool
 	// FeedbackRejectedReason explains when a feedback-aware entry point safely
@@ -2753,13 +2756,14 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			best, firstBest = candidate, false
 		}
 	}
-	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter, _ := materializeJoinOrderDPHistory(best.history)
+	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter, stepHeuristicAfter := materializeJoinOrderDPHistory(best.history)
 	return JoinOrderPlan{
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: rowsAfter,
 		EstimatedJoinKeyDistinctAfterStep: ndvAfter,
 				EstimatedJoinSkewRatioAfterStep: skewRatioAfter,
 		EstimatedJoinSkewIsExactAfterStep: skewExactAfter,
+		EstimatedCardinalityIsHeuristicAfterStep: stepHeuristicAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
 		StatisticsEvidence: statisticsEvidence,
