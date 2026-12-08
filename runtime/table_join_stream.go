@@ -501,6 +501,13 @@ func (it *streamJoinIterator) releaseProbeIndexState() {
 	it.candidates = nil
 	it.leftKeys = nil
 	it.rightKeys = nil
+	it.currentLeft = Value{}
+	it.haveLeft = false
+	it.leftKeyPending = false
+	it.matched = false
+	if it.kind == JoinKindRightAnti || it.kind == JoinKindRightSemi {
+		it.leftColumns = nil
+	}
 	it.resetPendingEquality()
 	it.clearFallbackLeftKeyValues()
 	if it.indexReservation != nil {
