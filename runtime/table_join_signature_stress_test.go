@@ -63,6 +63,24 @@ func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *test
 	}
 }
 
+func TestJoinOrderSignatureWorkspaceReuseIsDeterministic(t *testing.T) {
+	workspace := new(joinOrderSignatureWorkspace)
+	states := []joinOrderDPState{
+		{rows: 100, distinct: map[string]uint64{"b": 2, "a": 1}, maxFrequency: map[string]uint64{"b": 4, "a": 3}},
+		{rows: 200, distinct: map[string]uint64{"z": 9}, maxFrequency: map[string]uint64{"z": 10},
+			valueFrequency: map[string]map[string]uint64{"z": {"y": 3, "x": 7}}},
+		{rows: 300, valueFrequency: map[string]map[string]uint64{"q": {"only": 12}}},
+	}
+	for index, state := range states {
+		want := joinOrderStateSignature(state)
+		for repeat := 0; repeat < 4; repeat++ {
+			if got := workspace.signature(state); got != want {
+				t.Fatalf("state %d repeat %d: workspace signature differs: got %q want %q", index, repeat, got, want)
+			}
+		}
+	}
+}
+
 func TestJoinOrderStateSignatureTreatsNilAndEmptyMapsEqually(t *testing.T) {
 	nilMaps := joinOrderDPState{rows: 42}
 	emptyMaps := joinOrderDPState{
@@ -116,5 +134,30 @@ func BenchmarkJoinOrderStateSignatureShape(b *testing.B) {
 				_ = joinOrderStateSignature(state)
 			}
 		})
+	}
+}
+
+func BenchmarkJoinOrderStateSignatureWorkspace(b *testing.B) {
+	state := joinOrderDPState{
+		rows: 100000,
+		distinct: make(map[string]uint64, 8),
+		maxFrequency: make(map[string]uint64, 8),
+		valueFrequency: make(map[string]map[string]uint64, 8),
+	}
+	for i := 0; i < 8; i++ {
+		key := fmt.Sprintf("key-%02d", i)
+		state.distinct[key] = uint64(i + 10)
+		state.maxFrequency[key] = uint64(i + 20)
+		buckets := make(map[string]uint64, 16)
+		for j := 0; j < 16; j++ {
+			buckets[fmt.Sprintf("value-%02d", j)] = uint64(j + 1)
+		}
+		state.valueFrequency[key] = buckets
+	}
+	workspace := new(joinOrderSignatureWorkspace)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = workspace.signature(state)
 	}
 }
