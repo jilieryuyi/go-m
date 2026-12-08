@@ -1,0 +1,92 @@
+package runtime
+
+import "testing"
+
+func TestJoinOrderDPStateDominanceRequiresAllModeledDimensions(t *testing.T) {
+	exactBuckets := map[string]map[string]uint64{"orders.customer": {"cust-1": 7, "cust-2": 3}}
+	best := joinOrderDPState{
+		work: 10, rows: 10,
+		distinct: map[string]uint64{"orders.customer": 100, "orders.region": 20},
+		maxFrequency: map[string]uint64{"orders.customer": 2, "orders.region": 3},
+		valueFrequency: exactBuckets,
+	}
+	worse := joinOrderDPState{
+		work: 12, rows: 20,
+		distinct: map[string]uint64{"orders.customer": 80, "orders.region": 10},
+		maxFrequency: map[string]uint64{"orders.customer": 4, "orders.region": 5},
+		valueFrequency: exactBuckets,
+	}
+	if !joinOrderDPStateDominates(best, worse) {
+		t.Fatal("expected lower-work/lower-row/higher-NDV/lower-skew state to dominate")
+	}
+	if joinOrderDPStateDominates(worse, best) {
+		t.Fatal("worse state unexpectedly dominates best state")
+	}
+
+	// A state can be cheaper and smaller but have less NDV; it is not
+	// comparable because the NDV difference can change a later equality join.
+	incomparable := joinOrderDPState{
+		work: 8, rows: 5,
+		distinct: map[string]uint64{"orders.customer": 50, "orders.region": 30},
+		maxFrequency: map[string]uint64{"orders.customer": 1, "orders.region": 2},
+		valueFrequency: exactBuckets,
+	}
+	if joinOrderDPStateDominates(best, incomparable) || joinOrderDPStateDominates(incomparable, best) {
+		t.Fatal("trade-off state must remain Pareto-incomparable")
+	}
+}
+
+func TestJoinOrderDPStateDominancePreservesDifferentEvidenceLineages(t *testing.T) {
+	base := joinOrderDPState{
+		work: 1, rows: 1,
+		distinct: map[string]uint64{"k": 10},
+		maxFrequency: map[string]uint64{"k": 1},
+	}
+	feedback := base
+	feedback.feedbackApplied = true
+	if joinOrderDPStateDominates(base, feedback) || joinOrderDPStateDominates(feedback, base) {
+		t.Fatal("feedback and baseline lineages must not dominate each other")
+	}
+	heuristic := base
+	heuristic.heuristic = true
+	if joinOrderDPStateDominates(heuristic, base) {
+		t.Fatal("heuristic state must not dominate an exact-accuracy state")
+	}
+	if !joinOrderDPStateDominates(base, heuristic) {
+		t.Fatal("otherwise identical exact-accuracy state should dominate heuristic state")
+	}
+}
+
+func TestPruneJoinOrderDominatedStatesKeepsParetoFrontier(t *testing.T) {
+	buckets := map[string]map[string]uint64{"k": {"a": 5, "b": 5}}
+	states := map[string]joinOrderDPState{
+		"best": {
+			work: 10, rows: 10,
+			distinct: map[string]uint64{"k": 100},
+			maxFrequency: map[string]uint64{"k": 2},
+			valueFrequency: buckets,
+		},
+		"dominated": {
+			work: 12, rows: 20,
+			distinct: map[string]uint64{"k": 80},
+			maxFrequency: map[string]uint64{"k": 4},
+			valueFrequency: buckets,
+		},
+		"tradeoff": {
+			work: 8, rows: 5,
+			distinct: map[string]uint64{"k": 50},
+			maxFrequency: map[string]uint64{"k": 1},
+			valueFrequency: buckets,
+		},
+	}
+	pruneJoinOrderDominatedStates(states)
+	if _, ok := states["dominated"]; ok {
+		t.Fatal("strictly dominated state was retained")
+	}
+	if _, ok := states["best"]; !ok {
+		t.Fatal("Pareto-optimal state was removed")
+	}
+	if _, ok := states["tradeoff"]; !ok {
+		t.Fatal("incomparable trade-off state was removed")
+	}
+}
