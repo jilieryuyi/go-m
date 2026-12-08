@@ -20,7 +20,7 @@ func TestFusedFilterCommitsRejectedPredicateBeforeCancellation(t *testing.T) {
 				return &fusedFilterTableIterator{
 					inner:      inner,
 					predicates: predicates,
-					indexes:    []int{0},
+					indexes:    []int{0, 0},
 				}
 			},
 		},
