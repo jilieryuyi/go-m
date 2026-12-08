@@ -1,3 +1,7 @@
+## P10-847 — Materialize reservation detachment
+
+Updated `runtime/table_iterator.go`: the public `Table.Materialize` API now calls `Detach` on the internal retained-byte reservation before returning the snapshot. This API returns no reservation token, so retaining a live, unreachable token would misrepresent ownership; the charge now explicitly remains with the enclosing evaluation result. Delayed Buffer continues to use `materializeWithReservation` directly and retains its live token in shared state. Added `TestMaterializeDetachesSnapshotReservationCharge` to verify the output charge remains accounted across multiple public Materialize calls. Validation remains pending.
+
 ## P10-846 — Delayed Buffer snapshot reservation ownership
 
 Updated `runtime/stdlib_table_buffer.go`: delayed materialization now retains the exact `retainedByteReservation` returned with its published snapshot in shared delayed state. Added `runtime/stdlib_table_buffer_delayed_reservation_owner_test.go` to verify the shared token survives an individual reader Close and remains unchanged when another reader traverses the snapshot. This makes ownership explicit; it does not yet implement deterministic shared-snapshot disposal because Table has no table-level Close/dispose contract. Local Go validation has not been executed; CI remains unverified due to failed runs without usable job-step logs.
