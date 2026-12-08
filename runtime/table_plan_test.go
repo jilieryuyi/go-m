@@ -579,6 +579,71 @@ func TestTablePlanDeepJSONRoundTrip(t *testing.T) {
 	}
 }
 
+
+func TestTablePlanCycleDetectionIsPathScopedAndHandlesSelfLoops(t *testing.T) {
+	leaf := &Table{planOperation: "Leaf"}
+	shared := &Table{planOperation: "Shared", planSources: []*Table{leaf}}
+	left := &Table{planOperation: "Left", planSources: []*Table{shared}}
+	right := &Table{planOperation: "Right", planSources: []*Table{shared}}
+	root := &Table{planOperation: "Root", planSources: []*Table{left, right}}
+
+	plan := root.Plan()
+	if len(plan.Children) != 2 {
+		t.Fatalf("root children = %d, want 2", len(plan.Children))
+	}
+	for i, branch := range plan.Children {
+		if len(branch.Children) != 1 || branch.Children[0].Operation != "Shared" {
+			t.Fatalf("branch %d shared subtree = %#v", i, branch.Children)
+		}
+		if len(branch.Children[0].Children) != 1 || branch.Children[0].Children[0].Operation != "Leaf" {
+			t.Fatalf("branch %d leaf subtree = %#v", i, branch.Children[0].Children)
+		}
+	}
+
+	self := &Table{planOperation: "Self"}
+	self.planSources = []*Table{self}
+	selfPlan := self.Plan()
+	if len(selfPlan.Children) != 1 || selfPlan.Children[0].Operation != "Cycle" ||
+		selfPlan.Children[0].ID != "n0.0" {
+		t.Fatalf("self-cycle plan child = %#v", selfPlan.Children)
+	}
+	encoded, err := json.Marshal(selfPlan)
+	if err != nil {
+		t.Fatalf("marshal self-cycle plan: %v", err)
+	}
+	var decoded TablePlanNode
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("unmarshal self-cycle plan: %v", err)
+	}
+	if len(decoded.Children) != 1 || decoded.Children[0].Operation != "Cycle" {
+		t.Fatalf("JSON cycle marker = %#v", decoded.Children)
+	}
+}
+
+func TestTablePlanDetectsCycleAtEndOfDeepLiveSourceChain(t *testing.T) {
+	const depth = 1200
+	root := &Table{planOperation: "Root"}
+	current := root
+	for i := 0; i < depth; i++ {
+		child := &Table{planOperation: "Node"}
+		current.planSources = []*Table{child}
+		current = child
+	}
+	current.planSources = []*Table{root}
+
+	plan := root.Plan()
+	node := plan
+	for i := 0; i < depth; i++ {
+		if len(node.Children) != 1 || node.Children[0].Operation != "Node" {
+			t.Fatalf("source chain ended or changed at depth %d: %#v", i, node.Children)
+		}
+		node = node.Children[0]
+	}
+	if len(node.Children) != 1 || node.Children[0].Operation != "Cycle" {
+		t.Fatalf("deep back-edge = %#v, want terminal Cycle node", node.Children)
+	}
+}
+
 func BenchmarkTablePlanDeepOperations(b *testing.B) {
 	const depth = 256
 	root := &Table{planOperation: "BenchmarkRoot"}
