@@ -1,6 +1,10 @@
+## CI execution note — latest retry
+
+The five required checks for commit `6edb504` again completed as failures. As in the earlier runs, no Go test result can be inferred from the check conclusion alone; job logs and step-level diagnostics remain unavailable. The test and validation state therefore remains pending until the workflow reaches executable steps.
+
 ## P10-1051 — Retry fused lazy projection with a replacement evaluation context
 
-Added a regression for a lazy projected field that exceeds the first context's byte budget. The fused Project → Filter → Distinct iterator must retain its pending row, accept a replacement context, retry only the failing field thunk, and avoid advancing the source twice. Validation pending. Details: `docs/P10-1051.md`.
+Added a regression for a lazy projected field that exceeds the first context's byte budget. The fused Project → Filter → Distinct iterator must retain its pending row, accept a replacement context, retry only the failing field thunk, avoid advancing the source twice, and avoid re-running the completed predicate. Validation pending. Details: `docs/P10-1051.md`.
 
 ## CI execution note — 2026-12-08
 
