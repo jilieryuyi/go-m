@@ -62,10 +62,7 @@ func projectLazyRecord(row Value, sourceNames, outputNames []string) (Value, err
 	}
 	fields := make([]RecordField, 0, len(sourceNames))
 	for i, sourceName := range sourceNames {
-		value, found, err := row.Field(sourceName)
-		if err != nil {
-			return Value{}, err
-		}
+		value, found := row.Field(sourceName)
 		if !found {
 			return Value{}, fmt.Errorf("projected row is missing column %q", sourceName)
 		}
