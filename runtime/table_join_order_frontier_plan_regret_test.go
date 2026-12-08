@@ -466,6 +466,35 @@ func TestJoinOrderAdaptiveFrontierBudgetByBoundaryGap(t *testing.T) {
 	}
 }
 
+func TestJoinOrderAdaptiveFrontierBudgetBoundsAndInputImmutability(t *testing.T) {
+	for base := 1; base <= 32; base++ {
+		for count := base + 2; count <= base*4+3; count++ {
+			candidates := make([]joinOrderDPRankedState, count)
+			before := make([]uint64, count)
+			for i := range candidates {
+				work := uint64((i*37 + count*11) % 101)
+				candidates[i] = joinOrderDPRankedState{state: joinOrderDPState{work: work}}
+				before[i] = work
+			}
+			got := adjustJoinOrderFrontierBudgetByBoundaryGap(candidates, base)
+			lower := base - base/4
+			if lower < 1 { lower = 1 }
+			upper := count
+			if base <= count/2 { upper = base * 2 }
+			if got < lower || got > upper {
+				t.Fatalf("base=%d candidates=%d adjusted=%d outside [%d,%d]",
+					base, count, got, lower, upper)
+			}
+			for i := range candidates {
+				if candidates[i].state.work != before[i] {
+					t.Fatalf("base=%d candidates=%d mutated input at index %d",
+						base, count, i)
+				}
+			}
+		}
+	}
+}
+
 func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 	const relationCount = 8
 	profiles := []struct {
