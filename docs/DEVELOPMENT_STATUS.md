@@ -1,3 +1,11 @@
+## P10-1113 — Null Key、并发 CAS 与统计基准
+
+Added exact null-scalar frequency scan/delta regressions (null remains hashable under the runtime join key contract), a 24-goroutine same-revision CAS test requiring exactly one winner, and allocation-reporting full-recompute versus incremental-delta benchmarks. Benchmarks are authored but not yet executed; no performance claim is made. Details: `docs/P10-1113.md`.
+
+Implementation/test commits: `e5d10b6`, `9d3c47b`, `52fb85f`, `bbc6bcf`.
+
+Validation: hosted Actions runner allocation still fails before job steps; tests and benchmarks have not been executed by CI.
+
 ## P10-1112 — Join 统计增量差分测试基础
 
 Added deterministic generated differential coverage for 64 successive add/remove mutation rounds. Each incremental catalog publication is compared with a fresh full Table scan across row counts, single/composite key NDV, maximum bucket frequency, sorted histograms, exact value-frequency maps, and complete key-vector metadata. Fixed random seed makes failures reproducible; duplicate-heavy values and empty deltas are included. Details: `docs/P10-1112.md`.
