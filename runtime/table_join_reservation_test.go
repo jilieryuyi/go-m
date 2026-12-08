@@ -263,7 +263,7 @@ func TestStreamJoinCloseAfterTransientIndexAdmissionFailureReleasesBuildSnapshot
 
 
 func TestStreamJoinRightTailReleasesBuildAndMatchTrackingAfterLastRow(t *testing.T) {
-	left, err := TableFromRecords(nil)
+	left, err := NewTable([]TableColumn{{Name: "id"}}, nil)
 	if err != nil { t.Fatal(err) }
 	right, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(10)}),
@@ -281,7 +281,7 @@ func TestStreamJoinRightTailReleasesBuildAndMatchTrackingAfterLastRow(t *testing
 	if value, found, fieldErr := first.FieldWithContext("key", ctx); fieldErr != nil || !found || value.String() != "10" {
 		t.Fatalf("first right-tail key=(%v, found=%v, err=%v), want 10", value, found, fieldErr)
 	}
-	if ctx.BytesConsumed() <= 48 { t.Fatalf("bytes after first right-tail row=%d, want snapshot and match tracking retained", ctx.BytesConsumed()) }
+	if ctx.BytesConsumed() <= 72 { t.Fatalf("bytes after first right-tail row=%d, want snapshot and match tracking retained", ctx.BytesConsumed()) }
 
 	second, ok, err := iterator.Next(ctx)
 	if err != nil || !ok { t.Fatalf("second Next=(ok=%v, err=%v), want second unmatched right row", ok, err) }
@@ -291,11 +291,11 @@ func TestStreamJoinRightTailReleasesBuildAndMatchTrackingAfterLastRow(t *testing
 	// Each escaped one-column row retains its independent 48-byte output
 	// charge. The last tail commit must eagerly release both the build snapshot
 	// and right-match bitmap without requiring a subsequent EOF call.
-	if got, want := ctx.BytesConsumed(), int64(96); got != want {
+	if got, want := ctx.BytesConsumed(), int64(144); got != want {
 		t.Fatalf("bytes after final right-tail row=%d, want only two emitted output charges (%d)", got, want)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got, want := ctx.BytesConsumed(), int64(96); got != want {
+	if got, want := ctx.BytesConsumed(), int64(144); got != want {
 		t.Fatalf("bytes after Close=%d, want escaped output charges %d", got, want)
 	}
 }
