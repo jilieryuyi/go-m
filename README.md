@@ -1,3 +1,4 @@
+- [P10-857 — Transactional Table.FromRows and Table.FromColumns](docs/P10-857.md)
 - [P10-856 — Transactional Table.FromList output ownership](docs/P10-856.md)
 - [P10-855 — Table.FromList row-scoped splitter scratch ownership](docs/P10-855.md)
 - [P10-854 — CSV quoting peak scratch accounting](docs/P10-854.md)
