@@ -286,8 +286,6 @@ func TestJoinStatisticsCatalogCollectDeltaAndPublishMatchesFullRescan(t *testing
 	full, err := CollectTableJoinStatistics(finalTable, "orders", vectors, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(incremental.Statistics, full) {
-		t.Fatalf("incremental stats differ from full rescan:
-incremental=%+v
-full=%+v", incremental.Statistics, full)
+		t.Fatalf("incremental stats differ from full rescan:\nincremental=%+v\nfull=%+v", incremental.Statistics, full)
 	}
 }
