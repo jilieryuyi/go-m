@@ -1,3 +1,7 @@
+## P10-820 — Terminal reference release and independent cursor behavior
+
+Audit terminal states across Table and List expansion adapters. Add weak-reference-friendly structural assertions that pending rows, items, nested iterators, source iterators, schema slices, and construction contexts are detached after EOF, permanent failure, and explicit Close. Verify independent cursors over one immutable source do not interfere.
+
 ## P10-819 — Nested iterator cleanup failures and ownership handoff
 
 Exercise failures returned by nested and outer iterator Close, including simultaneous cleanup failures, and verify errors.Join preserves both causes while the adapter remains terminal. Audit pending row/item references after each failure and confirm repeated Close/Next calls do not rerun cleanup.
