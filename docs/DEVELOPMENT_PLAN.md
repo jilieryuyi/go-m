@@ -1,3 +1,11 @@
+## P10-853 — Temporary and capacity-aware conversion accounting
+
+- [x] Scope default ToList values/parts/quoted-string scratch to a row reservation; retain only joined output bytes and result-list slots.
+- [x] Keep callback input rows charged as potentially escaping values.
+- [x] Make lazy ToColumns growth explicit; reserve new column capacity before allocation, then release prior capacity after copying.
+- [x] Add regression coverage for scratch release, CSV quoting size, and actual lazy column capacity.
+- [ ] Run gofmt, runtime tests, full tests, race tests, and vet in a functioning Go environment.
+
 ## P10-852 — Scoped conversion budget ownership
 
 Implement scoped retained-byte reservations for the output storage owned by ToRows, ToColumns, and ToList. On failure (including iterator Close failure), release only those owned charges; on success, detach the reservation so the published result remains charged. Do not refund callback-produced values, source iterator allocations, or unrelated EvaluationContext usage. Add paired failure/success tests for all three conversions.
