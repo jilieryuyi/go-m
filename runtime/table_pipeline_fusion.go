@@ -135,6 +135,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	it.distinct.closed = true
 	it.distinct.releaseState()
 	if it.inner != nil { it.closeErr = it.inner.Close() }
+	if it.closeErr != nil { it.terminalErr = it.closeErr }
 	return it.closeErr
 }
 
