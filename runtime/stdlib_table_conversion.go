@@ -8,6 +8,24 @@ import (
 
 // reserveTableConversionBytes accounts for the output row/field storage
 // allocated by eager table/list conversion functions.
+// reserveTableConversionBytesWithReservation accounts only allocations owned
+// by an eager conversion. The caller detaches the token when publishing its
+// result and releases it on every failed path.
+func reserveTableConversionBytesWithReservation(reservation *retainedByteReservation, rows, columns int64, function string) error {
+	if rows <= 0 || columns < 0 { return nil }
+	const rowOverhead int64 = 64
+	const valueSize int64 = 24
+	if columns > (int64(^uint64(0)>>1)-rowOverhead)/valueSize {
+		return fmt.Errorf("%s output size overflow", function)
+	}
+	perRow := rowOverhead + columns*valueSize
+	if rows > int64(^uint64(0)>>1)/perRow {
+		return fmt.Errorf("%s output size overflow", function)
+	}
+	if err := reservation.Reserve(rows*perRow); err != nil { return fmt.Errorf("%s output allocation: %w", function, err) }
+	return nil
+}
+
 func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, function string) error {
 	if rows <= 0 || columns < 0 { return nil }
 	if ctx == nil { ctx = NewEvaluationContext() }
@@ -209,6 +227,10 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.ToList combiner: %w", ErrTypeMismatch) }
 		combiner = args[1]
 	}
+	reservation := newRetainedByteReservation(ctx)
+	defer func() {
+		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
+	}()
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
 	defer func() {
@@ -227,7 +249,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		row, ok, nextErr := iterator.Next(ctx)
 		if nextErr != nil { return Value{}, nextErr }
 		if !ok { break }
-		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToList"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
+		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToList"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		// Resolve only schema-selected fields. Building FieldsWithContext plus
 		// a name map duplicated the row's field storage and allocated an
 		// unbudgeted hash table for every converted row.
@@ -267,7 +289,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		}
 		// Account for the retained result-list slot before growing its backing
 		// storage. A rejected reservation leaves the output prefix unchanged.
-		if err := ctx.consumeBytes(24); err != nil {
+		if err := reservation.Reserve(24); err != nil {
 			return Value{}, fmt.Errorf("Table.ToList result row %d: %w", rowIndex, err)
 		}
 		out = append(out, output)
