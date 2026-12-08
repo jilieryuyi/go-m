@@ -19,78 +19,93 @@ type TableColumn struct {
 	Optional bool
 }
 
-func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
-	if len(lineage) == 0 {
+type columnLineageCloneStorage struct {
+	strings     []string
+	references  []ColumnDependencyReference
+	sources     []ColumnLineageSource
+	stringOffset    int
+	referenceOffset int
+	sourceOffset    int
+}
+
+func countColumnLineageStorage(lineage []ColumnLineage, storage *columnLineageCloneStorage) {
+	for i := range lineage {
+		storage.stringOffset += len(lineage[i].SourcePath) + len(lineage[i].SourceColumns)
+		storage.referenceOffset += len(lineage[i].References)
+		storage.sourceOffset += len(lineage[i].Sources)
+		for j := range lineage[i].Sources {
+			storage.stringOffset += len(lineage[i].Sources[j].Path)
+		}
+	}
+}
+
+func (storage *columnLineageCloneStorage) allocate() {
+	if storage.stringOffset > 0 {
+		storage.strings = make([]string, storage.stringOffset)
+	}
+	if storage.referenceOffset > 0 {
+		storage.references = make([]ColumnDependencyReference, storage.referenceOffset)
+	}
+	if storage.sourceOffset > 0 {
+		storage.sources = make([]ColumnLineageSource, storage.sourceOffset)
+	}
+	storage.stringOffset = 0
+	storage.referenceOffset = 0
+	storage.sourceOffset = 0
+}
+
+func (storage *columnLineageCloneStorage) copyStrings(source []string) []string {
+	if len(source) == 0 {
 		return nil
 	}
+	end := storage.stringOffset + len(source)
+	target := storage.strings[storage.stringOffset:end:end]
+	copy(target, source)
+	storage.stringOffset = end
+	return target
+}
 
-	// Count nested storage first, then copy all lineage-owned slices into a
-	// small number of exact-size backing arrays. Each exposed slice receives a
-	// disjoint range, so callers retain independent mutation semantics without
-	// one allocation per output column or source path.
-	stringCount := 0
-	referenceCount := 0
-	sourceCount := 0
-	for i := range lineage {
-		stringCount += len(lineage[i].SourcePath) + len(lineage[i].SourceColumns)
-		referenceCount += len(lineage[i].References)
-		sourceCount += len(lineage[i].Sources)
-		for j := range lineage[i].Sources {
-			stringCount += len(lineage[i].Sources[j].Path)
-		}
-	}
-
-	result := make([]ColumnLineage, len(lineage))
-	var stringsBacking []string
-	if stringCount > 0 {
-		stringsBacking = make([]string, stringCount)
-	}
-	var referencesBacking []ColumnDependencyReference
-	if referenceCount > 0 {
-		referencesBacking = make([]ColumnDependencyReference, referenceCount)
-	}
-	var sourcesBacking []ColumnLineageSource
-	if sourceCount > 0 {
-		sourcesBacking = make([]ColumnLineageSource, sourceCount)
-	}
-	stringOffset, referenceOffset, sourceOffset := 0, 0, 0
-
-	copyStrings := func(source []string) []string {
-		if len(source) == 0 {
-			return nil
-		}
-		end := stringOffset + len(source)
-		target := stringsBacking[stringOffset:end:end]
-		copy(target, source)
-		stringOffset = end
-		return target
-	}
+// cloneColumnLineageInto writes a detached copy into caller-owned result
+// storage. The shared nested arrays let a whole plan tree be cloned without
+// first flattening all source lineage records into a temporary slice.
+func cloneColumnLineageInto(lineage, result []ColumnLineage, storage *columnLineageCloneStorage) {
 	for i := range lineage {
 		result[i] = lineage[i]
-		result[i].SourcePath = copyStrings(lineage[i].SourcePath)
-		result[i].SourceColumns = copyStrings(lineage[i].SourceColumns)
+		result[i].SourcePath = storage.copyStrings(lineage[i].SourcePath)
+		result[i].SourceColumns = storage.copyStrings(lineage[i].SourceColumns)
 
 		if len(lineage[i].References) == 0 {
 			result[i].References = nil
 		} else {
-			end := referenceOffset + len(lineage[i].References)
-			result[i].References = referencesBacking[referenceOffset:end:end]
+			end := storage.referenceOffset + len(lineage[i].References)
+			result[i].References = storage.references[storage.referenceOffset:end:end]
 			copy(result[i].References, lineage[i].References)
-			referenceOffset = end
+			storage.referenceOffset = end
 		}
 
 		if len(lineage[i].Sources) == 0 {
 			result[i].Sources = nil
 			continue
 		}
-		end := sourceOffset + len(lineage[i].Sources)
-		result[i].Sources = sourcesBacking[sourceOffset:end:end]
+		end := storage.sourceOffset + len(lineage[i].Sources)
+		result[i].Sources = storage.sources[storage.sourceOffset:end:end]
 		copy(result[i].Sources, lineage[i].Sources)
-		sourceOffset = end
+		storage.sourceOffset = end
 		for j := range result[i].Sources {
-			result[i].Sources[j].Path = copyStrings(lineage[i].Sources[j].Path)
+			result[i].Sources[j].Path = storage.copyStrings(lineage[i].Sources[j].Path)
 		}
 	}
+}
+
+func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
+	if len(lineage) == 0 {
+		return nil
+	}
+	var storage columnLineageCloneStorage
+	countColumnLineageStorage(lineage, &storage)
+	result := make([]ColumnLineage, len(lineage))
+	storage.allocate()
+	cloneColumnLineageInto(lineage, result, &storage)
 	return result
 }
 
@@ -244,25 +259,28 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 		childOffset = end
 	}
 
-	// Count both metadata families in one tree pass. Their backing arrays are
-	// separate because they have different element types, but their source
-	// traversal and destination-node mapping are identical.
+	// Count metadata and all nested lineage storage in one tree pass.
+	// The lineage records themselves are cloned directly into their final
+	// backing array, avoiding an intermediate flattened shallow-copy slice.
 	outputColumnCount := 0
 	lineageCount := 0
+	var lineageStorage columnLineageCloneStorage
 	for i := range pairs {
 		source := pairs[i].source
 		outputColumnCount += len(source.OutputColumns)
 		lineageCount += len(source.ColumnLineage)
+		countColumnLineageStorage(source.ColumnLineage, &lineageStorage)
 	}
 
 	var allOutputColumns []string
 	if outputColumnCount > 0 {
 		allOutputColumns = make([]string, outputColumnCount)
 	}
-	var allLineage []ColumnLineage
+	var ownedLineage []ColumnLineage
 	if lineageCount > 0 {
-		allLineage = make([]ColumnLineage, lineageCount)
+		ownedLineage = make([]ColumnLineage, lineageCount)
 	}
+	lineageStorage.allocate()
 
 	outputOffset, lineageOffset := 0, 0
 	for i := range pairs {
@@ -282,39 +300,19 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 		outputOffset = outputEnd
 
 		lineageEnd := lineageOffset + len(frame.source.ColumnLineage)
-		if lineageOffset < lineageEnd {
-			copy(allLineage[lineageOffset:lineageEnd], frame.source.ColumnLineage)
-		}
-		lineageOffset = lineageEnd
-	}
-
-	if lineageCount == 0 {
-		for i := range pairs {
-			target := &clone
-			if i > 0 {
-				target = &nodeStorage[i-1]
-			}
-			target.ColumnLineage = nil
-		}
-		return clone
-	}
-
-	ownedLineage := cloneColumnLineage(allLineage)
-	lineageOffset = 0
-	for i := range pairs {
-		frame := &pairs[i]
-		target := &clone
-		if i > 0 {
-			target = &nodeStorage[i-1]
-		}
-		lineageEnd := lineageOffset + len(frame.source.ColumnLineage)
 		if lineageOffset == lineageEnd {
 			target.ColumnLineage = nil
 		} else {
+			cloneColumnLineageInto(
+				frame.source.ColumnLineage,
+				ownedLineage[lineageOffset:lineageEnd],
+				&lineageStorage,
+			)
 			target.ColumnLineage = ownedLineage[lineageOffset:lineageEnd:lineageEnd]
 		}
 		lineageOffset = lineageEnd
 	}
+
 	return clone
 }
 
