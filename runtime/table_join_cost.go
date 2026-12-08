@@ -1,5 +1,7 @@
 package runtime
 
+import "fmt"
+
 // JoinCostInput describes the observable shape of a hash join. The values are
 // deliberately independent of a particular table implementation so the
 // estimator can also be used by explain tooling and future plan selection.
