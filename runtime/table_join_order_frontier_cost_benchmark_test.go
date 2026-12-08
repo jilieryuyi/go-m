@@ -343,3 +343,56 @@ func BenchmarkJoinOrderParetoLargeFrontierAllocations(b *testing.B) {
 		}
 	}
 }
+
+func makeJoinOrderDominanceBenchmarkPair(distinctKeys, maxFrequencyKeys, histogramKeys, bucketsPerHistogram int) (joinOrderDPState, joinOrderDPState) {
+	left := joinOrderDPState{work: 2, rows: 100, distinct: make(map[string]uint64, distinctKeys), maxFrequency: make(map[string]uint64, maxFrequencyKeys), valueFrequency: make(map[string]map[string]uint64, histogramKeys)}
+	right := joinOrderDPState{work: 1, rows: 100, distinct: make(map[string]uint64, distinctKeys), maxFrequency: make(map[string]uint64, maxFrequencyKeys), valueFrequency: make(map[string]map[string]uint64, histogramKeys)}
+	for i := 0; i < distinctKeys; i++ {
+		key := fmt.Sprintf("d-%04d", i)
+		left.distinct[key], right.distinct[key] = uint64(i+2), uint64(i+1)
+	}
+	for i := 0; i < maxFrequencyKeys; i++ {
+		key := fmt.Sprintf("m-%04d", i)
+		left.maxFrequency[key], right.maxFrequency[key] = uint64(i+1), uint64(i+2)
+	}
+	for i := 0; i < histogramKeys; i++ {
+		key := fmt.Sprintf("h-%04d", i)
+		leftBuckets := make(map[string]uint64, bucketsPerHistogram)
+		rightBuckets := make(map[string]uint64, bucketsPerHistogram)
+		for j := 0; j < bucketsPerHistogram; j++ {
+			value := fmt.Sprintf("v-%04d", j)
+			leftBuckets[value], rightBuckets[value] = uint64(j+1), uint64(j+1)
+		}
+		left.valueFrequency[key], right.valueFrequency[key] = leftBuckets, rightBuckets
+	}
+	return left, right
+}
+
+func BenchmarkJoinOrderDominanceStatisticsShapes(b *testing.B) {
+	profiles := []struct {
+		name string
+		distinctKeys, maxFrequencyKeys, histogramKeys, bucketsPerHistogram int
+	}{
+		{name: "distinct_heavy", distinctKeys: 256, maxFrequencyKeys: 64, histogramKeys: 64, bucketsPerHistogram: 4},
+		{name: "max_frequency_heavy", distinctKeys: 64, maxFrequencyKeys: 256, histogramKeys: 64, bucketsPerHistogram: 4},
+		{name: "many_histogram_maps", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 256, bucketsPerHistogram: 4},
+		{name: "few_wide_histograms", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 2, bucketsPerHistogram: 512},
+	}
+	for _, profile := range profiles {
+		left, right := makeJoinOrderDominanceBenchmarkPair(profile.distinctKeys, profile.maxFrequencyKeys, profile.histogramKeys, profile.bucketsPerHistogram)
+		b.Run(profile.name+"/reordered", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = joinOrderDPStateDominates(left, right)
+			}
+		})
+		b.Run(profile.name+"/measured_reference", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = joinOrderDPStateDominatesMeasured(left, right, nil)
+			}
+		})
+	}
+}
