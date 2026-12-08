@@ -1173,3 +1173,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a regression assertion that explicitly exercises this interaction.
 - [ ] Construct a full connected Join graph whose real DP expansion produces the adversarial frontier and compare its final plan against exhaustive search.
 - [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1346 — Join DP statistics-confidence lineage
+
+- [x] Carry per-step cardinality confidence through immutable DP history.
+- [x] Include confidence lineage in DP state identity.
+- [x] Restrict Pareto dominance to matching confidence lineages.
+- [x] Expose per-step heuristic cardinality confidence on the public JoinOrderPlan.
+- [x] Add state-signature, dominance, and history-materialization regressions.
+- [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI before marking validation complete.
