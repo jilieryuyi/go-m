@@ -593,3 +593,58 @@ func TestJoinOrderFrontierPruningReservesBestKeyContinuation(t *testing.T) {
 		t.Fatalf("frontier pruning discarded minimum-cardinality state; retained=%+v", retained)
 	}
 }
+
+func TestJoinOrderFrontierMultiKeyReservationsUseStableCandidatePriority(t *testing.T) {
+	const candidateCount = 8
+	keys := []string{"key_a", "key_b", "key_c", "key_d"}
+	buildCandidates := func(reverseKeyInsertion bool) []joinOrderDPState {
+		candidates := make([]joinOrderDPState, candidateCount)
+		for i := range candidates {
+			candidates[i] = joinOrderDPState{
+				rows: uint64(100 + i),
+				work: uint64(100 + i),
+				order: []int{i},
+				distinct: make(map[string]uint64, len(keys)),
+			}
+			for offset := range keys {
+				index := offset
+				if reverseKeyInsertion {
+					index = len(keys) - offset - 1
+				}
+				key := keys[index]
+				ndv := uint64(10 + i)
+				if i == 4+index {
+					ndv = 1000
+				}
+				candidates[i].distinct[key] = ndv
+			}
+		}
+		return candidates
+	}
+	retain := func(candidates []joinOrderDPState) []int {
+		kept := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{
+				states: candidates,
+				workspace: new(joinOrderSignatureWorkspace),
+			},
+			3,
+			false,
+			nil,
+		)
+		orders := make([]int, 0, len(kept))
+		for _, state := range kept {
+			orders = append(orders, state.order[0])
+		}
+		sort.Ints(orders)
+		return orders
+	}
+	first := retain(buildCandidates(false))
+	second := retain(buildCandidates(true))
+	want := []int{0, 4, 5}
+	if !reflect.DeepEqual(first, want) {
+		t.Fatalf("retained candidates=%v, want stable-priority reservations %v", first, want)
+	}
+	if !reflect.DeepEqual(second, want) {
+		t.Fatalf("retained candidates changed with key insertion order: got %v, want %v", second, want)
+	}
+}
