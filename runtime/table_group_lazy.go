@@ -140,7 +140,7 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
 	defer staging.Release()
-	if err := reserveTableColumnsSchema(staging, inputColumns, "Table.Group input schema snapshot"); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.Group input schema snapshot"); err != nil { return nil, err }
 	inputColumns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull && comparer.Kind() != KindFunction {
@@ -224,17 +224,17 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
-		if tableColumnIndex(t.columns, key) < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
+		if tableColumnIndex(inputColumns, key) < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
 		if _, ok := seen[key]; ok { return nil, fmt.Errorf("duplicate group key column %q", key) }
 		seen[key] = struct{}{}
 	}
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
-	for _, key := range keys { columns = append(columns, t.columns[tableColumnIndex(t.columns, key)]) }
+	for _, key := range keys { columns = append(columns, inputColumns[tableColumnIndex(inputColumns, key)]) }
 	for _, aggregation := range aggregations {
 		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
 		if _, ok := seen[aggregation.Name]; ok { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
-		if err := validateAggregationInputColumns(t.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
+		if err := validateAggregationInputColumns(inputColumns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
 		seen[aggregation.Name] = struct{}{}
 		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
 	}
