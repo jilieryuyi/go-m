@@ -1,3 +1,12 @@
+## P10-1319 — Include summary construction in Pareto benchmark comparisons
+
+Extended cached-summary benchmarks with a per-comparison summary-construction
+variant, allowing cached, uncached-reordered, and recomputed-summary costs to
+be compared. Added explicit differential coverage for tiny, wide, and many
+narrow Histogram layouts; each case must reach a positive dominance result.
+No Go tests or benchmarks have been executed successfully in this run; CI
+continues to provide no step-level failure diagnostics. See `docs/P10-1319.md`.
+
 ## P10-1318 — Reuse per-candidate Pareto comparison summaries
 
 Added immutable per-candidate structural summaries for Distinct,
