@@ -192,7 +192,7 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 			if !ok {
 				current := it.current
 				it.current = nil
-				closeErr := current.Close()
+				closeErr := invokeTableIteratorClose(current)
 				inputIndex := it.index
 				it.index++
 				if closeErr != nil {
@@ -258,7 +258,7 @@ func (it *tableCombineIterator) Close() error {
 	if it.current != nil {
 		current := it.current
 		it.current = nil
-		it.closeErr = current.Close()
+		it.closeErr = invokeTableIteratorClose(current)
 	}
 	it.tables = nil
 	it.columns = nil
