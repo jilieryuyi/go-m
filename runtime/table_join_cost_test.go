@@ -175,6 +175,9 @@ func TestEstimateJoinCostFromOperatorStats(t *testing.T) {
 	if got.TrackingCost != 100 {
 		t.Fatalf("tracking cost = %d, want 100", got.TrackingCost)
 	}
+	if !got.HasObservedCandidates || got.ObservedCandidatePairs != 35 || got.CandidateCost != 140 {
+		t.Fatalf("observed candidate telemetry was not applied: %+v", got)
+	}
 }
 
 func TestEstimateJoinCostFromOperatorStatsSaturatesAndClamps(t *testing.T) {
@@ -204,5 +207,24 @@ func TestChooseJoinStrategyFromOperatorStats(t *testing.T) {
 	got = ChooseJoinStrategyFromOperatorStats(stats, 512)
 	if got.Strategy != JoinStrategyNestedLoop || got.Reason != "hash build state exceeds the memory budget" {
 		t.Fatalf("expected observed memory usage to reject hash strategy: %+v", got)
+	}
+}
+
+func TestEstimateJoinCostUsesObservedCandidatePairs(t *testing.T) {
+	estimated := EstimateJoinCost(JoinCostInput{
+		BuildRows: 1000, ProbeRows: 100, DistinctKeys: 10,
+	})
+	if estimated.HasObservedCandidates {
+		t.Fatalf("synthetic estimate unexpectedly marked as observed: %+v", estimated)
+	}
+	observed := EstimateJoinCost(JoinCostInput{
+		BuildRows: 1000, ProbeRows: 100, DistinctKeys: 10,
+		CandidatePairs: 7, HasObservedCandidates: true,
+	})
+	if !observed.HasObservedCandidates || observed.ObservedCandidateCost != 28 || observed.CandidateCost != 28 {
+		t.Fatalf("observed candidate count did not override estimate: %+v", observed)
+	}
+	if observed.WorstCaseCandidateCost != 40000 {
+		t.Fatalf("worst-case bound lost after calibration: %+v", observed)
 	}
 }
