@@ -376,8 +376,15 @@ func (store *FileJoinOrderAccuracyStore) LoadWithReport() (JoinOrderAccuracyLoad
 		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("previous Join accuracy snapshot requires a newer runtime: %w", previousErr)
 	}
 	if primaryErr == nil && previousErr == nil {
-		if primary.Generation == previous.Generation && primary.IntegritySHA256 != previous.IntegritySHA256 {
-			return JoinOrderAccuracyLoadResult{}, fmt.Errorf("Join accuracy snapshots conflict at generation %d", primary.Generation)
+		if primary.Generation == previous.Generation {
+			primaryBytes, primaryMarshalErr := json.Marshal(primary)
+			previousBytes, previousMarshalErr := json.Marshal(previous)
+			if primaryMarshalErr != nil || previousMarshalErr != nil {
+				return JoinOrderAccuracyLoadResult{}, errors.Join(primaryMarshalErr, previousMarshalErr)
+			}
+			if !bytes.Equal(primaryBytes, previousBytes) {
+				return JoinOrderAccuracyLoadResult{}, fmt.Errorf("Join accuracy snapshots conflict at generation %d", primary.Generation)
+			}
 		}
 		if previous.Generation > primary.Generation {
 			return JoinOrderAccuracyLoadResult{Snapshot: previous, Report: JoinOrderAccuracyLoadReport{Source: store.Path + ".previous", SchemaVersion: previous.Version, Generation: previous.Generation, IntegrityVerified: previous.IntegritySHA256 != "", UsedPrevious: true, RecoveryReason: "previous-generation-newer"}}, nil
