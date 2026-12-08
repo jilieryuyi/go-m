@@ -38,6 +38,20 @@ func BuildInnerJoinPipeline(tables []*Table, relations []JoinOrderRelation, pred
 			predicate.ResidualKeyFrequencyByValue != nil {
 			return nil, fmt.Errorf("Join pipeline predicate %d has a residual condition that is not executable by the equality-only pipeline", index)
 		}
+		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+		if !valid {
+			return nil, fmt.Errorf("Join pipeline predicate %d has invalid equality keys", index)
+		}
+		for _, key := range leftKeys {
+			if owner, exists := ownerByColumn[key]; !exists || owner != predicate.LeftRelation {
+				return nil, fmt.Errorf("Join pipeline predicate %d left key %q does not belong to relation %d", index, key, predicate.LeftRelation)
+			}
+		}
+		for _, key := range rightKeys {
+			if owner, exists := ownerByColumn[key]; !exists || owner != predicate.RightRelation {
+				return nil, fmt.Errorf("Join pipeline predicate %d right key %q does not belong to relation %d", index, key, predicate.RightRelation)
+			}
+		}
 	}
 
 	order := plan.RelationOrder
