@@ -709,3 +709,55 @@ func TestCoreTableIteratorsContainUpstreamClosePanics(t *testing.T) {
 		})
 	}
 }
+
+
+func TestNestedTableIteratorOwnersContainClosePanics(t *testing.T) {
+	t.Run("expand table closes nested and outer", func(t *testing.T) {
+		nested := &p10806PanicCloseIterator{}
+		outer := &p10806PanicCloseIterator{}
+		iterator := &expandTableColumnIterator{nested: nested, outer: outer}
+		first := iterator.Close()
+		if first == nil || !strings.Contains(first.Error(), "upstream cleanup panic") {
+			t.Fatalf("Close() = %v, want contained nested/outer cleanup panic", first)
+		}
+		second := iterator.Close()
+		if second == nil || !strings.Contains(second.Error(), "upstream cleanup panic") {
+			t.Fatalf("repeated Close() = %v, want replayed cleanup panic", second)
+		}
+		if nested.closeCalls != 1 || outer.closeCalls != 1 {
+			t.Fatalf("nested/outer close calls = %d/%d, want 1/1", nested.closeCalls, outer.closeCalls)
+		}
+	})
+
+	t.Run("expand list", func(t *testing.T) {
+		inner := &p10806PanicCloseIterator{}
+		iterator := &expandListColumnIterator{inner: inner}
+		first := iterator.Close()
+		second := iterator.Close()
+		if first == nil || !strings.Contains(first.Error(), "upstream cleanup panic") ||
+			second == nil || !strings.Contains(second.Error(), "upstream cleanup panic") {
+			t.Fatalf("first/repeated Close() = %v / %v, want replayed contained panic", first, second)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("inner close calls = %d, want exactly once", inner.closeCalls)
+		}
+	})
+
+	t.Run("table column list adapter", func(t *testing.T) {
+		inner := &p10806PanicCloseIterator{}
+		state := &tableColumnListState{iterator: inner}
+		err := state.closeIterator()
+		if err == nil || !strings.Contains(err.Error(), "upstream cleanup panic") {
+			t.Fatalf("closeIterator() = %v, want contained cleanup panic", err)
+		}
+		if state.iterator != nil || inner.closeCalls != 1 {
+			t.Fatalf("adapter retained iterator=%t, close calls=%d; want released and exactly once", state.iterator != nil, inner.closeCalls)
+		}
+		if err := state.closeIterator(); err != nil {
+			t.Fatalf("second closeIterator() = %v, want no-op after ownership release", err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("inner close calls after repeat = %d, want 1", inner.closeCalls)
+		}
+	})
+}
