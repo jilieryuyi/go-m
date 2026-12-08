@@ -445,8 +445,8 @@ func (it *localGroupStreamingIterator) chargeCandidate(context *EvaluationContex
 	return nil
 }
 
-// rechargeRetainedRows applies the active checkpoint's retained-state estimate
-// to a new evaluation context. Statistics remain cumulative for the iterator,
+// rechargeRetainedRows applies the active checkpoint's row and key-vector
+// estimates to a new evaluation context. Statistics remain cumulative for the iterator,
 // so recharging a fresh context deliberately does not add duplicate byte totals.
 func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationContext) error {
 	rowCount := len(it.activeRows)
@@ -500,8 +500,8 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 
 func (it *localGroupStreamingIterator) clearActiveGroup() {
 	// The completed group's rows are no longer retained once its result has
-	// been published. A charged lookahead candidate belongs to the next group
-	// and remains reserved; refund only the rows released by this checkpoint.
+	// been published. A charged lookahead candidate and its key vector belong
+	// to the next group and remain reserved; refund only this group's rows and keys.
 	if it.retainedReservation != nil && (len(it.activeRows) > 0 || it.activeKeyBytes > 0) {
 		released, sizeErr := tableRetainedRowBytes(len(it.activeRows))
 		if sizeErr == nil { released, sizeErr = addIncrementalGroupReservationBytes(released, it.activeKeyBytes) }
