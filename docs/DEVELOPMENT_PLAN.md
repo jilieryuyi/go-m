@@ -1,3 +1,16 @@
+## P10-1136 — Durable Join accuracy snapshots
+
+- [x] Add versioned deep export and validated restore for bounded accuracy tracker state.
+- [x] Preserve stage sample order and execution-ID deduplication across restarts.
+- [x] Define a storage interface for pluggable persistence implementations.
+- [x] Implement standard-library JSON file persistence with strict decoding and bounded input.
+- [x] Use restrictive permissions and same-directory atomic replacement for file writes.
+- [x] Test round-trip, identity restoration, malformed data, and nil arguments.
+- [ ] Add cross-process locking or a transactional multi-writer storage implementation.
+- [ ] Connect a stable execution-statistics snapshot contract directly to tracker observations.
+- [ ] Verify full repository tests, race detector, vet, fuzzing, and benchmarks on a functioning runner.
+
+
 ## P10-1135 — Bounded automatic Join stage accuracy tracking
 
 - [x] Add a concurrency-safe, standard-library-only per-stage accuracy tracker.
