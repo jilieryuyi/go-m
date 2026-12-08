@@ -1,3 +1,4 @@
+- [P10-964 — Validate BFS queue representation on balanced wide trees](docs/P10-964.md)
 - [P10-963 — Fuse metadata counting into breadth-first collection](docs/P10-963.md)
 - [P10-962 — Allocate plan nodes after breadth-first collection](docs/P10-962.md)
 - [P10-961 — Clone table-plan lineage directly into final storage](docs/P10-961.md)
