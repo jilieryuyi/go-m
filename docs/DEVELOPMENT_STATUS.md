@@ -1,3 +1,10 @@
+## P10-831 — Delayed Buffer transient retry lifecycle
+
+Added `TestTableBufferDelayedTransientFailureCanRetryAndPublishSnapshot`. The first materialization attempt yields a row and then cancels its EvaluationContext. The test checks that the attempt returns cancellation, rolls its partial snapshot byte charge back to zero, and closes its source iterator once. A second traversal opens a fresh source iterator, completes materialization, and publishes the snapshot. A third traversal reuses the published snapshot without reopening the source or charging its retained snapshot bytes again.
+
+This exercises the actual Delayed Buffer retry boundary across independent consumer iterators. It also verifies that a failed first attempt does not poison the shared delayed state and that successful publication is cached.
+
+Validation is pending; the test has not been executed in this environment.
 ## P10-830 — Delayed Buffer partial-materialization rollback
 
 Added `TestTableBufferDelayedFailedPartialMaterializationRollsBackSnapshotBytes`. Its source emits a row and then cancels the host context before materialization can finish. The test asserts that the failed delayed snapshot leaves zero retained snapshot bytes charged to the evaluation context and closes the source iterator exactly once.
