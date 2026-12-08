@@ -50,8 +50,8 @@ func TestJoinStatisticsIncrementalGeneratedMutationSequenceMatchesFullRecompute(
 	for i := 0; i < 32; i++ {
 		rows = append(rows, makeRow())
 	}
-	currentTable := makeDifferentialStatisticsTable(t, columns, rows)
-	initial, err := CollectTableJoinStatistics(currentTable, "generated", vectors, NewEvaluationContext())
+	initialTable := makeDifferentialStatisticsTable(t, columns, rows)
+	initial, err := CollectTableJoinStatistics(initialTable, "generated", vectors, NewEvaluationContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,5 @@ func TestJoinStatisticsIncrementalGeneratedMutationSequenceMatchesFullRecompute(
 		}
 		assertJoinStatisticsEquivalent(t, incremental.Statistics, full)
 		revision = nextRevision
-		currentTable = finalTable
-		_ = currentTable
 	}
 }
