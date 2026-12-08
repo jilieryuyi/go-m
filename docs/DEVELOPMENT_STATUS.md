@@ -1,3 +1,7 @@
+## CI execution note — P10-1063
+
+The workflow for local streaming Group key-vector accounting `6557066` (run `48051057708`) failed all five jobs before runner allocation. Every job reports `runner_id: 0` and zero executed steps. No formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1063 remains unverified pending runner availability.
+
 ## P10-1063 — Account local streaming group key vectors
 
 The local streaming Group iterator now reserves candidate key vectors before allocation, transfers a boundary candidate's vector into active-group ownership without copying, refunds comparison-only vectors on same-group matches, and includes active/lookahead key storage when rebinding checkpoints to a fresh evaluation context. Added reservation lifecycle coverage and updated retry accounting expectations. Details: `docs/P10-1063.md`.
