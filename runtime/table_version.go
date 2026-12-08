@@ -159,8 +159,8 @@ func ApplyTableMutationChainOrRecomputeAndPublish(
 	revision, published, err = ApplyTableMutationChainAndPublishValidated(
 		catalog, snapshotName, expectedRevision, baseTable, finalTable, context, changes...,
 	)
-	if err == nil || !published {
-		return revision, published, false, err
+	if err == nil {
+		return revision, published, false, nil
 	}
 
 	// Re-read only the exact expected revision. If it has changed or was
