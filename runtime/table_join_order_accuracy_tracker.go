@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"sort"
 	"sync"
 	"time"
 )
@@ -263,6 +264,16 @@ func (tracker *JoinOrderAccuracyTracker) ObserveStats(
 	return tracker.Observe(expectedPlanID, relations, predicates, plan, feedback)
 }
 
+// joinOrderAccuracyPercentile uses the nearest-rank definition (ceil(p*n)).
+// The input must be sorted in ascending order.
+func joinOrderAccuracyPercentile(sorted []uint64, percentile int) uint64 {
+	if len(sorted) == 0 || percentile <= 0 || percentile > 100 {
+		return 0
+	}
+	rank := (percentile*len(sorted) + 99) / 100
+	return sorted[rank-1]
+}
+
 // Snapshot returns detached mean-error summaries for all retained stage
 // fingerprints. MeanAbsoluteErrorPercent is conservatively rounded up to an
 // integer percentage so aggregation cannot understate observed estimation error.
@@ -286,9 +297,14 @@ func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAcc
 		if remainder.Sign() > 0 {
 			total.Add(total, big.NewInt(1))
 		}
+		sorted := append([]uint64(nil), samples...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
 		out[fingerprint] = JoinOrderStageAccuracy{
-			SampleCount:              len(samples),
-			MeanAbsoluteErrorPercent: total.Uint64(),
+			SampleCount:                 len(samples),
+			MeanAbsoluteErrorPercent:    total.Uint64(),
+			P50AbsoluteErrorPercent:     joinOrderAccuracyPercentile(sorted, 50),
+			P95AbsoluteErrorPercent:     joinOrderAccuracyPercentile(sorted, 95),
+			MaxAbsoluteErrorPercent:     sorted[len(sorted)-1],
 		}
 	}
 	return out
