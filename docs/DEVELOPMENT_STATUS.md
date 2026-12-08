@@ -1,3 +1,7 @@
+## P10-848 — Buffer public snapshot reservation handoff
+
+Audited the public eager snapshot path: `Table.Buffer` delegates to `Table.Materialize`, so it inherits the explicit reservation Detach boundary introduced in P10-847. Added `TestTableBufferDetachesSnapshotReservationCharge` to lock down this public alias contract. The internal delayed Buffer path remains distinct and retains its exact reservation in shared delayed state. No table-level Dispose/Lease API was introduced; safely reclaiming snapshots shared by multiple readers still requires a separate ownership design. Local Go validation has not been executed; CI remains unverified where jobs fail with empty step lists.
+
 ## P10-847 — Materialize reservation detachment
 
 Updated `runtime/table_iterator.go`: the public `Table.Materialize` API now calls `Detach` on the internal retained-byte reservation before returning the snapshot. This API returns no reservation token, so retaining a live, unreachable token would misrepresent ownership; the charge now explicitly remains with the enclosing evaluation result. Delayed Buffer continues to use `materializeWithReservation` directly and retains its live token in shared state. Added `TestMaterializeDetachesSnapshotReservationCharge` to verify the output charge remains accounted across multiple public Materialize calls. Validation remains pending.
