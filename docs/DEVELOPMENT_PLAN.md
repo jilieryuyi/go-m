@@ -1,3 +1,7 @@
+## P10-786 — FullOuter multi-match Join → Filter tail semantics
+
+Added a multi-match FullOuter → Filter regression: one matched output is rejected while another is retained, and a genuinely unmatched build row remains in the tail. Next extend to RightOuter multi-match and Join → Filter → Project/Distinct composition; diagnose Actions failures before claiming validation.
+
 ## P10-785 — Semi Join → Filter selected-side semantics
 
 Added LeftSemi/RightSemi → Filter coverage with duplicate matching keys. This closes the first Join-kind Filter matrix across Inner, all outer kinds, both anti kinds, and both semi kinds. Next focus on multi-match outer-join filtering and unmatched-tail ordering, then exact-HEAD validation.
