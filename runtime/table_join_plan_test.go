@@ -317,6 +317,11 @@ func TestOptimizeInnerJoinOrderReducesIntermediateWork(t *testing.T) {
 	if len(got.EstimatedRowsAfterStep) != 2 || got.EstimatedRowsAfterStep[0] != 10 || got.EstimatedRowsAfterStep[1] != 10 {
 		t.Fatalf("unexpected intermediate cardinalities: %+v", got)
 	}
+	if len(got.EstimatedJoinKeyDistinctAfterStep) != 2 ||
+		got.EstimatedJoinKeyDistinctAfterStep[0] != 10 ||
+		got.EstimatedJoinKeyDistinctAfterStep[1] != 10 {
+		t.Fatalf("join-key NDV was not propagated across intermediate results: %+v", got)
+	}
 	if got.EstimatedWork == 0 || !got.UsedHeuristic {
 		t.Fatalf("plan omitted estimated work/heuristic marker: %+v", got)
 	}
