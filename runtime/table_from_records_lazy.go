@@ -243,8 +243,17 @@ func tableColumnsFromTypeValueWithReservation(value Value, reservation *retained
 	if typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
 		return nil, 0, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
 	}
-	columns := make([]TableColumn, len(typ.Row.Fields))
 	context := reservation.Context()
+	stagingBytes, err := tableTypeFieldsSchemaBytes(typ.Row.Fields, context)
+	if err != nil {
+		return nil, 0, fmt.Errorf("Table type schema budget: %w", err)
+	}
+	// Admit the complete nested graph before allocating the TableColumn slice
+	// or cloning any field type.
+	if err := reservation.Reserve(stagingBytes); err != nil {
+		return nil, 0, fmt.Errorf("Table type schema snapshot: %w", err)
+	}
+	columns := make([]TableColumn, len(typ.Row.Fields))
 	for i, field := range typ.Row.Fields {
 		if context != nil {
 			if err := context.HostContext().Err(); err != nil {
@@ -253,13 +262,6 @@ func tableColumnsFromTypeValueWithReservation(value Value, reservation *retained
 		}
 		fieldType := cloneType(field.Type)
 		columns[i] = TableColumn{Name: field.Name, TypeName: fieldType.String(), Type: &fieldType, Optional: field.Optional}
-	}
-	stagingBytes, err := tableColumnsSchemaBytes(columns, context)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Table type schema budget: %w", err)
-	}
-	if err := reservation.Reserve(stagingBytes); err != nil {
-		return nil, 0, fmt.Errorf("Table type schema snapshot: %w", err)
 	}
 	return columns, stagingBytes, nil
 }
@@ -326,9 +328,32 @@ func semanticTypeGraphBudgetBytes(root semantic.Type, context *EvaluationContext
 }
 
 // tableColumnsSchemaBytes estimates one independently owned schema snapshot.
+func tableSchemaBaseBytes(columns int) (int64, error) {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	count := int64(columns)
+	if count < 0 || count > maxInt64/tableSchemaColumnBudgetBytes {
+		return 0, fmt.Errorf("schema allocation size overflow")
+	}
+	return count * tableSchemaColumnBudgetBytes, nil
+}
+
+func tableTypeFieldsSchemaBytes(fields []semantic.TypeField, context *EvaluationContext) (int64, error) {
+	total, err := tableSchemaBaseBytes(len(fields))
+	if err != nil { return 0, err }
+	for _, field := range fields {
+		if context != nil {
+			if err := context.HostContext().Err(); err != nil { return 0, err }
+		}
+		typeBytes, err := semanticTypeGraphBudgetBytes(field.Type, context)
+		if err != nil { return 0, err }
+		if err := addTableSchemaBudget(&total, typeBytes); err != nil { return 0, err }
+	}
+	return total, nil
+}
+
 func tableColumnsSchemaBytes(columns []TableColumn, context *EvaluationContext) (int64, error) {
-	total := int64(0)
-	if err := addTableSchemaBudget(&total, int64(len(columns))*tableSchemaColumnBudgetBytes); err != nil { return 0, err }
+	total, err := tableSchemaBaseBytes(len(columns))
+	if err != nil { return 0, err }
 	for _, column := range columns {
 		if context != nil {
 			if err := context.HostContext().Err(); err != nil { return 0, err }
