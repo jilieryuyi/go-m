@@ -1,3 +1,10 @@
+## P10-1132 — Stage-scoped execution feedback in Join DP
+
+Added stage fingerprints based on ordered relation prefixes and predicate identity, a calibration-to-stage-feedback adapter, and `OptimizeInnerJoinOrderWithExecutionFeedback`. DP candidate expansion now applies observations only on exact matching prefixes, before downstream cardinality propagation, work calculation, and frontier retention. Unmatched feedback is ignored; applied feedback marks the resulting plan heuristic. The existing optimizer API remains unchanged. Feedback validation rejects empty/duplicate fingerprints, invalid sample counts, and weights above 100%. Details: `docs/P10-1132.md`.
+
+Time decay remains deferred until feedback carries trustworthy observation timestamps. Hosted Actions runner startup is still failing before steps execute; no Go validation pass is claimed.
+
+
 ## P10-1131 — Plan-scoped calibrated cardinality blending
 
 Added `BlendJoinExecutionCalibration`. It requires an exact caller-supplied expected plan fingerprint match, reuses P10-1130 sample/stability assessment, and returns detached stage-aligned cardinality priors. Observed-data weight is capped by policy and scales with independent sample count up to a configured cap. Weighted blending uses `math/big` to remain safe at uint64 boundaries. Rejected evidence returns no adjusted estimate. The API does not mutate JoinOrderPlan or base statistics; direct DP candidate-frontier integration remains a separate follow-up because the optimizer needs an explicit stage-to-candidate mapping. Details: `docs/P10-1131.md`.
