@@ -65,7 +65,9 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 		}
 		result.planOperation = "Buffer"
 		result.planDetails = "mode=Delayed"
-		result.planSources = []*Table{table}
+		// Preserve an immutable explain-plan snapshot rather than retaining the
+		// complete source Table (rows, iterator factory, and callback graph).
+		result.planSourceNodes = []TablePlanNode{table.Plan()}
 		return TableValue(result), nil
 	default:
 		return Value{}, fmt.Errorf("Table.Buffer unsupported BufferMode value %d", mode)
