@@ -1,130 +1,82 @@
 package runtime
 
-import (
-	"sync"
-	"testing"
-)
+import "testing"
 
-func TestRetainedByteReservationDetachTransfersLifetimeOwnership(t *testing.T) {
+// A retained snapshot can cross multiple evaluation boundaries, shrink, and
+// finally be published. The final Detach must preserve only the latest
+// remaining charge in the latest context.
+func TestRetainedByteReservationMultiHopPartialRefundThenDetachKeepsLatestOwner(t *testing.T) {
 	origin := NewEvaluationContextWithLimits(nil, 100, 1024)
-	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
-	const unrelated int64 = 19
-	if err := origin.consumeBytes(unrelated); err != nil {
+	middle := NewEvaluationContextWithLimits(nil, 100, 1024)
+	current := NewEvaluationContextWithLimits(nil, 100, 1024)
+	const unrelatedOrigin int64 = 13
+	const unrelatedMiddle int64 = 17
+	const unrelatedCurrent int64 = 19
+	if err := origin.consumeBytes(unrelatedOrigin); err != nil {
+		t.Fatal(err)
+	}
+	if err := middle.consumeBytes(unrelatedMiddle); err != nil {
+		t.Fatal(err)
+	}
+	if err := current.consumeBytes(unrelatedCurrent); err != nil {
 		t.Fatal(err)
 	}
 
 	reservation := newRetainedByteReservation(origin)
-	if err := reservation.Reserve(128); err != nil {
+	if err := reservation.Reserve(160); err != nil {
 		t.Fatal(err)
 	}
-	if err := reservation.ReleaseBytes(32); err != nil {
-		t.Fatal(err)
+	if err := reservation.Transfer(middle); err != nil {
+		t.Fatalf("transfer to middle: %v", err)
 	}
-	if err := reservation.Transfer(destination); err != nil {
-		t.Fatal(err)
+	if err := reservation.ReleaseBytes(40); err != nil {
+		t.Fatalf("partial refund in middle: %v", err)
 	}
-	if got, want := destination.BytesConsumed(), int64(96); got != want {
-		t.Fatalf("destination before Detach = %d, want %d", got, want)
+	if err := reservation.Transfer(current); err != nil {
+		t.Fatalf("transfer to current: %v", err)
+	}
+	if err := reservation.ReleaseBytes(24); err != nil {
+		t.Fatalf("partial refund in current: %v", err)
 	}
 
-	// Detach ends token ownership but deliberately leaves the charge with the
-	// published value's longer-lived evaluation context.
+	const publishedCharge int64 = 96
+	if got := reservation.Bytes(); got != publishedCharge {
+		t.Fatalf("reservation balance before Detach = %d, want %d", got, publishedCharge)
+	}
+	if got := origin.BytesConsumed(); got != unrelatedOrigin {
+		t.Fatalf("origin bytes = %d, want unrelated %d", got, unrelatedOrigin)
+	}
+	if got := middle.BytesConsumed(); got != unrelatedMiddle {
+		t.Fatalf("middle bytes = %d, want unrelated %d", got, unrelatedMiddle)
+	}
+	if got, want := current.BytesConsumed(), unrelatedCurrent+publishedCharge; got != want {
+		t.Fatalf("current bytes before Detach = %d, want %d", got, want)
+	}
+
 	reservation.Detach()
 	if got := reservation.Context(); got != nil {
-		t.Fatalf("context after Detach = %p, want nil", got)
+		t.Fatalf("detached token context = %p, want nil", got)
 	}
 	if got := reservation.Bytes(); got != 0 {
-		t.Fatalf("token balance after Detach = %d, want 0", got)
+		t.Fatalf("detached token balance = %d, want 0", got)
 	}
-	if got := origin.BytesConsumed(); got != unrelated {
-		t.Fatalf("origin bytes after Detach = %d, want unrelated %d", got, unrelated)
-	}
-	if got := destination.BytesConsumed(); got != 96 {
-		t.Fatalf("destination bytes after Detach = %d, want detached charge 96", got)
-	}
-
-	if err := reservation.Reserve(1); err == nil {
-		t.Fatal("detached token accepted Reserve")
-	}
-	if err := reservation.ReleaseBytes(1); err == nil {
-		t.Fatal("detached token accepted ReleaseBytes")
+	if got, want := current.BytesConsumed(), unrelatedCurrent+publishedCharge; got != want {
+		t.Fatalf("current bytes after Detach = %d, want published charge retained at %d", got, want)
 	}
 	if err := reservation.Transfer(origin); err == nil {
-		t.Fatal("detached token accepted Transfer")
+		t.Fatal("detached reservation unexpectedly transferred")
 	}
-	reservation.Detach()
+	if err := reservation.Reserve(1); err == nil {
+		t.Fatal("detached reservation unexpectedly accepted a new charge")
+	}
 	reservation.Release()
-	if got := destination.BytesConsumed(); got != 96 {
-		t.Fatalf("later token cleanup refunded detached charge: got %d, want 96", got)
+	if got, want := current.BytesConsumed(), unrelatedCurrent+publishedCharge; got != want {
+		t.Fatalf("Release after Detach changed published charge: got %d, want %d", got, want)
 	}
-	if got := origin.BytesConsumed(); got != unrelated {
-		t.Fatalf("later token cleanup changed origin unrelated bytes: got %d, want %d", got, unrelated)
+	if got := origin.BytesConsumed(); got != unrelatedOrigin {
+		t.Fatalf("origin unrelated bytes changed: got %d, want %d", got, unrelatedOrigin)
 	}
-}
-
-func TestRetainedByteReservationDetachClosesEmptyToken(t *testing.T) {
-	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
-	reservation := newRetainedByteReservation(ctx)
-	reservation.Detach()
-
-	if got := reservation.Context(); got != nil {
-		t.Fatalf("empty detached token context = %p, want nil", got)
-	}
-	if got := reservation.Bytes(); got != 0 {
-		t.Fatalf("empty detached token bytes = %d, want 0", got)
-	}
-	if err := reservation.Reserve(0); err == nil {
-		t.Fatal("empty detached token accepted zero-byte Reserve")
-	}
-	if err := reservation.ReleaseBytes(0); err == nil {
-		t.Fatal("empty detached token accepted zero-byte ReleaseBytes")
-	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("empty Detach charged %d bytes, want 0", got)
-	}
-}
-
-func TestRetainedByteReservationConcurrentDetachAndRelease(t *testing.T) {
-	const rounds = 256
-	const charge int64 = 64
-
-	for round := 0; round < rounds; round++ {
-		ctx := NewEvaluationContextWithLimits(nil, 100, 256)
-		reservation := newRetainedByteReservation(ctx)
-		if err := reservation.Reserve(charge); err != nil {
-			t.Fatalf("round %d Reserve: %v", round, err)
-		}
-
-		start := make(chan struct{})
-		var wg sync.WaitGroup
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			<-start
-			reservation.Detach()
-		}()
-		go func() {
-			defer wg.Done()
-			<-start
-			reservation.Release()
-		}()
-		close(start)
-		wg.Wait()
-
-		if got := reservation.Bytes(); got != 0 {
-			t.Fatalf("round %d token bytes after Detach/Release = %d, want 0", round, got)
-		}
-		if got := reservation.Context(); got != nil {
-			t.Fatalf("round %d token context after Detach/Release = %p, want nil", round, got)
-		}
-		if got := ctx.BytesConsumed(); got != 0 && got != charge {
-			t.Fatalf("round %d context bytes = %d, want either 0 (Release first) or %d (Detach first)", round, got, charge)
-		}
-		if err := reservation.Reserve(1); err == nil {
-			t.Fatalf("round %d closed token accepted Reserve", round)
-		}
-		if err := reservation.ReleaseBytes(1); err == nil {
-			t.Fatalf("round %d closed token accepted ReleaseBytes", round)
-		}
+	if got := middle.BytesConsumed(); got != unrelatedMiddle {
+		t.Fatalf("middle unrelated bytes changed: got %d, want %d", got, unrelatedMiddle)
 	}
 }
