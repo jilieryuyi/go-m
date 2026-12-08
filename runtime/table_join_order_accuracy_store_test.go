@@ -265,3 +265,125 @@ func TestJoinOrderAccuracyTrackerObserveStatsRejectsPlanFingerprintMismatch(t *t
 		t.Fatal("snapshot with a different Join plan fingerprint must be rejected")
 	}
 }
+
+type testJoinAccuracyStore struct {
+	snapshot JoinOrderAccuracySnapshot
+	hasSnapshot bool
+	saveErr error
+}
+
+func (store *testJoinAccuracyStore) Load() (JoinOrderAccuracySnapshot, error) {
+	if !store.hasSnapshot {
+		return JoinOrderAccuracySnapshot{}, ErrJoinOrderAccuracySnapshotNotFound
+	}
+	return store.snapshot, nil
+}
+
+func (store *testJoinAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot) error {
+	if store.saveErr != nil {
+		return store.saveErr
+	}
+	store.snapshot = snapshot
+	store.hasSnapshot = true
+	return nil
+}
+
+func TestPersistentJoinAccuracyTrackerAutosavesAndRestores(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	store := &testJoinAccuracyStore{}
+	persistent, err := OpenPersistentJoinOrderAccuracyTracker(store, 8, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		id := fmt.Sprintf("autosave-%d", i)
+		feedback, _ := NewJoinExecutionFeedbackForExecution(planID, id, plan.EstimatedRowsAfterStep)
+		if err := persistent.Observe(planID, relations, predicates, plan, feedback); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !store.hasSnapshot {
+		t.Fatal("tracker did not save at configured observation interval")
+	}
+	if got := persistent.PendingObservations(); got != 0 {
+		t.Fatalf("pending observations after save=%d, want 0", got)
+	}
+	restored, err := OpenPersistentJoinOrderAccuracyTracker(store, 8, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(persistent.Snapshot(), restored.Snapshot()) {
+		t.Fatal("reopened persistent tracker differs from saved state")
+	}
+	duplicate, _ := NewJoinExecutionFeedbackForExecution(planID, "autosave-0", plan.EstimatedRowsAfterStep)
+	if err := restored.Observe(planID, relations, predicates, plan, duplicate); err == nil {
+		t.Fatal("reopened tracker must preserve execution-ID deduplication")
+	}
+	if err := restored.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := restored.Observe(planID, relations, predicates, plan, duplicate); err == nil {
+		t.Fatal("closed tracker must reject new observations")
+	}
+}
+
+func TestPersistentJoinAccuracyTrackerRetriesFailedSave(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	store := &testJoinAccuracyStore{saveErr: fmt.Errorf("simulated disk failure")}
+	persistent, err := OpenPersistentJoinOrderAccuracyTracker(store, 4, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "retry-save", plan.EstimatedRowsAfterStep)
+	if err := persistent.Observe(planID, relations, predicates, plan, feedback); err == nil {
+		t.Fatal("save failure must be returned")
+	}
+	if got := persistent.PendingObservations(); got != 1 {
+		t.Fatalf("failed save must retain dirty state, got %d pending", got)
+	}
+	if len(persistent.Snapshot()) == 0 {
+		t.Fatal("failed persistence must not roll back the accepted in-memory observation")
+	}
+	store.saveErr = nil
+	if err := persistent.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if !store.hasSnapshot || persistent.PendingObservations() != 0 {
+		t.Fatal("retry did not persist and clear dirty state")
+	}
+}
+
+func TestPersistentJoinAccuracyTrackerFlushesOnClose(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	store := &testJoinAccuracyStore{}
+	persistent, err := OpenPersistentJoinOrderAccuracyTracker(store, 4, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "close-flush", plan.EstimatedRowsAfterStep)
+	if err := persistent.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	if store.hasSnapshot {
+		t.Fatal("tracker should not save before interval or explicit close")
+	}
+	if err := persistent.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !store.hasSnapshot {
+		t.Fatal("close did not flush pending observations")
+	}
+	if err := persistent.Close(); err != nil {
+		t.Fatalf("close should be idempotent: %v", err)
+	}
+}
+
+func TestPersistentJoinAccuracyTrackerRejectsCorruptExistingStore(t *testing.T) {
+	store := &testJoinAccuracyStore{
+		hasSnapshot: true,
+		snapshot: JoinOrderAccuracySnapshot{Version: 99},
+	}
+	if _, err := OpenPersistentJoinOrderAccuracyTracker(store, 4, 1); err == nil {
+		t.Fatal("corrupt existing snapshot must not be treated as first startup")
+	}
+}
