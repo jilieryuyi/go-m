@@ -1195,8 +1195,7 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 			stats.Groups = 1
 		}
 	}
-	frontier := make(map[string]joinOrderDPState, len(states))
-	frontierKeys := make([]string, 0, len(states))
+	frontierKeys := make([]string, 0, len(keys))
 	for _, candidateKey := range keys {
 		candidate := states[candidateKey]
 		dominated := false
@@ -1204,7 +1203,7 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 			if stats != nil {
 				stats.DominanceComparisons++
 			}
-			if joinOrderDPStateDominates(frontier[existingKey], candidate) {
+			if joinOrderDPStateDominates(states[existingKey], candidate) {
 				dominated = true
 				break
 			}
@@ -1217,18 +1216,20 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 			if stats != nil {
 				stats.DominanceComparisons++
 			}
-			if joinOrderDPStateDominates(candidate, frontier[existingKey]) {
-				delete(frontier, existingKey)
+			if joinOrderDPStateDominates(candidate, states[existingKey]) {
 				continue
 			}
 			keptKeys = append(keptKeys, existingKey)
 		}
 		frontierKeys = append(keptKeys, candidateKey)
-		frontier[candidateKey] = candidate
 	}
-	clear(states)
-	for _, key := range frontierKeys {
-		states[key] = frontier[key]
+	frontierIndex := 0
+	for _, candidateKey := range keys {
+		if frontierIndex < len(frontierKeys) && frontierKeys[frontierIndex] == candidateKey {
+			frontierIndex++
+			continue
+		}
+		delete(states, candidateKey)
 	}
 }
 
