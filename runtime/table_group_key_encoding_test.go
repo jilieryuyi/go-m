@@ -7,8 +7,8 @@ import "testing"
 func TestTableGroupAndDistinctShareCanonicalScalarKeyEncoding(t *testing.T) {
 	values := []Value{
 		NullValue(),
-		BoolValue(false),
-		BoolValue(true),
+		LogicalValue(false),
+		LogicalValue(true),
 		NumberFromInt64(0),
 		NumberFromInt64(42),
 		TextValue(""),
