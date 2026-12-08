@@ -181,8 +181,9 @@ func (store *FileJoinOrderAccuracyStore) acquireSnapshotIOLock() (func() error, 
 
 // CleanupOrphanedTempFiles removes old, uncommitted atomic-writer temporary
 // files. It first acquires the same lifecycle lock used by managed trackers.
-// Callers must confirm that no writer bypasses that lifecycle lock; direct
-// Save calls from other store instances are not coordinated by the lock.
+// All FileJoinOrderAccuracyStore Save/Load calls coordinate through the
+// separate snapshot I/O lock. Callers must still confirm that no external
+// writer bypassing the store API is active.
 // olderThan must be positive so a currently-created temp file is never
 // selected merely because its name matches the atomic-writer pattern.
 func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time.Duration, confirmedNoUnmanagedWriter bool) (removed int, retErr error) {
