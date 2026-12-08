@@ -158,12 +158,12 @@ func TestChooseJoinStrategyFromBuildMemoryHonorsBudget(t *testing.T) {
 func TestEstimateJoinCostFromOperatorStats(t *testing.T) {
 	stats := TableOperatorStats{
 		BuildRows: 100, ProbeRows: 20, CandidatePairs: 35, Matches: 12,
-		JoinHashDistinctKeys: 10, JoinHashDuplicateRows: 80,
-		JoinMaxHashBucketRows: 30, JoinHashIndexBytes: 4096,
+		JoinHashDistinctKeys: 10, JoinHashDuplicateRows: 70,
+		JoinMaxHashBucketRows: 40, JoinHashIndexBytes: 4096,
 		JoinMatchTrackingBytes: 128, JoinFallbackIndexBytes: 64,
 	}
 	got := EstimateJoinCostFromOperatorStats(stats)
-	if got.AverageBucket != 1 || got.SkewRatio != 30 || !got.Skewed {
+	if got.AverageBucket != 8 || got.SkewRatio != 5 || !got.Skewed {
 		t.Fatalf("unexpected hash distribution estimate: %+v", got)
 	}
 	if got.FallbackCost != 1600 {
