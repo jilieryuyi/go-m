@@ -16,10 +16,10 @@ func TestTableChangeSetValidate(t *testing.T) {
 		{"zero base", &TableChangeSet{TargetVersion: 2, Operation: "InsertRows", AddedRows: []Value{validRow}}, true},
 		{"non increasing", &TableChangeSet{BaseVersion: 2, TargetVersion: 2, Operation: "InsertRows", AddedRows: []Value{validRow}}, true},
 		{"unknown operation", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "Append", AddedRows: []Value{validRow}}, true},
-		{"insert without rows", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "InsertRows"}, true},
+		{"empty insert", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "InsertRows"}, false},
 		{"insert with removals", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "InsertRows", AddedRows: []Value{validRow}, RemovedRows: []Value{validRow}}, true},
-		{"remove without rows", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "RemoveRows"}, true},
-		{"replace without rows", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "ReplaceRows"}, true},
+		{"empty remove", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "RemoveRows"}, false},
+		{"empty replace", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "ReplaceRows"}, false},
 		{"non record added", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "InsertRows", AddedRows: []Value{NumberFromInt64(1)}}, true},
 		{"non record removed", &TableChangeSet{BaseVersion: 1, TargetVersion: 2, Operation: "RemoveRows", RemovedRows: []Value{NullValue()}}, true},
 	}
