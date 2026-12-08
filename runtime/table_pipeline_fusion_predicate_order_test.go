@@ -79,3 +79,72 @@ func TestFusedFilterProjectDistinctPredicateErrorUsesStageLocalRowIndex(t *testi
 		t.Fatalf("second predicate successful row index = %d, want 1 before failing row", got)
 	}
 }
+
+
+func TestFusedFilterMatchesNestedFilterPredicateErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		second func([]Value) (Value, error)
+	}{
+		{
+			name: "callback-error",
+			second: func(args []Value) (Value, error) {
+				id, _ := args[0].Field("id")
+				if id.String() == "3" {
+					return Value{}, ErrTypeMismatch
+				}
+				return LogicalValue(true), nil
+			},
+		},
+		{
+			name: "non-logical-result",
+			second: func(args []Value) (Value, error) {
+				id, _ := args[0].Field("id")
+				if id.String() == "3" {
+					return StringValue("not logical"), nil
+				}
+				return LogicalValue(true), nil
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			makeIterators := func() (TableRowIterator, TableRowIterator) {
+				rows := []Value{
+					retryTestRowWithKeep(1, false),
+					retryTestRowWithKeep(2, true),
+					retryTestRowWithKeep(3, true),
+				}
+				first := retryTestFunction("first-stage", func(args []Value) (Value, error) {
+					return args[0].Field("keep")
+				})
+				second := retryTestFunction("second-stage", test.second)
+				fused := &fusedFilterTableIterator{
+					inner: &sliceTableIterator{rows: rows},
+					predicates: []Value{first, second},
+					indexes: []int{0, 0},
+				}
+				nested := &filterTableIterator{
+					inner: &filterTableIterator{
+						inner: &sliceTableIterator{rows: rows},
+						predicate: first,
+					},
+					predicate: second,
+				}
+				return fused, nested
+			}
+			fused, nested := makeIterators()
+			defer fused.Close()
+			defer nested.Close()
+
+			_, _, fusedErr := fused.Next(NewEvaluationContext())
+			_, _, nestedErr := nested.Next(NewEvaluationContext())
+			if fusedErr == nil || nestedErr == nil {
+				t.Fatalf("expected both pipelines to fail, fused=%v nested=%v", fusedErr, nestedErr)
+			}
+			if fusedErr.Error() != nestedErr.Error() {
+				t.Fatalf("fused error = %q, nested error = %q", fusedErr, nestedErr)
+			}
+		})
+	}
+}
