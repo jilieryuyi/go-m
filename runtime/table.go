@@ -827,7 +827,7 @@ func (t *Table) clone() *Table {
 			planNodes[i] = cloneTablePlanNode(t.planSourceNodes[i])
 		}
 	}
-	return &Table{columns: cloneTableColumns(t.columns), versionState: t.versionState, changeSet: cloneTableChangeSet(t.changeSet), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, distinctSource: t.distinctSource, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), renameSource: t.renameSource, renameNames: cloneStringMap(t.renameNames), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...), planSourceNodes: planNodes, columnLineage: cloneColumnLineage(t.columnLineage)}
+	return &Table{columns: cloneTableColumns(t.columns), versionState: t.ensureVersionState(), changeSet: cloneTableChangeSet(t.changeSet), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, distinctSource: t.distinctSource, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), renameSource: t.renameSource, renameNames: cloneStringMap(t.renameNames), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...), planSourceNodes: planNodes, columnLineage: cloneColumnLineage(t.columnLineage)}
 }
 
 func (t *Table) Columns() []TableColumn {
