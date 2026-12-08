@@ -1252,7 +1252,16 @@ type joinOrderParetoCostEstimate struct {
 	FingerprintEntries int
 	UnpartitionedComparisonUpperBound uint64
 	PartitionedComparisonUpperBound uint64
+	SampledCandidates int
+	SampledDominanceComparisons uint64
+	SampledDominanceHits uint64
+	SampledDominanceDensity float64
+	SampledFrontierWidth int
 }
+
+// joinOrderParetoCostSampleLimit bounds the additional quadratic diagnostic
+// work independently of the input frontier size.
+const joinOrderParetoCostSampleLimit = 24
 
 // estimateJoinOrderParetoCost computes deterministic workload features without
 // mutating states. Hash collisions only merge groups, so the resulting
@@ -1284,6 +1293,40 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 	for _, groupSize := range groups {
 		size := uint64(groupSize)
 		if size > 1 { estimate.PartitionedComparisonUpperBound += size * (size - 1) }
+	}
+
+	// Sample evenly spaced, stable keys. The fixed sample cap makes the
+	// diagnostic cost bounded while avoiding dependence on Go map iteration.
+	keys := make([]string, 0, len(states))
+	for key := range states { keys = append(keys, key) }
+	sort.Strings(keys)
+	sampleCount := len(keys)
+	if sampleCount > joinOrderParetoCostSampleLimit { sampleCount = joinOrderParetoCostSampleLimit }
+	sample := make([]joinOrderDPState, 0, sampleCount)
+	for i := 0; i < sampleCount; i++ {
+		index := i
+		if sampleCount > 1 {
+			index = i * (len(keys) - 1) / (sampleCount - 1)
+		}
+		sample = append(sample, states[keys[index]])
+	}
+	estimate.SampledCandidates = len(sample)
+	dominated := make([]bool, len(sample))
+	for i := range sample {
+		for j := range sample {
+			if i == j { continue }
+			estimate.SampledDominanceComparisons++
+			if joinOrderDPStateDominates(sample[i], sample[j]) {
+				estimate.SampledDominanceHits++
+				dominated[j] = true
+			}
+		}
+	}
+	for _, isDominated := range dominated {
+		if !isDominated { estimate.SampledFrontierWidth++ }
+	}
+	if estimate.SampledDominanceComparisons > 0 {
+		estimate.SampledDominanceDensity = float64(estimate.SampledDominanceHits) / float64(estimate.SampledDominanceComparisons)
 	}
 	return estimate
 }
