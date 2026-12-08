@@ -124,3 +124,31 @@ func TestTableColumnListRetainsPermanentReadError(t *testing.T) {
 	}
 }
 
+func TestTableColumnListDoesNotOpenSourceForPreCanceledContext(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(17)})
+	opens := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	column, err := table.ColumnValues("id")
+	if err != nil { t.Fatal(err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := column.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-canceled read error = %v, want context.Canceled", err)
+	}
+	if opens != 0 {
+		t.Fatalf("source factory calls after pre-canceled read = %d, want 0", opens)
+	}
+
+	value, err := column.ListItem(NewEvaluationContext(), 0)
+	if err != nil || value.String() != "17" {
+		t.Fatalf("healthy retry = (%v, %v), want 17", value, err)
+	}
+	if opens != 1 {
+		t.Fatalf("source factory calls after retry = %d, want 1", opens)
+	}
+}
