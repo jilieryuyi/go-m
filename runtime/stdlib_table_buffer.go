@@ -219,6 +219,9 @@ func (it *delayedBufferIterator) closeLocked() error {
 	it.closed = true
 	// A reader closed before first Next must not retain the source table graph.
 	it.source = nil
+	// The shared state owns the published snapshot; a closed cursor no longer
+	// needs to keep that state (and its retained snapshot reservation) reachable.
+	it.state = nil
 	if it.inner != nil {
 		inner := it.inner
 		it.inner = nil
