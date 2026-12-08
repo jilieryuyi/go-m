@@ -105,16 +105,23 @@ func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, fu
 }
 
 
-func reserveTableFromListSplitScratch(ctx *EvaluationContext, text string) error {
+func reserveTableFromListSplitScratch(reservation *retainedByteReservation, text string) (int64, error) {
 	const fixedBytes int64 = 64
 	const perPartBytes int64 = 40 // string-slice header plus Value slot
 	partCount := int64(strings.Count(text, ",") + 1)
 	textBytes := int64(len(text))
 	maxInt64 := int64(^uint64(0) >> 1)
-	if textBytes > maxInt64-fixedBytes || partCount > (maxInt64-fixedBytes-textBytes)/perPartBytes {
-		return fmt.Errorf("Table.FromList splitter scratch size overflow")
+	if partCount > (maxInt64-fixedBytes)/perPartBytes {
+		return 0, fmt.Errorf("Table.FromList splitter scratch size overflow")
 	}
-	return ctx.consumeBytes(fixedBytes + textBytes + partCount*perPartBytes)
+	scratchBytes := fixedBytes + partCount*perPartBytes
+	if textBytes > maxInt64-scratchBytes {
+		return 0, fmt.Errorf("Table.FromList splitter retained text size overflow")
+	}
+	if err := reservation.Reserve(scratchBytes + textBytes); err != nil {
+		return 0, err
+	}
+	return scratchBytes, nil
 }
 
 func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
@@ -169,6 +176,13 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	if itemCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
 	rows := make([]Value, 0)
+	var activeSplitReservation *retainedByteReservation
+	var activeSplitScratchBytes int64
+	defer func() {
+		if activeSplitReservation != nil {
+			activeSplitReservation.Release()
+		}
+	}()
 	for index := int64(0); index < itemCount; index++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err) }
@@ -187,8 +201,13 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 			// one Value per part. A comma-count upper bound is safe even when
 			// quoted commas are present, and lets us reserve before either
 			// temporary allocation is created.
-			if err := reserveTableFromListSplitScratch(ctx, text); err != nil {
-				return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, err)
+			activeSplitReservation = newRetainedByteReservation(ctx)
+			var reserveErr error
+			activeSplitScratchBytes, reserveErr = reserveTableFromListSplitScratch(activeSplitReservation, text)
+			if reserveErr != nil {
+				activeSplitReservation.Release()
+				activeSplitReservation = nil
+				return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, reserveErr)
 			}
 			parts, splitErr := splitDelimitedCSV(text, ",")
 			if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, splitErr) }
@@ -271,6 +290,16 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		row, rowErr := RecordValue(fields...)
 		if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr) }
 		rows = append(rows, row)
+		if activeSplitReservation != nil {
+			// The split parts/Value staging arrays are row-local. The source
+			// text bytes are now represented by strings retained in the row.
+			if err := activeSplitReservation.ReleaseBytes(activeSplitScratchBytes); err != nil {
+				return Value{}, fmt.Errorf("Table.FromList item %d splitter scratch release: %w", index, err)
+			}
+			activeSplitReservation.Detach()
+			activeSplitReservation = nil
+			activeSplitScratchBytes = 0
+		}
 	}
 	if columnCount == 0 { columnCount = 1; columnNames = []string{"Column1"} }
 	columns := make([]TableColumn, columnCount)
