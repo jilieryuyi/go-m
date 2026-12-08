@@ -1,3 +1,14 @@
+# P10-1144 — Join accuracy snapshot integrity and recovery provenance
+
+- [x] Promote persisted snapshots to V3 with a SHA-256 integrity digest.
+- [x] Verify V3 digests before semantic restore.
+- [x] Migrate V1/V2 in memory and seal migrated snapshots before backup rotation.
+- [x] Expose selected file, schema, generation, integrity status, and recovery reason through LoadWithReport.
+- [x] Reject divergent snapshots that claim the same generation.
+- [x] Test digest tampering, recovery report provenance, equal-generation conflict, and primary rename failure preservation.
+- [ ] Add deterministic fault injection for write, file Sync, Close, Rename, and directory Sync boundaries.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 # P10-1143 — Join accuracy snapshot migration and monotonic generations
 
 - [x] Promote the persisted schema to V2 with a generation counter.
