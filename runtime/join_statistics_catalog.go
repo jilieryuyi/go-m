@@ -70,6 +70,9 @@ func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64,
 	if name == "" {
 		return 0, fmt.Errorf("statistics snapshot name must not be empty")
 	}
+	if err := ValidateTableJoinStatistics(statistics); err != nil {
+		return 0, fmt.Errorf("invalid join statistics: %w", err)
+	}
 	estimatedBytes, err := estimateTableJoinStatisticsBytes(name, statistics)
 	if err != nil {
 		return 0, err
