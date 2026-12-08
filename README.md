@@ -60,6 +60,8 @@
 - [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
 
+- [P10-839 — Close during delayed materialization gate wait](docs/P10-839.md)
+
 - [P10-838 — Canceled materializer handoff and nonblocking iterator creation](docs/P10-838.md)
 
 - [P10-837 — Concurrent delayed Buffer publication and failure sharing](docs/P10-837.md)
