@@ -164,6 +164,14 @@ func TestBuiltJoinStatsRejectsMissingOrTamperedDescriptor(t *testing.T) {
 	if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err == nil {
 		t.Fatal("expected tampered descriptor fingerprint to be rejected")
 	}
+	snapshot = stats.Snapshot()
+	if len(snapshot.JoinOrderJoinNodeIDsInExecutionOrder) == 0 {
+		t.Fatal("expected builder descriptor to carry logical Join node IDs")
+	}
+	snapshot.JoinOrderJoinNodeIDsInExecutionOrder[0] = "forged-node"
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("forged", plan, pipeline.Plan(), snapshot); err == nil {
+		t.Fatal("expected forged logical Join node mapping to be rejected")
+	}
 }
 
 func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T) {
