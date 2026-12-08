@@ -1,3 +1,8 @@
+## P10-1135 — Bounded automatic Join stage accuracy tracking
+
+Added a concurrency-safe, standard-library-only `JoinOrderAccuracyTracker` with caller-bounded rolling samples and execution-ID deduplication. It aligns observed and estimated cardinalities stage by stage, derives full statistics-aware prefix fingerprints, calculates overflow-safe relative-error percentages, and returns detached accuracy summaries. Zero actual rows with non-zero estimates are represented as maximum error. Added `OptimizeInnerJoinOrderWithAccuracyTracker` to feed the tracker's snapshot into the existing freshness-, confidence-, and baseline-protected optimizer. Statistics drift creates a separate stage history. The tracker is process-local; durable persistence and cross-process coordination remain future work. Details: docs/P10-1135.md. Go validation remains unverified because the hosted runner has not executed workflow steps.
+
+
 ## P10-1134 — Accuracy-gated adaptive Join feedback and baseline protection
 
 Added an adaptive Join optimizer entry point that requires per-stage historical accuracy evidence, scales feedback weight by mean absolute relative estimation error, and fails closed when evidence is absent or undersampled. Existing statistics-bound stage fingerprints provide the drift boundary: refreshed row counts, key distributions, histograms, or residual evidence no longer match prior feedback. The adaptive entry point compares the feedback candidate with the no-feedback baseline and falls back when estimated work exceeds the configured regression tolerance, exposing FeedbackRejectedReason. Accuracy summaries remain caller-maintained; the guard compares estimated work, not measured elapsed time or resource consumption. Details: docs/P10-1134.md.
