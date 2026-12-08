@@ -1,3 +1,4 @@
+- [P10-792 — Join → Project → Filter predicate dependency byte-budget recovery](docs/P10-792.md)
 - [P10-791 — Join → Project → Filter predicate cancellation recovery](docs/P10-791.md)
 - [P10-790 — Join → Project → Filter dependency and lazy-field semantics](docs/P10-790.md)
 - [P10-789 — Multi-row Join → Filter → Project lazy-field demand](docs/P10-789.md)
