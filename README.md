@@ -1,3 +1,4 @@
+- [P10-1013 — Slice and channel GroupIncremental accumulator ownership](docs/P10-1013.md)
 - [P10-1012 — Map-backed GroupIncremental accumulator ownership](docs/P10-1012.md)
 - [P10-1011 — Typed-nil GroupIncremental accumulator validation](docs/P10-1011.md)
 - [P10-1010 — Concurrent reservation transfer and release](docs/P10-1010.md)
