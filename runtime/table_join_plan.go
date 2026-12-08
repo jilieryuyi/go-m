@@ -1461,7 +1461,7 @@ func pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states map[string
 		frontier := make([]joinOrderDPFrontierEntry, 0, len(groupKeys))
 		for _, candidateKey := range groupKeys {
 			candidate := states[candidateKey]
-			candidateSummary := summarizeJoinOrderDPState(candidate)
+			candidateSummary := summarizeJoinOrderDPStateMeasured(candidate, stats)
 			dominated := false
 			for _, existing := range frontier {
 				if stats != nil {
