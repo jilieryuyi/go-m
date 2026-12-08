@@ -5430,3 +5430,7 @@ Added an eight-relation complete equality graph regression that reverses predica
 ## P10-1226 — Frontier pruning continuation preservation
 
 Added a focused frontier-level regression with eight distinct candidates and a three-state budget. The strongest NDV candidate for a future equality-join key is intentionally the most expensive candidate, forcing ordinary Top-K to drop it; the production cardinality-reservation path must retain it alongside the minimum-cardinality state. This directly exercises a constrained frontier rather than inferring pruning from heuristic metadata. The prior P10-1225 workflow reported five failed jobs without accessible logs; cause remains unknown. This new change has not yet been validated locally or by CI. Details: `docs/P10-1226.md`.
+
+## P10-1227 — Multi-key continuation reservation priority
+
+Added an eight-candidate, three-slot frontier fixture with four distinct future join-key winners competing for two continuation slots after minimum-cardinality protection. The expected survivors are the minimum-cardinality candidate plus the two highest-priority continuation candidates; the test repeats with reverse key insertion order to ensure map/key iteration cannot affect the selected set. This characterizes deterministic work-first reservation under capacity pressure, not global optimality. Details: `docs/P10-1227.md`. CI/local execution remain unverified; recent Actions runs report five failed jobs without accessible logs.
