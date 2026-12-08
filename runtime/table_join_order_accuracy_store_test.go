@@ -1389,6 +1389,9 @@ func TestFileJoinOrderAccuracyStoreCleanupOrphanedTempFiles(t *testing.T) {
 	if err := os.Chtimes(stale, old, old); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chtimes(otherStoreTemp, old, old); err != nil {
+		t.Fatal(err)
+	}
 	removed, err := store.CleanupOrphanedTempFiles(time.Hour, true)
 	if err != nil {
 		t.Fatal(err)
