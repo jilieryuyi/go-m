@@ -322,6 +322,23 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	defer func() {
 		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
 	}()
+	// Plain materialized tables expose their exact row count. Reserve the
+	// result-list backing array before iteration and avoid geometric growth;
+	// lazy/operator-backed tables keep the incremental capacity path below.
+	materialized := table.iteratorFactory == nil &&
+		table.distinctSource == nil && table.filterSource == nil &&
+		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
+	outCapacity := 0
+	const outputSlotBytes int64 = 24
+	if materialized {
+		outCapacity = len(table.rows)
+		if int64(outCapacity) > int64(^uint64(0)>>1)/outputSlotBytes {
+			return Value{}, fmt.Errorf("Table.ToList output capacity size overflow")
+		}
+		if err := reservation.Reserve(int64(outCapacity) * outputSlotBytes); err != nil {
+			return Value{}, fmt.Errorf("Table.ToList output capacity: %w", err)
+		}
+	}
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
 	defer func() {
@@ -331,9 +348,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		}
 		if resultErr != nil { result = Value{} }
 	}()
-	out := make([]Value, 0)
-	outCapacity := 0
-	const outputSlotBytes int64 = 24
+	out := make([]Value, 0, outCapacity)
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
@@ -411,7 +426,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		// Account for the retained result-list backing capacity, not only
 		// the next logical slot. Explicit growth makes the budget match the
 		// storage retained by Go's geometrically expanded slice.
-		if len(out) == outCapacity {
+		if !materialized && len(out) == outCapacity {
 			newCapacity := 1
 			if outCapacity > 0 {
 				if outCapacity > int(^uint(0)>>1)/2 {
