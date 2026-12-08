@@ -787,7 +787,14 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	// Right/full outer and right anti joins synthesize left-side fields
 	// with null values for right-only rows. Reflect that in the outer schema.
+	// Left.Columns returns a detached schema and deep-copies nested type
+	// graphs. Keep that temporary workspace separately budgeted from the
+	// final NestedJoin output schema.
+	leftSchemaStaging := newRetainedByteReservation(context)
+	defer leftSchemaStaging.Release()
+	if err := reserveTableColumnsSchema(leftSchemaStaging, left.columns, "Table.NestedJoin left schema snapshot"); err != nil { return nil, err }
 	leftOutputColumns := left.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
 		leftOutputColumns = nullableJoinColumns(leftOutputColumns)
 	}
