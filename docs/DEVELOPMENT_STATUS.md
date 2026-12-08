@@ -1437,3 +1437,11 @@ After successful right-side materialization, streaming Join drops the original b
 - Verifies initialized empty lookup state, zero diagnostics for empty input, exact singleton membership, measured fingerprint-entry/bucket accounting, and zero sort comparisons for a singleton.
 - Test-only change; no production/API/dependency/StandardLibraryVersion change and no performance claim. Details: `docs/P10-1330.md`.
 - Validation was not executed in this environment. The preceding exact-HEAD workflow for `e63606bb9460e3012d042697e73cb9792777775d` completed with failure before a useful Go test result; do not infer that the new test passed or failed.
+
+
+## P10-1331 — Trivial Pareto group sort fast path
+
+- Production change: skip sorting the compatibility-group order when it contains zero or one group; those sequences are already ordered. Multi-group ordering and its comparator remain unchanged.
+- Existing P10-1330 measured boundary regression asserts zero sort-comparison diagnostics for empty/singleton input; no new benchmark or measured speedup is claimed.
+- Details: `docs/P10-1331.md`.
+- Local validation was not executed. P10-1330 exact-HEAD GitHub Actions reported all five jobs failed; workflow logs were unavailable (404), so root cause remains unresolved and must be investigated before treating CI as a code regression or as infrastructure-only.
