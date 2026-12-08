@@ -151,3 +151,57 @@ func TestJoinOrderParetoPruningReportsActualComparisonReduction(t *testing.T) {
 	t.Logf("candidates=%d groups=%d dominance_comparisons=%d full_pair_upper_bound=%d",
 		stats.Candidates, stats.Groups, stats.DominanceComparisons, fullPairCount)
 }
+
+
+func makeJoinOrderParetoSameCardinalityDifferentKeys(count int) map[string]joinOrderDPState {
+	states := make(map[string]joinOrderDPState, count)
+	for i := 0; i < count; i++ {
+		distinctKey := fmt.Sprintf("distinct_%d", i)
+		frequencyKey := fmt.Sprintf("frequency_%d", i)
+		valueKey := fmt.Sprintf("values_%d", i)
+		states[fmt.Sprintf("state-%05d", i)] = joinOrderDPState{
+			work: uint64(i + 1),
+			rows: uint64(count - i),
+			distinct: map[string]uint64{distinctKey: uint64(i + 1)},
+			maxFrequency: map[string]uint64{frequencyKey: uint64(i + 1)},
+			valueFrequency: map[string]map[string]uint64{valueKey: {"x": 1}},
+		}
+	}
+	return states
+}
+
+func TestJoinOrderParetoKeySetFingerprintSeparatesEqualCardinalityMaps(t *testing.T) {
+	states := makeJoinOrderParetoSameCardinalityDifferentKeys(64)
+	stats := joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesMeasured(states, &stats)
+	if stats.Groups != 64 {
+		t.Fatalf("groups=%d, want 64 for 64 distinct key sets", stats.Groups)
+	}
+	if stats.DominanceComparisons != 0 {
+		t.Fatalf("unexpected dominance comparisons=%d, want 0", stats.DominanceComparisons)
+	}
+	if len(states) != 64 {
+		t.Fatalf("frontier size=%d, want 64", len(states))
+	}
+}
+
+func BenchmarkJoinOrderParetoPruningSameCardinalityDifferentKeys(b *testing.B) {
+	for _, count := range []int{64, 256, 1024} {
+		b.Run(fmt.Sprintf("states_%d", count), func(b *testing.B) {
+			base := makeJoinOrderParetoSameCardinalityDifferentKeys(count)
+			b.ReportAllocs()
+			b.ResetTimer()
+			stats := joinOrderParetoPruneStats{}
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				stats = joinOrderParetoPruneStats{}
+				b.StartTimer()
+				pruneJoinOrderDominatedStatesMeasured(states, &stats)
+			}
+			b.ReportMetric(float64(stats.Groups), "groups/op")
+			b.ReportMetric(float64(stats.DominanceComparisons), "comparisons/op")
+			b.ReportMetric(float64(stats.Candidates*(stats.Candidates-1)), "full-pairs/op")
+		})
+	}
+}
