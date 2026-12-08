@@ -117,6 +117,9 @@ func (r *tableAccumulatorOwnershipRegistry) claim(value reflect.Value) error {
 		if _, exists := r.pointers[pointer]; exists {
 			return fmt.Errorf("%s", reused)
 		}
+		if _, exists := r.unsafePointers[pointer]; exists {
+			return fmt.Errorf("%s", reused)
+		}
 		r.pointers[pointer] = struct{}{}
 	case reflect.Map:
 		pointer := value.Pointer()
@@ -133,6 +136,9 @@ func (r *tableAccumulatorOwnershipRegistry) claim(value reflect.Value) error {
 	case reflect.UnsafePointer:
 		pointer := uintptr(value.UnsafePointer())
 		if _, exists := r.unsafePointers[pointer]; exists {
+			return fmt.Errorf("%s", reused)
+		}
+		if _, exists := r.pointers[pointer]; exists {
 			return fmt.Errorf("%s", reused)
 		}
 		r.unsafePointers[pointer] = struct{}{}
