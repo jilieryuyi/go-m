@@ -1,3 +1,12 @@
+# P10-1150 — Read-only persistence health inspection
+
+- [x] Combine lifecycle and snapshot-I/O lock inspection in one diagnostic report.
+- [x] Inspect primary and previous snapshot presence, file metadata, validation status, and generation.
+- [x] Report corrupt and non-regular snapshot paths without modifying evidence.
+- [x] Document best-effort consistency semantics and writer-quiescence requirements.
+- [x] Add tests for missing files, valid/corrupt slots, active locks, and non-regular paths.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and platform-specific filesystem validation on exact HEAD.
+
 # P10-1149 — Read-only snapshot lock inspection
 
 - [x] Inspect lifecycle and snapshot-I/O lock state without modifying the filesystem.
