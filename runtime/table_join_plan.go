@@ -39,6 +39,11 @@ type JoinOrderRelation struct {
 	// each join-key vector. Keys use the same naming convention as DistinctKeys.
 	// It is distribution metadata, not a complete frequency histogram.
 	MaxKeyFrequency map[string]uint64
+	// KeyFrequencyHistogram optionally records observed bucket sizes for each
+	// join-key vector, largest first or in arbitrary order. Values are bucket
+	// row counts, not key values; the optimizer uses the largest bucket as a
+	// measured skew bound. Each bucket is clamped to Rows.
+	KeyFrequencyHistogram map[string][]uint64
 }
 
 // JoinOrderPredicate connects two relations by equality of the named columns.
@@ -153,6 +158,21 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 	dst := make(map[string]uint64, len(src))
 	for key, value := range src { dst[key] = value }
 	return dst
+}
+
+
+// joinOrderObservedMaxFrequency returns the strongest available observed
+// frequency bound. An explicit MaxKeyFrequency wins when present; otherwise
+// the histogram's largest bucket is used. Zero means no usable observation.
+func joinOrderObservedMaxFrequency(relation JoinOrderRelation, key string) uint64 {
+	if frequency, ok := relation.MaxKeyFrequency[key]; ok && frequency > 0 {
+		return minUint64(frequency, relation.Rows)
+	}
+	var maximum uint64
+	for _, frequency := range relation.KeyFrequencyHistogram[key] {
+		if frequency > maximum { maximum = frequency }
+	}
+	return minUint64(maximum, relation.Rows)
 }
 
 func joinOrderEstimatedDistinct(rows, distinct uint64) uint64 {
@@ -358,12 +378,18 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			for key, frequency := range nextMaxFrequency {
 				nextMaxFrequency[key] = minUint64(frequency, nextRows)
 			}
-			for key, frequency := range relations[candidate].MaxKeyFrequency {
+			for key := range relations[candidate].MaxKeyFrequency {
 				id := joinKeyID(candidate, key)
 				if _, exists := nextDistinct[id]; !exists {
 					nextDistinct[id] = 0
 				}
-				nextMaxFrequency[id] = minUint64(minUint64(frequency, relations[candidate].Rows), nextRows)
+				nextMaxFrequency[id] = minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows)
+			}
+			for key := range relations[candidate].KeyFrequencyHistogram {
+				id := joinKeyID(candidate, key)
+				if nextMaxFrequency[id] == 0 {
+					nextMaxFrequency[id] = minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows)
+				}
 			}
 			stepMaxFrequency := uint64(0)
 			for _, predicateIndex := range connecting {
