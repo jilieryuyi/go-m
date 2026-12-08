@@ -64,3 +64,57 @@ func TestTableIterateWithStatsJoinMatchCountersAcrossKinds(t *testing.T) {
 		})
 	}
 }
+
+
+func TestTableIterateWithStatsJoinHashDistinctKeysAcrossDistributions(t *testing.T) {
+	for _, scenario := range []struct {
+		name string
+		rows []Value
+		wantDistinct uint64
+	}{
+		{
+			name: "high-duplication",
+			rows: func() []Value {
+				rows := make([]Value, 257)
+				for i := range rows {
+					rows[i] = mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(int64(i % 8))})
+				}
+				return rows
+			}(),
+			wantDistinct: 8,
+		},
+		{
+			name: "composite-fallback-excluded",
+			rows: []Value{
+				mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+				mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
+				mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+				mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))}),
+			},
+			wantDistinct: 2,
+		},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			left, err := TableFromRecords([]Value{
+				mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(0)}),
+			})
+			if err != nil { t.Fatal(err) }
+			right, err := TableFromRecords(scenario.rows)
+			if err != nil { t.Fatal(err) }
+			joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+			if err != nil { t.Fatal(err) }
+			iterator, stats, err := joined.IterateWithStats()
+			if err != nil { t.Fatal(err) }
+			defer iterator.Close()
+			for {
+				if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil {
+					t.Fatal(nextErr)
+				} else if !ok { break }
+			}
+			got := stats.Snapshot().Operators["Join"]
+			if got.BuildRows != uint64(len(scenario.rows)) || got.JoinHashDistinctKeys != scenario.wantDistinct {
+				t.Fatalf("join build/hash cardinality stats=%#v, want build rows=%d distinct=%d", got, len(scenario.rows), scenario.wantDistinct)
+			}
+		})
+	}
+}
