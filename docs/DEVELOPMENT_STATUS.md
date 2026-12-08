@@ -1,5 +1,10 @@
 ## P10-926 — Release Record.ToTable source after traversal
 
+Fixed a retained-reference lifecycle gap in the lazy Record.ToTable row iterator: explicit Close and clean EOF now clear the source Record Value, releasing its nested List/Record/Table graph instead of retaining it for the iterator's remaining lifetime. Added regressions for explicit Close, EOF, and repeated reads after EOF. Details: `docs/P10-926.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17031 was retried; all five jobs again failed before runner assignment with empty step lists and no logs.
+
+## P10-926 — Release Record.ToTable source after traversal
+
 Fixed a retained-reference lifecycle gap in the lazy Record.ToTable row iterator: explicit Close and clean EOF now clear the source Record Value, releasing its nested List/Record/Table graph instead of retaining it for the iterator's remaining lifetime. Added regressions for explicit Close, EOF, and repeated reads after EOF. No public API or M semantics change is intended.
 - Validation pending: local Go tests, gofmt, race, and vet have not been run; check GitHub Actions for the exact test commit.
 
