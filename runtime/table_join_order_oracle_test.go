@@ -488,3 +488,60 @@ func TestExhaustiveJoinOrderOracleCountsDistinctGraphTopologies(t *testing.T) {
 		})
 	}
 }
+
+func TestOptimizeInnerJoinOrderDenseGraphStableAcrossPredicatePermutation(t *testing.T) {
+	const relationCount = 8
+	relations := make([]JoinOrderRelation, relationCount)
+	for i := range relations {
+		stats := make(map[string]uint64, relationCount-1)
+		for j := 0; j < relationCount; j++ {
+			if i == j {
+				continue
+			}
+			stats[fmt.Sprintf("k%d", j)] = uint64(31 + i*13 + j*7)
+		}
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("perm_%02d", i),
+			Rows: uint64(1100 + i*97),
+			DistinctKeys: stats,
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+	for i := 0; i < relationCount; i++ {
+		for j := i + 1; j < relationCount; j++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i, RightRelation: j,
+				LeftKey: fmt.Sprintf("k%d", j), RightKey: fmt.Sprintf("k%d", i),
+			})
+		}
+	}
+	first, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("optimize original predicates: %v", err)
+	}
+	reordered := make([]JoinOrderPredicate, len(predicates))
+	for i, predicate := range predicates {
+		predicate.LeftRelation, predicate.RightRelation = predicate.RightRelation, predicate.LeftRelation
+		predicate.LeftKey, predicate.RightKey = predicate.RightKey, predicate.LeftKey
+		reordered[len(predicates)-i-1] = predicate
+	}
+	second, err := OptimizeInnerJoinOrder(relations, reordered)
+	if err != nil {
+		t.Fatalf("optimize reordered predicates: %v", err)
+	}
+	orderNames := func(plan JoinOrderPlan) []string {
+		names := make([]string, len(plan.RelationOrder))
+		for i, index := range plan.RelationOrder {
+			names[i] = relations[index].Name
+		}
+		return names
+	}
+	if !reflect.DeepEqual(orderNames(first), orderNames(second)) {
+		t.Fatalf("plan order depends on predicate order/orientation: first=%v second=%v",
+			orderNames(first), orderNames(second))
+	}
+	if first.EstimatedWork != second.EstimatedWork {
+		t.Fatalf("estimated work depends on predicate order/orientation: %d vs %d",
+			first.EstimatedWork, second.EstimatedWork)
+	}
+}
