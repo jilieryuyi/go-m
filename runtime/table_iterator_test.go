@@ -3870,3 +3870,121 @@ func TestTableToRecordsCloseFailureMakesAdapterTerminalAndReleasesTable(t *testi
 	}
 }
 
+type toRecordsSequenceIterator struct {
+	rows []Value
+	failAt int
+	failErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *toRecordsSequenceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.failAt > 0 && it.nextCalls == it.failAt {
+		return Value{}, false, it.failErr
+	}
+	index := it.nextCalls - 1
+	if index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	return it.rows[index], true, nil
+}
+
+func (it *toRecordsSequenceIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableToRecordsRetriesTransientFailureWhileReplayingCachedPrefix(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	second := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	transientErr := ErrEvaluationByteLimit
+	factoryCalls := 0
+	var replayFailure *toRecordsSequenceIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		switch factoryCalls {
+		case 1:
+			return &toRecordsSequenceIterator{rows: []Value{first}}, nil
+		case 2:
+			replayFailure = &toRecordsSequenceIterator{failAt: 1, failErr: transientErr}
+			return replayFailure, nil
+		default:
+			return &toRecordsSequenceIterator{rows: []Value{first, second}}, nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := list.listGenerator
+	value, ok, err := state.next(NewEvaluationContext(), 0)
+	if err != nil || !ok {
+		t.Fatalf("first item = (ok=%v, err=%v)", ok, err)
+	}
+	if id, found := value.Field("id"); !found || id.String() != "1" {
+		t.Fatalf("first item id = %v, found=%v; want 1", id, found)
+	}
+
+	if _, ok, err := state.next(NewEvaluationContext(), 1); ok || !errors.Is(err, transientErr) {
+		t.Fatalf("replay attempt = (ok=%v, err=%v), want transient replay failure", ok, err)
+	}
+	if state.closed || state.table == nil || state.iterator != nil || state.index != 1 {
+		t.Fatal("transient replay failure must retain table and committed list index while dropping failed iterator")
+	}
+	if replayFailure == nil || replayFailure.closeCalls != 1 {
+		t.Fatal("failed replay iterator was not closed exactly once")
+	}
+
+	value, ok, err = state.next(NewEvaluationContext(), 1)
+	if err != nil || !ok {
+		t.Fatalf("retry after replay failure = (ok=%v, err=%v)", ok, err)
+	}
+	if id, found := value.Field("id"); !found || id.String() != "2" {
+		t.Fatalf("retried item id = %v, found=%v; want 2", id, found)
+	}
+	if state.index != 2 || factoryCalls != 3 {
+		t.Fatalf("final index=%d factory calls=%d, want index=2 and three traversals", state.index, factoryCalls)
+	}
+}
+
+func TestTableToRecordsRetriesTransientIteratorFactoryFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(42)})
+	transientErr := ErrEvaluationByteLimit
+	factoryCalls := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		if factoryCalls == 1 {
+			return nil, transientErr
+		}
+		return &toRecordsSequenceIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := list.listGenerator
+	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, transientErr) {
+		t.Fatalf("first factory attempt = (ok=%v, err=%v), want transient factory failure", ok, err)
+	}
+	if state.closed || state.table == nil || state.iterator != nil {
+		t.Fatal("transient factory failure must leave adapter retryable without retaining an iterator")
+	}
+	value, ok, err := state.next(NewEvaluationContext(), 0)
+	if err != nil || !ok {
+		t.Fatalf("factory retry = (ok=%v, err=%v)", ok, err)
+	}
+	if id, found := value.Field("id"); !found || id.String() != "42" {
+		t.Fatalf("retried item id = %v, found=%v; want 42", id, found)
+	}
+	if factoryCalls != 2 {
+		t.Fatalf("factory calls = %d, want 2", factoryCalls)
+	}
+}
+
