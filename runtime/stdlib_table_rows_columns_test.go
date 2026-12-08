@@ -483,3 +483,30 @@ func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
 	}
 }
 
+
+
+func TestTableToColumnsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "name", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "name", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "name", Value: TextValue("c")}),
+	}
+	iterator := &conversionErrorIterator{rows: rows}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "name"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := tableToColumns([]Value{TableValue(table)}, ctx)
+	if err != nil { t.Fatal(err) }
+	if got, want := result.String(), `{{1, 2, 3}, {"a", "b", "c"}}`; got != want {
+		t.Fatalf("ToColumns result = %s, want %s", got, want)
+	}
+	// Outer list estimate: 64 + 2*24. Inner columns retain capacity 4
+	// after three appends: 4*2*24 bytes, not merely 3*2*24 logical slots.
+	if got, want := ctx.BytesConsumed(), int64(112+4*2*24); got != want {
+		t.Fatalf("bytes consumed = %d, want capacity-aware charge %d", got, want)
+	}
+	if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
+}
+
