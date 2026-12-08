@@ -1,3 +1,4 @@
+- [P10-1184 — Reduce signature allocations and scale Join planning benchmarks](docs/P10-1184.md)
 - [P10-1183 — Reuse canonical signatures during Join DP frontier pruning](docs/P10-1183.md)
 - [P10-1182 — Reuse Join DP frontier candidate storage](docs/P10-1182.md)
 - [P10-1181 — Twelve-relation Join DP pressure coverage](docs/P10-1181.md)
