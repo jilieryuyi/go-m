@@ -295,7 +295,14 @@ func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	if !ok { return Value{}, false, ErrTypeMismatch }
 	count := len(backing.record)
 	if backing.lazyFields != nil { count = len(backing.lazyFields) }
-	if it.index >= count { return Value{}, false, nil }
+	if it.index >= count {
+		// EOF is terminal for this iterator. Drop the source record so a
+		// completed traversal does not retain its nested value graph until
+		// the caller eventually invokes Close.
+		it.closed = true
+		it.record = Value{}
+		return Value{}, false, nil
+	}
 	var name string
 	if backing.lazyFields != nil {
 		name = backing.lazyFields[it.index].Name
@@ -320,7 +327,11 @@ func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	return row, true, nil
 }
 
-func (it *recordTableIterator) Close() error { it.closed = true; return nil }
+func (it *recordTableIterator) Close() error {
+	it.closed = true
+	it.record = Value{}
+	return nil
+}
 
 func recordToTable(args []Value, _ *EvaluationContext) (Value, error) {
 	record := args[0]
