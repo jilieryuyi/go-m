@@ -83,11 +83,25 @@ func (it *removeRowsTableIterator) Close() error {
 // RemoveRowsLazy returns a repeatable pipeline that skips offset rows,
 // discards count rows, and streams the remaining rows in source order.
 func (t *Table) RemoveRowsLazy(offset, count int) (*Table, error) {
+	return t.RemoveRowsLazyWithContext(NewEvaluationContext(), offset, count)
+}
+
+// RemoveRowsLazyWithContext accounts for the detached input schema and the
+// retained output schema while preserving the context-free legacy API.
+func (t *Table) RemoveRowsLazyWithContext(context *EvaluationContext, offset, count int) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("Table.RemoveRows requires a table") }
 	if offset < 0 { return nil, fmt.Errorf("Table.RemoveRows offset must be non-negative") }
 	if count < 0 { return nil, fmt.Errorf("Table.RemoveRows count must be non-negative") }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.RemoveRows input schema snapshot"); err != nil { return nil, err }
+	columns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.RemoveRows"); err != nil { return nil, err }
 	source := t
-	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		if offset == 0 && count == 0 { return source.Iterate() }
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
@@ -111,7 +125,7 @@ func tableRemoveRows(args []Value, context *EvaluationContext) (Value, error) {
 		count, err = tableWindowCount(args[2], "Table.RemoveRows count")
 		if err != nil { return Value{}, err }
 	}
-	result, err := table.RemoveRowsLazy(offset, count)
+	result, err := table.RemoveRowsLazyWithContext(context, offset, count)
 	if err != nil { return Value{}, err }
 	return TableValue(result), nil
 }
