@@ -651,6 +651,44 @@ func BenchmarkCloneTablePlanNodeWide(b *testing.B) {
 	}
 }
 
+
+func BenchmarkTablePlanMaterializedAndWideSources(b *testing.B) {
+	materialized := &Table{planOperation: "Materialized"}
+	sources := make([]*Table, 128)
+	for i := range sources {
+		sources[i] = &Table{planOperation: "Input"}
+	}
+	wide := &Table{planOperation: "Wide", planSources: sources}
+
+	b.Run("MaterializedNoLiveSources", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = materialized.Plan()
+		}
+	})
+	b.Run("WideLiveSources", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = wide.Plan()
+		}
+	})
+}
+
+func BenchmarkCloneTablePlanNodeDeep(b *testing.B) {
+	const depth = 256
+	root := TablePlanNode{Operation: "Root"}
+	current := &root
+	for i := 0; i < depth; i++ {
+		current.Children = []TablePlanNode{{Operation: "Node"}}
+		current = &current.Children[0]
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneTablePlanNode(root)
+	}
+}
+
 func TestTablePlanDeepJSONRoundTrip(t *testing.T) {
 	const depth = 1200
 	root := &Table{planOperation: "JSONRoot"}
