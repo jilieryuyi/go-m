@@ -1,3 +1,4 @@
+- [P10-1303 — Sampled Pareto frontier diagnostics](docs/P10-1303.md)
 - [P10-1302 — Pareto pruning structural cost model](docs/P10-1302.md)
 - [P10-1301 — Adaptive Pareto workload matrix](docs/P10-1301.md)\n- [P10-1300 — Adaptive Pareto pruning dispatcher](docs/P10-1300.md)
 - [P10-1299 — Compatibility-partitioned incremental Pareto frontier](docs/P10-1299.md)
