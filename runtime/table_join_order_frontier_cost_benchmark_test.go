@@ -175,3 +175,81 @@ func TestJoinOrderLeastSkewReservationIsIndependentPerKey(t *testing.T) {
 		t.Fatalf("per-key reservations changed frontier capacity: got %d want 5", len(got))
 	}
 }
+
+
+// makeJoinOrderParetoDominatedBenchmarkStates creates one state that
+// dominates every later state across all modeled dimensions. It complements
+// the trade-off fixture above, where candidates are intentionally incomparable.
+func makeJoinOrderParetoDominatedBenchmarkStates(count int) map[string]joinOrderDPState {
+	states := make(map[string]joinOrderDPState, count)
+	for i := 0; i < count; i++ {
+		n := uint64(i + 1)
+		states[fmt.Sprintf("state-%05d", i)] = joinOrderDPState{
+			work: n,
+			rows: n,
+			order: []int{i % 12, (i + 1) % 12},
+			distinct: map[string]uint64{
+				"customer_id": uint64(count - i),
+				"region_id": uint64(count - i),
+			},
+			maxFrequency: map[string]uint64{
+				"customer_id": n,
+				"region_id": n,
+			},
+		}
+	}
+	return states
+}
+
+func cloneJoinOrderDPStateMap(source map[string]joinOrderDPState) map[string]joinOrderDPState {
+	clone := make(map[string]joinOrderDPState, len(source))
+	for key, state := range source {
+		clone[key] = state
+	}
+	return clone
+}
+
+// BenchmarkJoinOrderParetoPruningWorkloads measures both ends of the pruning
+// spectrum. A fresh map is prepared outside the timed region on every
+// iteration because pruning mutates its input map.
+func BenchmarkJoinOrderParetoPruningWorkloads(b *testing.B) {
+	workloads := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{name: "mostly_incomparable", make: makeJoinOrderParetoBenchmarkStates},
+		{name: "one_dominates_rest", make: makeJoinOrderParetoDominatedBenchmarkStates},
+	}
+	for _, workload := range workloads {
+		for _, count := range []int{32, 128, 512, 1024} {
+			b.Run(fmt.Sprintf("%s/states_%d", workload.name, count), func(b *testing.B) {
+				base := workload.make(count)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					states := cloneJoinOrderDPStateMap(base)
+					b.StartTimer()
+					pruneJoinOrderDominatedStates(states)
+				}
+			})
+		}
+	}
+}
+
+func TestJoinOrderParetoPruningBenchmarkWorkloads(t *testing.T) {
+	incomparable := makeJoinOrderParetoBenchmarkStates(32)
+	pruneJoinOrderDominatedStates(incomparable)
+	if len(incomparable) != 32 {
+		t.Fatalf("incomparable workload retained %d states, want 32", len(incomparable))
+	}
+
+	dominated := makeJoinOrderParetoDominatedBenchmarkStates(32)
+	pruneJoinOrderDominatedStates(dominated)
+	if len(dominated) != 1 {
+		t.Fatalf("dominated workload retained %d states, want 1", len(dominated))
+	}
+	if _, exists := dominated["state-00000"]; !exists {
+		t.Fatal("dominant representative was not retained")
+	}
+}
