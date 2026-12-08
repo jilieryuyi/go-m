@@ -162,3 +162,59 @@ func TestLazyRenamePreservesUnforcedFieldThunks(t *testing.T) {
 		t.Fatalf("final field calls = %v, want id=1 payload=1", calls)
 	}
 }
+
+
+func TestLazyProjectionPreservesSelectedFieldThunks(t *testing.T) {
+	calls := map[string]int{}
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls["id"]++
+			return NumberFromInt64(12), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls["payload"]++
+			return TextValue("projected"), nil
+		})},
+		{Name: "discarded", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls["discarded"]++
+			return TextValue("must not run"), nil
+		})},
+	})
+	source, err := NewLazyTable(
+		[]TableColumn{{Name: "id"}, {Name: "payload"}, {Name: "discarded"}},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{row}}, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := source.SelectColumnsLazy([]string{"payload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := projected.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	ctx := NewEvaluationContext()
+	out, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want row", ok, err)
+	}
+	if calls["id"] != 0 || calls["payload"] != 0 || calls["discarded"] != 0 {
+		t.Fatalf("projection forced fields while constructing output: %v", calls)
+	}
+	if count, valid := out.RecordFieldCount(); !valid || count != 1 {
+		t.Fatalf("projected field count = (%d, %v), want (1, true)", count, valid)
+	}
+	value, found, err := out.FieldWithContext("payload", ctx)
+	if err != nil || !found || value.String() != "\"projected\"" {
+		t.Fatalf("projected payload = (%v, %v, %v), want projected", value, found, err)
+	}
+	if calls["payload"] != 1 || calls["id"] != 0 || calls["discarded"] != 0 {
+		t.Fatalf("field calls after reading projection = %v, want payload=1 only", calls)
+	}
+}
