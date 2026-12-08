@@ -1072,6 +1072,10 @@ type joinOrderParetoPruneStats struct {
 	Candidates int
 	Groups int
 	GroupedCandidates int
+	MaxGroupWidth int
+	SingletonGroups int
+	GroupSizeSquares uint64
+	WithinGroupPairUpperBound uint64
 	FingerprintEntries int
 	FingerprintBuckets int
 	SortComparisons int
@@ -1087,6 +1091,48 @@ type joinOrderParetoPruneStats struct {
 	HistogramMapsChecked int
 	HistogramBucketsChecked int
 	HistogramRejects int
+}
+
+// joinOrderParetoCostFeatures summarizes structural work for strategy evaluation.
+// It deliberately does not predict wall-clock latency or select a production path.
+type joinOrderParetoCostFeatures struct {
+	Candidates int
+	Groups int
+	MaxGroupWidth int
+	AverageGroupWidth float64
+	SingletonGroups int
+	GlobalPairUpperBound uint64
+	PartitionPairUpperBound uint64
+	PairReductionRatio float64
+	FingerprintEntries int
+	FingerprintBuckets int
+	SortComparisons int
+}
+
+func estimateJoinOrderParetoCostFeatures(stats joinOrderParetoPruneStats) joinOrderParetoCostFeatures {
+	features := joinOrderParetoCostFeatures{
+		Candidates: stats.Candidates,
+		Groups: stats.Groups,
+		MaxGroupWidth: stats.MaxGroupWidth,
+		SingletonGroups: stats.SingletonGroups,
+		PartitionPairUpperBound: stats.WithinGroupPairUpperBound,
+		FingerprintEntries: stats.FingerprintEntries,
+		FingerprintBuckets: stats.FingerprintBuckets,
+		SortComparisons: stats.SortComparisons,
+	}
+	if stats.Groups > 0 {
+		features.AverageGroupWidth = float64(stats.GroupedCandidates) / float64(stats.Groups)
+	}
+	if stats.Candidates > 1 {
+		n := uint64(stats.Candidates)
+		features.GlobalPairUpperBound = n * (n - 1)
+		if features.GlobalPairUpperBound > 0 {
+			saved := features.GlobalPairUpperBound
+			if stats.WithinGroupPairUpperBound < saved { saved -= stats.WithinGroupPairUpperBound } else { saved = 0 }
+			features.PairReductionRatio = float64(saved) / float64(features.GlobalPairUpperBound)
+		}
+	}
+	return features
 }
 
 // pruneJoinOrderDominatedStates preserves the allocation-light production API.
@@ -1470,6 +1516,13 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 		stats.Candidates = len(states)
 		stats.Groups = len(groups)
 		stats.GroupedCandidates += len(states)
+		for _, keys := range groups {
+			width := len(keys)
+			if width > stats.MaxGroupWidth { stats.MaxGroupWidth = width }
+			if width == 1 { stats.SingletonGroups++ }
+			stats.GroupSizeSquares += uint64(width * width)
+			stats.WithinGroupPairUpperBound += uint64(width * (width - 1))
+		}
 	}
 	dominated := make([]string, 0, len(states)/2)
 	for _, group := range groupOrder {
