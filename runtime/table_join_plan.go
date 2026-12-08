@@ -529,7 +529,8 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				// maximum-bucket statistics for this key, replacing the
 				// conservative frequency-product proxy.
 				if exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 &&
-					leftID == leftValueID && rightID == rightValueID {
+					((leftID == leftValueID && rightID == rightValueID) ||
+						(leftID == rightValueID && rightID == leftValueID)) {
 					eqNDV = minUint64(uint64(len(exactDistribution)), nextRows)
 					joinedMaxFrequency = 0
 					for _, frequency := range exactDistribution {
