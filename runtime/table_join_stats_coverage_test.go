@@ -21,6 +21,11 @@ func TestClassifyJoinOrderKeyStatisticsConfidence(t *testing.T) {
 			want: JoinStatisticsExact, wantCovered: 0,
 		},
 		{
+			name: "exact buckets conflict with NDV",
+			relation: JoinOrderRelation{Rows: 4, DistinctKeys: map[string]uint64{key: 9}, KeyFrequencyByValue: map[string]map[string]uint64{key: {"A": 3, "B": 1}}},
+			want: JoinStatisticsEstimated, wantCovered: 4,
+		},
+		{
 			name: "partial frequencies",
 			relation: JoinOrderRelation{Rows: 4, KeyFrequencyByValue: map[string]map[string]uint64{key: {"A": 2}}},
 			want: JoinStatisticsEstimated, wantCovered: 2,
