@@ -47,19 +47,20 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 		}
 		return TableValue(buffered), nil
 	case 1:
-		var mu sync.Mutex
+		gate := make(chan struct{}, 1)
+		gate <- struct{}{}
 		var snapshot *Table
 		var materializeErr error
 		result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
-			mu.Lock()
-			defer mu.Unlock()
+			<-gate
+			defer func() { gate <- struct{}{} }()
 			if snapshot == nil {
 				callContext := context
 				// The iterator's Next context is not available at factory time.
 				// The first evaluation context is supplied through the lazy
 				// table's execution context below by delayedBufferIterator.
 				_ = callContext
-				return &delayedBufferIterator{source: table, publish: func(buffered *Table) { snapshot = buffered }, snapshot: func() *Table { return snapshot }, materializeErr: func() error { return materializeErr }, cacheMaterializeErr: func(err error) { materializeErr = err }, lock: &mu}, nil
+				return &delayedBufferIterator{source: table, publish: func(buffered *Table) { snapshot = buffered }, snapshot: func() *Table { return snapshot }, materializeErr: func() error { return materializeErr }, cacheMaterializeErr: func(err error) { materializeErr = err }, gate: gate}, nil
 			}
 			return snapshot.Iterate()
 		})
@@ -75,13 +76,29 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 	}
 }
 
+
+// acquireDelayedBufferGate waits for shared snapshot state with cancellation.
+func acquireDelayedBufferGate(context *EvaluationContext, gate chan struct{}) error {
+	if gate == nil { return fmt.Errorf("Table.Buffer delayed materialization gate is unavailable") }
+	if context == nil { context = NewEvaluationContext() }
+	host := context.HostContext()
+	select {
+	case <-host.Done(): return host.Err()
+	case <-gate:
+		if err := host.Err(); err != nil { gate <- struct{}{}; return err }
+		return nil
+	}
+}
+
+func releaseDelayedBufferGate(gate chan struct{}) { gate <- struct{}{} }
+
 type delayedBufferIterator struct {
 	source *Table
 	publish func(*Table)
 	snapshot func() *Table
 	materializeErr func() error
 	cacheMaterializeErr func(error)
-	lock *sync.Mutex
+	gate chan struct{}
 	nextMu sync.Mutex
 	inner TableRowIterator
 	closed bool
@@ -99,11 +116,13 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 		context = NewEvaluationContext()
 	}
 	if it.inner == nil {
-		it.lock.Lock()
+		if err := acquireDelayedBufferGate(context, it.gate); err != nil {
+			return Value{}, false, err
+		}
 		buffered := it.snapshot()
 		if buffered == nil {
 			if materializeErr := it.materializeErr(); materializeErr != nil {
-				it.lock.Unlock()
+				releaseDelayedBufferGate(it.gate)
 				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", materializeErr)
 			}
 			var err error
@@ -112,13 +131,13 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 				if !isTransientEvaluationError(err) {
 					it.cacheMaterializeErr(err)
 				}
-				it.lock.Unlock()
+				releaseDelayedBufferGate(it.gate)
 				return Value{}, false, fmt.Errorf("Table.Buffer delayed materialization: %w", err)
 			}
 			it.publish(buffered)
 		}
 		iterator, err := buffered.Iterate()
-		it.lock.Unlock()
+		releaseDelayedBufferGate(it.gate)
 		if err != nil {
 			return Value{}, false, err
 		}
