@@ -390,3 +390,48 @@ func BenchmarkTableDistinctHeterogeneousFallback(b *testing.B) {
 		if _, err := table.Distinct(NewEvaluationContext()); err != nil { b.Fatal(err) }
 	}
 }
+
+
+// P10-1046: equal shape fingerprints are only a prefilter. A large set of
+// unequal list payloads intentionally shares one bucket and must all survive.
+func TestTableDistinctFallbackFingerprintCollisionsPreserveUnequalRows(t *testing.T) {
+	rows := make([]Value, 0, 96)
+	var firstFingerprint uint64
+	for i := 0; i < 96; i++ {
+		payload := ListValue(NumberFromInt64(int64(i)))
+		row, err := RecordValue(RecordField{Name: "payload", Value: payload})
+		if err != nil { t.Fatal(err) }
+		fields, err := row.FieldsWithContext(NewEvaluationContext())
+		if err != nil { t.Fatal(err) }
+		fingerprint := tableDistinctFallbackFingerprint(fields)
+		if i == 0 {
+			firstFingerprint = fingerprint
+		} else if fingerprint != firstFingerprint {
+			t.Fatalf("row %d fingerprint = %d, want shared shape fingerprint %d", i, fingerprint, firstFingerprint)
+		}
+		rows = append(rows, row)
+	}
+	// Include a repeated value at the end: it must be removed without
+	// disturbing the first-seen representatives of the other candidates.
+	duplicate, err := RecordValue(RecordField{Name: "payload", Value: ListValue(NumberFromInt64(0))})
+	if err != nil { t.Fatal(err) }
+	rows = append(rows, duplicate)
+
+	table, err := NewTable([]TableColumn{{Name: "payload"}}, rows)
+	if err != nil { t.Fatal(err) }
+	got, err := table.Distinct(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if got.RowCount() != 96 {
+		t.Fatalf("Distinct row count = %d, want 96 (all unequal colliding candidates retained)", got.RowCount())
+	}
+	for i := 0; i < got.RowCount(); i++ {
+		row, ok := got.Row(i)
+		if !ok { t.Fatalf("missing output row %d", i) }
+		payload, found := row.Field("payload")
+		if !found { t.Fatalf("output row %d has no payload", i) }
+		values, ok := payload.List()
+		if !ok || len(values) != 1 || values[0].String() != NumberFromInt64(int64(i)).String() {
+			t.Fatalf("output row %d payload = %v, want singleton list [%d]", i, payload, i)
+		}
+	}
+}
