@@ -1,3 +1,10 @@
+## P10-1054 — Incremental Group benchmark coverage
+
+- [x] Add scalar unique and duplicate-cardinality benchmark cases.
+- [x] Add composite-key fallback benchmark cases.
+- [x] Exclude fixture construction from timed iterations and report allocations.
+- [ ] Run focused benchmarks and compare baseline metrics when CI is executable.
+
 ## P10-1053 — Retained reservation transfer/release lifecycle
 
 - [x] Audit retained reservation ownership and transfer semantics.
