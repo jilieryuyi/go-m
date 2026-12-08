@@ -157,64 +157,101 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	return clone
 }
 
-func (t *Table) planNode() TablePlanNode {
-	if t == nil { return TablePlanNode{Operation:"NilTable"} }
+func tablePlanNodeHeader(t *Table) (TablePlanNode, []*Table) {
+	if t == nil {
+		return TablePlanNode{Operation: "NilTable"}, nil
+	}
 	columns := make([]string, len(t.columns))
-	for i, column := range t.columns { columns[i] = column.Name }
-	lineage := cloneColumnLineage(t.columnLineage)
-	if t.planOperation != "" {
-		children := make([]TablePlanNode, 0, len(t.planSources)+len(t.planSourceNodes))
-		for _, source := range t.planSources { children = append(children, source.planNode()) }
-		for _, child := range t.planSourceNodes {
-			children = append(children, cloneTablePlanNode(child))
+	for i, column := range t.columns {
+		columns[i] = column.Name
+	}
+	node := TablePlanNode{
+		OutputColumns: columns,
+		ColumnLineage: cloneColumnLineage(t.columnLineage),
+	}
+	var sources []*Table
+	switch {
+	case t.planOperation != "":
+		node.Operation = t.planOperation
+		node.Details = t.planDetails
+		sources = append(sources, t.planSources...)
+	case t.distinctSource != nil:
+		node.Operation = "Distinct"
+		node.Details = "stable first-seen deduplication"
+		sources = []*Table{t.distinctSource}
+	case t.windowSource != nil:
+		node.Operation = "Window"
+		node.Details = fmt.Sprintf("offset=%d, limit=%d", t.windowOffset, t.windowLimit)
+		sources = []*Table{t.windowSource}
+	case t.filterSource != nil:
+		node.Operation = "Filter"
+		node.Details = fmt.Sprintf("predicates=%d", len(t.filterPredicates))
+		sources = []*Table{t.filterSource}
+	case t.projectionSource != nil:
+		node.Operation = "Project"
+		node.Details = "columns=" + strings.Join(t.projectionNames, ",")
+		sources = []*Table{t.projectionSource}
+	case t.renameSource != nil:
+		node.Operation = "Rename"
+		node.Details = fmt.Sprintf("columns=%d", len(t.renameNames))
+		sources = []*Table{t.renameSource}
+	case t.iteratorFactory != nil:
+		node.Operation = "LazySource"
+		node.Details = "repeatable iterator factory"
+	default:
+		node.Operation = "Materialized"
+		node.Details = fmt.Sprintf("rows=%d", len(t.rows))
+	}
+	return node, sources
+}
+
+func (t *Table) planNode() TablePlanNode {
+	root, rootSources := tablePlanNodeHeader(t)
+	type pendingTable struct {
+		table *Table
+		node  *TablePlanNode
+	}
+	stack := make([]pendingTable, 0, len(rootSources))
+	for i := len(rootSources) - 1; i >= 0; i-- {
+		stack = append(stack, pendingTable{table: rootSources[i]})
+	}
+	// Detached plan snapshots follow live source tables, preserving the
+	// established child order while avoiding retention of their Table graphs.
+	for _, child := range func() []TablePlanNode {
+		if t == nil {
+			return nil
 		}
-		return TablePlanNode{Operation: t.planOperation, Details: t.planDetails, OutputColumns: columns, ColumnLineage: lineage, Children: children}
+		return t.planSourceNodes
+	}() {
+		root.Children = append(root.Children, cloneTablePlanNode(child))
 	}
-	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, ColumnLineage:lineage, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
-	if t.windowSource != nil {
-		return TablePlanNode{
-			Operation: "Window",
-			Details: fmt.Sprintf("offset=%d, limit=%d", t.windowOffset, t.windowLimit),
-			OutputColumns: columns,
-			ColumnLineage: lineage,
-			Children: []TablePlanNode{t.windowSource.planNode()},
+	if len(rootSources) > 0 {
+		liveChildren := make([]TablePlanNode, len(rootSources))
+		root.Children = append(liveChildren, root.Children...)
+		for i := len(rootSources) - 1; i >= 0; i-- {
+			stack = append(stack[:len(stack)-1], pendingTable{table: rootSources[i], node: &root.Children[i]})
 		}
 	}
-	if t.filterSource != nil {
-		return TablePlanNode{
-			Operation:"Filter",
-			Details:fmt.Sprintf("predicates=%d", len(t.filterPredicates)),
-			OutputColumns:columns,
-			ColumnLineage:lineage,
-			Children:[]TablePlanNode{t.filterSource.planNode()},
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		current := stack[last]
+		stack = stack[:last]
+		header, sources := tablePlanNodeHeader(current.table)
+		*current.node = header
+		detached := current.table.planSourceNodes
+		if len(sources) > 0 {
+			current.node.Children = make([]TablePlanNode, len(sources))
+			for i := len(sources) - 1; i >= 0; i-- {
+				stack = append(stack, pendingTable{table: sources[i], node: &current.node.Children[i]})
+			}
+		}
+		if len(detached) > 0 {
+			for _, child := range detached {
+				current.node.Children = append(current.node.Children, cloneTablePlanNode(child))
+			}
 		}
 	}
-	if t.projectionSource != nil {
-		names := append([]string(nil), t.projectionNames...)
-		return TablePlanNode{
-			Operation:"Project",
-			Details:"columns="+strings.Join(names, ","),
-			OutputColumns:columns,
-			ColumnLineage:lineage,
-			Children:[]TablePlanNode{t.projectionSource.planNode()},
-		}
-	}
-	if t.renameSource != nil {
-		return TablePlanNode{
-			Operation: "Rename",
-			Details: fmt.Sprintf("columns=%d", len(t.renameNames)),
-			OutputColumns: columns,
-			ColumnLineage: lineage,
-			Children: []TablePlanNode{t.renameSource.planNode()},
-		}
-	}
-	source := "Materialized"
-	details := fmt.Sprintf("rows=%d", len(t.rows))
-	if t.iteratorFactory != nil {
-		source = "LazySource"
-		details = "repeatable iterator factory"
-	}
-	return TablePlanNode{Operation:source, Details:details, OutputColumns:columns, ColumnLineage:lineage}
+	return root
 }
 
 // ExplainAnalyze renders the static plan, aggregate operator totals, and
