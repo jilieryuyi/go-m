@@ -1661,7 +1661,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	// comparator many times and in an implementation-dependent order; forcing
 	// lazy record fields inside that comparator repeats work and can make
 	// evaluation side effects depend on the sorting algorithm.
-	for rowIndex, row := range rows {
+	for rowIndex, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("Table.Sort row %d: %w", rowIndex, err)
 		}
