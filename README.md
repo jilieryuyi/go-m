@@ -1,3 +1,4 @@
+- [P10-1289 — Partition Pareto states by statistics key sets](docs/P10-1289.md)
 - [P10-1288 — Measure Pareto compatibility pruning](docs/P10-1288.md)
 - [P10-1287 — Partition Pareto candidates by compatibility](docs/P10-1287.md)
 - [P10-1286 — Remove redundant ordering work from Pareto pruning](docs/P10-1286.md)
