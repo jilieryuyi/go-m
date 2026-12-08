@@ -1,3 +1,9 @@
+## P10-1078 — Nested-loop and hash-join telemetry separation
+
+Added an end-to-end regression for an executed Nested Loop Join. It verifies that actual build/probe and candidate-comparison counters are preserved, while hash-index cardinality and memory counters remain zero. Cost conversion must not misclassify nested-loop execution as an observed hash-build distribution; any cardinality prior for a hypothetical hash alternative remains explicitly heuristic. Details: `docs/P10-1078.md`.
+
+The regression is committed. GitHub Actions result is pending; no local Go test result is claimed.
+
 ## P10-1077 — Join short-circuit statistics aggregation
 
 Added a regression for saturating aggregation of `ShortCircuitProbeRows` and monotonic merging of the candidate-scan observation marker. The test verifies uint64 saturation and confirms an empty later delta cannot erase previously observed telemetry. Test/documentation-only; no runtime behavior, API, standard-library, or dependency changes. Details: `docs/P10-1077.md`.
