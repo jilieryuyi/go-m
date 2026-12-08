@@ -438,6 +438,31 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	} else {
 		for _, key := range keys { appendDistinct(key) }
 	}
+	// Normally max-frequency entries share the distinct-statistics key
+	// domain. Preserve non-zero entries outside that domain as well: later
+	// transitions can still consult them when estimating a newly connected
+	// equality key, even when no NDV entry is currently available.
+	clear(keys)
+	keys = keys[:0]
+	for key, frequency := range state.maxFrequency {
+		if _, hasDistinct := state.distinct[key]; !hasDistinct && frequency != 0 {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) > 0 {
+		sort.Strings(keys)
+		_ = encoded.WriteByte('O')
+		writeJoinOrderSignatureUint(&encoded, uint64(len(keys)))
+		_ = encoded.WriteByte('|')
+		for _, key := range keys {
+			writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
+			_ = encoded.WriteByte(':')
+			_, _ = encoded.WriteString(key)
+			_ = encoded.WriteByte('=')
+			writeJoinOrderSignatureUint(&encoded, state.maxFrequency[key])
+			_ = encoded.WriteByte(';')
+		}
+	}
 	// Singleton buckets are encoded directly below and never use the
 	// sorting scratch slice. Do not allocate that slice unless at least one
 	// distribution actually needs sorting.
