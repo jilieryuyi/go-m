@@ -282,13 +282,15 @@ func integerSqrtCeil(n uint64) uint64 {
 	if n <= 1 { return n }
 	lo, hi := uint64(1), n
 	for lo < hi {
-		mid := lo + (hi-lo)/2
-		if mid >= n/mid && (n%mid == 0 || mid > n/mid) {
-			hi = mid
+		mid := lo + (hi-lo+1)/2
+		if mid <= n/mid {
+			lo = mid
 		} else {
-			lo = mid + 1
+			hi = mid - 1
 		}
 	}
-	if lo > n/lo || (n%lo != 0) { return lo }
-	return lo
+	if lo == n/lo && n%lo == 0 {
+		return lo
+	}
+	return lo + 1
 }
