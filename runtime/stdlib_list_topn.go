@@ -28,9 +28,8 @@ func listTopNValue(list, countOrCondition, criteria, includeNullsValue Value, co
 	iterator, err := NewListIterator(list, context)
 	if err != nil { return Value{}, fmt.Errorf("%s: %w", functionName, err) }
 	defer iterator.Close()
-	capacity := 1024
-	if countMode && count < int64(capacity) { capacity = int(count) }
-	selected := make([]listRankedValue, 0, capacity)
+	// Grow only after each candidate has been admitted by the byte budget.
+	selected := make([]listRankedValue, 0)
 	for index := int64(0); ; index++ {
 		if err := context.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("%s item %d: %w", functionName, index, err) }
 		item, ok, nextErr := iterator.NextWithContext(context)
