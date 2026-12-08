@@ -1,3 +1,9 @@
+## P10-1151 — Concurrent stale-lock recovery contention tests
+
+Added repeated concurrent contention tests for token-verified and uninitialized lifecycle-lock recovery. Twelve contenders race per iteration; the tests require exactly one winner, no leftover quarantine path, and successful fresh lock reacquisition. The tests explicitly do not claim to fence a new writer that starts after operator confirmation; callers must quiesce all writers. Details: `docs/P10-1151.md`.
+
+Validation remains pending; these tests have not been executed locally. CI currently fails before recording job steps, so no pass is claimed.
+
 ## P10-1150 — Read-only persistence health inspection
 
 Added `InspectJoinOrderAccuracyPersistence`, combining both lock states with primary/previous snapshot metadata and validation results. Corrupt and non-regular files are reported without modifying evidence. The API is explicitly best-effort and does not infer writer liveness or authorize recovery; stable operational assessment requires writers to be quiesced. Added tests for missing files, valid/corrupt slots, active lifecycle locks, and non-regular paths. Details: `docs/P10-1150.md`.
