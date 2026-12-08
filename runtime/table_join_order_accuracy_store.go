@@ -27,7 +27,7 @@ type JoinOrderAccuracyStore interface {
 // same-directory replacement. It uses only the Go standard library.
 type FileJoinOrderAccuracyStore struct {
 	Path string
-	// LockTimeout bounds waiting for another managed tracker using this path.
+	// LockTimeout bounds waiting for lifecycle and per-operation snapshot locks.
 	// Non-positive values use a 30-second default.
 	LockTimeout time.Duration
 	mu          sync.Mutex
