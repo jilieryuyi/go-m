@@ -1,3 +1,12 @@
+## P10-1264 — Classify adaptive Join frontier boundary movement
+
+Extended the deterministic 16-seed experiment to count narrowed, widened, and
+unchanged Top-K cutoff gaps after adaptive budget changes, including the total
+magnitude in each direction. These descriptive event-level measures complement
+P10-1263 and are kept distinct from per-run plan-regret outcomes; correlated
+events are not treated as independent samples. Production policy/defaults are
+unchanged. CI pending. Details: `docs/P10-1264.md`.
+
 ## P10-1263 — Compare Join frontier cutoff gaps before and after adaptation
 
 Per-retention diagnostics now capture both the baseline Top-K cutoff gap and
