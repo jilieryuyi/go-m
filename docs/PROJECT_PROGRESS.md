@@ -1,3 +1,7 @@
+## P10-1028 — GroupLazy close before initialization
+
+Added lifecycle coverage for abandoning a GroupLazy iterator before its first Next call. The regression verifies that explicit Close clears the retained source table, key and aggregation plans, comparer, execution statistics, node identifier, and inner iterator; post-close reads remain terminal and repeated Close is idempotent. Existing Close behavior already satisfies the contract, so no runtime change was needed. Local tests and race checks remain unverified; recent GitHub Actions runs fail but their job logs are unavailable through the repository integration.
+
 ## P10-1027 — ExpandListColumn cancellation followed by explicit close
 
 Added a lifecycle regression for the branch where ExpandListColumn retains an upstream row after the source read cancels the consumer, but the caller then abandons retry and explicitly closes the iterator. The test checks idempotent close, release of the pending row/list/item state, exactly-once upstream close, and stable post-close reads. Existing runtime cleanup already satisfies the contract; no production change was needed. Local tests and race checks remain unverified. GitHub Actions job logs are currently unavailable through the repository integration.
