@@ -1,3 +1,9 @@
+## P10-1046 — Prove Distinct fingerprint collisions cannot change results
+
+- [x] Add many unequal fallback candidates sharing one shape fingerprint.
+- [x] Verify a late duplicate is removed and first-seen output order is preserved.
+- [ ] Run gofmt, focused tests, full suite, race, and vet on exact HEAD.
+
 ## P10-1045 — Shape-bucket Distinct fallback comparisons
 
 - [x] Add order-independent, non-forcing fallback shape fingerprints.
