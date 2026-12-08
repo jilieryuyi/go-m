@@ -1288,33 +1288,55 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 }
 
 func pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states map[string]joinOrderDPState, groups joinOrderParetoCompatibilityGroups, stats *joinOrderParetoPruneStats) {
-	if stats != nil { stats.Candidates = len(states); stats.Groups = len(groups.byKey) }
-	kept := make(map[string]joinOrderDPState, len(states))
+	if stats != nil {
+		stats.Candidates = len(states)
+		stats.Groups = len(groups.byKey)
+	}
 	for _, group := range groups.ordered {
-		frontier := make(map[string]joinOrderDPState, len(groups.byKey[group]))
-		frontierKeys := make([]string, 0, len(groups.byKey[group]))
-		for _, candidateKey := range groups.byKey[group] {
+		groupKeys := groups.byKey[group]
+		frontierKeys := make([]string, 0, len(groupKeys))
+		for _, candidateKey := range groupKeys {
 			candidate := states[candidateKey]
 			dominated := false
 			for _, existingKey := range frontierKeys {
-				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominates(frontier[existingKey], candidate) { dominated = true; break }
+				if stats != nil {
+					stats.DominanceComparisons++
+				}
+				if joinOrderDPStateDominates(states[existingKey], candidate) {
+					dominated = true
+					break
+				}
 			}
-			if dominated { continue }
-			nextKeys := frontierKeys[:0]
+			if dominated {
+				continue
+			}
+			keptKeys := frontierKeys[:0]
 			for _, existingKey := range frontierKeys {
-				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominates(candidate, frontier[existingKey]) { delete(frontier, existingKey); continue }
-				nextKeys = append(nextKeys, existingKey)
+				if stats != nil {
+					stats.DominanceComparisons++
+				}
+				if joinOrderDPStateDominates(candidate, states[existingKey]) {
+					continue
+				}
+				keptKeys = append(keptKeys, existingKey)
 			}
-			frontierKeys = append(nextKeys, candidateKey)
-			frontier[candidateKey] = candidate
+			frontierKeys = append(keptKeys, candidateKey)
 		}
-		for _, key := range frontierKeys { kept[key] = frontier[key] }
+
+		// Both slices preserve the original sorted candidate order, and the
+		// frontier is a subsequence of groupKeys. Delete rejected entries
+		// directly instead of allocating per-group and global state maps.
+		frontierIndex := 0
+		for _, candidateKey := range groupKeys {
+			if frontierIndex < len(frontierKeys) && frontierKeys[frontierIndex] == candidateKey {
+				frontierIndex++
+				continue
+			}
+			delete(states, candidateKey)
+		}
 	}
-	clear(states)
-	for key, state := range kept { states[key] = state }
 }
+
 // joinOrderParetoCostEstimate describes structural work before pruning.
 // Comparison counts are upper bounds, not measured runtime predictions: the
 // dominance predicate may reject early and incremental pruning may shrink its
