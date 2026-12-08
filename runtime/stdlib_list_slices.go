@@ -138,56 +138,6 @@ func listSliceFunctions() []*NativeFunction {
 			if len(a) > 1 && a[1].Kind() != KindNull { count, err = listSliceCount(a[1], "List.Skip count"); if err != nil { return Value{}, err } }
 			return listSkipCountView(a[0], count, ctx, "List.Skip")
 		}),
-		stdlibFunctionWithOptional("List.Range", []string{"list", "offset", "count"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Range expects a list", ErrTypeMismatch) }
-			offset, err := listSliceCount(a[1], "List.Range offset")
-			if err != nil { return Value{}, err }
-			hasCount := len(a) > 2 && a[2].Kind() != KindNull
-			var count int64
-			if hasCount { count, err = listSliceCount(a[2], "List.Range count"); if err != nil { return Value{}, err } }
-			if offset == 0 && hasCount && count == 0 { return ListValue(), nil }
-			if offset == 0 && !hasCount { return a[0], nil }
-			if a[0].listGenerator != nil {
-				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
-				generator := &listGeneratorData{}
-				var skipped int64
-				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-					for skipped < offset {
-						_, ok, nextErr := iterator.NextWithContext(callCtx)
-						if nextErr != nil {
-							wrapped := fmt.Errorf("List.Range skip item %d: %w", skipped, nextErr)
-							if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-							return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Range")
-						}
-						if !ok {
-							wrapped := fmt.Errorf("List.Range offset %d exceeds list length %d", offset, skipped)
-							return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Range")
-						}
-						skipped++
-					}
-					if hasCount && index >= count {
-						if closeErr := finishListStreamIterator(&iterator, nil, "List.Range"); closeErr != nil { return Value{}, false, closeErr }
-						return Value{}, false, nil
-					}
-					value, ok, nextErr := iterator.NextWithContext(callCtx)
-					if nextErr != nil {
-						wrapped := fmt.Errorf("List.Range item %d: %w", skipped+index, nextErr)
-						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Range")
-					}
-					if !ok {
-						if closeErr := finishListStreamIterator(&iterator, nil, "List.Range"); closeErr != nil { return Value{}, false, closeErr }
-					}
-					return value, ok, nil
-				}
-				return Value{kind:KindList, listGenerator:generator}, nil
-			}
-			length, ok := a[0].ListLength()
-			if !ok { return Value{}, fmt.Errorf("%w: List.Range expects a list", ErrTypeMismatch) }
-			if offset > length { return Value{}, fmt.Errorf("List.Range offset %d exceeds list length %d", offset, length) }
-			if !hasCount { count = length-offset } else if count > length-offset { count = length-offset }
-			return listSliceView(a[0], offset, count), nil
-		}),
 	}
 }
 
