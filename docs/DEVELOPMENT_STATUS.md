@@ -1,8 +1,8 @@
-## P10-1105 — Incremental exact Join statistics
+## P10-1106 — Table versions and mutation ChangeSets
 
-Added exact delta collection from inserted/deleted Table row sets, incremental application for single and composite Join keys, and recomputation of NDV, frequency histograms, and maximum buckets. Added revision-CAS publication, stale source-version rejection, and an end-to-end collect/apply/publish helper. Regression tests compare incremental output with a full Table rescan. See `docs/P10-1105.md`.
+Added process-local immutable Table snapshot versions and detached row-level ChangeSets for eager InsertRows, ReplaceRows, and RemoveRows. Added ApplyTableMutationAndPublish to validate source-version lineage, collect exact row deltas, and publish through catalog revision CAS. Tests cover change metadata and incremental/full-rescan parity. Lazy RemoveRows remains deferred and does not claim an exact delta. See `docs/P10-1106.md`.
 
-Implementation and regression tests are committed. Hosted Actions runner allocation has prevented test execution; no passing Go test result is claimed.
+Implementation and regression tests are committed. Hosted Actions runner allocation has prevented execution; no passing Go test result is claimed.
 
 ## P10-1105 — Incremental exact Join statistics
 
