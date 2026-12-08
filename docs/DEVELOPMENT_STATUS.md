@@ -1,3 +1,9 @@
+## P10-1073 — Make Join telemetry observation explicit
+
+Added `TableOperatorStats.CandidatePairsObserved` so an absent candidate counter is no longer confused with an observed zero. The streaming Join marks the flag only after a probe row's candidate scan completes, preserving correctness across cancellation and retry. Cost estimation now uses actual candidate counts only when explicitly observed. Likewise, row-only planning stats no longer imply that every build row belongs to the composite fallback index; fallback cardinality is inferred only when index telemetry exists. Added tests for unobserved planning inputs and observed all-fallback execution. Details: `docs/P10-1073.md`.
+
+No public execution semantics changed; the stats struct gains an additive diagnostic field. Tests are committed but not executed because hosted Actions fails before runner allocation.
+
 ## P10-1072 — Correct observed Join fallback cost accounting
 
 Corrected a cost-model double count: streaming Join's `CandidatePairs` includes every compared candidate, including semantic composite-fallback comparisons. When observed candidate telemetry is available, `EstimateJoinCost` now uses that exact candidate count and disables the synthetic `FallbackRows * ProbeRows` surcharge. The synthetic fallback estimate remains active when no candidate observations exist. Updated operator-statistics expectations and added observed-vs-estimated regression coverage. Details: `docs/P10-1072.md`.
