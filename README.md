@@ -1,4 +1,4 @@
-- [P10-1300 — Adaptive Pareto pruning dispatcher](docs/P10-1300.md)
+- [P10-1301 — Adaptive Pareto workload matrix](docs/P10-1301.md)\n- [P10-1300 — Adaptive Pareto pruning dispatcher](docs/P10-1300.md)
 - [P10-1299 — Compatibility-partitioned incremental Pareto frontier](docs/P10-1299.md)
 - [P10-1298 — Incremental Pareto frontier pruning](docs/P10-1298.md)
 - [P10-1297 — Branch-free Pareto dominance fast path](docs/P10-1297.md)
