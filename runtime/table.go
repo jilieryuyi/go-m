@@ -60,7 +60,7 @@ func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
 			return nil
 		}
 		end := stringOffset + len(source)
-		target := stringsBacking[stringOffset:end]
+		target := stringsBacking[stringOffset:end:end]
 		copy(target, source)
 		stringOffset = end
 		return target
@@ -74,7 +74,7 @@ func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
 			result[i].References = nil
 		} else {
 			end := referenceOffset + len(lineage[i].References)
-			result[i].References = referencesBacking[referenceOffset:end]
+			result[i].References = referencesBacking[referenceOffset:end:end]
 			copy(result[i].References, lineage[i].References)
 			referenceOffset = end
 		}
@@ -84,7 +84,7 @@ func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
 			continue
 		}
 		end := sourceOffset + len(lineage[i].Sources)
-		result[i].Sources = sourcesBacking[sourceOffset:end]
+		result[i].Sources = sourcesBacking[sourceOffset:end:end]
 		copy(result[i].Sources, lineage[i].Sources)
 		sourceOffset = end
 		for j := range result[i].Sources {
