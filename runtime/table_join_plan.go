@@ -351,7 +351,7 @@ func retainJoinOrderDPFrontier(
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
 	}
-	kept := make(map[string]joinOrderDPState, minInt(len(candidates), limit))
+	kept := make(map[string]joinOrderDPState, limit)
 	if reserveBaseline {
 		for _, candidate := range candidates {
 			if candidate.feedbackApplied {
