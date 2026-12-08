@@ -1,6 +1,6 @@
 ## P10-823 — Budget reservation transfer and reclamation audit
 
-Audit retained-byte reservations and temporary working-set reservations across cursor EOF, cancellation, retry, and explicit Close. Add composed Table → nested Table → List stress tests that verify reservations are returned on every terminal path and are not double-released or charged to the wrong EvaluationContext. Fix any ownership-transfer defects found.
+Started the composed reservation audit with `runtime/table_nested_list_reservation_transfer_test.go` and `docs/P10-823.md`. The test exercises Table → nested Table → List expansion across three EvaluationContexts, checking output-charge ownership, clean EOF accounting, and idempotent Close. Next extend the same chain with cancellation, transient byte-budget failure/retry, and early Close before EOF; inspect failed-transfer rollback and every terminal reclamation path. Do not mark complete until exact-HEAD Go tests and race validation pass.
 
 ## P10-822 — Long-running cursor retention and bounded memory
 
