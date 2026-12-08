@@ -363,3 +363,58 @@ func TestOptimizeInnerJoinOrderFrontierPruningIsStableAcrossInputPermutation(t *
 		t.Fatalf("heuristic lineage differs after input permutation: %t vs %t", first.UsedHeuristic, second.UsedHeuristic)
 	}
 }
+
+func TestOptimizeInnerJoinOrderDenseGraphReportsExhaustiveRegret(t *testing.T) {
+	const relationCount = 8
+	relations := make([]JoinOrderRelation, relationCount)
+	for i := range relations {
+		stats := make(map[string]uint64, relationCount-1)
+		for j := 0; j < relationCount; j++ {
+			if i == j {
+				continue
+			}
+			stats[fmt.Sprintf("k%d", j)] = uint64(17 + i*11 + j*5)
+		}
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("dense_%02d", i),
+			Rows: uint64(900 + i*137),
+			DistinctKeys: stats,
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+	for i := 0; i < relationCount; i++ {
+		for j := i + 1; j < relationCount; j++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i,
+				RightRelation: j,
+				LeftKey: fmt.Sprintf("k%d", j),
+				RightKey: fmt.Sprintf("k%d", i),
+			})
+		}
+	}
+	oracle, completeOrders, visitedPrefixes, legalTransitions := exhaustiveJoinOrderOracle(relations, predicates)
+	bounded, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("bounded optimizer: %v", err)
+	}
+	if bounded.EstimatedWork < oracle.work {
+		t.Fatalf("bounded optimizer work %d is below exhaustive oracle %d; oracle/model assumptions diverged", bounded.EstimatedWork, oracle.work)
+	}
+	absoluteRegret := bounded.EstimatedWork - oracle.work
+	regretBasisPoints := uint64(0)
+	if oracle.work > 0 {
+		scaled := new(big.Int).Mul(new(big.Int).SetUint64(absoluteRegret), big.NewInt(10000))
+		scaled.Quo(scaled, new(big.Int).SetUint64(oracle.work))
+		if scaled.IsUint64() {
+			regretBasisPoints = scaled.Uint64()
+		} else {
+			regretBasisPoints = math.MaxUint64
+		}
+	}
+	t.Logf("dense-graph oracle complete_orders=%d visited_prefixes=%d legal_transitions=%d optimal_work=%d bounded_work=%d absolute_regret=%d regret_basis_points=%d bounded_order=%v oracle_order=%v",
+		completeOrders, visitedPrefixes, legalTransitions, oracle.work, bounded.EstimatedWork,
+		absoluteRegret, regretBasisPoints, bounded.RelationOrder, oracle.order)
+	if completeOrders != 5040 {
+		t.Fatalf("oracle complete orders=%d, want 5040", completeOrders)
+	}
+}
