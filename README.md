@@ -1,3 +1,4 @@
+- [P10-901 — nested generator cancellation after downstream commit](docs/P10-901.md)
 - [P10-900 — three-level generator budget handoff](docs/P10-900.md)
 - [P10-899 — nested generator pending-value budget handoff](docs/P10-899.md)
 - [P10-898 — concurrent EvaluationContext handoff for pending List cache values](docs/P10-898.md)
