@@ -1,3 +1,7 @@
+## P10-1246 — Extended statistics error stress and determinism
+
+Expanded the perturbation matrix to fourteen profiles, adding independent 8x NDV and MaxKeyFrequency under/over-estimation alongside existing 2x/4x cases, accurate baseline, and conflicting errors. Every profile/capacity pair (K=0/1/2/4/8/16/32/64/128) now executes twice and checks identical estimated work, heuristic status, and relation order. Per-profile exhaustive oracle and regret logging remain. Test-only change; production policy/API/dependencies unchanged. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1246.md`.
+
 ## P10-1245 — Join statistics error sensitivity sweep
 
 Expanded the dense eight-relation statistics perturbation matrix from 6 to 10 profiles: NDV and MaxKeyFrequency are independently underestimated/overestimated by 2x and 4x, plus accurate baseline and conflicting errors. Expanded frontier capacities to K=0/1/2/4/8/16/32/64/128. Each profile retains its own exhaustive connected-order oracle; regret is measured, not assumed monotonic. Test-only change; no production policy/API/dependency changes. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1245.md`.
