@@ -185,7 +185,7 @@ func TestTableToRowsChargesRetainedResultItems(t *testing.T) {
 		t.Fatalf("error = %v, want byte limit for retained result row", err)
 	}
 	// The two-column row storage is admitted; the outer result-list slot
-	// is rejected before append. The constructor transaction rolls back both.
+	// is rejected before append. The conversion reservation rolls back both.
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 after FromRows transaction rollback", got)
 	}
@@ -262,8 +262,8 @@ func TestTableFromRowsChargesRetainedOuterRowSlot(t *testing.T) {
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte limit for retained outer row slot", err)
 	}
-	// The 112-byte row record reservation succeeds; its separate 24-byte
-	// retained table-row slot is rejected before appending the record.
+	// The pre-reserved outer slot plus row record exceed the limit; the
+	// constructor transaction releases both reservations.
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 after FromRows transaction rollback", got)
 	}
@@ -335,8 +335,8 @@ func TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget(t *testing
 		budget int64
 		wantBytes int64
 	}{
-		{name: "FromRows", source: "Table.FromRows({{1, 2}, {3, 4}})", budget: 272, wantBytes: 272},
-		{name: "FromColumns", source: "Table.FromColumns({{1, 3}, {2, 4}})", budget: 338, wantBytes: 338},
+		{name: "FromRows", source: "Table.FromRows({{1, 2}, {3, 4}})", budget: 532, wantBytes: 532},
+		{name: "FromColumns", source: "Table.FromColumns({{1, 3}, {2, 4}})", budget: 532, wantBytes: 532},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
