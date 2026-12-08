@@ -1187,3 +1187,79 @@ func TestOptimizeInnerJoinOrderMarksInvalidExactResidualHeuristic(t *testing.T) 
 		t.Fatalf("invalid exact residual metadata must downgrade the plan to heuristic: %+v", plan)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderHandlesTwelveRelationChain(t *testing.T) {
+	const relationCount = 12
+	relations := make([]JoinOrderRelation, relationCount)
+	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("r%02d", i),
+			Rows: uint64(1000 + i*137),
+			DistinctKeys: map[string]uint64{"k": uint64(100 + i*17)},
+			MaxKeyFrequency: map[string]uint64{"k": uint64(10 + i)},
+		}
+		if i > 0 {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i - 1,
+				RightRelation: i,
+				LeftKey: "k",
+				RightKey: "k",
+			})
+		}
+	}
+
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.RelationOrder) != relationCount {
+		t.Fatalf("planned %d relations, want %d: %v", len(plan.RelationOrder), relationCount, plan.RelationOrder)
+	}
+	seen := make([]bool, relationCount)
+	for _, relation := range plan.RelationOrder {
+		if relation < 0 || relation >= relationCount {
+			t.Fatalf("planner returned out-of-range relation index %d", relation)
+		}
+		if seen[relation] {
+			t.Fatalf("planner repeated relation index %d in %v", relation, plan.RelationOrder)
+		}
+		seen[relation] = true
+	}
+	if len(plan.EstimatedRowsAfterStep) != relationCount-1 {
+		t.Fatalf("intermediate row estimates=%d, want %d", len(plan.EstimatedRowsAfterStep), relationCount-1)
+	}
+	if len(plan.EstimatedJoinKeyDistinctAfterStep) != relationCount-1 {
+		t.Fatalf("intermediate NDV estimates=%d, want %d", len(plan.EstimatedJoinKeyDistinctAfterStep), relationCount-1)
+	}
+}
+
+func BenchmarkOptimizeInnerJoinOrderTwelveRelationChain(b *testing.B) {
+	const relationCount = 12
+	relations := make([]JoinOrderRelation, relationCount)
+	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("r%02d", i),
+			Rows: uint64(1000 + i*137),
+			DistinctKeys: map[string]uint64{"k": uint64(100 + i*17)},
+			MaxKeyFrequency: map[string]uint64{"k": uint64(10 + i)},
+		}
+		if i > 0 {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i - 1,
+				RightRelation: i,
+				LeftKey: "k",
+				RightKey: "k",
+			})
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := OptimizeInnerJoinOrder(relations, predicates); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
