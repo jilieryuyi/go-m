@@ -229,7 +229,6 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if err := reserveTableColumnsSchema(context, t.columns, "Table.GroupLocalStreaming retained input schema"); err != nil { return nil, err }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
@@ -253,6 +252,7 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	// cannot rewrite retained plan metadata after construction.
 	aggregationCopy := cloneTableAggregations(aggregations)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(context, t.columns, "Table.GroupLocalStreaming retained input schema"); err != nil { return nil, err }
 	if err := reserveLazyProjectionSchema(context, len(columns), "Table.GroupLocalStreaming"); err != nil { return nil, err }
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
