@@ -1,3 +1,7 @@
+## P10-819 — Nested iterator cleanup failures and ownership handoff
+
+Exercise failures returned by nested and outer iterator Close, including simultaneous cleanup failures, and verify errors.Join preserves both causes while the adapter remains terminal. Audit pending row/item references after each failure and confirm repeated Close/Next calls do not rerun cleanup.
+
 ## P10-818 — Nested iterator terminal cleanup and budget transfer
 
 Extend the nested Table → Table → List matrix with explicit early Close while a dynamic list cursor is active, permanent list-production errors, close/cleanup failures, and byte-budget rejection after a memoized item is acquired. Verify pending item ownership, cursor close counts, and reservation rollback after every terminal path.
