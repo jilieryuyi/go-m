@@ -327,7 +327,7 @@ func BenchmarkRetainJoinOrderDPFrontier(b *testing.B) {
 			candidates := make([]joinOrderDPState, size)
 			for i := range candidates {
 				candidates[i] = joinOrderDPState{
-					rows: uint64(i+1), work: float64((i*37)%size),
+					rows: uint64(i+1), work: uint64((i*37)%size),
 					order: []int{i%12, i/12},
 					distinct: map[string]uint64{"key": uint64(i+1)},
 				}
