@@ -305,26 +305,66 @@ func joinOrderEstimatedMaxFrequency(rows, distinct uint64) uint64 {
 
 func joinOrderStateSignature(state joinOrderDPState) string {
 	keys := make([]string, 0, len(state.distinct))
-	for key := range state.distinct { keys = append(keys, key) }
-	sort.Strings(keys)
-	var builder strings.Builder
-	fmt.Fprintf(&builder, "%d|F%t|", state.rows, state.feedbackApplied)
-	for _, key := range keys {
-		fmt.Fprintf(&builder, "%d:%s=%d/%d;", len(key), key, state.distinct[key], state.maxFrequency[key])
+	for key := range state.distinct {
+		keys = append(keys, key)
 	}
+	sort.Strings(keys)
+
+	// Build a length-prefixed canonical encoding without fmt's formatting
+	// machinery. The resulting string remains deterministic and unambiguous,
+	// while avoiding a series of temporary formatted strings per DP candidate.
+	capacity := 24 + len(keys)*24
 	valueKeys := make([]string, 0, len(state.valueFrequency))
-	for key := range state.valueFrequency { valueKeys = append(valueKeys, key) }
+	for key := range state.valueFrequency {
+		valueKeys = append(valueKeys, key)
+		capacity += len(key) + 24
+	}
 	sort.Strings(valueKeys)
 	for _, key := range valueKeys {
-		values := make([]string, 0, len(state.valueFrequency[key]))
-		for value := range state.valueFrequency[key] { values = append(values, value) }
-		sort.Strings(values)
-		fmt.Fprintf(&builder, "V%d:%s=", len(key), key)
-		for _, value := range values {
-			fmt.Fprintf(&builder, "%d:%s=%d;", len(value), value, state.valueFrequency[key][value])
+		capacity += len(key) + 24
+		for value := range state.valueFrequency[key] {
+			capacity += len(value) + 24
 		}
 	}
-	return builder.String()
+	encoded := make([]byte, 0, capacity)
+	encoded = strconv.AppendUint(encoded, state.rows, 10)
+	encoded = append(encoded, '|', 'F')
+	if state.feedbackApplied {
+		encoded = append(encoded, '1', '|')
+	} else {
+		encoded = append(encoded, '0', '|')
+	}
+	for _, key := range keys {
+		encoded = strconv.AppendUint(encoded, uint64(len(key)), 10)
+		encoded = append(encoded, ':')
+		encoded = append(encoded, key...)
+		encoded = append(encoded, '=')
+		encoded = strconv.AppendUint(encoded, state.distinct[key], 10)
+		encoded = append(encoded, '/')
+		encoded = strconv.AppendUint(encoded, state.maxFrequency[key], 10)
+		encoded = append(encoded, ';')
+	}
+	for _, key := range valueKeys {
+		values := make([]string, 0, len(state.valueFrequency[key]))
+		for value := range state.valueFrequency[key] {
+			values = append(values, value)
+		}
+		sort.Strings(values)
+		encoded = append(encoded, 'V')
+		encoded = strconv.AppendUint(encoded, uint64(len(key)), 10)
+		encoded = append(encoded, ':')
+		encoded = append(encoded, key...)
+		encoded = append(encoded, '=')
+		for _, value := range values {
+			encoded = strconv.AppendUint(encoded, uint64(len(value)), 10)
+			encoded = append(encoded, ':')
+			encoded = append(encoded, value...)
+			encoded = append(encoded, '=')
+			encoded = strconv.AppendUint(encoded, state.valueFrequency[key][value], 10)
+			encoded = append(encoded, ';')
+		}
+	}
+	return string(encoded)
 }
 
 // joinOrderDPFrontierBudget maps the confidence-weighted feedback supplied

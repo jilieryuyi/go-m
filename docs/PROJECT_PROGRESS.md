@@ -1,3 +1,7 @@
+## P10-1169 — Canonical Join DP signatures use compact encoding
+
+State signatures now use a canonical length-prefixed byte encoding rather than repeated fmt formatting. Sorting remains explicit, so signatures stay deterministic across map iteration orders. Added a benchmark and collision-oriented regression. Performance impact awaits measurement.
+
 ## P10-1168 — Local feedback coverage controls Join DP frontier
 
 Moved from a single global frontier budget to a per-subset budget. Unmatched feedback no longer reduces unrelated subsets' search budgets; matched-state coverage scales the global confidence budget relative to the 128-state legacy baseline. Added tests for zero, partial, and full coverage. Exact-HEAD validation pending.

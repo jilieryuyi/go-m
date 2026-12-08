@@ -1,3 +1,7 @@
+## P10-1169 — Reduce Join DP state-signature formatting overhead
+
+Replaced repeated fmt formatting with deterministic length-prefixed byte encoding using strconv.AppendUint. Added delimiter-heavy deterministic-signature regression and allocation-reporting benchmark. This targets formatting overhead only; no speedup is claimed before benchmark execution. Validation pending. Details: docs/P10-1169.md.
+
 ## P10-1168 — Allocate Join DP frontier budget by actual subset coverage
 
 Frontier pruning now derives a per-subset budget from candidate states that actually consumed matching positive-weight feedback. Subsets with no matched state retain the legacy 128-state budget; partial coverage scales the confidence budget toward its configured floor or ceiling. Baseline reservation and deterministic ordering remain intact. Added coverage regressions. Validation pending. Details: docs/P10-1168.md.

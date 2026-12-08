@@ -1,3 +1,4 @@
+- [P10-1169 — Reduce Join DP state-signature formatting overhead](docs/P10-1169.md)
 - [P10-1168 — Allocate Join DP frontier budget by actual subset coverage](docs/P10-1168.md)
 - [P10-1167 — Exclude zero-weight observations from Join DP confidence aggregation](docs/P10-1167.md)
 - [P10-1166 — Zero-weight Join feedback is not an applied observation](docs/P10-1166.md)

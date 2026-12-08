@@ -89,3 +89,56 @@ func TestJoinOrderDPFrontierBudgetForSubsetZeroWeightUsesFloorWhenMatched(t *tes
 		t.Fatalf("zero-weight matched subset budget=%d, want 80", got)
 	}
 }
+
+func TestJoinOrderStateSignatureIsDeterministicAndUnambiguous(t *testing.T) {
+	left := joinOrderDPState{
+		rows: 42,
+		distinct: map[string]uint64{"a|b": 3, "a": 4},
+		maxFrequency: map[string]uint64{"a|b": 2, "a": 1},
+		valueFrequency: map[string]map[string]uint64{
+			"key": {"x;y": 2, "x": 1},
+		},
+	}
+	right := joinOrderDPState{
+		rows: 42,
+		distinct: map[string]uint64{"a": 4, "a|b": 3},
+		maxFrequency: map[string]uint64{"a": 1, "a|b": 2},
+		valueFrequency: map[string]map[string]uint64{
+			"key": {"x": 1, "x;y": 2},
+		},
+	}
+	if got, want := joinOrderStateSignature(left), joinOrderStateSignature(right); got != want {
+		t.Fatalf("map iteration order changed signature: %q != %q", got, want)
+	}
+	collision := right
+	collision.valueFrequency = map[string]map[string]uint64{"key": {"x;y": 3}}
+	if joinOrderStateSignature(left) == joinOrderStateSignature(collision) {
+		t.Fatal("different value-frequency distributions produced the same signature")
+	}
+}
+
+func BenchmarkJoinOrderStateSignature(b *testing.B) {
+	state := joinOrderDPState{
+		rows: 123456,
+		distinct: map[string]uint64{
+			"0:customer_id": 12000,
+			"1:region_id": 120,
+			"2:product_id": 5000,
+			"3:order_date": 365,
+		},
+		maxFrequency: map[string]uint64{
+			"0:customer_id": 20,
+			"1:region_id": 3000,
+			"2:product_id": 80,
+			"3:order_date": 900,
+		},
+		valueFrequency: map[string]map[string]uint64{
+			"0:customer_id": {"c1": 10, "c2": 20, "c3": 30},
+			"2:product_id": {"p1": 100, "p2": 200},
+		},
+	}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = joinOrderStateSignature(state)
+	}
+}
