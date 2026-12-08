@@ -193,3 +193,35 @@ func TestTableSortAvoidsDetachedInputRowSnapshotBudget(t *testing.T) {
 		t.Fatalf("retained bytes = %d, want output-only %d", got, outputBudget.BytesConsumed())
 	}
 }
+
+func TestTableSortMultipleCriteriaPreservesStableOrdering(t *testing.T) {
+	columns := []TableColumn{{Name: "group"}, {Name: "rank"}, {Name: "id"}}
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "group", Value: TextValue("A")}, RecordField{Name: "rank", Value: NumberFromInt64(1)}, RecordField{Name: "id", Value: TextValue("first")}),
+		mustRecord(t, RecordField{Name: "group", Value: TextValue("A")}, RecordField{Name: "rank", Value: NumberFromInt64(3)}, RecordField{Name: "id", Value: TextValue("second")}),
+		mustRecord(t, RecordField{Name: "group", Value: TextValue("A")}, RecordField{Name: "rank", Value: NumberFromInt64(3)}, RecordField{Name: "id", Value: TextValue("third")}),
+		mustRecord(t, RecordField{Name: "group", Value: TextValue("B")}, RecordField{Name: "rank", Value: NumberFromInt64(2)}, RecordField{Name: "id", Value: TextValue("fourth")}),
+	}
+	table, err := NewTable(columns, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := table.SortBy(NewEvaluationContext(), []SortCriterion{
+		{Column: "group"},
+		{Column: "rank", Descending: true},
+	}, Value{})
+	if err != nil {
+		t.Fatalf("SortBy: %v", err)
+	}
+	want := []string{"second", "third", "first", "fourth"}
+	for i, expected := range want {
+		value, found, fieldErr := result.rows[i].FieldWithContext("id", NewEvaluationContext())
+		if fieldErr != nil || !found {
+			t.Fatalf("row %d id lookup: found=%t err=%v", i, found, fieldErr)
+		}
+		if got := value.String(); got != TextValue(expected).String() {
+			t.Fatalf("row %d id = %s, want %s", i, got, TextValue(expected).String())
+		}
+	}
+}
+
