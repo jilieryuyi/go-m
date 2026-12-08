@@ -5252,3 +5252,8 @@ Added exact-budget and one-byte-under tests for List.InsertRange, List.RemoveRan
 ## P10-1187 — Preserve accuracy lineage when the frontier does not prune
 
 The Join-order DP frontier's all-fit fast path now preserves each selected candidate's existing heuristic flag. Frontier retention is not an approximation when all candidates fit within the limit; only the bounded/pruning path marks retained candidates heuristic. Added regression coverage for exact and pre-existing heuristic states, duplicate-signature representative selection, and baseline reservation on/off. Source, tests, and task note are committed. Go tests have not been executed in this environment; no passing result is claimed.
+
+
+## P10-1188 — Align randomized frontier oracle with all-fit accuracy lineage
+
+Updated the randomized sorted-reference oracle to preserve candidate accuracy lineage when the raw candidate slice fits within the frontier limit. Baseline reservation and heuristic marking remain part of the bounded/pruning case only. The production implementation is unchanged; this corrects stale test expectations and ensures randomized coverage includes the all-fit boundary. Tests have not been executed in this environment.
