@@ -1,3 +1,4 @@
+- [P10-1066 — Join key-skew estimation and telemetry](docs/P10-1066.md)
 - [P10-1065 — Join hash-cardinality execution telemetry](docs/P10-1065.md)
 - [P10-1064 — Expose Join hash-index cardinality](docs/P10-1064.md)
 - [P10-1063 — Account local streaming group key vectors](docs/P10-1063.md)
