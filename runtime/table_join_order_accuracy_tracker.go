@@ -57,7 +57,8 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 	if feedback.ExecutionID == "" {
 		return fmt.Errorf("Join accuracy observation requires a distinct execution ID")
 	}
-	if len(plan.RelationOrder) != len(plan.EstimatedRowsAfterStep)+1 ||
+	if len(plan.RelationOrder) < 2 ||
+		len(plan.RelationOrder) != len(plan.EstimatedRowsAfterStep)+1 ||
 		len(feedback.ActualRowsAfterStep) != len(plan.EstimatedRowsAfterStep) {
 		return fmt.Errorf("Join accuracy observation stage shape does not match the optimizer plan")
 	}
