@@ -418,10 +418,19 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 // each retained row slot and Record allocation before appending it; this helper
 // owns only the detached schema snapshot and validates row shape/types without
 // rebuilding the records.
-func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (*Table, error) {
+func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (_ *Table, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// Schema snapshots and validation bitmaps are part of the constructor's
+	// temporary ownership. Roll them back if validation or cancellation fails.
+	reservation := newRetainedByteReservation(context)
+	published := false
+	defer func() {
+		if !published {
+			reservation.Release()
+		}
+	}()
 	if err := context.HostContext().Err(); err != nil {
 		return nil, err
 	}
@@ -431,10 +440,10 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 	// Reserve the lookup index and detached schema snapshot before either
 	// structure is allocated. The eager adoption path must follow the same
 	// accounting contract as newTableWithContext.
-	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema lookup"); err != nil {
+	if err := reservation.ReserveSchema(int64(len(columns)), "Table constructor schema lookup"); err != nil {
 		return nil, err
 	}
-	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema snapshot"); err != nil {
+	if err := reservation.ReserveSchema(int64(len(columns)), "Table constructor schema snapshot"); err != nil {
 		return nil, err
 	}
 	indexes := make(map[string]int, len(columns))
@@ -464,7 +473,7 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 		if !ok {
 			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
 		}
-		if err := context.consumeBytes(int64(len(columnCopy))); err != nil {
+		if err := reservation.Reserve(int64(len(columnCopy))); err != nil {
 			return nil, fmt.Errorf("table row %d validation bitmap: %w", rowIndex, err)
 		}
 		present := make([]bool, len(columnCopy))
@@ -497,6 +506,8 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 			}
 		}
 	}
+	reservation.Detach()
+	published = true
 	return &Table{columns: columnCopy, rows: rows}, nil
 }
 
