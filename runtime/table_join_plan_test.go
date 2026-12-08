@@ -1152,3 +1152,38 @@ func TestOptimizeInnerJoinOrderUsesEmptyExactResidualDistribution(t *testing.T) 
 	}
 	if plan.UsedHeuristic { t.Fatalf("empty exact residual distribution is still exact: %+v", plan) }
 }
+
+
+func TestOptimizeInnerJoinOrderMarksOverflowingExactHistogramHeuristic(t *testing.T) {
+	max := ^uint64(0)
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: max, DistinctKeys: map[string]uint64{"k": 1},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": max}}},
+		{Name: "right", Rows: 2, DistinctKeys: map[string]uint64{"k": 1},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+	}})
+	if err != nil { t.Fatal(err) }
+	if !plan.UsedHeuristic {
+		t.Fatalf("overflowing exact arithmetic must downgrade the plan to heuristic: %+v", plan)
+	}
+}
+
+func TestOptimizeInnerJoinOrderMarksInvalidExactResidualHeuristic(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 2, DistinctKeys: map[string]uint64{"k": 1},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2}}},
+		{Name: "right", Rows: 3, DistinctKeys: map[string]uint64{"k": 1},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualKeyFrequencyByValue: map[string]uint64{"A": 4},
+	}})
+	if err != nil { t.Fatal(err) }
+	if !plan.UsedHeuristic {
+		t.Fatalf("invalid exact residual metadata must downgrade the plan to heuristic: %+v", plan)
+	}
+}
