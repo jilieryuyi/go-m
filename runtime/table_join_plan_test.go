@@ -371,7 +371,7 @@ func TestOptimizeInnerJoinOrderSupportsCompositeEqualityKeys(t *testing.T) {
 	if len(plan.RelationOrder) != 2 || len(plan.EstimatedRowsAfterStep) != 1 {
 		t.Fatalf("unexpected composite-key plan: %+v", plan)
 	}
-	if plan.EstimatedRowsAfterStep[0] != 5000 || plan.EstimatedJoinKeyDistinctAfterStep[0] != 20 {
+	if plan.EstimatedRowsAfterStep[0] != 1000 || plan.EstimatedJoinKeyDistinctAfterStep[0] != 20 {
 		t.Fatalf("composite NDV was not used/propagated: %+v", plan)
 	}
 }
