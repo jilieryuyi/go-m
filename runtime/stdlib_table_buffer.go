@@ -53,6 +53,7 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 		if err := reserveTableColumnsSchema(staging, table.columns, "Table.Buffer delayed input schema snapshot"); err != nil { return Value{}, err }
 		columns := table.Columns()
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		if err := reserveLazyProjectionSchema(context, len(columns), "Table.Buffer delayed"); err != nil { return Value{}, err }
 		state := newDelayedBufferState()
 		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 			// Iterator creation must not wait for the shared materialization gate:
