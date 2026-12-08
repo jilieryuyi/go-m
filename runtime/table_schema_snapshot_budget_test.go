@@ -51,7 +51,7 @@ func TestTableSchemaObservesCancellationBeforeSnapshot(t *testing.T) {
 	}
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
-	ctx := NewEvaluationContextWithHostContext(host, 100, 1<<20)
+	ctx := NewEvaluationContextWithLimits(host, 100, 1<<20)
 
 	_, err = tableSchema([]Value{TableValue(source)}, ctx)
 	if !errors.Is(err, context.Canceled) {
