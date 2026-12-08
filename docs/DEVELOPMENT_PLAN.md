@@ -1,3 +1,11 @@
+## P10-929 — Release streaming join probe source at EOF
+
+- [x] Detach and close probe iterator at durable EOF, before right-tail emission.
+- [x] Preserve EOF checkpoint across transient cancellation.
+- [x] Verify close errors are terminal and replayed.
+- [x] Verify detached probe source is closed exactly once.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-928 — Release consumed Table.Combine inputs incrementally
 
 - [x] Release each consumed input Table as soon as its iterator reaches EOF and closes.
