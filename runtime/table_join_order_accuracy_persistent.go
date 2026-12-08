@@ -21,6 +21,7 @@ type PersistentJoinOrderAccuracyTracker struct {
 	saveEvery int
 	pending int
 	closed bool
+	releaseLock func() error
 }
 
 // OpenPersistentJoinOrderAccuracyTracker restores existing state, or creates a
@@ -32,17 +33,34 @@ func OpenPersistentJoinOrderAccuracyTracker(store JoinOrderAccuracyStore, maxSam
 	if saveEvery <= 0 {
 		return nil, fmt.Errorf("persistent Join accuracy tracker save interval must be positive")
 	}
+	var releaseLock func() error
+	if locker, ok := store.(JoinOrderAccuracyLifecycleLocker); ok {
+		var lockErr error
+		releaseLock, lockErr = locker.AcquireLifecycleLock()
+		if lockErr != nil {
+			return nil, lockErr
+		}
+		if releaseLock == nil {
+			return nil, fmt.Errorf("Join accuracy lifecycle locker returned a nil release function")
+		}
+	}
 	tracker, err := LoadJoinOrderAccuracyTracker(store)
 	if err != nil {
 		if !errors.Is(err, ErrJoinOrderAccuracySnapshotNotFound) {
+			if releaseLock != nil {
+				_ = releaseLock()
+			}
 			return nil, err
 		}
 		tracker, err = NewJoinOrderAccuracyTracker(maxSamples)
 		if err != nil {
+			if releaseLock != nil {
+				_ = releaseLock()
+			}
 			return nil, err
 		}
 	}
-	return &PersistentJoinOrderAccuracyTracker{tracker: tracker, store: store, saveEvery: saveEvery}, nil
+	return &PersistentJoinOrderAccuracyTracker{tracker: tracker, store: store, saveEvery: saveEvery, releaseLock: releaseLock}, nil
 }
 
 // Observe adds one explicit execution observation and saves after saveEvery
@@ -123,6 +141,12 @@ func (persistent *PersistentJoinOrderAccuracyTracker) Close() error {
 	}
 	if err := persistent.flushLocked(); err != nil {
 		return err
+	}
+	if persistent.releaseLock != nil {
+		if err := persistent.releaseLock(); err != nil {
+			return fmt.Errorf("release Join accuracy lifecycle lock: %w", err)
+		}
+		persistent.releaseLock = nil
 	}
 	persistent.closed = true
 	return nil
