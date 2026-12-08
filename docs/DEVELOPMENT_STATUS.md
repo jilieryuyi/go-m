@@ -1,3 +1,7 @@
+## P10-1038 — Differential Join oracle and composite-key arity benchmarks
+
+Added a deterministic 73-by-61 inner-join regression that compares the full pair sequence with an independent left-major nested-loop oracle, checking duplicate multiplicity and stable ordering. Added allocation-reporting benchmarks for composite-key arities 1, 2, 4, and 8 at 512 rows per side. This round intentionally establishes a reproducible semantic/performance baseline before changing the sensitive Join execution path. Go execution is unavailable in this session; gofmt, compilation, tests, benchmarks, race, and vet remain unverified. Details: `docs/P10-1038.md`.
+
 ## P10-1037 — Differentially verify stable multi-key Table.Sort
 
 Added a deterministic 127-row generated-input regression that compares `Table.SortBy` with an independent stable insertion-sort oracle for ascending primary and descending secondary keys, including duplicate-key stability. Added allocation-reporting benchmarks for 128, 1,024, and 8,192 materialized rows. Dependency-free. Go execution is unavailable in this session; gofmt, compilation, focused tests, benchmarks, race, and vet remain unverified. Details: `docs/P10-1037.md`.
