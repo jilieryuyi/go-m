@@ -1,3 +1,7 @@
+# P10-1146 — Post-rename crash recovery and scoped temp cleanup
+
+Added subprocess termination coverage after backup Rename and primary Rename, verifying exact persisted generations and deterministic recovery. Added age-bounded orphan-temp cleanup guarded by the lifecycle lock and explicit confirmation that no unmanaged writer is active. Temporary names now include a target-path hash; cleanup only touches the current store's scoped regular files and ignores old unscoped names. Added concurrent Save/Load, lock-contention, age-validation, and missing-directory tests. Exact-HEAD test execution remains pending; no Go test/race/vet/gofmt pass is claimed. Details: docs/P10-1146.md.
+
 Extended the atomic write failure matrix to include Chmod failure in addition to create/write/file-Sync/Close/Rename.
 
 Added a subprocess crash-boundary regression: the child exits immediately after temp-file Sync and before Rename; the parent verifies the prior primary remains loadable and the orphan temp is not treated as committed state. Exact-HEAD test execution remains pending.
