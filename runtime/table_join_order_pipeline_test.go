@@ -1,0 +1,53 @@
+package runtime
+
+import "testing"
+
+func TestBuildInnerJoinPipelineExecutesOptimizerOrder(t *testing.T) {
+	mk := func(fields ...RecordField) Value {
+		value, err := RecordValue(fields...)
+		if err != nil { t.Fatal(err) }
+		return value
+	}
+	orders, err := NewTable([]TableColumn{{Name:"customer_fk"},{Name:"region_fk"}},
+		[]Value{mk(RecordField{Name:"customer_fk",Value:NumberFromInt64(7)}, RecordField{Name:"region_fk",Value:NumberFromInt64(3)})})
+	if err != nil { t.Fatal(err) }
+	customers, err := NewTable([]TableColumn{{Name:"customer_pk"},{Name:"customer_region_fk"}},
+		[]Value{mk(RecordField{Name:"customer_pk",Value:NumberFromInt64(7)}, RecordField{Name:"customer_region_fk",Value:NumberFromInt64(3)})})
+	if err != nil { t.Fatal(err) }
+	regions, err := NewTable([]TableColumn{{Name:"region_pk"}},
+		[]Value{mk(RecordField{Name:"region_pk",Value:NumberFromInt64(3)})})
+	if err != nil { t.Fatal(err) }
+
+	relations := []JoinOrderRelation{{Name:"orders"},{Name:"customers"},{Name:"regions"}}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation:0,RightRelation:1,LeftKey:"customer_fk",RightKey:"customer_pk"},
+		{LeftRelation:1,RightRelation:2,LeftKey:"customer_region_fk",RightKey:"region_pk"},
+		{LeftRelation:0,RightRelation:2,LeftKey:"region_fk",RightKey:"region_pk"},
+	}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{orders,customers,regions}, relations, predicates,
+		JoinOrderPlan{RelationOrder:[]int{2,1,0}})
+	if err != nil { t.Fatal(err) }
+	count, err := pipeline.CountRows(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if count != 1 { t.Fatalf("pipeline rows = %d, want 1", count) }
+}
+
+func TestBuildInnerJoinPipelineRejectsUnsupportedResidualAndAmbiguousColumns(t *testing.T) {
+	row := mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)})
+	left, err := NewTable([]TableColumn{{Name:"id"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t,RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1}}
+	residual := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"id",RightKey:"right_id",ResidualSelectivityNumerator:1,ResidualSelectivityDenominator:2}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left,right},relations,residual,plan); err == nil {
+		t.Fatal("expected unsupported residual predicate to be rejected")
+	}
+	ambiguous, err := NewTable([]TableColumn{{Name:"id"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	equality := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"id",RightKey:"id"}}
+	if _, err := BuildInnerJoinPipeline([]*Table{left,ambiguous},relations,equality,plan); err == nil {
+		t.Fatal("expected ambiguous input columns to be rejected")
+	}
+}
