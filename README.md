@@ -1,3 +1,4 @@
+- [P10-902 — mixed waiter cancellation during nested budget handoff](docs/P10-902.md)
 - [P10-901 — nested generator cancellation after downstream commit](docs/P10-901.md)
 - [P10-900 — three-level generator budget handoff](docs/P10-900.md)
 - [P10-899 — nested generator pending-value budget handoff](docs/P10-899.md)
