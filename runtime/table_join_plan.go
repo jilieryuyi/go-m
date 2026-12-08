@@ -967,6 +967,9 @@ type joinOrderDPStateSummary struct {
 	maxFrequencyEntries int
 	histogramMaps int
 	histogramBuckets int
+	// dominanceCheckOrder is the stable ascending-cost order of exact checks.
+	// It is computed once per state and reused across frontier comparisons.
+	dominanceCheckOrder [3]uint8
 }
 
 // summarizeJoinOrderDPState computes immutable comparison-cost hints once per
@@ -979,6 +982,26 @@ func summarizeJoinOrderDPState(state joinOrderDPState) joinOrderDPStateSummary {
 	}
 	for _, buckets := range state.valueFrequency {
 		summary.histogramBuckets += len(buckets)
+	}
+
+	// Precompute the three-check order once. The comparator previously sorted
+	// this fixed array on every pairwise comparison, even though the costs are
+	// properties of the right-hand candidate and remain unchanged.
+	costs := [3]int{
+		summary.distinctEntries,
+		summary.maxFrequencyEntries,
+		summary.histogramBuckets + summary.histogramMaps,
+	}
+	summary.dominanceCheckOrder = [3]uint8{0, 1, 2}
+	for i := 1; i < len(summary.dominanceCheckOrder); i++ {
+		for j := i; j > 0; j-- {
+			current := summary.dominanceCheckOrder[j]
+			previous := summary.dominanceCheckOrder[j-1]
+			if costs[current] >= costs[previous] {
+				break
+			}
+			summary.dominanceCheckOrder[j], summary.dominanceCheckOrder[j-1] = previous, current
+		}
 	}
 	return summary
 }
@@ -995,21 +1018,10 @@ func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSumma
 		return false
 	}
 	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
-	// A tiny fixed array orders the three exact checks by estimated traversal
-	// work. Histogram bucket counts are cached once per candidate.
-	type check struct { kind uint8; cost int }
-	checks := [3]check{
-		{kind: 0, cost: rightSummary.distinctEntries},
-		{kind: 1, cost: rightSummary.maxFrequencyEntries},
-		{kind: 2, cost: rightSummary.histogramBuckets + rightSummary.histogramMaps},
-	}
-	for i := 1; i < len(checks); i++ {
-		for j := i; j > 0 && checks[j].cost < checks[j-1].cost; j-- {
-			checks[j], checks[j-1] = checks[j-1], checks[j]
-		}
-	}
-	for _, item := range checks {
-		switch item.kind {
+	// The exact-check order is precomputed in the immutable candidate
+	// summary, avoiding a sort for every pairwise comparison.
+	for _, kind := range rightSummary.dominanceCheckOrder {
+		switch kind {
 		case 0:
 			dominates, improved := joinOrderDistinctDominates(left.distinct, right.distinct)
 			if !dominates { return false }; strict = strict || improved
