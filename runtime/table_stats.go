@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -126,6 +127,8 @@ func SummarizeTablePhysicalMappings(snapshot TableExecutionStatsSnapshot) TableP
 
 type TableExecutionStatsSnapshot struct {
 	PlanFingerprint string `json:"planFingerprint,omitempty"`
+	JoinOrderPlanFingerprint string `json:"joinOrderPlanFingerprint,omitempty"`
+	ExecutionID string `json:"executionId,omitempty"`
 	NextCalls uint64 `json:"nextCalls"`
 	RowsReturned uint64 `json:"rowsReturned"`
 	NextErrors uint64 `json:"nextErrors"`
@@ -147,6 +150,8 @@ type TableExecutionStats struct {
 	mu           sync.Mutex
 	started      time.Time
 	planFingerprint string
+	joinOrderPlanFingerprint string
+	executionID string
 	closedAt     time.Time
 	nextCalls    uint64
 	rowsReturned uint64
@@ -163,8 +168,11 @@ type TableExecutionStats struct {
 	ambiguousOperators map[string]bool
 }
 
+var tableExecutionSequence uint64
+
 func newTableExecutionStats(plans ...TablePlanNode) *TableExecutionStats {
-	s := &TableExecutionStats{started: time.Now(), operators: make(map[string]TableOperatorStats), nodes: make(map[string]TableOperatorStats), nodeOperations: make(map[string]string), nodeByOperator: make(map[string]string), ambiguousOperators: make(map[string]bool)}
+	now := time.Now()
+	s := &TableExecutionStats{started: now, executionID: fmt.Sprintf("exec-%d-%d", now.UnixNano(), atomic.AddUint64(&tableExecutionSequence, 1)), operators: make(map[string]TableOperatorStats), nodes: make(map[string]TableOperatorStats), nodeOperations: make(map[string]string), nodeByOperator: make(map[string]string), ambiguousOperators: make(map[string]bool)}
 	if len(plans) > 0 {
 		s.planFingerprint, _ = TablePlanFingerprint(plans[0])
 		counts := make(map[string]int)
@@ -264,6 +272,8 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 	return TableExecutionStatsSnapshot{
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
 		PlanFingerprint: s.planFingerprint,
+		JoinOrderPlanFingerprint: s.joinOrderPlanFingerprint,
+		ExecutionID: s.executionID,
 		NextErrors: s.nextErrors, Closed: s.closed, Completed: s.completed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
 		Operators: operators, Nodes: nodes, NodeOperations: nodeOperations, PhysicalNodes: physicalNodes, UnattributedOperators: unattributed,
@@ -526,12 +536,32 @@ func (it *statsTableIterator) Close() error {
 // counts rows delivered to this caller, not rows scanned or discarded by
 // internal filters, windows, joins, or other operators.
 func (t *Table) IterateWithStats() (TableRowIterator, *TableExecutionStats, error) {
+	return t.iterateWithStats(nil)
+}
+
+// IterateWithJoinPlanStats creates an instrumented iterator whose snapshot is
+// bound to both the logical table plan and the caller-supplied optimizer plan.
+// The caller must supply the JoinOrderPlan actually used to construct this
+// table pipeline; this method records that assertion but cannot independently
+// prove the pipeline was physically built from the optimizer order.
+func (t *Table) IterateWithJoinPlanStats(joinPlan JoinOrderPlan) (TableRowIterator, *TableExecutionStats, error) {
+	return t.iterateWithStats(&joinPlan)
+}
+
+func (t *Table) iterateWithStats(joinPlan *JoinOrderPlan) (TableRowIterator, *TableExecutionStats, error) {
 	inner, err := t.Iterate()
 	if err != nil {
 		return nil, nil, err
 	}
 	plan := t.Plan()
 	stats := newTableExecutionStats(plan)
+	if joinPlan != nil {
+		stats.joinOrderPlanFingerprint, err = JoinExecutionPlanFingerprint(plan, *joinPlan)
+		if err != nil {
+			_ = inner.Close()
+			return nil, nil, fmt.Errorf("bind Join optimizer plan to execution statistics: %w", err)
+		}
+	}
 	instrumentTableIterator(inner, stats)
 	stats.physicalNodes = describePhysicalTableIterators(inner, plan)
 	return &statsTableIterator{inner: inner, stats: stats}, stats, nil
