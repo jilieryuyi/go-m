@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import (\n\t"context"\n\t"errors"\n\t"testing"\n)
 
 func TestRemoveRowsLazyDefersAndStreams(t *testing.T) {
 	rows := []Value{
@@ -79,4 +79,63 @@ func TestRemoveRowsLazyOffsetBeyondEndPreservesAllRows(t *testing.T) {
 			t.Fatalf("row %d = %s, want %s", i, got[i], rows[i])
 		}
 	}
+}
+
+type removeRowsRetryIterator struct {
+	rows []Value
+	index int
+	calls int
+	failCalls map[int]bool
+	closeCalls int
+}
+
+func (it *removeRowsRetryIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if it.failCalls[it.calls] { return Value{}, false, context.Canceled }
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *removeRowsRetryIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestRemoveRowsLazyRetriesPrefixAndRemovalWindow(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	inner := &removeRowsRetryIterator{rows: rows, failCalls: map[int]bool{1: true, 3: true}}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.RemoveRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("prefix attempt = (ok=%v, err=%v), want transient cancellation", ok, err)
+	}
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("prefix retry = (ok=%v, err=%v), want row 1", ok, err) }
+	if got := first.String(); got != rows[0].String() { t.Fatalf("prefix row = %s, want %s", got, rows[0]) }
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("removal attempt = (ok=%v, err=%v), want transient cancellation", ok, err)
+	}
+	last, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("removal retry = (ok=%v, err=%v), want row 3", ok, err) }
+	if got := last.String(); got != rows[2].String() { t.Fatalf("row after removal = %s, want %s", got, rows[2]) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF = (ok=%v, err=%v), want clean EOF", ok, err)
+	}
+	if inner.index != 3 { t.Fatalf("source index = %d, want 3", inner.index) }
+	if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
 }
