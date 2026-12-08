@@ -1388,3 +1388,11 @@ After successful right-side materialization, streaming Join drops the original b
 - Dominance is intentionally conservative: no worse work/rows, no smaller per-key NDV, no larger maximum frequency, identical exact distributions, same feedback lineage, and no heuristic-to-exact elimination; exact accuracy itself counts as a strict improvement when all other modeled dimensions are equal. The production Pareto pass is disabled when execution feedback is configured because feedback fingerprints depend on ordered prefixes.
 - Added `runtime/table_join_order_pareto_frontier_test.go` for dominated states, incomparable trade-offs, evidence lineage, and exact-vs-heuristic preservation. Details: `docs/P10-1214.md`.
 - Validation not executed in this environment; gofmt, focused/full Go tests, race, vet, and exact-HEAD CI remain pending.
+
+
+## P10-1215 — Exhaustive Join-order oracle
+
+- Added `runtime/table_join_order_oracle_test.go`: an independent test-only enumerator explores every connected left-deep order for a restricted model (single-column equality edges, no residual filters, no feedback, no frequency maps), carrying per-key NDV and cumulative work.
+- Added a nine-relation star fixture; it requires at least 10,000 complete orders and checks that bounded DP matches the exhaustive minimum work and stable logical order.
+- The oracle reuses the runtime cardinality estimator but not DP state signatures, frontier retention, Top-K, or Pareto pruning. It is an exact-search oracle for the stated estimator model, not a real-execution-cost oracle. Details: `docs/P10-1215.md`.
+- Validation not yet executed; gofmt, focused/full tests, race, vet, and exact-HEAD CI remain pending.
