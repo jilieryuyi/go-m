@@ -1,3 +1,9 @@
+## P10-1116 — Join 优化器统计证据诊断
+
+`JoinOrderPlan` now exposes per-predicate `StatisticsEvidence`: both sides' exact/estimated/unavailable confidence, key-vector names, exact-join eligibility, and reasons. Base-input exact frequency matching now requires the confidence classifier to confirm complete, internally consistent frequency evidence; conflicting aggregate metadata cannot be consumed by the exact path. Residual selectivity is not mislabeled as an exact join. Added optimizer regression tests for exact evidence, contradictory NDV, missing statistics, and residual predicates. Details: `docs/P10-1116.md`.
+
+Commits: `686f11d` (diagnostic model), `be1c837` (exact-path guard), `3fa9e0a` (tests), `58aa7a2` (docs).
+
 ## P10-1115 — 统计发布边界修复与可信度分类（补充）
 
 `PublishIfRevision` now validates before conditional publication, closing the CAS bypass. Added `ClassifyJoinOrderKeyStatistics` returning exact / estimated / unavailable confidence with reason and covered-row count. Exact evidence requires complete positive per-value frequencies and consistency with any available NDV, max-frequency, and histogram metadata; contradictory aggregates downgrade confidence. Tests cover empty/partial/invalid distributions, aggregate-only metadata, contradictory metadata, and absent statistics. Details: `docs/P10-1115.md`.
