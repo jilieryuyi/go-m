@@ -1,3 +1,4 @@
+- [P10-1029 — Table.Sort cancellation between lazy key evaluations](docs/P10-1029.md)
 - [P10-1028 — GroupLazy close before initialization](docs/P10-1028.md)
 - [P10-1027 — Explicit close after ExpandListColumn cancellation](docs/P10-1027.md)
 - [P10-1026 — Preserve table equality buffers across cancellation](docs/P10-1026.md)
