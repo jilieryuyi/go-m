@@ -823,3 +823,104 @@ func TestDelayedBufferConcurrentReadersSharePublishedSnapshot(t *testing.T) {
 		t.Fatalf("source factory calls=%d, want one shared materialization", opens)
 	}
 }
+
+
+type delayedBufferBlockingIterator struct {
+	entered chan struct{}
+	closed int
+}
+
+func (it *delayedBufferBlockingIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	close(it.entered)
+	<-context.HostContext().Done()
+	return Value{}, false, context.HostContext().Err()
+}
+
+func (it *delayedBufferBlockingIterator) Close() error {
+	it.closed++
+	return nil
+}
+
+func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) {
+	rows := []Value{retryTestRow(91), retryTestRow(92)}
+	var opens int
+	var canceledSource *delayedBufferBlockingIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		if opens == 1 {
+			canceledSource = &delayedBufferBlockingIterator{entered: make(chan struct{})}
+			return canceledSource, nil
+		}
+		return &trackedBufferTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+	first, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := buffered.Iterate()
+	if err != nil {
+		t.Fatalf("creating a second reader while materialization is active must not block: %v", err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	firstDone := make(chan error, 1)
+	go func() {
+		_, ok, nextErr := first.Next(NewEvaluationContextWithContext(host))
+		if ok || !errors.Is(nextErr, context.Canceled) {
+			firstDone <- fmt.Errorf("first reader Next=(ok=%t, err=%v), want context.Canceled", ok, nextErr)
+			return
+		}
+		firstDone <- nil
+	}()
+	<-canceledSource.entered
+
+	secondDone := make(chan error, 1)
+	go func() {
+		count := 0
+		for {
+			_, ok, nextErr := second.Next(NewEvaluationContext())
+			if nextErr != nil {
+				secondDone <- fmt.Errorf("second reader Next: %w", nextErr)
+				return
+			}
+			if !ok {
+				break
+			}
+			count++
+		}
+		if count != len(rows) {
+			secondDone <- fmt.Errorf("second reader rows=%d, want %d", count, len(rows))
+			return
+		}
+		secondDone <- nil
+	}()
+
+	cancel()
+	if err := <-firstDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-secondDone; err != nil {
+		t.Fatal(err)
+	}
+	if opens != 2 {
+		t.Fatalf("source factory calls=%d, want canceled attempt plus one successful takeover", opens)
+	}
+	if canceledSource.closed != 1 {
+		t.Fatalf("canceled source iterator close count=%d, want exactly one", canceledSource.closed)
+	}
+	third, err := buffered.CountRows(NewEvaluationContext())
+	if err != nil || third != int64(len(rows)) {
+		t.Fatalf("cached snapshot count=%d err=%v, want %d", third, err, len(rows))
+	}
+	if opens != 2 {
+		t.Fatalf("published snapshot reopened source; opens=%d, want 2", opens)
+	}
+}
