@@ -1,4 +1,4 @@
-## P10-1175 — Bounded Join DP frontier selection
+## P10-1176 — Deduplicate Join DP candidates before Top-K retention\n\nAdded a signature index to the bounded heap. Duplicate statistical states no longer consume multiple frontier slots; a better-ranked duplicate updates the retained representative and repairs the heap. Baseline reservation remains intact. Added sorted-reference equivalence coverage. Go tests/race/vet remain unverified pending CI runner recovery. Details: docs/P10-1176.md.\n\n## P10-1175 — Bounded Join DP frontier selection
 
 Frontier retention now selects the best K candidates with a bounded max-heap and sorts only the retained set. Baseline feedback exploration remains reserved. Added semantic equivalence tests and scaling benchmarks; execution is pending CI recovery.
 
