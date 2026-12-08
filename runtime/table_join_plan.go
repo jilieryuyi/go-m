@@ -1,6 +1,7 @@
 package runtime
 
-import (\n\t"math/bits"
+import (
+	"math/bits"
 	"fmt"
 	"math/big"
 	"sort"
