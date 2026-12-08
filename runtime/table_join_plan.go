@@ -971,32 +971,23 @@ func pruneJoinOrderDominatedStates(states map[string]joinOrderDPState) {
 	if len(states) < 2 {
 		return
 	}
-	keys := make([]string, 0, len(states))
-	for key := range states {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	dominated := make(map[string]struct{})
-	for i, candidateKey := range keys {
-		candidate, exists := states[candidateKey]
-		if !exists {
-			continue
-		}
-		for j, otherKey := range keys {
-			if i == j {
-				continue
-			}
-			other, exists := states[otherKey]
-			if !exists {
+	// The dominance predicate is pure and the map is not mutated until every
+	// candidate has been checked. Map iteration order therefore cannot affect
+	// the resulting set, so avoid sorting signatures and allocating a second
+	// lookup map solely to make traversal deterministic.
+	dominated := make([]string, 0, len(states)/2)
+	for candidateKey, candidate := range states {
+		for otherKey, other := range states {
+			if candidateKey == otherKey {
 				continue
 			}
 			if joinOrderDPStateDominates(other, candidate) {
-				dominated[candidateKey] = struct{}{}
+				dominated = append(dominated, candidateKey)
 				break
 			}
 		}
 	}
-	for key := range dominated {
+	for _, key := range dominated {
 		delete(states, key)
 	}
 }
