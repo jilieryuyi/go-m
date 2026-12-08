@@ -267,6 +267,19 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 // cloneJoinValueFrequencyBuckets copies one value-frequency distribution.
 // The DP treats distributions as immutable after construction, so callers may
 // safely share the returned map between equivalent join-key identities.
+// joinOrderValueFrequencyForJoinedKeys clones one exact distribution and
+// shares that immutable bucket map between the two equivalent join-key IDs.
+func joinOrderValueFrequencyForJoinedKeys(leftID, rightID string, distribution map[string]uint64) map[string]map[string]uint64 {
+	if len(distribution) == 0 {
+		return nil
+	}
+	buckets := cloneJoinValueFrequencyBuckets(distribution)
+	return map[string]map[string]uint64{
+		leftID: buckets,
+		rightID: buckets,
+	}
+}
+
 func cloneJoinValueFrequencyBuckets(src map[string]uint64) map[string]uint64 {
 	dst := make(map[string]uint64, len(src))
 	for value, count := range src {
@@ -2511,10 +2524,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				if len(exactDistribution) > 0 {
 					// Both identities describe the same equality-join distribution.
 					// Clone it once and share the immutable bucket map.
-					nextValueFrequency = make(map[string]map[string]uint64, 2)
-					buckets := cloneJoinValueFrequencyBuckets(exactDistribution)
-					nextValueFrequency[leftValueID] = buckets
-					nextValueFrequency[rightValueID] = buckets
+					nextValueFrequency = joinOrderValueFrequencyForJoinedKeys(leftValueID, rightValueID, exactDistribution)
 				}
 			}
 			var nextMaxFrequency map[string]uint64
