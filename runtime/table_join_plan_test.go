@@ -426,3 +426,13 @@ func TestOptimizeInnerJoinOrderRejectsInvalidResidualSelectivity(t *testing.T) {
 	}})
 	if err == nil { t.Fatal("expected selectivity greater than one to be rejected") }
 }
+
+
+func TestOptimizeInnerJoinOrderRejectsResidualNumeratorWithoutDenominator(t *testing.T) {
+	relations := []JoinOrderRelation{{Name: "a", Rows: 10}, {Name: "b", Rows: 10}}
+	_, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualSelectivityNumerator: 1,
+	}})
+	if err == nil { t.Fatal("expected numerator without denominator to be rejected") }
+}
