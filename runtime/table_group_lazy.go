@@ -374,6 +374,7 @@ func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationC
 		if it.retainedReservation == nil { it.retainedReservation = newRetainedByteReservation(context) }
 		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
 		it.candidateKeyBytes = bytes
+		it.resourceContext = context
 		if it.stats != nil && bytes > 0 {
 			it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRetainedBytes:uint64(bytes)})
 		}
