@@ -98,6 +98,26 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 	if !equalJoinOrderRelationIndexes(snapshot.JoinOrderRelationOrder, plan.RelationOrder) {
 		t.Fatalf("snapshot relation order = %v, want %v", snapshot.JoinOrderRelationOrder, plan.RelationOrder)
 	}
+	expectedNodeIDs, err := JoinNodeIDsInExecutionOrder(pipeline.Plan())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(snapshot.JoinOrderJoinNodeIDsInExecutionOrder, expectedNodeIDs) {
+		t.Fatalf("snapshot Join node IDs = %v, want %v", snapshot.JoinOrderJoinNodeIDsInExecutionOrder, expectedNodeIDs)
+	}
+	for _, nodeID := range expectedNodeIDs {
+		nodeStats, exists := snapshot.Nodes[nodeID]
+		if !exists || !nodeStats.RowsOutObserved {
+			t.Fatalf("Join node %q has no directly attributed output observation: %+v", nodeID, nodeStats)
+		}
+	}
+	exactPhysicalJoins := 0
+	for _, physical := range snapshot.PhysicalNodes {
+		if physical.Iterator == "StreamJoin" && physical.MappingStatus == "exact" && len(physical.LogicalNodeIDsByOperation["Join"]) == 1 {
+			exactPhysicalJoins++
+		}
+	}
+	if exactPhysicalJoins != len(expectedNodeIDs) {
+		t.Fatalf("exact physical Join mappings = %d, want %d (physical nodes: %+v)", exactPhysicalJoins, len(expectedNodeIDs), snapshot.PhysicalNodes)
+	}
 	if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err != nil {
 		t.Fatalf("validate builder descriptor: %v", err)
 	}
