@@ -853,9 +853,12 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	rankedPredicateScratch := make([]rankedPredicate, 0, len(predicates))
 	for start, relation := range relations {
 		mask := uint64(1) << start
-		initialValueFrequency := make(map[string]map[string]uint64)
+		var initialValueFrequency map[string]map[string]uint64
 		for key, buckets := range relation.KeyFrequencyByValue {
 			if completeJoinValueFrequencyMap(buckets, relation.Rows) {
+				if initialValueFrequency == nil {
+					initialValueFrequency = make(map[string]map[string]uint64, len(relation.KeyFrequencyByValue))
+				}
 				initialValueFrequency[joinKeyID(start, key)] = cloneJoinValueFrequencyBuckets(buckets)
 			}
 		}
@@ -1011,13 +1014,16 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			for key, ndv := range relations[candidate].DistinctKeys {
 				nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows)
 			}
-			nextValueFrequency := make(map[string]map[string]uint64)
+			// Most transitions cannot propagate an exact distribution. Keep
+			// the map nil unless this transition actually produces one.
+			var nextValueFrequency map[string]map[string]uint64
 			// Only the join-key distribution is derivable from independent
 			// per-key summaries. Other columns lose exactness after a join.
 			if exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 {
 				if len(exactDistribution) > 0 {
 					// Both identities describe the same equality-join distribution.
 					// Clone it once and share the immutable bucket map.
+					nextValueFrequency = make(map[string]map[string]uint64, 2)
 					buckets := cloneJoinValueFrequencyBuckets(exactDistribution)
 					nextValueFrequency[leftValueID] = buckets
 					nextValueFrequency[rightValueID] = buckets
