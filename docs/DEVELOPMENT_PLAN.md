@@ -1,3 +1,17 @@
+## P10-1134 — Accuracy-gated adaptive Join feedback and baseline protection
+
+- [x] Require historical per-stage accuracy evidence before applying feedback.
+- [x] Scale evidence weight according to mean absolute relative estimation error.
+- [x] Fail closed for missing or undersampled accuracy evidence.
+- [x] Reject malformed and duplicate feedback before confidence filtering.
+- [x] Reuse complete stage fingerprints to prevent cross-statistics/distribution reuse.
+- [x] Compare adaptive candidate estimated work against the no-feedback baseline.
+- [x] Fall back to baseline and expose a rejection reason when regression exceeds tolerance.
+- [ ] Persist and update per-stage accuracy summaries from execution feedback automatically.
+- [ ] Add measured CPU, memory, I/O, and elapsed-time cost observations before claiming runtime-cost regression protection.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on a functioning Go runner.
+
+
 ## P10-1133 — Statistics-bound stage identity and feedback freshness
 
 - [x] Include relation row counts and join-statistics snapshots in stage fingerprints.
