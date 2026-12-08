@@ -1,3 +1,7 @@
+## P10-791 — Join → Project → Filter predicate cancellation recovery
+
+Added retry coverage for cancellation observed immediately after a nested projected predicate dependency completes. Next validate the same state transitions under transient byte-budget exhaustion, with attention to completed thunk memoization and per-context budget accounting.
+
 ## P10-790 — Join → Project → Filter dependency and lazy-field semantics
 
 Added the reverse operator-order regression: Project must retain predicate dependencies, while Filter only demands the fields used by its predicate and unrelated projected fields remain lazy. Next combine this ordering with cancellation during predicate evaluation and byte-budget exhaustion to validate resumability and budget ownership.
