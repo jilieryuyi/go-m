@@ -1314,3 +1314,49 @@ func TestJoinOrderStateSignatureSingletonAndEmptyMaps(t *testing.T) {
 		t.Fatal("singleton statistics maps must produce stable canonical signatures")
 	}
 }
+
+
+func BenchmarkOptimizeInnerJoinOrderTopologyScales(b *testing.B) {
+	for _, topology := range []string{"star", "sparse"} {
+		for _, relationCount := range []int{8, 10, 12} {
+			b.Run(fmt.Sprintf("%s/relations_%d", topology, relationCount), func(b *testing.B) {
+				relations := make([]JoinOrderRelation, relationCount)
+				for i := range relations {
+					relations[i] = JoinOrderRelation{
+						Name: fmt.Sprintf("%s_%02d", topology, i),
+						Rows: uint64(1100 + i*97),
+						DistinctKeys: map[string]uint64{"k": uint64(90 + i*11)},
+						MaxKeyFrequency: map[string]uint64{"k": uint64(8 + i)},
+					}
+				}
+				predicates := make([]JoinOrderPredicate, 0, relationCount*2)
+				addEdge := func(left, right int) {
+					predicates = append(predicates, JoinOrderPredicate{
+						LeftRelation: left, RightRelation: right,
+						LeftKey: "k", RightKey: "k",
+					})
+				}
+				switch topology {
+				case "star":
+					for i := 1; i < relationCount; i++ {
+						addEdge(0, i)
+					}
+				case "sparse":
+					for i := 1; i < relationCount; i++ {
+						addEdge(i-1, i)
+						if i >= 2 && i%2 == 0 {
+							addEdge(i-2, i)
+						}
+					}
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					if _, err := OptimizeInnerJoinOrder(relations, predicates); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
