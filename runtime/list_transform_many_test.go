@@ -764,3 +764,60 @@ func TestListTransformManyRetainsCollectionWhenCallbackCancels(t *testing.T) {
         t.Fatalf("callback counts = collection:%d selector:%d, want 1/1", collectionCalls, selectorCalls)
     }
 }
+
+
+func TestListTransformManyPermanentCallbackErrorsReleaseProducer(t *testing.T) {
+	for _, stage := range []string{"collection", "selector", "collection type"} {
+		t.Run(stage, func(t *testing.T) {
+			collectionCalls, selectorCalls := 0, 0
+			collection := FunctionValue(stdlibFunction("terminal.collection", []string{"outer"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+				collectionCalls++
+				switch stage {
+				case "collection":
+					return Value{}, ErrTypeMismatch
+				case "collection type":
+					return args[0], nil
+				default:
+					return ListValue(args[0]), nil
+				}
+			}))
+			selector := FunctionValue(stdlibFunction("terminal.selector", []string{"outer", "inner"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+				selectorCalls++
+				return Value{}, ErrTypeMismatch
+			}))
+			result := listTransformManyValue(ListValue(NumberFromInt64(4)), collection, selector, NewEvaluationContext())
+			_, firstErr := result.ListItem(NewEvaluationContext(), 0)
+			wantErr := ErrTypeMismatch
+			if !errors.Is(firstErr, wantErr) {
+				t.Fatalf("first item error = %v, want ErrTypeMismatch", firstErr)
+			}
+			generator := result.listGenerator
+			generator.mu.Lock()
+			if generator.next != nil {
+				generator.mu.Unlock()
+				t.Fatal("terminal TransformMany generator retained producer callback")
+			}
+			if !errors.Is(generator.err, wantErr) {
+				gotErr := generator.err
+				generator.mu.Unlock()
+				t.Fatalf("terminal generator error = %v, want ErrTypeMismatch", gotErr)
+			}
+			generator.mu.Unlock()
+
+			_, repeatedErr := result.ListItem(NewEvaluationContext(), 0)
+			if !errors.Is(repeatedErr, wantErr) {
+				t.Fatalf("repeated item error = %v, want ErrTypeMismatch", repeatedErr)
+			}
+			if collectionCalls != 1 {
+				t.Fatalf("collection callback calls = %d, want 1", collectionCalls)
+			}
+			wantSelectorCalls := 0
+			if stage == "selector" {
+				wantSelectorCalls = 1
+			}
+			if selectorCalls != wantSelectorCalls {
+				t.Fatalf("selector callback calls = %d, want %d", selectorCalls, wantSelectorCalls)
+			}
+		})
+	}
+}
