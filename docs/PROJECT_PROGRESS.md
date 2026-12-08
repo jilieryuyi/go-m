@@ -1,3 +1,7 @@
+## P10-886 — TransformRows cancellation precedence and retry
+
+Fixed a cancellation/error precedence gap in the lazy Table.TransformRows generator. Source iterator opening, source advancement, and transform callback errors now check the active host context before classifying an error as transient or terminal. If cancellation occurred concurrently, the context error wins and the pending row remains available for a fresh-context retry. Added a regression test proving no source reopen/reread, callback retry, and exactly-once close at EOF. No public API/dependency/StandardLibraryVersion change. Local Go execution was unavailable; CI must be checked separately.
+
 ## P10-885 — M-source TransformColumns relational pipeline
 
 Added an M-source end-to-end integration regression for Table.TransformColumns -> Table.SelectRows -> Table.SelectColumns -> Table.Distinct. The test validates parser/evaluator/standard-library execution, lazy plan shape, transformed values, duplicate elimination, projected column order, and the annotated numeric output schema. No runtime/API/dependency/StandardLibraryVersion change. Local Go execution was not available in this session; GitHub Actions result must be checked independently and no test pass is claimed.

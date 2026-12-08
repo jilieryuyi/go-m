@@ -62,6 +62,9 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			return Value{}, false, err
 		}
 		if err := openIterator(); err != nil {
+			if contextErr := callCtx.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
 			wrapped := fmt.Errorf("Table.TransformRows open: %w", err)
 			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
 			terminalErr = wrapped
@@ -75,6 +78,9 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if pendingRow == nil {
 			row, ok, nextErr := iterator.Next(callCtx)
 			if nextErr != nil {
+				if contextErr := callCtx.HostContext().Err(); contextErr != nil {
+					return Value{}, false, contextErr
+				}
 				wrapped := fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
 				if isTransientEvaluationError(nextErr) {
 					return Value{}, false, wrapped
@@ -110,6 +116,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if !hasPendingResult {
 			result, transformErr := invokeMFunctionWithBudgetedArg(transform, *pendingRow, callCtx, "Table.TransformRows")
 			if transformErr != nil {
+				// Host cancellation takes precedence over a simultaneous ordinary
+				// callback error. Keep the pending row for a fresh-context retry.
+				if contextErr := callCtx.HostContext().Err(); contextErr != nil {
+					return Value{}, false, contextErr
+				}
 				wrapped := fmt.Errorf("Table.TransformRows row %d transformation: %w", index, transformErr)
 				if isTransientEvaluationError(transformErr) {
 					return Value{}, false, wrapped

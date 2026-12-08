@@ -1,3 +1,4 @@
+- [P10-886 — TransformRows cancellation precedence and retry](docs/P10-886.md)
 - [P10-885 — M-source TransformColumns relational pipeline](docs/P10-885.md)
 - [P10-884 — TransformColumns multi-cell cancellation retry matrix](docs/P10-884.md)
 - [P10-883 — TransformColumns cancellation precedence over callback errors](docs/P10-883.md)
