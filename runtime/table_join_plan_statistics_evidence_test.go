@@ -48,6 +48,14 @@ func TestOptimizeInnerJoinOrderReportsStatisticsEvidence(t *testing.T) {
 	if first.Reason == "" || second.Reason == "" {
 		t.Fatal("evidence must explain its classification")
 	}
+	if first.LeftRows != 4 || first.LeftCoveredRows != 4 || first.LeftDistinctKeys != 2 ||
+		first.RightRows != 3 || first.RightCoveredRows != 3 || first.RightDistinctKeys != 2 {
+		t.Fatalf("exact evidence coverage = %+v", first)
+	}
+	if second.LeftRows != 3 || second.LeftCoveredRows != 3 || second.LeftDistinctKeys != 2 ||
+		second.RightRows != 5 || second.RightCoveredRows != 5 || second.RightDistinctKeys != 2 {
+		t.Fatalf("second predicate coverage = %+v", second)
+	}
 }
 
 func TestOptimizeInnerJoinOrderDowngradesConflictingAndMissingEvidence(t *testing.T) {
@@ -72,6 +80,12 @@ func TestOptimizeInnerJoinOrderDowngradesConflictingAndMissingEvidence(t *testin
 	if evidence.LeftConfidence != JoinStatisticsEstimated ||
 		evidence.RightConfidence != JoinStatisticsUnavailable || evidence.ExactJoinEligible {
 		t.Fatalf("conflicting/missing statistics were promoted: %+v", evidence)
+	}
+	if evidence.LeftRows != 4 || evidence.LeftCoveredRows != 4 || evidence.LeftDistinctKeys != 2 {
+		t.Fatalf("estimated evidence lost its observed coverage: %+v", evidence)
+	}
+	if evidence.RightRows != 7 || evidence.RightCoveredRows != 0 || evidence.RightDistinctKeys != 0 {
+		t.Fatalf("unavailable evidence has unexpected coverage: %+v", evidence)
 	}
 	if !plan.UsedHeuristic {
 		t.Fatalf("missing exact statistics must be visible as heuristic planning: %+v", plan)
