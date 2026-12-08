@@ -1,5 +1,9 @@
 ## P10-1259 — Add bounded boundary-gap adaptive Join frontier budgeting
 
+Added an opt-in internal Join optimizer entry point that adjusts the feedback-derived retention budget using the relative Work Gap at the candidate cutoff. Ambiguous/flat boundaries expand capacity by up to 50%; pronounced gaps contract it by up to 25%. Explicit global/per-stage ceilings are applied before and after adjustment, so the policy may contract below a cap but can never exceed it. Existing optimizer entry points remain unchanged. Added deterministic unit cases and extended the 16-seed exhaustive-oracle comparison to fixed, hand-authored stage, and adaptive (global cap 64) policies, reporting regret and candidate-generation costs. Experimental heuristic only; not a production default. Local Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1259.md`.
+
+## P10-1259 — Add bounded boundary-gap adaptive Join frontier budgeting
+
 Added an opt-in internal Join optimizer entry point that adjusts the existing feedback-derived retention budget using the relative Work Gap at the candidate cutoff. Ambiguous/flat boundaries expand capacity by up to 50%; pronounced gaps contract it by up to 25%. Adjustments are bounded by available candidates and remain subject to global/per-stage caps. Existing optimizer entry points remain unchanged. Added deterministic unit cases and extended the 16-seed exhaustive-oracle comparison to fixed, hand-authored stage, and adaptive policies, reporting regret and candidate-generation costs. This remains an experimental heuristic, not a learned model or production default. Local Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1259.md`.
 
 ## P10-1258 — Compare stage frontier policy across statistics profiles
