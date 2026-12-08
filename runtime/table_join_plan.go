@@ -1231,6 +1231,7 @@ type joinOrderParetoPruneStats struct {
 	SummaryBuilds int
 	SummaryHistogramMapsVisited int
 	SummaryHistogramBucketsCounted int
+	FrontierBufferAllocations int
 	Groups int
 	GroupedCandidates int
 	MaxGroupWidth int
@@ -1465,9 +1466,21 @@ func pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states map[string
 		stats.Candidates = len(states)
 		stats.Groups = len(groups.byKey)
 	}
+	// Reuse one scratch frontier across compatibility groups. The previous
+	// implementation allocated a fresh backing array for every group, even
+	// when thousands of groups contained only one candidate.
+	var frontierBuffer []joinOrderDPFrontierEntry
 	for _, group := range groups.ordered {
 		groupKeys := groups.byKey[group]
-		frontier := make([]joinOrderDPFrontierEntry, 0, len(groupKeys))
+		if cap(frontierBuffer) < len(groupKeys) {
+			frontierBuffer = make([]joinOrderDPFrontierEntry, 0, len(groupKeys))
+			if stats != nil {
+				stats.FrontierBufferAllocations++
+			}
+		} else {
+			frontierBuffer = frontierBuffer[:0]
+		}
+		frontier := frontierBuffer
 		for _, candidateKey := range groupKeys {
 			candidate := states[candidateKey]
 			candidateSummary := summarizeJoinOrderDPStateMeasured(candidate, stats)
@@ -1496,6 +1509,7 @@ func pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states map[string
 			}
 			frontier = append(kept, joinOrderDPFrontierEntry{key: candidateKey, summary: candidateSummary})
 		}
+		frontierBuffer = frontier
 
 		// The frontier remains a subsequence of the stable group key order.
 		// Delete rejected candidates directly without allocating a second map.
