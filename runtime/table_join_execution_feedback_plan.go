@@ -126,6 +126,18 @@ func AnalyzeJoinExecutionFeedbackFromBuiltPlan(planID string, joinPlan JoinOrder
 	if err := ValidateJoinOrderExecutionSnapshot(joinPlan, snapshot); err != nil {
 		return nil, JoinCardinalitySummary{}, err
 	}
+	expectedNodeIDs, err := JoinNodeIDsInExecutionOrder(tablePlan)
+	if err != nil {
+		return nil, JoinCardinalitySummary{}, err
+	}
+	if len(expectedNodeIDs) != len(snapshot.JoinOrderJoinNodeIDsInExecutionOrder) {
+		return nil, JoinCardinalitySummary{}, fmt.Errorf("builder Join node mapping does not match the supplied table plan")
+	}
+	for i, expectedID := range expectedNodeIDs {
+		if snapshot.JoinOrderJoinNodeIDsInExecutionOrder[i] != expectedID {
+			return nil, JoinCardinalitySummary{}, fmt.Errorf("builder Join node mapping at execution step %d does not match the supplied table plan", i+1)
+		}
+	}
 	return AnalyzeJoinExecutionFeedbackFromPlan(planID, joinPlan, tablePlan, snapshot)
 }
 
