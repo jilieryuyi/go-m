@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"reflect"
 	"strconv"
 	"testing"
@@ -25,6 +26,31 @@ func FuzzCloneTablePlanNodePreservesTreeAndOwnership(f *testing.F) {
 			t.Fatalf("clone differs from source:\nclone:  %#v\nsource: %#v", clone, source)
 		}
 		assertFuzzPlanRangesClipped(t, clone)
+
+		// JSON is the public interchange boundary for plan snapshots. A
+		// round-trip must preserve every exported node and lineage field.
+		encoded, err := json.Marshal(clone)
+		if err != nil {
+			t.Fatalf("marshal cloned plan: %v", err)
+		}
+		var decoded TablePlanNode
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatalf("unmarshal cloned plan: %v", err)
+		}
+		if !reflect.DeepEqual(decoded, clone) {
+			t.Fatalf("JSON round-trip changed plan metadata:\ndecoded: %#v\nclone: %#v", decoded, clone)
+		}
+
+		// Node IDs must be independent of the prior IDs and stable for the
+		// same tree shape. Assign on detached copies to avoid changing source.
+		firstIDs := cloneTablePlanNode(clone)
+		secondIDs := cloneTablePlanNode(clone)
+		assignTablePlanNodeIDs(&firstIDs, "n0")
+		assignTablePlanNodeIDs(&secondIDs, "n0")
+		if !reflect.DeepEqual(firstIDs, secondIDs) {
+			t.Fatal("identical plan shapes received different node IDs")
+		}
+		assertFuzzPlanIDs(t, firstIDs)
 
 		// Keep an independent expected copy, then mutate every reachable
 		// clone-owned slice. The source and its expected snapshot must remain
@@ -163,5 +189,28 @@ func mutateFuzzTablePlanNode(root *TablePlanNode) {
 	}
 	for i := range root.Children {
 		mutateFuzzTablePlanNode(&root.Children[i])
+	}
+}
+
+func assertFuzzPlanIDs(t *testing.T, root TablePlanNode) {
+	t.Helper()
+	type pending struct {
+		node *TablePlanNode
+		id   string
+	}
+	stack := []pending{{node: &root, id: "n0"}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		current := stack[last]
+		stack = stack[:last]
+		if current.node.ID != current.id {
+			t.Fatalf("node ID = %q, want %q", current.node.ID, current.id)
+		}
+		for i := len(current.node.Children) - 1; i >= 0; i-- {
+			stack = append(stack, pending{
+				node: &current.node.Children[i],
+				id:   tablePlanChildNodeID(current.id, i),
+			})
+		}
 	}
 }
