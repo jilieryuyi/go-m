@@ -257,3 +257,49 @@ func TestGroupIncrementalRejectsTypedNilMapAccumulator(t *testing.T) {
 		t.Fatalf("temporary GroupIncremental bytes after typed nil rejection=%d, want 0", got)
 	}
 }
+
+
+// A named map is a reference-backed accumulator even though its interface
+// value is not comparable and its methods may use value receivers.
+type sharedMapAccumulator map[string]int
+
+func (a sharedMapAccumulator) Add(Value, *EvaluationContext) error {
+	a["add"]++
+	return nil
+}
+
+func (a sharedMapAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(int64(a["add"])), nil
+}
+
+func (a sharedMapAccumulator) Close() error {
+	a["close"]++
+	return nil
+}
+
+func TestGroupIncrementalRejectsReusedMapAccumulatorAcrossGroups(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("first")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("second")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := sharedMapAccumulator{}
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator { return shared },
+	}}, GroupKindGlobal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after map accumulator alias rejection", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "reused an accumulator instance") {
+		t.Fatalf("error=%v, want reused-map-instance error", gotErr)
+	}
+	if shared["add"] != 1 {
+		t.Fatalf("shared map Add calls=%d, want first group's row only", shared["add"])
+	}
+	if shared["close"] != 1 {
+		t.Fatalf("shared map Close calls=%d, want exactly once for accepted owner", shared["close"])
+	}
+}
