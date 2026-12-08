@@ -352,3 +352,25 @@ func TestJoinOrderFrontierConfidenceReservationPermutationInvariant(t *testing.T
 		}
 	}
 }
+
+
+func TestJoinOrderFrontierConfidenceReservationSurvivesTightCapacity(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 1000, feedbackApplied: false, confidenceLineage: 7, order: []int{0, 1}}},
+		{signature: "cheap-small", state: joinOrderDPState{work: 2, rows: 1, feedbackApplied: true, confidenceLineage: 7, order: []int{1, 2}}},
+		{signature: "cheap", state: joinOrderDPState{work: 3, rows: 100, feedbackApplied: true, confidenceLineage: 3, order: []int{2, 3}}},
+		{signature: "exact", state: joinOrderDPState{work: 90, rows: 500, feedbackApplied: true, confidenceLineage: 0, order: []int{3, 4}}},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 2, true, nil,
+	)
+	if len(got) != 2 {
+		t.Fatalf("retained %d candidates, want capacity 2", len(got))
+	}
+	if _, ok := got["baseline"]; !ok {
+		t.Fatal("baseline lineage was not retained at tight capacity")
+	}
+	if _, ok := got["exact"]; !ok {
+		t.Fatalf("strongest-confidence candidate was crowded out at tight capacity: %v", frontierSignatures(got))
+	}
+}
