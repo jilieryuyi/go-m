@@ -418,8 +418,8 @@ func TestEstimateJoinCostClampsMaximumBucketToHashableRows(t *testing.T) {
 		BuildRows: 1000, ProbeRows: 10, DistinctKeys: 1000,
 		MaxBucketRows: 5000,
 	})
-	if got.SkewRatio != 1000 || got.WorstCaseCandidateCost != 40000 {
-		t.Fatalf("maximum bucket exceeded hashable population: %+v", got)
+	if got.StatisticsQuality != JoinStatisticsInconsistent || got.SkewRatio != 32 || got.WorstCaseCandidateCost != 40000 {
+		t.Fatalf("maximum bucket/NDV conflict was not bounded and downgraded: %+v", got)
 	}
 }
 
@@ -461,11 +461,11 @@ func TestEstimateJoinCostConflictingStatisticsUsePrior(t *testing.T) {
 
 func TestChooseJoinStrategyUsesConservativePartialSkewBound(t *testing.T) {
 	hash := EstimateJoinCost(JoinCostInput{
-		BuildRows: 10000, ProbeRows: 100, DistinctKeys: 10000,
-		MaxBucketRows: 5000, HasObservedBuildDistribution: true,
+		BuildRows: 10000, ProbeRows: 100, MaxBucketRows: 5000,
+		HasObservedBuildDistribution: true,
 	})
-	if hash.StatisticsQuality != JoinStatisticsInconsistent {
-		t.Fatalf("impossible distribution should be classified inconsistent: %+v", hash)
+	if hash.StatisticsQuality != JoinStatisticsPartial {
+		t.Fatalf("maximum-bucket-only distribution should be classified partial: %+v", hash)
 	}
 	got := ChooseJoinStrategy(hash, 10000, 100, 1<<20, 0)
 	if !got.UsedConservativeCost || got.ComparisonHashCost <= got.NestedLoopCost ||
