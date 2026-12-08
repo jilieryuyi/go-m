@@ -28,8 +28,11 @@ func TestFusedFilterCommitsRejectedPredicateBeforeCancellation(t *testing.T) {
 			name: "nested-unfused",
 			build: func(inner TableRowIterator, predicates []Value) TableRowIterator {
 				return &filterTableIterator{
-					inner:     inner,
-					predicate: predicates[0],
+					inner: &filterTableIterator{
+						inner:     inner,
+						predicate: predicates[0],
+					},
+					predicate: predicates[1],
 				}
 			},
 		},
