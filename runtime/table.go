@@ -200,84 +200,97 @@ func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	clone := node
 
-	// Clone the tree shape first, retaining node pairs so every node's lineage
-	// can be copied in one batch after the final set of lineage entries is known.
-	// This avoids a separate set of nested backing arrays for every plan node.
+	// Store every non-root node in one backing array. Each parent's Children
+	// slice is a disjoint, capacity-clipped range in that array. Child ranges
+	// are assigned only after the backing array has reached its final size,
+	// because appending while building the tree may relocate its storage.
 	type cloneFrame struct {
-		source *TablePlanNode
-		target *TablePlanNode
+		source      *TablePlanNode
+		targetIndex int
+		childStart  int
+		childCount  int
 	}
 	pairs := make([]cloneFrame, 1, 8)
-	pairs[0] = cloneFrame{source: &node, target: &clone}
+	pairs[0] = cloneFrame{source: &node, targetIndex: -1}
+	nodeStorage := make([]TablePlanNode, 0)
 	for cursor := 0; cursor < len(pairs); cursor++ {
-		frame := pairs[cursor]
-		if len(frame.source.Children) == 0 {
-			frame.target.Children = nil
-			continue
-		}
-		frame.target.Children = make([]TablePlanNode, len(frame.source.Children))
+		frame := &pairs[cursor]
+		frame.childStart = len(nodeStorage)
+		frame.childCount = len(frame.source.Children)
 		for i := range frame.source.Children {
 			sourceChild := &frame.source.Children[i]
-			targetChild := &frame.target.Children[i]
-			*targetChild = *sourceChild
-			pairs = append(pairs, cloneFrame{source: sourceChild, target: targetChild})
+			targetChild := *sourceChild
+			targetChild.Children = nil
+			targetChild.OutputColumns = nil
+			targetChild.ColumnLineage = nil
+			targetIndex := len(nodeStorage)
+			nodeStorage = append(nodeStorage, targetChild)
+			pairs = append(pairs, cloneFrame{source: sourceChild, targetIndex: targetIndex})
 		}
 	}
 
-	// Output column names are immutable strings, but each node's slice must
-	// still be detached. Batch the slice storage across the full tree and clip
-	// each node's capacity to preserve independent append behavior.
+	targetFor := func(frame *cloneFrame) *TablePlanNode {
+		if frame.targetIndex < 0 {
+			return &clone
+		}
+		return &nodeStorage[frame.targetIndex]
+	}
+	for i := range pairs {
+		frame := &pairs[i]
+		if frame.childCount == 0 {
+			targetFor(frame).Children = nil
+			continue
+		}
+		end := frame.childStart + frame.childCount
+		targetFor(frame).Children = nodeStorage[frame.childStart:end:end]
+	}
+
+	// Batch the mutable OutputColumns slice containers across the full tree.
 	outputColumnCount := 0
-	for _, pair := range pairs {
-		outputColumnCount += len(pair.source.OutputColumns)
+	for i := range pairs {
+		outputColumnCount += len(pairs[i].source.OutputColumns)
 	}
 	if outputColumnCount == 0 {
-		for _, pair := range pairs {
-			pair.target.OutputColumns = nil
-		}
+		for i := range pairs { targetFor(&pairs[i]).OutputColumns = nil }
 	} else {
 		allOutputColumns := make([]string, outputColumnCount)
 		offset := 0
-		for _, pair := range pairs {
-			end := offset + len(pair.source.OutputColumns)
-			copy(allOutputColumns[offset:end], pair.source.OutputColumns)
+		for i := range pairs {
+			frame := &pairs[i]
+			end := offset + len(frame.source.OutputColumns)
 			if offset == end {
-				pair.target.OutputColumns = nil
+				targetFor(frame).OutputColumns = nil
 			} else {
-				pair.target.OutputColumns = allOutputColumns[offset:end:end]
+				copy(allOutputColumns[offset:end], frame.source.OutputColumns)
+				targetFor(frame).OutputColumns = allOutputColumns[offset:end:end]
 			}
 			offset = end
 		}
 	}
 
 	lineageCount := 0
-	for _, pair := range pairs {
-		lineageCount += len(pair.source.ColumnLineage)
-	}
+	for i := range pairs { lineageCount += len(pairs[i].source.ColumnLineage) }
 	if lineageCount == 0 {
-		for _, pair := range pairs {
-			pair.target.ColumnLineage = nil
-		}
+		for i := range pairs { targetFor(&pairs[i]).ColumnLineage = nil }
 		return clone
 	}
-
 	allLineage := make([]ColumnLineage, lineageCount)
 	offset := 0
-	for _, pair := range pairs {
-		end := offset + len(pair.source.ColumnLineage)
-		copy(allLineage[offset:end], pair.source.ColumnLineage)
+	for i := range pairs {
+		frame := &pairs[i]
+		end := offset + len(frame.source.ColumnLineage)
+		copy(allLineage[offset:end], frame.source.ColumnLineage)
 		offset = end
 	}
 	ownedLineage := cloneColumnLineage(allLineage)
-	// Recompute each range instead of retaining a per-node [start,end] table.
-	// The extra linear pass avoids another allocation proportional to node count.
 	offset = 0
-	for _, pair := range pairs {
-		end := offset + len(pair.source.ColumnLineage)
+	for i := range pairs {
+		frame := &pairs[i]
+		end := offset + len(frame.source.ColumnLineage)
 		if offset == end {
-			pair.target.ColumnLineage = nil
+			targetFor(frame).ColumnLineage = nil
 		} else {
-			pair.target.ColumnLineage = ownedLineage[offset:end:end]
+			targetFor(frame).ColumnLineage = ownedLineage[offset:end:end]
 		}
 		offset = end
 	}
