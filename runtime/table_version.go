@@ -71,9 +71,8 @@ func (t *Table) ChangeSet() *TableChangeSet {
 	return cloneTableChangeSet(t.changeSet)
 }
 
-// ApplyTableMutationAndPublish connects the immutable Table mutation result
-// to the versioned Join statistics catalog. It rejects missing, stale, or
-// mismatched change metadata before scanning and publishing an exact delta.
+// ApplyTableMutationAndPublish connects one immutable Table mutation result
+// to the versioned Join statistics catalog.
 func ApplyTableMutationAndPublish(
 	catalog *JoinStatisticsCatalog,
 	snapshotName string,
@@ -81,10 +80,50 @@ func ApplyTableMutationAndPublish(
 	mutatedTable *Table,
 	context *EvaluationContext,
 ) (uint64, bool, error) {
-	if catalog == nil { return 0, false, fmt.Errorf("nil JoinStatisticsCatalog") }
-	if mutatedTable == nil { return 0, false, fmt.Errorf("nil mutated Table") }
+	if mutatedTable == nil {
+		return 0, false, fmt.Errorf("nil mutated Table")
+	}
 	change := mutatedTable.ChangeSet()
-	if change == nil { return 0, false, fmt.Errorf("Table snapshot has no row mutation ChangeSet") }
+	if change == nil {
+		return 0, false, fmt.Errorf("Table snapshot has no row mutation ChangeSet")
+	}
+	return applyTableChangeSetAndPublish(catalog, snapshotName, expectedRevision, mutatedTable, change, context)
+}
+
+// ApplyTableMutationChainAndPublish composes a contiguous sequence of Table
+// row mutations and publishes the aggregate delta against the final snapshot.
+// The final Table must carry the chain's TargetVersion.
+func ApplyTableMutationChainAndPublish(
+	catalog *JoinStatisticsCatalog,
+	snapshotName string,
+	expectedRevision uint64,
+	finalTable *Table,
+	changes ...*TableChangeSet,
+) (uint64, bool, error) {
+	if finalTable == nil {
+		return 0, false, fmt.Errorf("nil final Table")
+	}
+	composed, err := ComposeTableChangeSets(changes...)
+	if err != nil {
+		return 0, false, fmt.Errorf("compose Table mutation chain: %w", err)
+	}
+	return applyTableChangeSetAndPublish(catalog, snapshotName, expectedRevision, finalTable, composed, nil)
+}
+
+func applyTableChangeSetAndPublish(
+	catalog *JoinStatisticsCatalog,
+	snapshotName string,
+	expectedRevision uint64,
+	mutatedTable *Table,
+	change *TableChangeSet,
+	context *EvaluationContext,
+) (uint64, bool, error) {
+	if catalog == nil {
+		return 0, false, fmt.Errorf("nil JoinStatisticsCatalog")
+	}
+	if mutatedTable == nil {
+		return 0, false, fmt.Errorf("nil mutated Table")
+	}
 	if err := change.Validate(); err != nil {
 		return 0, false, fmt.Errorf("invalid Table mutation ChangeSet: %w", err)
 	}
@@ -92,16 +131,24 @@ func ApplyTableMutationAndPublish(
 		return 0, false, fmt.Errorf("Table mutation target version does not match snapshot version")
 	}
 	snapshot, ok := catalog.GetByRevision(snapshotName, expectedRevision)
-	if !ok { return 0, false, nil }
+	if !ok {
+		return 0, false, nil
+	}
 	if snapshot.SourceVersion != change.BaseVersion {
 		return 0, false, fmt.Errorf("Table ChangeSet base version %d does not match statistics source version %d", change.BaseVersion, snapshot.SourceVersion)
 	}
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	columns := mutatedTable.Columns()
 	added, err := NewTable(columns, change.AddedRows)
-	if err != nil { return 0, false, fmt.Errorf("build added-row delta table: %w", err) }
+	if err != nil {
+		return 0, false, fmt.Errorf("build added-row delta table: %w", err)
+	}
 	removed, err := NewTable(columns, change.RemovedRows)
-	if err != nil { return 0, false, fmt.Errorf("build removed-row delta table: %w", err) }
+	if err != nil {
+		return 0, false, fmt.Errorf("build removed-row delta table: %w", err)
+	}
 	return catalog.CollectDeltaAndPublish(
 		snapshotName, expectedRevision, change.TargetVersion,
 		added, removed, context,
