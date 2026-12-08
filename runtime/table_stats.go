@@ -373,7 +373,7 @@ func (s *TableExecutionStats) finish(closeErr error) {
 	}
 }
 
-func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNode) []TablePhysicalNode {
+func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNode, joinNodeIDsInPhysicalOrder []string) []TablePhysicalNode {
 	byOperation := make(map[string][]string)
 	var indexPlan func(TablePlanNode)
 	indexPlan = func(node TablePlanNode) {
@@ -382,6 +382,7 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 	}
 	indexPlan(plan)
 	nodes := make([]TablePhysicalNode, 0)
+	joinPhysicalIndex := 0
 	var visit func(TableRowIterator, string)
 	visit = func(current TableRowIterator, id string) {
 		if current == nil { return }
@@ -436,7 +437,13 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 			for _, logicalID := range ids { node.LogicalNodeIDs = append(node.LogicalNodeIDs, logicalID) }
 		}
 		sort.Strings(node.LogicalNodeIDs)
-		if len(node.LogicalNodeIDs) > 0 {
+		if iteratorName == "StreamJoin" && joinPhysicalIndex < len(joinNodeIDsInPhysicalOrder) {
+			logicalID := joinNodeIDsInPhysicalOrder[joinPhysicalIndex]
+			joinPhysicalIndex++
+			node.LogicalNodeIDsByOperation["Join"] = []string{logicalID}
+			node.LogicalNodeIDs = []string{logicalID}
+			node.MappingStatus = "exact"
+		} else if len(node.LogicalNodeIDs) > 0 {
 			// A physical iterator can fuse several logical operators. Even when
 			// every operation has one candidate node, that is not an exact
 			// one-to-one attribution. Reserve "exact" for a single operation
@@ -600,7 +607,7 @@ func (t *Table) iterateWithStats(joinPlan *JoinOrderPlan) (TableRowIterator, *Ta
 		}
 	}
 	instrumentTableIterator(inner, stats)
-	stats.physicalNodes = describePhysicalTableIterators(inner, plan)
+	stats.physicalNodes = describePhysicalTableIterators(inner, plan, stats.joinNodeIDsInPhysicalOrder)
 	return &statsTableIterator{inner: inner, stats: stats}, stats, nil
 }
 
