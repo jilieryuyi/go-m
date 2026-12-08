@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,7 @@ func TestJoinOrderFrontierPolicyRejectsInvalidStageLimits(t *testing.T) {
 	}
 
 	for _, stage := range []int{0, 1, 4, 12} {
-		t.Run("stage_"+string(rune('0'+stage)), func(t *testing.T) {
+		t.Run(fmt.Sprintf("stage_%d", stage), func(t *testing.T) {
 			_, err := optimizeInnerJoinOrderWithStageFrontierLimits(
 				relations, predicates, nil, 0, map[int]int{stage: 16}, nil)
 			if err == nil || !strings.Contains(err.Error(), "outside the valid range") {
