@@ -597,6 +597,20 @@ func joinOrderLexicographicallyLess(left, right []int) bool {
 	return compareJoinOrderRelationOrder(left, right) < 0
 }
 
+// compareJoinOrderByStableRank compares sequences using ranks derived from
+// stable relation identity, rather than caller-local slice indexes.
+func compareJoinOrderByStableRank(left, right, stableRank []int) int {
+	common := len(left)
+	if len(right) < common { common = len(right) }
+	for i := 0; i < common; i++ {
+		if stableRank[left[i]] < stableRank[right[i]] { return -1 }
+		if stableRank[left[i]] > stableRank[right[i]] { return 1 }
+	}
+	if len(left) < len(right) { return -1 }
+	if len(left) > len(right) { return 1 }
+	return 0
+}
+
 // retainJoinOrderDPFrontier bounds one subset's path-dependent states. If
 // feedback is enabled, the cheapest state that has not consumed feedback is
 // reserved before filling the remaining slots by estimated work.
@@ -655,6 +669,15 @@ func retainJoinOrderDPFrontierGenerated(
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
+	return retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, reserveBaseline, nil)
+}
+
+func retainJoinOrderDPFrontierGeneratedWithStableRank(
+	source joinOrderFrontierCandidateSource,
+	limit int,
+	reserveBaseline bool,
+	stableRank []int,
+) map[string]joinOrderDPState {
 	candidateCount := source.len()
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
@@ -663,7 +686,11 @@ func retainJoinOrderDPFrontierGenerated(
 		if left.state.work != right.state.work {
 			return left.state.work < right.state.work
 		}
-		if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
+		order := compareJoinOrderRelationOrder(left.state.order, right.state.order)
+		if len(stableRank) > 0 {
+			order = compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank)
+		}
+		if order != 0 {
 			return order < 0
 		}
 		return left.signature < right.signature
@@ -983,6 +1010,16 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 		}
 	}
+	// Build a stable tie-break namespace from unique relation names. This
+	// keeps equal-cost plan selection independent of caller slice indexes.
+	nameOrder := make([]int, len(relations))
+	for i := range nameOrder { nameOrder[i] = i }
+	sort.Slice(nameOrder, func(i, j int) bool {
+		return relations[nameOrder[i]].Name < relations[nameOrder[j]].Name
+	})
+	stableRank := make([]int, len(relations))
+	for rank, relationIndex := range nameOrder { stableRank[relationIndex] = rank }
+
 	fullMask := uint64(1<<len(relations)) - 1
 	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
 	// Frontier pruning is synchronous: one scratch buffer can be reused for
@@ -1272,7 +1309,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			nextSignature := signatureWorkspace.signature(next)
 			current, hasCurrent := states[nextMask][nextSignature]
 			if !hasCurrent || next.work < current.work ||
-				(next.work == current.work && joinOrderLexicographicallyLess(next.order, current.order)) {
+				(next.work == current.work && compareJoinOrderByStableRank(next.order, current.order, stableRank) < 0) {
 				if hasCurrent { next.heuristic = next.heuristic || current.heuristic }
 				states[nextMask][nextSignature] = next
 			} else if hasCurrent && current.work == next.work && next.heuristic && !current.heuristic {
@@ -1298,7 +1335,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				}
 				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
 				if len(frontierCandidates) > budget {
-					states[nextMask] = retainJoinOrderDPFrontierRanked(frontierCandidates, budget, len(feedbackByStage) > 0)
+					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRank(
+						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
+						budget, len(feedbackByStage) > 0, stableRank)
 				}
 			}
 			}
@@ -1310,7 +1349,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	firstBest := true
 	for _, candidate := range finalStates {
 		if firstBest || candidate.work < best.work ||
-			(candidate.work == best.work && joinOrderLexicographicallyLess(candidate.order, best.order)) {
+			(candidate.work == best.work && compareJoinOrderByStableRank(candidate.order, best.order, stableRank) < 0) {
 			best, firstBest = candidate, false
 		}
 	}
