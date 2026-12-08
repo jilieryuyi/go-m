@@ -5362,3 +5362,8 @@ Added a metamorphic regression that rotates a dense nine-relation predicate set 
 ## P10-1211 — Join optimizer relation-index permutation invariance
 
 Added a metamorphic regression that permutes the eight-relation dense graph's Relations slice and consistently remaps predicate endpoints. The resulting plan is translated back to original relation identities and compared with the baseline for logical order, per-step row/NDV/skew estimates, estimated work, and heuristic marker across four deterministic permutations. This complements P10-1210 predicate-input ordering coverage and guards against accidental dependence on caller-local integer indexes. The regression exposed an actual tie-break dependency: DP state replacement, bounded-frontier ranking, and final plan selection now use ranks derived from unique relation names; predicate tie identities likewise use relation names. Go tests and benchmarks have not been run in this environment; exact-HEAD CI remains required. Details: `docs/P10-1211.md`.
+
+
+## P10-1212 — Stable-rank Top-K frontier verification
+
+Added focused regression coverage for stable-rank Top-K retention. A 96-candidate equal-cost fixture deliberately places caller-local indexes out of stable-name order and checks the retained frontier against a complete sorted reference, including signature membership and heuristic lineage. A second test verifies equivalent logical relation sequences compare identically across index namespaces. No production code changed. Tests have not been executed in this environment; exact-HEAD Go validation remains required. Details: `docs/P10-1212.md`.
