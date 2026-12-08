@@ -1,3 +1,4 @@
+- [P10-862 — Deep schema type isolation and single-pass snapshot cloning](docs/P10-862.md)
 - [P10-861 — Constructor rollback reuse and retry safety](docs/P10-861.md)
 - [P10-860 — Indexed schema-name parsing and transactional staging](docs/P10-860.md)
 - [P10-859 — Transactional schema argument staging](docs/P10-859.md)
