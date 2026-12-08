@@ -303,3 +303,96 @@ func TestGroupIncrementalRejectsReusedMapAccumulatorAcrossGroups(t *testing.T) {
 		t.Fatalf("shared map Close calls=%d, want exactly once for accepted owner", shared["close"])
 	}
 }
+
+
+type overlappingSliceAccumulator []int
+
+var overlappingSliceAccumulatorCloseCalls int
+
+func (a overlappingSliceAccumulator) Add(Value, *EvaluationContext) error {
+	a[0]++
+	return nil
+}
+
+func (a overlappingSliceAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(int64(a[0])), nil
+}
+
+func (a overlappingSliceAccumulator) Close() error {
+	overlappingSliceAccumulatorCloseCalls++
+	return nil
+}
+
+func TestGroupIncrementalRejectsOverlappingSliceAccumulatorAcrossGroups(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("first")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("second")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backing := make([]int, 4)
+	factoryCalls := 0
+	overlappingSliceAccumulatorCloseCalls = 0
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator {
+			factoryCalls++
+			if factoryCalls == 1 {
+				return overlappingSliceAccumulator(backing[:2])
+			}
+			return overlappingSliceAccumulator(backing[1:3])
+		},
+	}}, GroupKindGlobal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after overlapping slice alias rejection", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "reused an accumulator instance") {
+		t.Fatalf("error=%v, want reused-slice-instance error", gotErr)
+	}
+	if backing[0] != 1 || backing[1] != 0 {
+		t.Fatalf("backing array after rejection=%v, want only first slice mutated", backing)
+	}
+	if overlappingSliceAccumulatorCloseCalls != 1 {
+		t.Fatalf("slice accumulator Close calls=%d, want exactly one", overlappingSliceAccumulatorCloseCalls)
+	}
+}
+
+type channelAccumulator chan int
+
+func (a channelAccumulator) Add(Value, *EvaluationContext) error {
+	a <- 1
+	return nil
+}
+
+func (a channelAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(int64(len(a))), nil
+}
+
+func TestGroupIncrementalRejectsReusedChannelAccumulatorAcrossGroups(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("first")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("second")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := make(channelAccumulator, 4)
+	factoryCalls := 0
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator {
+			factoryCalls++
+			return shared
+		},
+	}}, GroupKindGlobal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after channel alias rejection", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "reused an accumulator instance") {
+		t.Fatalf("error=%v, want reused-channel-instance error", gotErr)
+	}
+	if got := len(shared); got != 1 {
+		t.Fatalf("shared channel length=%d, want only first group's Add", got)
+	}
+}
