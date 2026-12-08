@@ -218,14 +218,29 @@ func assertJoinOrderMatchesOracle(t *testing.T, relations []JoinOrderRelation, p
 	if err != nil {
 		t.Fatalf("bounded optimizer: %v", err)
 	}
+	gap := uint64(0)
+	if got.EstimatedWork > oracle.work {
+		gap = got.EstimatedWork - oracle.work
+	}
+	gapBasisPoints := uint64(0)
+	if oracle.work > 0 {
+		scaled := new(big.Int).Mul(new(big.Int).SetUint64(gap), big.NewInt(10000))
+		scaled.Quo(scaled, new(big.Int).SetUint64(oracle.work))
+		if scaled.IsUint64() {
+			gapBasisPoints = scaled.Uint64()
+		} else {
+			gapBasisPoints = math.MaxUint64
+		}
+	}
+	t.Logf("oracle complete_orders=%d visited_prefixes=%d legal_transitions=%d optimal_work=%d bounded_work=%d absolute_gap=%d gap_basis_points=%d",
+		expanded, visitedPrefixes, legalTransitions, oracle.work, got.EstimatedWork, gap, gapBasisPoints)
 	if got.EstimatedWork != oracle.work {
 		t.Fatalf("bounded optimizer work=%d, exhaustive optimum=%d (gap=%d); got order=%v, oracle order=%v",
-			got.EstimatedWork, oracle.work, got.EstimatedWork-oracle.work, got.RelationOrder, oracle.order)
+			got.EstimatedWork, oracle.work, gap, got.RelationOrder, oracle.order)
 	}
 	if !reflect.DeepEqual(got.RelationOrder, oracle.order) {
 		t.Fatalf("bounded optimizer order=%v, exhaustive optimum=%v", got.RelationOrder, oracle.order)
 	}
-	t.Logf("oracle complete_orders=%d visited_prefixes=%d legal_transitions=%d optimal_work=%d", expanded, visitedPrefixes, legalTransitions, oracle.work)
 	return expanded
 }
 
