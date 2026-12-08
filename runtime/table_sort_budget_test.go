@@ -132,3 +132,40 @@ func TestTableSortRollsBackWorkingSetWhenUnselectedLazyFieldFailsAndCanRetry(t *
 		t.Fatalf("lazy calls after retry: key=%d payload=%d; want 1 and 2", keyCalls, payloadCalls)
 	}
 }
+
+func TestTableSortTransfersDetachedLazyFieldsIntoOutputRecord(t *testing.T) {
+	payloadCalls := 0
+	sourceRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(2), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			return TextValue("detached"), nil
+		})},
+	})
+	source := &Table{
+		columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+		rows: []Value{sourceRow},
+	}
+	result, err := source.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "key"}}, Value{})
+	if err != nil {
+		t.Fatalf("SortBy: %v", err)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("payload thunk calls = %d, want 1", payloadCalls)
+	}
+	row := result.rows[0]
+	if row.kind != KindRecord || row.lazyFields != nil {
+		t.Fatalf("sorted output row is not materialized: kind=%v lazy=%t", row.kind, row.lazyFields != nil)
+	}
+	if len(row.record) != 2 || cap(row.record) != 2 {
+		t.Fatalf("output record field storage len/cap=%d/%d, want 2/2", len(row.record), cap(row.record))
+	}
+	if got, ok := row.Field("payload"); !ok || got.String() != "\"detached\"" {
+		t.Fatalf("output payload=%v found=%t, want detached", got, ok)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("payload thunk calls after read = %d, want still 1", payloadCalls)
+	}
+}
