@@ -313,11 +313,13 @@ type localGroupStreamingIterator struct {
 	// to the active group or retained as the next group's first row.
 	active bool
 	activeKeys []Value
+	activeKeyBytes int64
 	activeRows []Value
 	candidate Value
 	hasCandidate bool
 	candidateCharged bool
 	candidateKeys []Value
+	candidateKeyBytes int64
 	candidateKeyIndex int
 	candidateKeysReady bool
 	candidateCompareIndex int
@@ -366,7 +368,17 @@ func isGroupBudgetError(err error) bool {
 // field fails, already evaluated key fields are retained.
 func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationContext) error {
 	if it.candidateKeysReady { return nil }
-	if it.candidateKeys == nil { it.candidateKeys = make([]Value, len(it.keys)) }
+	if it.candidateKeys == nil {
+		bytes, sizeErr := tableRetainedRowBytes(len(it.keys))
+		if sizeErr != nil { return sizeErr }
+		if it.retainedReservation == nil { it.retainedReservation = newRetainedByteReservation(context) }
+		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
+		it.candidateKeyBytes = bytes
+		if it.stats != nil && bytes > 0 {
+			it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRetainedBytes:uint64(bytes)})
+		}
+		it.candidateKeys = make([]Value, len(it.keys))
+	}
 	for it.candidateKeyIndex < len(it.keys) {
 		name := it.keys[it.candidateKeyIndex]
 		value, found, err := it.candidate.FieldWithContext(name, context)
@@ -396,6 +408,7 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 	it.hasCandidate = true
 	it.candidateCharged = false
 	it.candidateKeys = nil
+	it.candidateKeyBytes = 0
 	it.candidateKeyIndex = 0
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
@@ -442,6 +455,10 @@ func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationC
 	}
 	bytes, err := tableRetainedRowBytes(rowCount)
 	if err != nil { return err }
+	keyBytes, err := addIncrementalGroupReservationBytes(it.activeKeyBytes, it.candidateKeyBytes)
+	if err != nil { return err }
+	bytes, err = addIncrementalGroupReservationBytes(bytes, keyBytes)
+	if err != nil { return err }
 	if bytes == 0 {
 		it.resourceContext = context
 		return nil
@@ -462,7 +479,10 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	if err := it.prepareCandidateKeys(context); err != nil { return err }
 	if err := it.chargeCandidate(context); err != nil { return err }
 	it.active = true
-	it.activeKeys = append([]Value(nil), it.candidateKeys...)
+	// Transfer the candidate key vector into the active group instead of
+	// copying it; its existing reservation follows the retained slice.
+	it.activeKeys = it.candidateKeys
+	it.activeKeyBytes = it.candidateKeyBytes
 	it.activeRows = append(it.activeRows, it.candidate)
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
 	it.candidate = Value{}
@@ -480,8 +500,9 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	// The completed group's rows are no longer retained once its result has
 	// been published. A charged lookahead candidate belongs to the next group
 	// and remains reserved; refund only the rows released by this checkpoint.
-	if it.retainedReservation != nil && len(it.activeRows) > 0 {
+	if it.retainedReservation != nil && (len(it.activeRows) > 0 || it.activeKeyBytes > 0) {
 		released, sizeErr := tableRetainedRowBytes(len(it.activeRows))
+		if sizeErr == nil { released, sizeErr = addIncrementalGroupReservationBytes(released, it.activeKeyBytes) }
 		if sizeErr == nil {
 			if err := it.retainedReservation.ReleaseBytes(released); err == nil && it.retainedReservation.Bytes() == 0 {
 				it.retainedReservation.Release()
@@ -496,6 +517,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	it.active = false
 	it.groupBoundary = false
 	it.activeKeys = nil
+	it.activeKeyBytes = 0
 	it.activeRows = nil
 	it.aggregationSubtable = nil
 	it.aggregationFields = nil
@@ -629,7 +651,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		it.candidate = Value{}
 		it.hasCandidate = false
 		it.candidateCharged = false
+		// This candidate joined the current group; its key vector was only
+		// needed for comparison and can now be refunded.
+		if it.candidateKeyBytes > 0 && it.retainedReservation != nil {
+			if releaseErr := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); releaseErr != nil { return Value{}, false, releaseErr }
+		}
 		it.candidateKeys = nil
+		it.candidateKeyBytes = 0
 		it.candidateKeyIndex = 0
 		it.candidateKeysReady = false
 		it.candidateCompareIndex = 0
