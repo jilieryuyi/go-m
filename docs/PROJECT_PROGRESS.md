@@ -1,3 +1,7 @@
+## P10-1027 — ExpandListColumn cancellation followed by explicit close
+
+Added a lifecycle regression for the branch where ExpandListColumn retains an upstream row after the source read cancels the consumer, but the caller then abandons retry and explicitly closes the iterator. The test checks idempotent close, release of the pending row/list/item state, exactly-once upstream close, and stable post-close reads. Existing runtime cleanup already satisfies the contract; no production change was needed. Local tests and race checks remain unverified. GitHub Actions job logs are currently unavailable through the repository integration.
+
 ## P10-1026 — Table equality cancellation boundary
 
 Added a context-aware paired-iterator regression for cancellation after the left table row has been delivered but before the right iterator can read. The test requires the left row to remain buffered, the right iterator to retry under a fresh context, and both iterators to close after completion. No production change was justified because the existing independent readiness flags already implement the required checkpoint. Local Go tests and race checks remain unverified; the latest prior GitHub Actions run failed immediately and its logs were unavailable.
