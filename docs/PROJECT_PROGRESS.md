@@ -1,3 +1,7 @@
+## P10-1239 — Seeded graph frontier-capacity regret and pruning observability
+
+Added test-only diagnostics for frontier prune events, capacity-limited events, peak candidate count, and candidate totals before/after retention. Expanded end-to-end regret coverage to eight deterministic seeded eight-relation connected graphs with varying density, tested at K=1/4/16/32/64/128 against the exhaustive connected-order oracle. Tests require evidence that pruning occurred and that K=1 actually constrained a frontier; every graph/capacity pair also checks relation-index permutation invariance. No production retention policy changed. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1239.md`.
+
 ## P10-1238 — End-to-end Join frontier capacity regret
 
 Added an unexported diagnostic frontier-capacity ceiling; zero preserves the existing production budget, while positive values clamp only the computed subset budget. Added six-relation chain/star/cycle/dense tests at K=1..256 that execute the real optimizer transition engine and compare completed-plan estimated work with the independent exhaustive connected-order oracle. Logs absolute plan regret and heuristic-pruning status. Regret is intentionally not required to be monotonic in K. Public optimizer behavior remains unchanged. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1238.md`.
