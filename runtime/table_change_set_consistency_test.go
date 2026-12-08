@@ -55,7 +55,8 @@ func TestValidateTableChangeSetAgainstTablesRejectsSchemaMismatch(t *testing.T) 
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	base, err := NewTable([]TableColumn{{Name: "id"}}, []Value{row})
 	if err != nil { t.Fatal(err) }
-	final, err := NewTable([]TableColumn{{Name: "other"}}, []Value{row})
+	otherRow := mustRecord(t, RecordField{Name: "other", Value: NumberFromInt64(1)})
+	final, err := NewTable([]TableColumn{{Name: "other"}}, []Value{otherRow})
 	if err != nil { t.Fatal(err) }
 	change := &TableChangeSet{BaseVersion: base.Version(), TargetVersion: final.Version(), Operation: "ReplaceRows"}
 	if err := ValidateTableChangeSetAgainstTables(change, base, final, nil); err == nil {
