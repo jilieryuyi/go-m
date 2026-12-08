@@ -1,3 +1,7 @@
+## P10-863 follow-up — reservation-before-traversal and constructor coverage
+
+The nested type graph walk now acquires budget incrementally before growing its work stack or visited set, and typed schema extraction reserves its outer slots and each nested graph before allocating/cloning the TableColumn slice. The same graph-aware snapshot accounting now covers eager table constructors and Table.Materialize, while temporary lookup-index charges remain column-slot-only. Tests cover both constructor variants and materialization rollback in addition to shared/recursive graph accounting. Exact-HEAD Go validation remains pending.
+
 ## P10-863 — Nested semantic type graph budgeting
 
 Replaced per-column-only typed-schema accounting with a deterministic logical estimate of nested semantic type graphs. The iterative estimator handles shared pointer subgraphs and recursive pointer graphs, checks cancellation and overflow, and is used to reserve staging before typed schema allocations. Table.FromRecords now accounts for nested type graphs in each of its three retained schema snapshots. Added graph-size, sharing, recursion, insufficient-budget, and rollback tests. Go tests, gofmt, race, and vet remain pending.
