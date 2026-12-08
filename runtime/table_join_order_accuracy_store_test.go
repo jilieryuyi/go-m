@@ -1011,6 +1011,7 @@ func TestFileJoinOrderAccuracyStoreRejectsFutureSchemaWithUnknownFields(t *testi
 type faultJoinAccuracyFileOps struct {
 	failPhase    string
 	renameTarget string
+	failRemove   bool
 }
 
 type faultJoinAccuracyTempFile struct {
@@ -1078,6 +1079,9 @@ func (f faultJoinAccuracyFileOps) Rename(oldPath, newPath string) error {
 }
 
 func (f faultJoinAccuracyFileOps) Remove(path string) error {
+	if f.failRemove {
+		return errors.New("injected temp cleanup failure")
+	}
 	return (osJoinAccuracyAtomicFileOps{}).Remove(path)
 }
 
@@ -1120,6 +1124,36 @@ func TestWriteJoinAccuracySnapshotAtomicallyFailureMatrix(t *testing.T) {
 				t.Fatalf("temporary files leaked after %s failure: %v", phase, temps)
 			}
 		})
+	}
+}
+
+func TestWriteJoinAccuracySnapshotAtomicallyReportsCleanupFailure(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "snapshot.json")
+	original := []byte("old-snapshot")
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := writeJoinAccuracySnapshotAtomicallyWithOps(path, []byte("new-snapshot"), faultJoinAccuracyFileOps{
+		failPhase:  "write",
+		failRemove: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "injected write failure") || !strings.Contains(err.Error(), "injected temp cleanup failure") {
+		t.Fatalf("expected both write and cleanup failures, got %v", err)
+	}
+	after, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !bytes.Equal(after, original) {
+		t.Fatalf("destination changed after failed write: %q", after)
+	}
+	temps, globErr := filepath.Glob(filepath.Join(dir, ".join-accuracy-*.tmp"))
+	if globErr != nil {
+		t.Fatal(globErr)
+	}
+	if len(temps) != 1 {
+		t.Fatalf("injected cleanup failure should leave one diagnosable temp file, got %v", temps)
 	}
 }
 
