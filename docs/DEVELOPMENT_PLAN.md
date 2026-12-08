@@ -1,3 +1,13 @@
+# P10-1140 — Explicit operator-confirmed stale Join accuracy lock recovery
+
+- [x] Add an explicit recovery API requiring no-active-writer confirmation.
+- [x] Require the exact persisted owner token to avoid recovering a changed lock.
+- [x] Quarantine the lock directory atomically and verify ownership again before deletion.
+- [x] Preserve/restore the quarantined directory when post-rename verification fails.
+- [x] Test refusal without confirmation, token mismatch, and successful recovery/reacquisition.
+- [ ] Add a CLI/operator workflow with audit output and documented quarantine inspection.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 # P10-1139 — Subprocess contention and crash semantics for Join accuracy locks
 
 - [x] Exercise lock contention with a separate OS process.
