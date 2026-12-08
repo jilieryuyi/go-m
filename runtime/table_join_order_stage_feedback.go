@@ -1,0 +1,134 @@
+package runtime
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math/big"
+)
+
+// JoinOrderStageFeedback is a cardinality observation scoped to one exact
+// ordered prefix of a Join graph. WeightPercent bounds its influence on DP.
+type JoinOrderStageFeedback struct {
+	StageFingerprint string
+	SampleCount int
+	ObservedRows uint64
+	WeightPercent uint64
+}
+
+type joinOrderStagePredicateIdentity struct {
+	Index int
+	LeftRelation int
+	RightRelation int
+	LeftKeys []string
+	RightKeys []string
+	ResidualSelectivityNumerator uint64
+	ResidualSelectivityDenominator uint64
+}
+
+// joinOrderStageFingerprint identifies a logical prefix, not merely its
+// ordinal. Relation order and every predicate whose endpoints are in the
+// prefix participate, so feedback from a different join shape cannot match.
+func joinOrderStageFingerprint(relations []JoinOrderRelation, predicates []JoinOrderPredicate, order []int) (string, error) {
+	if len(order) < 2 {
+		return "", fmt.Errorf("Join stage fingerprint requires at least two relations")
+	}
+	position := make([]int, len(relations))
+	for i := range position { position[i] = -1 }
+	names := make([]string, len(order))
+	for ordinal, relationIndex := range order {
+		if relationIndex < 0 || relationIndex >= len(relations) {
+			return "", fmt.Errorf("Join stage fingerprint relation index %d is out of range", relationIndex)
+		}
+		if position[relationIndex] >= 0 {
+			return "", fmt.Errorf("Join stage fingerprint repeats relation index %d", relationIndex)
+		}
+		position[relationIndex] = ordinal
+		names[ordinal] = relations[relationIndex].Name
+		if names[ordinal] == "" {
+			return "", fmt.Errorf("Join stage fingerprint relation %d has an empty name", relationIndex)
+		}
+	}
+	identities := make([]joinOrderStagePredicateIdentity, 0)
+	for index, predicate := range predicates {
+		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
+			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) {
+			return "", fmt.Errorf("Join stage fingerprint predicate %d has an invalid relation index", index)
+		}
+		if position[predicate.LeftRelation] < 0 || position[predicate.RightRelation] < 0 {
+			continue
+		}
+		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+		if !valid {
+			return "", fmt.Errorf("Join stage fingerprint predicate %d has invalid keys", index)
+		}
+		identities = append(identities, joinOrderStagePredicateIdentity{
+			Index: index,
+			LeftRelation: predicate.LeftRelation,
+			RightRelation: predicate.RightRelation,
+			LeftKeys: append([]string(nil), leftKeys...),
+			RightKeys: append([]string(nil), rightKeys...),
+			ResidualSelectivityNumerator: predicate.ResidualSelectivityNumerator,
+			ResidualSelectivityDenominator: predicate.ResidualSelectivityDenominator,
+		})
+	}
+	if len(identities) == 0 {
+		return "", fmt.Errorf("Join stage fingerprint has no predicate within its relation prefix")
+	}
+	payload := struct {
+		Relations []string
+		Predicates []joinOrderStagePredicateIdentity
+	}{Relations: names, Predicates: identities}
+	encoded, err := json.Marshal(payload)
+	if err != nil { return "", fmt.Errorf("marshal Join stage identity: %w", err) }
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// JoinOrderStageFeedbackFromCalibration translates an accepted plan-level
+// calibration into stage identities that can be reused only by matching DP
+// prefixes. expectedPlanID must be the exact identity used to collect samples.
+func JoinOrderStageFeedbackFromCalibration(
+	expectedPlanID string,
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	plan JoinOrderPlan,
+	calibration JoinExecutionCalibration,
+	assessmentPolicy JoinExecutionCalibrationPolicy,
+	applicationPolicy JoinExecutionCalibrationApplicationPolicy,
+) ([]JoinOrderStageFeedback, JoinExecutionCalibrationAssessment, error) {
+	blended, assessment, err := BlendJoinExecutionCalibration(
+		expectedPlanID, plan, calibration, assessmentPolicy, applicationPolicy,
+	)
+	if err != nil { return nil, JoinExecutionCalibrationAssessment{}, err }
+	if !assessment.Accepted { return nil, assessment, nil }
+	if len(plan.RelationOrder) != len(relations) || len(calibration.MedianRowsAfterStep) != len(relations)-1 {
+		return nil, JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration stage count does not match relation order")
+	}
+	feedback := make([]JoinOrderStageFeedback, len(calibration.MedianRowsAfterStep))
+	for stage := range feedback {
+		prefix := plan.RelationOrder[:stage+2]
+		fingerprint, fingerprintErr := joinOrderStageFingerprint(relations, predicates, prefix)
+		if fingerprintErr != nil { return nil, JoinExecutionCalibrationAssessment{}, fingerprintErr }
+		feedback[stage] = JoinOrderStageFeedback{
+			StageFingerprint: fingerprint,
+			SampleCount: calibration.SampleCount,
+			ObservedRows: calibration.MedianRowsAfterStep[stage],
+			WeightPercent: blended.ObservedWeightPercent,
+		}
+	}
+	return feedback, assessment, nil
+}
+
+// blendJoinCardinalityRows computes a weighted average without overflowing
+// uint64. The caller validates WeightPercent is at most 100.
+func blendJoinCardinalityRows(estimated, observed, weightPercent uint64) uint64 {
+	if weightPercent == 0 { return estimated }
+	if weightPercent >= 100 { return observed }
+	numerator := new(big.Int).Mul(new(big.Int).SetUint64(estimated), new(big.Int).SetUint64(100-weightPercent))
+	numerator.Add(numerator, new(big.Int).Mul(new(big.Int).SetUint64(observed), new(big.Int).SetUint64(weightPercent)))
+	numerator.Quo(numerator, big.NewInt(100))
+	if !numerator.IsUint64() { return ^uint64(0) }
+	return numerator.Uint64()
+}
