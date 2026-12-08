@@ -66,6 +66,11 @@ type JoinOrderPredicate struct {
 	// denominator means no residual filter (selectivity 1/1).
 	ResidualSelectivityNumerator uint64
 	ResidualSelectivityDenominator uint64
+	// ResidualKeyFrequencyByValue optionally supplies the exact post-residual
+	// output frequency for each value of this predicate's join-key vector.
+	// It is usable only with complete exact input distributions, one
+	// connecting predicate, and no rational residual selectivity.
+	ResidualKeyFrequencyByValue map[string]uint64
 }
 
 func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, bool) {
@@ -217,6 +222,23 @@ func joinOrderExactFrequencyJoin(left map[string]uint64, leftRows uint64, right 
 	return rows, out, true
 }
 
+// joinOrderApplyExactResidualDistribution validates caller-supplied exact
+// post-filter bucket counts against the unfiltered equality-join distribution.
+func joinOrderApplyExactResidualDistribution(raw, filtered map[string]uint64) (uint64, map[string]uint64, bool) {
+	if filtered == nil { return 0, nil, false }
+	out := make(map[string]uint64, len(filtered))
+	var rows uint64
+	for value, count := range filtered {
+		rawCount, exists := raw[value]
+		if !exists || count == 0 || count > rawCount || ^uint64(0)-rows < count {
+			return 0, nil, false
+		}
+		out[value] = count
+		rows += count
+	}
+	return rows, out, true
+}
+
 func joinOrderExactHistogramMatches(left, right JoinOrderRelation, leftKey, rightKey string) (uint64, bool) {
 	return joinOrderExactFrequencyJoin(left.KeyFrequencyByValue[leftKey], left.Rows,
 		right.KeyFrequencyByValue[rightKey], right.Rows)
@@ -307,6 +329,9 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			(predicate.ResidualSelectivityDenominator > 0 &&
 				predicate.ResidualSelectivityNumerator > predicate.ResidualSelectivityDenominator) {
 			return JoinOrderPlan{}, fmt.Errorf("invalid residual selectivity in predicate: %+v", predicate)
+		}
+		if predicate.ResidualKeyFrequencyByValue != nil && predicate.ResidualSelectivityDenominator > 0 {
+			return JoinOrderPlan{}, fmt.Errorf("exact residual key frequencies cannot be combined with rational residual selectivity: %+v", predicate)
 		}
 		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
 		adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
@@ -432,6 +457,17 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			rightBuckets := relations[candidate].KeyFrequencyByValue[rightValueKey]
 			exactMatches, exactDistribution, exactDistributionAvailable := joinOrderExactFrequencyJoin(
 				leftBuckets, state.rows, rightBuckets, relations[candidate].Rows)
+			residualDistributionRequested := first.ResidualKeyFrequencyByValue != nil
+			residualDistributionApplied := false
+			if exactDistributionAvailable && residualDistributionRequested && len(connecting) == 1 {
+				if filteredRows, filteredDistribution, valid := joinOrderApplyExactResidualDistribution(
+					exactDistribution, first.ResidualKeyFrequencyByValue); valid {
+					exactMatches, exactDistribution = filteredRows, filteredDistribution
+					residualDistributionApplied = true
+				} else {
+					exactDistributionAvailable = false
+				}
+			}
 			if exactDistributionAvailable {
 				estimate = JoinCardinalityEstimate{Rows: exactMatches, InnerMatches: exactMatches}
 			}
@@ -465,6 +501,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				joinedNDV = minUint64(joinedNDV, minUint64(estimatedPriorNDV, estimatedCandidateNDV))
 			}
 			nextRows := applyJoinSelectivityFactors(estimate.Rows, factors)
+			if residualDistributionApplied { nextRows = estimate.Rows }
 			nextWork := saturatingAdd(state.work, saturatingMul(state.rows, relations[candidate].Rows))
 			nextWork = saturatingAdd(nextWork, nextRows)
 			nextDistinct := cloneJoinDistinct(state.distinct)
@@ -552,7 +589,8 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
-				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0,
+				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
+					(residualDistributionRequested && !residualDistributionApplied),
 				order: append(append([]int(nil), state.order...), candidate),
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
