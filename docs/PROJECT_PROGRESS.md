@@ -5422,3 +5422,7 @@ Added a production-optimizer integration test over a dense ten-relation complete
 ## P10-1224 — Dense-graph exhaustive regret measurement
 
 Added an eight-relation complete equality graph with 28 predicates. Corrected the complete-order expectation to 8! = 40,320 (the previous 5,040 assertion was an off-by-one-relation error). The independent oracle and production bounded optimizer run on the same fixture; the test logs optimal and bounded work, absolute regret, regret basis points, visited prefixes, legal transitions, and both plans. Added a separate topology cross-check for seven-relation complete, star, and cycle graphs, with expected connected-order counts of 5,040, 1,440, and 224 respectively. Each topology also checks that bounded estimated work does not undercut the oracle. Local tests, race, vet, and CI remain unverified. Details: `docs/P10-1224.md`.
+
+## P10-1225 — Predicate-order invariance for dense Join graphs
+
+Added an eight-relation complete equality graph regression that reverses predicate order and swaps each predicate's left/right endpoints and key names. The production optimizer must return the same named relation order and estimated work. This checks determinism across predicate representation, complementing P10-1223's relation-input permutation test. The earlier GitHub Actions run and its retry both report five failed jobs, but the integration exposes no step logs or details, so the cause is unresolved. Local Go tests, race, and vet remain unverified. Details: `docs/P10-1225.md`.
