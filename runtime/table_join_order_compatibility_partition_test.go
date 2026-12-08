@@ -372,3 +372,68 @@ func TestJoinOrderParetoKeyFingerprintsAreOrderIndependent(t *testing.T) {
 			nestedFirstSum, nestedFirstXOR, nestedSecondSum, nestedSecondXOR)
 	}
 }
+
+
+func TestJoinOrderParetoAdaptiveSmallFrontierMatchesPairwise(t *testing.T) {
+	for seed := int64(1); seed <= 64; seed++ {
+		for count := 2; count <= joinOrderParetoPartitionThreshold+1; count++ {
+			rng := rand.New(rand.NewSource(seed*100 + int64(count)))
+			states := make(map[string]joinOrderDPState, count)
+			for i := 0; i < count; i++ {
+				distinct := map[string]uint64{"customer": uint64(1 + rng.Intn(100))}
+				maximum := map[string]uint64{"customer": uint64(1 + rng.Intn(20))}
+				distributions := map[string]map[string]uint64{
+					"customer": {"a": uint64(1 + rng.Intn(10)), "b": uint64(1 + rng.Intn(10))},
+				}
+				states[fmt.Sprintf("small-%03d", i)] = joinOrderDPState{
+					work: uint64(1 + rng.Intn(500)),
+					rows: uint64(1 + rng.Intn(300)),
+					feedbackApplied: rng.Intn(2) == 0,
+					heuristic: rng.Intn(3) == 0,
+					distinct: distinct,
+					maxFrequency: maximum,
+					valueFrequency: distributions,
+				}
+			}
+			want := cloneJoinOrderDPStateMap(states)
+			got := cloneJoinOrderDPStateMap(states)
+			pruneJoinOrderDominatedStatesPairwise(want, nil)
+			pruneJoinOrderDominatedStates(got)
+			if len(got) != len(want) {
+				t.Fatalf("seed=%d count=%d: adaptive frontier size=%d pairwise=%d",
+					seed, count, len(got), len(want))
+			}
+			for key := range want {
+				if _, ok := got[key]; !ok {
+					t.Fatalf("seed=%d count=%d: adaptive frontier omitted %q", seed, count, key)
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoSmallFrontierStrategies(b *testing.B) {
+	for _, count := range []int{4, 8, 12, 16, 20, 24, 32} {
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		b.Run(fmt.Sprintf("states_%d/pairwise", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
+				pruneJoinOrderDominatedStatesPairwise(states, nil)
+			}
+		})
+		b.Run(fmt.Sprintf("states_%d/keyset_partition", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
+				pruneJoinOrderDominatedStatesMeasured(states, nil)
+			}
+		})
+	}
+}
