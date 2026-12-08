@@ -40,7 +40,11 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 	}
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil {
-		return it.fail(err)
+		// The caller canceled before this iterator performed any work.
+		// Do not turn a transient request-level cancellation into a
+		// terminal source failure; the same iterator can be retried with
+		// a live context, just like other lazy table adapters.
+		return Value{}, false, err
 	}
 	record, err := it.records.ListItem(context, it.index)
 	if err == ErrListIndexOutOfRange {
