@@ -1657,6 +1657,14 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		return nil, fmt.Errorf("Table.Sort ranking allocation: %w", err)
 	}
 	ranked := make([]rankedTableRow, len(t.rows))
+	// Keep all resolved keys in one backing allocation. Each ranked row holds
+	// only a view into its own fixed-width segment, avoiding one small heap
+	// allocation per source row while preserving the existing per-key budget.
+	maxInt := int64(int(^uint(0) >> 1))
+	if keyCount > 0 && rowCount > maxInt/keyCount {
+		return nil, fmt.Errorf("Table.Sort key storage size overflow")
+	}
+	keyStorage := make([]Value, int(rowCount*keyCount))
 	// Resolve every key once before sorting. sort.SliceStable may invoke its
 	// comparator many times and in an implementation-dependent order; forcing
 	// lazy record fields inside that comparator repeats work and can make
@@ -1665,7 +1673,8 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("Table.Sort row %d: %w", rowIndex, err)
 		}
-		keys := make([]Value, len(criteria))
+		keyStart := rowIndex * len(criteria)
+		keys := keyStorage[keyStart : keyStart+len(criteria)]
 		for keyIndex, criterion := range criteria {
 			value, found, fieldErr := row.FieldWithContext(criterion.Column, context)
 			if fieldErr != nil {
