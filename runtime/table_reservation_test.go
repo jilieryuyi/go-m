@@ -299,3 +299,23 @@ func TestMaterializeDetachesSnapshotReservationCharge(t *testing.T) {
 		t.Fatalf("context retained bytes after second Materialize = %d, want %d", got, want)
 	}
 }
+
+
+// Buffer is the public eager-materialization alias and must use the same
+// detached output-charge ownership boundary as Materialize.
+func TestTableBufferDetachesSnapshotReservationCharge(t *testing.T) {
+	table := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	snapshot, err := table.Buffer(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot == nil {
+		t.Fatal("Buffer returned a nil snapshot")
+	}
+	if got, want := ctx.BytesConsumed(), int64(88); got != want {
+		t.Fatalf("context retained bytes after Buffer = %d, want detached schema+row charge %d", got, want)
+	}
+}
