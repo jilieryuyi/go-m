@@ -563,6 +563,36 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	return true, nil
 }
 
+// commitRightTailRow releases the build-side Value as soon as its tail
+// position is irrevocably consumed. Output paths copy the Value (or construct
+// an independent joined record) before calling this helper, so returned rows
+// remain valid after the snapshot slot is cleared.
+func (it *streamJoinIterator) commitRightTailRow(index int) {
+	if it.rightRows != nil && index >= 0 && index < len(it.rightRows.rows) {
+		it.rightRows.rows[index] = Value{}
+	}
+	if index >= 0 && index < len(it.rightMatched) {
+		it.rightMatched[index] = false
+	}
+	it.rightTailIndex = index + 1
+	if it.rightRows != nil && it.rightTailIndex >= len(it.rightRows.rows) {
+		// All build rows have either escaped as output Values or been skipped.
+		// The snapshot and match bitmap are no longer needed, even if the
+		// consumer does not make another Next call to observe final EOF.
+		it.rightRows.rows = nil
+		it.materializedRight = nil
+		if it.materializedRightReservation != nil {
+			it.materializedRightReservation.Release()
+			it.materializedRightReservation = nil
+		}
+		it.rightMatched = nil
+		if it.matchTrackingReservation != nil {
+			it.matchTrackingReservation.Release()
+			it.matchTrackingReservation = nil
+		}
+	}
+}
+
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if stats := it.stats; stats != nil {
 		nodeID := it.nodeID
@@ -715,7 +745,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			i:=it.rightTailIndex
 			if it.kind == JoinKindRightSemi {
 				if !it.rightMatched[i] {
-					it.rightTailIndex++
+					it.commitRightTailRow(i)
 					if it.stats != nil {
 						it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1})
 					}
@@ -731,11 +761,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 					return Value{}, false, err
 				}
 				row := it.rightRows.rows[i]
-				it.rightTailIndex++
+				it.commitRightTailRow(i)
 				it.commitOutputReservation()
 				return row, true, nil
 			}
-			if it.rightMatched[i] { it.rightTailIndex++; continue }
+			if it.rightMatched[i] { it.commitRightTailRow(i); continue }
 			if it.kind == JoinKindRightAnti {
 				if err := it.reserveOutput(ctx, len(it.rightRows.columns)); err != nil {
 					return Value{}, false, err
@@ -744,7 +774,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 					return Value{}, false, err
 				}
 				row := it.rightRows.rows[i]
-				it.rightTailIndex++
+				it.commitRightTailRow(i)
 				it.commitOutputReservation()
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 				return row, true, nil
@@ -760,7 +790,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			row := it.pendingOutput
 			it.pendingOutput = Value{}
 			it.hasPendingOutput = false
-			it.rightTailIndex++
+			it.commitRightTailRow(i)
 			it.commitOutputReservation()
 			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 			return row,true,nil
