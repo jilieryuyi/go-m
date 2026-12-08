@@ -603,14 +603,14 @@ func TestDelayedBufferMaterializationGateWaitIsContextCancelable(t *testing.T) {
 
 	// Hold the shared state gate as if another reader were materializing the
 	// source. This reader must be able to abandon the wait independently.
-	<-delayed.gate
+	<-delayed.state.gate
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, rowOK, nextErr := delayed.Next(NewEvaluationContextWithContext(host))
 	if rowOK || !errors.Is(nextErr, context.Canceled) {
 		t.Fatalf("Next while gate held=(ok=%t, err=%v), want context.Canceled", rowOK, nextErr)
 	}
-	delayed.gate <- struct{}{}
+	delayed.state.gate <- struct{}{}
 
 	count := 0
 	for {
@@ -653,7 +653,7 @@ func TestDelayedBufferCanceledWaitersDoNotConsumeSharedGate(t *testing.T) {
 			t.Fatalf("reader %d iterator type=%T", i, iterator)
 		}
 	}
-	gate := iterators[0].gate
+	gate := iterators[0].state.gate
 	<-gate // Simulate a different reader owning the one-time materialization.
 
 	var wg sync.WaitGroup
@@ -977,7 +977,7 @@ func TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers(t *test
 	if !ok {
 		t.Fatalf("iterator type=%T, want *delayedBufferIterator", closing)
 	}
-	gate := closingIterator.gate
+	gate := closingIterator.state.gate
 	<-gate // Hold the shared gate so this iterator waits inside Next.
 
 	host, cancel := context.WithCancel(context.Background())
@@ -1069,7 +1069,7 @@ func TestDelayedBufferGateCancellationContentionPreservesSharedToken(t *testing.
 		contexts[i] = &delayedBufferObservedContext{Context: host, doneCalled: make(chan struct{})}
 		cancels[i] = cancel
 	}
-	gate := iterators[0].(*delayedBufferIterator).gate
+	gate := iterators[0].(*delayedBufferIterator).state.gate
 	<-gate // Hold the gate until every reader has entered the wait path.
 
 	results := make(chan error, readers)
