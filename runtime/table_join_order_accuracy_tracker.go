@@ -10,13 +10,13 @@ import (
 // cardinality-estimation errors. It is process-local and dependency-free;
 // callers may snapshot its detached summaries for diagnostics or persistence.
 type JoinOrderAccuracyTracker struct {
-	mu sync.RWMutex
-	maxSamples int
+	mu                   sync.RWMutex
+	maxSamples           int
 	maxStageFingerprints int
-	stages map[string][]uint64
-	stageOrder []string
-	executionIDs map[string]struct{}
-	executionOrder []string
+	stages               map[string][]uint64
+	stageOrder           []string
+	executionIDs         map[string]struct{}
+	executionOrder       []string
 }
 
 // NewJoinOrderAccuracyTracker creates a tracker with a bounded number of
@@ -30,10 +30,10 @@ func NewJoinOrderAccuracyTracker(maxSamples int) (*JoinOrderAccuracyTracker, err
 		return nil, fmt.Errorf("Join accuracy tracker sample capacity is too large")
 	}
 	return &JoinOrderAccuracyTracker{
-		maxSamples: maxSamples,
+		maxSamples:           maxSamples,
 		maxStageFingerprints: maxSamples * 16,
-		stages: make(map[string][]uint64),
-		executionIDs: make(map[string]struct{}),
+		stages:               make(map[string][]uint64),
+		executionIDs:         make(map[string]struct{}),
 	}, nil
 }
 
@@ -141,7 +141,7 @@ func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAcc
 		}
 		total.Quo(total, big.NewInt(int64(len(samples))))
 		out[fingerprint] = JoinOrderStageAccuracy{
-			SampleCount: len(samples),
+			SampleCount:              len(samples),
 			MeanAbsoluteErrorPercent: total.Uint64(),
 		}
 	}
