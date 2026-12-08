@@ -1,3 +1,7 @@
+## P10-844 — Repeated consumer cancellation after delayed snapshot publication
+
+Added `runtime/stdlib_table_buffer_delayed_publication_retry_test.go` and `docs/P10-844.md`. The source cancels the first consumer context at EOF, after delayed materialization has published its snapshot. The same consumer then encounters a second, pre-canceled EvaluationContext before successfully resuming; an independent reader also traverses the published snapshot. Assertions cover complete ordered rows, consumer-local cancellation, and exactly-once source factory/Close. This is test-only; no production/API/dependency change. Validation has not been executed in this environment. Exact-HEAD focused, race, full-suite, and vet runs remain required.
+
 ## P10-832 — Concurrent Delayed Buffer retry handoff
 
 Added `TestTableBufferDelayedConcurrentReaderTakesOverAfterTransientFailure`. Reader A enters the first source iterator while holding the shared delayed-materialization path; reader B begins an overlapping traversal. The first iterator then cancels A's host context after yielding a partial row. The test checks that A's attempt fails with a complete budget rollback and one iterator close, while B can open a fresh iterator, materialize and publish the complete snapshot. A third reader then reuses that snapshot without a source reopen or snapshot-byte charge.
