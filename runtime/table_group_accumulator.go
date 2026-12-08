@@ -85,6 +85,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	createdAccumulators := make([]TableAccumulator, 0)
 	createdAccumulatorPointers := make(map[any]struct{})
 	createdAccumulatorMaps := make(map[uintptr]struct{})
+	createdAccumulatorChannels := make(map[uintptr]struct{})
+	type sliceAccumulatorRange struct {
+		start uintptr
+		end   uintptr
+	}
+	var createdAccumulatorSlices []sliceAccumulatorRange
 	defer func() {
 		for i := len(createdAccumulators)-1; i >= 0; i-- {
 			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
@@ -269,6 +275,31 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
 					}
 					createdAccumulatorMaps[mapPointer] = struct{}{}
+				case reflect.Chan:
+					channelPointer := accumulatorValue.Pointer()
+					if _, exists := createdAccumulatorChannels[channelPointer]; exists {
+						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
+					}
+					createdAccumulatorChannels[channelPointer] = struct{}{}
+				case reflect.Slice:
+					// Slices can be distinct headers over overlapping portions
+					// of one backing array. Compare capacity ranges, not only
+					// their first-element pointers, so offset subslices cannot
+					// silently share mutable accumulator state.
+					if accumulatorValue.Cap() > 0 && accumulatorValue.Type().Elem().Size() > 0 {
+						start := accumulatorValue.Pointer()
+						span := uintptr(accumulatorValue.Cap()) * accumulatorValue.Type().Elem().Size()
+						if span > ^uintptr(0)-start {
+							return nil, fmt.Errorf("group aggregation %q accumulator slice range overflows address space", aggregation.Name)
+						}
+						end := start + span
+						for _, existing := range createdAccumulatorSlices {
+							if start < existing.end && existing.start < end {
+								return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
+							}
+						}
+						createdAccumulatorSlices = append(createdAccumulatorSlices, sliceAccumulatorRange{start:start, end:end})
+					}
 				}
 				createdAccumulators = append(createdAccumulators, state.accumulators[i])
 				// Register ownership before observing cancellation so the deferred
