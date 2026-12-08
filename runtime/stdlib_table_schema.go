@@ -102,6 +102,9 @@ func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	rows := make([]Value, len(columns))
 	for i, column := range columns {
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, fmt.Errorf("Table.Schema column %d: %w", i, err)
+		}
 		typeInfo := semanticTypeFromName(column.TypeName)
 		if column.Type != nil {
 			typeInfo = *column.Type
