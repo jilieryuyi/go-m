@@ -785,3 +785,181 @@ func TestNestedExpandTableThenListPreservesCursorAcrossTransientListFailure(t *t
 	}
 }
 
+func TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure(t *testing.T) {
+	generatorCalls := 0
+	dynamicItems := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			generatorCalls++
+			if index == 0 {
+				return TextValue("retained"), true, nil
+			}
+			return Value{}, false, ErrListIndexOutOfRange
+		},
+	}}
+	nestedRow := mustRecord(t, RecordField{Name: "items", Value: dynamicItems})
+	nestedSource := &expandCountingIterator{rows: []Value{nestedRow}}
+	nested, err := NewLazyTable([]TableColumn{{Name: "items"}}, func() (TableRowIterator, error) {
+		return nestedSource, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(41)},
+		RecordField{Name: "nested", Value: TableValue(nested)},
+	)
+	outerSource := &expandCountingIterator{rows: []Value{outerRow}}
+	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, func() (TableRowIterator, error) {
+		return outerSource, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	tableExpandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("items")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	tableExpanded, _ := tableExpandedValue.Table()
+	listExpandedValue, err := tableExpandListColumn([]Value{
+		TableValue(tableExpanded), TextValue("items"),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	listExpanded, _ := listExpandedValue.Table()
+	iterator, err := listExpanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 120)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("budget-limited Next = (ok=%v, err=%v), want byte limit", ok, err)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary bytes after failed output construction = %d, want 0", got)
+	}
+	if generatorCalls != 1 {
+		t.Fatalf("generator calls after output reservation failure = %d, want 1", generatorCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want retained item", ok, err) }
+	if got, want := row.String(), `[id = 41, items = "retained"]`; got != want {
+		t.Fatalf("retry row = %s, want %s", got, want)
+	}
+	if generatorCalls != 1 {
+		t.Fatalf("retry regenerated already-acquired item: calls=%d, want 1", generatorCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 {
+		t.Fatalf("nested/outer closes = %d/%d, want exactly once", nestedSource.closeCalls, outerSource.closeCalls)
+	}
+}
+
+func TestNestedExpandTableThenListEarlyCloseReleasesActiveListCursor(t *testing.T) {
+	generatorCalls := 0
+	dynamicItems := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			generatorCalls++
+			if index == 0 { return TextValue("one"), true, nil }
+			return TextValue("two"), true, nil
+		},
+	}}
+	nestedRow := mustRecord(t, RecordField{Name: "items", Value: dynamicItems})
+	nestedSource := &expandCountingIterator{rows: []Value{nestedRow}}
+	nested, err := NewLazyTable([]TableColumn{{Name: "items"}}, func() (TableRowIterator, error) {
+		return nestedSource, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(42)},
+		RecordField{Name: "nested", Value: TableValue(nested)},
+	)
+	outerSource := &expandCountingIterator{rows: []Value{outerRow}}
+	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, func() (TableRowIterator, error) {
+		return outerSource, nil
+	})
+	if err != nil { t.Fatal(err) }
+	tableExpandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("items")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	tableExpanded, _ := tableExpandedValue.Table()
+	listExpandedValue, err := tableExpandListColumn([]Value{
+		TableValue(tableExpanded), TextValue("items"),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	listExpanded, _ := listExpandedValue.Table()
+	iterator, err := listExpanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next = (ok=%v, err=%v)", ok, err) }
+	if got, want := row.String(), `[id = 42, items = "one"]`; got != want {
+		t.Fatalf("first row = %s, want %s", got, want)
+	}
+	adapter, ok := iterator.(*expandListColumnIterator)
+	if !ok || adapter.items == nil {
+		t.Fatal("expected an active inner ListIterator after first output")
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if adapter.items != nil || adapter.hasPendingRow || adapter.hasPendingItem {
+		t.Fatalf("adapter retained active list state after Close: items=%v pendingRow=%v pendingItem=%v", adapter.items != nil, adapter.hasPendingRow, adapter.hasPendingItem)
+	}
+	if nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 {
+		t.Fatalf("nested/outer closes after early Close = %d/%d, want exactly once", nestedSource.closeCalls, outerSource.closeCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 {
+		t.Fatalf("repeated Close repeated source cleanup: nested/outer=%d/%d", nestedSource.closeCalls, outerSource.closeCalls)
+	}
+	if generatorCalls != 1 {
+		t.Fatalf("early Close advanced dynamic list after first item: calls=%d, want 1", generatorCalls)
+	}
+}
+
+func TestNestedExpandTableThenListPermanentListFailureClosesBothOwners(t *testing.T) {
+	permanentErr := errors.New("permanent dynamic list failure")
+	generatorCalls := 0
+	dynamicItems := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+			generatorCalls++
+			return Value{}, false, permanentErr
+		},
+	}}
+	nestedRow := mustRecord(t, RecordField{Name: "items", Value: dynamicItems})
+	nestedSource := &expandCountingIterator{rows: []Value{nestedRow}}
+	nested, err := NewLazyTable([]TableColumn{{Name: "items"}}, func() (TableRowIterator, error) {
+		return nestedSource, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(43)},
+		RecordField{Name: "nested", Value: TableValue(nested)},
+	)
+	outerSource := &expandCountingIterator{rows: []Value{outerRow}}
+	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, func() (TableRowIterator, error) {
+		return outerSource, nil
+	})
+	if err != nil { t.Fatal(err) }
+	tableExpandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("items")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	tableExpanded, _ := tableExpandedValue.Table()
+	listExpandedValue, err := tableExpandListColumn([]Value{
+		TableValue(tableExpanded), TextValue("items"),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	listExpanded, _ := listExpandedValue.Table()
+	iterator, err := listExpanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, permanentErr) {
+		t.Fatalf("permanent failure Next = (ok=%v, err=%v), want original permanent error", ok, err)
+	}
+	if nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 {
+		t.Fatalf("nested/outer closes after permanent error = %d/%d, want exactly once", nestedSource.closeCalls, outerSource.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, permanentErr) {
+		t.Fatalf("terminal Next = (ok=%v, err=%v), want stable terminal error", ok, err)
+	}
+	if generatorCalls != 1 || nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 {
+		t.Fatalf("terminal state reran work/cleanup: generator=%d nestedClose=%d outerClose=%d", generatorCalls, nestedSource.closeCalls, outerSource.closeCalls)
+	}
+}
+
