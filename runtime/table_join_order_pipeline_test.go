@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import ("testing"; "reflect"; "sort"; "strings")
 
 func TestBuildInnerJoinPipelineExecutesOptimizerOrder(t *testing.T) {
 	mk := func(fields ...RecordField) Value {
@@ -139,4 +139,62 @@ func TestBuiltJoinStatsRejectsMissingOrTamperedDescriptor(t *testing.T) {
 	if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err == nil {
 		t.Fatal("expected tampered descriptor fingerprint to be rejected")
 	}
+}
+
+func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T) {
+	makeTable := func(columns []string, rows [][]int64) *Table {
+		t.Helper()
+		schema := make([]TableColumn, len(columns))
+		values := make([]Value, len(rows))
+		for i, name := range columns { schema[i] = TableColumn{Name:name} }
+		for rowIndex, row := range rows {
+			fields := make([]RecordField, len(columns))
+			for columnIndex, name := range columns {
+				fields[columnIndex] = RecordField{Name:name, Value:NumberFromInt64(row[columnIndex])}
+			}
+			value, err := RecordValue(fields...)
+			if err != nil { t.Fatal(err) }
+			values[rowIndex] = value
+		}
+		table, err := NewTable(schema, values)
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+	tables := []*Table{
+		makeTable([]string{"a_b","a_c"}, [][]int64{{1,10},{2,20},{3,30}}),
+		makeTable([]string{"b_a","b_c"}, [][]int64{{1,10},{2,99},{3,30},{4,40}}),
+		makeTable([]string{"c_a","c_b"}, [][]int64{{10,1},{20,2},{30,3},{40,4}}),
+	}
+	relations := []JoinOrderRelation{{Name:"A"},{Name:"B"},{Name:"C"}}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation:0,RightRelation:1,LeftKey:"a_b",RightKey:"b_a"},
+		{LeftRelation:0,RightRelation:2,LeftKey:"a_c",RightKey:"c_a"},
+		{LeftRelation:1,RightRelation:2,LeftKey:"b_c",RightKey:"c_b"},
+	}
+	orders := [][]int{{0,1,2},{2,1,0}}
+	var canonical [][]string
+	for orderIndex, order := range orders {
+		pipeline, err := BuildInnerJoinPipeline(tables, relations, predicates, JoinOrderPlan{RelationOrder:order})
+		if err != nil { t.Fatalf("order %v: %v", order, err) }
+		iterator, err := pipeline.Iterate()
+		if err != nil { t.Fatalf("order %v iterate: %v", order, err) }
+		var rows [][]string
+		for {
+			row, ok, nextErr := iterator.Next(NewEvaluationContext())
+			if nextErr != nil { t.Fatalf("order %v next: %v", order, nextErr) }
+			if !ok { break }
+			fields, fieldsErr := row.FieldsWithContext(NewEvaluationContext())
+			if fieldsErr != nil { t.Fatalf("order %v fields: %v", order, fieldsErr) }
+			parts := make([]string, len(fields))
+			for i, field := range fields { parts[i] = field.Name + "=" + field.Value.String() }
+			sort.Strings(parts)
+			rows = append(rows, parts)
+		}
+		if err := iterator.Close(); err != nil { t.Fatalf("order %v close: %v", order, err) }
+		sort.Slice(rows, func(i,j int) bool { return strings.Join(rows[i],"|") < strings.Join(rows[j],"|") })
+		if orderIndex == 0 { canonical = rows } else if !reflect.DeepEqual(canonical, rows) {
+			t.Fatalf("different optimizer orders produced different rows:\nfirst=%v\nsecond=%v", canonical, rows)
+		}
+	}
+	if len(canonical) != 2 { t.Fatalf("result rows = %d, want 2: %v", len(canonical), canonical) }
 }
