@@ -1,3 +1,11 @@
+## P10-1045 — Shape-bucket Distinct fallback comparisons
+
+- [x] Add order-independent, non-forcing fallback shape fingerprints.
+- [x] Restrict semantic equality scans to matching fingerprint buckets.
+- [x] Preserve structural equality as the final authority and cover list/record fallback cases.
+- [x] Add a heterogeneous fallback allocation benchmark.
+- [ ] Run gofmt, focused tests, full suite, benchmark, race, and vet on exact HEAD.
+
 ## P10-1044 — Verify composite Group key framing
 
 - [x] Add boundary-collision regression for multi-component text keys.
