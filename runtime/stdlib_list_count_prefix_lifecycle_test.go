@@ -74,3 +74,33 @@ func TestListCountPrefixRetainsCursorAcrossTransientFailure(t *testing.T) {
 		t.Fatalf("source calls = %d, want 2", calls)
 	}
 }
+
+func TestListCountPrefixClosesCursorWhenSourceEndsEarly(t *testing.T) {
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 { return NumberFromInt64(7), true, nil }
+		return Value{}, false, nil
+	}
+	result, state, err := listCountPrefixValue(Value{kind: KindList, listGenerator: source}, 3, NewEvaluationContext(), "List.FirstN")
+	if err != nil { t.Fatal(err) }
+	item, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "7" { t.Fatalf("first item = %v, %v; want 7", item, err) }
+	if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrListIndexOutOfRange) { t.Fatalf("second item = %v, want EOF", err) }
+	if state.iterator != nil { t.Fatal("prefix cursor retained after source EOF") }
+	if source.next != nil { t.Fatal("source producer retained after source EOF") }
+}
+
+func TestListCountPrefixReleasesCursorAfterPermanentFailure(t *testing.T) {
+	permanent := errors.New("permanent prefix source failure")
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) { return Value{}, false, permanent }
+	result, state, err := listCountPrefixValue(Value{kind: KindList, listGenerator: source}, 2, NewEvaluationContext(), "List.Take")
+	if err != nil { t.Fatal(err) }
+	for attempt := 0; attempt < 2; attempt++ {
+		_, readErr := result.ListItem(NewEvaluationContext(), 0)
+		if !errors.Is(readErr, permanent) { t.Fatalf("attempt %d error = %v, want permanent source failure", attempt+1, readErr) }
+	}
+	if state.iterator != nil { t.Fatal("prefix cursor retained after permanent source failure") }
+	if source.next != nil { t.Fatal("source producer retained after permanent source failure") }
+	if result.listGenerator.next != nil { t.Fatal("prefix producer retained after permanent source failure") }
+}
