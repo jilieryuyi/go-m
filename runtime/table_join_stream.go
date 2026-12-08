@@ -469,8 +469,11 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			JoinMatchTrackingBytes: uint64(matchTrackingBytes),
 			JoinHashIndexBytes: uint64(hashIndexBytes),
 			JoinHashDistinctKeys: hashDistinctKeys,
+			JoinHashDistinctKeysObserved: true,
 			JoinHashDuplicateRows: hashDuplicateRows,
+			JoinHashDuplicateRowsObserved: true,
 			JoinMaxHashBucketRows: maxHashBucketRows,
+			JoinMaxHashBucketRowsObserved: true,
 			JoinFallbackIndexBytes: uint64(fallbackIndexBytes),
 		}
 		it.stats.addOperatorAtNode("Join", it.nodeID, delta)
