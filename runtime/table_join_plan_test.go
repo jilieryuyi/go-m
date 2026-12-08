@@ -711,8 +711,8 @@ func TestOptimizeInnerJoinOrderPropagatesHotKeySkewRisk(t *testing.T) {
 	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 {
 		t.Fatalf("missing per-step skew diagnostic: %+v", plan)
 	}
-	if got := plan.EstimatedJoinSkewRatioAfterStep[0]; got < 82.8 || got > 82.82 {
-		t.Fatalf("hot-key skew risk ratio=%v, want approximately 82.81", got)
+	if got := plan.EstimatedJoinSkewRatioAfterStep[0]; got != 10 {
+		t.Fatalf("hot-key skew risk ratio=%v, want 10 after bounding the bucket by output rows", got)
 	}
 	if !plan.UsedHeuristic {
 		t.Fatal("frequency-aware risk must retain heuristic cardinality status")
@@ -765,9 +765,9 @@ func TestOptimizeInnerJoinOrderPropagatesSkewAcrossMultipleStages(t *testing.T) 
 	if len(plan.EstimatedJoinSkewRatioAfterStep) != 2 {
 		t.Fatalf("expected two propagated skew diagnostics: %+v", plan)
 	}
-	if plan.EstimatedJoinSkewRatioAfterStep[0] < 82.8 ||
-		plan.EstimatedJoinSkewRatioAfterStep[1] < 753 {
-		t.Fatalf("hot-key risk did not propagate through both joins: %v", plan.EstimatedJoinSkewRatioAfterStep)
+	if plan.EstimatedJoinSkewRatioAfterStep[0] != 10 ||
+		plan.EstimatedJoinSkewRatioAfterStep[1] != 10 {
+		t.Fatalf("hot-key risk must remain bounded by each intermediate result: %v", plan.EstimatedJoinSkewRatioAfterStep)
 	}
 }
 
