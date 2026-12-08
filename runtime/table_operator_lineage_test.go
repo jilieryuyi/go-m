@@ -265,6 +265,30 @@ func TestSchemaProjectionClonesLineageOnceWithoutAliasing(t *testing.T) {
 	if source.columnLineage[0].Sources[0].Path[0] != "nested" {
 		t.Fatal("RenameColumns result aliases source lineage")
 	}
+
+	lazySource, err := NewLazyTable([]TableColumn{{Name: "first"}, {Name: "second"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lazySource.columnLineage = cloneColumnLineage(source.columnLineage)
+	lazySelected, err := lazySource.SelectColumns([]string{"second", "first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lazySelected.columnLineage[0].Sources[0].Path[0] = "lazy_changed"
+	if lazySource.columnLineage[1].Sources[0].Path[0] != "nested" {
+		t.Fatal("lazy SelectColumns result aliases source lineage")
+	}
+	lazyRenamed, err := lazySource.RenameColumns([][2]string{{"first", "renamed_first"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lazyRenamed.columnLineage[0].SourcePath[0] = "lazy_changed"
+	if lazySource.columnLineage[0].SourcePath[0] != "record" {
+		t.Fatal("lazy RenameColumns result aliases source lineage")
+	}
 }
 
 func BenchmarkSchemaProjectionLineageWide(b *testing.B) {
