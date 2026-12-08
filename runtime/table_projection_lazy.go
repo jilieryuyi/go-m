@@ -86,6 +86,25 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 		inner, err := source.Iterate()
 		if err != nil { return nil, err }
 		return &transformTableIterator{inner: inner, label: "Table.SelectColumns", transform: func(row Value, ctx *EvaluationContext) (Value, error) {
+			if row.lazyFields != nil {
+				fields := make([]LazyRecordField, 0, len(sourceNames))
+				for i, sourceName := range sourceNames {
+					index, found := row.lazyRecordIndex[sourceName]
+					if !found && row.lazyRecordIndex == nil {
+						for candidate, field := range row.lazyFields {
+							if field.Name == sourceName {
+								index, found = candidate, true
+								break
+							}
+						}
+					}
+					if !found {
+						return Value{}, fmt.Errorf("projected row is missing column %q", sourceName)
+					}
+					fields = append(fields, LazyRecordField{Name: names[i], Thunk: row.lazyFields[index].Thunk})
+				}
+				return lazyRecordValue(fields), nil
+			}
 			fields := make([]RecordField, 0, len(sourceNames))
 			for i, name := range sourceNames {
 				value, found, err := row.FieldWithContext(name, ctx)
