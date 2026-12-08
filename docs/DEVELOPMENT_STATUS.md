@@ -1,3 +1,15 @@
+## P10-817 — Nested cancellation recovery and skipped-row budget release
+
+Fixed `expandListColumnIterator.Next` to release the per-row temporary working-set reservation after clearing an exhausted empty-list row, before scanning the next source row in the same call. This prevents skipped empty lists from accumulating temporary byte charges and falsely rejecting a later row that fits independently.
+
+Added regressions:
+- `TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows`: two empty lists followed by a non-empty row under a 150-byte per-row budget; verifies emission and zero temporary bytes after return.
+- `TestNestedExpandTableThenListRetriesItemProducedDuringCancellation`: cancellation after a dynamic list generator publishes an item; fresh-context retry emits that memoized item and the next item, then closes both Table cursors once.
+- `TestNestedExpandTableThenListRetainsOuterRowWhenOutputFieldCancels`: preserves the outer row across lazy output-field cancellation.
+
+No public API/dependency/StandardLibraryVersion change. Details: `docs/P10-817.md`.
+- Exact-HEAD Actions result pending inspection; do not report tests as passing until Go tests execute.
+
 ## P10-816 — Nested Table/List expansion retry and ownership
 
 Added `TestNestedExpandTableThenListPreservesCursorAcrossTransientListFailure`, an end-to-end Table → nested Table → dynamic List expansion regression. A transient first list production failure must preserve the nested/outer cursor chain; retry emits both items exactly once, generator calls match failure + two items + EOF, and nested/outer sources close exactly once. Existing adapter implementation satisfies the scenario; test-only, no API/dependency/StandardLibraryVersion change. Details: `docs/P10-816.md`.
