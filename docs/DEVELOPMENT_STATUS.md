@@ -1,3 +1,10 @@
+## P10-1133 — Statistics-bound stage identity and feedback freshness
+
+Expanded stage fingerprints to cover relation cardinalities and all join statistics, canonicalized histogram order, and included residual value-frequency maps in predicate identity. Added caller-supplied execution timestamps, complete-coverage timestamp bounds in calibration, and a conservative oldest-sample timestamp on adapted stage evidence. Added an explicit freshness-aware optimizer API with injected clock/max-age policy, linear weight decay, stale/unknown evidence fallback, and future-time rejection. Details: docs/P10-1133.md.
+
+No Go validation pass is claimed until CI runs actual steps; previous hosted runner failures occurred before step execution.
+
+
 ## P10-1132 — Stage-scoped execution feedback in Join DP
 
 Added stage fingerprints based on ordered relation prefixes and predicate identity, a calibration-to-stage-feedback adapter, and `OptimizeInnerJoinOrderWithExecutionFeedback`. DP candidate expansion now applies observations only on exact matching prefixes, before downstream cardinality propagation, work calculation, and frontier retention. Unmatched feedback is ignored; applied feedback marks the resulting plan heuristic. The existing optimizer API remains unchanged. Feedback validation rejects empty/duplicate fingerprints, invalid sample counts, and weights above 100%. Details: `docs/P10-1132.md`.
