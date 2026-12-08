@@ -1,3 +1,4 @@
+- [P10-1102 — Composite-key and exact residual Join distributions](docs/P10-1102.md)
 - [P10-1101 — Multi-stage exact Join key-distribution propagation](docs/P10-1101.md)
 - [P10-1100 — Exact value-frequency overlap for base-table joins](docs/P10-1100.md)
 - [P10-1099 — Histogram-backed Join skew statistics](docs/P10-1099.md)
