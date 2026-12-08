@@ -1,3 +1,4 @@
+- [P10-866 — Additional Table schema snapshot budgeting](docs/P10-866.md)
 - [P10-865 — Table.ToRows/ToColumns schema snapshot budgeting](docs/P10-865.md)
 - [P10-864 — Table.Schema input snapshot budgeting](docs/P10-864.md)
 - [P10-863 — Nested semantic type graph budgeting](docs/P10-863.md)
