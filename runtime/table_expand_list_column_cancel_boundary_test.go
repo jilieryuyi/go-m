@@ -132,3 +132,44 @@ func TestExpandListColumnRetainsRowWhenLazyListFieldEvaluationCancels(t *testing
 		t.Fatalf("source close calls=%d, want 1", source.closeCalls)
 	}
 }
+
+func TestExpandListColumnCloseAfterSourceCancellationReleasesPendingRow(t *testing.T) {
+	row, err := RecordValue(RecordField{
+		Name: "items",
+		Value: ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	source := &expandListCancelBoundarySource{row: row, cancel: cancel}
+	iterator := &expandListColumnIterator{
+		inner: source,
+		column: "items",
+		outerColumnCount: 1,
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Next = (ok=%v, err=%v), want cancellation", ok, err)
+	}
+	if !iterator.hasPendingRow || !iterator.pendingRow.IsValid() {
+		t.Fatal("source row was not retained at cancellation boundary")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("first Close = %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close = %v", err)
+	}
+	if !iterator.closed || iterator.hasPendingRow || iterator.pendingRow.IsValid() ||
+		iterator.items != nil || iterator.hasPendingItem || iterator.pendingItem.IsValid() {
+		t.Fatal("Close retained pending row, list iterator, or item state")
+	}
+	if source.closed != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", source.closed)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after explicit Close = (ok=%v, err=%v), want clean closed iterator", ok, err)
+	}
+}
