@@ -288,7 +288,7 @@ func TestStreamJoinRightTailReleasesBuildAndMatchTrackingAfterLastRow(t *testing
 	if value, found, fieldErr := second.FieldWithContext("key", ctx); fieldErr != nil || !found || value.String() != "20" {
 		t.Fatalf("second right-tail key=(%v, found=%v, err=%v), want 20", value, found, fieldErr)
 	}
-	// Each escaped one-column row retains its independent 48-byte output
+	// Each escaped two-column outer-join row retains its independent 72-byte output
 	// charge. The last tail commit must eagerly release both the build snapshot
 	// and right-match bitmap without requiring a subsequent EOF call.
 	if got, want := ctx.BytesConsumed(), int64(144); got != want {
