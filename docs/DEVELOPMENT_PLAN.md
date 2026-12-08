@@ -1,3 +1,10 @@
+## P10-1043 — Store one global Group index per encoded key
+
+- [x] Replace per-key candidate slices with one direct group index.
+- [x] Remove redundant hash-candidate equality comparisons and the obsolete helper.
+- [x] Preserve composite fallback and comparer-driven grouping behavior.
+- [ ] Run formatting, focused regressions, allocation benchmark, full suite, race, and vet on exact HEAD.
+
 ## P10-1042 — Encode Distinct keys directly from record fields
 
 - [x] Add direct `[]RecordField` key encoding.
