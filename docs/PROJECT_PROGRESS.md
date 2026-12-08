@@ -1,3 +1,8 @@
+## P10-1129 — Multi-execution Join cardinality calibration
+
+Added a read-only, plan-scoped aggregation of repeated Join execution feedback. It validates unique execution identity and consistent stage shape, then reports per-stage min/median/max cardinalities with deterministic execution ID ordering. It does not overwrite source statistics or automatically retrain the optimizer. Added malformed-input, overflow, and detached-ownership tests. Hosted validation remains blocked before workflow steps start; no test pass is claimed.
+
+
 ## P10-1128 — Strict Join execution report feedback adapter
 
 Added an explicit adapter from builder-validated Join execution reports to optimizer feedback. The conversion preserves plan/execution identity and ordered stage cardinalities, validates stage/relation/node/predicate correspondence and exact output observations, and returns detached feedback. Added positive multi-stage, malformed-report, and alias-isolation tests. CI remains unverified because hosted jobs fail before starting any steps; no local Go validation is claimed.
