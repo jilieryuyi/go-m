@@ -46,8 +46,10 @@ func listTopNValue(list, countOrCondition, criteria, includeNullsValue Value, co
 			if err := reserveListOutputBytes(context, 1, functionName+" candidates"); err != nil {
 				return Value{}, fmt.Errorf("%s item %d: %w", functionName, index, err)
 			}
+			if int64(len(selected)) >= maxStandardListSize {
+				return Value{}, fmt.Errorf("%s exceeds the runtime list limit", functionName)
+			}
 			selected = append(selected, candidate)
-			if int64(len(selected)) > maxStandardListSize { return Value{}, fmt.Errorf("%s exceeds the runtime list limit", functionName) }
 			continue
 		}
 		position := len(selected)
