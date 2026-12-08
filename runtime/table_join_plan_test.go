@@ -887,3 +887,57 @@ func TestJoinOrderObservedMaxFrequencyPrefersExplicitMaximum(t *testing.T) {
 		t.Fatalf("explicit maximum should take precedence: got %d, want 25", got)
 	}
 }
+
+
+func TestJoinOrderExactHistogramMatches(t *testing.T) {
+	left := JoinOrderRelation{Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{
+		"k": {"A": 8, "B": 2},
+	}}
+	right := JoinOrderRelation{Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{
+		"k": {"A": 3, "C": 7},
+	}}
+	matches, complete := joinOrderExactHistogramMatches(left, right, "k", "k")
+	if !complete || matches != 24 {
+		t.Fatalf("exact histogram matches=(%d,%v), want (24,true)", matches, complete)
+	}
+}
+
+func TestOptimizeInnerJoinOrderUsesExactValueHistogramOverlap(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 10, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 8, "B": 2}}},
+		{Name: "right", Rows: 10, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "C": 7}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 24 {
+		t.Fatalf("exact overlap should produce 8*3=24 matches, got %+v", plan)
+	}
+	if plan.UsedHeuristic {
+		t.Fatal("complete value-frequency maps should provide exact first-stage cardinality")
+	}
+}
+
+func TestJoinOrderExactHistogramRequiresCompleteCoverage(t *testing.T) {
+	left := JoinOrderRelation{Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{
+		"k": {"A": 8},
+	}}
+	right := JoinOrderRelation{Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{
+		"k": {"A": 3, "B": 7},
+	}}
+	if _, complete := joinOrderExactHistogramMatches(left, right, "k", "k"); complete {
+		t.Fatal("partial value-frequency maps must not be treated as exact")
+	}
+}
+
+func TestJoinOrderExactHistogramDetectsDisjointKeys(t *testing.T) {
+	left := JoinOrderRelation{Rows: 2, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2}}}
+	right := JoinOrderRelation{Rows: 3, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"B": 3}}}
+	matches, complete := joinOrderExactHistogramMatches(left, right, "k", "k")
+	if !complete || matches != 0 {
+		t.Fatalf("disjoint complete histograms=(%d,%v), want (0,true)", matches, complete)
+	}
+}
