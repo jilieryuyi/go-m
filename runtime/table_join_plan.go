@@ -583,6 +583,24 @@ func retainJoinOrderDPFrontierRanked(
 		return left.signature < right.signature
 	}
 
+	// When every input candidate fits in the requested frontier, no Top-K
+	// eviction is possible. Deduplicate directly and skip heap/index setup.
+	if len(candidates) <= limit {
+		kept := make(map[string]joinOrderDPState, len(candidates))
+		for _, item := range candidates {
+			if current, exists := kept[item.signature]; exists {
+				currentItem := joinOrderDPRankedState{state: current, signature: item.signature}
+				if !less(item, currentItem) {
+					continue
+				}
+			}
+			state := item.state
+			state.heuristic = true
+			kept[item.signature] = state
+		}
+		return kept
+	}
+
 	// The max-heap root is the worst retained unique state. The index keeps
 	// duplicate signatures from consuming multiple Top-K slots and lets a
 	// better-ranked representative replace the one already retained.
