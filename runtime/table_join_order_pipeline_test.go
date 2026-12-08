@@ -79,7 +79,7 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
 	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"left_id",RightKey:"right_id"}}
-	plan := JoinOrderPlan{RelationOrder:[]int{0,1}}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1}, EstimatedRowsAfterStep:[]uint64{1}}
 	pipeline, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates, plan)
 	if err != nil { t.Fatal(err) }
 
@@ -127,6 +127,23 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 	planID, _, _, err := AnalyzeJoinExecutionFeedbackForBuiltPlan(plan, pipeline.Plan(), snapshot)
 	if err != nil || planID == "" {
 		t.Fatalf("plan-identified strict feedback analysis: planID=%q err=%v", planID, err)
+	}
+	report, err := AnalyzeJoinExecutionReportForBuiltPlan(plan, pipeline.Plan(), snapshot)
+	if err != nil {
+		t.Fatalf("detailed built-plan execution report: %v", err)
+	}
+	if report.PlanID != planID || report.ExecutionID != snapshot.ExecutionID || len(report.Stages) != 1 {
+		t.Fatalf("unexpected execution report identity or stage count: %+v", report)
+	}
+	stage := report.Stages[0]
+	if stage.Ordinal != 1 || stage.RelationIndex != 1 || stage.NodeID != expectedNodeIDs[0] ||
+		stage.EstimatedRows != 1 || stage.ActualRows != 1 || !stage.Operator.RowsOutObserved {
+		t.Fatalf("unexpected stage feedback: %+v", stage)
+	}
+	report.RelationOrder[0] = 99
+	report.Stages[0].PredicateIndexes[0] = 99
+	if snapshot.JoinOrderRelationOrder[0] == 99 || snapshot.JoinOrderExecutionSteps[0].PredicateIndexes[0] == 99 {
+		t.Fatal("execution report must not alias snapshot descriptor slices")
 	}
 
 	wrongPlan := JoinOrderPlan{RelationOrder:[]int{1,0}}
@@ -247,7 +264,7 @@ func TestBuiltJoinStatsObserveZeroRowsAtEveryStage(t *testing.T) {
 		{LeftRelation:0,RightRelation:1,LeftKey:"a_key",RightKey:"b_a_key"},
 		{LeftRelation:1,RightRelation:2,LeftKey:"b_c_key",RightKey:"c_key"},
 	}
-	plan := JoinOrderPlan{RelationOrder:[]int{0,1,2}}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1,2}, EstimatedRowsAfterStep:[]uint64{0,0}}
 	pipeline, err := BuildInnerJoinPipeline([]*Table{left,middle,right}, relations, predicates, plan)
 	if err != nil { t.Fatal(err) }
 	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(plan)
