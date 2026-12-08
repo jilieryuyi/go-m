@@ -1,3 +1,9 @@
+## P10-1148 — Recovery of locks interrupted before owner initialization
+
+Added additive recovery APIs for lifecycle and snapshot-I/O lock directories left empty when a process exits between directory creation and owner-token persistence. Recovery requires explicit no-active-writer confirmation, quarantines the directory under a unique name, and verifies that it remains empty before deletion. If evidence appears during the transition, the directory is restored and recovery fails closed. Added tests for confirmation, non-empty evidence preservation, lifecycle reacquisition, and I/O lock recovery. Details: `docs/P10-1148.md`.
+
+Validation remains pending: this environment has not run Go tests, and the latest exact-HEAD Actions run failed before recording job steps. No test pass is claimed.
+
 # P10-1147 — Cross-process snapshot I/O serialization
 
 Added a separate `<snapshot>.io.lock` for each snapshot transaction. FileStore Save and LoadWithReport now acquire it before the instance mutex, while PersistentTracker retains its separate lifecycle lock. Cleanup uses lifecycle → I/O → instance-mutex ordering. Added independent subprocess writers, a concurrent subprocess reader, generation-loss assertions, lock-release checks, timeout/retry coverage, and explicit owner-token-guarded stale I/O lock recovery. Public Store interface and snapshot schema remain unchanged. Exact-HEAD tests have not yet been executed; no gofmt/test/race/vet pass is claimed. Details: docs/P10-1147.md.
