@@ -154,3 +154,40 @@ func TestGroupIncrementalClosesPreviouslyAcceptedAccumulatorsWhenLaterFactoryRet
 		t.Fatalf("source Close calls=%d, want exactly one", sourceIterator.closeCalls)
 	}
 }
+
+
+func TestGroupIncrementalClosesEarlierGroupAccumulatorsWhenLaterFactoryPanics(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("first")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("second")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	accepted := &closeMatrixAccumulator{}
+	factoryCalls := 0
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name: "value",
+		NewAccumulator: func() TableAccumulator {
+			factoryCalls++
+			if factoryCalls == 1 {
+				return accepted
+			}
+			panic("second group factory boom")
+		},
+	}}, GroupKindLocal)
+
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after later-group factory panic", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "factory panicked: second group factory boom") {
+		t.Fatalf("error=%v, want recovered later-group factory panic", gotErr)
+	}
+	if factoryCalls != 2 {
+		t.Fatalf("factory calls=%d, want 2", factoryCalls)
+	}
+	if accepted.addCalls != 1 || accepted.resultCalls != 0 || accepted.closeCalls != 1 {
+		t.Fatalf("earlier group accumulator Add=%d Result=%d Close=%d, want 1/0/1", accepted.addCalls, accepted.resultCalls, accepted.closeCalls)
+	}
+}
