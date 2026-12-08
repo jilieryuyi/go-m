@@ -507,7 +507,9 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				densityStage.expansionSlots += seedStageStats.expansionSlots
 				densityStage.gapNarrowedEvents += seedStageStats.gapNarrowedEvents
 				densityStage.gapNotNarrowedEvents += seedStageStats.gapNotNarrowedEvents
+				densitySummary.gapNarrowedEvents += seedStageStats.gapNarrowedEvents
 				densityStage.gapBenefit = saturatingAdd(densityStage.gapBenefit, seedStageStats.gapBenefit)
+				densitySummary.gapBenefit = saturatingAdd(densitySummary.gapBenefit, seedStageStats.gapBenefit)
 				densityStage.expandedRuns++
 				if adaptiveRegret < fixedRegret {
 					densityStage.regretImprovedRuns++
@@ -638,19 +640,31 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			if group.expansionSlots <= 0 {
 				t.Fatalf("%s density has expansion events without extra slots", density)
 			}
-			t.Logf("adaptive_density_summary density=%s runs=%d mean_edges=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d regret_improved_runs=%d no_regret_win_runs=%d",
+			gapBenefitPerSlot := group.gapBenefit / uint64(group.expansionSlots)
+			t.Logf("adaptive_density_summary density=%s runs=%d mean_edges=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d gap_benefit_total=%d gap_benefit_per_slot=%d regret_improved_runs=%d no_regret_win_runs=%d",
 				density, group.runs, group.totalEdges/group.runs, group.expandedRuns,
-				group.expansionEvents, group.expansionSlots, func() int {
-					total := 0
-					for _, stage := range group.stages { total += stage.gapNarrowedEvents }
-					return total
-				}(), group.regretImprovedRuns, group.noRegretWinRuns)
+				group.expansionEvents, group.expansionSlots, group.gapNarrowedEvents,
+				group.gapBenefit, gapBenefitPerSlot, group.regretImprovedRuns, group.noRegretWinRuns)
 		}
-		for stageSize, stage := range group.stages {
+		groupStageSizes := make([]int, 0, len(group.stages))
+		for stageSize := range group.stages {
+			groupStageSizes = append(groupStageSizes, stageSize)
+		}
+		sort.Ints(groupStageSizes)
+		for _, stageSize := range groupStageSizes {
+			stage := group.stages[stageSize]
 			if stage.expansionEvents != stage.gapNarrowedEvents+stage.gapNotNarrowedEvents ||
 				stage.expandedRuns != stage.regretImprovedRuns+stage.noRegretWinRuns {
 				t.Fatalf("%s density stage %d accounting mismatch: %+v", density, stageSize, stage)
 			}
+			if stage.expansionSlots <= 0 {
+				t.Fatalf("%s density stage %d has no expansion slots", density, stageSize)
+			}
+			t.Logf("adaptive_density_stage_summary density=%s stage_size=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d gap_benefit_per_slot=%d regret_improved_runs=%d no_regret_win_runs=%d",
+				density, stageSize, stage.expandedRuns, stage.expansionEvents,
+				stage.expansionSlots, stage.gapNarrowedEvents,
+				stage.gapBenefit/uint64(stage.expansionSlots),
+				stage.regretImprovedRuns, stage.noRegretWinRuns)
 		}
 	}
 	if len(densityStats) < 2 {
