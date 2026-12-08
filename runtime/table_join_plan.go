@@ -1175,6 +1175,39 @@ type joinOrderFrontierDiagnostics struct {
 	PeakCandidates int
 	CandidatesBeforeRetention int
 	CandidatesAfterRetention int
+	// Cost distribution is aggregated across retention events. The boundary
+	// gap compares the cheapest candidate excluded by Top-K with the most
+	// expensive candidate retained by the work ranking.
+	LargestCandidateWorkSpread uint64
+	LargestRetentionBoundaryGap uint64
+	RetentionBoundaryGapEvents int
+}
+
+func recordJoinOrderFrontierCostDiagnostics(
+	candidates []joinOrderDPRankedState,
+	budget int,
+	diagnostics *joinOrderFrontierDiagnostics,
+) {
+	if diagnostics == nil || len(candidates) < 2 {
+		return
+	}
+	works := make([]uint64, len(candidates))
+	for i, candidate := range candidates {
+		works[i] = candidate.state.work
+	}
+	sort.Slice(works, func(i, j int) bool { return works[i] < works[j] })
+	spread := works[len(works)-1] - works[0]
+	if spread > diagnostics.LargestCandidateWorkSpread {
+		diagnostics.LargestCandidateWorkSpread = spread
+	}
+	if budget <= 0 || budget >= len(works) {
+		return
+	}
+	gap := works[budget] - works[budget-1]
+	diagnostics.RetentionBoundaryGapEvents++
+	if gap > diagnostics.LargestRetentionBoundaryGap {
+		diagnostics.LargestRetentionBoundaryGap = gap
+	}
 }
 
 func optimizeInnerJoinOrderWithFrontierLimit(
@@ -1645,6 +1678,7 @@ func optimizeInnerJoinOrderWithFrontierDiagnostics(
 						diagnostics.CapacityLimitedEvents++
 					}
 				}
+				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, budget, diagnostics)
 				if len(frontierCandidates) > budget {
 					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
