@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 )
 
@@ -140,5 +141,65 @@ func TestDelayedBufferClosesAndCachesPermanentIteratorFailure(t *testing.T) {
 	}
 	if err := iterator.Close(); !errors.Is(err, closeErr) {
 		t.Fatalf("Close after terminal failure = %v, want cached close error", err)
+	}
+}
+
+
+func TestTableBufferDelayedConcurrentFirstReadersShareOneSnapshot(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	var factoryMu sync.Mutex
+	opens := 0
+	var sourceIterators []*trackedBufferTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryMu.Lock()
+		defer factoryMu.Unlock()
+		opens++
+		iterator := &trackedBufferTableIterator{rows: rows}
+		sourceIterators = append(sourceIterators, iterator)
+		return iterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Table.Buffer delayed: %v", err)
+	}
+	buffered, _ := result.Table()
+
+	const readers = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, readers)
+	for i := 0; i < readers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			count, countErr := buffered.CountRows(NewEvaluationContext())
+			if countErr != nil {
+				errs <- countErr
+				return
+			}
+			if count != len(rows) {
+				errs <- fmt.Errorf("CountRows=%d, want %d", count, len(rows))
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent delayed reader: %v", err)
+	}
+
+	factoryMu.Lock()
+	defer factoryMu.Unlock()
+	if opens != 1 {
+		t.Fatalf("source opened %d times across concurrent first readers, want exactly once", opens)
+	}
+	if len(sourceIterators) != 1 || sourceIterators[0].closed != 1 {
+		t.Fatalf("source iterators=%d close_count=%d, want one iterator closed once", len(sourceIterators), func() int {
+			if len(sourceIterators) == 0 { return 0 }
+			return sourceIterators[0].closed
+		}())
 	}
 }
