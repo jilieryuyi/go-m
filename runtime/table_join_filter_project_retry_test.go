@@ -202,3 +202,116 @@ func TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows(t *testing.
 		t.Fatalf("source calls/closes=%d/%d, want 2/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+type p10789JoinPipelineRows struct {
+	rows       []Value
+	index      int
+	nextCalls  int
+	closeCalls int
+}
+
+func (it *p10789JoinPipelineRows) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *p10789JoinPipelineRows) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows(t *testing.T) {
+	payloadCalls := []int{0, 0, 0}
+	makeLeftRow := func(id int64, keep bool, index int) Value {
+		return lazyRecordValue([]LazyRecordField{
+			{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(id), nil
+			})},
+			{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return LogicalValue(keep), nil
+			})},
+			{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				payloadCalls[index]++
+				return TextValue("payload-" + NumberFromInt64(id).String()), nil
+			})},
+		})
+	}
+	source := &p10789JoinPipelineRows{rows: []Value{
+		makeLeftRow(1, false, 0),
+		makeLeftRow(2, true, 1),
+		makeLeftRow(3, false, 2),
+	}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10789KeepSelectedRows",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			keep, found, fieldErr := args[0].FieldWithContext("keep", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			return keep, nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id", "payload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := projected.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v, want the sole retained row", ok, err)
+	}
+	id, idFound := row.Field("id")
+	payload, payloadFound := row.Field("payload")
+	if !idFound || id.String() != "2" || !payloadFound || payload.String() != `"payload-2"` {
+		t.Fatalf("retained row id=%v/%t payload=%v/%t", id, idFound, payload, payloadFound)
+	}
+	if payloadCalls[0] != 0 || payloadCalls[1] != 1 || payloadCalls[2] != 0 {
+		t.Fatalf("payload thunk calls=%v, want [0 1 0]", payloadCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if source.nextCalls != 4 || source.closeCalls != 1 {
+		t.Fatalf("source Next/Close=%d/%d, want 4/1", source.nextCalls, source.closeCalls)
+	}
+	if payloadCalls[0] != 0 || payloadCalls[1] != 1 || payloadCalls[2] != 0 {
+		t.Fatalf("payload thunk calls after EOF=%v, want [0 1 0]", payloadCalls)
+	}
+}
