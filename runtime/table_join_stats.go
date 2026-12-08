@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"sort"
 )
 
 // TableJoinStatistics describes statistics collected from actual table rows.
@@ -146,6 +147,7 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 				maximum = frequency
 			}
 		}
+		sort.Slice(histogram, func(i, j int) bool { return histogram[i] > histogram[j] })
 		relation.MaxKeyFrequency[keys[i]] = maximum
 		relation.KeyFrequencyHistogram[keys[i]] = histogram
 		relation.KeyFrequencyByValue[keys[i]] = buckets
