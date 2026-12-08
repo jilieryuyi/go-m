@@ -345,3 +345,42 @@ func TestStandardLibraryTableFromRowsPreservesNamedSchemaForZeroRows(t *testing.
 		t.Fatalf("zero-row columns = %s, want {{}, {}}", got)
 	}
 }
+
+
+func TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "other", Value: NumberFromInt64(1)})
+	tests := []struct {
+		name string
+		convert func(Value, *EvaluationContext) (Value, error)
+	}{
+		{name: "ToRows", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToRows([]Value{table}, ctx)
+		}},
+		{name: "ToColumns", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToColumns([]Value{table}, ctx)
+		}},
+		{name: "ToList", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToList([]Value{table}, ctx)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			iterator := &conversionErrorIterator{rows: []Value{row}}
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+				return iterator, nil
+			})
+			if err != nil { t.Fatal(err) }
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			if _, err := test.convert(TableValue(table), ctx); err == nil {
+				t.Fatal("conversion unexpectedly succeeded with a missing required field")
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("failed conversion retained %d owned output bytes, want 0", got)
+			}
+			if iterator.closeCalls != 1 {
+				t.Fatalf("source Close calls = %d, want exactly one", iterator.closeCalls)
+			}
+		})
+	}
+}
+
