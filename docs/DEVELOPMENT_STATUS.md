@@ -1,3 +1,7 @@
+## P10-809 — Combine input transition cleanup regression
+
+Added a two-input streaming regression: when input 0 panics during EOF Close, Combine caches an input-indexed terminal error, closes input 0 once, and never opens input 1. Existing production state machine already enforces this; no production source change was needed. Details: `docs/P10-809.md`.
+
 ## P10-808 — View and Combine cleanup lifecycle regressions
 
 Added regression coverage proving Table.View and Table.Combine convert upstream Close panics into stable terminal errors, release source references, replay terminal cleanup errors, and close each source once. Audited paths already use `invokeTableIteratorClose`, so this batch changes tests/docs only. Details: `docs/P10-808.md`.
