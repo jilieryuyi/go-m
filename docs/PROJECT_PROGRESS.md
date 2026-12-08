@@ -1,3 +1,7 @@
+## P10-1035 — Remove the redundant Sort input row snapshot
+
+Changed eager Table.SortBy to iterate the immutable source table row slice directly while building its ranked vector. Removed the detached Rows() copy and its temporary per-row byte reservation; ranked/key storage, output row slice, lazy-row materialization, and final table ownership accounting remain separately charged. Added an exact-budget regression proving Sort succeeds without the former extra input snapshot. Local Go tests/race checks remain unverified; recent Actions failures occur before workflow steps start.
+
 ## P10-1034 — Avoid redundant record-field copies in table constructors
 
 Added an internal read-only materialized-record field view and used it in both table constructor validation paths, avoiding detached Fields() slices that were immediately discarded. The normalizing constructor now transfers its exact schema-ordered field slice with recordValueOwned rather than copying it again through RecordValue. Existing type/schema/optional-column validation and reservation rollback remain intact. Added tests for view aliasing restrictions and detached normalized output. Local Go tests/race checks remain unverified; recent Actions failures occur before workflow steps start.
