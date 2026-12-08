@@ -1170,6 +1170,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 // limit is zero. A positive limit is an internal test/diagnostic ceiling used
 // to measure how bounded-frontier capacity affects final plan regret.
 type joinOrderFrontierRetentionEvent struct {
+	// SubsetMask identifies the relation subset whose candidate frontier was
+	// truncated. It makes event observations attributable to a DP stage.
+	SubsetMask uint16
 	CandidateCount int
 	Budget int
 	WorkSpread uint64
@@ -1196,6 +1199,7 @@ type joinOrderFrontierDiagnostics struct {
 func recordJoinOrderFrontierCostDiagnostics(
 	candidates []joinOrderDPRankedState,
 	budget int,
+	subsetMask uint16,
 	diagnostics *joinOrderFrontierDiagnostics,
 ) {
 	if diagnostics == nil || len(candidates) < 2 {
@@ -1219,6 +1223,7 @@ func recordJoinOrderFrontierCostDiagnostics(
 		diagnostics.LargestRetentionBoundaryGap = gap
 	}
 	diagnostics.RetentionEvents = append(diagnostics.RetentionEvents, joinOrderFrontierRetentionEvent{
+		SubsetMask: subsetMask,
 		CandidateCount: len(works), Budget: budget, WorkSpread: spread, BoundaryGap: gap,
 	})
 }
@@ -1691,7 +1696,7 @@ func optimizeInnerJoinOrderWithFrontierDiagnostics(
 						diagnostics.CapacityLimitedEvents++
 					}
 				}
-				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, budget, diagnostics)
+				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, budget, uint16(nextMask), diagnostics)
 				if len(frontierCandidates) > budget {
 					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
