@@ -136,7 +136,7 @@ func (it *expandListColumnIterator) clearPending() {
 		// ListIterator owns references to the source list and its construction
 		// context. Expansion may stop before list EOF (for example, explicit
 		// Close or a later permanent row error), so release that cursor here
-			// rather than relying on garbage collection.
+		// rather than relying on garbage collection.
 		_ = it.items.Close()
 		it.items = nil
 	}
