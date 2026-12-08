@@ -1,3 +1,7 @@
+## P10-1034 — Avoid redundant record-field copies in table constructors
+
+Added an internal read-only materialized-record field view and used it in both table constructor validation paths, avoiding detached Fields() slices that were immediately discarded. The normalizing constructor now transfers its exact schema-ordered field slice with recordValueOwned rather than copying it again through RecordValue. Existing type/schema/optional-column validation and reservation rollback remain intact. Added tests for view aliasing restrictions and detached normalized output. Local Go tests/race checks remain unverified; recent Actions failures occur before workflow steps start.
+
 ## P10-1033 — Transfer detached fields into sorted output records
 
 Removed a redundant full-field-slice copy in Table.Sort's lazy-row output path. FieldsWithContext already returns detached storage owned by the sort operation, so the output record now adopts that slice via recordValueOwned while retaining duplicate-field validation and the existing working-set rollback path. Added coverage for one-time lazy payload evaluation and fully materialized output storage. Local Go tests/race checks are not verified; recent Actions failures occur before workflow steps start.
