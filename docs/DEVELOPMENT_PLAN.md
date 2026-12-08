@@ -1,3 +1,10 @@
+## P10-1038 — Differential Join oracle and composite-key arity benchmarks
+
+- [x] Add deterministic duplicate-key Join inputs and an independent nested-loop oracle.
+- [x] Verify left-major ordering, duplicate multiplicity, and both source ordinals.
+- [x] Add allocation-reporting benchmarks for composite key arities 1, 2, 4, and 8.
+- [ ] Run gofmt, focused regression, benchmarks, full suite, race, and vet on exact HEAD.
+
 ## P10-1037 — Differentially verify stable multi-key Table.Sort
 
 - [x] Add deterministic generated multi-key sort inputs with duplicate key combinations.
