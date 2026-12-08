@@ -406,6 +406,15 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 		}
 	}
 
+	// One reusable value-key buffer avoids allocating a separate slice for
+	// every multi-value distribution in the same DP state.
+	maxValueCount := 0
+	for _, buckets := range state.valueFrequency {
+		if len(buckets) > maxValueCount {
+			maxValueCount = len(buckets)
+		}
+	}
+	values := make([]string, 0, maxValueCount)
 	appendValueDistribution := func(key string) {
 		buckets := state.valueFrequency[key]
 		encoded = append(encoded, 'V')
@@ -424,7 +433,7 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 			}
 			return
 		}
-		values := make([]string, 0, len(buckets))
+		values = values[:0]
 		for value := range buckets {
 			values = append(values, value)
 		}
