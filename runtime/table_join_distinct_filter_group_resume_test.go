@@ -223,3 +223,52 @@ func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing
 			leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 }
+
+
+func TestJoinDistinctFilterLocalGroupRepeatedCloseReleasesSourcesOnce(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+	filtered, err := distinct.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "P101004KeepAllRows",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	}))
+	if err != nil {
+		t.Fatalf("SelectRowsLazy: %v", err)
+	}
+	grouped, err := filtered.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || !ok {
+		t.Fatalf("first Next=(ok=%t, err=%v), want first group", ok, nextErr)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source lifecycle after repeated Close: opens=(%d,%d) closes=(%d,%d), want one each",
+			leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
+		t.Fatalf("Next after Close=(ok=%t, err=%v), want closed-iterator error", ok, nextErr)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source close repeated by Next after Close: left=%d right=%d, want one each", leftCloses, rightCloses)
+	}
+}
