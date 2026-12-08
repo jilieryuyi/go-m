@@ -1,3 +1,4 @@
+- [P10-1100 — Exact value-frequency overlap for base-table joins](docs/P10-1100.md)
 - [P10-1099 — Histogram-backed Join skew statistics](docs/P10-1099.md)
 - [P10-1098 — Bound propagated Join frequency by intermediate cardinality](docs/P10-1098.md)
 - [P10-1097 — Bound and validate Join-order frequency priors](docs/P10-1097.md)
