@@ -30163,3 +30163,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Internal runtime fix; no public API, language semantics, dependency, or StandardLibraryVersion change.
 - Details: `docs/P10-778.md`.
 - Validation: not executed locally; awaiting exact-HEAD CI.
+
+
+## P10-779 — Transactional fused-budget transfer retry
+
+- Added `runtime/table_pipeline_fusion_distinct_budget_transfer_retry_test.go` for both fused Project → Filter → Distinct and Filter → Project → Distinct paths. It verifies an undersized destination leaves the original reservation owner unchanged, a later retry transfers and commits the pending row once, and a third context can take ownership before EOF cleanup.
+- Follow-up regression coverage for P10-778; test-only, no public API/semantics/dependency/StandardLibraryVersion change.
+- Details: `docs/P10-779.md`.
+- Validation: not executed locally; awaiting exact-HEAD CI.
