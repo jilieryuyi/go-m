@@ -199,7 +199,6 @@ func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 
 func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	clone := node
-	clone.OutputColumns = append([]string(nil), node.OutputColumns...)
 
 	// Clone the tree shape first, retaining node pairs so every node's lineage
 	// can be copied in one batch after the final set of lineage entries is known.
@@ -221,8 +220,33 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 			sourceChild := &frame.source.Children[i]
 			targetChild := &frame.target.Children[i]
 			*targetChild = *sourceChild
-			targetChild.OutputColumns = append([]string(nil), sourceChild.OutputColumns...)
 			pairs = append(pairs, cloneFrame{source: sourceChild, target: targetChild})
+		}
+	}
+
+	// Output column names are immutable strings, but each node's slice must
+	// still be detached. Batch the slice storage across the full tree and clip
+	// each node's capacity to preserve independent append behavior.
+	outputColumnCount := 0
+	for _, pair := range pairs {
+		outputColumnCount += len(pair.source.OutputColumns)
+	}
+	if outputColumnCount == 0 {
+		for _, pair := range pairs {
+			pair.target.OutputColumns = nil
+		}
+	} else {
+		allOutputColumns := make([]string, outputColumnCount)
+		offset := 0
+		for _, pair := range pairs {
+			end := offset + len(pair.source.OutputColumns)
+			copy(allOutputColumns[offset:end], pair.source.OutputColumns)
+			if offset == end {
+				pair.target.OutputColumns = nil
+			} else {
+				pair.target.OutputColumns = allOutputColumns[offset:end:end]
+			}
+			offset = end
 		}
 	}
 
