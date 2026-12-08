@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unsafe"
 )
 
 type ownershipTrackingAccumulator struct {
@@ -569,4 +570,29 @@ func TestIncrementalAccumulatorOwnershipBytesRejectsOverflow(t *testing.T) {
 	if got, err := incrementalAccumulatorOwnershipBytes(int(firstOverflowCount)); err == nil || got != 0 {
 		t.Fatalf("ownership bytes=%d err=%v, want overflow error", got, err)
 	}
+}
+
+
+func TestTableAccumulatorOwnershipRegistryRejectsPointerUnsafePointerAliases(t *testing.T) {
+	t.Run("pointer then unsafe pointer", func(t *testing.T) {
+		registry := newTableAccumulatorOwnershipRegistry()
+		target := new(int)
+		if err := registry.claim(reflect.ValueOf(target)); err != nil {
+			t.Fatalf("claim pointer: %v", err)
+		}
+		if err := registry.claim(reflect.ValueOf(unsafe.Pointer(target))); err == nil || !strings.Contains(err.Error(), "reused an accumulator instance") {
+			t.Fatalf("cross-kind alias error=%v, want reused-instance error", err)
+		}
+	})
+
+	t.Run("unsafe pointer then pointer", func(t *testing.T) {
+		registry := newTableAccumulatorOwnershipRegistry()
+		target := new(int)
+		if err := registry.claim(reflect.ValueOf(unsafe.Pointer(target))); err != nil {
+			t.Fatalf("claim unsafe pointer: %v", err)
+		}
+		if err := registry.claim(reflect.ValueOf(target)); err == nil || !strings.Contains(err.Error(), "reused an accumulator instance") {
+			t.Fatalf("cross-kind alias error=%v, want reused-instance error", err)
+		}
+	})
 }
