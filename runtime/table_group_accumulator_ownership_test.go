@@ -218,3 +218,42 @@ func TestGroupIncrementalRecoversAccumulatorRetainedBytesPanicAndCloses(t *testi
 	if acc.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", acc.closeCalls) }
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes=%d, want 0", got) }
 }
+
+
+// Named map types can implement interfaces using value receivers. A nil map
+// therefore crosses an interface boundary as a non-nil interface whose
+// dynamic value is still nil; checking only reflect.Ptr misses this case.
+type nilMapAccumulator map[string]int
+
+func (a nilMapAccumulator) Add(Value, *EvaluationContext) error {
+	a["count"]++
+	return nil
+}
+
+func (a nilMapAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(int64(a["count"])), nil
+}
+
+func TestGroupIncrementalRejectsTypedNilMapAccumulator(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var typedNil nilMapAccumulator
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	result, gotErr := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator { return typedNil },
+	}}, GroupKindGlobal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil for typed nil map accumulator", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "typed nil accumulator") {
+		t.Fatalf("error=%v, want typed nil accumulator error", gotErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary GroupIncremental bytes after typed nil rejection=%d, want 0", got)
+	}
+}
