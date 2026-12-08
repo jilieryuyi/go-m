@@ -302,3 +302,27 @@ func TestOptimizeInnerJoinOrderAppliesResidualReductionWithMultiplePredicates(t 
 		t.Fatalf("multi-predicate join should retain heuristic marker: %+v", plan)
 	}
 }
+
+func TestOptimizeInnerJoinOrderCombinesExactResidualDistributionAndSelectivity(t *testing.T) {
+	makeRelation := func(name string, hot, cold uint64) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name, Rows: hot + cold,
+			DistinctKeys: map[string]uint64{"k": 2},
+			MaxKeyFrequency: map[string]uint64{"k": maxUint64(hot, cold)},
+			KeyFrequencyHistogram: map[string][]uint64{"k": {hot, cold}},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"hot": hot, "cold": cold}},
+		}
+	}
+	relations := []JoinOrderRelation{makeRelation("left", 8, 2), makeRelation("right", 7, 3)}
+	predicates := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualKeyFrequencyByValue: map[string]uint64{"hot": 5, "cold": 1},
+		ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2,
+	}}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 3 {
+		t.Fatalf("combined residual estimate = %v, want [3] (order=%v)", plan.EstimatedRowsAfterStep, plan.RelationOrder)
+	}
+	if !plan.UsedHeuristic { t.Fatalf("additional selectivity should retain heuristic marker: %+v", plan) }
+}
