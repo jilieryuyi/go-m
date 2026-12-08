@@ -12,7 +12,9 @@ import (
 type JoinOrderAccuracyTracker struct {
 	mu sync.RWMutex
 	maxSamples int
+	maxStageFingerprints int
 	stages map[string][]uint64
+	stageOrder []string
 	executionIDs map[string]struct{}
 	executionOrder []string
 }
@@ -23,8 +25,13 @@ func NewJoinOrderAccuracyTracker(maxSamples int) (*JoinOrderAccuracyTracker, err
 	if maxSamples <= 0 {
 		return nil, fmt.Errorf("Join accuracy tracker requires a positive sample capacity")
 	}
+	maxInt := int(^uint(0) >> 1)
+	if maxSamples > maxInt/16 {
+		return nil, fmt.Errorf("Join accuracy tracker sample capacity is too large")
+	}
 	return &JoinOrderAccuracyTracker{
 		maxSamples: maxSamples,
+		maxStageFingerprints: maxSamples * 16,
 		stages: make(map[string][]uint64),
 		executionIDs: make(map[string]struct{}),
 	}, nil
@@ -99,6 +106,14 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 		delete(tracker.executionIDs, expired)
 	}
 	for stage, fingerprint := range fingerprints {
+		if _, exists := tracker.stages[fingerprint]; !exists {
+			tracker.stageOrder = append(tracker.stageOrder, fingerprint)
+			if len(tracker.stageOrder) > tracker.maxStageFingerprints {
+				expired := tracker.stageOrder[0]
+				tracker.stageOrder = tracker.stageOrder[1:]
+				delete(tracker.stages, expired)
+			}
+		}
 		samples := append(tracker.stages[fingerprint], errors[stage])
 		if len(samples) > tracker.maxSamples {
 			samples = append([]uint64(nil), samples[len(samples)-tracker.maxSamples:]...)
