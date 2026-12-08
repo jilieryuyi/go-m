@@ -1,4 +1,4 @@
-- [P10-1117 — Join statistics evidence coverage diagnostics](docs/P10-1117.md)
+- [P10-1118 — Join cardinality estimate error diagnostics](docs/P10-1118.md)\n- [P10-1117 — Join statistics evidence coverage diagnostics](docs/P10-1117.md)
 - [P10-1116 — Join optimizer statistics evidence diagnostics](docs/P10-1116.md)
 - [P10-1106 — Table versions and mutation ChangeSets](docs/P10-1106.md)
 - [P10-1105 — Incremental exact Join statistics](docs/P10-1105.md)
