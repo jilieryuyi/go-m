@@ -972,3 +972,46 @@ func TestOptimizeInnerJoinOrderAppliesResidualAfterExactHistogram(t *testing.T) 
 		t.Fatal("residual selectivity estimate must be marked heuristic")
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderPropagatesExactKeyDistributionAcrossStages(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 3, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2, "B": 1}}},
+		{Name: "b", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "B": 2}}},
+		{Name: "c", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 1, "B": 4}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 2 || plan.EstimatedRowsAfterStep[1] != 14 {
+		t.Fatalf("three-way exact frequency join should produce 2*3*1 + 1*2*4 = 14 rows: %+v", plan)
+	}
+	if plan.UsedHeuristic {
+		t.Fatalf("complete single-key distributions should remain exact through the chain: %+v", plan)
+	}
+}
+
+func TestJoinOrderExactFrequencyJoinRejectsIncompleteInput(t *testing.T) {
+	left := map[string]uint64{"A": 4}
+	right := map[string]uint64{"A": 2, "B": 3}
+	if _, _, ok := joinOrderExactFrequencyJoin(left, 5, right, 5); ok {
+		t.Fatal("incomplete left distribution must not be propagated")
+	}
+}
+
+func TestJoinOrderStateSignatureIncludesExactValueDistribution(t *testing.T) {
+	base := joinOrderDPState{rows: 4, distinct: map[string]uint64{"0:k": 2},
+		maxFrequency: map[string]uint64{"0:k": 3},
+		valueFrequency: map[string]map[string]uint64{"0:k": {"A": 3, "B": 1}}}
+	changed := joinOrderDPState{rows: 4, distinct: map[string]uint64{"0:k": 2},
+		maxFrequency: map[string]uint64{"0:k": 3},
+		valueFrequency: map[string]map[string]uint64{"0:k": {"A": 2, "B": 2}}}
+	if joinOrderStateSignature(base) == joinOrderStateSignature(changed) {
+		t.Fatal("DP signatures must distinguish different exact value distributions")
+	}
+}
