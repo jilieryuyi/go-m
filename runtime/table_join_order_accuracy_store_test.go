@@ -1455,7 +1455,7 @@ func TestFileJoinOrderAccuracyStoreConcurrentSaveAndLoad(t *testing.T) {
 	const writers = 4
 	const savesPerWriter = 12
 	var wg sync.WaitGroup
-	errs := make(chan error, writers* savesPerWriter+writers)
+	errs := make(chan error, writers*savesPerWriter+2*writers*savesPerWriter)
 	for writer := 0; writer < writers; writer++ {
 		wg.Add(1)
 		go func() {
@@ -1492,5 +1492,19 @@ func TestFileJoinOrderAccuracyStoreConcurrentSaveAndLoad(t *testing.T) {
 	wantGeneration := uint64(writers * savesPerWriter)
 	if loaded.Generation != wantGeneration {
 		t.Fatalf("final generation=%d, want %d", loaded.Generation, wantGeneration)
+	}
+}
+
+
+func TestFileJoinOrderAccuracyStoreCleanupRejectsInvalidAgeAndMissingDirectory(t *testing.T) {
+	missingStore := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "missing", "accuracy.json")}
+	if removed, err := missingStore.CleanupOrphanedTempFiles(time.Hour, true); err != nil || removed != 0 {
+		t.Fatalf("cleanup of missing directory = (%d, %v), want (0, nil)", removed, err)
+	}
+	existingStore := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	for _, age := range []time.Duration{0, -time.Second} {
+		if _, err := existingStore.CleanupOrphanedTempFiles(age, true); err == nil {
+			t.Fatalf("cleanup age %s must be rejected", age)
+		}
 	}
 }
