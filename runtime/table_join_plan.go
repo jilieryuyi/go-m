@@ -990,6 +990,29 @@ func joinOrderMapKeyFingerprint[T any](values map[string]T) (uint64, uint64) {
 	return sum, xor
 }
 
+func joinOrderNestedMapKeyFingerprint(values map[string]map[string]uint64) (uint64, uint64) {
+	var sum, xor uint64
+	for outerKey, buckets := range values {
+		innerSum, innerXOR := joinOrderMapKeyFingerprint(buckets)
+		hash := uint64(14695981039346656037)
+		for i := 0; i < len(outerKey); i++ {
+			hash ^= uint64(outerKey[i])
+			hash *= 1099511628211
+		}
+		hash ^= uint64(len(outerKey)) + 0x9e3779b97f4a7c15
+		hash ^= innerSum + 0x517cc1b727220a95
+		hash ^= innerXOR + uint64(len(buckets))*0x9e3779b97f4a7c15
+		hash ^= hash >> 30
+		hash *= 0xbf58476d1ce4e5b9
+		hash ^= hash >> 27
+		hash *= 0x94d049bb133111eb
+		hash ^= hash >> 31
+		sum += hash
+		xor ^= hash
+	}
+	return sum, xor
+}
+
 type joinOrderParetoPruneStats struct {
 	Candidates int
 	Groups int
@@ -1026,7 +1049,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	for key, state := range states {
 		distinctSum, distinctXOR := joinOrderMapKeyFingerprint(state.distinct)
 		maxSum, maxXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
-		valueSum, valueXOR := joinOrderMapKeyFingerprint(state.valueFrequency)
+		valueSum, valueXOR := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
 		group := groupKey{
 			feedbackApplied: state.feedbackApplied,
 			distinctKeys: len(state.distinct),
