@@ -1,3 +1,10 @@
+## P10-786 — FullOuter multi-match Join → Filter tail semantics
+
+- Added a lazy FullOuter regression with two matches for one probe row, a Filter retaining one and rejecting one, and a genuinely unmatched build-side row.
+- Verifies rejected matched rows are not re-emitted in the unmatched tail and that retained probe output precedes the unmatched tail.
+- Test-only; no production/API/dependency/StandardLibraryVersion change. Task record: `docs/P10-786.md`.
+- Local Go validation remains unverified; GitHub Actions diagnostics still need investigation.
+
 ## P10-785 — Semi Join → Filter selected-side semantics
 
 - Added LeftSemi/RightSemi lazy integration coverage after Filter, including duplicate keys on both sides.
