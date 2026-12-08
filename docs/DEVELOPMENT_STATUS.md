@@ -2,7 +2,7 @@
 
 Added test coverage proving ChangeSet reads return detached row slices, caller mutation cannot alter the retained record, and Table clones preserve snapshot version identity while owning independent ChangeSet storage, and 64 concurrent first readers observe one published version identity. Test-only; no runtime/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1107.md`.
 
-Validation: committed as `9d5754f` and documented as `e6af21a`. Exact-HEAD hosted CI has not yet produced a Go test result; recent Actions runs have failed before runner steps start. No passing test result is claimed.
+Validation: covered by commits `9d5754f` and `a5e8f9e`, documented by `e6af21a` and `6f9eca6`. Exact-HEAD hosted CI has not yet produced a Go test result; recent Actions runs have failed before runner steps start. No passing test result is claimed.
 
 ## P10-1106 — Table versions and mutation ChangeSets
 
