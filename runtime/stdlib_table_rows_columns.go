@@ -18,6 +18,9 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			closeErr = fmt.Errorf("table iterator close: %w", closeErr)
 			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
 		}
+		// A conversion result is publishable only when iterator cleanup also
+		// succeeds. Do not return a populated Value alongside a terminal error.
+		if resultErr != nil { result = Value{} }
 	}()
 	columns := table.Columns()
 	rows := make([]Value, 0)
