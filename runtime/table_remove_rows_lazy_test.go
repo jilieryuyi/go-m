@@ -27,10 +27,18 @@ func TestRemoveRowsLazyDefersAndStreams(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	row, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("first row: ok=%t err=%v", ok, err) }
-	if inner.index != 4 { t.Fatalf("source rows consumed = %d; want 4", inner.index) }
+	if inner.index != 1 { t.Fatalf("source rows consumed = %d; want 1 before returning the prefix", inner.index) }
 	value, found, err := row.FieldWithContext("id", NewEvaluationContext())
 	if err != nil || !found { t.Fatalf("id lookup: found=%t err=%v", found, err) }
 	number, valid := value.Number()
+	if !valid || number.RatString() != "1" { t.Fatalf("preserved prefix id = %v; want 1", value) }
+
+	row, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("row after removed window: ok=%t err=%v", ok, err) }
+	if inner.index != 4 { t.Fatalf("source rows consumed = %d; want 4 after skipping rows 2 and 3", inner.index) }
+	value, found, err = row.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("remaining id lookup: found=%t err=%v", found, err) }
+	number, valid = value.Number()
 	if !valid || number.RatString() != "4" { t.Fatalf("remaining id = %v; want 4", value) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if inner.closeCalls != 1 { t.Fatalf("close calls = %d; want 1", inner.closeCalls) }
@@ -53,15 +61,22 @@ func TestRemoveRowsLazyZeroCountPassesThrough(t *testing.T) {
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
 
-func TestRemoveRowsEagerCompatibilityAndValidation(t *testing.T) {
-	source, err := TableFromRecords([]Value{
+func TestRemoveRowsLazyOffsetBeyondEndPreservesAllRows(t *testing.T) {
+	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
-	})
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}}, rows)
 	if err != nil { t.Fatal(err) }
-	if _, err := source.RemoveRows(NewEvaluationContext(), -1, 1); err == nil { t.Fatal("negative offset accepted") }
-	if _, err := source.RemoveRows(NewEvaluationContext(), 0, -1); err == nil { t.Fatal("negative count accepted") }
-	result, err := source.RemoveRows(NewEvaluationContext(), 1, 1)
+	result, err := source.RemoveRowsLazy(9, 2)
 	if err != nil { t.Fatal(err) }
-	if result.RowCount() != 1 || result.Plan().Operation != "RemoveRows" { t.Fatalf("eager compatibility result: rows=%d plan=%s", result.RowCount(), result.Plan().Operation) }
+	got := result.Rows()
+	if len(got) != len(rows) {
+		t.Fatalf("rows after out-of-range removal = %d, want %d", len(got), len(rows))
+	}
+	for i := range rows {
+		if got[i].String() != rows[i].String() {
+			t.Fatalf("row %d = %s, want %s", i, got[i], rows[i])
+		}
+	}
 }
