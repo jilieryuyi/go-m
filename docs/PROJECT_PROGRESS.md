@@ -1,3 +1,14 @@
+## P10-1266 — Correlate adaptive Join expansion with per-seed plan regret
+
+The deterministic 16-seed experiment now records expansion events and extra
+retained slots per run, then classifies expanded runs by whether adaptive
+Plan Regret beats the fixed-capacity baseline. Summary counters report
+expanded slots spent in runs without a regret win, with accounting invariants
+for both event and run classifications. This is descriptive association,
+not causal attribution; retained slots are a search-work proxy rather than
+runtime/memory measurements. Production policy/defaults unchanged. CI pending.
+Details: `docs/P10-1266.md`.
+
 ## P10-1265 — Measure marginal value of adaptive Join frontier budgets
 
 Extended the seeded adaptive-frontier experiment with a retained-slot cost
