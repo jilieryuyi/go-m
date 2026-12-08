@@ -48,8 +48,8 @@ func TestPlanJoinPhysicalRejectsHashWhenMemoryBudgetIsExceeded(t *testing.T) {
 	}
 	plan, err := PlanJoinPhysical(JoinKindLeftOuter, stats, 1024)
 	if err != nil { t.Fatal(err) }
-	if plan.Executable || plan.PreferredStrategy != JoinStrategyNestedLoop {
-		t.Fatalf("over-budget hash plan was admitted: %+v", plan)
+	if !plan.Executable || plan.PreferredStrategy != JoinStrategyNestedLoop || plan.ExecutableStrategy != JoinStrategyNestedLoop {
+		t.Fatalf("over-budget hash plan did not select executable nested loop: %+v", plan)
 	}
 	if plan.MemoryBudgetBytes != 1024 {
 		t.Fatalf("memory budget not retained in plan: %+v", plan)
