@@ -1,3 +1,14 @@
+## P10-1268 — Quantify stage-level adaptive budget efficiency
+
+Per-stage adaptive frontier summaries now include total cutoff-gap reduction,
+non-narrowing expansion count, average extra retained slots per event, gap
+reduction per extra slot, and narrowed-event permille. New invariants verify
+complete gap-outcome classification and positive expansion accounting.
+These remain boundary-proxy diagnostics, not runtime/memory costs or proof of
+plan-quality gains; complete-plan Regret associations are not stage-local
+causal effects. Production policy/defaults unchanged. CI pending.
+Details: `docs/P10-1268.md`.
+
 ## P10-1267 — Stage-level adaptive Join budget outcomes
 
 The 16-seed adaptive frontier experiment now groups budget expansions by DP
