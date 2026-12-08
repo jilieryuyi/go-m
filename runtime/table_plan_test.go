@@ -1002,3 +1002,48 @@ func TestCloneTablePlanNodePreservesEmptyLineageRangesBetweenPopulatedNodes(t *t
 		t.Fatal("lineage ranges alias the source plan")
 	}
 }
+
+func TestCloneTablePlanNodeUsesDetachedSharedNodeStorage(t *testing.T) {
+	source := TablePlanNode{
+		Operation: "Root",
+		Children: []TablePlanNode{
+			{Operation: "Left", Children: []TablePlanNode{{Operation: "LeftLeaf"}}},
+			{Operation: "Right", Children: []TablePlanNode{{Operation: "RightLeaf"}, {Operation: "RightLeaf2"}}},
+			{Operation: "Empty"},
+		},
+	}
+	clone := cloneTablePlanNode(source)
+	if len(clone.Children) != 3 || len(clone.Children[0].Children) != 1 || len(clone.Children[1].Children) != 2 || clone.Children[2].Children != nil {
+		t.Fatalf("cloned tree shape = %#v", clone)
+	}
+	if cap(clone.Children) != len(clone.Children) || cap(clone.Children[0].Children) != len(clone.Children[0].Children) || cap(clone.Children[1].Children) != len(clone.Children[1].Children) {
+		t.Fatal("child slices must have capacity clipped to their own ranges")
+	}
+	clone.Children[0].Operation = "ChangedLeft"
+	clone.Children[1].Operation = "ChangedRight"
+	clone.Children[0].Children[0].Operation = "ChangedLeftLeaf"
+	if source.Children[0].Operation != "Left" || source.Children[1].Operation != "Right" || source.Children[0].Children[0].Operation != "LeftLeaf" {
+		t.Fatal("cloned node storage aliases source tree")
+	}
+	clone.Children[0].Children = append(clone.Children[0].Children, TablePlanNode{Operation: "Appended"})
+	if len(clone.Children[1].Children) != 2 || clone.Children[1].Children[0].Operation != "RightLeaf" {
+		t.Fatal("appending to one child range corrupted a sibling range")
+	}
+}
+
+func BenchmarkCloneTablePlanNodeWideAndDeepTree(b *testing.B) {
+	const width = 64
+	const depth = 8
+	root := TablePlanNode{Operation: "Root", Children: make([]TablePlanNode, width)}
+	for i := range root.Children {
+		current := &root.Children[i]
+		current.Operation = "Branch"
+		for level := 0; level < depth; level++ {
+			current.Children = []TablePlanNode{{Operation: "Node"}}
+			current = &current.Children[0]
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ { _ = cloneTablePlanNode(root) }
+}
