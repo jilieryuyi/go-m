@@ -629,3 +629,51 @@ func lessRankedStateForFrontierTest(left, right frontierRankedStateForTest) bool
 	}
 	return left.signature < right.signature
 }
+
+
+func TestRetainJoinOrderDPFrontierRankedMatchesSignatureWrapper(t *testing.T) {
+	candidates := []joinOrderDPState{
+		{rows: 10, work: 50, order: []int{0, 1}, distinct: map[string]uint64{"k": 4}},
+		{rows: 10, work: 40, order: []int{1, 0}, distinct: map[string]uint64{"k": 4}},
+		{rows: 12, work: 30, order: []int{2, 0}, distinct: map[string]uint64{"k": 5}},
+		{rows: 8, work: 60, order: []int{0, 2}, distinct: map[string]uint64{"k": 3}, feedbackApplied: true},
+	}
+	ranked := make([]joinOrderDPRankedState, 0, len(candidates))
+	for _, candidate := range candidates {
+		ranked = append(ranked, joinOrderDPRankedState{
+			state: candidate,
+			signature: joinOrderStateSignature(candidate),
+		})
+	}
+	for _, reserveBaseline := range []bool{false, true} {
+		got := retainJoinOrderDPFrontierRanked(ranked, 2, reserveBaseline)
+		want := retainJoinOrderDPFrontier(candidates, 2, reserveBaseline)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("ranked frontier differs from signature wrapper (reserveBaseline=%v): got=%v want=%v", reserveBaseline, got, want)
+		}
+	}
+}
+
+func TestJoinOrderDPFrontierBudgetCountsMatchCandidateSlice(t *testing.T) {
+	feedback := map[string]JoinOrderStageFeedback{
+		"stage": {StageFingerprint: "stage", SampleCount: 10, WeightPercent: 80},
+	}
+	candidates := []joinOrderDPState{
+		{feedbackApplied: true},
+		{},
+		{feedbackApplied: true},
+		{},
+		{},
+	}
+	matched := 0
+	for _, candidate := range candidates {
+		if candidate.feedbackApplied {
+			matched++
+		}
+	}
+	got := joinOrderDPFrontierBudgetForSubsetCounts(feedback, len(candidates), matched)
+	want := joinOrderDPFrontierBudgetForSubset(feedback, candidates)
+	if got != want {
+		t.Fatalf("count-based budget=%d, slice-based budget=%d", got, want)
+	}
+}
