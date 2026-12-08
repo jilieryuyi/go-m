@@ -338,20 +338,22 @@ func TestOptimizeInnerJoinOrderRejectsUnsafeOrInvalidGraphs(t *testing.T) {
 	}); err == nil {
 		t.Fatal("expected disconnected graph to be rejected")
 	}
-	if _, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+	if plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
 		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
 		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
 		{LeftRelation: 2, RightRelation: 0, LeftKey: "k", RightKey: "k"},
-	}); err == nil {
-		t.Fatal("expected cyclic predicate graph to be rejected")
+	}); err != nil {
+		t.Fatalf("connected cyclic predicate graph should be optimized: %v", err)
+	} else if len(plan.RelationOrder) != 3 || !plan.UsedHeuristic {
+		t.Fatalf("unexpected cyclic graph plan: %+v", plan)
 	}
 	if _, err := OptimizeInnerJoinOrder(relations[:2], []JoinOrderPredicate{
 		{LeftRelation: 0, RightRelation: 0, LeftKey: "k", RightKey: "k"},
 	}); err == nil {
 		t.Fatal("expected self-join predicate to be rejected")
 	}
-	if _, err := OptimizeInnerJoinOrder(make([]JoinOrderRelation, 9), nil); err == nil {
-		t.Fatal("expected components larger than eight relations to be rejected")
+	if _, err := OptimizeInnerJoinOrder(make([]JoinOrderRelation, 13), nil); err == nil {
+		t.Fatal("expected components larger than twelve relations to be rejected")
 	}
 }
 
@@ -448,3 +450,45 @@ func TestApplyJoinResidualSelectivityAvoidsIntermediateOverflow(t *testing.T) {
 		t.Fatalf("identity ratio=%d, want %d", got, max)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderUsesAllPredicatesBetweenRelations(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 1000, DistinctKeys: map[string]uint64{
+			"tenant": 100, "region": 10,
+		}},
+		{Name: "right", Rows: 1000, DistinctKeys: map[string]uint64{
+			"tenant_id": 100, "region_code": 10,
+		}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "tenant", RightKey: "tenant_id"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "region", RightKey: "region_code"},
+	})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 10000 {
+		t.Fatalf("second equality predicate was not applied to cardinality: %+v", plan)
+	}
+	if !plan.UsedHeuristic { t.Fatal("multiple equality constraints must be marked heuristic") }
+}
+
+func TestOptimizeInnerJoinOrderSupportsTwelveRelations(t *testing.T) {
+	const count = 12
+	relations := make([]JoinOrderRelation, count)
+	predicates := make([]JoinOrderPredicate, 0, count-1)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{Name: fmt.Sprintf("r%d", i), Rows: uint64(100 + i),
+			DistinctKeys: map[string]uint64{"k": uint64(10 + i)}}
+		if i > 0 {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i-1, RightRelation: i, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	if len(plan.RelationOrder) != count || len(plan.EstimatedRowsAfterStep) != count-1 {
+		t.Fatalf("unexpected 12-relation plan: %+v", plan)
+	}
+}
+
