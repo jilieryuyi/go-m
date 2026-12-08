@@ -800,8 +800,8 @@ func TestOptimizeInnerJoinOrderBoundsAndFallsBackForFrequencyMetadata(t *testing
 			LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
 		}})
 		if err != nil { t.Fatal(err) }
-		if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 || plan.EstimatedJoinSkewRatioAfterStep[0] != 100 {
-			t.Fatalf("frequencies must be clamped to ten rows per input before propagation: %+v", plan)
+		if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 || plan.EstimatedJoinSkewRatioAfterStep[0] != 10 {
+			t.Fatalf("input frequencies and the joined bucket must be bounded by their respective row counts: %+v", plan)
 		}
 		if relations[0].MaxKeyFrequency["k"] != 99 || relations[1].MaxKeyFrequency["k"] != 99 {
 			t.Fatal("optimizer must not mutate caller-owned frequency metadata")
