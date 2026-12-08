@@ -175,7 +175,6 @@ type streamJoinIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
-	replayTerminalErr bool
 	stats *TableExecutionStats
 	nodeID string
 	// outputReservation owns the provisional charge for one unpublished row.
@@ -639,7 +638,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		it.terminalErr = resultErr
 	}()
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
-	if err:=it.initialize(ctx);err!=nil{it.replayTerminalErr = true; return Value{},false,err}
+	if err := it.initialize(ctx); err != nil {
+		return Value{}, false, err
+	}
 	for {
 		if it.haveLeft {
 			if err := it.prepareLeftKey(ctx); err != nil {
