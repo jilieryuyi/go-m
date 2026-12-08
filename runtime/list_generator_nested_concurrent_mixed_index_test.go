@@ -1,8 +1,7 @@
 package runtime
 
-import "context"
-
 import (
+	"context"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -215,5 +214,164 @@ func TestNestedListGeneratorCanceledWaiterDoesNotPoisonActiveProducer(t *testing
 	}
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("inner producer calls=%d, want exactly one", got)
+	}
+}
+
+
+// P10-895 exercises cancellation isolation across three nested memoized
+// generators when several waiters share one in-flight outer item.
+func TestThreeLevelNestedListGeneratorMixedCanceledWaiters(t *testing.T) {
+	const waiterCount = 12
+	const canceledCount = 5
+
+	innerEntered := make(chan struct{})
+	releaseInner := make(chan struct{})
+	var innerCalls atomic.Int32
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index != 0 {
+			return Value{}, false, errors.New("inner generator received unexpected index")
+		}
+		if innerCalls.Add(1) != 1 {
+			return Value{}, false, errors.New("inner producer invoked more than once")
+		}
+		close(innerEntered)
+		<-releaseInner
+		return NumberFromInt64(895), true, nil
+	}
+	innerList := Value{kind: KindList, listGenerator: inner}
+
+	var middleCalls atomic.Int32
+	middle := &listGeneratorData{}
+	middle.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		if middleCalls.Add(1) != 1 {
+			return Value{}, false, errors.New("middle producer invoked more than once")
+		}
+		value, err := innerList.ListItem(ctx, index)
+		return value, err == nil, err
+	}
+	middleList := Value{kind: KindList, listGenerator: middle}
+
+	var outerCalls atomic.Int32
+	outer := &listGeneratorData{}
+	outer.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		if outerCalls.Add(1) != 1 {
+			return Value{}, false, errors.New("outer producer invoked more than once")
+		}
+		value, err := middleList.ListItem(ctx, index)
+		return value, err == nil, err
+	}
+	outerList := Value{kind: KindList, listGenerator: outer}
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		value, err := outerList.ListItem(NewEvaluationContext(), 0)
+		if err == nil && value.String() != NumberFromInt64(895).String() {
+			err = errors.New("outer owner received incorrect nested value")
+		}
+		ownerResult <- err
+	}()
+	select {
+	case <-innerEntered:
+	case <-time.After(2 * time.Second):
+		close(releaseInner)
+		t.Fatal("three-level inner producer did not start")
+	}
+
+	type waiter struct {
+		ctx    *nestedGeneratorWaiterContext
+		cancel context.CancelFunc
+		result chan error
+	}
+	waiters := make([]waiter, waiterCount)
+	for i := range waiters {
+		base, cancel := context.WithCancel(context.Background())
+		ctx := &nestedGeneratorWaiterContext{Context: base}
+		result := make(chan error, 1)
+		waiters[i] = waiter{ctx: ctx, cancel: cancel, result: result}
+		go func(w waiter) {
+			value, err := outerList.ListItem(NewEvaluationContextWithContext(w.ctx), 0)
+			if err == nil && value.String() != NumberFromInt64(895).String() {
+				err = errors.New("nested waiter received incorrect value")
+			}
+			w.result <- err
+		}(waiters[i])
+	}
+
+	registrationDeadline := time.Now().Add(2 * time.Second)
+	for {
+		registered := 0
+		for i := range waiters {
+			if waiters[i].ctx.registrations.Load() > 0 {
+				registered++
+			}
+		}
+		if registered == waiterCount {
+			break
+		}
+		if time.Now().After(registrationDeadline) {
+			for i := range waiters {
+				waiters[i].cancel()
+			}
+			close(releaseInner)
+			t.Fatalf("only %d/%d waiters joined the outer in-flight item", registered, waiterCount)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	for i := 0; i < canceledCount; i++ {
+		waiters[i].cancel()
+	}
+	for i := 0; i < canceledCount; i++ {
+		select {
+		case err := <-waiters[i].result:
+			if !errors.Is(err, context.Canceled) {
+				close(releaseInner)
+				t.Fatalf("canceled waiter %d error=%v, want context.Canceled", i, err)
+			}
+		case <-time.After(2 * time.Second):
+			close(releaseInner)
+			t.Fatalf("canceled waiter %d did not return independently", i)
+		}
+	}
+
+	if got := innerCalls.Load(); got != 1 {
+		close(releaseInner)
+		t.Fatalf("inner producer calls before publication=%d, want 1", got)
+	}
+	close(releaseInner)
+
+	if err := <-ownerResult; err != nil {
+		t.Fatalf("outer owner failed after waiter cancellations: %v", err)
+	}
+	for i := canceledCount; i < waiterCount; i++ {
+		select {
+		case err := <-waiters[i].result:
+			if err != nil {
+				t.Fatalf("live waiter %d failed: %v", i, err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("live waiter %d remained blocked after publication", i)
+		}
+	}
+
+	if got := innerCalls.Load(); got != 1 {
+		t.Fatalf("inner producer calls=%d, want 1", got)
+	}
+	if got := middleCalls.Load(); got != 1 {
+		t.Fatalf("middle producer calls=%d, want 1", got)
+	}
+	if got := outerCalls.Load(); got != 1 {
+		t.Fatalf("outer producer calls=%d, want 1", got)
+	}
+	for name, generator := range map[string]*listGeneratorData{
+		"inner": inner, "middle": middle, "outer": outer,
+	} {
+		generator.mu.Lock()
+		length, done, err, generating := len(generator.items), generator.done, generator.err, generator.generating
+		generator.mu.Unlock()
+		if length != 1 || done || err != nil || generating {
+			t.Fatalf("%s state: items=%d done=%t err=%v generating=%t", name, length, done, err, generating)
+		}
 	}
 }
