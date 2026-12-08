@@ -1463,3 +1463,12 @@ After successful right-side materialization, streaming Join drops the original b
 - Exact histogram propagation remains restricted to one connecting predicate with no residual selectivity factors; unrelated distributions are not carried forward.
 - Details: `docs/P10-1333.md`.
 - Local tests, race, vet, and benchmarks were not executed. The latest five-job workflow failed, but GitHub job-log download returned 404 BlobNotFound; no test output was available and the cause remains unresolved.
+
+
+## P10-1334 — Multi-branch exact histogram isolation
+
+- Added sibling-result isolation coverage for the exact value-frequency map constructor.
+- Added a four-relation cyclic Join regression that explores alternative DP orders, checks deterministic repeated planning, and verifies the optimizer does not mutate caller-owned exact histograms.
+- Reviewed the CI workflow and latest five-job run. Every job, including runner/artifact smoke, is marked failed; log retrieval returns 404 BlobNotFound. The failure cause remains undetermined, and no unsupported workflow edits were made.
+- Local Go tests, race detector, and vet were not executed in this session.
+- Details: `docs/P10-1334.md`.
