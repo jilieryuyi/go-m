@@ -5434,3 +5434,7 @@ Added a focused frontier-level regression with eight distinct candidates and a t
 ## P10-1227 — Multi-key continuation reservation priority
 
 Added an eight-candidate, three-slot frontier fixture with four distinct future join-key winners competing for two continuation slots after minimum-cardinality protection. The expected survivors are the minimum-cardinality candidate plus the two highest-priority continuation candidates; the test repeats with reverse key insertion order to ensure map/key iteration cannot affect the selected set. This characterizes deterministic work-first reservation under capacity pressure, not global optimality. Details: `docs/P10-1227.md`. CI/local execution remain unverified; recent Actions runs report five failed jobs without accessible logs.
+
+## P10-1228 — Frontier retention invariance under candidate ordering
+
+Extended the multi-key, capacity-constrained Frontier regression to compare original candidate/key insertion order, reversed key insertion order, and reversed candidate slice order. All three representations must retain the same semantic candidate identities. This checks that candidate generation order and map iteration do not influence which continuation reservations fit. It establishes determinism, not global optimality of work-first ranking; downstream regret still requires a full multi-stage cost comparison. Details: `docs/P10-1228.md`. CI and local Go execution remain unverified; recent Actions runs expose five failed jobs without logs.
