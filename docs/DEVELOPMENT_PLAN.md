@@ -1,3 +1,12 @@
+# P10-1151 — Concurrent stale-lock recovery contention tests
+
+- [x] Stress token-verified lifecycle-lock recovery with concurrent contenders.
+- [x] Stress uninitialized empty-lock recovery with concurrent contenders.
+- [x] Assert a single successful recovery, canonical-path removal, no quarantine residue, and subsequent reacquisition.
+- [x] Repeat contention scenarios to exercise scheduling variation.
+- [ ] Run focused tests repeatedly and under race detector on supported filesystems.
+- [ ] Run full tests, vet, fuzz, and platform-specific filesystem validation on exact HEAD.
+
 # P10-1150 — Read-only persistence health inspection
 
 - [x] Combine lifecycle and snapshot-I/O lock inspection in one diagnostic report.
