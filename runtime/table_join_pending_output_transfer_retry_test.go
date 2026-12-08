@@ -91,9 +91,11 @@ func TestStreamJoinPendingOutputReservationSurvivesRepeatedFailedTransfers(t *te
 		t.Fatalf("successful transfer charges: old=%d new=%d, want 0/%d",
 			firstOwner.BytesConsumed(), finalOwner.BytesConsumed(), outputBytes)
 	}
-	for name, want := range map[string]string{"id": "31", "payload": `"retained-output"`, "key": "31"} {
+	for name, want := range map[string]string{"id": "31", "payload": "retained-output", "key": "31"} {
 		value, found, fieldErr := row.FieldWithContext(name, finalOwner)
-		if fieldErr != nil || !found || value.String() != want {
+		got := value.String()
+		if name == "payload" { got, _ = value.Text() }
+		if fieldErr != nil || !found || got != want {
 			t.Fatalf("output %s=(%v, found=%t, err=%v), want %q", name, value, found, fieldErr, want)
 		}
 	}
