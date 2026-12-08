@@ -1,3 +1,4 @@
+- [P10-1060 — Reuse eager Distinct row scratch budget](docs/P10-1060.md)
 - [P10-1059 — Incremental eager Distinct index budgeting](docs/P10-1059.md)
 - [P10-1058 — Pre-size canonical table key builders](docs/P10-1058.md)
 - [P10-1057 — Join fallback and selectivity benchmark expansion](docs/P10-1057.md)
