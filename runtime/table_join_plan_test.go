@@ -526,12 +526,28 @@ func TestOptimizeInnerJoinOrderIsIndependentOfPredicateInputOrder(t *testing.T) 
 			ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2},
 		{LeftRelation: 0, RightRelation: 1, LeftKey: "status", RightKey: "state"},
 	}
-	forward, err := OptimizeInnerJoinOrder(relations, predicates)
-	if err != nil { t.Fatal(err) }
-	reversedPredicates := []JoinOrderPredicate{predicates[2], predicates[1], predicates[0]}
-	reversed, err := OptimizeInnerJoinOrder(relations, reversedPredicates)
-	if err != nil { t.Fatal(err) }
-	if !reflect.DeepEqual(forward, reversed) {
-		t.Fatalf("predicate slice order changed the plan:\nforward:  %+v\nreversed: %+v", forward, reversed)
+	want, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Exercise every ordering, not only the forward/reverse pair. Equal-rank
+	// predicates must be resolved by their canonical identity, not input order.
+	permutations := [][]int{
+		{0, 1, 2}, {0, 2, 1}, {1, 0, 2},
+		{1, 2, 0}, {2, 0, 1}, {2, 1, 0},
+	}
+	for _, permutation := range permutations {
+		reordered := make([]JoinOrderPredicate, len(permutation))
+		for i, index := range permutation {
+			reordered[i] = predicates[index]
+		}
+		got, err := OptimizeInnerJoinOrder(relations, reordered)
+		if err != nil {
+			t.Fatalf("permutation %v: %v", permutation, err)
+		}
+		if !reflect.DeepEqual(want, got) {
+			t.Fatalf("permutation %v changed the plan:\nwant: %+v\n got: %+v", permutation, want, got)
+		}
 	}
 }
