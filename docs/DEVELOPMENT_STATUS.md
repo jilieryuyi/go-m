@@ -1,3 +1,9 @@
+## P10-1076 — LeftSemi short-circuit telemetry
+
+Added `ShortCircuitProbeRows` to Join operator statistics. The streaming iterator increments it when LeftSemi finds a match and skips the rest of that probe bucket. Cost estimates preserve the count and a separate observation flag. Candidate comparison cost remains based on actual `CandidatePairs`; no extra discount is applied, avoiding double-counting. Tests cover all eight Join kinds and telemetry conversion. Details: `docs/P10-1076.md`.
+
+Tests are committed but not executed because hosted Actions has not allocated runners.
+
 ## P10-1075 — Join cardinality prior for missing statistics
 
 Corrected an optimistic cost-model assumption: absent hash distribution counters no longer imply one distinct key per build row. Unknown distributions now use a deterministic square-root distinct-key prior, with explicit `HasObservedBuildDistribution` and `UsedHeuristicCardinality` fields so downstream planning/explain consumers can distinguish measured values from estimates. Observed cardinality counters continue to take precedence. The integer square-root ceiling is division-based and safe at `MaxUint64`. Regression tests cover unknown versus observed distributions and integer boundaries. Details: `docs/P10-1075.md`.
