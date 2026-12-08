@@ -529,3 +529,54 @@ func TestRetainedByteReservationMultiHopTransferKeepsLatestOwner(t *testing.T) {
 		t.Fatalf("undersized context retained %d bytes after Release, want 0", got)
 	}
 }
+
+
+// Transfer and Release may be invoked by independent result-lifecycle paths.
+// The reservation mutex must make the winner authoritative: a concurrent
+// release refunds the charge from whichever context currently owns it.
+func TestRetainedByteReservationConcurrentTransferAndReleaseAreBalanced(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 4096)
+	destinations := make([]*EvaluationContext, 8)
+	for i := range destinations {
+		destinations[i] = NewEvaluationContextWithLimits(nil, 100, 4096)
+	}
+	reservation := newRetainedByteReservation(origin)
+	if err := reservation.Reserve(256); err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, destination := range destinations {
+		destination := destination
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_ = reservation.Transfer(destination)
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		reservation.Release()
+	}()
+	close(start)
+	wg.Wait()
+
+	if got := reservation.Bytes(); got != 0 {
+		t.Fatalf("reservation retained %d bytes after concurrent lifecycle operations, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context retained %d bytes, want 0", got)
+	}
+	for i, destination := range destinations {
+		if got := destination.BytesConsumed(); got != 0 {
+			t.Fatalf("destination %d retained %d bytes, want 0", i, got)
+		}
+	}
+	if err := reservation.Reserve(1); err == nil {
+		t.Fatal("released reservation unexpectedly accepted a new charge")
+	}
+}
