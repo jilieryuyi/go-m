@@ -1,0 +1,64 @@
+package runtime
+
+import (
+	"fmt"
+	"testing"
+)
+
+func makeJoinOrderBenchmarkInput(relationCount int, dense bool) ([]JoinOrderRelation, []JoinOrderPredicate) {
+	relations := make([]JoinOrderRelation, relationCount)
+	predicates := make([]JoinOrderPredicate, 0, relationCount*2)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("r%d", i),
+			Rows: uint64(1000 + i*137),
+			DistinctKeys: map[string]uint64{
+				"id": uint64(100 + i*11),
+			},
+			MaxKeyFrequency: map[string]uint64{
+				"id": uint64(15 + i),
+			},
+		}
+	}
+	add := func(left, right int) {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: left,
+			RightRelation: right,
+			LeftKey: "id",
+			RightKey: "id",
+		})
+	}
+	for i := 1; i < relationCount; i++ {
+		add(i-1, i)
+	}
+	if dense {
+		for i := 0; i < relationCount; i++ {
+			for j := i + 2; j < relationCount; j++ {
+				add(i, j)
+			}
+		}
+	}
+	return relations, predicates
+}
+
+func BenchmarkOptimizeInnerJoinOrder(b *testing.B) {
+	for _, relationCount := range []int{4, 6, 8, 10, 12} {
+		for _, dense := range []bool{false, true} {
+			name := fmt.Sprintf("relations_%02d/dense_%t", relationCount, dense)
+			b.Run(name, func(b *testing.B) {
+				relations, predicates := makeJoinOrderBenchmarkInput(relationCount, dense)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					plan, err := OptimizeInnerJoinOrder(relations, predicates)
+					if err != nil {
+						b.Fatal(err)
+					}
+					if len(plan.RelationOrder) != relationCount {
+						b.Fatalf("plan has %d relations, want %d", len(plan.RelationOrder), relationCount)
+					}
+				}
+			})
+		}
+	}
+}
