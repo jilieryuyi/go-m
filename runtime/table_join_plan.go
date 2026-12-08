@@ -1318,13 +1318,11 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 			stats.Groups = 1
 		}
 	}
-	summaries := make([]joinOrderDPStateSummary, len(keys))
-	for i, key := range keys { summaries[i] = summarizeJoinOrderDPState(states[key]) }
 	frontierKeys := make([]string, 0, len(keys))
 	frontierSummaries := make([]joinOrderDPStateSummary, 0, len(keys))
-	for candidateIndex, candidateKey := range keys {
+	for _, candidateKey := range keys {
 		candidate := states[candidateKey]
-		candidateSummary := summaries[candidateIndex]
+		candidateSummary := summarizeJoinOrderDPState(candidate)
 		dominated := false
 		for i, existingKey := range frontierKeys {
 			if stats != nil { stats.DominanceComparisons++ }
@@ -1417,13 +1415,11 @@ func pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states map[string
 	}
 	for _, group := range groups.ordered {
 		groupKeys := groups.byKey[group]
-		summaries := make([]joinOrderDPStateSummary, len(groupKeys))
-		for i, key := range groupKeys { summaries[i] = summarizeJoinOrderDPState(states[key]) }
 		frontierKeys := make([]string, 0, len(groupKeys))
 		frontierSummaries := make([]joinOrderDPStateSummary, 0, len(groupKeys))
-		for candidateIndex, candidateKey := range groupKeys {
+		for _, candidateKey := range groupKeys {
 			candidate := states[candidateKey]
-			candidateSummary := summaries[candidateIndex]
+			candidateSummary := summarizeJoinOrderDPState(candidate)
 			dominated := false
 			for i, existingKey := range frontierKeys {
 				if stats != nil { stats.DominanceComparisons++ }
