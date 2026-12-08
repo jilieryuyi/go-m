@@ -1,3 +1,10 @@
+## P10-923 — eager ToRecords row-storage sharing
+
+- [x] Audit materialization, Buffer, Rows, and ToRecords copy behavior.
+- [x] Share immutable table row storage in eager ToRecords without weakening public list isolation.
+- [x] Add ownership and detached-access regression coverage.
+- [ ] Execute focused tests and full Go validation on exact HEAD.
+
 ## P10-922 — nested table ownership transfer
 
 - [x] Audit TableValue and Value.Table snapshot-copy behavior in nested operators.
