@@ -105,3 +105,34 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 		t.Fatal("expected mismatched optimizer order to be rejected")
 	}
 }
+
+func TestBuiltJoinStatsRejectsMissingOrTamperedDescriptor(t *testing.T) {
+	plain, err := NewTable([]TableColumn{{Name:"id"}}, []Value{mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1}}
+	if _, _, err := plain.IterateWithBuiltJoinPlanStats(plan); err == nil {
+		t.Fatal("expected a table without a builder descriptor to be rejected")
+	}
+
+	left, err := NewTable([]TableColumn{{Name:"left_id"}}, []Value{mustRecord(t, RecordField{Name:"left_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t, RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"left_id",RightKey:"right_id"}}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates, plan)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(plan)
+	if err != nil { t.Fatal(err) }
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	snapshot := stats.Snapshot()
+	snapshot.JoinOrderExecutionFingerprint = "tampered"
+	if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err == nil {
+		t.Fatal("expected tampered descriptor fingerprint to be rejected")
+	}
+}
