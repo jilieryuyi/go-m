@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestJoinOrderAccuracyTrackerExportRestore(t *testing.T) {
@@ -154,5 +155,63 @@ func TestJoinOrderAccuracyTrackerConcurrentObserveAndSnapshot(t *testing.T) {
 		if accuracy.SampleCount != executions {
 			t.Fatalf("concurrent sample count=%d, want %d", accuracy.SampleCount, executions)
 		}
+	}
+}
+
+func TestJoinOrderAccuracyTrackerObserveStatsUsesExecutionPlanMapping(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeIDs := make([]string, len(plan.EstimatedRowsAfterStep))
+	nodes := make(map[string]TableOperatorStats, len(nodeIDs))
+	operations := make(map[string]string, len(nodeIDs))
+	for i, rows := range plan.EstimatedRowsAfterStep {
+		id := fmt.Sprintf("join-stage-%d", i)
+		nodeIDs[i] = id
+		nodes[id] = TableOperatorStats{RowsOut: rows * 2, RowsOutObserved: true}
+		operations[id] = "Join"
+	}
+	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "stats-execution-1",
+		JoinOrderRelationOrder: append([]int(nil), plan.RelationOrder...),
+		JoinOrderJoinNodeIDsInExecutionOrder: nodeIDs,
+		Closed: true,
+		Completed: true,
+		Nodes: nodes,
+		NodeOperations: operations,
+	}
+	observedAt := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	if err := tracker.ObserveStats(planID, relations, predicates, plan, snapshot, observedAt); err != nil {
+		t.Fatal(err)
+	}
+	for _, accuracy := range tracker.Snapshot() {
+		if accuracy.SampleCount != 1 || accuracy.MeanAbsoluteErrorPercent != 50 {
+			t.Fatalf("unexpected stats-derived accuracy: %+v", accuracy)
+		}
+	}
+	if err := tracker.ObserveStats(planID, relations, predicates, plan, snapshot, observedAt); err == nil {
+		t.Fatal("repeated execution snapshot must be rejected")
+	}
+}
+
+func TestJoinOrderAccuracyTrackerObserveStatsRejectsPlanOrderMismatch(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(2)
+	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "wrong-order",
+		JoinOrderRelationOrder: []int{999},
+		JoinOrderJoinNodeIDsInExecutionOrder: []string{"join-0"},
+		Closed: true,
+		Completed: true,
+		Nodes: map[string]TableOperatorStats{"join-0": {RowsOut: 1, RowsOutObserved: true}},
+		NodeOperations: map[string]string{"join-0": "Join"},
+	}
+	if err := tracker.ObserveStats(planID, relations, predicates, plan, snapshot, time.Now()); err == nil {
+		t.Fatal("snapshot with a different optimizer relation order must be rejected")
+	}
+	if len(tracker.Snapshot()) != 0 {
+		t.Fatal("rejected snapshot must not mutate tracker")
 	}
 }
