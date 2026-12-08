@@ -556,3 +556,46 @@ func TestJoinOrderPartitionedFrontierReusesBufferAcrossSingletonGroups(t *testin
 		t.Fatalf("frontier buffer allocations=%d, want 1 for %d singleton groups", stats.FrontierBufferAllocations, len(groups.byKey))
 	}
 }
+
+func TestJoinOrderParetoBenchmarkShapesRemainDifferentiallyEquivalent(t *testing.T) {
+	for _, shape := range []struct {
+		name string
+		groupCount int
+	}{
+		{name: "homogeneous", groupCount: 1},
+		{name: "partitioned_4", groupCount: 4},
+		{name: "partitioned_16", groupCount: 16},
+	} {
+		t.Run(shape.name, func(t *testing.T) {
+			input := makeJoinOrderParetoPartitionedBenchmarkStates(96, shape.groupCount)
+			groups := buildJoinOrderParetoCompatibilityGroups(input)
+			if len(groups.byKey) != shape.groupCount {
+				t.Fatalf("compatibility groups=%d, want %d", len(groups.byKey), shape.groupCount)
+			}
+			reference := cloneJoinOrderParetoTestStates(input)
+			pruneJoinOrderDominatedStatesPairwise(reference, nil)
+			for _, strategy := range []struct {
+				name string
+				prune func(map[string]joinOrderDPState)
+			}{
+				{name: "incremental", prune: func(states map[string]joinOrderDPState) {
+					pruneJoinOrderDominatedStatesIncremental(states, nil)
+				}},
+				{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState) {
+					pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+				}},
+				{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
+					pruneJoinOrderDominatedStatesAdaptive(states, nil)
+				}},
+			} {
+				t.Run(strategy.name, func(t *testing.T) {
+					got := cloneJoinOrderParetoTestStates(input)
+					strategy.prune(got)
+					if !reflect.DeepEqual(joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(reference)) {
+						t.Fatalf("retained keys differ from pairwise reference: got=%v want=%v", joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(reference))
+					}
+				})
+			}
+		})
+	}
+}
