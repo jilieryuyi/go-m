@@ -61,3 +61,44 @@ func TestTableSortComparerReturningZeroPreservesInputOrder(t *testing.T) {
 		t.Fatalf("zero comparer changed input order: %s, %s", firstID.String(), secondID.String())
 	}
 }
+
+func TestTableSortLazyKeyCancellationStopsRemainingKeysOnSameRow(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	secondKeyCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			cancel()
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			secondKeyCalls++
+			return NumberFromInt64(2), nil
+		})},
+	})
+	table := &Table{
+		columns: []TableColumn{{Name: "first"}, {Name: "second"}},
+		rows: []Value{
+			row,
+			mustRecord(t,
+				RecordField{Name: "first", Value: NumberFromInt64(2)},
+				RecordField{Name: "second", Value: NumberFromInt64(1)},
+			),
+		},
+	}
+	ctx := NewEvaluationContextWithContext(host)
+	_, err := table.SortBy(ctx, []SortCriterion{
+		{Column: "first"},
+		{Column: "second"},
+	}, Value{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("SortBy error = %v, want context.Canceled", err)
+	}
+	if secondKeyCalls != 0 {
+		t.Fatalf("second key thunk calls = %d, want 0 after first key canceled", secondKeyCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary sort working set retained %d bytes after cancellation, want 0", got)
+	}
+}
