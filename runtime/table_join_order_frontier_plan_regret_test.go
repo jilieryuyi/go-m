@@ -471,6 +471,12 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if policyStats.runs != 16 {
 		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
 	}
+	if policyStats.adaptiveBudgetExpansions !=
+		policyStats.adaptiveExpansionGapNarrowed+policyStats.adaptiveExpansionNoNarrowing {
+		t.Fatalf("adaptive expansion classification mismatch: expansions=%d narrowed=%d no_narrowing=%d",
+			policyStats.adaptiveBudgetExpansions, policyStats.adaptiveExpansionGapNarrowed,
+			policyStats.adaptiveExpansionNoNarrowing)
+	}
 	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d adaptive_budget_events=%d adaptive_baseline_budget=%d adaptive_final_budget=%d adaptive_expansions=%d adaptive_contractions=%d adaptive_unchanged=%d adaptive_baseline_gap_total=%d adaptive_final_gap_total=%d adaptive_gap_narrowed=%d adaptive_gap_widened=%d adaptive_gap_unchanged=%d adaptive_gap_narrowing_total=%d adaptive_gap_widening_total=%d adaptive_expansion_slots=%d adaptive_expansion_gap_narrowed=%d adaptive_expansion_no_narrowing=%d adaptive_expansion_gap_benefit=%d adaptive_contraction_slots=%d adaptive_contraction_gap_widened=%d",
 		policyStats.runs, policyStats.dynamicWins, policyStats.ties, policyStats.dynamicLosses,
 		policyStats.adaptiveWins, policyStats.adaptiveTies, policyStats.adaptiveLosses,
