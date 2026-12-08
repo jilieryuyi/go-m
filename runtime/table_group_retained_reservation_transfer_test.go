@@ -58,9 +58,9 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 	if _, ok, err := iterator.Next(retry); err != nil || !ok {
 		t.Fatalf("healthy retry=(ok=%t, err=%v), want grouped row", ok, err)
 	}
-	if reservation.Context() != retry || first.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
-		t.Fatalf("after output reservation owner=%p old/new bytes=%d/%d; want retry owner and no retained input charge after completion",
-			reservation.Context(), first.BytesConsumed(), retry.BytesConsumed())
+	if reservation.Bytes() != 0 || first.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
+		t.Fatalf("after output reservation bytes=%d old/new context bytes=%d/%d; want released retained rows",
+			reservation.Bytes(), first.BytesConsumed(), retry.BytesConsumed())
 	}
 	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 3 {
 		t.Fatalf("nested iterator Next calls left/right=%d/%d, want 2/3", leftIterator.nextCalls, rightIterator.nextCalls)
