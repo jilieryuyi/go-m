@@ -16,9 +16,12 @@ type JoinCostInput struct {
 	// CandidatePairs is populated only when HasObservedCandidates is true.
 	CandidatePairs uint64
 	HasObservedCandidates bool
-	// HasObservedBuildDistribution indicates that distinct/duplicate/max-bucket
-	// counters came from an actual build-side index traversal.
+	// HasObservedBuildDistribution indicates that some distribution counters
+	// came from an actual build-side index traversal.
 	HasObservedBuildDistribution bool
+	DistinctKeysObserved bool
+	DuplicateRowsObserved bool
+	MaxBucketRowsObserved bool
 }
 
 // JoinStatisticsQuality describes how much trust the cost model can place
@@ -78,31 +81,27 @@ type JoinCostEstimate struct {
 
 // classifyJoinStatistics distinguishes missing counters from partial observations
 // and rejects mutually impossible distribution summaries before they affect cost.
-func classifyJoinStatistics(rows, distinct, duplicates, maxBucket uint64, observed bool) JoinStatisticsQuality {
+func classifyJoinStatistics(rows, distinct, duplicates, maxBucket uint64, distinctObserved, duplicatesObserved, maxBucketObserved bool) JoinStatisticsQuality {
+	observedCount := 0
+	if distinctObserved { observedCount++ }
+	if duplicatesObserved { observedCount++ }
+	if maxBucketObserved { observedCount++ }
 	if rows == 0 {
-		if observed {
-			return JoinStatisticsComplete
-		}
+		if observedCount == 3 { return JoinStatisticsComplete }
+		if observedCount > 0 { return JoinStatisticsPartial }
 		return JoinStatisticsUnknown
 	}
-	if !observed && distinct == 0 && duplicates == 0 && maxBucket == 0 {
-		return JoinStatisticsHeuristic
-	}
-	if distinct > rows || duplicates > rows || maxBucket > rows {
+	if observedCount == 0 { return JoinStatisticsHeuristic }
+	if (distinctObserved && distinct > rows) || (duplicatesObserved && duplicates > rows) || (maxBucketObserved && maxBucket > rows) {
 		return JoinStatisticsInconsistent
 	}
-	if distinct > 0 && duplicates > 0 && saturatingAdd(distinct, duplicates) != rows {
+	if distinctObserved && duplicatesObserved && saturatingAdd(distinct, duplicates) != rows {
 		return JoinStatisticsInconsistent
 	}
-	if distinct > 0 && maxBucket > 0 && maxBucket > rows-distinct+1 {
+	if distinctObserved && maxBucketObserved && distinct > 0 && maxBucket > rows-distinct+1 {
 		return JoinStatisticsInconsistent
 	}
-	if distinct > 0 && maxBucket > 0 {
-		if (duplicates > 0 && saturatingAdd(distinct, duplicates) == rows) ||
-			(distinct == rows && maxBucket == 1) {
-			return JoinStatisticsComplete
-		}
-	}
+	if observedCount == 3 { return JoinStatisticsComplete }
 	return JoinStatisticsPartial
 }
 
@@ -131,10 +130,12 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	// A missing distribution is not evidence of zero duplicates. Assuming
 	// every row has a unique key systematically understates work, so use a
 	// deterministic square-root cardinality prior until measurements arrive.
-	distributionObserved := in.HasObservedBuildDistribution ||
-		in.DistinctKeys > 0 || in.DuplicateRows > 0 || in.MaxBucketRows > 0
+	distinctObserved := in.DistinctKeysObserved || in.DistinctKeys > 0
+	duplicatesObserved := in.DuplicateRowsObserved || in.DuplicateRows > 0
+	maxBucketObserved := in.MaxBucketRowsObserved || in.MaxBucketRows > 0
+	distributionObserved := in.HasObservedBuildDistribution || distinctObserved || duplicatesObserved || maxBucketObserved
 	out.HasObservedBuildDistribution = distributionObserved
-	out.StatisticsQuality = classifyJoinStatistics(hashableRows, in.DistinctKeys, in.DuplicateRows, in.MaxBucketRows, distributionObserved)
+	out.StatisticsQuality = classifyJoinStatistics(hashableRows, in.DistinctKeys, in.DuplicateRows, in.MaxBucketRows, distinctObserved, duplicatesObserved, maxBucketObserved)
 	if out.StatisticsQuality == JoinStatisticsInconsistent {
 		// Conflicting counters are not a safe cardinality basis. Fall back to
 		// the deterministic prior while retaining the clamped hot-bucket risk.
@@ -222,8 +223,11 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 		BuildRows: stats.BuildRows,
 		ProbeRows: stats.ProbeRows,
 		DistinctKeys: stats.JoinHashDistinctKeys,
+		DistinctKeysObserved: stats.JoinHashDistinctKeysObserved,
 		DuplicateRows: stats.JoinHashDuplicateRows,
+		DuplicateRowsObserved: stats.JoinHashDuplicateRowsObserved,
 		MaxBucketRows: stats.JoinMaxHashBucketRows,
+		MaxBucketRowsObserved: stats.JoinMaxHashBucketRowsObserved,
 		FallbackRows: fallbackRows,
 		TracksBuildRows: stats.JoinMatchTrackingBytes > 0,
 		CandidatePairs: stats.CandidatePairs,
@@ -255,8 +259,11 @@ func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows
 		BuildRows: uint64(maxInt(estimate.BuildRows, 0)),
 		ProbeRows: probeRows,
 		DistinctKeys: uint64(maxInt(estimate.HashDistinctKeys, 0)),
+		DistinctKeysObserved: true,
 		DuplicateRows: uint64(maxInt(estimate.HashDuplicateRows, 0)),
+		DuplicateRowsObserved: true,
 		MaxBucketRows: uint64(maxInt(estimate.MaxHashBucketRows, 0)),
+		MaxBucketRowsObserved: true,
 		FallbackRows: fallbackRows,
 		TracksBuildRows: estimate.RightMatchTracking > 0,
 		HasObservedBuildDistribution: true,
