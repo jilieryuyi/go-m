@@ -741,3 +741,20 @@ func TestTableToListLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	}
 	if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
 }
+
+
+func TestTableFromListUsesExactRetainedResultCapacity(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := tableFromList([]Value{ListValue(
+		TextValue("1"), TextValue("2"), TextValue("3"),
+	)}, ctx)
+	if err != nil { t.Fatalf("Table.FromList: %v", err) }
+	table, ok := result.Table()
+	if !ok { t.Fatalf("Table.FromList result kind = %v, want table", result.Kind()) }
+	if got, want := len(table.rows), 3; got != want {
+		t.Fatalf("retained row count = %d, want %d", got, want)
+	}
+	if got, want := cap(table.rows), 3; got != want {
+		t.Fatalf("retained row capacity = %d, want exact capacity %d", got, want)
+	}
+}
