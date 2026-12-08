@@ -421,3 +421,110 @@ func TestJoinProjectFilterKeepsPredicateDependenciesLazy(t *testing.T) {
 		t.Fatalf("payload calls after EOF=%v, want [0 1 0]", payloadCalls)
 	}
 }
+
+
+// P10-791 exercises cancellation while a Filter predicate forces a nested
+// lazy field from a preceding Project. The source row and completed field
+// evaluation must survive so retry does not consume the Join input or rerun
+// the already-completed predicate.
+func TestJoinProjectFilterResumesAfterPredicateDependencyCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	keepCalls, predicateCalls := 0, 0
+	nested := lazyRecordValue([]LazyRecordField{
+		{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keepCalls++
+			if keepCalls == 1 {
+				cancel()
+			}
+			return LogicalValue(true), nil
+		})},
+	})
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(791), nil
+		})},
+		{Name: "meta", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return nested, nil
+		})},
+	})
+	source := &p10789JoinPipelineRows{rows: []Value{leftRow}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "meta"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(791)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := joined.SelectColumnsLazy([]string{"id", "meta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10791NestedProjectedDependency",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			predicateCalls++
+			meta, found, fieldErr := args[0].FieldWithContext("meta", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			keep, found, fieldErr := meta.FieldWithContext("keep", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			return keep, nil
+		},
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := filtered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok ||
+		!errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first Next: ok=%t err=%v, want cancellation during nested predicate field", ok, nextErr)
+	}
+	if keepCalls != 1 || predicateCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after cancellation keep=%d predicate=%d sourceNext=%d, want 1,1,1",
+			keepCalls, predicateCalls, source.nextCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("healthy retry: ok=%t err=%v, want retained joined row", ok, err)
+	}
+	id, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+	if fieldErr != nil || !found || id.String() != "791" {
+		t.Fatalf("retry row id=(%v,%t,%v), want 791", id, found, fieldErr)
+	}
+	if keepCalls != 1 || predicateCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after retry keep=%d predicate=%d sourceNext=%d, want unchanged 1,1,1",
+			keepCalls, predicateCalls, source.nextCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 1 {
+		t.Fatalf("source Next/Close=%d/%d, want 2/1", source.nextCalls, source.closeCalls)
+	}
+}
