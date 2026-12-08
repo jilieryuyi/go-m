@@ -110,7 +110,16 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimate {
 	hashableRows := saturatingAdd(stats.JoinHashDistinctKeys, stats.JoinHashDuplicateRows)
 	fallbackRows := uint64(0)
-	if stats.BuildRows > hashableRows {
+	// A zeroed distribution is ambiguous: it can mean an all-fallback build,
+	// or simply that the caller supplied row estimates without executing the
+	// hash-index build. Infer fallback rows only when index telemetry proves
+	// that the build distribution was actually observed.
+	distributionObserved := stats.BuildRows == 0 ||
+		stats.JoinHashDistinctKeys > 0 ||
+		stats.JoinHashDuplicateRows > 0 ||
+		stats.JoinHashIndexBytes > 0 ||
+		stats.JoinFallbackIndexBytes > 0
+	if distributionObserved && stats.BuildRows > hashableRows {
 		fallbackRows = stats.BuildRows - hashableRows
 	}
 	cost := EstimateJoinCost(JoinCostInput{
