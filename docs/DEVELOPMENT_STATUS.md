@@ -1445,3 +1445,12 @@ After successful right-side materialization, streaming Join drops the original b
 - Existing P10-1330 measured boundary regression asserts zero sort-comparison diagnostics for empty/singleton input; no new benchmark or measured speedup is claimed.
 - Details: `docs/P10-1331.md`.
 - Local validation was not executed. P10-1330 exact-HEAD GitHub Actions reported all five jobs failed; workflow logs were unavailable (404), so root cause remains unresolved and must be investigated before treating CI as a code regression or as infrastructure-only.
+
+
+## P10-1332 — Join DP statistics copy-on-write ownership
+
+- Added regression coverage for unchanged shared reads, first-write branch copying, sibling isolation, and present-zero versus absent-key semantics in `runtime/table_join_stats_cow_test.go`.
+- Added allocation-reporting benchmarks for unchanged and changed copy-on-write paths; benchmark results are pending and no performance claim is made.
+- Confirmed the intended ownership contract: nil branch overlays read immutable parent maps; non-nil overlays are branch-owned. Nested exact-frequency buckets remain shared immutable data and are not mutated by this change.
+- Details: `docs/P10-1332.md`.
+- Local tests, race detector, vet, and benchmarks were not executed in this environment. CI root-cause investigation remains open.
