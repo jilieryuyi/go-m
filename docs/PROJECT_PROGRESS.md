@@ -1,3 +1,7 @@
+## P10-1250 — Compare frontier cost gaps with plan regret
+
+Extended the existing exhaustive-oracle statistics-profile regret test to report, per profile/capacity, final EstimatedWork regret alongside maximum candidate work spread, maximum Top-K boundary gap, and boundary-gap event count. This creates an initial comparative data set without changing optimizer decisions. Metrics are aggregated maxima, not paired per-retention-event observations; they cannot establish statistical correlation or causality and must not yet drive adaptive budgets. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1250.md`.
+
 ## P10-1249 — Frontier candidate cost distribution diagnostics
 
 Added opt-in internal diagnostics for maximum candidate EstimatedWork spread, maximum Top-K retention boundary gap (cheapest excluded minus most expensive retained), and boundary-event count. The helper sorts a temporary cost slice only when diagnostics are requested; optimizer selection behavior and public API are unchanged. Added tests for distribution, boundary arithmetic, aggregation, ties, and boundary conditions. These metrics are observational only and are not yet used to adjust budgets; correlate them with exhaustive-oracle regret first. Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1249.md`.
