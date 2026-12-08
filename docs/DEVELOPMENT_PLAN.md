@@ -1191,3 +1191,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Rank confidence conservatively by the number of heuristic steps in the confidence lineage; use stable work/order ranking for ties.
 - [x] Add focused tests for preserving the fully evidenced path and permutation-invariant selection.
 - [ ] Validate with gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
+
+
+## P10-1348 — Confidence-aware adaptive frontier budget
+
+- [x] Extend the adaptive frontier budget when the strongest-confidence candidate sits just beyond the work-ranked cutoff and the cost boundary is locally ambiguous.
+- [x] Keep the expansion bounded by the existing candidate count and a 2x budget ceiling, with overflow-safe integer arithmetic.
+- [x] Preserve existing boundary-gap adaptation and confidence reservation as independent safeguards.
+- [x] Add near-boundary, remote-candidate, permutation-invariance, and capacity-boundary tests.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
