@@ -158,6 +158,21 @@ func TestCloneColumnLineageBatchesStorageWithoutAliasing(t *testing.T) {
 	if clone[1].SourcePath[0] != "changed" {
 		t.Fatal("separate lineage path slices overlap")
 	}
+
+	appendClone := cloneColumnLineage(source)
+	appendClone[0].SourcePath = append(appendClone[0].SourcePath, "extra")
+	appendClone[0].SourceColumns = append(appendClone[0].SourceColumns, "extra")
+	appendClone[0].References = append(appendClone[0].References, ColumnDependencyReference{Column: "extra"})
+	appendClone[0].Sources = append(appendClone[0].Sources, ColumnLineageSource{ColumnName: "extra"})
+	appendClone[0].Sources[0].Path = append(appendClone[0].Sources[0].Path, "extra")
+	if appendClone[0].SourceColumns[0] != "a" ||
+		appendClone[0].References[0].Column != "a" ||
+		appendClone[0].Sources[0].ColumnName != "a" ||
+		appendClone[1].SourcePath[0] != "record" ||
+		appendClone[1].References[0].Column != "c" ||
+		appendClone[1].Sources[0].ColumnName != "c" {
+		t.Fatal("appending to a cloned lineage slice overwrote an adjacent slice")
+	}
 	if got := cloneColumnLineage(nil); got != nil {
 		t.Fatalf("nil lineage clone = %#v, want nil", got)
 	}
