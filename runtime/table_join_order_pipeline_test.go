@@ -78,7 +78,7 @@ func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
 	pipeline, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates, plan)
 	if err != nil { t.Fatal(err) }
 
-	iterator, stats, err := pipeline.IterateWithJoinPlanStats(plan)
+	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(plan)
 	if err != nil { t.Fatal(err) }
 	for {
 		_, ok, nextErr := iterator.Next(NewEvaluationContext())
