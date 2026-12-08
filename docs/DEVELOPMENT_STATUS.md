@@ -1572,3 +1572,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Confidence ranking minimizes the number of heuristic transitions; ties use the existing stable candidate ranking.
 - Added regression coverage for exact-path retention, tight-capacity conflicts, and input permutation invariance.
 - Validation remains pending. Recent GitHub Actions jobs were created without runner assignment (runner_id=0, empty steps), so their failures do not establish a Go test failure or a passing result.
+
+
+## P10-1348 — Confidence-aware adaptive frontier budget
+
+- Added a bounded second-stage budget adjustment: when the best-confidence candidate lies just beyond the work-ranked cutoff and the cost gap is small relative to the overall work spread, the frontier receives additional capacity for neighboring alternatives.
+- The adjustment composes with boundary-gap adaptation and the P10-1347 strongest-confidence reservation. It is deterministic under candidate permutation and capped by candidate count and a 2x budget ceiling.
+- Added tests for near-boundary expansion, remote-candidate non-expansion, permutation invariance, invalid budgets, and capacity bounds.
+- During review, updated older Join DP history tests to pass and assert the new per-step confidence field.
+- Go formatting, focused/full tests, race, vet, and benchmarks remain unverified because GitHub Actions runners have not started (runner_id=0, steps=0).
