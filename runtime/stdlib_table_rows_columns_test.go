@@ -141,7 +141,7 @@ func TestTableFromRowsAndColumnsRollbackTypedSchemaSnapshots(t *testing.T) {
 }
 
 func TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging(t *testing.T) {
-	rows := ListValue(ListValue(NumberFromInt64(1), NumberFromInt64(2)))
+	rows := ListValue(ListValue(NumberFromInt64(1), NumberFromInt64(2)), ListValue(NumberFromInt64(3), NumberFromInt64(4)))
 	names := ListValue(TextValue("id"), TextValue("value"))
 	tests := []struct {
 		name string
@@ -156,7 +156,7 @@ func TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging(t *testing.T) {
 		{
 			name: "FromColumns",
 			call: func(ctx *EvaluationContext) (Value, error) {
-				return tableFromColumns([]Value{ListValue(ListValue(NumberFromInt64(1)), ListValue(NumberFromInt64(2))), names}, ctx)
+				return tableFromColumns([]Value{ListValue(ListValue(NumberFromInt64(1), NumberFromInt64(3)), ListValue(NumberFromInt64(2), NumberFromInt64(4))), names}, ctx)
 			},
 		},
 	}
