@@ -1,3 +1,8 @@
+## P10-935 — Detach delayed Buffer plan metadata from source tables
+
+Delayed Buffer now snapshots the source's explain-plan tree into detached metadata rather than retaining the source Table through `planSources`. Plan rendering remains compatible, including nested source nodes, and each public Plan call deep-clones stored nodes to preserve snapshot isolation. Added regressions for source-pointer detachment, nested plan visibility, and mutation isolation. Details: `docs/P10-935.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions remains blocked before runner allocation; no source test result is available.
+
 ## P10-934 — Delayed Buffer multi-reader close isolation
 
 Fixed the early-Close regression so it checks the released state pointer without dereferencing it. Added a two-reader lifecycle test proving that readers release their own source references independently, closing one reader does not invalidate the table-owned snapshot or another reader, and closing all cursors does not mutate shared state. Details: `docs/P10-934.md`.
