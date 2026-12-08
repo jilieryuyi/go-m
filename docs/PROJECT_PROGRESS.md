@@ -1,3 +1,7 @@
+## P10-1234 — Join frontier cost and skew-signal characterization
+
+Added a deterministic regression documenting that existing Top-K + baseline + minimum-cardinality + per-key maximum-NDV reservations can omit a low-maximum-frequency candidate when it is not otherwise selected. Added Pareto-pruning benchmarks for 32/64/128/256/512 deliberately incomparable states and Top-K versus diversity-retention benchmarks for 256/1,024/4,096 candidates with allocation reporting. No production policy changed; synthetic benchmark results have not been collected. Go tests/race/vet remain unverified and the Actions failure root cause remains unresolved. Details: `docs/P10-1234.md`.
+
 ## P10-1233 — Join frontier continuation diversity
 
 Added regressions against the production Top-K + baseline + cardinality/NDV reservation composition. A capacity-four fixture verifies retention of the cheapest baseline, minimum-cardinality continuation, and per-key maximum-NDV continuations across two Join Keys; 64 seeded candidate permutations must preserve the same representatives. A Pareto integration case verifies dominated-state removal and preservation of an incomparable work/NDV trade-off through all-fit retention. No production policy changed. Go tests/race/vet remain unverified. Latest Actions run failed all five jobs, including runner-only smoke; no step summaries/artifacts were available, so root cause is unresolved. Details: `docs/P10-1233.md`.
