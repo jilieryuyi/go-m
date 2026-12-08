@@ -307,6 +307,90 @@ func TestRetainedByteReservationFailedSecondTransferPreservesCurrentOwner(t *tes
 }
 
 
+// Transfer and Release race for the same token. Regardless of which
+// operation linearizes first, no context may retain a charge after Release
+// has completed.
+func TestRetainedByteReservationConcurrentTransferAndRelease(t *testing.T) {
+	const rounds = 256
+	const charge int64 = 96
+	for round := 0; round < rounds; round++ {
+		origin := NewEvaluationContextWithLimits(nil, 10, 256)
+		destination := NewEvaluationContextWithLimits(nil, 10, 256)
+		reservation := newRetainedByteReservation(origin)
+		if err := reservation.Reserve(charge); err != nil {
+			t.Fatalf("round %d Reserve: %v", round, err)
+		}
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var transferErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			transferErr = reservation.Transfer(destination)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			reservation.Release()
+		}()
+		close(start)
+		wg.Wait()
+
+		if got := reservation.Bytes(); got != 0 {
+			t.Fatalf("round %d token owns %d bytes after Release, want 0 (Transfer error: %v)", round, got, transferErr)
+		}
+		if got := reservation.Context(); got != nil {
+			t.Fatalf("round %d token retains context %p after Release", round, got)
+		}
+		if got := origin.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d origin retains %d bytes after Release, want 0", round, got)
+		}
+		if got := destination.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d destination retains %d bytes after Release, want 0", round, got)
+		}
+		if err := reservation.Reserve(1); err == nil {
+			t.Fatalf("round %d released token accepted a new reservation", round)
+		}
+	}
+}
+
+// Detach and Release have intentionally different ownership outcomes. If
+// Release wins, the charge is refunded; if Detach wins, the charge becomes
+// caller-owned. Neither ordering may leave a live token behind.
+func TestRetainedByteReservationConcurrentDetachAndRelease(t *testing.T) {
+	const rounds = 256
+	const charge int64 = 72
+	for round := 0; round < rounds; round++ {
+		ctx := NewEvaluationContextWithLimits(nil, 10, 256)
+		reservation := newRetainedByteReservation(ctx)
+		if err := reservation.Reserve(charge); err != nil {
+			t.Fatalf("round %d Reserve: %v", round, err)
+		}
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); <-start; reservation.Detach() }()
+		go func() { defer wg.Done(); <-start; reservation.Release() }()
+		close(start)
+		wg.Wait()
+
+		if got := reservation.Bytes(); got != 0 {
+			t.Fatalf("round %d token owns %d bytes after Detach/Release, want 0", round, got)
+		}
+		if got := reservation.Context(); got != nil {
+			t.Fatalf("round %d token retains context %p after Detach/Release", round, got)
+		}
+		if got := ctx.BytesConsumed(); got != 0 && got != charge {
+			t.Fatalf("round %d context charge = %d, want either refunded 0 or detached %d", round, got, charge)
+		}
+		if err := reservation.Reserve(1); err == nil {
+			t.Fatalf("round %d detached/released token accepted a new reservation", round)
+		}
+	}
+}
+
+
 func TestRetainedByteReservationDetachPreservesChargeWithoutOwner(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
 	reservation := newRetainedByteReservation(ctx)
