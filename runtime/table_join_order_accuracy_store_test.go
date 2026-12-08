@@ -650,6 +650,24 @@ func TestFileJoinOrderAccuracyStoreMigratesLegacyV1AndAdvancesGeneration(t *test
 	if loaded.Version != CurrentJoinOrderAccuracySnapshotVersion || loaded.Generation != 0 {
 		t.Fatalf("legacy migration produced version=%d generation=%d", loaded.Version, loaded.Generation)
 	}
+	afterRead, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(afterRead, legacyData) {
+		t.Fatal("loading a legacy snapshot must not rewrite the original file")
+	}
+	loadedAgain, err := store.Load()
+	if err != nil || loadedAgain.Generation != 0 || loadedAgain.Version != CurrentJoinOrderAccuracySnapshotVersion {
+		t.Fatalf("repeated legacy migration is not stable: snapshot=%+v err=%v", loadedAgain, err)
+	}
+	afterSecondRead, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(afterSecondRead, legacyData) {
+		t.Fatal("repeated legacy migration changed the source file")
+	}
 	if err := store.Save(loaded); err != nil {
 		t.Fatal(err)
 	}
@@ -734,5 +752,34 @@ func TestFileJoinOrderAccuracyStoreGenerationOverflowIsRejected(t *testing.T) {
 	}
 	if !bytes.Equal(after, data) {
 		t.Fatal("snapshot changed after generation overflow rejection")
+	}
+}
+
+
+func TestFileJoinOrderAccuracyStoreRejectsFuturePreviousWithoutUsingPrimary(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	future := current
+	future.Version = CurrentJoinOrderAccuracySnapshotVersion + 1
+	primaryData, _ := json.Marshal(current)
+	futureData, _ := json.Marshal(future)
+	if err := os.WriteFile(store.Path, primaryData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", futureData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Load(); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		t.Fatalf("future previous snapshot must fail closed, got %v", err)
+	}
+	if err := store.Save(current); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		t.Fatalf("save must not overwrite future previous snapshot, got %v", err)
 	}
 }
