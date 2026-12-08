@@ -30179,3 +30179,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Test-only follow-up for Join output lifecycle; no public API/semantics/dependency/StandardLibraryVersion change.
 - Details: `docs/P10-780.md`.
 - Validation: not executed locally. Prior workflow run had all jobs fail but exposed no steps/logs/artifacts, so its cause remains unresolved. Check CI for this exact head.
+
+
+## P10-781 — Composed Join/Distinct budget ownership
+
+- Extended `runtime/table_join_filter_project_distinct_retry_test.go` to assert EvaluationContext byte ownership during the real Join → Filter → Project → Distinct plan. The test now checks retained resources after the first cancellation, transfer from first to second context, transfer on successful third-context retry, and iterator-resource cleanup at EOF. It retains the existing no-duplicate source/key/predicate/projection evaluation assertions and distinguishes the emitted output charge from iterator-owned state.
+- Test-only integration coverage; no public API/semantics/dependency/StandardLibraryVersion change.
+- Details: `docs/P10-781.md`.
+- Validation: not executed locally; verify exact-head CI.
