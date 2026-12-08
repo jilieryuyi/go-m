@@ -1,3 +1,8 @@
+## P10-1131 — Plan-scoped calibrated cardinality blending
+
+Added a fingerprint-gated, sample-weighted cardinality blending boundary. Stable, sufficiently sampled execution medians can contribute a bounded share to detached stage estimates; malformed, mismatched, or rejected feedback cannot produce adjusted estimates. Blending is overflow-safe and does not mutate base statistics or optimizer plans. Direct DP candidate-transition integration and time decay remain follow-ups; the latter requires trustworthy timestamps. Hosted Actions remains blocked before workflow steps; no Go validation pass is claimed.
+
+
 ## P10-1130 — Join calibration acceptance policy
 
 Added a configurable acceptance assessment for repeated Join execution observations. It validates sample/execution identity and stage consistency, requires minimum sample count, and rejects unstable stage distributions using overflow-safe relative spread calculations. Results remain advisory and detached from optimizer plans and base statistics. Exact plan fingerprint binding remains an integration-boundary requirement. Hosted validation is still blocked before workflow steps start; no test pass is claimed.
