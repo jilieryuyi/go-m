@@ -1,3 +1,7 @@
+## P10-1231 — Join frontier capacity and diversity matrix
+
+Added a deterministic 4,096-candidate/1,024-signature frontier experiment comparing bounded retention with an independent full-sort reference at K=16/32/64/128/256, with baseline reservation enabled. The regression verifies exact retained representatives and reports retained signatures, distinct starting relations, order-endpoint diversity, feedback lineages, and minimum retained work. Added allocation-reporting benchmarks for each capacity. This isolates Top-K retention; it does not establish end-to-end plan-quality gains from larger K. Tests, race, vet, and benchmarks remain unverified pending execution. Details: `docs/P10-1231.md`.
+
 ## P10-1230 — Join frontier regret matrix
 
 Added deterministic six-relation chain, star, cycle, and complete-graph fixtures. Each fixture compares bounded Join planning with the independent exhaustive connected-order oracle and logs complete-order coverage, estimated-work regret, and regret basis points. The test rejects model inconsistencies (bounded work below oracle work) and incomplete plans, while allowing non-zero regret to remain visible for future frontier-policy tuning. It does not claim runtime CPU/memory regret or skew-distribution coverage. Tests, race, vet, and benchmarks remain unverified: the P10-1229 Actions run failed in five jobs and its job logs currently return BlobNotFound. Details: `docs/P10-1230.md`.
