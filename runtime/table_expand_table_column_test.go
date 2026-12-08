@@ -960,3 +960,115 @@ func TestNestedExpandTableThenListPermanentListFailureClosesBothOwners(t *testin
 	}
 }
 
+type expandCloseErrorIterator struct {
+	rows []Value
+	index int
+	closeCalls int
+	closeErr error
+}
+
+func (it *expandCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *expandCloseErrorIterator) Close() error {
+	it.closeCalls++
+	it.rows = nil
+	return it.closeErr
+}
+
+func TestExpandTableColumnJoinsNestedAndOuterCloseFailures(t *testing.T) {
+	nestedCloseErr := errors.New("nested cursor close failed")
+	outerCloseErr := errors.New("outer cursor close failed")
+	nestedRow := mustRecord(t, RecordField{Name: "value", Value: TextValue("nested")})
+	nestedCursor := &expandCloseErrorIterator{rows: []Value{nestedRow}, closeErr: nestedCloseErr}
+	nested, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return nestedCursor, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(51)},
+		RecordField{Name: "nested", Value: TableValue(nested)},
+	)
+	outerCursor := &expandCloseErrorIterator{rows: []Value{outerRow}, closeErr: outerCloseErr}
+	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, func() (TableRowIterator, error) {
+		return outerCursor, nil
+	})
+	if err != nil { t.Fatal(err) }
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := expandedValue.Table()
+	cursor, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := cursor.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%v, err=%v)", ok, err)
+	}
+
+	closeErr := cursor.Close()
+	if !errors.Is(closeErr, nestedCloseErr) || !errors.Is(closeErr, outerCloseErr) {
+		t.Fatalf("Close error = %v, want both nested and outer causes", closeErr)
+	}
+	if nestedCursor.closeCalls != 1 || outerCursor.closeCalls != 1 {
+		t.Fatalf("close calls nested/outer = %d/%d, want exactly once", nestedCursor.closeCalls, outerCursor.closeCalls)
+	}
+	if repeated := cursor.Close(); !errors.Is(repeated, nestedCloseErr) || !errors.Is(repeated, outerCloseErr) {
+		t.Fatalf("repeated Close error = %v, want stable joined causes", repeated)
+	}
+	if nestedCursor.closeCalls != 1 || outerCursor.closeCalls != 1 {
+		t.Fatalf("repeated Close reran cleanup: nested/outer=%d/%d", nestedCursor.closeCalls, outerCursor.closeCalls)
+	}
+	adapter := cursor.(*expandTableColumnIterator)
+	if adapter.nested != nil || adapter.outer != nil || adapter.pendingOuter.Kind() != KindNull ||
+		adapter.pendingNestedRow.Kind() != KindNull || adapter.pendingSourceRow.Kind() != KindNull {
+		t.Fatalf("adapter retained resources after failed Close: nested=%v outer=%v", adapter.nested != nil, adapter.outer != nil)
+	}
+}
+
+func TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF(t *testing.T) {
+	nestedCloseErr := errors.New("nested EOF close failed")
+	outerCloseErr := errors.New("outer cleanup after nested EOF failed")
+	nestedCursor := &expandCloseErrorIterator{closeErr: nestedCloseErr}
+	nested, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return nestedCursor, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(52)},
+		RecordField{Name: "nested", Value: TableValue(nested)},
+	)
+	outerCursor := &expandCloseErrorIterator{rows: []Value{outerRow}, closeErr: outerCloseErr}
+	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, func() (TableRowIterator, error) {
+		return outerCursor, nil
+	})
+	if err != nil { t.Fatal(err) }
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := expandedValue.Table()
+	cursor, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, nextErr := cursor.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, nestedCloseErr) || !errors.Is(nextErr, outerCloseErr) {
+		t.Fatalf("Next at nested EOF = (ok=%v, err=%v), want joined nested/outer cleanup failures", ok, nextErr)
+	}
+	if nestedCursor.closeCalls != 1 || outerCursor.closeCalls != 1 {
+		t.Fatalf("close calls nested/outer = %d/%d, want exactly once", nestedCursor.closeCalls, outerCursor.closeCalls)
+	}
+	if _, ok, err := cursor.Next(NewEvaluationContext()); ok || !errors.Is(err, nestedCloseErr) || !errors.Is(err, outerCloseErr) {
+		t.Fatalf("terminal Next = (ok=%v, err=%v), want stable joined cleanup failures", ok, err)
+	}
+	if err := cursor.Close(); !errors.Is(err, nestedCloseErr) || !errors.Is(err, outerCloseErr) {
+		t.Fatalf("terminal Close = %v, want stable joined cleanup failures", err)
+	}
+	if nestedCursor.closeCalls != 1 || outerCursor.closeCalls != 1 {
+		t.Fatalf("terminal calls repeated cleanup: nested/outer=%d/%d", nestedCursor.closeCalls, outerCursor.closeCalls)
+	}
+}
+
