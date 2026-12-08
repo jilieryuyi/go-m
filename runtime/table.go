@@ -1253,12 +1253,6 @@ func tableGroupRowKey(row Value, keys []string, context *EvaluationContext) (str
 	return builder.String(), true, nil
 }
 
-// tableRowMatchesGroupKey compares a row directly with a retained group key.
-// It avoids constructing a temporary []Value for rows that join an existing
-// hashable group.
-
-
-
 func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string, comparers []Value, context *EvaluationContext) (bool, error) {
 	if len(comparers) == 0 { return tableRowsMatch(left, right, leftKeys, rightKeys, context) }
 	for i := range leftKeys {
