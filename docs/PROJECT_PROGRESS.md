@@ -1,3 +1,14 @@
+## P10-1261 — Preserve adaptive Join frontier budget decisions in diagnostics
+
+Per-retention-event diagnostics now retain the feedback-derived baseline budget
+(after explicit global/stage ceilings) alongside the final budget (after
+adaptive adjustment and the hard-cap recheck). Added an 8-relation dense-graph
+regression that validates positive budgets, candidate-count bounds, the 2x
+adaptive expansion bound, and the configured global ceiling. The adaptive
+policy remains opt-in; default optimizer behavior is unchanged. No local Go
+test/race/vet/benchmark run is claimed; CI must be checked separately.
+Details: `docs/P10-1261.md`.
+
 ## P10-1260 — Harden adaptive Join frontier budget bounds
 
 Fixed the sharp-boundary contraction branch for small budgets (including the base-budget-4 regression) while preserving a minimum budget of one. Added deterministic coverage for contraction at budgets 1/4/5, global lower/upper bounds across a matrix of frontier sizes, and candidate-slice immutability. Adaptive policy remains opt-in; production defaults unchanged. No local Go test/race/vet/benchmark execution claimed. Details: `docs/P10-1260.md`.
