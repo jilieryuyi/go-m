@@ -1,3 +1,10 @@
+## P10-908 — Stable terminal results for Table.Column
+
+- [x] Return established terminal error/EOF before inspecting a later caller context.
+- [x] Preserve pre-canceled no-source-acquisition behavior for live adapters.
+- [x] Cover terminal error and clean EOF under subsequent canceled callers.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-907 — Table.Column cancellation test contract alignment
 
 - [x] Distinguish pre-canceled reads from cancellation during source iteration.
