@@ -75,9 +75,9 @@ func TestOptimizeInnerJoinOrderWithAccuracyTracker(t *testing.T) {
 		feedback,_:=NewJoinExecutionFeedbackForExecution(planID,string(rune('a'+i)),plan.EstimatedRowsAfterStep)
 		if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatal(err)}
 	}
-	fingerprints:=make([]string,len(plan.RelationOrder))
+	fingerprints:=make([]string,len(plan.EstimatedRowsAfterStep))
 	for i:=range fingerprints {
-		fingerprints[i],_=joinOrderStageFingerprint(relations,predicates,plan.RelationOrder[:i+1])
+		fingerprints[i],_=joinOrderStageFingerprint(relations,predicates,plan.RelationOrder[:i+2])
 	}
 	stageFeedback:=make([]JoinOrderStageFeedback,0,len(fingerprints))
 	for _,fp:=range fingerprints {
