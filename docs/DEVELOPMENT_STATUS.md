@@ -1,3 +1,8 @@
+## P10-970 — Unify lazy projection across ordinary and fused paths
+
+Added shared `projectLazyRecord` logic and applied it to ordinary SelectColumns plus fused Project → Filter and Filter → Project iterators. LazyRecord projections now retain selected field thunks; predicates force only fields they read, and Filter → Project still evaluates predicates against the full source row. Updated fused regression coverage for deferred field evaluation and retry after a field-budget failure. Distinct-containing fused iterators remain a follow-up. Details: `docs/P10-970.md`.
+- Validation pending: gofmt, focused runtime tests, race tests, and full suite have not been run in this environment.
+
 ## P10-969 — Preserve lazy fields through SelectColumns
 
 Updated the ordinary `SelectColumnsLazy` iterator to build lazy projected records by reusing selected field thunks instead of forcing them during row production. Materialized records keep their prior path. Added coverage for schema visibility, selected-field-only evaluation, and omitted-field non-evaluation. Fused Project/Filter/Distinct iterators remain a separate follow-up. Details: `docs/P10-969.md`.
