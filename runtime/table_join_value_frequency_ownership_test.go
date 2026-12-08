@@ -51,9 +51,6 @@ func TestJoinOrderValueFrequencySiblingResultsAreIndependent(t *testing.T) {
 	if leftBranch["a:k"] == nil || rightBranch["a:k"] == nil {
 		t.Fatal("both sibling branches must retain their own exact distribution")
 	}
-	if &leftBranch["a:k"] == &rightBranch["a:k"] {
-		t.Fatal("unexpected address comparison")
-	}
 	leftBranch["a:k"] = map[string]uint64{"hot": 1}
 	if got := rightBranch["a:k"]["hot"]; got != 8 {
 		t.Fatalf("left branch outer-map replacement leaked into right branch: %d", got)
