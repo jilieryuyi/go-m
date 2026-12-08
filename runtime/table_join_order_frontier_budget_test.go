@@ -726,3 +726,53 @@ func BenchmarkRetainJoinOrderDPFrontierAllFit(b *testing.B) {
 		})
 	}
 }
+
+// TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage checks
+// the adaptive budget as a two-dimensional policy: stronger feedback
+// confidence and broader matched-path coverage must never reduce exploration.
+// Unmatched feedback must preserve the legacy budget exactly.
+func TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage(t *testing.T) {
+	const candidateCount = 40
+	previousByConfidence := make([]int, 21)
+	for confidence := 0; confidence <= 100; confidence += 5 {
+		feedback := map[string]JoinOrderStageFeedback{
+			"stage": {WeightPercent: uint8(confidence)},
+		}
+		previousCoverageBudget := 0
+		for matched := 0; matched <= candidateCount; matched++ {
+			budget := joinOrderDPFrontierBudgetForSubsetCounts(
+				feedback, candidateCount, matched,
+			)
+			if budget < 32 || budget > 256 {
+				t.Fatalf("confidence=%d matched=%d budget=%d outside [32,256]",
+					confidence, matched, budget)
+			}
+			if matched == 0 && budget != 128 {
+				t.Fatalf("confidence=%d with no matched paths got budget=%d, want legacy 128",
+					confidence, budget)
+			}
+			if matched > 0 && budget < previousCoverageBudget {
+				t.Fatalf("coverage reduced budget at confidence=%d: matched=%d budget=%d previous=%d",
+					confidence, matched, budget, previousCoverageBudget)
+			}
+			previousCoverageBudget = budget
+		}
+	}
+
+	for matched := 1; matched <= candidateCount; matched++ {
+		previous := 0
+		for confidence := 0; confidence <= 100; confidence += 5 {
+			feedback := map[string]JoinOrderStageFeedback{
+				"stage": {WeightPercent: uint8(confidence)},
+			}
+			budget := joinOrderDPFrontierBudgetForSubsetCounts(
+				feedback, candidateCount, matched,
+			)
+			if budget < previous {
+				t.Fatalf("confidence reduced budget at matched=%d confidence=%d: budget=%d previous=%d",
+					matched, confidence, budget, previous)
+			}
+			previous = budget
+		}
+	}
+}
