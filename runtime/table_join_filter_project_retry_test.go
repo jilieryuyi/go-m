@@ -772,3 +772,134 @@ func TestJoinProjectFilterRetriesPredicateAfterDependencyCompletionBudgetFailure
 		t.Fatalf("source Next/Close=%d/%d, want 2/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+// P10-794 exercises two independent row-level cancellation boundaries in one
+// Join -> Project -> Filter iterator. Each nested dependency completes before
+// canceling its consumer context. The next context must observe the committed
+// predicate/output state and continue with the following row, not replay it.
+func TestJoinProjectFilterContinuesAcrossRepeatedRowDependencyCancellations(t *testing.T) {
+	var activeCancel context.CancelFunc
+	keepCalls := []int{0, 0}
+	predicateCalls := []int{0, 0}
+	makeRow := func(id int64, index int) Value {
+		nested := lazyRecordValue([]LazyRecordField{
+			{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				keepCalls[index]++
+				if keepCalls[index] == 1 && activeCancel != nil {
+					activeCancel()
+				}
+				return LogicalValue(true), nil
+			})},
+		})
+		return lazyRecordValue([]LazyRecordField{
+			{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(id), nil
+			})},
+			{Name: "meta", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return nested, nil
+			})},
+		})
+	}
+	source := &p10789JoinPipelineRows{rows: []Value{makeRow(7941, 0), makeRow(7942, 1)}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "meta"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7941)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7942)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := joined.SelectColumnsLazy([]string{"id", "meta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10794RepeatedRowDependencyCancellation",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, eval *EvaluationContext) (Value, error) {
+			idValue, found, fieldErr := args[0].FieldWithContext("id", eval)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			index := 0
+			if idValue.String() == "7942" {
+				index = 1
+			}
+			predicateCalls[index]++
+			meta, found, fieldErr := args[0].FieldWithContext("meta", eval)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			keep, found, fieldErr := meta.FieldWithContext("keep", eval)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			return keep, nil
+		},
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := filtered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	for index, wantID := range []string{"7941", "7942"} {
+		host, cancel := context.WithCancel(context.Background())
+		activeCancel = cancel
+		_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+		activeCancel = nil
+		cancel()
+		if ok || !errors.Is(nextErr, context.Canceled) {
+			t.Fatalf("row %d cancellation: ok=%t err=%v, want cancellation after dependency completion", index, ok, nextErr)
+		}
+		if keepCalls[index] != 1 || predicateCalls[index] != 1 {
+			t.Fatalf("row %d after cancellation keep=%d predicate=%d, want 1,1",
+				index, keepCalls[index], predicateCalls[index])
+		}
+		if source.nextCalls != index+1 {
+			t.Fatalf("source Next calls after row %d cancellation=%d, want %d",
+				index, source.nextCalls, index+1)
+		}
+
+		row, ok, err := iterator.Next(NewEvaluationContext())
+		if err != nil || !ok {
+			t.Fatalf("row %d retry: ok=%t err=%v, want committed row %s", index, ok, err, wantID)
+		}
+		id, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+		if fieldErr != nil || !found || id.String() != wantID {
+			t.Fatalf("row %d id=(%v,%t,%v), want %s", index, id, found, fieldErr, wantID)
+		}
+		if keepCalls[index] != 1 || predicateCalls[index] != 1 {
+			t.Fatalf("row %d replayed after cancellation: keep=%d predicate=%d, want 1,1",
+				index, keepCalls[index], predicateCalls[index])
+		}
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if source.nextCalls != 3 || source.closeCalls != 1 {
+		t.Fatalf("source Next/Close=%d/%d, want 3/1", source.nextCalls, source.closeCalls)
+	}
+}
