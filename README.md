@@ -1,3 +1,4 @@
+- [P10-1183 — Reuse canonical signatures during Join DP frontier pruning](docs/P10-1183.md)
 - [P10-1182 — Reuse Join DP frontier candidate storage](docs/P10-1182.md)
 - [P10-1181 — Twelve-relation Join DP pressure coverage](docs/P10-1181.md)
 - [P10-1180 — Join frontier signature and duplicate-state regression coverage](docs/P10-1180.md)
