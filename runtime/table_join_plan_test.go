@@ -941,3 +941,34 @@ func TestJoinOrderExactHistogramDetectsDisjointKeys(t *testing.T) {
 		t.Fatalf("disjoint complete histograms=(%d,%v), want (0,true)", matches, complete)
 	}
 }
+
+
+func TestJoinOrderExactHistogramRejectsOverflowingBucketTotals(t *testing.T) {
+	left := JoinOrderRelation{Rows: ^uint64(0), KeyFrequencyByValue: map[string]map[string]uint64{
+		"k": {"A": ^uint64(0), "B": 1},
+	}}
+	right := JoinOrderRelation{Rows: 1, KeyFrequencyByValue: map[string]map[string]uint64{
+		"k": {"A": 1},
+	}}
+	if _, complete := joinOrderExactHistogramMatches(left, right, "k", "k"); complete {
+		t.Fatal("overflowing bucket totals must not be accepted as complete statistics")
+	}
+}
+
+func TestOptimizeInnerJoinOrderAppliesResidualAfterExactHistogram(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 8, "B": 2}}},
+		{Name: "right", Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "C": 7}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2,
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 12 {
+		t.Fatalf("residual selectivity should scale exact 24 matches to 12: %+v", plan)
+	}
+	if !plan.UsedHeuristic {
+		t.Fatal("residual selectivity estimate must be marked heuristic")
+	}
+}
