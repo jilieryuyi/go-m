@@ -210,6 +210,35 @@ func TestTableRowsAndColumnsRollbackMalformedNameListStaging(t *testing.T) {
 	}
 }
 
+func TestTableRowsAndColumnsCanRetryAfterSchemaRollbackOnSameContext(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	rows := ListValue(ListValue(NumberFromInt64(1)))
+	columns := ListValue(ListValue(NumberFromInt64(1)))
+	badNames := ListValue(TextValue("id"), NumberFromInt64(2))
+	goodNames := ListValue(TextValue("id"))
+
+	if _, err := tableFromRows([]Value{rows, badNames}, ctx); err == nil {
+		t.Fatal("FromRows unexpectedly accepted malformed schema")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("FromRows rollback retained %d bytes, want 0", got)
+	}
+	if _, err := tableFromRows([]Value{rows, goodNames}, ctx); err != nil {
+		t.Fatalf("FromRows retry on same context: %v", err)
+	}
+
+	ctx = NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, err := tableFromColumns([]Value{columns, badNames}, ctx); err == nil {
+		t.Fatal("FromColumns unexpectedly accepted malformed schema")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("FromColumns rollback retained %d bytes, want 0", got)
+	}
+	if _, err := tableFromColumns([]Value{columns, goodNames}, ctx); err != nil {
+		t.Fatalf("FromColumns retry on same context: %v", err)
+	}
+}
+
 func TestStandardLibraryTableConstructorsRejectTypedSchemaViolations(t *testing.T) {
 	for _, source := range []string{
 		`Table.FromRows({{"not-number"}}, type table [id = number])`,
