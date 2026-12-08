@@ -1,3 +1,5 @@
+Extended the atomic write failure matrix to include Chmod failure in addition to create/write/file-Sync/Close/Rename.
+
 Added a subprocess crash-boundary regression: the child exits immediately after temp-file Sync and before Rename; the parent verifies the prior primary remains loadable and the orphan temp is not treated as committed state. Exact-HEAD test execution remains pending.
 
 # P10-1145 — Atomic snapshot write fault injection
