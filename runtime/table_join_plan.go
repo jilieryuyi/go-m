@@ -1311,7 +1311,7 @@ type joinOrderParetoCostEstimate struct {
 	SingletonGroups int
 	FingerprintEntries int
 	FingerprintBuckets int
-	SortComparisonUpperBound uint64
+	SortComparisonEstimate uint64
 	UnpartitionedComparisonUpperBound uint64
 	PartitionedComparisonUpperBound uint64
 	SampledCandidates int
@@ -1327,7 +1327,7 @@ type joinOrderParetoStrategyCostProfile struct {
 	DominanceComparisonUpperBound uint64
 	FingerprintEntries int
 	FingerprintBuckets int
-	SortComparisonUpperBound uint64
+	SortComparisonEstimate uint64
 }
 
 // joinOrderParetoStrategyCostModel compares candidate algorithms without
@@ -1380,8 +1380,8 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 	}
 	if n > 1 {
 		estimate.UnpartitionedComparisonUpperBound = n * (n - 1)
-		// Conservative comparison bound for comparison sorting, not an observed count.
-		estimate.SortComparisonUpperBound = n * uint64(bits.Len(uint(estimate.Candidates)))
+		// Order-of-growth proxy for sorting work, not an observed count or worst-case bound.
+		estimate.SortComparisonEstimate = n * uint64(bits.Len(uint(estimate.Candidates)))
 	}
 
 	// Sample evenly spaced, stable keys. The fixed sample cap makes the
@@ -1426,21 +1426,21 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 func buildJoinOrderParetoStrategyCostModel(estimate joinOrderParetoCostEstimate) joinOrderParetoStrategyCostModel {
 	fingerprint := estimate.FingerprintEntries
 	buckets := estimate.FingerprintBuckets
-	sorting := estimate.SortComparisonUpperBound
+	sorting := estimate.SortComparisonEstimate
 	return joinOrderParetoStrategyCostModel{
 		Pairwise: joinOrderParetoStrategyCostProfile{
 			DominanceComparisonUpperBound: estimate.UnpartitionedComparisonUpperBound,
-			SortComparisonUpperBound: sorting,
+			SortComparisonEstimate: sorting,
 		},
 		Incremental: joinOrderParetoStrategyCostProfile{
 			DominanceComparisonUpperBound: estimate.UnpartitionedComparisonUpperBound,
-			SortComparisonUpperBound: sorting,
+			SortComparisonEstimate: sorting,
 		},
 		PartitionedIncremental: joinOrderParetoStrategyCostProfile{
 			DominanceComparisonUpperBound: estimate.PartitionedComparisonUpperBound,
 			FingerprintEntries: fingerprint,
 			FingerprintBuckets: buckets,
-			SortComparisonUpperBound: sorting,
+			SortComparisonEstimate: sorting,
 		},
 	}
 }
