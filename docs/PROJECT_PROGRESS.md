@@ -5267,3 +5267,8 @@ Expanded randomized sorted-reference differential coverage to include both pre-e
 ## P10-1190 — Stress canonical Join state signatures
 
 Added 100-round deterministic randomized map-insertion-order coverage for canonical Join DP signatures using delimiter-rich keys and exact-frequency values, plus allocation benchmarks across singleton and multi-entry distribution shapes. This strengthens signature stability guarantees and establishes comparable allocation profiles for future optimization. Tests and benchmarks have not yet been executed locally; push-triggered CI status is checked separately. Details: `docs/P10-1190.md`.
+
+
+## P10-1191 — Reuse Join DP transition scratch buffers
+
+Reused candidate predicate-index and residual-selectivity-factor scratch slices across sequential Join DP transitions, eliminating two recurring temporary-slice allocations per candidate expansion without retaining scratch storage in DP states or public plans. Existing chain/topology benchmarks cover 8, 10, and 12 relations, but no performance claim is made until they execute. CI investigation: five push jobs fail before exposing any steps; the Jobs API has no step records and log download returns 404 BlobNotFound, so the cause remains unresolved. Local Go tests and benchmarks were not run. Details: `docs/P10-1191.md`.
