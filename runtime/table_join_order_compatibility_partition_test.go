@@ -773,3 +773,79 @@ func BenchmarkJoinOrderParetoPartitionedIncrementalVsBatch(b *testing.B) {
 		})
 	}
 }
+
+func TestJoinOrderParetoAdaptiveStrategySelection(t *testing.T) {
+	tests := []struct {
+		name string
+		candidates, groups int
+		want joinOrderParetoPruneStrategy
+	}{
+		{"empty", 0, 0, joinOrderParetoStrategyPairwise},
+		{"small mixed", 16, 8, joinOrderParetoStrategyPairwise},
+		{"large homogeneous", 128, 1, joinOrderParetoStrategyIncremental},
+		{"large mixed", 128, 2, joinOrderParetoStrategyPartitionedIncremental},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := selectJoinOrderParetoPruneStrategy(tt.candidates, tt.groups); got != tt.want {
+				t.Fatalf("strategy=%v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestJoinOrderParetoAdaptiveMatchesBatchRandomized(t *testing.T) {
+	for seed := int64(1300); seed < 1500; seed++ {
+		count := 2 + int(seed%150)
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		rng := rand.New(rand.NewSource(seed))
+		for key, state := range base {
+			state.work = uint64(1 + rng.Intn(5000))
+			state.rows = uint64(1 + rng.Intn(2500))
+			state.feedbackApplied = rng.Intn(2) == 0
+			state.heuristic = rng.Intn(2) == 0
+			for statKey := range state.distinct { state.distinct[statKey] = uint64(1 + rng.Intn(500)) }
+			for statKey := range state.maxFrequency { state.maxFrequency[statKey] = uint64(1 + rng.Intn(250)) }
+			for statKey, buckets := range state.valueFrequency {
+				for bucketKey := range buckets { buckets[bucketKey] = uint64(1 + rng.Intn(100)) }
+				state.valueFrequency[statKey] = buckets
+			}
+			base[key] = state
+		}
+		want := cloneJoinOrderDPStateMap(base)
+		got := cloneJoinOrderDPStateMap(base)
+		pruneJoinOrderDominatedStates(want)
+		stats := joinOrderParetoPruneStats{}
+		pruneJoinOrderDominatedStatesAdaptive(got, &stats)
+		wantKeys := make([]string, 0, len(want))
+		gotKeys := make([]string, 0, len(got))
+		for key := range want { wantKeys = append(wantKeys, key) }
+		for key := range got { gotKeys = append(gotKeys, key) }
+		sort.Strings(wantKeys)
+		sort.Strings(gotKeys)
+		if !reflect.DeepEqual(gotKeys, wantKeys) {
+			t.Fatalf("seed=%d: adaptive frontier=%v, batch=%v", seed, gotKeys, wantKeys)
+		}
+		if stats.Candidates != count { t.Fatalf("seed=%d: candidates=%d, want %d", seed, stats.Candidates, count) }
+	}
+}
+
+func BenchmarkJoinOrderParetoAdaptiveVsBatch(b *testing.B) {
+	for _, count := range []int{16, 32, 64, 128, 256, 512} {
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		b.Run(fmt.Sprintf("batch/states_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer(); states := cloneJoinOrderDPStateMap(base); b.StartTimer()
+				pruneJoinOrderDominatedStates(states)
+			}
+		})
+		b.Run(fmt.Sprintf("adaptive/states_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer(); states := cloneJoinOrderDPStateMap(base); b.StartTimer()
+				pruneJoinOrderDominatedStatesAdaptive(states, nil)
+			}
+		})
+	}
+}
