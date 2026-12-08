@@ -1,3 +1,13 @@
+## P10-1138 — Cross-process Join accuracy lifecycle serialization
+
+- [x] Define an optional lifecycle-lock capability for persistent stores.
+- [x] Acquire the lock before restore and retain it through observation, autosave, Flush, and Close.
+- [x] Implement atomic directory locking for the standard-library file store with bounded wait.
+- [x] Release ownership after successful final flush and on startup restore failures.
+- [x] Cover competing store instances, release-after-close, startup failure cleanup, and idempotent release.
+- [ ] Add subprocess-level contention/crash-recovery tests and decide an operational stale-lock recovery protocol.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 ## P10-1137 — Managed persistent Join accuracy lifecycle
 
 - [x] Restore existing tracker state during startup and initialize only on typed not-found.
