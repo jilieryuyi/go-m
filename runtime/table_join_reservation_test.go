@@ -260,3 +260,42 @@ func TestStreamJoinCloseAfterTransientIndexAdmissionFailureReleasesBuildSnapshot
 		t.Fatalf("Next after Close = (ok=%v, err=%v), want clean closed iterator", ok, err)
 	}
 }
+
+
+func TestStreamJoinRightTailReleasesBuildAndMatchTrackingAfterLastRow(t *testing.T) {
+	left, err := TableFromRecords(nil)
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(20)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindRightOuter)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	first, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("first Next=(ok=%v, err=%v), want first unmatched right row", ok, err) }
+	if value, found, fieldErr := first.FieldWithContext("key", ctx); fieldErr != nil || !found || value.String() != "10" {
+		t.Fatalf("first right-tail key=(%v, found=%v, err=%v), want 10", value, found, fieldErr)
+	}
+	if ctx.BytesConsumed() <= 48 { t.Fatalf("bytes after first right-tail row=%d, want snapshot and match tracking retained", ctx.BytesConsumed()) }
+
+	second, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("second Next=(ok=%v, err=%v), want second unmatched right row", ok, err) }
+	if value, found, fieldErr := second.FieldWithContext("key", ctx); fieldErr != nil || !found || value.String() != "20" {
+		t.Fatalf("second right-tail key=(%v, found=%v, err=%v), want 20", value, found, fieldErr)
+	}
+	// Each escaped one-column row retains its independent 48-byte output
+	// charge. The last tail commit must eagerly release both the build snapshot
+	// and right-match bitmap without requiring a subsequent EOF call.
+	if got, want := ctx.BytesConsumed(), int64(96); got != want {
+		t.Fatalf("bytes after final right-tail row=%d, want only two emitted output charges (%d)", got, want)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got, want := ctx.BytesConsumed(), int64(96); got != want {
+		t.Fatalf("bytes after Close=%d, want escaped output charges %d", got, want)
+	}
+}
