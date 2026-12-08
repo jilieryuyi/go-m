@@ -69,8 +69,9 @@ func TestReverseRowsLazyBudgetsRetainedRowsAndRetriesWithFreshContext(t *testing
 	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("small-budget Next = (ok=%v, err=%v), want byte-limit error", ok, err)
 	}
-	if got := tooSmall.BytesConsumed(); got != 0 {
-		t.Fatalf("small context retained %d bytes, want 0", got)
+	wantPartial := distinctFallbackEntryBytes * int64(len(rows)-1)
+	if got := tooSmall.BytesConsumed(); got != wantPartial {
+		t.Fatalf("small context retained %d bytes, want %d for rows admitted before the rejected slot", got, wantPartial)
 	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, distinctFallbackEntryBytes*int64(len(rows)))
@@ -79,6 +80,9 @@ func TestReverseRowsLazyBudgetsRetainedRowsAndRetriesWithFreshContext(t *testing
 	id, found, err := row.FieldWithContext("id", NewEvaluationContext())
 	if err != nil || !found { t.Fatalf("id lookup: found=%v err=%v", found, err) }
 	if got, _ := id.Number(); got.RatString() != "3" { t.Fatalf("first reversed id = %v, want 3", id) }
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("old context retained %d bytes after ownership transfer, want 0", got)
+	}
 	if got := ctx.BytesConsumed(); got != distinctFallbackEntryBytes*int64(len(rows)) {
 		t.Fatalf("retained reverse buffer bytes = %d, want %d", got, distinctFallbackEntryBytes*int64(len(rows)))
 	}
