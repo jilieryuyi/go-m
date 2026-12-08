@@ -195,6 +195,8 @@ func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorSta
 	current.CandidatePairs = saturatingAddUint64(current.CandidatePairs, delta.CandidatePairs)
 	current.CandidatePairsObserved = current.CandidatePairsObserved || delta.CandidatePairsObserved
 	current.ShortCircuitProbeRows = saturatingAddUint64(current.ShortCircuitProbeRows, delta.ShortCircuitProbeRows)
+	current.ShortCircuitProbeRowsObserved = current.ShortCircuitProbeRowsObserved || delta.ShortCircuitProbeRowsObserved
+
 	current.Matches = saturatingAddUint64(current.Matches, delta.Matches)
 	current.UnmatchedLeft = saturatingAddUint64(current.UnmatchedLeft, delta.UnmatchedLeft)
 	current.UnmatchedRight = saturatingAddUint64(current.UnmatchedRight, delta.UnmatchedRight)
