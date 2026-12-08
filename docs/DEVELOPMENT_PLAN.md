@@ -1,3 +1,10 @@
+## P10-913 — known-length list materialization
+
+- [x] Preallocate exact output capacity for lists with known length.
+- [x] Preserve incremental budgeted growth for dynamic generators.
+- [x] Cover exact capacity and pre-allocation byte-budget rejection.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-912 — exact-capacity table construction
 
 - [x] Reserve Table.FromList's known result row capacity before allocation.
