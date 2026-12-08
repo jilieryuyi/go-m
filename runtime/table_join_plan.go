@@ -1228,7 +1228,7 @@ func adjustJoinOrderFrontierBudgetByBoundaryGap(
 		increment := baseBudget / 2
 		if increment < 1 { increment = 1 }
 		adjusted += increment
-	case gap >= spread/2 && baseBudget > 4:
+	case gap >= spread/2:
 		decrement := baseBudget / 4
 		if decrement < 1 { decrement = 1 }
 		adjusted -= decrement
