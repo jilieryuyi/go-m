@@ -1,3 +1,8 @@
+## P10-973 — Fused filter error-semantic differential
+
+Added a differential regression that runs the same two-stage predicate pipeline through fused and nested-unfused iterators. It checks callback errors and non-logical predicate results, requiring identical errors and stage-local row numbering even when the first predicate rejects an earlier row. This increment adds regression coverage without changing production runtime behavior. Details: `docs/P10-973.md`.
+- Validation pending: gofmt and Go tests have not been run in this environment.
+
 ## P10-972 — Differential callback budget regression
 
 Extended the Distinct-fused callback budget regression to include the ordinary unfused Filter iterator as a baseline. All three paths must reject a zero-byte callback argument budget without invoking the predicate, then resume successfully with a fresh sufficient budget and invoke it exactly once. Also aligned the test fixture with the shared retry-function helper. Details: `docs/P10-972.md`.
