@@ -49,6 +49,13 @@ func (it *sliceTableIterator) Next(context *EvaluationContext) (Value, bool, err
 	}
 	row := it.rows[it.index]
 	it.index++
+	if it.index >= len(it.rows) {
+		// The final row has been copied into the return value. The iterator
+		// no longer needs to retain the source slice while the caller works
+		// with that row (the owning materialized Table keeps its own slice).
+		it.rows = nil
+		it.index = 0
+	}
 	return row, true, nil
 }
 func (it *sliceTableIterator) Close() error {
