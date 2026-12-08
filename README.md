@@ -1,3 +1,4 @@
+- [P10-962 — Allocate plan nodes after breadth-first collection](docs/P10-962.md)
 - [P10-961 — Clone table-plan lineage directly into final storage](docs/P10-961.md)
 - [P10-960 — Combine table-plan metadata staging passes](docs/P10-960.md)
 - [P10-959 — Inline plan-clone target resolution](docs/P10-959.md)
