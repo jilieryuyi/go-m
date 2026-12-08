@@ -1,3 +1,7 @@
+## P10-813 — ExpandListColumn transient item retry retention
+
+Added a regression for a generated list whose first item request fails transiently and succeeds under a fresh EvaluationContext. Verify that the active list cursor and pending row survive the retry boundary and are released exactly once on explicit Close. Next audit other lazy list-owning table adapters for the same cancellation/retry/early-close lifecycle.
+
 ## P10-812 — ExpandListColumn permanent item-failure cleanup
 
 Added `TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow` to exercise the real terminal-error cleanup path. It checks active list cursor and pending-state release, upstream exactly-once Close, and stable terminal-error replay. Production cleanup is from P10-811. Details: `docs/P10-812.md`.
