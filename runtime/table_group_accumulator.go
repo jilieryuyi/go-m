@@ -86,6 +86,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	createdAccumulatorPointers := make(map[any]struct{})
 	createdAccumulatorMaps := make(map[uintptr]struct{})
 	createdAccumulatorChannels := make(map[uintptr]struct{})
+	createdAccumulatorUnsafePointers := make(map[uintptr]struct{})
 	type sliceAccumulatorRange struct {
 		start uintptr
 		end   uintptr
@@ -281,6 +282,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
 					}
 					createdAccumulatorChannels[channelPointer] = struct{}{}
+				case reflect.UnsafePointer:
+					pointer := uintptr(accumulatorValue.UnsafePointer())
+					if _, exists := createdAccumulatorUnsafePointers[pointer]; exists {
+						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
+					}
+					createdAccumulatorUnsafePointers[pointer] = struct{}{}
 				case reflect.Slice:
 					// Slices can be distinct headers over overlapping portions
 					// of one backing array. Compare capacity ranges, not only
