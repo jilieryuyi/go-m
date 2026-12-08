@@ -1,3 +1,13 @@
+# P10-1147 — Cross-process snapshot I/O serialization
+
+- [x] Introduce a dedicated `.io.lock` separate from the tracker lifecycle lock.
+- [x] Serialize every FileStore Save and LoadWithReport across independent instances and processes.
+- [x] Keep PersistentTracker lifetime locking non-reentrant; per-operation I/O locking is independent.
+- [x] Include orphan-temp cleanup in the lifecycle → I/O → instance-mutex lock order.
+- [x] Add subprocess writers plus a concurrent subprocess reader; assert no committed generations are lost.
+- [x] Add I/O lock timeout and retry tests.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and platform-specific filesystem validation on exact HEAD.
+
 # P10-1146 — Post-rename crash recovery and scoped temp cleanup
 
 - [x] Subprocess exit immediately after backup Rename; verify both snapshot generations and recovery selection.
