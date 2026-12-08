@@ -52,17 +52,16 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 		var snapshot *Table
 		var materializeErr error
 		result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
-			<-gate
-			defer func() { gate <- struct{}{} }()
-			if snapshot == nil {
-				callContext := context
-				// The iterator's Next context is not available at factory time.
-				// The first evaluation context is supplied through the lazy
-				// table's execution context below by delayedBufferIterator.
-				_ = callContext
-				return &delayedBufferIterator{source: table, publish: func(buffered *Table) { snapshot = buffered }, snapshot: func() *Table { return snapshot }, materializeErr: func() error { return materializeErr }, cacheMaterializeErr: func(err error) { materializeErr = err }, gate: gate}, nil
-			}
-			return snapshot.Iterate()
+			// Iterator creation must not wait for the shared materialization gate:
+			// the caller's EvaluationContext is only available to Next.
+			return &delayedBufferIterator{
+				source: table,
+				publish: func(buffered *Table) { snapshot = buffered },
+				snapshot: func() *Table { return snapshot },
+				materializeErr: func() error { return materializeErr },
+				cacheMaterializeErr: func(err error) { materializeErr = err },
+				gate: gate,
+			}, nil
 		})
 		if err != nil {
 			return Value{}, err
