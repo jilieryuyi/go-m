@@ -60,6 +60,8 @@
 - [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
 
+- [P10-843 — Cancellation after delayed snapshot publication](docs/P10-843.md)
+
 - [P10-842 — Cancellation and cleanup-error retry boundary](docs/P10-842.md)
 
 - [P10-841 — Encapsulate delayed buffer shared state](docs/P10-841.md)
