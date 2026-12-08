@@ -1741,7 +1741,38 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	}
 	rows = make([]Value, len(ranked))
 	for i := range ranked {
-		rows[i] = ranked[i].row
+		row := ranked[i].row
+		if _, materialized := row.Fields(); materialized {
+			rows[i] = row
+			continue
+		}
+		// Table.Sort is blocking and its result must own materialized rows.
+		// A row may contain lazy fields that were not selected as sort keys;
+		// copy those fields now rather than passing a lazy record to the table
+		// constructor, which deliberately accepts only materialized records.
+		fieldCount, ok := row.RecordFieldCount()
+		if !ok || fieldCount < 0 {
+			return nil, fmt.Errorf("Table.Sort row %d is not a record", i)
+		}
+		const maxInt64 = int64(^uint64(0) >> 1)
+		if fieldCount > (maxInt64-24)/48 {
+			return nil, fmt.Errorf("Table.Sort row %d materialization size overflow", i)
+		}
+		if err := reserveWorking(fieldCount*48 + 24); err != nil {
+			return nil, fmt.Errorf("Table.Sort row %d materialization allocation: %w", i, err)
+		}
+		fields, fieldErr := row.FieldsWithContext(context)
+		if fieldErr != nil {
+			return nil, fmt.Errorf("Table.Sort row %d materialization: %w", i, fieldErr)
+		}
+		if err := context.HostContext().Err(); err != nil {
+			return nil, fmt.Errorf("Table.Sort row %d materialization: %w", i, err)
+		}
+		materializedRow, recordErr := RecordValue(fields...)
+		if recordErr != nil {
+			return nil, fmt.Errorf("Table.Sort row %d materialization: %w", i, recordErr)
+		}
+		rows[i] = materializedRow
 	}
 	return newTableWithContext(t.columns, rows, context)
 }
