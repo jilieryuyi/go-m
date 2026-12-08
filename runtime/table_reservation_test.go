@@ -246,6 +246,67 @@ func TestRetainedByteReservationConcurrentLifecycleLinearization(t *testing.T) {
 	}
 }
 
+// A failed Transfer must be transactional: the origin keeps both the
+// charge and ownership, and the token remains usable for later operations.
+func TestRetainedByteReservationFailedTransferPreservesOrigin(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	destination := NewEvaluationContextWithLimits(nil, 100, 63)
+	reservation := newRetainedByteReservation(origin)
+	if err := reservation.Reserve(64); err != nil { t.Fatal(err) }
+	if err := origin.consumeBytes(17); err != nil { t.Fatal(err) }
+
+	if err := reservation.Transfer(destination); err == nil {
+		t.Fatal("Transfer unexpectedly succeeded with an insufficient destination budget")
+	}
+	if got := reservation.Context(); got != origin {
+		t.Fatalf("owner after failed Transfer = %p, want origin %p", got, origin)
+	}
+	if got := reservation.Bytes(); got != 64 {
+		t.Fatalf("token balance after failed Transfer = %d, want 64", got)
+	}
+	if got, want := origin.BytesConsumed(), int64(81); got != want {
+		t.Fatalf("origin bytes after failed Transfer = %d, want %d", got, want)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination bytes after failed Transfer = %d, want 0", got)
+	}
+
+	// The failed attempt must not poison the token: it can still reserve more
+	// in the origin and later release only its own balance.
+	if err := reservation.Reserve(8); err != nil { t.Fatalf("Reserve after failed Transfer: %v", err) }
+	reservation.Release()
+	if got, want := origin.BytesConsumed(), int64(17); got != want {
+		t.Fatalf("origin bytes after token release = %d, want unrelated 17", got)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination bytes after token release = %d, want 0", got)
+	}
+}
+
+// A successful transfer followed by a failed second transfer must preserve
+// the first destination as the sole charged owner.
+func TestRetainedByteReservationFailedSecondTransferPreservesCurrentOwner(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	first := NewEvaluationContextWithLimits(nil, 100, 256)
+	second := NewEvaluationContextWithLimits(nil, 100, 31)
+	reservation := newRetainedByteReservation(origin)
+	if err := reservation.Reserve(96); err != nil { t.Fatal(err) }
+	if err := reservation.Transfer(first); err != nil { t.Fatalf("first Transfer: %v", err) }
+	if err := reservation.Transfer(second); err == nil {
+		t.Fatal("second Transfer unexpectedly succeeded with an insufficient destination budget")
+	}
+	if got := reservation.Context(); got != first {
+		t.Fatalf("owner after failed second Transfer = %p, want first destination %p", got, first)
+	}
+	if got := reservation.Bytes(); got != 96 { t.Fatalf("owned bytes = %d, want 96", got) }
+	if got := origin.BytesConsumed(); got != 0 { t.Fatalf("origin bytes = %d, want 0", got) }
+	if got := first.BytesConsumed(); got != 96 { t.Fatalf("first destination bytes = %d, want 96", got) }
+	if got := second.BytesConsumed(); got != 0 { t.Fatalf("second destination bytes = %d, want 0", got) }
+	reservation.Release()
+	if got := first.BytesConsumed(); got != 0 { t.Fatalf("first destination after release = %d, want 0", got) }
+}
+
+
 func TestRetainedByteReservationDetachPreservesChargeWithoutOwner(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
 	reservation := newRetainedByteReservation(ctx)
