@@ -1,3 +1,8 @@
+## P10-936 — Detach materialized table plan metadata
+
+The shared materialization path now snapshots source explain-plan metadata into detached plan nodes instead of retaining the source Table in `planSources`. This covers eager Buffer, Materialize, and eager operators using the common materializer. `Table.clone` deep-copies detached plan nodes and column lineage. Added regressions for source pointer release, preserved nested plans, and clone/Plan mutation isolation. Details: `docs/P10-936.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions runner allocation remains blocked; no source test result is available.
+
 ## P10-935 — Detach delayed Buffer plan metadata from source tables
 
 Delayed Buffer now snapshots the source's explain-plan tree into detached metadata rather than retaining the source Table through `planSources`. Plan rendering remains compatible, including nested source nodes, and each public Plan call deep-clones stored nodes to preserve snapshot isolation. Added regressions for source-pointer detachment, nested plan visibility, and mutation isolation. Details: `docs/P10-935.md`.
