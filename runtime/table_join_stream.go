@@ -624,7 +624,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	it.haveLeft = true
 	it.leftKeyPending = true
 	if it.stats != nil {
-		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1})
+		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1, CandidatePairsObserved: true})
 	}
 	// Retain the fetched probe row before checking cancellation. A retry can
 	// resume key preparation without advancing the upstream iterator again.
