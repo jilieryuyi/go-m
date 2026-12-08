@@ -1,3 +1,11 @@
+## P10-936 — Detach materialized table plan metadata
+
+- [x] Replace Materialize's live source Table plan edge with a detached plan snapshot.
+- [x] Deep-copy detached plan metadata and column lineage in Table.clone.
+- [x] Preserve Materialize/Buffer/eager-operator Explain output.
+- [x] Verify source-pointer detachment and Plan/clone mutation isolation.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-935 — Detach delayed Buffer plan metadata from source tables
 
 - [x] Snapshot the source plan tree when constructing delayed Buffer.
