@@ -44,6 +44,10 @@ type JoinOrderRelation struct {
 	// row counts, not key values; the optimizer uses the largest bucket as a
 	// measured skew bound. Each bucket is clamped to Rows.
 	KeyFrequencyHistogram map[string][]uint64
+	// KeyFrequencyByValue stores exact value-to-row-frequency observations.
+	// A key is complete only when its positive bucket counts sum to Rows;
+	// incomplete maps are ignored for exact cardinality estimation.
+	KeyFrequencyByValue map[string]map[string]uint64
 }
 
 // JoinOrderPredicate connects two relations by equality of the named columns.
@@ -164,6 +168,37 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 // joinOrderObservedMaxFrequency returns the strongest available observed
 // frequency bound. An explicit MaxKeyFrequency wins when present; otherwise
 // the histogram's largest bucket is used. Zero means no usable observation.
+
+ // joinOrderExactHistogramMatches returns exact equi-join matches only when
+ // both value-frequency maps account for every row on their respective
+ // relations. Partial maps deliberately fall back to the NDV estimator.
+func joinOrderExactHistogramMatches(left, right JoinOrderRelation, leftKey, rightKey string) (uint64, bool) {
+	leftBuckets, leftOK := left.KeyFrequencyByValue[leftKey]
+	rightBuckets, rightOK := right.KeyFrequencyByValue[rightKey]
+	if !leftOK || !rightOK || len(leftBuckets) == 0 || len(rightBuckets) == 0 {
+		return 0, false
+	}
+	var leftTotal, rightTotal uint64
+	for _, count := range leftBuckets {
+		if count == 0 { return 0, false }
+		leftTotal = saturatingAdd(leftTotal, count)
+	}
+	for _, count := range rightBuckets {
+		if count == 0 { return 0, false }
+		rightTotal = saturatingAdd(rightTotal, count)
+	}
+	if leftTotal != left.Rows || rightTotal != right.Rows {
+		return 0, false
+	}
+	var matches uint64
+	for value, leftCount := range leftBuckets {
+		if rightCount, exists := rightBuckets[value]; exists {
+			matches = saturatingAdd(matches, saturatingMul(leftCount, rightCount))
+		}
+	}
+	return matches, true
+}
+
 func joinOrderObservedMaxFrequency(relation JoinOrderRelation, key string) uint64 {
 	if frequency, ok := relation.MaxKeyFrequency[key]; ok && frequency > 0 {
 		return minUint64(frequency, relation.Rows)
@@ -342,6 +377,17 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				LeftDistinctKeys: minUint64(existingNDV, state.rows), RightDistinctKeys: newNDV,
 			})
 			if err != nil { continue }
+			// Exact value-frequency maps can replace the uniform prior for a
+			// first-stage join between two base relations. Joined intermediate
+			// value distributions are not yet materialized, so later stages
+			// conservatively retain the existing estimator.
+			if len(state.order) == 1 {
+				leftRelation, rightRelation := relations[existing], relations[candidate]
+				leftValueKey, rightValueKey := joinOrderKeyName(existingKeys), joinOrderKeyName(newKeys)
+				if matches, complete := joinOrderExactHistogramMatches(leftRelation, rightRelation, leftValueKey, rightValueKey); complete {
+					estimate = JoinCardinalityEstimate{Rows: matches, InnerMatches: matches}
+				}
+			}
 			factors := make([]joinSelectivityFactor, 0, len(connecting)*2)
 			if first.ResidualSelectivityDenominator > 0 {
 				factors = append(factors, joinSelectivityFactor{first.ResidualSelectivityNumerator, first.ResidualSelectivityDenominator})
