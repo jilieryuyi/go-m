@@ -60,6 +60,8 @@
 - [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
 
+- [P10-840 — Gate cancellation contention stress coverage](docs/P10-840.md)
+
 - [P10-839 — Close during delayed materialization gate wait](docs/P10-839.md)
 
 - [P10-838 — Canceled materializer handoff and nonblocking iterator creation](docs/P10-838.md)
