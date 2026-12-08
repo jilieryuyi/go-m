@@ -128,3 +128,20 @@ func AnalyzeJoinExecutionFeedbackFromBuiltPlan(planID string, joinPlan JoinOrder
 	}
 	return AnalyzeJoinExecutionFeedbackFromPlan(planID, joinPlan, tablePlan, snapshot)
 }
+
+
+// AnalyzeJoinExecutionFeedbackForBuiltPlan is the strict counterpart of
+// AnalyzeJoinExecutionFeedbackForPlan. Its feedback identity is derived from
+// the logical and optimizer plans, while acceptance additionally requires the
+// builder-produced execution descriptor captured by the completed snapshot.
+func AnalyzeJoinExecutionFeedbackForBuiltPlan(joinPlan JoinOrderPlan, tablePlan TablePlanNode, snapshot TableExecutionStatsSnapshot) (string, []JoinCardinalityError, JoinCardinalitySummary, error) {
+	planID, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil {
+		return "", nil, JoinCardinalitySummary{}, err
+	}
+	errors, summary, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan(planID, joinPlan, tablePlan, snapshot)
+	if err != nil {
+		return planID, nil, JoinCardinalitySummary{}, err
+	}
+	return planID, errors, summary, nil
+}
