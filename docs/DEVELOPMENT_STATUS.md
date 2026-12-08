@@ -1,3 +1,9 @@
+## P10-1157 — Fail-closed snapshot load path validation
+
+Hardened `LoadWithReport` to reject unsafe snapshot filesystem objects and OS path/I/O errors instead of silently falling back to the peer slot. Missing slots and content corruption with a valid peer retain their existing recovery semantics. Added tests for symlink primary/previous slots when the peer contains a valid snapshot. Existing concurrent in-process and independent-process Save/Load generation tests cover serialization; no duplicate concurrency test was added. Details: `docs/P10-1157.md`.
+
+Validation is pending; no local Go test/race/vet pass is claimed.
+
 ## P10-1156 — Fail-closed snapshot save slot validation
 
 Hardened Save so only genuinely missing slots are treated as empty. Unsafe filesystem paths and OS path/I/O errors now fail closed. A content-corrupt slot is tolerated only if the opposite slot is valid; when both slots are unusable, Save refuses to overwrite either evidence file. Existing corrupt-primary/valid-previous recovery remains supported. Added regression tests for unsafe primary directory plus valid backup and two corrupt slots, including byte-for-byte evidence preservation. Details: `docs/P10-1156.md`.
