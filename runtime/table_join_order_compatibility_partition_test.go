@@ -114,12 +114,17 @@ func BenchmarkJoinOrderParetoPruningMixedCompatibility(b *testing.B) {
 			base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
 			b.ReportAllocs()
 			b.ResetTimer()
+			stats := joinOrderParetoPruneStats{}
 			for i := 0; i < b.N; i++ {
 				b.StopTimer()
 				states := cloneJoinOrderDPStateMap(base)
+				stats = joinOrderParetoPruneStats{}
 				b.StartTimer()
-				pruneJoinOrderDominatedStates(states)
+				pruneJoinOrderDominatedStatesMeasured(states, &stats)
 			}
+			b.ReportMetric(float64(stats.Groups), "groups/op")
+			b.ReportMetric(float64(stats.DominanceComparisons), "comparisons/op")
+			b.ReportMetric(float64(stats.Candidates*(stats.Candidates-1)), "full-pairs/op")
 		})
 	}
 }
