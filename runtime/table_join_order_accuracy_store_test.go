@@ -495,10 +495,7 @@ func TestFileJoinOrderAccuracyStoreLoadsPreviousWhenPrimaryMissing(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := marshalSealedJoinAccuracySnapshotForTest(t, snapshot)
 	if err := os.MkdirAll(filepath.Dir(store.Path), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -580,10 +577,7 @@ func TestFileJoinOrderAccuracyStoreRejectsFuturePrimaryWithoutFallback(t *testin
 	if err := os.WriteFile(store.Path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	backup, err := json.Marshal(current)
-	if err != nil {
-		t.Fatal(err)
-	}
+	backup := marshalSealedJoinAccuracySnapshotForTest(t, current)
 	if err := os.WriteFile(store.Path+".previous", backup, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -780,7 +774,7 @@ func TestFileJoinOrderAccuracyStoreRejectsFuturePreviousWithoutUsingPrimary(t *t
 	}
 	future := current
 	future.Version = CurrentJoinOrderAccuracySnapshotVersion + 1
-	primaryData, _ := json.Marshal(current)
+	primaryData := marshalSealedJoinAccuracySnapshotForTest(t, current)
 	futureData, _ := json.Marshal(future)
 	if err := os.WriteFile(store.Path, primaryData, 0600); err != nil {
 		t.Fatal(err)
@@ -905,5 +899,34 @@ func TestFileJoinOrderAccuracyStoreRenameFailurePreservesPrevious(t *testing.T) 
 	}
 	if !bytes.Equal(after, backup) {
 		t.Fatal("failed primary replacement changed the known-good previous snapshot")
+	}
+}
+
+
+func TestFileJoinOrderAccuracyStoreMigratesV2AndRetainsGeneration(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy.Version = 2
+	legacy.Generation = 9
+	data, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Version != CurrentJoinOrderAccuracySnapshotVersion || loaded.Generation != 9 || loaded.IntegritySHA256 != "" {
+		t.Fatalf("unexpected V2 migration result: %+v", loaded)
 	}
 }
