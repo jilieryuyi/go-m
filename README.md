@@ -1,3 +1,4 @@
+- [P10-1037 — Differentially verify stable multi-key Table.Sort](docs/P10-1037.md)
 - [P10-1036 — Consolidate Table.Sort key storage](docs/P10-1036.md)
 - [P10-1035 — Remove the redundant Sort input row snapshot](docs/P10-1035.md)
 - [P10-1034 — Avoid redundant record-field copies in table constructors](docs/P10-1034.md)
