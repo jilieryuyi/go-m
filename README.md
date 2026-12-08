@@ -1,3 +1,4 @@
+- [P10-860 — Indexed schema-name parsing and transactional staging](docs/P10-860.md)
 - [P10-859 — Transactional schema argument staging](docs/P10-859.md)
 - [P10-858 — Transactional materialized and FromRecords construction](docs/P10-858.md)
 - [P10-857 — Transactional Table.FromRows and Table.FromColumns](docs/P10-857.md)
