@@ -91,6 +91,7 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 			closeErr = fmt.Errorf("table iterator close: %w", closeErr)
 			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
 		}
+		if resultErr != nil { result = Value{} }
 	}()
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
