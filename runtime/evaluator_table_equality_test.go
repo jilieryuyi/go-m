@@ -215,6 +215,77 @@ func TestTableEqualityReleasesTemporarySchemaIndexBudget(t *testing.T) {
 }
 
 
+
+type equalityRetryNextIterator struct {
+	rows []Value
+	index int
+	nextCalls int
+	firstErr error
+	closed bool
+}
+
+func (it *equalityRetryNextIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.firstErr != nil {
+		err := it.firstErr
+		it.firstErr = nil
+		return Value{}, false, err
+	}
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *equalityRetryNextIterator) Close() error {
+	it.closed = true
+	return nil
+}
+
+func TestTableEqualityPreservesLeftRowWhenRightIteratorNextFails(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightReadErr := errors.New("temporary right iterator read failure")
+	leftIterator := &equalityRetryNextIterator{rows: []Value{row}}
+	rightIterator := &equalityRetryNextIterator{rows: []Value{row}, firstErr: rightReadErr}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(left), TableValue(right))
+	ctx := NewEvaluationContext()
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, rightReadErr) {
+		t.Fatalf("first equality attempt = (%t, %v), want right iterator read error", equal, err)
+	}
+	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
+		t.Fatalf("first read counts = left %d right %d, want 1 each", leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+
+	equal, err := state.Next(ctx)
+	if err != nil || !equal {
+		t.Fatalf("resumed equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 3 {
+		t.Fatalf("final read counts = left %d right %d, want 2 and 3 (buffered left row must not be reread)", leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+	if !leftIterator.closed || !rightIterator.closed {
+		t.Fatalf("iterator close state: left=%t right=%t, want both closed", leftIterator.closed, rightIterator.closed)
+	}
+}
+
 func TestValuesEqualWithContextPropagatesIteratorCloseErrors(t *testing.T) {
 	leftCloseErr := errors.New("left table iterator close failed")
 	rightCloseErr := errors.New("right table iterator close failed")
