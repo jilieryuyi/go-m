@@ -1,3 +1,7 @@
+## P10-1241 — Join statistics-profile permutation invariance
+
+Added an eight-relation complete-graph regression carrying per-edge NDV and maximum-frequency statistics. For adaptive K=0 and explicit frontier ceilings K=1/4/16/32/64/128, seven deterministic bijective relation-index permutations must preserve estimated work, heuristic status, and the complete relation-name order. Production behavior and public APIs are unchanged. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1241.md`.
+
 ## P10-1240 — Frontier regret across cardinality and skew profiles
 
 Added a dense eight-relation end-to-end regret matrix with three statistics profiles: low-NDV near-uniform, high-NDV near-uniform, and elevated largest-bucket skew. Each profile compares the adaptive production budget (diagnostic K=0) with explicit K=1/4/16/32/64/128 against the exhaustive connected-order oracle. Logs plan regret, heuristic status, peak candidate count, explicit capacity clamps, zero-regret count, aggregate regret, and maximum regret. The oracle intentionally excludes max-frequency ranking evidence, isolating changes to bounded-search behavior rather than claiming a physical-skew cost model. No production retention policy changed. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1240.md`.
