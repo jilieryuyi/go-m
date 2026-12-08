@@ -22,7 +22,7 @@ func TestJoinOrderFrontierCostDiagnosticsDistributionAndBoundary(t *testing.T) {
 	}
 
 	// A second event with a smaller spread/gap must not erase the maxima.
-	recordJoinOrderFrontierCostDiagnostics(candidates[:3], 1, diagnostics)
+	recordJoinOrderFrontierCostDiagnostics(candidates[1:], 1, diagnostics)
 	if diagnostics.LargestCandidateWorkSpread != 40 ||
 		diagnostics.LargestRetentionBoundaryGap != 30 ||
 		diagnostics.RetentionBoundaryGapEvents != 2 {
