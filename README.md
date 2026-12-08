@@ -1,3 +1,4 @@
+- [P10-1325 — Reuse the partitioned Pareto frontier buffer](docs/P10-1325.md)
 - [P10-1324 — Combine nested fingerprint and bucket counting](docs/P10-1324.md)
 - [P10-1323 — Measure Pareto summary construction](docs/P10-1323.md)
 - [P10-1322 — Compact incremental Pareto frontier entries](docs/P10-1322.md)
