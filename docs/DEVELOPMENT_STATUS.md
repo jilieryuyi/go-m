@@ -1,3 +1,8 @@
+## P10-814 — Table.ToRecords terminal ownership release
+
+Updated `tableRecordsListState` to drop its retained Table reference on clean EOF, permanent failure, or cleanup failure, while retaining the repeatable Table across retryable transient failures. Added tests for EOF release, transient reopen/retry, terminal failure release, and read+close error aggregation. Internal-only; no API/dependency/StandardLibraryVersion change. Details: `docs/P10-814.md`.
+- Validation must be checked against the exact commit; prior Actions runs failed before runner steps and exposed no Go test/compiler output.
+
 ## P10-813 — ExpandListColumn transient item retry retention
 
 Added `TestExpandListColumnTransientItemFailureRetainsCursorForRetry`. It verifies that a transient generated-list item failure preserves the active ListIterator and pending source row, a fresh EvaluationContext retries successfully without replaying source acquisition, and explicit Close releases cursor/source exactly once. Test-only; no API/dependency/StandardLibraryVersion change. Details: `docs/P10-813.md`.
