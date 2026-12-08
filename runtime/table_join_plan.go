@@ -334,6 +334,48 @@ func joinOrderLexicographicallyLess(left, right []int) bool {
 	return len(left) < len(right)
 }
 
+// retainJoinOrderDPFrontier bounds one subset's path-dependent states. If
+// feedback is enabled, the cheapest state that has not consumed feedback is
+// reserved before filling the remaining slots by estimated work.
+func retainJoinOrderDPFrontier(
+	candidates []joinOrderDPState,
+	limit int,
+	reserveBaseline bool,
+) map[string]joinOrderDPState {
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].work != candidates[j].work {
+			return candidates[i].work < candidates[j].work
+		}
+		return joinOrderLexicographicallyLess(candidates[i].order, candidates[j].order)
+	})
+	if limit <= 0 {
+		return map[string]joinOrderDPState{}
+	}
+	kept := make(map[string]joinOrderDPState, minInt(len(candidates), limit))
+	if reserveBaseline {
+		for _, candidate := range candidates {
+			if candidate.feedbackApplied {
+				continue
+			}
+			candidate.heuristic = true
+			kept[joinOrderStateSignature(candidate)] = candidate
+			break
+		}
+	}
+	for _, candidate := range candidates {
+		if len(kept) >= limit {
+			break
+		}
+		signature := joinOrderStateSignature(candidate)
+		if _, exists := kept[signature]; exists {
+			continue
+		}
+		candidate.heuristic = true
+		kept[signature] = candidate
+	}
+	return kept
+}
+
 // OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
 // left-deep order. Cyclic graphs and multiple predicates between a relation
 // pair are supported. Each subset retains distinct path-dependent statistical
@@ -735,38 +777,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				for _, candidateState := range states[nextMask] {
 					candidates = append(candidates, candidateState)
 				}
-				sort.Slice(candidates, func(i, j int) bool {
-					if candidates[i].work != candidates[j].work {
-						return candidates[i].work < candidates[j].work
-					}
-					return joinOrderLexicographicallyLess(candidates[i].order, candidates[j].order)
-				})
-				kept := make(map[string]joinOrderDPState, maxStatesPerSubset)
-				baselineReserved := false
-				if len(feedbackByStage) > 0 {
-					for _, candidateState := range candidates {
-						if candidateState.feedbackApplied {
-							continue
-						}
-						candidateState.heuristic = true
-						kept[joinOrderStateSignature(candidateState)] = candidateState
-						baselineReserved = true
-						break
-					}
-				}
-				for _, candidateState := range candidates {
-					if len(kept) >= maxStatesPerSubset {
-						break
-					}
-					signature := joinOrderStateSignature(candidateState)
-					if _, exists := kept[signature]; exists {
-						continue
-					}
-					candidateState.heuristic = true
-					kept[signature] = candidateState
-				}
-				_ = baselineReserved // documents that the reserved slot is optional when no baseline lineage exists
-				states[nextMask] = kept
+				states[nextMask] = retainJoinOrderDPFrontier(candidates, maxStatesPerSubset, len(feedbackByStage) > 0)
 			}
 			}
 		}
