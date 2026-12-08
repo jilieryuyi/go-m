@@ -1,3 +1,9 @@
+## P10-1156 — Fail-closed snapshot save slot validation
+
+Hardened Save so only genuinely missing slots are treated as empty. Unsafe filesystem paths and OS path/I/O errors now fail closed. A content-corrupt slot is tolerated only if the opposite slot is valid; when both slots are unusable, Save refuses to overwrite either evidence file. Existing corrupt-primary/valid-previous recovery remains supported. Added regression tests for unsafe primary directory plus valid backup and two corrupt slots, including byte-for-byte evidence preservation. Details: `docs/P10-1156.md`.
+
+Validation remains pending; no local Go test, race, vet, or fuzz pass is claimed.
+
 ## P10-1155 — Persistent tracker shutdown and recovery retries
 
 Added lifecycle regression coverage for failed final flush, lock-release failure, retry, idempotent Close, and startup load failure. Tests assert pending observations survive failed flushes, the lifecycle lock is not released before persistence succeeds, a release retry does not repeat a successful Save, and startup failures release acquired locks. The implementation's existing retry semantics are now explicitly guarded. Details: `docs/P10-1155.md`.
