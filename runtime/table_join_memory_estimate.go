@@ -27,6 +27,10 @@ type JoinBuildMemoryEstimate struct {
 	// HashDistinctKeys counts unique hashable build keys. It exposes index
 	// cardinality separately from BuildRows and bucket-entry volume.
 	HashDistinctKeys    int
+	// HashDuplicateRows counts hashable build rows beyond the first row per key.
+	HashDuplicateRows int
+	// MaxHashBucketRows is the largest row-index slice for any one hash key.
+	MaxHashBucketRows int
 	HashBucketEntries   int64
 	HashBucketCapacitySlack int64
 	CompositeFallbackRows int64
@@ -144,6 +148,8 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		estimate.HashBucketEntries, err = checkedJoinEstimateAdd(estimate.HashBucketEntries, tableHashIndexRowSlotBytes)
 		if err != nil { return JoinBuildMemoryEstimate{}, err }
 		bucketLength := bucketLengths[key]
+		if bucketLength > 0 { estimate.HashDuplicateRows++ }
+		if bucketLength+1 > estimate.MaxHashBucketRows { estimate.MaxHashBucketRows = bucketLength+1 }
 		bucketCapacity := bucketCapacities[key]
 		if bucketLength == bucketCapacity {
 			nextCapacity, slack := tableSliceGrowthSlack(bucketCapacity, bucketLength+1, tableHashIndexRowSlotBytes)
