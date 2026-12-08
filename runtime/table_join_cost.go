@@ -218,7 +218,8 @@ func EstimateJoinCardinality(in JoinCardinalityInput) (JoinCardinalityEstimate, 
 		return JoinCardinalityEstimate{}, fmt.Errorf("unsupported join kind %d", in.Kind)
 	}
 	if in.LeftRows == 0 || in.RightRows == 0 {
-		out := JoinCardinalityEstimate{UsedHeuristic: true}
+		// An empty input makes the cardinality exact regardless of key distribution.
+		out := JoinCardinalityEstimate{UsedHeuristic: false}
 		switch in.Kind {
 		case JoinKindLeftOuter, JoinKindFullOuter, JoinKindLeftAnti:
 			out.Rows = in.LeftRows
