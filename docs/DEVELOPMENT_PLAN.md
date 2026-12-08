@@ -1,3 +1,12 @@
+## P10-859 — Transactional schema argument staging
+
+- [x] Parse typed TableColumn schemas under the FromRows/FromColumns constructor reservation.
+- [x] Charge name-list TableColumn staging before allocation and refund it after normalized Table publication.
+- [x] Preserve the standalone table-type schema helper's detached reservation behavior.
+- [x] Refund Table.FromRecords explicit-name wrapper staging after inner lazy-schema publication.
+- [x] Add typed-schema rollback and exact retained-schema budget regressions.
+- [ ] Run gofmt, focused runtime tests, full tests, race tests, and vet on exact HEAD.
+
 ## P10-858 — Transactional materialized and FromRecords construction
 
 - [x] Make newTableWithContext schema, row, and staging charges transactional.
