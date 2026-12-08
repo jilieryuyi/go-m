@@ -35,6 +35,10 @@ type JoinOrderRelation struct {
 	Name string
 	Rows uint64
 	DistinctKeys map[string]uint64
+	// MaxKeyFrequency optionally records the largest observed frequency for
+	// each join-key vector. Keys use the same naming convention as DistinctKeys.
+	// It is distribution metadata, not a complete frequency histogram.
+	MaxKeyFrequency map[string]uint64
 }
 
 // JoinOrderPredicate connects two relations by equality of the named columns.
@@ -105,6 +109,10 @@ type JoinOrderPlan struct {
 	RelationOrder []int
 	EstimatedRowsAfterStep []uint64
 	EstimatedJoinKeyDistinctAfterStep []uint64
+	// EstimatedJoinSkewRatioAfterStep compares the estimated largest joined
+	// key bucket with the estimated average bucket. Values above four indicate
+	// a skew risk; they do not alter expected cardinality.
+	EstimatedJoinSkewRatioAfterStep []float64
 	EstimatedWork uint64
 	UsedHeuristic bool
 }
@@ -135,8 +143,10 @@ type joinOrderDPState struct {
 	heuristic bool
 	order []int
 	distinct map[string]uint64
+	maxFrequency map[string]uint64
 	rowsAfter []uint64
 	ndvAfter []uint64
+	skewRatioAfter []float64
 }
 
 func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
@@ -151,7 +161,9 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 	sort.Strings(keys)
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "%d|", state.rows)
-	for _, key := range keys { fmt.Fprintf(&builder, "%d:%s=%d;", len(key), key, state.distinct[key]) }
+	for _, key := range keys {
+		fmt.Fprintf(&builder, "%d:%s=%d/%d;", len(key), key, state.distinct[key], state.maxFrequency[key])
+	}
 	return builder.String()
 }
 
@@ -219,9 +231,14 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 
 	joinKeyID := func(relation int, key string) string { return fmt.Sprintf("%d:%s", relation, key) }
 	initialDistinct := make(map[string]uint64)
+	initialMaxFrequency := make(map[string]uint64)
 	for relationIndex, relation := range relations {
 		for key, ndv := range relation.DistinctKeys {
-			initialDistinct[joinKeyID(relationIndex, key)] = minUint64(ndv, relation.Rows)
+			id := joinKeyID(relationIndex, key)
+			initialDistinct[id] = minUint64(ndv, relation.Rows)
+			if frequency := relation.MaxKeyFrequency[key]; frequency > 0 {
+				initialMaxFrequency[id] = minUint64(frequency, relation.Rows)
+			}
 		}
 	}
 	fullMask := uint64(1<<len(relations)) - 1
@@ -229,7 +246,11 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
 	for start, relation := range relations {
 		mask := uint64(1) << start
-		state := joinOrderDPState{rows: relation.Rows, order: []int{start}, distinct: cloneJoinDistinct(initialDistinct)}
+		state := joinOrderDPState{
+			rows: relation.Rows, order: []int{start},
+			distinct: cloneJoinDistinct(initialDistinct),
+			maxFrequency: cloneJoinDistinct(initialMaxFrequency),
+		}
 		states[mask] = map[string]joinOrderDPState{joinOrderStateSignature(state): state}
 	}
 	for mask := uint64(1); mask <= fullMask; mask++ {
@@ -306,6 +327,11 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			for key, ndv := range relations[candidate].DistinctKeys {
 				nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows)
 			}
+			nextMaxFrequency := cloneJoinDistinct(state.maxFrequency)
+			for key, frequency := range relations[candidate].MaxKeyFrequency {
+				nextMaxFrequency[joinKeyID(candidate, key)] = minUint64(frequency, relations[candidate].Rows)
+			}
+			stepMaxFrequency := uint64(0)
 			for _, predicateIndex := range connecting {
 				predicate := predicates[predicateIndex]
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
@@ -314,16 +340,37 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				eqNDV := minUint64(nextDistinct[leftID], nextDistinct[rightID])
 				eqNDV = minUint64(eqNDV, nextRows)
 				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
+
+				leftFrequency := nextMaxFrequency[leftID]
+				if leftFrequency == 0 {
+					leftFrequency = ceilDiv(state.rows, maxUint64(nextDistinct[leftID], 1))
+				}
+				rightFrequency := nextMaxFrequency[rightID]
+				if rightFrequency == 0 {
+					rightFrequency = ceilDiv(relations[candidate].Rows, maxUint64(nextDistinct[rightID], 1))
+				}
+				joinedMaxFrequency := saturatingMul(leftFrequency, rightFrequency)
+				nextMaxFrequency[leftID], nextMaxFrequency[rightID] = joinedMaxFrequency, joinedMaxFrequency
+				stepMaxFrequency = maxUint64(stepMaxFrequency, joinedMaxFrequency)
 			}
 			stepNDV := minUint64(joinedNDV, nextRows)
+			skewRatio := float64(0)
+			if stepNDV > 0 && nextRows > 0 {
+				averageBucket := ceilDiv(nextRows, stepNDV)
+				if averageBucket > 0 {
+					skewRatio = float64(stepMaxFrequency) / float64(averageBucket)
+				}
+			}
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
 				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0,
 				order: append(append([]int(nil), state.order...), candidate),
 				distinct: nextDistinct,
+				maxFrequency: nextMaxFrequency,
 				rowsAfter: append(append([]uint64(nil), state.rowsAfter...), nextRows),
 				ndvAfter: append(append([]uint64(nil), state.ndvAfter...), stepNDV),
+				skewRatioAfter: append(append([]float64(nil), state.skewRatioAfter...), skewRatio),
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
@@ -371,6 +418,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: best.rowsAfter,
 		EstimatedJoinKeyDistinctAfterStep: best.ndvAfter,
+		EstimatedJoinSkewRatioAfterStep: best.skewRatioAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
 	}, nil
