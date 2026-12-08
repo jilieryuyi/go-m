@@ -1152,10 +1152,24 @@ func writeTableValueKey(builder *strings.Builder, value Value) (bool, error) {
 		v, _ := value.Logical()
 		if v { payload = "1" } else { payload = "0" }
 	case KindNumber:
-		kind = 'd'
 		v, ok := value.Number()
 		if !ok { return false, fmt.Errorf("invalid numeric key") }
-		payload = v.RatString()
+		// big.Rat.RatString builds intermediate numerator/denominator strings.
+		// Append the canonical rational representation directly into a local
+		// buffer so ordinary numeric join keys avoid those temporary strings.
+		var numericBuffer [128]byte
+		numericPayload := v.Num().Append(numericBuffer[:0], 10)
+		if !v.IsInt() {
+			numericPayload = append(numericPayload, '/')
+			numericPayload = v.Denom().Append(numericPayload, 10)
+		}
+		builder.WriteByte('d')
+		var lengthBuffer [20]byte
+		encodedLength := strconv.AppendInt(lengthBuffer[:0], int64(len(numericPayload)), 10)
+		builder.Write(encodedLength)
+		builder.WriteByte(':')
+		builder.Write(numericPayload)
+		return true, nil
 	case KindText:
 		kind = 't'
 		v, _ := value.Text()
