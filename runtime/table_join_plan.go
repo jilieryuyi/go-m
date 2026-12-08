@@ -181,11 +181,13 @@ func joinOrderExactHistogramMatches(left, right JoinOrderRelation, leftKey, righ
 	var leftTotal, rightTotal uint64
 	for _, count := range leftBuckets {
 		if count == 0 { return 0, false }
-		leftTotal = saturatingAdd(leftTotal, count)
+		if ^uint64(0)-leftTotal < count { return 0, false }
+		leftTotal += count
 	}
 	for _, count := range rightBuckets {
 		if count == 0 { return 0, false }
-		rightTotal = saturatingAdd(rightTotal, count)
+		if ^uint64(0)-rightTotal < count { return 0, false }
+		rightTotal += count
 	}
 	if leftTotal != left.Rows || rightTotal != right.Rows {
 		return 0, false
