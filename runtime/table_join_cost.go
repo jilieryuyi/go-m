@@ -252,18 +252,25 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 // is derived from BuildRows minus hashable rows (distinct plus duplicates),
 // avoiding capacity-slack distortion in JoinFallbackIndexBytes.
 func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimate {
+	freshness := classifyJoinStatisticsFreshness(
+		stats.JoinStatisticsDataVersion, stats.JoinCurrentDataVersion,
+		stats.JoinStatisticsVersionObserved, stats.JoinCurrentDataVersionObserved,
+		stats.JoinStatisticsVersionConflict,
+	)
+	staleDistribution := freshness == JoinStatisticsFreshnessStale || freshness == JoinStatisticsFreshnessConflict
 	hashableRows := saturatingAdd(stats.JoinHashDistinctKeys, stats.JoinHashDuplicateRows)
 	fallbackRows := uint64(0)
 	// A zeroed distribution is ambiguous: it can mean an all-fallback build,
 	// or simply that the caller supplied row estimates without executing the
 	// hash-index build. Infer fallback rows only when index telemetry proves
-	// that the build distribution was actually observed.
-	distributionObserved := stats.BuildRows == 0 ||
+	// that the build distribution was actually observed and belongs to the
+	// current data generation.
+	distributionObserved := !staleDistribution && (stats.BuildRows == 0 ||
 		stats.JoinHashDistinctKeysObserved || stats.JoinHashDuplicateRowsObserved || stats.JoinMaxHashBucketRowsObserved ||
 		stats.JoinHashDistinctKeys > 0 ||
 		stats.JoinHashDuplicateRows > 0 ||
 		stats.JoinHashIndexBytes > 0 ||
-		stats.JoinFallbackIndexBytes > 0
+		stats.JoinFallbackIndexBytes > 0)
 	if distributionObserved && stats.BuildRows > hashableRows {
 		fallbackRows = stats.BuildRows - hashableRows
 	}
