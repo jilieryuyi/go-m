@@ -902,10 +902,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		}
 		state := joinOrderDPState{
 			rows: relation.Rows, order: []int{start},
-			// Singleton states share the immutable initial statistics maps.
-			// Every transition clones before writing, so this avoids one pair
-			// of full-map allocations per starting relation without aliasing
-			// mutable state across DP branches.
+			// Singleton states share immutable initial statistics maps.
+			// Transitions use copy-on-write, so branches only clone a map when
+			// a statistic actually changes.
 			distinct: initialDistinct,
 			maxFrequency: initialMaxFrequency,
 			valueFrequency: initialValueFrequency,
