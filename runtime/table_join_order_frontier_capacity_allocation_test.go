@@ -139,12 +139,7 @@ func buildJoinFrontierSignalOracle(candidates []joinOrderDPRankedState) joinFron
 		}
 		return left.signature < right.signature
 	}
-	update := func(signal uint64, candidate joinOrderDPRankedState, metricLess bool) {
-		current, exists := winners[signal]
-		if !exists || metricLess || (!metricLess && better(candidate, current)) {
-			winners[signal] = candidate
-		}
-	}
+
 	var baseline, smallest joinOrderDPRankedState
 	hasBaseline, hasSmallest := false, false
 	for _, candidate := range candidates {
@@ -217,6 +212,16 @@ func exhaustiveJoinFrontierSignalSelection(candidates []joinOrderDPRankedState, 
 	var visit func(start, remaining int, chosen []string, mask uint64, work uint64)
 	visit = func(start, remaining int, chosen []string, mask uint64, work uint64) {
 		if remaining == 0 {
+			baselineRetained := false
+			for _, signature := range chosen {
+				if signature == "baseline" {
+					baselineRetained = true
+					break
+				}
+			}
+			if !baselineRetained {
+				return
+			}
 			coverage := bits.OnesCount64(mask)
 			if coverage > bestCoverage || (coverage == bestCoverage && work < bestWork) {
 				bestCoverage, bestWork = coverage, work
@@ -227,7 +232,7 @@ func exhaustiveJoinFrontierSignalSelection(candidates []joinOrderDPRankedState, 
 		for i := start; i <= len(candidates)-remaining; i++ {
 			candidate := candidates[i]
 			nextMask := mask | oracle.maskBySignature[candidate.signature]
-			visit(i+1, remaining-1, append(chosen, candidate.signature), nextMask, saturatingAdd(work, candidate.state.work))
+			visit(i+1, remaining-1, append(chosen, candidate.signature), nextMask, work + candidate.state.work)
 		}
 	}
 	visit(0, capacity, nil, 0, 0)
