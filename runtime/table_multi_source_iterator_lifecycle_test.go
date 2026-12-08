@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -197,5 +198,29 @@ func TestMultiSourceIteratorsReplayCloseFailuresBeforeCancellation(t *testing.T)
 				t.Fatalf("upstream Close calls=%d, want exactly once", source.closeCalls)
 			}
 		})
+	}
+}
+
+
+func TestExpandTableColumnDoesNotDuplicateNestedCloseFailure(t *testing.T) {
+	nestedClose := errors.New("nested cursor close failed")
+	outerClose := errors.New("outer cursor close failed")
+	nested := &multiSourceLifecycleIterator{closeErr: nestedClose}
+	outer := &multiSourceLifecycleIterator{closeErr: outerClose}
+	iterator := &expandTableColumnIterator{outer: outer, nested: nested}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, nestedClose) || !errors.Is(err, outerClose) {
+		t.Fatalf("Next() = (ok=%v, err=%v), want both nested and outer close failures", ok, err)
+	}
+	if count := strings.Count(err.Error(), "nested iterator close:"); count != 1 {
+		t.Fatalf("nested close context appears %d times in terminal error %q, want exactly once", count, err)
+	}
+	if nested.closeCalls != 1 || outer.closeCalls != 1 {
+		t.Fatalf("close calls nested=%d outer=%d, want exactly once each", nested.closeCalls, outer.closeCalls)
+	}
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || repeatedErr != iterator.terminalErr {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want stable cached terminal error", ok, repeatedErr)
 	}
 }
