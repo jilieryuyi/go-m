@@ -5410,3 +5410,7 @@ Join DP frontier retention now reserves the highest-NDV continuation independent
 ## P10-1221 — Deterministic per-key NDV tie-breaking
 
 Added a focused regression proving that equal-NDV candidates for the same future join key are resolved by the existing stable work/order/signature ranking, while the minimum-row continuation remains protected. Production behavior required no additional change because the P10-1220 selector already uses that comparator. The prior workflow's job logs were unavailable from GitHub's log endpoint; the new commit will produce a fresh CI run. Local Go tests and vet remain unverified. Details: `docs/P10-1221.md`.
+
+## P10-1222 — Fair bounded allocation across per-key Join continuations
+
+When the frontier limit cannot accommodate every future-key NDV winner, selection no longer depends on lexical key order. Per-key winners are deduplicated by candidate signature and admitted in stable work/order/signature rank, while minimum-row and feedback-baseline protections remain in force. Added a capacity-constrained regression where a cheaper continuation on a lexically later key must win. The frontier limit remains unchanged. Local Go tests, race, vet, and fresh CI results are not yet verified. Details: `docs/P10-1222.md`.
