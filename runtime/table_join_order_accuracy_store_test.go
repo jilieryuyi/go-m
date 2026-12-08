@@ -542,3 +542,82 @@ func TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary(t *tes
 		t.Fatalf("backup generation unexpectedly changed: %v", backup.ExecutionOrder)
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreRejectsFuturePrimaryWithoutFallback(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	future := current
+	future.Version = CurrentJoinOrderAccuracySnapshotVersion + 1
+	data, err := json.Marshal(future)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := json.Marshal(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", backup, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Load(); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		t.Fatalf("future primary must be rejected without backup fallback, got %v", err)
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreRefusesDowngradeOverwrite(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	future := current
+	future.Version = CurrentJoinOrderAccuracySnapshotVersion + 1
+	futureData, err := json.Marshal(future)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, futureData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldData := append([]byte(nil), futureData...)
+	if err := store.Save(current); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		t.Fatalf("older runtime must not overwrite future schema, got %v", err)
+	}
+	after, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, oldData) {
+		t.Fatal("future primary changed after rejected downgrade save")
+	}
+}
+
+func TestRestoreJoinOrderAccuracyTrackerReportsUnsupportedVersion(t *testing.T) {
+	tracker, err := NewJoinOrderAccuracyTracker(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Version = CurrentJoinOrderAccuracySnapshotVersion + 1
+	if _, err := RestoreJoinOrderAccuracyTracker(snapshot); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		t.Fatalf("expected typed unsupported-version error, got %v", err)
+	}
+}
