@@ -37,12 +37,17 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 		}
 	}
 
-	// Reserve the column snapshot, rename map, source-name snapshot, and
-	// output-name workspace before invoking user-provided name generators.
+	// The source snapshot is temporary; the workspace reservation covers
+	// rename maps and names retained by the lazy plan.
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.TransformColumnNames input schema snapshot"); err != nil { return Value{}, err }
 	if err := reserveTableColumnWorkspace(context, "Table.TransformColumnNames", int64(len(table.columns)), 160); err != nil {
 		return Value{}, err
 	}
 	columns := table.Columns()
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
 	renames := make(map[string]string, len(columns))
 	outputNames := make([]string, 0, len(columns))
 	sourceNames := make([]string, len(columns))
@@ -67,6 +72,8 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 		columns[i].Name = newName
 	}
 
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.TransformColumnNames"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
