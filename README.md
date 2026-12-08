@@ -1,3 +1,4 @@
+- [P10-798 — Close after three EvaluationContext handoffs](docs/P10-798.md)
 - [P10-797 — Close refunds retained budget after Distinct comparer failure](docs/P10-797.md)
 - [P10-796 — Retry a transient Distinct comparer failure in a joined pipeline](docs/P10-796.md)
 - [P10-795 — Budget retry after a previously committed output row](docs/P10-795.md)
