@@ -845,6 +845,12 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	// transitions; neither slice escapes into a retained DP state.
 	connectingScratch := make([]int, 0, len(predicates))
 	factorScratch := make([]joinSelectivityFactor, 0, len(predicates)*2)
+	type rankedPredicate struct {
+		index int
+		rank uint64
+		identity string
+	}
+	rankedPredicateScratch := make([]rankedPredicate, 0, len(predicates))
 	for start, relation := range relations {
 		mask := uint64(1) << start
 		initialValueFrequency := make(map[string]map[string]uint64)
@@ -886,12 +892,21 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 			connectingScratch = connecting
 			if len(connecting) == 0 { continue }
-			sort.Slice(connecting, func(i, j int) bool {
-				leftRank, leftID := joinOrderPredicatePriority(predicates[connecting[i]], relations, state, candidate)
-				rightRank, rightID := joinOrderPredicatePriority(predicates[connecting[j]], relations, state, candidate)
-				if leftRank != rightRank { return leftRank < rightRank }
-				return leftID < rightID
+			// Compute each predicate's ranking key once. The previous sort
+			// comparator rebuilt formatted identity strings O(n log n) times.
+			ranked := rankedPredicateScratch[:0]
+			for _, predicateIndex := range connecting {
+				rank, identity := joinOrderPredicatePriority(predicates[predicateIndex], relations, state, candidate)
+				ranked = append(ranked, rankedPredicate{index: predicateIndex, rank: rank, identity: identity})
+			}
+			sort.Slice(ranked, func(i, j int) bool {
+				if ranked[i].rank != ranked[j].rank { return ranked[i].rank < ranked[j].rank }
+				return ranked[i].identity < ranked[j].identity
 			})
+			rankedPredicateScratch = ranked
+			connecting = connecting[:0]
+			for _, item := range ranked { connecting = append(connecting, item.index) }
+			connectingScratch = connecting
 
 			first := predicates[connecting[0]]
 			leftKeys, rightKeys, _ := joinOrderPredicateKeys(first)
