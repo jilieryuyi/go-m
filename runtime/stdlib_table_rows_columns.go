@@ -11,6 +11,10 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
+	reservation := newRetainedByteReservation(ctx)
+	defer func() {
+		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
+	}()
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
 	defer func() {
@@ -31,7 +35,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		row, ok, err := iterator.Next(ctx)
 		if err != nil { return Value{}, fmt.Errorf("Table.ToRows row %d: %w", rowIndex, err) }
 		if !ok { break }
-		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToRows"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
+		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToRows"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		values := make([]Value, len(columns))
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
@@ -48,7 +52,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		// values is newly owned by this conversion; transfer it directly
 		// rather than copying the complete row through ListValue.
 		rowValues := Value{kind: KindList, list: values}
-		if err := ctx.consumeBytes(24); err != nil {
+		if err := reservation.Reserve(24); err != nil {
 			return Value{}, fmt.Errorf("Table.ToRows result row %d: %w", rowIndex, err)
 		}
 		rows = append(rows, rowValues)
@@ -64,6 +68,10 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	columns := table.Columns()
+	reservation := newRetainedByteReservation(ctx)
+	defer func() {
+		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
+	}()
 	// A plain materialized table has an exact row count. Reserve both the
 	// outer column-list slots and all retained cell slots atomically, then
 	// allocate exact-capacity inner slices. This avoids append's geometric
@@ -72,10 +80,10 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		table.distinctSource == nil && table.filterSource == nil &&
 		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
 	if materialized {
-		if err := reserveTableConversionBytes(ctx, int64(len(table.rows))+1, int64(len(columns)), "Table.ToColumns output"); err != nil {
+		if err := reserveTableConversionBytesWithReservation(reservation, int64(len(table.rows))+1, int64(len(columns)), "Table.ToColumns output"); err != nil {
 			return Value{}, err
 		}
-	} else if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns output columns"); err != nil {
+	} else if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToColumns output columns"); err != nil {
 		return Value{}, err
 	}
 	values := make([][]Value, len(columns))
@@ -101,7 +109,7 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		if nextErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d: %w", rowIndex, nextErr) }
 		if !ok { break }
 		if !materialized {
-			if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns"); err != nil {
+			if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToColumns"); err != nil {
 				return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
 			}
 		}
