@@ -1,3 +1,7 @@
+## CI execution note — P10-1064
+
+The workflow for Join hash-cardinality estimate changes `0ec1fff` (run `48051822964`) failed all five jobs before runner allocation. Each job reports `runner_id: 0` and zero executed steps. No formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1064 remains unverified pending runner availability.
+
 ## P10-1064 — Expose Join hash-index cardinality
 
 Added `HashDistinctKeys` to `JoinBuildMemoryEstimate`, reporting unique hashable build keys independently from build rows, bucket entries, and composite fallback rows. Added 257-row high-cardinality, high-duplication, and mixed-key regression cases; each compares runtime index/match-tracking reservations with the estimate and checks cleanup. Details: `docs/P10-1064.md`.
