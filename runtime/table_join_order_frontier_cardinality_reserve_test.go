@@ -119,7 +119,7 @@ func TestJoinOrderFrontierPreservesHighNDVContinuation(t *testing.T) {
 	}
 
 	rightRows := relationRows
-	rightNDV := relationRows
+	rightNDV := uint64(100)
 	continuationWork := func(state joinOrderDPState) uint64 {
 		estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
 			Kind: JoinKindInner, LeftRows: state.rows, RightRows: rightRows,
