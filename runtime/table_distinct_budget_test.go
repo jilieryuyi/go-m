@@ -555,3 +555,25 @@ func TestTableDistinctReleasesDuplicateRowFieldVectorBudget(t *testing.T) {
 		t.Fatal("output table reservation was not retained")
 	}
 }
+
+
+// P10-1061: refund the schema-sized reservation even when a row has fewer
+// materialized fields than the declared schema.
+func TestTableDistinctRefundsFullSchemaScratchReservation(t *testing.T) {
+	rows := make([]Value, 1024)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(11)})
+	}
+	table := &Table{
+		columns: []TableColumn{{Name: "key"}, {Name: "optional"}},
+		rows: rows,
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 2048, 4096)
+	result, err := table.Distinct(ctx)
+	if err != nil {
+		t.Fatalf("Distinct with narrower records than schema: %v", err)
+	}
+	if got := result.RowCount(); got != 1 {
+		t.Fatalf("Distinct rows = %d, want 1", got)
+	}
+}
