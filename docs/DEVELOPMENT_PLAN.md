@@ -1,3 +1,10 @@
+## P10-904 — Counted skip terminal cursor cleanup
+
+- [x] Verify early source EOF releases source and adapter producers for `List.Skip` and `List.RemoveFirstN`.
+- [x] Verify permanent source failures release both producers and remain replayable.
+- [x] Preserve existing transient-error retry coverage.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-903 — Counted prefix terminal cursor cleanup
 
 - [x] Verify early source EOF releases the counted-prefix ListIterator and source producer.
