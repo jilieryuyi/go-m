@@ -832,3 +832,22 @@ func TestOptimizeInnerJoinOrderBoundsAndFallsBackForFrequencyMetadata(t *testing
 		}
 	})
 }
+
+
+func TestOptimizeInnerJoinOrderBoundsPropagatedFrequencyByFilteredRows(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}, MaxKeyFrequency: map[string]uint64{"k": 91}},
+		{Name: "right", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}, MaxKeyFrequency: map[string]uint64{"k": 91}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualSelectivityNumerator: 0, ResidualSelectivityDenominator: 1,
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 0 {
+		t.Fatalf("zero-selectivity join must produce zero rows: %+v", plan)
+	}
+	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 || plan.EstimatedJoinSkewRatioAfterStep[0] != 0 {
+		t.Fatalf("empty intermediate result must not report a nonzero skew ratio: %+v", plan)
+	}
+}
