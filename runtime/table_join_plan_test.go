@@ -26,7 +26,7 @@ func TestPlanJoinPhysicalSupportsEveryJoinKindWithoutReversingInputs(t *testing.
 	}
 }
 
-func TestPlanJoinPhysicalDoesNotClaimMissingNestedLoopExecutor(t *testing.T) {
+func TestPlanJoinPhysicalAdmitsNestedLoopExecutor(t *testing.T) {
 	stats := TableOperatorStats{BuildRows: 2, ProbeRows: 2, CandidatePairs: 2}
 	plan, err := PlanJoinPhysical(JoinKindInner, stats, 1<<20)
 	if err != nil { t.Fatal(err) }
@@ -107,8 +107,51 @@ func TestJoinLazyWithPhysicalPlanRejectsNonExecutablePlan(t *testing.T) {
 		BuildRows: 2, ProbeRows: 2, CandidatePairs: 2,
 	}, 1024)
 	if err != nil { t.Fatal(err) }
-	if plan.Executable { t.Fatalf("expected non-executable nested-loop recommendation: %+v", plan) }
+	plan.Executable = false
 	if _, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, plan); err == nil {
 		t.Fatal("expected non-executable plan to be rejected")
+	}
+}
+
+
+func TestJoinLazyWithPhysicalPlanExecutesNestedLoopForAllKinds(t *testing.T) {
+	kinds := []JoinKind{
+		JoinKindInner, JoinKindLeftOuter, JoinKindRightOuter, JoinKindFullOuter,
+		JoinKindLeftAnti, JoinKindRightAnti, JoinKindLeftSemi, JoinKindRightSemi,
+	}
+	for _, kind := range kinds {
+		t.Run(joinKindName(kind), func(t *testing.T) {
+			left, err := TableFromRecords([]Value{
+				mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+				mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+			})
+			if err != nil { t.Fatal(err) }
+			right, err := TableFromRecords([]Value{
+				mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+				mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3)}),
+			})
+			if err != nil { t.Fatal(err) }
+			plan, err := PlanJoinPhysical(kind, TableOperatorStats{
+				BuildRows: 2, ProbeRows: 2, CandidatePairs: 2,
+			}, 1<<20)
+			if err != nil { t.Fatal(err) }
+			if !plan.Executable || plan.ExecutableStrategy != JoinStrategyNestedLoop {
+				t.Fatalf("expected nested-loop plan: %+v", plan)
+			}
+			joined, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, plan)
+			if err != nil { t.Fatal(err) }
+			materialized, err := joined.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatal(err) }
+			want := map[JoinKind]int{
+				JoinKindInner: 1, JoinKindLeftOuter: 2, JoinKindRightOuter: 2, JoinKindFullOuter: 3,
+				JoinKindLeftAnti: 1, JoinKindRightAnti: 1, JoinKindLeftSemi: 1, JoinKindRightSemi: 1,
+			}[kind]
+			if materialized.RowCount() != want {
+				t.Fatalf("nested-loop %s rows = %d, want %d", joinKindName(kind), materialized.RowCount(), want)
+			}
+			if !strings.Contains(joined.Plan().Details, "physical=1") {
+				t.Fatalf("physical nested-loop choice missing from plan: %+v", joined.Plan())
+			}
+		})
 	}
 }
