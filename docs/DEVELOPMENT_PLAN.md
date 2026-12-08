@@ -1,3 +1,10 @@
+## P10-854 — CSV quoting peak scratch accounting
+
+- [x] Account for both the strings.ReplaceAll doubled-quote string and the final surrounding-quote string while they may coexist.
+- [x] Preserve separate retained-output and row-scoped scratch ownership with overflow checks.
+- [x] Add an exact peak-budget boundary test and failed-conversion rollback assertion.
+- [ ] Run gofmt, focused runtime tests, full tests, race tests, and vet on the exact HEAD.
+
 ## P10-853 — Temporary and capacity-aware conversion accounting
 
 - [x] Scope default ToList values/parts/quoted-string scratch to a row reservation; retain only joined output bytes and result-list slots.
