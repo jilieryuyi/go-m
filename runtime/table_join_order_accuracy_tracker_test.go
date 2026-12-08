@@ -7,131 +7,193 @@ import (
 
 func accuracyFixture(t *testing.T) ([]JoinOrderRelation, []JoinOrderPredicate, JoinOrderPlan, string) {
 	t.Helper()
-	relations:=[]JoinOrderRelation{
-		{Name:"A",Rows:100,DistinctKeys:map[string]uint64{"a":10}},
-		{Name:"B",Rows:100,DistinctKeys:map[string]uint64{"b":10}},
-		{Name:"C",Rows:100,DistinctKeys:map[string]uint64{"c":10}},
+	relations := []JoinOrderRelation{
+		{Name: "A", Rows: 100, DistinctKeys: map[string]uint64{"a": 10}},
+		{Name: "B", Rows: 100, DistinctKeys: map[string]uint64{"b": 10}},
+		{Name: "C", Rows: 100, DistinctKeys: map[string]uint64{"c": 10}},
 	}
-	predicates:=[]JoinOrderPredicate{
-		{LeftRelation:0,RightRelation:1,LeftKey:"a",RightKey:"b"},
-		{LeftRelation:1,RightRelation:2,LeftKey:"b",RightKey:"c"},
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "a", RightKey: "b"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "b", RightKey: "c"},
 	}
-	plan,err:=OptimizeInnerJoinOrder(relations,predicates);if err!=nil{t.Fatal(err)}
-	return relations,predicates,plan,"plan-fingerprint"
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return relations, predicates, plan, "plan-fingerprint"
 }
 
 func TestJoinOrderAccuracyTrackerAggregatesPerStageErrors(t *testing.T) {
-	relations,predicates,plan,planID:=accuracyFixture(t)
-	tracker,err:=NewJoinOrderAccuracyTracker(4);if err!=nil{t.Fatal(err)}
-	actual:=append([]uint64(nil),plan.EstimatedRowsAfterStep...)
-	for i:=range actual { actual[i]=actual[i]*2 }
-	for _,id:=range []string{"run-1","run-2"} {
-		feedback,_:=NewJoinExecutionFeedbackForExecution(planID,id,actual)
-		if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatal(err)}
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(4)
+	if err != nil {
+		t.Fatal(err)
 	}
-	snapshot:=tracker.Snapshot()
-	if len(snapshot)!=len(plan.EstimatedRowsAfterStep){t.Fatalf("stage summaries=%d",len(snapshot))}
-	for _,accuracy:=range snapshot {
-		if accuracy.SampleCount!=2 || accuracy.MeanAbsoluteErrorPercent!=50 {
-			t.Fatalf("unexpected accuracy summary: %+v",accuracy)
+	actual := append([]uint64(nil), plan.EstimatedRowsAfterStep...)
+	for i := range actual {
+		actual[i] = actual[i] * 2
+	}
+	for _, id := range []string{"run-1", "run-2"} {
+		feedback, _ := NewJoinExecutionFeedbackForExecution(planID, id, actual)
+		if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+			t.Fatal(err)
 		}
 	}
-	delete(snapshot,func()string{for k:=range tracker.Snapshot(){return k};return ""}())
-	if len(tracker.Snapshot())!=len(plan.EstimatedRowsAfterStep){t.Fatal("snapshot must be detached")}
+	snapshot := tracker.Snapshot()
+	if len(snapshot) != len(plan.EstimatedRowsAfterStep) {
+		t.Fatalf("stage summaries=%d", len(snapshot))
+	}
+	for _, accuracy := range snapshot {
+		if accuracy.SampleCount != 2 || accuracy.MeanAbsoluteErrorPercent != 50 {
+			t.Fatalf("unexpected accuracy summary: %+v", accuracy)
+		}
+	}
+	for key := range snapshot {
+		delete(snapshot, key)
+		break
+	}
+	if len(tracker.Snapshot()) != len(plan.EstimatedRowsAfterStep) {
+		t.Fatal("snapshot must be detached")
+	}
 }
 
 func TestJoinOrderAccuracyTrackerRejectsDuplicateAndMismatchedExecutions(t *testing.T) {
-	relations,predicates,plan,planID:=accuracyFixture(t)
-	tracker,_:=NewJoinOrderAccuracyTracker(2)
-	feedback,_:=NewJoinExecutionFeedbackForExecution(planID,"same",plan.EstimatedRowsAfterStep)
-	if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatal(err)}
-	if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err==nil{t.Fatal("duplicate execution must be rejected")}
-	other,_:=NewJoinExecutionFeedbackForExecution("other","other",plan.EstimatedRowsAfterStep)
-	if err:=tracker.Observe(planID,relations,predicates,plan,other);err==nil{t.Fatal("plan mismatch must be rejected")}
-	short,_:=NewJoinExecutionFeedbackForExecution(planID,"short",[]uint64{1})
-	if err:=tracker.Observe(planID,relations,predicates,plan,short);err==nil{t.Fatal("stage mismatch must be rejected")}
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(2)
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "same", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err == nil {
+		t.Fatal("duplicate execution must be rejected")
+	}
+	other, _ := NewJoinExecutionFeedbackForExecution("other", "other", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, other); err == nil {
+		t.Fatal("plan mismatch must be rejected")
+	}
+	short, _ := NewJoinExecutionFeedbackForExecution(planID, "short", []uint64{1})
+	if err := tracker.Observe(planID, relations, predicates, plan, short); err == nil {
+		t.Fatal("stage mismatch must be rejected")
+	}
 }
 
 func TestJoinOrderAccuracyTrackerBoundsRollingWindow(t *testing.T) {
-	relations,predicates,plan,planID:=accuracyFixture(t)
-	tracker,_:=NewJoinOrderAccuracyTracker(2)
-	for _,id:=range []string{"one","two","three"} {
-		feedback,_:=NewJoinExecutionFeedbackForExecution(planID,id,plan.EstimatedRowsAfterStep)
-		if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatal(err)}
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(2)
+	for _, id := range []string{"one", "two", "three"} {
+		feedback, _ := NewJoinExecutionFeedbackForExecution(planID, id, plan.EstimatedRowsAfterStep)
+		if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _,accuracy:=range tracker.Snapshot(){
-		if accuracy.SampleCount!=2{t.Fatalf("rolling sample count=%d",accuracy.SampleCount)}
+	for _, accuracy := range tracker.Snapshot() {
+		if accuracy.SampleCount != 2 {
+			t.Fatalf("rolling sample count=%d", accuracy.SampleCount)
+		}
 	}
 	// The oldest execution ID has left the bounded deduplication window.
-	feedback,_:=NewJoinExecutionFeedbackForExecution(planID,"one",plan.EstimatedRowsAfterStep)
-	if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatalf("evicted execution ID should be reusable: %v",err)}
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "one", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatalf("evicted execution ID should be reusable: %v", err)
+	}
 }
 
 func TestOptimizeInnerJoinOrderWithAccuracyTracker(t *testing.T) {
-	relations,predicates,plan,planID:=accuracyFixture(t)
-	tracker,_:=NewJoinOrderAccuracyTracker(8)
-	now:=time.Date(2026,12,8,12,0,0,0,time.UTC)
-	for i:=0;i<3;i++ {
-		feedback,_:=NewJoinExecutionFeedbackForExecution(planID,string(rune('a'+i)),plan.EstimatedRowsAfterStep)
-		if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatal(err)}
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(8)
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 3; i++ {
+		feedback, _ := NewJoinExecutionFeedbackForExecution(planID, string(rune('a'+i)), plan.EstimatedRowsAfterStep)
+		if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+			t.Fatal(err)
+		}
 	}
-	fingerprints:=make([]string,len(plan.EstimatedRowsAfterStep))
-	for i:=range fingerprints {
-		fingerprints[i],_=joinOrderStageFingerprint(relations,predicates,plan.RelationOrder[:i+2])
+	fingerprints := make([]string, len(plan.EstimatedRowsAfterStep))
+	for i := range fingerprints {
+		fingerprints[i], _ = joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:i+2])
 	}
-	stageFeedback:=make([]JoinOrderStageFeedback,0,len(fingerprints))
-	for _,fp:=range fingerprints {
-		stageFeedback=append(stageFeedback,JoinOrderStageFeedback{StageFingerprint:fp,SampleCount:3,ObservedRows:plan.EstimatedRowsAfterStep[len(stageFeedback)],WeightPercent:100,ObservedAt:now})
+	stageFeedback := make([]JoinOrderStageFeedback, 0, len(fingerprints))
+	for _, fp := range fingerprints {
+		stageFeedback = append(stageFeedback, JoinOrderStageFeedback{
+			StageFingerprint: fp,
+			SampleCount:      3,
+			ObservedRows:     plan.EstimatedRowsAfterStep[len(stageFeedback)],
+			WeightPercent:    100,
+			ObservedAt:       now,
+		})
 	}
-	got,err:=OptimizeInnerJoinOrderWithAccuracyTracker(relations,predicates,stageFeedback,tracker,
-		JoinOrderStageFeedbackPolicy{Now:now,MaxAge:time.Hour},
-		JoinOrderAdaptiveFeedbackPolicy{MinAccuracySamples:3,MaxMeanAbsoluteErrorPercent:50,MaxEstimatedWorkRegressionPercent:100})
-	if err!=nil{t.Fatal(err)}
-	if len(got.RelationOrder)!=len(plan.RelationOrder){t.Fatal("tracked optimizer returned malformed plan")}
+	got, err := OptimizeInnerJoinOrderWithAccuracyTracker(relations, predicates, stageFeedback, tracker,
+		JoinOrderStageFeedbackPolicy{Now: now, MaxAge: time.Hour},
+		JoinOrderAdaptiveFeedbackPolicy{MinAccuracySamples: 3, MaxMeanAbsoluteErrorPercent: 50, MaxEstimatedWorkRegressionPercent: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.RelationOrder) != len(plan.RelationOrder) {
+		t.Fatal("tracked optimizer returned malformed plan")
+	}
 }
 
 func TestNewJoinOrderAccuracyTrackerRequiresBound(t *testing.T) {
-	if _,err:=NewJoinOrderAccuracyTracker(0);err==nil{t.Fatal("zero capacity must be rejected")}
+	if _, err := NewJoinOrderAccuracyTracker(0); err == nil {
+		t.Fatal("zero capacity must be rejected")
+	}
 }
 
 func TestJoinOrderAccuracyTrackerHandlesZeroAndOverflowCardinalities(t *testing.T) {
-	relations,predicates,plan,planID:=accuracyFixture(t)
-	tracker,_:=NewJoinOrderAccuracyTracker(3)
-	observed:=make([]uint64,len(plan.EstimatedRowsAfterStep))
-	for i:=range observed { observed[i]=0 }
-	feedback,_:=NewJoinExecutionFeedbackForExecution(planID,"zero",observed)
-	if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatal(err)}
-	for _,accuracy:=range tracker.Snapshot(){
-		if accuracy.MeanAbsoluteErrorPercent!=^uint64(0) {
-			t.Fatalf("nonzero estimate against zero actual should be infinite error, got %d",accuracy.MeanAbsoluteErrorPercent)
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(3)
+	observed := make([]uint64, len(plan.EstimatedRowsAfterStep))
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "zero", observed)
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	for _, accuracy := range tracker.Snapshot() {
+		if accuracy.MeanAbsoluteErrorPercent != ^uint64(0) {
+			t.Fatalf("nonzero estimate against zero actual should be infinite error, got %d", accuracy.MeanAbsoluteErrorPercent)
 		}
 	}
 }
 
 func TestJoinOrderAccuracyTrackerSeparatesStatisticsDrift(t *testing.T) {
-	relations,predicates,plan,planID:=accuracyFixture(t)
-	tracker,_:=NewJoinOrderAccuracyTracker(4)
-	feedback,_:=NewJoinExecutionFeedbackForExecution(planID,"before",plan.EstimatedRowsAfterStep)
-	if err:=tracker.Observe(planID,relations,predicates,plan,feedback);err!=nil{t.Fatal(err)}
-	before:=tracker.Snapshot()
-	changed:=append([]JoinOrderRelation(nil),relations...)
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(4)
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "before", plan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	before := tracker.Snapshot()
+	changed := append([]JoinOrderRelation(nil), relations...)
 	changed[0].Rows++
-	changedPlan,err:=OptimizeInnerJoinOrder(changed,predicates);if err!=nil{t.Fatal(err)}
-	afterFeedback,_:=NewJoinExecutionFeedbackForExecution(planID,"after",changedPlan.EstimatedRowsAfterStep)
-	if err:=tracker.Observe(planID,changed,predicates,changedPlan,afterFeedback);err!=nil{t.Fatal(err)}
-	after:=tracker.Snapshot()
-	if len(after)<=len(before){t.Fatalf("statistics drift should create new stage identities: before=%d after=%d",len(before),len(after))}
+	changedPlan, err := OptimizeInnerJoinOrder(changed, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterFeedback, _ := NewJoinExecutionFeedbackForExecution(planID, "after", changedPlan.EstimatedRowsAfterStep)
+	if err := tracker.Observe(planID, changed, predicates, changedPlan, afterFeedback); err != nil {
+		t.Fatal(err)
+	}
+	after := tracker.Snapshot()
+	if len(after) <= len(before) {
+		t.Fatalf("statistics drift should create new stage identities: before=%d after=%d", len(before), len(after))
+	}
 }
 
 func TestJoinOrderAccuracyTrackerBoundsDistinctStageFingerprints(t *testing.T) {
-	relations,predicates,_,planID:=accuracyFixture(t)
-	tracker,_:=NewJoinOrderAccuracyTracker(1)
-	for i:=0;i<20;i++ {
-		changed:=append([]JoinOrderRelation(nil),relations...)
-		changed[0].Rows+=uint64(i)
-		plan,err:=OptimizeInnerJoinOrder(changed,predicates);if err!=nil{t.Fatal(err)}
-		feedback,_:=NewJoinExecutionFeedbackForExecution(planID,string(rune(100+i)),plan.EstimatedRowsAfterStep)
-		if err:=tracker.Observe(planID,changed,predicates,plan,feedback);err!=nil{t.Fatal(err)}
+	relations, predicates, _, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(1)
+	for i := 0; i < 20; i++ {
+		changed := append([]JoinOrderRelation(nil), relations...)
+		changed[0].Rows += uint64(i)
+		plan, err := OptimizeInnerJoinOrder(changed, predicates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		feedback, _ := NewJoinExecutionFeedbackForExecution(planID, string(rune(100+i)), plan.EstimatedRowsAfterStep)
+		if err := tracker.Observe(planID, changed, predicates, plan, feedback); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got:=len(tracker.Snapshot());got>16{t.Fatalf("distinct stage history exceeded its bound: %d",got)}
+	if got := len(tracker.Snapshot()); got > 16 {
+		t.Fatalf("distinct stage history exceeded its bound: %d", got)
+	}
 }
