@@ -849,3 +849,93 @@ func BenchmarkJoinOrderParetoAdaptiveVsBatch(b *testing.B) {
 		})
 	}
 }
+
+
+// makeJoinOrderParetoAdaptiveMatrixStates independently controls the number
+// of compatibility groups and the density of dominance relationships.
+// densityPercent=0 creates an antichain within each group; 100 creates a
+// monotone chain. Intermediate values combine both shapes.
+func makeJoinOrderParetoAdaptiveMatrixStates(count, groupCount, densityPercent int) map[string]joinOrderDPState {
+	if groupCount < 1 { groupCount = 1 }
+	if groupCount > count { groupCount = count }
+	if densityPercent < 0 { densityPercent = 0 }
+	if densityPercent > 100 { densityPercent = 100 }
+	states := make(map[string]joinOrderDPState, count)
+	groupSizes := make([]int, groupCount)
+	for i := 0; i < count; i++ { groupSizes[i%groupCount]++ }
+	groupOffsets := make([]int, groupCount)
+	for i := 0; i < count; i++ {
+		group := i % groupCount
+		position := groupOffsets[group]
+		groupOffsets[group]++
+		size := groupSizes[group]
+		denseCount := size * densityPercent / 100
+		rows := uint64(size - position)
+		if position < denseCount { rows = uint64(position + 1) }
+		states[fmt.Sprintf("g%03d-c%05d", group, i)] = joinOrderDPState{
+			work: uint64(position + 1), rows: rows,
+			distinct: map[string]uint64{fmt.Sprintf("d%d", group): 10},
+			maxFrequency: map[string]uint64{fmt.Sprintf("m%d", group): 2},
+			valueFrequency: map[string]map[string]uint64{
+				fmt.Sprintf("h%d", group): {"a": 3, "b": 7},
+			},
+		}
+	}
+	return states
+}
+
+func TestJoinOrderParetoAdaptiveMatrixMatchesBatch(t *testing.T) {
+	for _, count := range []int{17, 64, 129} {
+		for _, groups := range []int{1, 2, 8, 32} {
+			if groups > count { continue }
+			for _, density := range []int{0, 50, 100} {
+				t.Run(fmt.Sprintf("states_%d/groups_%d/density_%d", count, groups, density), func(t *testing.T) {
+					base := makeJoinOrderParetoAdaptiveMatrixStates(count, groups, density)
+					want := cloneJoinOrderDPStateMap(base)
+					got := cloneJoinOrderDPStateMap(base)
+					pruneJoinOrderDominatedStates(want)
+					pruneJoinOrderDominatedStatesAdaptive(got, nil)
+					wantKeys := make([]string, 0, len(want))
+					gotKeys := make([]string, 0, len(got))
+					for key := range want { wantKeys = append(wantKeys, key) }
+					for key := range got { gotKeys = append(gotKeys, key) }
+					sort.Strings(wantKeys)
+					sort.Strings(gotKeys)
+					if !reflect.DeepEqual(gotKeys, wantKeys) {
+						t.Fatalf("adaptive frontier differs from batch: got=%v want=%v", gotKeys, wantKeys)
+					}
+				})
+			}
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoAdaptiveWorkloadMatrix(b *testing.B) {
+	for _, count := range []int{64, 256, 512} {
+		for _, groups := range []int{1, 4, 16, 64} {
+			if groups > count { continue }
+			for _, density := range []int{0, 50, 100} {
+				base := makeJoinOrderParetoAdaptiveMatrixStates(count, groups, density)
+				name := fmt.Sprintf("states_%d/groups_%d/density_%d", count, groups, density)
+				b.Run("batch/"+name, func(b *testing.B) {
+					b.ReportAllocs()
+					for i := 0; i < b.N; i++ {
+						b.StopTimer()
+						states := cloneJoinOrderDPStateMap(base)
+						b.StartTimer()
+						pruneJoinOrderDominatedStates(states)
+					}
+				})
+				b.Run("adaptive/"+name, func(b *testing.B) {
+					b.ReportAllocs()
+					for i := 0; i < b.N; i++ {
+						b.StopTimer()
+						states := cloneJoinOrderDPStateMap(base)
+						b.StartTimer()
+						pruneJoinOrderDominatedStatesAdaptive(states, nil)
+					}
+				})
+			}
+		}
+	}
+}
