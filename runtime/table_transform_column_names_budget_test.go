@@ -104,3 +104,41 @@ func TestTransformColumnNamesReservesWorkspaceBeforeCallingGenerator(t *testing.
 		t.Fatalf("name generator calls = %d, want 0 before workspace admission", calls)
 	}
 }
+
+func TestTransformColumnNamesRollsBackPlanWorkspaceOnCallbackFailure(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil { t.Fatal(err) }
+	generator := FunctionValue(&NativeFunction{
+		Name: "FailingNameGenerator",
+		Parameters: []NativeParameter{{Name: "name"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return Value{}, errors.New("generator failed")
+		},
+	})
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1<<20)
+	if _, err := tableTransformColumnNames([]Value{TableValue(table), generator}, ctx); err == nil {
+		t.Fatal("expected name generator failure")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after callback failure = %d, want 0 after releasing staged plan workspace", got)
+	}
+}
+
+func TestTransformColumnNamesRetainsPlanWorkspaceOnlyAfterPublication(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil { t.Fatal(err) }
+	generator := FunctionValue(&NativeFunction{
+		Name: "IdentityNameGenerator",
+		Parameters: []NativeParameter{{Name: "name"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) { return args[0], nil },
+	})
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1<<20)
+	if _, err := tableTransformColumnNames([]Value{TableValue(table), generator}, ctx); err != nil {
+		t.Fatal(err)
+	}
+	// One column: 160 bytes of plan workspace, 96 bytes of lineage
+	// workspace, and 48 bytes for the retained output schema.
+	if got := ctx.BytesConsumed(); got != 304 {
+		t.Fatalf("retained bytes = %d, want 304", got)
+	}
+}
