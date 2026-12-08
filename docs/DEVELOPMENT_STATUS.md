@@ -1,3 +1,7 @@
+## P10-1056 — Larger Join cardinality benchmark matrix
+
+Extended `BenchmarkStreamingJoin` with 4,096-row scalar unique, scalar high-duplicate, scalar all-duplicate, and composite-fallback workloads. Fixtures remain outside timed iterations; the benchmark reports allocations. This adds larger-scale cardinality coverage for future measured optimization; no runtime behavior changed. Execution and baseline metrics pending. Details: `docs/P10-1056.md`.
+
 ## P10-1055 — Right-tail Join reservation release
 
 Added a Right Outer Join regression with an empty probe side and two unmatched build rows. It asserts that build-snapshot and right-match tracking reservations remain alive while the tail is pending, are released immediately when the last tail row is committed (without an extra EOF poll), and do not refund output rows already transferred to the caller. Validation pending. Details: `docs/P10-1055.md`.
