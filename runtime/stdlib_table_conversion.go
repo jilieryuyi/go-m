@@ -216,6 +216,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			closeErr = fmt.Errorf("Table.ToList iterator close: %w", closeErr)
 			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
 		}
+		if resultErr != nil { result = Value{} }
 	}()
 	out := make([]Value, 0)
 	columns := table.Columns()
