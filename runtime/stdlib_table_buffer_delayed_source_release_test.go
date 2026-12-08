@@ -58,6 +58,9 @@ func TestTableBufferDelayedDetachesSourceGraphAfterSnapshotPublication(t *testin
 	if err := reader.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
+	if reader.state != nil {
+		t.Fatal("closed reader retains shared snapshot state")
+	}
 }
 
 func TestTableBufferDelayedCloseBeforeFirstReadDropsSourceReference(t *testing.T) {
