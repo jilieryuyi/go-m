@@ -1,3 +1,10 @@
+# P10-1153 — Dual-generation snapshot consistency boundaries
+
+- [x] Reject divergent equal-generation snapshots during Save without mutating either slot.
+- [x] Verify byte-for-byte preservation of primary and previous files after rejection.
+- [x] Verify LoadWithReport provenance when the previous slot has the highest valid generation.
+- [ ] Run focused/full tests, race detector, vet, fuzz, and filesystem-specific validation on exact HEAD.
+
 # P10-1152 — Atomic snapshot temporary-file cleanup error propagation
 
 - [x] Preserve cleanup failures instead of silently discarding them.
