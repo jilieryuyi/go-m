@@ -1,0 +1,136 @@
+package runtime
+
+import (
+	"math"
+	"testing"
+)
+
+func deltaFixture() TableJoinStatistics {
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	return TableJoinStatistics{
+		Relation: JoinOrderRelation{
+			Name: "events", Rows: 3,
+			DistinctKeys: map[string]uint64{key: 2, composite: 2},
+			MaxKeyFrequency: map[string]uint64{key: 2, composite: 2},
+			KeyFrequencyHistogram: map[string][]uint64{key: {2, 1}, composite: {2, 1}},
+			KeyFrequencyByValue: map[string]map[string]uint64{
+				key: {"A": 2, "B": 1},
+				composite: {"tenant-A/account-1": 2, "tenant-B/account-2": 1},
+			},
+		},
+		CompleteKeyVectors: [][]string{{"key"}, {"tenant", "account"}},
+	}
+}
+
+func TestApplyTableJoinStatisticsDeltaUpdatesSingleAndCompositeDistributions(t *testing.T) {
+	current := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	delta := TableJoinStatisticsDelta{
+		RowsAdded: 2, RowsRemoved: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"C": 2},
+			composite: {"tenant-C/account-3": 2},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"A": 1},
+			composite: {"tenant-A/account-1": 1},
+		},
+	}
+	updated, err := ApplyTableJoinStatisticsDelta(current, delta)
+	if err != nil { t.Fatal(err) }
+	if updated.Relation.Rows != 4 { t.Fatalf("rows = %d, want 4", updated.Relation.Rows) }
+	for _, vectorKey := range []string{key, composite} {
+		buckets := updated.Relation.KeyFrequencyByValue[vectorKey]
+		if len(buckets) != 3 { t.Fatalf("%q bucket count = %d: %v", vectorKey, len(buckets), buckets) }
+		if updated.Relation.DistinctKeys[vectorKey] != 3 || updated.Relation.MaxKeyFrequency[vectorKey] != 2 {
+			t.Fatalf("%q derived stats not recomputed: %+v", vectorKey, updated.Relation)
+		}
+		histogram := updated.Relation.KeyFrequencyHistogram[vectorKey]
+		if len(histogram) != 3 || histogram[0] != 2 || histogram[1] != 1 || histogram[2] != 1 {
+			t.Fatalf("%q histogram = %v", vectorKey, histogram)
+		}
+	}
+	if current.Relation.Rows != 3 || current.Relation.KeyFrequencyByValue[key]["A"] != 2 {
+		t.Fatal("delta mutated original statistics")
+	}
+}
+
+func TestApplyTableJoinStatisticsDeltaRejectsIncompleteAndImpossibleChanges(t *testing.T) {
+	key := joinOrderKeyName([]string{"key"})
+	tests := []struct {
+		name string
+		delta TableJoinStatisticsDelta
+	}{
+		{"missing add vector", TableJoinStatisticsDelta{RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}}}},
+		{"missing remove vector", TableJoinStatisticsDelta{AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {}}}},
+		{"remove absent value", TableJoinStatisticsDelta{AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {}}, RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {"Z": 1}}}},
+		{"zero add", TableJoinStatisticsDelta{RowsAdded: 1, AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {"C": 0}}, RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}}}},
+		{"wrong total", TableJoinStatisticsDelta{RowsAdded: 1, AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {}}, RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}}}},
+		{"unknown vector", TableJoinStatisticsDelta{AddedKeyFrequencyByValue: map[string]map[string]uint64{"other": {}}, RemovedKeyFrequencyByValue: map[string]map[string]uint64{"other": {}}}},
+		{"row underflow", TableJoinStatisticsDelta{RowsRemoved: 4}},
+		{"frequency overflow", TableJoinStatisticsDelta{RowsAdded: 1, AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {"A": math.MaxUint64}}, RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := ApplyTableJoinStatisticsDelta(deltaFixture(), tc.delta); err == nil {
+				t.Fatal("invalid delta unexpectedly accepted")
+			}
+		})
+	}
+}
+
+func TestApplyTableJoinStatisticsDeltaHandlesZeroRows(t *testing.T) {
+	key := joinOrderKeyName([]string{"key"})
+	current := TableJoinStatistics{
+		Relation: JoinOrderRelation{
+			Name: "empty", Rows: 0,
+			DistinctKeys: map[string]uint64{key: 0},
+			MaxKeyFrequency: map[string]uint64{key: 0},
+			KeyFrequencyHistogram: map[string][]uint64{key: {}},
+			KeyFrequencyByValue: map[string]map[string]uint64{key: {}},
+		},
+		CompleteKeyVectors: [][]string{{"key"}},
+	}
+	updated, err := ApplyTableJoinStatisticsDelta(current, TableJoinStatisticsDelta{
+		RowsAdded: 2,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {"A": 2}},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}},
+	})
+	if err != nil { t.Fatal(err) }
+	if updated.Relation.Rows != 2 || updated.Relation.DistinctKeys[key] != 1 || updated.Relation.MaxKeyFrequency[key] != 2 {
+		t.Fatalf("unexpected empty-table delta result: %+v", updated.Relation)
+	}
+}
+
+func TestJoinStatisticsCatalogCASAndDeltaPublication(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil { t.Fatal(err) }
+	initial := deltaFixture()
+	revision, err := catalog.Publish("events", 10, initial)
+	if err != nil { t.Fatal(err) }
+	key := joinOrderKeyName([]string{"key"})
+	delta := TableJoinStatisticsDelta{
+		RowsAdded: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {"C": 1}},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}},
+		// Include the second complete vector too.
+	}
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	delta.AddedKeyFrequencyByValue[composite] = map[string]uint64{"tenant-C/account-3": 1}
+	delta.RemovedKeyFrequencyByValue[composite] = map[string]uint64{}
+	next, published, err := catalog.ApplyDeltaAndPublish("events", revision, 11, delta)
+	if err != nil { t.Fatal(err) }
+	if !published || next <= revision { t.Fatalf("delta publish failed: revision=%d published=%v", next, published) }
+	snapshot, ok := catalog.Get("events", 11)
+	if !ok || snapshot.Statistics.Relation.Rows != 4 {
+		t.Fatalf("updated snapshot missing: %+v", snapshot)
+	}
+	if _, published, err := catalog.PublishIfRevision("events", revision, 12, snapshot.Statistics); err != nil || published {
+		t.Fatalf("stale CAS should fail without error: published=%v err=%v", published, err)
+	}
+	if _, published, err := catalog.PublishIfRevision("events", next, 12, snapshot.Statistics); err != nil || !published {
+		t.Fatalf("current CAS should succeed: published=%v err=%v", published, err)
+	}
+}
