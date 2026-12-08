@@ -545,3 +545,51 @@ func TestOptimizeInnerJoinOrderDenseGraphStableAcrossPredicatePermutation(t *tes
 			first.EstimatedWork, second.EstimatedWork)
 	}
 }
+
+func TestJoinOrderFrontierPruningReservesBestKeyContinuation(t *testing.T) {
+	const candidateCount = 8
+	candidates := make([]joinOrderDPState, candidateCount)
+	for i := range candidates {
+		ndv := uint64(10 + i)
+		if i == candidateCount-1 {
+			// The continuation with the strongest NDV signal is deliberately
+			// the most expensive candidate, so ordinary Top-K would discard it.
+			ndv = 1000
+		}
+		candidates[i] = joinOrderDPState{
+			rows: uint64(100 + i),
+			work: uint64(100 + i),
+			order: []int{i},
+			distinct: map[string]uint64{"future_join_key": ndv},
+		}
+	}
+	const frontierLimit = 3
+	retained := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{
+			states: candidates,
+			workspace: new(joinOrderSignatureWorkspace),
+		},
+		frontierLimit,
+		false,
+		nil,
+	)
+	if len(retained) != frontierLimit {
+		t.Fatalf("retained frontier size=%d, want %d", len(retained), frontierLimit)
+	}
+	foundBestContinuation := false
+	foundSmallestCardinality := false
+	for _, state := range retained {
+		if state.distinct["future_join_key"] == 1000 {
+			foundBestContinuation = true
+		}
+		if state.rows == 100 {
+			foundSmallestCardinality = true
+		}
+	}
+	if !foundBestContinuation {
+		t.Fatalf("frontier pruning discarded highest-NDV continuation; retained=%+v", retained)
+	}
+	if !foundSmallestCardinality {
+		t.Fatalf("frontier pruning discarded minimum-cardinality state; retained=%+v", retained)
+	}
+}
