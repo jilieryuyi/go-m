@@ -109,3 +109,20 @@ func TestTableTransformColumnNamesClosureCallbackPromotesMError(t *testing.T) {
 		t.Fatalf("error = %T %v, want *MError", err, err)
 	}
 }
+
+func TestTransformColumnNamesRejectsUnbudgetedNestedSchemaSnapshot(t *testing.T) {
+	source := newExtendedSchemaSnapshotTable(t, nil)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`Table.TransformColumnNames(source, each _)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 127)
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("TransformColumnNames error = %v, want byte limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("TransformColumnNames retained %d bytes after rejected schema snapshot, want 0", got)
+	}
+}
