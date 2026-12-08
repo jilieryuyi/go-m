@@ -2151,6 +2151,58 @@ func adjustJoinOrderFrontierBudgetByBoundaryGap(
 	return adjusted
 }
 
+// adjustJoinOrderFrontierBudgetByConfidence adds a small exploration reserve
+// when a high-confidence candidate sits just beyond the work-ranked cutoff.
+// The existing cardinality reservation still guarantees one such candidate;
+// this budget adjustment preserves neighboring alternatives as well.
+func adjustJoinOrderFrontierBudgetByConfidence(
+	candidates []joinOrderDPRankedState,
+	baseBudget int,
+) int {
+	if baseBudget <= 0 || len(candidates) <= baseBudget {
+		return baseBudget
+	}
+	ranked := append([]joinOrderDPRankedState(nil), candidates...)
+	sort.Slice(ranked, func(i, j int) bool {
+		left, right := ranked[i], ranked[j]
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
+			return order < 0
+		}
+		return left.signature < right.signature
+	})
+	best := -1
+	for i := range ranked {
+		if best < 0 ||
+			bits.OnesCount16(ranked[i].state.confidenceLineage) < bits.OnesCount16(ranked[best].state.confidenceLineage) {
+			best = i
+		}
+	}
+	if best < baseBudget {
+		return baseBudget
+	}
+	spread := ranked[len(ranked)-1].state.work - ranked[0].state.work
+	gap := ranked[best].state.work - ranked[baseBudget-1].state.work
+	if spread > 0 && gap > spread/8 {
+		return baseBudget
+	}
+	increment := baseBudget / 4
+	if increment < 1 {
+		increment = 1
+	}
+	upper := baseBudget * 2
+	if upper < baseBudget || upper > len(ranked) {
+		upper = len(ranked)
+	}
+	adjusted := baseBudget + increment
+	if adjusted > upper {
+		adjusted = upper
+	}
+	return adjusted
+}
+
 func recordJoinOrderFrontierCostDiagnostics(
 	candidates []joinOrderDPRankedState,
 	baselineBudget int,
@@ -2737,6 +2789,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				baselineBudget := budget
 				if adaptiveBudget {
 					budget = adjustJoinOrderFrontierBudgetByBoundaryGap(frontierCandidates, budget)
+					budget = adjustJoinOrderFrontierBudgetByConfidence(frontierCandidates, budget)
 				}
 				if frontierLimit > 0 && budget > frontierLimit {
 					budget = frontierLimit
