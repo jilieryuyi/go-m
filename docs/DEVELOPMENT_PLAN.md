@@ -1,3 +1,7 @@
+## P10-788 — Join → Filter → Project lazy-field demand
+
+Added demand-driven projection coverage: a Filter-rejected Join row must not force a lazy field that Project would otherwise select. Next extend across multiple rows, Project-before-Filter ordering, cancellation/retry, and retained-byte budget transfer; keep Actions validation status explicit.
+
 ## P10-787 — RightOuter multi-match Join → Filter match-state semantics
 
 Added RightOuter multi-match Join → Filter coverage, verifying a partially rejected match set does not cause matched build-side rows to reappear in the unmatched tail. Next cover Join → Filter → Project and Distinct composition; isolate Actions runner failures and validate exact HEAD.
