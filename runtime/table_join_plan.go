@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/big"
 	"strings"
 )
 
@@ -46,6 +47,11 @@ type JoinOrderPredicate struct {
 	RightKey string
 	LeftKeys []string
 	RightKeys []string
+	// ResidualSelectivityNumerator/Denominator optionally estimate additional
+	// non-equality filter selectivity after the equality-key match. A zero
+	// denominator means no residual filter (selectivity 1/1).
+	ResidualSelectivityNumerator uint64
+	ResidualSelectivityDenominator uint64
 }
 
 func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, bool) {
@@ -58,6 +64,19 @@ func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, b
 }
 
 func joinOrderKeyName(keys []string) string { return strings.Join(keys, "\x1f") }
+
+// applyJoinResidualSelectivity scales an equality-join cardinality by a
+// caller-supplied rational selectivity. Big integers keep the operation exact
+// even when rows*numerator exceeds uint64; the final result is bounded by rows.
+func applyJoinResidualSelectivity(rows, numerator, denominator uint64) uint64 {
+	if denominator == 0 { return rows }
+	if numerator == 0 || rows == 0 { return 0 }
+	n, d := new(big.Int).SetUint64(rows), new(big.Int).SetUint64(denominator)
+	n.Mul(n, new(big.Int).SetUint64(numerator))
+	n.Quo(n, d)
+	if !n.IsUint64() { return ^uint64(0) }
+	return n.Uint64()
+}
 
 // JoinOrderPlan is a left-deep inner-join order. EstimatedRowsAfterStep and
 // EstimatedWork are heuristic planning values, not execution measurements.
@@ -95,6 +114,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) ||
 			predicate.LeftRelation == predicate.RightRelation || !validKeys {
 			return JoinOrderPlan{}, fmt.Errorf("invalid inner join predicate: %+v", predicate)
+		}
+		if predicate.ResidualSelectivityDenominator > 0 &&
+			predicate.ResidualSelectivityNumerator > predicate.ResidualSelectivityDenominator {
+			return JoinOrderPlan{}, fmt.Errorf("invalid residual selectivity in predicate: %+v", predicate)
 		}
 		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicate)
 		adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], predicate)
@@ -177,7 +200,8 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 					LeftDistinctKeys: minUint64(existingNDV, rows), RightDistinctKeys: newNDV,
 				})
 				if err != nil { continue }
-				nextRows = estimate.Rows
+				nextRows = applyJoinResidualSelectivity(estimate.Rows, edge.ResidualSelectivityNumerator, edge.ResidualSelectivityDenominator)
+				if edge.ResidualSelectivityDenominator > 0 { nextHeuristic = true }
 				nextWork = saturatingAdd(nextWork, saturatingMul(rows, relations[candidate].Rows))
 				nextWork = saturatingAdd(nextWork, nextRows)
 				nextHeuristic = nextHeuristic || estimate.UsedHeuristic
@@ -221,7 +245,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			existingNDV := distinct[joinKeyID(existing, joinOrderKeyName(existingKeys))]
 			newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(newKeys)], relations[candidate].Rows)
 			estimate, _ := EstimateJoinCardinality(JoinCardinalityInput{Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows, LeftDistinctKeys: existingNDV, RightDistinctKeys: newNDV})
-			rows = estimate.Rows
+			rows = applyJoinResidualSelectivity(estimate.Rows, edge.ResidualSelectivityNumerator, edge.ResidualSelectivityDenominator)
 			for key, ndv := range distinct { distinct[key] = minUint64(ndv, rows) }
 			for key, ndv := range relations[candidate].DistinctKeys { distinct[joinKeyID(candidate, key)] = minUint64(ndv, rows) }
 			joinedNDV := minUint64(existingNDV, newNDV)
