@@ -29,7 +29,7 @@ type FileJoinOrderAccuracyStore struct {
 	// LockTimeout bounds waiting for another managed tracker using this path.
 	// Non-positive values use a 30-second default.
 	LockTimeout time.Duration
-	mu sync.Mutex
+	mu          sync.Mutex
 }
 
 // JoinOrderAccuracyLifecycleLocker optionally serializes the complete lifetime
@@ -369,12 +369,12 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 
 // JoinOrderAccuracyLoadReport explains which persisted generation was selected.
 type JoinOrderAccuracyLoadReport struct {
-	Source string
-	SchemaVersion int
-	Generation uint64
+	Source            string
+	SchemaVersion     int
+	Generation        uint64
 	IntegrityVerified bool
-	UsedPrevious bool
-	RecoveryReason string
+	UsedPrevious      bool
+	RecoveryReason    string
 }
 
 // Load returns the highest valid retained generation.
@@ -390,7 +390,7 @@ func (store *FileJoinOrderAccuracyStore) Load() (JoinOrderAccuracySnapshot, erro
 // compact audit record describing the selected file and integrity status.
 type JoinOrderAccuracyLoadResult struct {
 	Snapshot JoinOrderAccuracySnapshot
-	Report JoinOrderAccuracyLoadReport
+	Report   JoinOrderAccuracyLoadReport
 }
 
 // LoadWithReport returns the selected snapshot and its recovery provenance.
