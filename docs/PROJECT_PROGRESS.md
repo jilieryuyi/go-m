@@ -1,3 +1,7 @@
+## P10-1253 CI follow-up
+
+GitHub Actions run `48154735336` completed with all five jobs marked failed, but all five returned empty step lists; no test output or executed steps are available. This is consistent with a pre-step runner/startup failure and does not establish a source-level failure or a passing validation result. A successful Go test run remains outstanding. Details: `docs/P10-1253.md`.
+
 ## P10-1253 — Aggregate Join frontier retention diagnostics by DP stage
 
 Extended the statistics-profile exhaustive-oracle experiment with stage-size aggregation. For each profile/capacity, logs now include retention event count, mean/max Top-K boundary gap, max candidate work spread, and mean candidate/budget counts grouped by the number of relations in the truncated subset. This is descriptive, not causal or statistically independent evidence; adaptive allocation remains disabled. Test-only change; Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1253.md`.
