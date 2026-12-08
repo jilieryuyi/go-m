@@ -81,6 +81,8 @@ func TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	factoryErr := errors.New("temporary right iterator initialization failure")
+	leftCloseErr := errors.New("left iterator cleanup failed")
 	var firstAttempt *equalityCloseTrackingIterator
 	leftCalls := 0
 	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
@@ -95,8 +97,6 @@ func TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	factoryErr := errors.New("temporary right iterator initialization failure")
-	leftCloseErr := errors.New("left iterator cleanup failed")
 	rightCalls := 0
 	right, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		rightCalls++
