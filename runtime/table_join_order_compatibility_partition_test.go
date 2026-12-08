@@ -432,6 +432,37 @@ func makeJoinOrderParetoShapeWorkload(count int, wide bool) map[string]joinOrder
 	return states
 }
 
+func TestJoinOrderParetoStageCounters(t *testing.T) {
+	states := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(64)
+	stats := joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesMeasured(states, &stats)
+	if stats.Candidates != 64 || stats.GroupedCandidates != 64 {
+		t.Fatalf("candidate accounting mismatch: %+v", stats)
+	}
+	if stats.Groups < 1 {
+		t.Fatalf("expected at least one compatibility group: %+v", stats)
+	}
+	if stats.FingerprintEntries == 0 || stats.FingerprintBuckets == 0 {
+		t.Fatalf("expected fingerprint traversal counters: %+v", stats)
+	}
+	if stats.SortComparisons == 0 {
+		t.Fatalf("expected sorting work to be counted: %+v", stats)
+	}
+	if stats.DominanceComparisons == 0 {
+		t.Fatalf("expected dominance comparisons to be counted: %+v", stats)
+	}
+
+	reversed := cloneJoinOrderDPStateMap(makeJoinOrderParetoMixedCompatibilityBenchmarkStates(64))
+	reverseStats := joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesMeasured(reversed, &reverseStats)
+	if stats.FingerprintEntries != reverseStats.FingerprintEntries ||
+		stats.FingerprintBuckets != reverseStats.FingerprintBuckets ||
+		stats.GroupedCandidates != reverseStats.GroupedCandidates ||
+		stats.Groups != reverseStats.Groups {
+		t.Fatalf("stage work counters depend on map iteration: forward=%+v reverse=%+v", stats, reverseStats)
+	}
+}
+
 func TestJoinOrderParetoFrontierWidthShapes(t *testing.T) {
 	for _, count := range []int{17, 64, 128} {
 		for _, shape := range []struct {
