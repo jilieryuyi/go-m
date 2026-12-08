@@ -89,8 +89,10 @@ func TestFusedFilterProjectDistinctCloseReleasesAllPendingState(t *testing.T) {
 			if inner.closeCalls != 1 {
 				t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
 			}
-			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
-				t.Fatalf("Next after Close = (ok=%t, err=%v), want clean exhaustion", ok, err)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+					t.Fatalf("Next after Close attempt %d = (ok=%t, err=%v), want cached close error", attempt, ok, err)
+				}
 			}
 			if inner.nextCalls != 0 {
 				t.Fatalf("source Next calls=%d after Close, want 0", inner.nextCalls)
