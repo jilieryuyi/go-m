@@ -31,6 +31,7 @@ func TestFusedProjectionRetriesWithReplacementEvaluationContext(t *testing.T) {
 		names: []string{"id"},
 		predicates: []Value{
 			retryTestFunction("p10-1051-keep", func([]Value) (Value, error) {
+				predicateCalls++
 				return LogicalValue(true), nil
 			}),
 		},
