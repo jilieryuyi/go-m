@@ -3,6 +3,8 @@ package runtime
 import (
 	"fmt"
 	"math/rand"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -60,6 +62,17 @@ func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *test
 		}
 		if signature := workspace.signature(got); signature != wantSignature {
 			t.Fatalf("iteration %d: reusable workspace signature changed with map insertion order", iteration)
+		}
+	}
+}
+
+func TestWriteJoinOrderSignatureUint(t *testing.T) {
+	values := []uint64{0, 1, 9, 10, 99, 100, 18446744073709551615}
+	for _, value := range values {
+		var builder strings.Builder
+		writeJoinOrderSignatureUint(&builder, value)
+		if got, want := builder.String(), strconv.FormatUint(value, 10); got != want {
+			t.Errorf("writeJoinOrderSignatureUint(%d) = %q, want %q", value, got, want)
 		}
 	}
 }
