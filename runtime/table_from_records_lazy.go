@@ -439,8 +439,8 @@ func reserveTableColumnsSchema(reservation *retainedByteReservation, columns []T
 
 const tableSchemaColumnBudgetBytes int64 = 64
 
-// reserveTableSchemaBytes accounts for one owned TableColumn slice. Structured
-// column types are included in the logical per-column unit.
+// reserveTableSchemaBytes accounts only for the outer TableColumn slots.
+// Call reserveTableColumnsSchema when the columns may carry semantic types.
 func reserveTableSchemaBytes(context *EvaluationContext, columns int64, operation string) error {
 	if context == nil { context = NewEvaluationContext() }
 	if columns < 0 || columns > int64(^uint64(0)>>1)/tableSchemaColumnBudgetBytes {
