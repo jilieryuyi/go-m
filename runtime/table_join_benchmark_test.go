@@ -43,7 +43,9 @@ func BenchmarkStreamingJoin(b *testing.B) {
 		{"ScalarHighDuplicate4096", false, 16, false, 4096},
 		{"ScalarAllDuplicate4096", false, 1, false, 4096},
 		{"CompositeUniqueFallback4096", true, 0, false, 4096},
+		{"CompositeHighDuplicateFallback4096", true, 16, false, 4096},
 		{"ScalarLowSelectivity", false, 0, true, 1024},
+		{"ScalarLowSelectivity4096", false, 0, true, 4096},
 		{"CompositeLowSelectivityFallback", true, 0, true, 256},
 	} {
 		b.Run(scenario.name, func(b *testing.B) {
