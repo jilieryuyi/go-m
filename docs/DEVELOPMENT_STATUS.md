@@ -1,3 +1,8 @@
+## P10-977 — Fused Filter recovery across mixed interruption types
+
+Added fused Project → Filter → Distinct and Filter → Project → Distinct regressions combining a transient predicate error with a later successful predicate that cancels its host context. Both retries must preserve the pending source row and completed-stage cursor; callbacks already committed must not replay, and the row must eventually emit exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-977.md`.
+- Validation remains blocked before runner allocation; no Go compiler/test result is available.
+
 ## P10-976 — Three-stage Filter recovery across repeated cancellation
 
 Added a fused-versus-nested three-predicate regression. Each successful predicate cancels its consumer context; retries with fresh EvaluationContexts must resume at the next stage, retain the single source row, execute each callback exactly once, emit the row, and reach clean EOF. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-976.md`.
