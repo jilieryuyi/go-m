@@ -761,3 +761,42 @@ func TestNestedTableIteratorOwnersContainClosePanics(t *testing.T) {
 		}
 	})
 }
+
+
+func TestTableViewAndCombineContainUpstreamClosePanics(t *testing.T) {
+	t.Run("table view", func(t *testing.T) {
+		inner := &p10806PanicCloseIterator{}
+		iterator := &tableViewIterator{inner: inner, initialized: true}
+		first := iterator.Close()
+		second := iterator.Close()
+		if first == nil || !strings.Contains(first.Error(), "upstream cleanup panic") {
+			t.Fatalf("Close() = %v, want contained upstream panic", first)
+		}
+		if second == nil || !strings.Contains(second.Error(), "upstream cleanup panic") {
+			t.Fatalf("repeated Close() = %v, want cached cleanup panic", second)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("upstream close calls = %d, want exactly once", inner.closeCalls)
+		}
+	})
+
+	t.Run("combine at input EOF", func(t *testing.T) {
+		inner := &p10806PanicCloseIterator{}
+		source, err := NewLazyTable(nil, func() (TableRowIterator, error) {
+			return inner, nil
+		})
+		if err != nil { t.Fatal(err) }
+		iterator := &tableCombineIterator{tables: []*Table{source}, columns: nil}
+		_, ok, first := iterator.Next(NewEvaluationContext())
+		if ok || first == nil || !strings.Contains(first.Error(), "upstream cleanup panic") {
+			t.Fatalf("Next() = (ok=%v, err=%v), want contained EOF cleanup panic", ok, first)
+		}
+		_, ok, second := iterator.Next(NewEvaluationContext())
+		if ok || second == nil || !strings.Contains(second.Error(), "upstream cleanup panic") {
+			t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal cleanup panic", ok, second)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("upstream close calls = %d, want exactly once", inner.closeCalls)
+		}
+	})
+}
