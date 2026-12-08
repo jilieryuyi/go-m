@@ -1,3 +1,4 @@
+- [P10-1040 — Encode rational Join keys without RatString temporaries](docs/P10-1040.md)
 - [P10-1039 — Reduce temporary allocations in Join key encoding](docs/P10-1039.md)
 - [P10-1038 — Differential Join oracle and composite-key arity benchmarks](docs/P10-1038.md)
 - [P10-1037 — Differentially verify stable multi-key Table.Sort](docs/P10-1037.md)
