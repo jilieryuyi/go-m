@@ -1,0 +1,73 @@
+package runtime
+
+import (
+	"fmt"
+	"testing"
+)
+
+// TestJoinOrderFrontierCapacityEndToEndRegret connects the diagnostic
+// frontier-capacity ceiling to the production transition engine, then compares
+// each completed plan with the independent exhaustive connected-order oracle.
+func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
+	type edge struct{ left, right int }
+	fixtures := []struct {
+		name string
+		edges []edge
+	}{
+		{name: "chain", edges: []edge{{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}}},
+		{name: "star", edges: []edge{{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}}},
+		{name: "cycle", edges: []edge{{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 0}}},
+		{name: "dense", edges: []edge{
+			{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5},
+			{1, 2}, {1, 3}, {1, 4}, {1, 5},
+			{2, 3}, {2, 4}, {2, 5}, {3, 4}, {3, 5}, {4, 5},
+		}},
+	}
+	const relationCount = 6
+	for fixtureIndex, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			relations := make([]JoinOrderRelation, relationCount)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name: fmt.Sprintf("r%d", i),
+					Rows: uint64(500 + ((i*193 + fixtureIndex*71) % 1100)),
+					DistinctKeys: make(map[string]uint64),
+				}
+			}
+			predicates := make([]JoinOrderPredicate, 0, len(fixture.edges))
+			for edgeIndex, e := range fixture.edges {
+				key := fmt.Sprintf("e%d", edgeIndex)
+				relations[e.left].DistinctKeys[key] = uint64(11 + (edgeIndex*17+e.left*7)%97)
+				relations[e.right].DistinctKeys[key] = uint64(13 + (edgeIndex*23+e.right*5)%89)
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: e.left, RightRelation: e.right,
+					LeftKey: key, RightKey: key,
+				})
+			}
+			oracle, completeOrders, visitedPrefixes, legalTransitions :=
+				exhaustiveJoinOrderOracle(relations, predicates)
+			if len(oracle.order) != relationCount {
+				t.Fatalf("exhaustive oracle returned incomplete order: %v", oracle.order)
+			}
+			t.Logf("oracle shape=%s complete_orders=%d visited_prefixes=%d legal_transitions=%d work=%d",
+				fixture.name, completeOrders, visitedPrefixes, legalTransitions, oracle.work)
+
+			for _, capacity := range []int{2, 4, 8, 16, 32, 64, 128, 256} {
+				plan, err := optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, nil, capacity)
+				if err != nil {
+					t.Fatalf("capacity %d: %v", capacity, err)
+				}
+				if len(plan.RelationOrder) != relationCount {
+					t.Fatalf("capacity %d produced incomplete order %v", capacity, plan.RelationOrder)
+				}
+				if plan.EstimatedWork < oracle.work {
+					t.Fatalf("capacity %d work %d is below exhaustive oracle %d; estimator models diverged",
+						capacity, plan.EstimatedWork, oracle.work)
+				}
+				regret := plan.EstimatedWork - oracle.work
+				t.Logf("capacity=%d work=%d oracle=%d absolute_regret=%d heuristic=%t order=%v",
+					capacity, plan.EstimatedWork, oracle.work, regret, plan.UsedHeuristic, plan.RelationOrder)
+			}
+		})
+	}
+}
