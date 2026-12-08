@@ -68,8 +68,12 @@ func ClassifyJoinOrderKeyStatistics(relation JoinOrderRelation, keys []string) J
 		if maxFrequency, ok := relation.MaxKeyFrequency[name]; ok && maxFrequency != maximum {
 			valid = false
 		}
-		if observed, ok := relation.KeyFrequencyHistogram[name]; ok && !equalUint64Slices(observed, histogram) {
-			valid = false
+		if observed, ok := relation.KeyFrequencyHistogram[name]; ok {
+			observedCopy := append([]uint64(nil), observed...)
+			sort.Slice(observedCopy, func(i, j int) bool { return observedCopy[i] > observedCopy[j] })
+			if !equalUint64Slices(observedCopy, histogram) {
+				valid = false
+			}
 		}
 		if valid && total == relation.Rows {
 			coverage.Confidence = JoinStatisticsExact
