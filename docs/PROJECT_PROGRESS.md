@@ -1,3 +1,7 @@
+## P10-900 — three-level generator budget handoff
+
+Added a three-level outer/middle/inner Generator regression with one cache-allocation worth of budget per evaluation. The first traversal commits the inner cache and leaves the middle result pending; the second admits the middle result and leaves the outer result pending; the third admits the outer result. The test checks all lifecycle states, pending-value consistency, callback counts, and per-context byte charges. No Runtime change was justified. Local tests/race detector were not run.
+
 ## P10-899 — nested generator pending-value budget handoff
 
 Added a nested-generator budget regression: an inner generator successfully publishes its item, while the outer generator cannot admit its own cache allocation and retains the returned value as pending. A fresh context then admits only the outer cache. The test verifies each producer executes exactly once, the retry context pays only for the outer allocation, and both generator lifecycle states are consistent. No runtime change was justified. Tests/race detector remain unverified.
