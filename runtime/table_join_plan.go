@@ -1,6 +1,6 @@
 package runtime
 
-import "fmt"
+import ("fmt"; "strings")
 
 // JoinBuildSide identifies which logical input is retained by the physical
 // join's blocking build phase. The current streaming iterator builds the
@@ -36,9 +36,24 @@ type JoinOrderRelation struct {
 type JoinOrderPredicate struct {
 	LeftRelation int
 	RightRelation int
+	// LeftKey/RightKey preserve the single-column form. For composite keys,
+	// use LeftKeys/RightKeys with matching positions.
 	LeftKey string
 	RightKey string
+	LeftKeys []string
+	RightKeys []string
 }
+
+func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, bool) {
+	left, right := predicate.LeftKeys, predicate.RightKeys
+	if len(left) == 0 && predicate.LeftKey != "" { left = []string{predicate.LeftKey} }
+	if len(right) == 0 && predicate.RightKey != "" { right = []string{predicate.RightKey} }
+	if len(left) == 0 || len(left) != len(right) { return nil, nil, false }
+	for i := range left { if left[i] == "" || right[i] == "" { return nil, nil, false } }
+	return left, right, true
+}
+
+func joinOrderKeyName(keys []string) string { return strings.Join(keys, "\x1f") }
 
 // JoinOrderPlan is a left-deep inner-join order. EstimatedRowsAfterStep and
 // EstimatedWork are heuristic planning values, not execution measurements.
@@ -71,10 +86,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	}
 	adjacent := make([][]JoinOrderPredicate, len(relations))
 	for _, predicate := range predicates {
+		_, _, validKeys := joinOrderPredicateKeys(predicate)
 		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
 			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) ||
-			predicate.LeftRelation == predicate.RightRelation ||
-			predicate.LeftKey == "" || predicate.RightKey == "" {
+			predicate.LeftRelation == predicate.RightRelation || !validKeys {
 			return JoinOrderPlan{}, fmt.Errorf("invalid inner join predicate: %+v", predicate)
 		}
 		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicate)
@@ -143,18 +158,16 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			if len(order) > 0 {
 				edge := *connecting
 				existing := edge.LeftRelation
-				newKey := edge.RightKey
-				existingKey := edge.LeftKey
-				if edge.RightRelation == candidate {
-					existing = edge.LeftRelation
-				} else {
+				leftKeys, rightKeys, _ := joinOrderPredicateKeys(edge)
+				existingKeys, newKeys := leftKeys, rightKeys
+				if edge.LeftRelation == candidate {
 					existing = edge.RightRelation
-					existingKey, newKey = edge.RightKey, edge.LeftKey
+					existingKeys, newKeys = rightKeys, leftKeys
 				}
-				existingID := joinKeyID(existing, existingKey)
-				newID := joinKeyID(candidate, newKey)
+				existingID := joinKeyID(existing, joinOrderKeyName(existingKeys))
+				newID := joinKeyID(candidate, joinOrderKeyName(newKeys))
 				existingNDV := distinct[existingID]
-				newNDV := minUint64(relations[candidate].DistinctKeys[newKey], relations[candidate].Rows)
+				newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(newKeys)], relations[candidate].Rows)
 				estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
 					Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows,
 					LeftDistinctKeys: minUint64(existingNDV, rows), RightDistinctKeys: newNDV,
@@ -195,21 +208,22 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		candidate := best.RelationOrder[step]
 		for _, edge := range adjacent[candidate] {
 			existing := edge.LeftRelation
-			existingKey, newKey := edge.LeftKey, edge.RightKey
-			if edge.LeftRelation == candidate { existing, existingKey, newKey = edge.RightRelation, edge.RightKey, edge.LeftKey }
+			leftKeys, rightKeys, _ := joinOrderPredicateKeys(edge)
+			existingKeys, newKeys := leftKeys, rightKeys
+			if edge.LeftRelation == candidate { existing, existingKeys, newKeys = edge.RightRelation, rightKeys, leftKeys }
 			found := false
 			for _, prior := range best.RelationOrder[:step] { if prior == existing { found = true; break } }
 			if !found { continue }
-			existingNDV := distinct[joinKeyID(existing, existingKey)]
-			newNDV := minUint64(relations[candidate].DistinctKeys[newKey], relations[candidate].Rows)
+			existingNDV := distinct[joinKeyID(existing, joinOrderKeyName(existingKeys))]
+			newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(newKeys)], relations[candidate].Rows)
 			estimate, _ := EstimateJoinCardinality(JoinCardinalityInput{Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows, LeftDistinctKeys: existingNDV, RightDistinctKeys: newNDV})
 			rows = estimate.Rows
 			for key, ndv := range distinct { distinct[key] = minUint64(ndv, rows) }
 			for key, ndv := range relations[candidate].DistinctKeys { distinct[joinKeyID(candidate, key)] = minUint64(ndv, rows) }
 			joinedNDV := minUint64(existingNDV, newNDV)
 			joinedNDV = minUint64(joinedNDV, rows)
-			distinct[joinKeyID(existing, existingKey)] = joinedNDV
-			distinct[joinKeyID(candidate, newKey)] = joinedNDV
+			distinct[joinKeyID(existing, joinOrderKeyName(existingKeys))] = joinedNDV
+			distinct[joinKeyID(candidate, joinOrderKeyName(newKeys))] = joinedNDV
 			best.EstimatedRowsAfterStep = append(best.EstimatedRowsAfterStep, rows)
 			best.EstimatedJoinKeyDistinctAfterStep = append(best.EstimatedJoinKeyDistinctAfterStep, joinedNDV)
 			break
