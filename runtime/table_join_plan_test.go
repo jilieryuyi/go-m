@@ -551,3 +551,85 @@ func TestOptimizeInnerJoinOrderIsIndependentOfPredicateInputOrder(t *testing.T) 
 		}
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderMatchesExhaustiveUniqueKeyWorkOracle(t *testing.T) {
+	// Every relation owns a nested prefix of the same unique-key domain.
+	// Consequently, joining any connected prefix has exactly the minimum
+	// row count among its members, independent of execution order.
+	rowCounts := []uint64{83, 7, 41, 19, 3, 57}
+	relations := make([]JoinOrderRelation, len(rowCounts))
+	predicates := make([]JoinOrderPredicate, 0, len(rowCounts)-1)
+	for i, rows := range rowCounts {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("r%d", i), Rows: rows,
+			DistinctKeys: map[string]uint64{"k": rows},
+		}
+		if i > 0 {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i - 1, RightRelation: i,
+				LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+
+	var bestWork uint64
+	bestSet := false
+	var bestOrder []int
+	var enumerate func([]int, []bool, uint64, uint64)
+	enumerate = func(order []int, used []bool, currentRows, work uint64) {
+		if len(order) == len(relations) {
+			if !bestSet || work < bestWork ||
+				(work == bestWork && joinOrderLexicographicallyLess(order, bestOrder)) {
+				bestSet, bestWork = true, work
+				bestOrder = append([]int(nil), order...)
+			}
+			return
+		}
+		candidates := make([]int, 0, 2)
+		if len(order) == 0 {
+			for i := range relations {
+				candidates = append(candidates, i)
+			}
+		} else {
+			last := order[len(order)-1]
+			if last > 0 && !used[last-1] {
+				candidates = append(candidates, last-1)
+			}
+			if last+1 < len(relations) && !used[last+1] {
+				candidates = append(candidates, last+1)
+			}
+		}
+		for _, candidate := range candidates {
+			nextRows := rowCounts[candidate]
+			if len(order) > 0 && currentRows < nextRows {
+				nextRows = currentRows
+			}
+			nextWork := work
+			if len(order) > 0 {
+				nextWork = saturatingAdd(nextWork, saturatingMul(currentRows, rowCounts[candidate]))
+				nextWork = saturatingAdd(nextWork, nextRows)
+			}
+			used[candidate] = true
+			enumerate(append(order, candidate), used, nextRows, nextWork)
+			used[candidate] = false
+		}
+	}
+	enumerate(nil, make([]bool, len(relations)), 0, 0)
+
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bestSet {
+		t.Fatal("oracle did not enumerate a connected order")
+	}
+	if plan.EstimatedWork != bestWork {
+		t.Fatalf("optimizer estimated work=%d, exhaustive oracle minimum=%d; optimizer order=%v oracle order=%v",
+			plan.EstimatedWork, bestWork, plan.RelationOrder, bestOrder)
+	}
+	if !reflect.DeepEqual(plan.RelationOrder, bestOrder) {
+		t.Fatalf("optimizer order=%v, exhaustive lexicographic optimum=%v",
+			plan.RelationOrder, bestOrder)
+	}
+}
