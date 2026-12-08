@@ -155,6 +155,12 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 	return dst
 }
 
+func joinOrderEstimatedMaxFrequency(rows, distinct uint64) uint64 {
+	if rows == 0 { return 0 }
+	if distinct == 0 { distinct = integerSqrtCeil(rows) }
+	return ceilDiv(rows, maxUint64(distinct, 1))
+}
+
 func joinOrderStateSignature(state joinOrderDPState) string {
 	keys := make([]string, 0, len(state.distinct))
 	for key := range state.distinct { keys = append(keys, key) }
@@ -337,18 +343,23 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
 				leftID := joinKeyID(predicate.LeftRelation, joinOrderKeyName(pLeft))
 				rightID := joinKeyID(predicate.RightRelation, joinOrderKeyName(pRight))
-				eqNDV := minUint64(nextDistinct[leftID], nextDistinct[rightID])
-				eqNDV = minUint64(eqNDV, nextRows)
-				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
-
+				leftRows, rightRows := state.rows, state.rows
+				if predicate.LeftRelation == candidate {
+					leftRows, rightRows = relations[candidate].Rows, state.rows
+				} else if predicate.RightRelation == candidate {
+					leftRows, rightRows = state.rows, relations[candidate].Rows
+				}
 				leftFrequency := nextMaxFrequency[leftID]
 				if leftFrequency == 0 {
-					leftFrequency = ceilDiv(state.rows, maxUint64(nextDistinct[leftID], 1))
+					leftFrequency = joinOrderEstimatedMaxFrequency(leftRows, state.distinct[leftID])
 				}
 				rightFrequency := nextMaxFrequency[rightID]
 				if rightFrequency == 0 {
-					rightFrequency = ceilDiv(relations[candidate].Rows, maxUint64(nextDistinct[rightID], 1))
+					rightFrequency = joinOrderEstimatedMaxFrequency(rightRows, state.distinct[rightID])
 				}
+				eqNDV := minUint64(nextDistinct[leftID], nextDistinct[rightID])
+				eqNDV = minUint64(eqNDV, nextRows)
+				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
 				joinedMaxFrequency := saturatingMul(leftFrequency, rightFrequency)
 				nextMaxFrequency[leftID], nextMaxFrequency[rightID] = joinedMaxFrequency, joinedMaxFrequency
 				stepMaxFrequency = maxUint64(stepMaxFrequency, joinedMaxFrequency)
