@@ -1,3 +1,4 @@
+- [P10-876 — End-to-end M table pipeline](docs/P10-876.md)
 - [P10-875 — ReverseRows and RemoveRows composition](docs/P10-875.md)
 - [P10-874 — RemoveRows post-read cancellation recovery](docs/P10-874.md)
 - [P10-873 — Correct Table.RemoveRows offset semantics](docs/P10-873.md)
