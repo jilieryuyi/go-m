@@ -54,7 +54,9 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 				fixture.name, completeOrders, visitedPrefixes, legalTransitions, oracle.work)
 
 			for _, capacity := range []int{1, 2, 4, 8, 16, 32, 64, 128, 256} {
-				plan, err := optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, nil, capacity)
+				diagnostics := new(joinOrderFrontierDiagnostics)
+				plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
+					relations, predicates, nil, capacity, diagnostics)
 				if err != nil {
 					t.Fatalf("capacity %d: %v", capacity, err)
 				}
@@ -66,8 +68,38 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 						capacity, plan.EstimatedWork, oracle.work)
 				}
 				regret := plan.EstimatedWork - oracle.work
-				t.Logf("capacity=%d work=%d oracle=%d absolute_regret=%d heuristic=%t order=%v",
-					capacity, plan.EstimatedWork, oracle.work, regret, plan.UsedHeuristic, plan.RelationOrder)
+				regretPermille := uint64(0)
+				if oracle.work > 0 {
+					regretPermille = regret * 1000 / oracle.work
+				}
+				stageEvents := make(map[int]int)
+				for _, event := range diagnostics.RetentionEvents {
+					if event.SubsetMask == 0 || event.SubsetMask >= (1<<relationCount) {
+						t.Fatalf("shape %s capacity %d invalid retention subset: %+v",
+							fixture.name, capacity, event)
+					}
+					stageSize := 0
+					for mask := event.SubsetMask; mask != 0; mask >>= 1 {
+						stageSize += int(mask & 1)
+					}
+					if stageSize < 2 || stageSize > relationCount ||
+						event.CandidateCount <= event.Budget || event.Budget <= 0 ||
+						event.BoundaryGap > event.WorkSpread {
+						t.Fatalf("shape %s capacity %d invalid retention event: %+v",
+							fixture.name, capacity, event)
+					}
+					stageEvents[stageSize]++
+				}
+				if len(diagnostics.RetentionEvents) != diagnostics.RetentionBoundaryGapEvents {
+					t.Fatalf("shape %s capacity %d retention event mismatch: events=%d aggregate=%d",
+						fixture.name, capacity, len(diagnostics.RetentionEvents),
+						diagnostics.RetentionBoundaryGapEvents)
+				}
+				t.Logf("topology_summary shape=%s edges=%d capacity=%d work=%d oracle=%d regret=%d regret_permille=%d heuristic=%t peak_candidates=%d prune_events=%d capacity_limited=%d retention_events=%d stage_events=%v order=%v",
+					fixture.name, len(fixture.edges), capacity, plan.EstimatedWork, oracle.work,
+					regret, regretPermille, plan.UsedHeuristic, diagnostics.PeakCandidates,
+					diagnostics.PruneEvents, diagnostics.CapacityLimitedEvents,
+					len(diagnostics.RetentionEvents), stageEvents, plan.RelationOrder)
 			}
 		})
 	}
