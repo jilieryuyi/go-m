@@ -161,6 +161,17 @@ const (
 	JoinStrategyNestedLoop
 )
 
+func (strategy JoinStrategy) String() string {
+	switch strategy {
+	case JoinStrategyHash:
+		return "hash"
+	case JoinStrategyNestedLoop:
+		return "nested-loop"
+	default:
+		return "unknown"
+	}
+}
+
 // JoinStrategyDecision compares a hash join against a simple nested-loop
 // implementation using the same relative cost units.
 type JoinStrategyDecision struct {
