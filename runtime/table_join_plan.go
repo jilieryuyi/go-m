@@ -743,10 +743,10 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
-				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 || feedbackApplied,
-				feedbackApplied: state.feedbackApplied || feedbackApplied,
-					(exactFrequencyAttempted && !exactDistributionAvailable) ||
+				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
+					feedbackApplied || (exactFrequencyAttempted && !exactDistributionAvailable) ||
 					(residualDistributionRequested && !residualDistributionApplied),
+				feedbackApplied: state.feedbackApplied || feedbackApplied,
 				order: nextOrder,
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
