@@ -1,3 +1,8 @@
+## P10-909 — Retry Table.FromRecords after pre-cancellation
+
+Fixed `recordsTableIterator.Next` so a host context canceled before the read returns cancellation without terminally closing the iterator, advancing the list, or invoking its source. Added a generated-list regression proving that a healthy retry on the same iterator returns the first row. Details: `docs/P10-909.md`.
+- Local Go tests were not run. GitHub Actions jobs currently fail without steps/log blobs; verify on exact HEAD.
+
 ## P10-908 — Stable terminal results for Table.Column
 
 Fixed terminal-state precedence in the lazy Table.Column list adapter. Once an adapter reaches permanent failure or clean EOF, later caller cancellation no longer masks that stable result; live adapters still reject pre-canceled reads before source acquisition. Added regressions for terminal error and EOF stability. Details: `docs/P10-908.md`.
