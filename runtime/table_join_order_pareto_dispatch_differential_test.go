@@ -301,3 +301,23 @@ func TestJoinOrderStateSummaryCountsNestedHistogramBuckets(t *testing.T) {
 		t.Fatalf("unexpected state summary: %+v", summary)
 	}
 }
+
+func TestJoinOrderSummarizedDominanceMatchesWideHistogramShapes(t *testing.T) {
+	profiles := []struct {
+		name string
+		distinctKeys, maxFrequencyKeys, histogramKeys, bucketsPerHistogram int
+	}{
+		{name: "tiny_histogram", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 2, bucketsPerHistogram: 1},
+		{name: "wide_histogram", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 2, bucketsPerHistogram: 512},
+		{name: "many_narrow_histograms", distinctKeys: 64, maxFrequencyKeys: 64, histogramKeys: 256, bucketsPerHistogram: 4},
+	}
+	for _, profile := range profiles {
+		left, right := makeJoinOrderDominanceBenchmarkPair(profile.distinctKeys, profile.maxFrequencyKeys, profile.histogramKeys, profile.bucketsPerHistogram)
+		leftSummary := summarizeJoinOrderDPState(left)
+		rightSummary := summarizeJoinOrderDPState(right)
+		got := joinOrderDPStateDominatesSummarized(left, right, leftSummary, rightSummary)
+		want := joinOrderDPStateDominatesMeasured(left, right, nil)
+		if got != want { t.Fatalf("%s: summarized=%t reference=%t", profile.name, got, want) }
+		if !got { t.Fatalf("%s: benchmark pair should exercise full dominance", profile.name) }
+	}
+}
