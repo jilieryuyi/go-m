@@ -188,6 +188,7 @@ type streamJoinIterator struct {
 	// They remain charged while this iterator retains the index and are
 	// returned exactly once when Close drops that state.
 	indexReservation *retainedByteReservation
+	matchTrackingReservation *retainedByteReservation
 }
 
 
@@ -312,19 +313,23 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	hashable := true
 	var matchTrackingBytes, hashIndexBytes, fallbackIndexBytes int64
 	indexReservation := newRetainedByteReservation(ctx)
+	matchTrackingReservation := newRetainedByteReservation(ctx)
 	published := false
 	defer func() {
-		if !published { indexReservation.Release() }
+		if !published {
+			indexReservation.Release()
+			matchTrackingReservation.Release()
+		}
 	}()
 
 	if trackRight {
 		var sizeErr error
 		matchTrackingBytes, sizeErr = tableJoinMatchTrackingBytes(len(right.rows))
 		if sizeErr != nil { return sizeErr }
-		if err := indexReservation.Reserve(matchTrackingBytes); err != nil {
+		if err := matchTrackingReservation.Reserve(matchTrackingBytes); err != nil {
 			return err
 		}
-				rightMatched = make([]bool, len(right.rows))
+		rightMatched = make([]bool, len(right.rows))
 	}
 	if err := indexReservation.Reserve(tableHashIndexBaseBytes); err != nil {
 		return err
@@ -408,6 +413,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	it.hashable = hashable
 	it.initialized = true
 	it.indexReservation = indexReservation
+	it.matchTrackingReservation = matchTrackingReservation
 	published = true
 	if it.stats != nil {
 		delta := TableOperatorStats{
@@ -489,6 +495,20 @@ func rightSemiBucketAlreadyMatched(candidates []int, matched []bool) bool {
 	return true
 }
 
+func (it *streamJoinIterator) releaseProbeIndexState() {
+	it.buckets = nil
+	it.fallbackRows = nil
+	it.candidates = nil
+	it.leftKeys = nil
+	it.rightKeys = nil
+	it.resetPendingEquality()
+	it.clearFallbackLeftKeyValues()
+	if it.indexReservation != nil {
+		it.indexReservation.Release()
+		it.indexReservation = nil
+	}
+}
+
 func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	if it.leftDone { return false, nil }
 	row, ok, err := it.left.Next(ctx)
@@ -498,6 +518,9 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// continue with the right-side tail rather than polling the left source
 		// again or publishing unmatched build rows in the canceled turn.
 		it.leftDone = true
+		// The lookup indexes are no longer needed; retain only the right-match
+		// bitmap required by right-tail join kinds.
+		it.releaseProbeIndexState()
 		// Probe EOF is durable. Release the exhausted source immediately,
 		// even when a right-side tail remains to be emitted. A retry after
 		// cancellation resumes from leftDone and never needs this iterator.
@@ -853,6 +876,10 @@ func (it *streamJoinIterator) Close() error {
 	if it.indexReservation != nil {
 		it.indexReservation.Release()
 		it.indexReservation = nil
+	}
+	if it.matchTrackingReservation != nil {
+		it.matchTrackingReservation.Release()
+		it.matchTrackingReservation = nil
 	}
 	return it.closeErr
 }
