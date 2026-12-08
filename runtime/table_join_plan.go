@@ -970,27 +970,7 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 // joinOrderStringMapKeyFingerprint computes an order-independent fingerprint
 // of a string-keyed map's key set. Collisions only admit extra comparisons:
 // joinOrderDPStateDominates still verifies every key and value exactly.
-func joinOrderStringMapKeyFingerprint(values map[string]uint64) (uint64, uint64) {
-	var sum, xor uint64
-	for key := range values {
-		hash := uint64(14695981039346656037)
-		for i := 0; i < len(key); i++ {
-			hash ^= uint64(key[i])
-			hash *= 1099511628211
-		}
-		hash ^= uint64(len(key)) + 0x9e3779b97f4a7c15
-		hash ^= hash >> 30
-		hash *= 0xbf58476d1ce4e5b9
-		hash ^= hash >> 27
-		hash *= 0x94d049bb133111eb
-		hash ^= hash >> 31
-		sum += hash
-		xor ^= hash
-	}
-	return sum, xor
-}
-
-func joinOrderValueFrequencyKeyFingerprint(values map[string]map[string]uint64) (uint64, uint64) {
+func joinOrderMapKeyFingerprint[T any](values map[string]T) (uint64, uint64) {
 	var sum, xor uint64
 	for key := range values {
 		hash := uint64(14695981039346656037)
@@ -1044,9 +1024,9 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	}
 	groups := make(map[groupKey][]string)
 	for key, state := range states {
-		distinctSum, distinctXOR := joinOrderStringMapKeyFingerprint(state.distinct)
-		maxSum, maxXOR := joinOrderStringMapKeyFingerprint(state.maxFrequency)
-		valueSum, valueXOR := joinOrderValueFrequencyKeyFingerprint(state.valueFrequency)
+		distinctSum, distinctXOR := joinOrderMapKeyFingerprint(state.distinct)
+		maxSum, maxXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
+		valueSum, valueXOR := joinOrderMapKeyFingerprint(state.valueFrequency)
 		group := groupKey{
 			feedbackApplied: state.feedbackApplied,
 			distinctKeys: len(state.distinct),
