@@ -6,6 +6,27 @@ import (
 	"testing"
 )
 
+// p1074ClosingJoinIterator exposes exact source-close counts for lifecycle assertions.
+type p1074ClosingJoinIterator struct {
+	rows []Value
+	index int
+	nextCalls int
+	closeCalls int
+}
+
+func (it *p1074ClosingJoinIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *p1074ClosingJoinIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
 // P10-1074: explicit Close while a semantic fallback comparison is suspended
 // must release the retained probe-key cache and discard every resumable cursor.
 func TestStreamJoinCloseWhileFallbackComparisonIsSuspended(t *testing.T) {
@@ -28,7 +49,7 @@ func TestStreamJoinCloseWhileFallbackComparisonIsSuspended(t *testing.T) {
 		RecordField{Name: "other", Value: ListValue(NumberFromInt64(7))},
 		RecordField{Name: "tag", Value: TextValue("matched")},
 	)
-	source := &countingJoinIterator{rows: []Value{leftRow}}
+	source := &p1074ClosingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
 		left: source,
 		leftKeys: []string{"key"},
