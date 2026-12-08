@@ -106,6 +106,9 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 				return Value{}, fmt.Errorf("List.Sort key selector item %d: %w", index, err)
 			}
 		}
+		if err := reserveListOutputBytes(context, 1, "List.Sort candidates"); err != nil {
+			return Value{}, fmt.Errorf("List.Sort item %d: %w", index, err)
+		}
 		values = append(values, listRankedValue{item: item, key: key, index: index})
 		if int64(len(values)) > maxStandardListSize {
 			return Value{}, fmt.Errorf("List.Sort exceeds the runtime list limit")
@@ -157,6 +160,9 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 	// may not invoke one for a zero/one-item list). Never publish after cancel.
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, fmt.Errorf("List.Sort: %w", err)
+	}
+	if err := reserveListOutputBytes(context, int64(len(values)), "List.Sort result"); err != nil {
+		return Value{}, err
 	}
 	items := make([]Value, len(values))
 	for i, value := range values {
