@@ -31,3 +31,24 @@ func TestJoinOrderDPFrontierBudgetClampsInvalidWeights(t *testing.T) {
 		t.Fatalf("frontier budget=%d, want capped maximum 256", got)
 	}
 }
+
+func TestJoinOrderDPFrontierBudgetIgnoresZeroWeightStagesInMean(t *testing.T) {
+	feedback := map[string]JoinOrderStageFeedback{
+		"active": {WeightPercent: 100},
+		"inactive-a": {WeightPercent: 0},
+		"inactive-b": {WeightPercent: 0},
+	}
+	if got := joinOrderDPFrontierBudget(feedback); got != 256 {
+		t.Fatalf("frontier budget=%d, want 256; zero-weight stages must not dilute active confidence", got)
+	}
+}
+
+func TestJoinOrderDPFrontierBudgetAllZeroWeightStagesUseFloor(t *testing.T) {
+	feedback := map[string]JoinOrderStageFeedback{
+		"a": {WeightPercent: 0},
+		"b": {WeightPercent: 0},
+	}
+	if got := joinOrderDPFrontierBudget(feedback); got != 32 {
+		t.Fatalf("frontier budget=%d, want low-confidence floor 32", got)
+	}
+}

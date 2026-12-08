@@ -1,3 +1,7 @@
+## P10-1167 — Exclude zero-weight observations from Join DP confidence aggregation
+
+Frontier confidence now averages only positive-weight stage observations. Zero-weight records no longer dilute active evidence; a supplied all-zero set retains the 32-state exploration floor, while no feedback retains the 128-state legacy budget. Added mixed-weight and all-zero regressions. Exact-HEAD validation remains pending. Details: docs/P10-1167.md.
+
 ## P10-1166 — Zero-weight Join feedback is not an applied observation
 
 A matching stage fingerprint with zero WeightPercent no longer marks a DP state as feedback-applied or heuristic. Its cardinality estimate and plan lineage therefore remain identical to the no-feedback path. The documented P10-1165 low-confidence frontier-budget policy is unchanged. Added a regression comparing order, row estimates, work, and heuristic classification. Details: docs/P10-1166.md.

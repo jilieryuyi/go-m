@@ -1,3 +1,8 @@
+## P10-1167 — Confidence aggregation ignores inactive Join feedback
+
+Updated the adaptive DP budget to exclude zero-weight feedback records from its confidence mean. This prevents inactive records from shrinking the search frontier when positive-confidence observations are present. An all-zero feedback set still receives the low-confidence exploration floor. Added regression coverage for both cases. Fingerprint matching remains exact and is not claimed to be precomputed by this change. Validation pending.
+
+
 ## P10-1166 — Zero-weight Join feedback lineage
 
 Corrected the feedback-aware Join DP so a matching observation with zero confidence is not treated as consumed feedback. It no longer changes the state's feedback lineage or marks the plan heuristic, and it leaves estimated cardinality unchanged. Added a regression that compares the zero-weight plan with the no-feedback baseline. The P10-1165 frontier budget remains unchanged: the low-confidence exploration floor is still part of the explicit search policy. Exact-HEAD validation remains pending.

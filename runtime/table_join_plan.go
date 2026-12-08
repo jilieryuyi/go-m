@@ -343,14 +343,24 @@ func joinOrderDPFrontierBudget(feedbackByStage map[string]JoinOrderStageFeedback
 		return legacy
 	}
 	var total uint64
+	var effectiveStages uint64
 	for _, feedback := range feedbackByStage {
+		// Zero-weight observations have no influence on cardinality estimates
+		// and must not dilute the confidence of observations that do.
+		if feedback.WeightPercent == 0 {
+			continue
+		}
 		weight := feedback.WeightPercent
 		if weight > 100 {
 			weight = 100
 		}
 		total += weight
+		effectiveStages++
 	}
-	confidence := total / uint64(len(feedbackByStage))
+	if effectiveStages == 0 {
+		return minimum
+	}
+	confidence := total / effectiveStages
 	span := uint64(maximum - minimum)
 	return minimum + int((span*confidence+99)/100)
 }
