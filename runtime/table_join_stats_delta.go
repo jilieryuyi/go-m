@@ -22,6 +22,18 @@ type TableJoinStatisticsDelta struct {
 // any result whose per-vector frequencies do not sum to the new row count.
 func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinStatisticsDelta) (TableJoinStatistics, error) {
 	result := cloneTableJoinStatistics(current)
+	if result.Relation.DistinctKeys == nil {
+		result.Relation.DistinctKeys = make(map[string]uint64)
+	}
+	if result.Relation.MaxKeyFrequency == nil {
+		result.Relation.MaxKeyFrequency = make(map[string]uint64)
+	}
+	if result.Relation.KeyFrequencyHistogram == nil {
+		result.Relation.KeyFrequencyHistogram = make(map[string][]uint64)
+	}
+	if result.Relation.KeyFrequencyByValue == nil {
+		result.Relation.KeyFrequencyByValue = make(map[string]map[string]uint64)
+	}
 	if delta.RowsRemoved > result.Relation.Rows {
 		return TableJoinStatistics{}, fmt.Errorf("statistics delta removes %d rows from relation with %d rows", delta.RowsRemoved, result.Relation.Rows)
 	}
