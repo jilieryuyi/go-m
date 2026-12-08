@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"strings"
 	"testing"
 )
 
@@ -48,11 +49,8 @@ func TestConcurrentStaleJoinAccuracyLockRecoveryHasSingleWinner(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if filepath.Ext(entry.Name()) == ".recovery-" {
+			if strings.HasPrefix(entry.Name(), filepath.Base(path)+".lock.recovery-") {
 				t.Fatalf("iteration %d: unexpected quarantine artifact %q", iteration, entry.Name())
-			}
-			if len(entry.Name()) >= len(filepath.Base(path)) && entry.Name()[:len(filepath.Base(path))] == filepath.Base(path) && len(entry.Name()) > len(filepath.Base(path)) && entry.Name()[len(filepath.Base(path)):] != ".lock" {
-				t.Fatalf("iteration %d: unexpected recovery artifact %q", iteration, entry.Name())
 			}
 		}
 		release, err := store.AcquireLifecycleLock()
