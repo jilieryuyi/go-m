@@ -461,9 +461,7 @@ func TestJoinOrderParetoPruningComparisonCountIsDeterministic(t *testing.T) {
 		reverseStats := joinOrderParetoPruneStats{}
 		pruneJoinOrderDominatedStatesMeasured(forward, &forwardStats)
 		pruneJoinOrderDominatedStatesMeasured(reverse, &reverseStats)
-		if forwardStats.Candidates != reverseStats.Candidates ||
-			forwardStats.Groups != reverseStats.Groups ||
-			forwardStats.DominanceComparisons != reverseStats.DominanceComparisons {
+		if !reflect.DeepEqual(forwardStats, reverseStats) {
 			t.Fatalf("count=%d: stats depend on insertion order: forward=%+v reverse=%+v",
 				count, forwardStats, reverseStats)
 		}
@@ -476,5 +474,46 @@ func TestJoinOrderParetoPruningComparisonCountIsDeterministic(t *testing.T) {
 				t.Fatalf("count=%d: reverse frontier omitted %q", count, key)
 			}
 		}
+	}
+}
+
+
+func TestJoinOrderParetoDominanceStageDiagnostics(t *testing.T) {
+	states := map[string]joinOrderDPState{
+		"a": {
+			work: 10, rows: 10,
+			distinct: map[string]uint64{"customer": 10},
+			maxFrequency: map[string]uint64{"customer": 1},
+			valueFrequency: map[string]map[string]uint64{
+				"customer": {"c1": 1, "c2": 1},
+			},
+		},
+		"b": {
+			work: 20, rows: 20,
+			distinct: map[string]uint64{"customer": 5},
+			maxFrequency: map[string]uint64{"customer": 2},
+			valueFrequency: map[string]map[string]uint64{
+				"customer": {"c1": 1, "c2": 1},
+			},
+		},
+	}
+	stats := joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesPairwise(states, &stats)
+	if stats.DominanceComparisons != 2 || stats.ScalarChecks != 2 {
+		t.Fatalf("unexpected scalar diagnostics: %+v", stats)
+	}
+	if stats.ScalarRejects != 1 || stats.MapShapeChecks != 1 || stats.MapShapeRejects != 0 {
+		t.Fatalf("unexpected early-stage diagnostics: %+v", stats)
+	}
+	if stats.DistinctEntriesChecked != 1 || stats.DistinctRejects != 0 ||
+		stats.MaxFrequencyEntriesChecked != 1 || stats.MaxFrequencyRejects != 0 {
+		t.Fatalf("unexpected scalar-map diagnostics: %+v", stats)
+	}
+	if stats.HistogramMapsChecked != 1 || stats.HistogramBucketsChecked != 2 ||
+		stats.HistogramRejects != 0 {
+		t.Fatalf("unexpected histogram diagnostics: %+v", stats)
+	}
+	if len(states) != 1 {
+		t.Fatalf("expected one nondominated state, got %d", len(states))
 	}
 }
