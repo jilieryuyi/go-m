@@ -1,3 +1,10 @@
+## P10-916 — materialized Table.ToColumns capacity contract
+
+- [x] Verify populated materialized columns use exact row-count capacities.
+- [x] Verify outer-column and inner-cell storage is reserved atomically.
+- [x] Verify empty materialized tables preserve schema with zero-capacity inner lists.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-915 — exact-capacity materialized Table.ToList output
 
 - [x] Detect plain materialized tables with an exact row count.
