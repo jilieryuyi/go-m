@@ -65,3 +65,57 @@ func TestEstimateJoinCostInfersDistinctKeysFromDuplicates(t *testing.T) {
 		t.Fatalf("expected a single-key distribution to be flagged: %+v", got)
 	}
 }
+
+func TestEstimateJoinCostSeparatesExpectedAndWorstCaseSkew(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 10000, ProbeRows: 1000, DistinctKeys: 100,
+		DuplicateRows: 9900, MaxBucketRows: 5000,
+		TracksBuildRows: true,
+	})
+	if got.CandidateCost != 400000 {
+		t.Fatalf("expected candidate cost = %d, want 400000", got.CandidateCost)
+	}
+	if got.WorstCaseCandidateCost != 20000000 {
+		t.Fatalf("worst-case candidate cost = %d, want 20000000", got.WorstCaseCandidateCost)
+	}
+	if !got.Skewed || got.SkewRatio != 50 {
+		t.Fatalf("unexpected skew metrics: %+v", got)
+	}
+}
+
+func TestChooseJoinStrategyUsesCostAndMemoryBudget(t *testing.T) {
+	hash := EstimateJoinCost(JoinCostInput{BuildRows: 10000, ProbeRows: 10000, DistinctKeys: 10000})
+	got := ChooseJoinStrategy(hash, 10000, 10000, 1<<20, 2<<20)
+	if got.Strategy != JoinStrategyHash {
+		t.Fatalf("strategy = %v, want hash: %+v", got.Strategy, got)
+	}
+
+	smallHash := EstimateJoinCost(JoinCostInput{BuildRows: 2, ProbeRows: 2, DistinctKeys: 2})
+	got = ChooseJoinStrategy(smallHash, 2, 2, 1024, 2048)
+	if got.Strategy != JoinStrategyNestedLoop {
+		t.Fatalf("strategy = %v, want nested loop: %+v", got.Strategy, got)
+	}
+
+	got = ChooseJoinStrategy(hash, 10000, 10000, 3<<20, 2<<20)
+	if got.Strategy != JoinStrategyNestedLoop || got.Reason != "hash build state exceeds the memory budget" {
+		t.Fatalf("memory budget did not reject hash join: %+v", got)
+	}
+}
+
+func TestEstimateJoinCostFromBuildMemory(t *testing.T) {
+	estimate := JoinBuildMemoryEstimate{
+		BuildRows: 100, HashDistinctKeys: 10, HashDuplicateRows: 90,
+		MaxHashBucketRows: 40, CompositeFallbackRows: tableHashIndexRowSlotBytes * 5,
+		RightMatchTracking: 16, MaterializedRowRefs: 2400,
+	}
+	got := EstimateJoinCostFromBuildMemory(estimate, 20)
+	if got.AverageBucket != 10 || got.SkewRatio != 4 {
+		t.Fatalf("distribution was not transferred: %+v", got)
+	}
+	if got.FallbackCost != 500 || got.TrackingCost != 100 {
+		t.Fatalf("fallback/tracking costs = %d/%d, want 500/100", got.FallbackCost, got.TrackingCost)
+	}
+	if got.EstimatedMemoryBytes != uint64(estimate.TotalBytes()) {
+		t.Fatalf("memory estimate = %d, want %d", got.EstimatedMemoryBytes, estimate.TotalBytes())
+	}
+}
