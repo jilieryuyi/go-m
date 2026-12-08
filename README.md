@@ -1,3 +1,4 @@
+- [P10-1328 — Sort Pareto candidate keys inside compatibility groups](docs/P10-1328.md)
 - [P10-1327 — Separate Pareto grouping and pruning costs](docs/P10-1327.md)
 - [P10-1326 — Pareto strategy benchmark matrix](docs/P10-1326.md)
 - [P10-1325 — Reuse the partitioned Pareto frontier buffer](docs/P10-1325.md)
