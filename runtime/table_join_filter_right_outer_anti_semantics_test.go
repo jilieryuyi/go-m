@@ -127,3 +127,88 @@ func TestAntiJoinFilterRejectionDoesNotSynthesizeRows(t *testing.T) {
 		})
 	}
 }
+
+
+func TestSemiJoinFilterPreservesSelectedSideAndMultiplicity(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "left_tag", Value: TextValue("L0")},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "left_tag", Value: TextValue("L1")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(1)},
+			RecordField{Name: "right_tag", Value: TextValue("R0")},
+		),
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(1)},
+			RecordField{Name: "right_tag", Value: TextValue("R1")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name       string
+		kind       JoinKind
+		field      string
+		wantValues []string
+		otherField string
+	}{
+		{name: "left semi", kind: JoinKindLeftSemi, field: "left_tag", wantValues: []string{"L0", "L1"}, otherField: "right_tag"},
+		{name: "right semi", kind: JoinKindRightSemi, field: "right_tag", wantValues: []string{"R0", "R1"}, otherField: "left_tag"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, test.kind)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keepSelectedSide := FunctionValue(&NativeFunction{
+				Name:       "KeepSelectedSemiSide",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+					value, found, fieldErr := args[0].FieldWithContext(test.field, context)
+					if fieldErr != nil {
+						return Value{}, fieldErr
+					}
+					if !found {
+						return Value{}, ErrTypeMismatch
+					}
+					_, hasOtherSide, fieldErr := args[0].FieldWithContext(test.otherField, context)
+					if fieldErr != nil {
+						return Value{}, fieldErr
+					}
+					if hasOtherSide {
+						return Value{}, ErrTypeMismatch
+					}
+					return LogicalValue(value.Kind() == KindText), nil
+				},
+			})
+			rows := p10784FilterRows(t, joined, keepSelectedSide)
+			if len(rows) != len(test.wantValues) {
+				t.Fatalf("%s Join → Filter returned %d rows, want %d",
+					test.name, len(rows), len(test.wantValues))
+			}
+			for i, row := range rows {
+				value, found := row.Field(test.field)
+				if !found {
+					t.Fatalf("row %d is missing selected-side field %q", i, test.field)
+				}
+				got, ok := value.Text()
+				if !ok || got != test.wantValues[i] {
+					t.Fatalf("row %d %s = %q, want %q", i, test.field, got, test.wantValues[i])
+				}
+			}
+		})
+	}
+}
