@@ -27,11 +27,14 @@ type joinOrderOracleFactor struct {
 // feedback and exact frequency distributions. Cardinality estimation uses
 // the runtime's public estimator; search, predicate ranking, selectivity
 // composition, and state enumeration are implemented independently.
-func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (joinOrderOracleState, uint64) {
+func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (joinOrderOracleState, uint64, uint64, uint64) {
 	best := joinOrderOracleState{work: math.MaxUint64}
 	var expanded uint64
+	var visitedPrefixes uint64
+	var legalTransitions uint64
 	var visit func(joinOrderOracleState)
 	visit = func(state joinOrderOracleState) {
+		visitedPrefixes++
 		if len(state.order) == len(relations) {
 			expanded++
 			if state.work < best.work || (state.work == best.work && oracleOrderLess(state.order, best.order, relations)) {
@@ -61,6 +64,7 @@ func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinO
 			if len(connecting) == 0 {
 				continue
 			}
+			legalTransitions++
 			sort.Slice(connecting, func(i, j int) bool {
 				leftRank, leftIdentity := oraclePredicatePriority(predicates[connecting[i]], relations, state, candidate)
 				rightRank, rightIdentity := oraclePredicatePriority(predicates[connecting[j]], relations, state, candidate)
@@ -152,7 +156,7 @@ func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinO
 		}
 		visit(initial)
 	}
-	return best, expanded
+	return best, expanded, visitedPrefixes, legalTransitions
 }
 
 func oraclePredicatePriority(predicate JoinOrderPredicate, relations []JoinOrderRelation, state joinOrderOracleState, candidate int) (uint64, string) {
@@ -209,7 +213,7 @@ func oracleOrderLess(left, right []int, relations []JoinOrderRelation) bool {
 
 func assertJoinOrderMatchesOracle(t *testing.T, relations []JoinOrderRelation, predicates []JoinOrderPredicate) uint64 {
 	t.Helper()
-	oracle, expanded := exhaustiveJoinOrderOracle(relations, predicates)
+	oracle, expanded, visitedPrefixes, legalTransitions := exhaustiveJoinOrderOracle(relations, predicates)
 	got, err := OptimizeInnerJoinOrder(relations, predicates)
 	if err != nil {
 		t.Fatalf("bounded optimizer: %v", err)
@@ -221,7 +225,7 @@ func assertJoinOrderMatchesOracle(t *testing.T, relations []JoinOrderRelation, p
 	if !reflect.DeepEqual(got.RelationOrder, oracle.order) {
 		t.Fatalf("bounded optimizer order=%v, exhaustive optimum=%v", got.RelationOrder, oracle.order)
 	}
-	t.Logf("oracle complete_orders=%d optimal_work=%d", expanded, oracle.work)
+	t.Logf("oracle complete_orders=%d visited_prefixes=%d legal_transitions=%d optimal_work=%d", expanded, visitedPrefixes, legalTransitions, oracle.work)
 	return expanded
 }
 
