@@ -1,7 +1,7 @@
 ## P10-925 — Record/Table conversion failure ownership
 
 Added regressions for Record.FromTable's transactional output ownership: duplicate field names after a staged prefix, upstream Close failure aggregation, exactly-once source cleanup, rollback after a materialized-path missing Value error, and retained-byte charging after successful publication. The missing-Value case uses a lazy source so malformed rows reach the conversion boundary rather than being normalized by the Table constructor. Details: `docs/P10-925.md`.
-- Validation pending: local Go tests, gofmt, race, and vet have not been run; GitHub Actions runner assignment must be rechecked on exact HEAD.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17025 was retried; all five jobs again failed before runner assignment with empty step lists and no logs.
 
 ## P10-924 — ToRecords public snapshot-isolation regression
 
