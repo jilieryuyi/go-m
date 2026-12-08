@@ -10,9 +10,9 @@ import (
 // lazy variant so source consumption is deferred until the result is read.
 func (t *Table) ReverseRows(context *EvaluationContext) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("Table.ReverseRows requires a table") }
-	lazy, err := t.ReverseRowsLazy()
-	if err != nil { return nil, err }
 	if context == nil { context = NewEvaluationContext() }
+	lazy, err := t.ReverseRowsLazyWithContext(context)
+	if err != nil { return nil, err }
 	result, err := lazy.Materialize(context, 0)
 	if err != nil { return nil, err }
 	result.planOperation = "ReverseRows"
