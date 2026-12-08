@@ -1,3 +1,7 @@
+## P10-847 — Public Materialize reservation handoff
+
+Make the public Materialize ownership boundary explicit: it returns a snapshot but not its reservation token, so detach the internal token while preserving the evaluation budget charge. Keep internal callers that receive a token responsible for Release or shared ownership. Add regression coverage for retained accounting, then audit other wrappers that discard materializeWithReservation results. Do not release a detached charge from an iterator Close; the output may outlive that cursor.
+
 ## P10-846 — Delayed Buffer snapshot reservation ownership
 
 Retain the exact materialization reservation beside the delayed shared snapshot instead of discarding the token. Add regression coverage proving that an individual reader Close cannot release a snapshot still shared by the delayed table. Next design a table-level shared-resource lifetime contract (active-reader leases, idempotent disposal, and safe release ordering) before introducing any automatic refund. Validate focused and race tests before broadening to other operators.
