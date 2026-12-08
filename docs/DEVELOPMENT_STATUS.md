@@ -1,3 +1,9 @@
+## P10-1072 — Correct observed Join fallback cost accounting
+
+Corrected a cost-model double count: streaming Join's `CandidatePairs` includes every compared candidate, including semantic composite-fallback comparisons. When observed candidate telemetry is available, `EstimateJoinCost` now uses that exact candidate count and disables the synthetic `FallbackRows * ProbeRows` surcharge. The synthetic fallback estimate remains active when no candidate observations exist. Updated operator-statistics expectations and added observed-vs-estimated regression coverage. Details: `docs/P10-1072.md`.
+
+No public API or execution semantics changed. Tests are committed but not executed; hosted Actions continues to fail before runner allocation, so no successful test result is claimed.
+
 ## CI execution note — P10-1071
 
 The P10-1070 exact-HEAD workflow failed before runner allocation. The workflow jobs report `runner_id: 0` and no steps; this is infrastructure failure, not a code-level test result. P10-1071 has been committed and its exact-HEAD workflow is pending.
