@@ -1526,6 +1526,14 @@ func TestJoinAccuracyConcurrentStoreSaveHelper(t *testing.T) {
 	}
 	count := 20
 	store := &FileJoinOrderAccuracyStore{Path: path, LockTimeout: 10 * time.Second}
+	if os.Getenv("GO_M_JOIN_ACCURACY_CONCURRENT_LOAD") == "1" {
+		for i := 0; i < 60; i++ {
+			if _, err := store.Load(); err != nil {
+				t.Fatalf("load iteration %d: %v", i, err)
+			}
+		}
+		return
+	}
 	tracker, err := NewJoinOrderAccuracyTracker(3)
 	if err != nil {
 		t.Fatal(err)
@@ -1558,7 +1566,13 @@ func TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses(t *testing.T) 
 
 	const processes = 3
 	const savesPerProcess = 20
-	commands := make([]*exec.Cmd, 0, processes)
+	commands := make([]*exec.Cmd, 0, processes+1)
+	reader := exec.Command(os.Args[0], "-test.run=^TestJoinAccuracyConcurrentStoreSaveHelper$")
+	reader.Env = append(os.Environ(), "GO_M_JOIN_ACCURACY_CONCURRENT_SAVE_PATH="+path, "GO_M_JOIN_ACCURACY_CONCURRENT_LOAD=1")
+	if err := reader.Start(); err != nil {
+		t.Fatalf("start reader process: %v", err)
+	}
+	commands = append(commands, reader)
 	for i := 0; i < processes; i++ {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestJoinAccuracyConcurrentStoreSaveHelper$")
 		cmd.Env = append(os.Environ(), "GO_M_JOIN_ACCURACY_CONCURRENT_SAVE_PATH="+path)
