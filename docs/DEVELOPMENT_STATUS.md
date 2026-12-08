@@ -1,5 +1,9 @@
 # P10-1147 — Cross-process snapshot I/O serialization
 
+Added a separate `<snapshot>.io.lock` for each snapshot transaction. FileStore Save and LoadWithReport now acquire it before the instance mutex, while PersistentTracker retains its separate lifecycle lock. Cleanup uses lifecycle → I/O → instance-mutex ordering. Added independent subprocess writers, a concurrent subprocess reader, generation-loss assertions, lock-release checks, timeout/retry coverage, and explicit owner-token-guarded stale I/O lock recovery. Public Store interface and snapshot schema remain unchanged. Exact-HEAD tests have not yet been executed; no gofmt/test/race/vet pass is claimed. Details: docs/P10-1147.md.
+
+# P10-1147 — Cross-process snapshot I/O serialization
+
 Added a separate `<snapshot>.io.lock` for each snapshot transaction. FileStore Save and LoadWithReport now acquire it before the instance mutex, while PersistentTracker retains its separate lifecycle lock. Cleanup uses lifecycle → I/O → instance-mutex ordering. Added independent subprocess writers, a concurrent subprocess reader, generation-loss assertions, lock-release checks, and timeout/retry coverage. Public Store interface and snapshot schema remain unchanged. Exact-HEAD tests have not yet been executed; no gofmt/test/race/vet pass is claimed. Details: docs/P10-1147.md.
 
 # P10-1146 — Post-rename crash recovery and scoped temp cleanup
