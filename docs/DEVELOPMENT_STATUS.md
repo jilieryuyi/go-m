@@ -1,6 +1,6 @@
 ## CI execution note — 2026-12-08
 
-The Actions runs for commits `255d0fb` and `dc8c27d` report all five jobs failing. Each job starts and completes within approximately two seconds, including the runner-only smoke job; the job-step API returns no steps and the log download endpoint returns `BlobNotFound`. This is consistent with a runner/job initialization failure before workflow steps execute, not evidence of a Go test failure. The exact cause remains unconfirmed because GitHub exposes no step logs. Do not mark formatting, tests, race, vet, fuzz, or Unicode validation as passed until a run actually executes its steps.
+The Actions runs for commits `255d0fb`, `dc8c27d`, and `2da1f5e` report all five jobs failing. Each job starts and completes within approximately two seconds, including the runner-only smoke job; the job-step API returns no steps and the log download endpoint returns `BlobNotFound`. This is consistent with a runner/job initialization failure before workflow steps execute, not evidence of a Go test failure. The exact cause remains unconfirmed because GitHub exposes no step logs. Do not mark formatting, tests, race, vet, fuzz, or Unicode validation as passed until a run actually executes its steps.
 
 ## P10-1050 — Check scalar key encoding against semantic equality
 
