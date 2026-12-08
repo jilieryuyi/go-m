@@ -166,8 +166,8 @@ func TestEstimateJoinCostFromOperatorStats(t *testing.T) {
 	if got.AverageBucket != 8 || got.SkewRatio != 5 || !got.Skewed {
 		t.Fatalf("unexpected hash distribution estimate: %+v", got)
 	}
-	if got.FallbackCost != 1600 {
-		t.Fatalf("fallback cost = %d, want 1600", got.FallbackCost)
+	if got.FallbackCost != 0 {
+		t.Fatalf("observed candidate telemetry already includes fallback comparisons; fallback cost = %d, want 0", got.FallbackCost)
 	}
 	if got.EstimatedMemoryBytes != 4288 {
 		t.Fatalf("estimated memory = %d, want 4288", got.EstimatedMemoryBytes)
@@ -207,6 +207,24 @@ func TestChooseJoinStrategyFromOperatorStats(t *testing.T) {
 	got = ChooseJoinStrategyFromOperatorStats(stats, 512)
 	if got.Strategy != JoinStrategyNestedLoop || got.Reason != "hash build state exceeds the memory budget" {
 		t.Fatalf("expected observed memory usage to reject hash strategy: %+v", got)
+	}
+}
+
+func TestEstimateJoinCostObservedCandidatesDoNotDoubleCountFallback(t *testing.T) {
+	observed := EstimateJoinCost(JoinCostInput{
+		BuildRows: 100, ProbeRows: 20, DistinctKeys: 10,
+		FallbackRows: 5, CandidatePairs: 37, HasObservedCandidates: true,
+	})
+	if observed.CandidateCost != 148 || observed.FallbackCost != 0 || observed.TotalCost != 268 {
+		t.Fatalf("observed candidate comparisons were double-counted: %+v", observed)
+	}
+
+	estimated := EstimateJoinCost(JoinCostInput{
+		BuildRows: 100, ProbeRows: 20, DistinctKeys: 10,
+		FallbackRows: 5,
+	})
+	if estimated.FallbackCost != 400 {
+		t.Fatalf("without observed candidates, fallback estimate = %d, want 400", estimated.FallbackCost)
 	}
 }
 
