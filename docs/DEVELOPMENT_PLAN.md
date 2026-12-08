@@ -1,3 +1,12 @@
+## P10-925 — Record/Table conversion failure ownership
+
+- [x] Audit Record.ToTable lazy row production and Record.FromTable materialization ownership.
+- [x] Verify duplicate-name failure rolls back the staged output prefix.
+- [x] Verify iterator Close errors are joined and cleanup runs exactly once.
+- [x] Verify malformed lazy rows roll back the materialized conversion reservation.
+- [x] Verify successful publication retains output-byte accounting.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-924 — ToRecords public snapshot-isolation regression
 
 - [x] Verify eager ToRecords continues to share immutable table row storage.
