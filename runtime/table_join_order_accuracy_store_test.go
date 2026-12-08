@@ -136,6 +136,75 @@ func TestReadJoinAccuracySnapshotRejectsDirectory(t *testing.T) {
 	}
 }
 
+
+func TestFileJoinOrderAccuracyStoreSavePreservesUnsafeSlotAndBackup(t *testing.T) {
+	dir := t.TempDir()
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := marshalSealedJoinAccuracySnapshotForTest(t, snapshot)
+	if err := os.Mkdir(store.Path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", backup, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err == nil || !strings.Contains(err.Error(), "unsafe primary") {
+		t.Fatalf("Save must reject unsafe primary slot, got %v", err)
+	}
+	info, err := os.Stat(store.Path)
+	if err != nil || !info.IsDir() {
+		t.Fatalf("unsafe primary directory was changed: info=%v err=%v", info, err)
+	}
+	backupAfter, err := os.ReadFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(backupAfter, backup) {
+		t.Fatal("valid previous snapshot changed after unsafe primary rejection")
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreSaveRefusesWhenBothSlotsAreCorrupt(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	primary := []byte("{broken-primary")
+	previous := []byte("{broken-previous")
+	if err := os.WriteFile(store.Path, primary, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", previous, 0600); err != nil {
+		t.Fatal(err)
+	}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err == nil || !strings.Contains(err.Error(), "both slots are unusable") {
+		t.Fatalf("Save must refuse to erase two corrupt evidence files, got %v", err)
+	}
+	primaryAfter, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousAfter, err := os.ReadFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(primaryAfter, primary) || !bytes.Equal(previousAfter, previous) {
+		t.Fatal("corrupt evidence changed despite fail-closed Save")
+	}
+}
+
 func TestFileJoinOrderAccuracyStoreRejectsMalformedAndTrailingJSON(t *testing.T) {
 	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
 	for _, data := range [][]byte{
