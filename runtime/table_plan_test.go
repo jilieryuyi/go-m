@@ -1133,3 +1133,65 @@ func TestCloneTablePlanNodePreservesMixedBranchingTree(t *testing.T) {
 		t.Fatal("mutating one branch corrupted another branch")
 	}
 }
+
+func TestCloneTablePlanNodeStagesOutputColumnsAndLineageTogether(t *testing.T) {
+	source := TablePlanNode{
+		Operation: "Root",
+		OutputColumns: []string{"root_a", "root_b"},
+		ColumnLineage: []ColumnLineage{{OutputName: "root_a", SourcePath: []string{"root", "a"}}},
+		Children: []TablePlanNode{
+			{Operation: "A", OutputColumns: []string{"a_only"}, ColumnLineage: []ColumnLineage{{OutputName: "a_only", SourceColumns: []string{"source_a"}}}},
+			{Operation: "B", Children: []TablePlanNode{{
+				Operation: "B1",
+				OutputColumns: []string{"b1_x", "b1_y"},
+				ColumnLineage: []ColumnLineage{{OutputName: "b1_x", Sources: []ColumnLineageSource{{Path: []string{"b1", "x"}}}}},
+			}}},
+			{Operation: "Empty"},
+		},
+	}
+	clone := cloneTablePlanNode(source)
+	if !reflect.DeepEqual(clone.OutputColumns, source.OutputColumns) ||
+		!reflect.DeepEqual(clone.Children[0].OutputColumns, source.Children[0].OutputColumns) ||
+		!reflect.DeepEqual(clone.Children[1].Children[0].OutputColumns, source.Children[1].Children[0].OutputColumns) {
+		t.Fatalf("output columns were not preserved: %#v", clone)
+	}
+	if len(clone.ColumnLineage) != 1 || len(clone.Children[0].ColumnLineage) != 1 ||
+		len(clone.Children[1].Children[0].ColumnLineage) != 1 || clone.Children[2].ColumnLineage != nil {
+		t.Fatalf("lineage ranges were not preserved: %#v", clone)
+	}
+	if cap(clone.OutputColumns) != len(clone.OutputColumns) ||
+		cap(clone.Children[0].OutputColumns) != len(clone.Children[0].OutputColumns) ||
+		cap(clone.Children[1].Children[0].OutputColumns) != len(clone.Children[1].Children[0].OutputColumns) {
+		t.Fatal("output column slices must have clipped capacities")
+	}
+	clone.OutputColumns[0] = "changed-root"
+	clone.Children[0].OutputColumns[0] = "changed-a"
+	clone.Children[1].Children[0].ColumnLineage[0].Sources[0].Path[0] = "changed-b1"
+	if source.OutputColumns[0] != "root_a" || source.Children[0].OutputColumns[0] != "a_only" ||
+		source.Children[1].Children[0].ColumnLineage[0].Sources[0].Path[0] != "b1" {
+		t.Fatal("combined metadata staging aliases source slices")
+	}
+	if clone.Children[0].OutputColumns[0] != "changed-a" || clone.Children[1].Children[0].OutputColumns[0] != "b1_x" {
+		t.Fatal("mutating one output-column range corrupted another node")
+	}
+}
+
+func BenchmarkCloneTablePlanNodeMetadataHeavy(b *testing.B) {
+	const branches = 48
+	const depth = 6
+	var source TablePlanNode
+	for i := 0; i < branches; i++ {
+		child := TablePlanNode{Operation: "Branch", OutputColumns: []string{"id", "value"}, ColumnLineage: []ColumnLineage{{OutputName: "value", SourcePath: []string{"input", "value"}}}}
+		current := &child
+		for level := 0; level < depth; level++ {
+			current.Children = []TablePlanNode{{Operation: "Nested", OutputColumns: []string{"nested"}, ColumnLineage: []ColumnLineage{{OutputName: "nested", SourceColumns: []string{"value"}}}}}
+			current = &current.Children[0]
+		}
+		source.Children = append(source.Children, child)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneTablePlanNode(source)
+	}
+}
