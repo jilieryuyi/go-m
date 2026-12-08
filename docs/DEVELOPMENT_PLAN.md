@@ -1,3 +1,10 @@
+## P10-928 — Release consumed Table.Combine inputs incrementally
+
+- [x] Release each consumed input Table as soon as its iterator reaches EOF and closes.
+- [x] Preserve active and future input Tables until they are consumed.
+- [x] Verify final completion clears the remaining input slice.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-927 — Release slice-backed table rows after final yield
 
 - [x] Audit ListIterator EOF/Close reference release; avoid redundant changes.
