@@ -1,3 +1,14 @@
+# P10-1143 — Join accuracy snapshot migration and monotonic generations
+
+- [x] Promote the persisted schema to V2 with a generation counter.
+- [x] Migrate the documented V1 JSON layout to V2 during file reads.
+- [x] Assign monotonically increasing generations across primary and previous slots.
+- [x] Select the highest valid generation during recovery.
+- [x] Reject generation overflow without modifying existing files.
+- [x] Preserve future-schema fail-closed behavior for both slots.
+- [x] Add migration, generation-order, and overflow regression tests.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 # P10-1142 — Join accuracy snapshot schema compatibility boundary
 
 - [x] Centralize the current persisted schema version constant.
