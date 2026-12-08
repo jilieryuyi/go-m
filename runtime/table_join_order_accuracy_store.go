@@ -164,6 +164,21 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 	}
 }
 
+// acquireSnapshotIOLock serializes each file transaction across all Store
+// instances and processes. It is deliberately distinct from the lifecycle
+// lock: a persistent tracker may hold the latter for its entire lifetime while
+// each Save/Load briefly acquires this operation lock.
+func (store *FileJoinOrderAccuracyStore) acquireSnapshotIOLock() (func() error, error) {
+	if store == nil || store.Path == "" {
+		return nil, fmt.Errorf("Join accuracy file store requires a path")
+	}
+	lockStore := &FileJoinOrderAccuracyStore{
+		Path:        store.Path + ".io",
+		LockTimeout: store.LockTimeout,
+	}
+	return lockStore.AcquireLifecycleLock()
+}
+
 // CleanupOrphanedTempFiles removes old, uncommitted atomic-writer temporary
 // files. It first acquires the same lifecycle lock used by managed trackers.
 // Callers must confirm that no writer bypasses that lifecycle lock; direct
@@ -187,6 +202,15 @@ func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time
 	defer func() {
 		if releaseErr := release(); releaseErr != nil {
 			retErr = errors.Join(retErr, fmt.Errorf("release lifecycle lock after temporary-file cleanup: %w", releaseErr))
+		}
+	}()
+	releaseIO, err := store.acquireSnapshotIOLock()
+	if err != nil {
+		return 0, fmt.Errorf("acquire snapshot I/O lock for temporary-file cleanup: %w", err)
+	}
+	defer func() {
+		if releaseErr := releaseIO(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release snapshot I/O lock after temporary-file cleanup: %w", releaseErr))
 		}
 	}()
 
@@ -232,13 +256,22 @@ func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time
 
 const maxJoinAccuracySnapshotBytes = 64 << 20
 
-func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot) error {
+func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot) (retErr error) {
 	if store == nil || store.Path == "" {
 		return fmt.Errorf("Join accuracy file store requires a path")
 	}
 	if _, err := RestoreJoinOrderAccuracyTracker(snapshot); err != nil {
 		return fmt.Errorf("refusing invalid Join accuracy snapshot: %w", err)
 	}
+	releaseIO, err := store.acquireSnapshotIOLock()
+	if err != nil {
+		return fmt.Errorf("acquire Join accuracy snapshot I/O lock for save: %w", err)
+	}
+	defer func() {
+		if releaseErr := releaseIO(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release Join accuracy snapshot I/O lock after save: %w", releaseErr))
+		}
+	}()
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	dir := filepath.Dir(store.Path)
@@ -520,10 +553,19 @@ type JoinOrderAccuracyLoadResult struct {
 }
 
 // LoadWithReport returns the selected snapshot and its recovery provenance.
-func (store *FileJoinOrderAccuracyStore) LoadWithReport() (JoinOrderAccuracyLoadResult, error) {
+func (store *FileJoinOrderAccuracyStore) LoadWithReport() (result JoinOrderAccuracyLoadResult, retErr error) {
 	if store == nil || store.Path == "" {
 		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("Join accuracy file store requires a path")
 	}
+	releaseIO, err := store.acquireSnapshotIOLock()
+	if err != nil {
+		return JoinOrderAccuracyLoadResult{}, fmt.Errorf("acquire Join accuracy snapshot I/O lock for load: %w", err)
+	}
+	defer func() {
+		if releaseErr := releaseIO(); releaseErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("release Join accuracy snapshot I/O lock after load: %w", releaseErr))
+		}
+	}()
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	primary, primaryErr := readJoinAccuracySnapshotFile(store.Path)
