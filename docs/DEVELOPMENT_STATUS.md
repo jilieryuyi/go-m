@@ -1,3 +1,11 @@
+## P10-1110 — ChangeSet 与 Table 快照一致性校验
+
+Added `ValidateTableChangeSetAgainstTables` to verify endpoint versions, compatible schemas, removed-row availability, and final row multiset equality (including duplicate multiplicity) using runtime structural equality. Added `ApplyTableMutationChainAndPublishValidated`, which validates the composed delta against retained base/final snapshots before incremental publication. The non-validated endpoint variant remains for callers without the base snapshot and cannot prove row-content correspondence. Tests cover valid/invalid contents, duplicate rows, missing removals, version/schema mismatch, and composed chains. Details: `docs/P10-1110.md`.
+
+Implementation commits: `0186b62`, `a3fd772`; tests: `4beaa94` and endpoint-chain coverage.
+
+Validation: pending hosted CI; no passing Go test result claimed.
+
 ## P10-1109 — Contiguous Table mutation ChangeSet composition
 
 Added `ComposeTableChangeSets` for validated, contiguous version chains. It aggregates row deltas using multiset semantics (intermediate additions/removals remain as a cancelling pair), normalizes operation type, rejects gaps/invalid members, and owns output slices. Added `ApplyTableMutationChainAndPublish` and unified single/chain publication through one validation and revision-guarded path. Tests cover composition, cancellation pairs, gaps, nil/empty input, and ownership. Details: `docs/P10-1109.md`.
