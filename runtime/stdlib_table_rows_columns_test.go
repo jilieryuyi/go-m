@@ -601,6 +601,63 @@ func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
 
 
 
+// Eager table projections allocate their output containers, but nested M
+// values are immutable snapshots and are retained by Value copy, not deep-cloned.
+// Their backing storage must therefore not be charged a second time.
+func TestTableEagerConversionsDoNotDoubleChargeNestedValues(t *testing.T) {
+	nestedText := TextValue("nested-payload-that-is-already-owned")
+	nestedRecord, err := RecordValue(RecordField{Name: "payload", Value: nestedText})
+	if err != nil { t.Fatal(err) }
+	nestedList := ListValue(nestedRecord, ListValue(nestedText))
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "nested", Value: nestedList})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+
+	tests := []struct {
+		name string
+		convert func(Value, *EvaluationContext) (Value, error)
+		wantBytes int64
+	}{
+		{name: "ToRows", convert: func(value Value, ctx *EvaluationContext) (Value, error) {
+			return tableToRows([]Value{value}, ctx)
+		}, wantBytes: 1*(64+2*24) + 24},
+		{name: "ToColumns", convert: func(value Value, ctx *EvaluationContext) (Value, error) {
+			return tableToColumns([]Value{value}, ctx)
+		}, wantBytes: 2*(64+2*24)},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			result, err := test.convert(TableValue(table), ctx)
+			if err != nil { t.Fatalf("conversion failed: %v", err) }
+			if !result.IsValid() { t.Fatal("conversion returned invalid Value") }
+			if got := ctx.BytesConsumed(); got != test.wantBytes {
+				t.Fatalf("retained bytes = %d, want only newly allocated output containers %d", got, test.wantBytes)
+			}
+			// The nested list/record/text graph remains available in the output.
+			var projected Value
+			if test.name == "ToRows" {
+				rows, ok := result.List()
+				if !ok || len(rows) != 1 { t.Fatalf("ToRows result = %v", result) }
+				projected, ok, err = rows[0].FieldWithContext("nested", ctx)
+				if err != nil || !ok { t.Fatalf("nested row field: found=%v err=%v", ok, err) }
+			} else {
+				columns, ok := result.List()
+				if !ok || len(columns) != 2 { t.Fatalf("ToColumns result = %v", result) }
+				items, ok := columns[1].List()
+				if !ok || len(items) != 1 { t.Fatalf("nested column = %v", columns[1]) }
+				projected = items[0]
+			}
+			items, ok := projected.List()
+			if !ok || len(items) != 2 || items[0].Kind() != KindRecord || items[1].Kind() != KindList {
+				t.Fatalf("nested immutable value was not preserved: %v", projected)
+			}
+		})
+	}
+}
+
+
 func TestTableToListDefaultCombinerReleasesScratchBudget(t *testing.T) {
 	row := mustRecord(t,
 		RecordField{Name: "first", Value: TextValue("Ada")},
