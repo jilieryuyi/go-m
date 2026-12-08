@@ -1,3 +1,4 @@
+- [P10-849 — Materialize close-failure reservation rollback](docs/P10-849.md)
 - [P10-848 — Buffer public snapshot reservation handoff](docs/P10-848.md)
 - [P10-847 — Materialize reservation detachment](docs/P10-847.md)
 - [P10-846 — Delayed Buffer snapshot reservation ownership](docs/P10-846.md)
