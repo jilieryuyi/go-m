@@ -71,7 +71,7 @@ func TestFileJoinOrderAccuracyLifecycleLockReleaseIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestFileJoinOrderAccuracyLifecycleLockReleaseCanRetry(t *testing.T) {
+func TestFileJoinOrderAccuracyLifecycleLockDoesNotRemoveReplacementOwner(t *testing.T) {
 	store := &FileJoinOrderAccuracyStore{
 		Path: filepath.Join(t.TempDir(), "accuracy.json"),
 		LockTimeout: 50 * time.Millisecond,
@@ -81,19 +81,19 @@ func TestFileJoinOrderAccuracyLifecycleLockReleaseCanRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	lockPath := store.Path + ".lock"
-	if err := os.Remove(lockPath); err != nil {
+	if err := os.RemoveAll(lockPath); err != nil {
 		t.Fatal(err)
-	}
-	if err := release(); err == nil {
-		t.Fatal("release should report an externally removed lock directory")
 	}
 	if err := os.Mkdir(lockPath, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := release(); err != nil {
-		t.Fatalf("release should be retryable after a transient error: %v", err)
+	if err := os.WriteFile(filepath.Join(lockPath, "owner"), []byte("replacement-owner"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if err := release(); err != nil {
-		t.Fatalf("successful release should remain idempotent: %v", err)
+	if err := release(); err == nil || !strings.Contains(err.Error(), "ownership changed") {
+		t.Fatalf("release should reject a replaced lock owner, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(lockPath, "owner")); err != nil {
+		t.Fatalf("release removed another owner's lock: %v", err)
 	}
 }
