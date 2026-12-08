@@ -1,3 +1,9 @@
+## P10-1150 — Read-only persistence health inspection
+
+Added `InspectJoinOrderAccuracyPersistence`, combining both lock states with primary/previous snapshot metadata and validation results. Corrupt and non-regular files are reported without modifying evidence. The API is explicitly best-effort and does not infer writer liveness or authorize recovery; stable operational assessment requires writers to be quiesced. Added tests for missing files, valid/corrupt slots, active lifecycle locks, and non-regular paths. Details: `docs/P10-1150.md`.
+
+Validation remains pending. The repository's latest Actions runs fail before job steps are recorded; no test, race, vet, or fuzz pass is claimed.
+
 ## P10-1149 — Read-only snapshot lock inspection
 
 Added `InspectJoinOrderAccuracyLocks`, which reports lifecycle and snapshot-I/O lock states without changing the filesystem. The report distinguishes missing and empty directories and exposes owner tokens only from regular files, enabling an auditable operator recovery sequence. Added tests for missing locks, empty locks, initialized locks, invalid paths, and symlink safety. Details: `docs/P10-1149.md`.
