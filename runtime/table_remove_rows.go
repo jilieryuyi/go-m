@@ -48,6 +48,10 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 	}
 	// A row may be consumed by the source immediately before the host context
 	// is cancelled. Keep prefix rows pending until they can be published.
+	if err := context.HostContext().Err(); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
 	if it.hasPendingRow {
 		if err := context.HostContext().Err(); err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
@@ -60,6 +64,10 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 	}
 	// Rows before offset belong to the result, not to the removal window.
 	if it.offset > 0 {
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
 		row, ok, err := it.inner.Next(context)
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
@@ -78,6 +86,10 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 		return row, true, nil
 	}
 	for it.count > 0 {
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
 		_, ok, err := it.inner.Next(context)
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
@@ -91,6 +103,10 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 			if isTransientEvaluationError(err) { return Value{}, false, err }
 			return Value{}, false, it.finish(err)
 		}
+	}
+	if err := context.HostContext().Err(); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
 	}
 	row, ok, err := it.inner.Next(context)
 	if err != nil {
