@@ -1244,6 +1244,21 @@ func optimizeInnerJoinOrderWithFrontierDiagnostics(
 	frontierLimit int,
 	diagnostics *joinOrderFrontierDiagnostics,
 ) (JoinOrderPlan, error) {
+	return optimizeInnerJoinOrderWithStageFrontierLimits(
+		relations, predicates, feedbackByStage, frontierLimit, nil, diagnostics)
+}
+
+// optimizeInnerJoinOrderWithStageFrontierLimits applies optional per-stage
+// ceilings in addition to the existing global ceiling. A missing/non-positive
+// stage entry leaves that stage governed by the global limit and base budget.
+func optimizeInnerJoinOrderWithStageFrontierLimits(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	frontierLimit int,
+	stageLimits map[int]int,
+	diagnostics *joinOrderFrontierDiagnostics,
+) (JoinOrderPlan, error) {
 	const maxRelations = 12
 	if len(relations) < 2 || len(relations) > maxRelations {
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires 2 to %d relations", maxRelations)
@@ -1690,11 +1705,21 @@ func optimizeInnerJoinOrderWithFrontierDiagnostics(
 						diagnostics.PeakCandidates = len(frontierCandidates)
 					}
 				}
+				limited := false
 				if frontierLimit > 0 && budget > frontierLimit {
 					budget = frontierLimit
-					if diagnostics != nil {
-						diagnostics.CapacityLimitedEvents++
-					}
+					limited = true
+				}
+				stageSize := 0
+				for bits := nextMask; bits != 0; bits &= bits - 1 {
+					stageSize++
+				}
+				if stageLimit := stageLimits[stageSize]; stageLimit > 0 && budget > stageLimit {
+					budget = stageLimit
+					limited = true
+				}
+				if limited && diagnostics != nil {
+					diagnostics.CapacityLimitedEvents++
 				}
 				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, budget, uint16(nextMask), diagnostics)
 				if len(frontierCandidates) > budget {
