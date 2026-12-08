@@ -242,3 +242,65 @@ func TestExpandListColumnTransientItemFailureRetainsCursorForRetry(t *testing.T)
 	}
 }
 
+func TestExpandListColumnCloseClearsSchemaAndCursorReferences(t *testing.T) {
+	list := ListValue(NumberFromInt64(1), NumberFromInt64(2))
+	listCursor, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	row, err := RecordValue(RecordField{Name: "a deliberately long list column name", Value: list})
+	if err != nil { t.Fatal(err) }
+	source := &expandListLifecycleIterator{}
+	iterator := &expandListColumnIterator{
+		inner: source, column: "a deliberately long list column name",
+		outerColumnCount: 1, pendingRow: row, hasPendingRow: true,
+		listInitialized: true, items: listCursor,
+		pendingItem: NumberFromInt64(1), hasPendingItem: true,
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if iterator.inner != nil || iterator.items != nil || iterator.column != "" || iterator.outerColumnCount != 0 {
+		t.Fatalf("Close retained source/schema references: inner=%v items=%v column=%q columns=%d",
+			iterator.inner != nil, iterator.items != nil, iterator.column, iterator.outerColumnCount)
+	}
+	if iterator.pendingRow.IsValid() || iterator.pendingItem.IsValid() || iterator.hasPendingRow || iterator.hasPendingItem {
+		t.Fatal("Close retained pending row/item values")
+	}
+	if !listCursor.closed || listCursor.list.IsValid() || listCursor.context != nil {
+		t.Fatal("Close did not detach ListIterator source/context")
+	}
+	if source.closed != 1 { t.Fatalf("source closes=%d, want 1", source.closed) }
+}
+
+func TestExpandListColumnIndependentCursorsDoNotInterfere(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"items", Value:ListValue(TextValue("a"), TextValue("b"))}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}, RecordField{Name:"items", Value:ListValue(TextValue("c"))}),
+	}
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, rows)
+	if err != nil { t.Fatal(err) }
+	expandedValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := expandedValue.Table()
+	first, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+	second, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	row, ok, err := first.Next(NewEvaluationContext())
+	if err != nil || !ok || row.String() != `[id = 1, items = "a"]` {
+		t.Fatalf("first cursor first row = (%v,%v,%v)", row, ok, err)
+	}
+	row, ok, err = second.Next(NewEvaluationContext())
+	if err != nil || !ok || row.String() != `[id = 1, items = "a"]` {
+		t.Fatalf("second cursor first row = (%v,%v,%v)", row, ok, err)
+	}
+	if err := first.Close(); err != nil { t.Fatal(err) }
+	for i, want := range []string{`[id = 1, items = "b"]`, `[id = 2, items = "c"]`} {
+		row, ok, err = second.Next(NewEvaluationContext())
+		if err != nil || !ok || row.String() != want {
+			t.Fatalf("second cursor row %d = (%v,%v,%v), want %s", i+2, row, ok, err, want)
+		}
+	}
+	if _, ok, err := second.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("second cursor EOF = (ok=%v, err=%v)", ok, err)
+	}
+}
+
