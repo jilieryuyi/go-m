@@ -108,6 +108,38 @@ func TestStandardLibraryTableConstructorsApplyTableType(t *testing.T) {
 	}
 }
 
+func TestTableFromRowsAndColumnsRollbackTypedSchemaSnapshots(t *testing.T) {
+	schema := evalWithStandardLibrary(t, `type table [id = number]`)
+	tests := []struct {
+		name string
+		call func(*EvaluationContext) (Value, error)
+	}{
+		{
+			name: "FromRows late width mismatch",
+			call: func(ctx *EvaluationContext) (Value, error) {
+				return tableFromRows([]Value{ListValue(ListValue(NumberFromInt64(1), NumberFromInt64(2)), schema)}, ctx)
+			},
+		},
+		{
+			name: "FromColumns schema width mismatch",
+			call: func(ctx *EvaluationContext) (Value, error) {
+				return tableFromColumns([]Value{ListValue(ListValue(NumberFromInt64(1)), ListValue(NumberFromInt64(2)), schema)}, ctx)
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+			if _, err := test.call(ctx); err == nil {
+				t.Fatal("constructor unexpectedly accepted schema mismatch")
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("constructor retained %d schema bytes after rollback, want 0", got)
+			}
+		})
+	}
+}
+
 func TestStandardLibraryTableConstructorsRejectTypedSchemaViolations(t *testing.T) {
 	for _, source := range []string{
 		`Table.FromRows({{"not-number"}}, type table [id = number])`,
