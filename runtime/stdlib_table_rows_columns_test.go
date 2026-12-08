@@ -423,3 +423,63 @@ func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
 	}
 }
 
+
+
+func TestTableToListDefaultCombinerReleasesScratchBudget(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "first", Value: TextValue("Ada")},
+		RecordField{Name: "last", Value: TextValue("Lovelace")},
+	)
+	tests := []struct {
+		name string
+		closeErr error
+		wantErr bool
+	}{
+		{name: "success"},
+		{name: "close failure releases retained and scratch charges", closeErr: errors.New("close failed"), wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			iterator := &conversionErrorIterator{rows: []Value{row}, closeErr: test.closeErr}
+			table, err := NewLazyTable([]TableColumn{{Name: "first"}, {Name: "last"}}, func() (TableRowIterator, error) {
+				return iterator, nil
+			})
+			if err != nil { t.Fatal(err) }
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			result, err := tableToList([]Value{TableValue(table)}, ctx)
+			if test.wantErr {
+				if !errors.Is(err, test.closeErr) { t.Fatalf("error = %v, want close error", err) }
+				if result.IsValid() { t.Fatal("failed conversion published a result") }
+				if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("failed conversion retained %d bytes, want 0", got) }
+				return
+			}
+			if err != nil { t.Fatal(err) }
+			if got, want := result.String(), `{"Ada,Lovelace"}`; got != want {
+				t.Fatalf("result = %s, want %s", got, want)
+			}
+			// 112 bytes for the retained row values, 12 for the joined
+			// string, and 24 for the result-list slot. The 96-byte
+			// per-row scratch reservation must have been released.
+			if got, want := ctx.BytesConsumed(), int64(148); got != want {
+				t.Fatalf("bytes consumed = %d, want retained output charge %d", got, want)
+			}
+			if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
+		})
+	}
+}
+
+func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
+	values := []Value{TextValue(`a,"b"`), TextValue("c")}
+	scratch, output, err := tableToListTextSizes(values, ",", 1)
+	if err != nil { t.Fatal(err) }
+	// One parts-slice header pair, fixed scratch, and the temporary quoted
+	// copy of the first value (length 8 after quote escaping).
+	if got, want := scratch, int64(64+2*16+8); got != want {
+		t.Fatalf("scratch estimate = %d, want %d", got, want)
+	}
+	// "a,""b""" is 8 bytes; plus comma and "c".
+	if got, want := output, int64(10); got != want {
+		t.Fatalf("output estimate = %d, want %d", got, want)
+	}
+}
+
