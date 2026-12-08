@@ -768,3 +768,26 @@ func TestJoinKeySkewStatsMergeWithSumAndMaximumSemantics(t *testing.T) {
 		t.Fatalf("max bucket regressed to %d, want 11", got.JoinMaxHashBucketRows)
 	}
 }
+
+
+func TestIterateWithJoinPlanStatsBindsBothPlanFingerprints(t *testing.T) {
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{0}}
+	iterator, stats, err := table.IterateWithJoinPlanStats(joinPlan)
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	snapshot := stats.Snapshot()
+	tableFingerprint, err := TablePlanFingerprint(table.Plan())
+	if err != nil { t.Fatal(err) }
+	joinFingerprint, err := JoinExecutionPlanFingerprint(table.Plan(), joinPlan)
+	if err != nil { t.Fatal(err) }
+	if snapshot.PlanFingerprint != tableFingerprint || snapshot.JoinOrderPlanFingerprint != joinFingerprint {
+		t.Fatalf("snapshot did not bind both plan identities: %+v", snapshot)
+	}
+	if snapshot.ExecutionID == "" {
+		t.Fatal("snapshot has no execution ID")
+	}
+}
