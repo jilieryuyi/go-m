@@ -1,3 +1,7 @@
+## P10-1230 — Join frontier regret matrix
+
+Added deterministic six-relation chain, star, cycle, and complete-graph fixtures. Each fixture compares bounded Join planning with the independent exhaustive connected-order oracle and logs complete-order coverage, estimated-work regret, and regret basis points. The test rejects model inconsistencies (bounded work below oracle work) and incomplete plans, while allowing non-zero regret to remain visible for future frontier-policy tuning. It does not claim runtime CPU/memory regret or skew-distribution coverage. Tests, race, vet, and benchmarks remain unverified: the P10-1229 Actions run failed in five jobs and its job logs currently return BlobNotFound. Details: `docs/P10-1230.md`.
+
 ## P10-1186 — Skip heap setup when the complete frontier fits
 
 Ranked frontier retention now directly deduplicates into the result map when candidate count is at most the requested limit, avoiding heap and positions-map setup when no eviction is possible. Duplicate representatives still use the existing comparator; baseline reservation remains satisfied because all unique candidates fit. Added all-fit parity coverage and 8/16/32/64-candidate allocation benchmarks. Tests and benchmarks have not been executed in this environment. Details: `docs/P10-1186.md`.
