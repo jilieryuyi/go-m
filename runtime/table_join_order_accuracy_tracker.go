@@ -87,7 +87,14 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 			difference = estimated - actual
 		}
 		value := new(big.Int).Mul(new(big.Int).SetUint64(difference), big.NewInt(100))
-		value.Quo(value, new(big.Int).SetUint64(actual))
+		denominator := new(big.Int).SetUint64(actual)
+		remainder := new(big.Int)
+		value.QuoRem(value, denominator, remainder)
+		// Round upward so integer truncation can never make a stage appear
+		// more accurate than its measured relative error.
+		if remainder.Sign() > 0 {
+			value.Add(value, big.NewInt(1))
+		}
 		if !value.IsUint64() {
 			errors[stage] = ^uint64(0)
 		} else {
@@ -257,8 +264,9 @@ func (tracker *JoinOrderAccuracyTracker) ObserveStats(
 }
 
 // Snapshot returns detached mean-error summaries for all retained stage
-// fingerprints. MeanAbsoluteErrorPercent is an integer percentage rounded down;
-// a zero/non-zero estimate pair is represented by MaxUint64 and is therefore
+// fingerprints. MeanAbsoluteErrorPercent is conservatively rounded up to an
+// integer percentage so aggregation cannot understate observed estimation error.
+// A zero/non-zero estimate pair is represented by MaxUint64 and is therefore
 // always rejected by ordinary finite error thresholds.
 func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAccuracy {
 	if tracker == nil {
@@ -272,7 +280,12 @@ func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAcc
 		for _, sample := range samples {
 			total.Add(total, new(big.Int).SetUint64(sample))
 		}
-		total.Quo(total, big.NewInt(int64(len(samples))))
+		denominator := big.NewInt(int64(len(samples)))
+		remainder := new(big.Int)
+		total.QuoRem(total, denominator, remainder)
+		if remainder.Sign() > 0 {
+			total.Add(total, big.NewInt(1))
+		}
 		out[fingerprint] = JoinOrderStageAccuracy{
 			SampleCount:              len(samples),
 			MeanAbsoluteErrorPercent: total.Uint64(),
