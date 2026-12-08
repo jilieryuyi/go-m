@@ -1,3 +1,8 @@
+## P10-813 — ExpandListColumn transient item retry retention
+
+Added `TestExpandListColumnTransientItemFailureRetainsCursorForRetry`. It verifies that a transient generated-list item failure preserves the active ListIterator and pending source row, a fresh EvaluationContext retries successfully without replaying source acquisition, and explicit Close releases cursor/source exactly once. Test-only; no API/dependency/StandardLibraryVersion change. Details: `docs/P10-813.md`.
+- Validation remains blocked: recent exact-HEAD Actions runs fail all five jobs before runner steps, with no Go compiler/test output. Do not treat this as a test pass or a Go test failure.
+
 ## P10-812 — ExpandListColumn permanent item-failure cleanup
 
 Added `TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow` to exercise the real terminal-error cleanup path. It checks active list cursor and pending-state release, upstream exactly-once Close, and stable terminal-error replay. Production cleanup is from P10-811. Details: `docs/P10-812.md`.
