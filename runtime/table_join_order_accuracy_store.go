@@ -170,13 +170,6 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 	if _, err := RestoreJoinOrderAccuracyTracker(snapshot); err != nil {
 		return fmt.Errorf("refusing invalid Join accuracy snapshot: %w", err)
 	}
-	data, err := json.Marshal(snapshot)
-	if err != nil {
-		return fmt.Errorf("encode Join accuracy snapshot: %w", err)
-	}
-	if len(data) > maxJoinAccuracySnapshotBytes {
-		return fmt.Errorf("Join accuracy snapshot exceeds %d bytes", maxJoinAccuracySnapshotBytes)
-	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	dir := filepath.Dir(store.Path)
@@ -184,28 +177,43 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 		return fmt.Errorf("create Join accuracy snapshot directory: %w", err)
 	}
 
-	// A newer schema belongs to a newer runtime. Never overwrite it or its
-	// backup with an older snapshot, even when the primary cannot be decoded.
-	if _, readErr := readJoinAccuracySnapshotFile(store.Path); errors.Is(readErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
-		return fmt.Errorf("refusing to overwrite a newer Join accuracy snapshot: %w", readErr)
+	primary, primaryErr := readJoinAccuracySnapshotFile(store.Path)
+	previous, previousErr := readJoinAccuracySnapshotFile(store.Path + ".previous")
+	if errors.Is(primaryErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		return fmt.Errorf("refusing to overwrite a newer Join accuracy snapshot: %w", primaryErr)
 	}
-	if _, readErr := readJoinAccuracySnapshotFile(store.Path + ".previous"); errors.Is(readErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
-		return fmt.Errorf("refusing to overwrite a newer previous Join accuracy snapshot: %w", readErr)
+	if errors.Is(previousErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		return fmt.Errorf("refusing to overwrite a newer previous Join accuracy snapshot: %w", previousErr)
+	}
+	var highest uint64
+	if primaryErr == nil && primary.Generation > highest {
+		highest = primary.Generation
+	}
+	if previousErr == nil && previous.Generation > highest {
+		highest = previous.Generation
+	}
+	if highest == ^uint64(0) {
+		return fmt.Errorf("Join accuracy snapshot generation exhausted")
+	}
+	snapshot.Generation = highest + 1
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return fmt.Errorf("encode Join accuracy snapshot: %w", err)
+	}
+	if len(data) > maxJoinAccuracySnapshotBytes {
+		return fmt.Errorf("Join accuracy snapshot exceeds %d bytes", maxJoinAccuracySnapshotBytes)
 	}
 
 	// Preserve the current primary only when it is fully readable and valid.
 	// A corrupt primary must never replace a known-good previous generation.
-	if current, readErr := readJoinAccuracySnapshotFile(store.Path); readErr == nil {
-		previousData, marshalErr := json.Marshal(current)
+	if primaryErr == nil {
+		previousData, marshalErr := json.Marshal(primary)
 		if marshalErr != nil {
 			return fmt.Errorf("encode previous Join accuracy snapshot: %w", marshalErr)
 		}
 		if err := writeJoinAccuracySnapshotAtomically(store.Path+".previous", previousData); err != nil {
 			return fmt.Errorf("preserve previous Join accuracy snapshot: %w", err)
 		}
-	} else if !errors.Is(readErr, os.ErrNotExist) {
-		// Keep the last known-good .previous file intact and proceed with the
-		// new validated snapshot; callers can still recover from that backup.
 	}
 	if err := writeJoinAccuracySnapshotAtomically(store.Path, data); err != nil {
 		return fmt.Errorf("replace Join accuracy snapshot: %w", err)
@@ -275,6 +283,12 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot contains trailing JSON data")
 	}
+	// Version 1 is the only historical on-disk schema currently defined. Its
+	// layout is identical except for the generation field introduced in V2.
+	if snapshot.Version == 1 {
+		snapshot.Version = CurrentJoinOrderAccuracySnapshotVersion
+		snapshot.Generation = 0
+	}
 	if _, err := RestoreJoinOrderAccuracyTracker(snapshot); err != nil {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("validate Join accuracy snapshot: %w", err)
 	}
@@ -288,15 +302,24 @@ func (store *FileJoinOrderAccuracyStore) Load() (JoinOrderAccuracySnapshot, erro
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	primary, primaryErr := readJoinAccuracySnapshotFile(store.Path)
-	if primaryErr == nil {
-		return primary, nil
-	}
+	previous, previousErr := readJoinAccuracySnapshotFile(store.Path + ".previous")
 	// A future schema is not corruption. Falling back would silently roll the
-	// application back to stale statistics, so fail closed.
+	// application back to stale statistics, so fail closed for either copy.
 	if errors.Is(primaryErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("primary Join accuracy snapshot requires a newer runtime: %w", primaryErr)
 	}
-	previous, previousErr := readJoinAccuracySnapshotFile(store.Path + ".previous")
+	if errors.Is(previousErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("previous Join accuracy snapshot requires a newer runtime: %w", previousErr)
+	}
+	if primaryErr == nil && previousErr == nil {
+		if previous.Generation > primary.Generation {
+			return previous, nil
+		}
+		return primary, nil
+	}
+	if primaryErr == nil {
+		return primary, nil
+	}
 	if previousErr == nil {
 		return previous, nil
 	}
