@@ -939,3 +939,75 @@ func BenchmarkJoinOrderParetoAdaptiveWorkloadMatrix(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderParetoCostEstimateBoundsAndDeterminism(t *testing.T) {
+	fixtures := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{name: "single_group", make: func(n int) map[string]joinOrderDPState {
+			return makeJoinOrderParetoAdaptiveMatrixStates(n, 1, 50)
+		}},
+		{name: "many_groups", make: func(n int) map[string]joinOrderDPState {
+			return makeJoinOrderParetoAdaptiveMatrixStates(n, n, 0)
+		}},
+		{name: "mixed", make: makeJoinOrderParetoMixedCompatibilityBenchmarkStates},
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			states := fixture.make(96)
+			first := estimateJoinOrderParetoCost(states)
+			second := estimateJoinOrderParetoCost(states)
+			if first != second {
+				t.Fatalf("estimate is nondeterministic: first=%+v second=%+v", first, second)
+			}
+			if first.Candidates != len(states) {
+				t.Fatalf("candidate count=%d, want %d", first.Candidates, len(states))
+			}
+			if first.CompatibilityGroups < 1 || first.CompatibilityGroups > first.Candidates {
+				t.Fatalf("invalid compatibility group count: %+v", first)
+			}
+			if first.PartitionedComparisonUpperBound > first.UnpartitionedComparisonUpperBound {
+				t.Fatalf("partitioned comparison bound exceeds global bound: %+v", first)
+			}
+			if fixture.name == "single_group" && first.PartitionedComparisonUpperBound != first.UnpartitionedComparisonUpperBound {
+				t.Fatalf("single-group bounds should match: %+v", first)
+			}
+			if fixture.name == "many_groups" && first.PartitionedComparisonUpperBound != 0 {
+				t.Fatalf("unique compatibility groups should need no cross-candidate comparisons: %+v", first)
+			}
+		})
+	}
+}
+
+func BenchmarkJoinOrderParetoCostEstimate(b *testing.B) {
+	workloads := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{name: "mixed", make: makeJoinOrderParetoMixedCompatibilityBenchmarkStates},
+		{name: "same_cardinality_different_keys", make: makeJoinOrderParetoSameCardinalityDifferentKeys},
+		{name: "same_outer_different_bucket_keys", make: makeJoinOrderParetoSameOuterDifferentBucketKeys},
+		{name: "adaptive_matrix", make: func(n int) map[string]joinOrderDPState {
+			return makeJoinOrderParetoAdaptiveMatrixStates(n, 16, 50)
+		}},
+	}
+	for _, workload := range workloads {
+		for _, count := range []int{64, 256, 1024} {
+			base := workload.make(count)
+			b.Run(fmt.Sprintf("%s/states_%d", workload.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+				var estimate joinOrderParetoCostEstimate
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					estimate = estimateJoinOrderParetoCost(base)
+				}
+				b.ReportMetric(float64(estimate.CompatibilityGroups), "groups/op")
+				b.ReportMetric(float64(estimate.FingerprintEntries), "fingerprint-entries/op")
+				b.ReportMetric(float64(estimate.UnpartitionedComparisonUpperBound), "global-pairs/op")
+				b.ReportMetric(float64(estimate.PartitionedComparisonUpperBound), "partitioned-pairs/op")
+			})
+		}
+	}
+}
