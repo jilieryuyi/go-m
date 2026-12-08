@@ -1,3 +1,11 @@
+## P10-1128 — Strict Join execution report feedback adapter
+
+- [x] Add a report-to-feedback adapter preserving plan and execution identity.
+- [x] Validate stage/relation ordering, stable Join node mapping, output observations, and predicate assignment integrity.
+- [x] Add multi-stage ordering, malformed-report matrix, and detached ownership tests.
+- [ ] Run gofmt, focused tests, full suite, race, vet, fuzz, and Join benchmarks on exact HEAD when a Go runner is available.
+
+
 ## P10-1056 — Larger Join cardinality benchmark matrix
 
 - [x] Add 4,096-row unique, high-duplicate, all-duplicate, and composite-fallback Join benchmarks.
