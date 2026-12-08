@@ -7,7 +7,7 @@ import (
 
 // AddIndexColumn appends a numeric row index while keeping the source table
 // lazy. Each traversal starts at start and advances by step in source order.
-func (t *Table) AddIndexColumn(_ *EvaluationContext, name string, start, step int64) (*Table, error) {
+func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, step int64) (*Table, error) {
 	if t == nil {
 		return nil, fmt.Errorf("nil table")
 	}
@@ -17,8 +17,18 @@ func (t *Table) AddIndexColumn(_ *EvaluationContext, name string, start, step in
 	if tableColumnIndex(t.columns, name) >= 0 {
 		return nil, fmt.Errorf("Table.AddIndexColumn: column %q already exists", name)
 	}
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.AddIndexColumn input schema snapshot"); err != nil { return nil, err }
 	columns := t.Columns()
-	columns = append(columns, TableColumn{Name: name, TypeName: "number"})
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveLazyProjectionSchema(context, len(columns)+1, "Table.AddIndexColumn"); err != nil { return nil, err }
+	outputColumns := make([]TableColumn, len(columns)+1)
+	copy(outputColumns, columns)
+	outputColumns[len(columns)] = TableColumn{Name: name, TypeName: "number"}
+	columns = outputColumns
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := t.Iterate()
 		if openErr != nil {
