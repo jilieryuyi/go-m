@@ -1,3 +1,13 @@
+## P10-818 — Nested cursor early close, budget retry, and terminal failure
+
+Added composed Table → nested Table → dynamic List lifecycle regressions:
+- `TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure`: the generator's item is cached before output-field reservation fails; a fresh context must emit the same item without rerunning the producer.
+- `TestNestedExpandTableThenListEarlyCloseReleasesActiveListCursor`: explicit early Close clears the active ListIterator/pending state and closes nested/outer table cursors exactly once without requesting another item.
+- `TestNestedExpandTableThenListPermanentListFailureClosesBothOwners`: permanent list-production failure becomes stable terminal state, cascades cleanup once, and is not retried.
+
+No production change was needed: the composed adapters already satisfy these lifecycle invariants. No public API/dependency/StandardLibraryVersion change. Details: `docs/P10-818.md`.
+- Exact test commit Actions result pending inspection.
+
 ## P10-817 — Nested cancellation recovery and skipped-row budget release
 
 Fixed `expandListColumnIterator.Next` to release the per-row temporary working-set reservation after clearing an exhausted empty-list row, before scanning the next source row in the same call. This prevents skipped empty lists from accumulating temporary byte charges and falsely rejecting a later row that fits independently.
