@@ -1,3 +1,7 @@
+## P10-852 — Scoped conversion budget ownership
+
+Implement scoped retained-byte reservations for the output storage owned by ToRows, ToColumns, and ToList. On failure (including iterator Close failure), release only those owned charges; on success, detach the reservation so the published result remains charged. Do not refund callback-produced values, source iterator allocations, or unrelated EvaluationContext usage. Add paired failure/success tests for all three conversions.
+
 ## P10-851 — Close-failure result contract completion
 
 Re-audit the three eager table conversions after P10-850. Ensure ToRows, ToColumns, and ToList all clear their named result if iterator cleanup makes the operation fail. Keep the same regression test across all three APIs. Continue budget ownership analysis separately; do not refund aggregate EvaluationContext charges without proving exclusive ownership of every allocation in the conversion.
