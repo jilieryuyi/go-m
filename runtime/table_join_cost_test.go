@@ -331,3 +331,59 @@ func TestEstimateJoinCostFromOperatorStatsPreservesShortCircuitTelemetry(t *test
 		t.Fatalf("unobserved short-circuit state was reported as measured: %+v", unknown)
 	}
 }
+
+
+func TestEstimateJoinCardinalityAcrossJoinKinds(t *testing.T) {
+	tests := []struct {
+		kind JoinKind
+		want uint64
+	}{
+		{JoinKindInner, 100},
+		{JoinKindLeftOuter, 100},
+		{JoinKindRightOuter, 100},
+		{JoinKindFullOuter, 100},
+		{JoinKindLeftAnti, 0},
+		{JoinKindRightAnti, 0},
+		{JoinKindLeftSemi, 10},
+		{JoinKindRightSemi, 10},
+	}
+	for _, test := range tests {
+		got, err := EstimateJoinCardinality(JoinCardinalityInput{
+			Kind: test.kind, LeftRows: 10, RightRows: 10,
+			LeftDistinctKeys: 1, RightDistinctKeys: 1,
+		})
+		if err != nil { t.Fatal(err) }
+		if got.Rows != test.want || got.InnerMatches != 100 || !got.UsedHeuristic {
+			t.Errorf("kind %v: estimate=%+v, want rows=%d and 100 inner matches", test.kind, got, test.want)
+		}
+	}
+}
+
+func TestEstimateJoinCardinalityHandlesEmptyInputsAndOverflow(t *testing.T) {
+	empty, err := EstimateJoinCardinality(JoinCardinalityInput{
+		Kind: JoinKindFullOuter, LeftRows: 7, RightRows: 0,
+	})
+	if err != nil { t.Fatal(err) }
+	if empty.Rows != 7 || empty.InnerMatches != 0 {
+		t.Fatalf("empty-side full outer estimate=%+v, want 7 rows", empty)
+	}
+
+	overflow, err := EstimateJoinCardinality(JoinCardinalityInput{
+		Kind: JoinKindInner, LeftRows: ^uint64(0), RightRows: ^uint64(0),
+		LeftDistinctKeys: 1, RightDistinctKeys: 1,
+	})
+	if err != nil { t.Fatal(err) }
+	if overflow.Rows != ^uint64(0) || overflow.InnerMatches != ^uint64(0) {
+		t.Fatalf("cardinality overflow did not saturate: %+v", overflow)
+	}
+}
+
+func TestEstimateJoinCardinalityUsesHeuristicWhenDistinctCountsMissing(t *testing.T) {
+	got, err := EstimateJoinCardinality(JoinCardinalityInput{
+		Kind: JoinKindInner, LeftRows: 100, RightRows: 25,
+	})
+	if err != nil { t.Fatal(err) }
+	if !got.UsedHeuristic || got.Rows != 250 || got.InnerMatches != 250 {
+		t.Fatalf("missing distinct counts did not use deterministic prior: %+v", got)
+	}
+}
