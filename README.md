@@ -1,3 +1,4 @@
+- [P10-790 — Join → Project → Filter dependency and lazy-field semantics](docs/P10-790.md)
 - [P10-789 — Multi-row Join → Filter → Project lazy-field demand](docs/P10-789.md)
 - [P10-788 — Join → Filter → Project lazy-field demand](docs/P10-788.md)
 - [P10-787 — RightOuter multi-match Join → Filter match-state semantics](docs/P10-787.md)
