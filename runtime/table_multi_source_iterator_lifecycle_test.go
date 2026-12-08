@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -132,5 +133,69 @@ func TestTableCombineReleasesEachConsumedInputTable(t *testing.T) {
 	}
 	if iterator.tables != nil {
 		t.Fatal("Table.Combine retained input table slice after completion")
+	}
+}
+
+
+func TestMultiSourceIteratorsReplayCloseFailuresBeforeCancellation(t *testing.T) {
+	closeFailure := errors.New("multi-source explicit close failure")
+	tests := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "Table.Combine",
+			build: func(source TableRowIterator) TableRowIterator {
+				return &tableCombineIterator{
+					tables: []*Table{{}},
+					columns: []TableColumn{{Name: "id"}},
+					current: source,
+				}
+			},
+		},
+		{
+			name: "Table.ExpandTableColumn",
+			build: func(source TableRowIterator) TableRowIterator {
+				return &expandTableColumnIterator{outer: source}
+			},
+		},
+		{
+			name: "Table.ExpandListColumn",
+			build: func(source TableRowIterator) TableRowIterator {
+				return &expandListColumnIterator{inner: source}
+			},
+		},
+		{
+			name: "Table.Join",
+			build: func(source TableRowIterator) TableRowIterator {
+				return &streamJoinIterator{left: source}
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			source := &multiSourceLifecycleIterator{closeErr: closeFailure}
+			iterator := test.build(source)
+			if err := iterator.Close(); !errors.Is(err, closeFailure) {
+				t.Fatalf("Close()=%v, want source close failure", err)
+			}
+
+			hostContext, cancel := context.WithCancel(context.Background())
+			cancel()
+			evaluationContext := NewEvaluationContextWithContext(hostContext)
+			for attempt := 1; attempt <= 2; attempt++ {
+				_, ok, err := iterator.Next(evaluationContext)
+				if ok || !errors.Is(err, closeFailure) {
+					t.Fatalf("Next #%d=(ok=%t, err=%v), want stable source close failure", attempt, ok, err)
+				}
+				if errors.Is(err, context.Canceled) {
+					t.Fatalf("Next #%d allowed cancellation to mask close failure: %v", attempt, err)
+				}
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls=%d, want exactly once", source.closeCalls)
+			}
+		})
 	}
 }
