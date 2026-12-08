@@ -1,3 +1,7 @@
+## P10-1041 — Reduce temporary key vectors in global Group
+
+Global hashable grouping now encodes keys directly from row fields. Rows joining an existing group no longer allocate a temporary `[]Value` key vector; new groups still retain one vector as required. The encoded key is reused during hash-directory insertion. Composite fallback preserves the prior behavior of evaluating every key field once, while Join retains its own short-circuit behavior. Added repeated-key/order coverage, a lazy fallback evaluation-order regression, and an allocation benchmark. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session; performance improvement is not yet measured. Details: `docs/P10-1041.md`.
+
 ## P10-1040 — Encode rational Join keys without RatString temporaries
 
 Production optimization: numeric join-key components now use `big.Int.Append` to encode numerator and (for non-integers) denominator directly into a local byte buffer, rather than calling `big.Rat.RatString` to create intermediate strings. The canonical integer/fraction representation and existing key framing are preserved. Added positive and negative rational format cases and included a fraction in the allocation benchmark. Go execution is unavailable in this session; formatting, compilation, tests, benchmark, race, and vet remain unverified. Allocation improvement is not yet measured. Details: `docs/P10-1040.md`.
