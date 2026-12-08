@@ -1,9 +1,11 @@
 package runtime
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 )
 
@@ -115,5 +117,42 @@ func TestJoinOrderAccuracyStoreRejectsNilInputs(t *testing.T) {
 	var tracker *JoinOrderAccuracyTracker
 	if err := SaveJoinOrderAccuracyTracker(&FileJoinOrderAccuracyStore{Path: "unused"}, tracker); err == nil {
 		t.Fatal("nil tracker must fail")
+	}
+}
+
+func TestJoinOrderAccuracyTrackerConcurrentObserveAndSnapshot(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const executions = 64
+	var workers sync.WaitGroup
+	errors := make(chan error, executions)
+	for i := 0; i < executions; i++ {
+		workers.Add(1)
+		go func(index int) {
+			defer workers.Done()
+			id := fmt.Sprintf("concurrent-%d", index)
+			feedback, err := NewJoinExecutionFeedbackForExecution(planID, id, plan.EstimatedRowsAfterStep)
+			if err != nil {
+				errors <- err
+				return
+			}
+			errors <- tracker.Observe(planID, relations, predicates, plan, feedback)
+			_ = tracker.Snapshot()
+		}(i)
+	}
+	workers.Wait()
+	close(errors)
+	for err := range errors {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, accuracy := range tracker.Snapshot() {
+		if accuracy.SampleCount != executions {
+			t.Fatalf("concurrent sample count=%d, want %d", accuracy.SampleCount, executions)
+		}
 	}
 }
