@@ -1,3 +1,4 @@
+- [P10-787 — RightOuter multi-match Join → Filter match-state semantics](docs/P10-787.md)
 - [P10-786 — FullOuter multi-match Join → Filter tail semantics](docs/P10-786.md)
 - [P10-785 — Semi Join → Filter selected-side semantics](docs/P10-785.md)
 - [P10-784 — RightOuter and anti Join → Filter semantics](docs/P10-784.md)
