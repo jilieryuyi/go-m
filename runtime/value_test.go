@@ -608,3 +608,32 @@ func TestListIteratorDynamicEOFReleasesListAndContext(t *testing.T) {
 		t.Fatalf("source calls after repeated EOF = %d, want one", sourceCalls)
 	}
 }
+
+// tableValueOwned is an ownership-transfer path for freshly constructed
+// immutable tables; it must not duplicate their backing row/schema slices.
+func TestTableValueOwnedTransfersFreshTableWithoutCloning(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	owned := tableValueOwned(table)
+	if owned.Kind() != KindTable || owned.table != table {
+		t.Fatal("owned table Value did not take the freshly constructed table directly")
+	}
+	if len(owned.table.rows) != 1 || owned.table.rows[0].Kind() != KindRecord {
+		t.Fatal("owned table Value lost its row payload")
+	}
+}
+
+// The public constructor retains its defensive snapshot semantics; the new
+// internal ownership-transfer helper must not weaken the public API contract.
+func TestTableValueStillCreatesIndependentSnapshot(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	value := TableValue(table)
+	if value.table == table { t.Fatal("TableValue unexpectedly shared the caller's table pointer") }
+	if len(value.table.rows) != 1 { t.Fatalf("snapshot row count = %d, want 1", len(value.table.rows)) }
+	if &value.table.rows[0] == &table.rows[0] { t.Fatal("TableValue unexpectedly shared the caller's row backing array") }
+}
