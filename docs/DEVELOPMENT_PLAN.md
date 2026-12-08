@@ -1,3 +1,7 @@
+## P10-816 — Audit list/table nested adapter handoff
+
+Extend the lifecycle matrix to nested List/Table adapters and context handoff boundaries. Cover transient failures while acquiring nested cursors, replaying committed prefixes, and closing partially initialized nested iterators; assert exact source advancement, retryability, and exactly-once cleanup.
+
 ## P10-815 — Audit adjacent table/list adapter ownership
 
 Continue auditing adapters that retain a Table or iterator inside lazy list generators. For each adapter, distinguish retryable transient failure from terminal failure and clean EOF; release the owning source only on terminal transitions, preserve it for retry, and pin behavior with source-close and retained-reference tests.
