@@ -1,3 +1,12 @@
+## P10-819 — Nested iterator cleanup failures and ownership handoff
+
+Added two cleanup-failure regressions:
+- `TestExpandTableColumnJoinsNestedAndOuterCloseFailures`: explicit Close after a nested output row, with both nested and outer Close returning distinct errors. Verifies `errors.Is` preserves both, adapter ownership and pending values are cleared, and repeated Close does not rerun cleanup.
+- `TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF`: nested EOF Close fails, outer cleanup also fails; initial Next, terminal Next, and subsequent Close retain both causes, with exactly-once cleanup.
+
+The existing implementation correctly detaches nested ownership before Close, retains its error, closes outer, and joins both failures. No production change/API/dependency/StandardLibraryVersion change. Details: `docs/P10-819.md`.
+- Exact test commit Actions result pending inspection.
+
 ## P10-818 — Nested cursor early close, budget retry, and terminal failure
 
 Added composed Table → nested Table → dynamic List lifecycle regressions:
