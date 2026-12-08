@@ -97,3 +97,23 @@ func TestTableFromRecordsRollsBackInvalidExplicitSchema(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 0 after schema construction rollback", got)
 	}
 }
+
+func TestTableFromRecordsCanRetryAfterSchemaRollbackOnSameContext(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	records := ListValue(row)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+
+	if _, err := TableFromRecordsValueWithOptions(records, []string{"id", "id"}, true, missingFieldError, ctx); err == nil {
+		t.Fatal("Table.FromRecords unexpectedly accepted duplicate schema columns")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("Table.FromRecords rollback retained %d bytes, want 0", got)
+	}
+	table, err := TableFromRecordsValueWithOptions(records, []string{"id"}, true, missingFieldError, ctx)
+	if err != nil {
+		t.Fatalf("Table.FromRecords retry on same context: %v", err)
+	}
+	if got := table.ColumnNames(); len(got) != 1 || got[0] != "id" {
+		t.Fatalf("retry schema = %v, want [id]", got)
+	}
+}
