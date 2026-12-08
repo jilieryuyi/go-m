@@ -1,3 +1,8 @@
+## P10-938 — Verify lazy execution edges across eager snapshot boundaries
+
+Audited the remaining live planSources references. They belong to lazy operators whose iterator factories still read their source tables, including lazy Rename/Select/TransformColumns, AddIndexColumn, Combine, and standard-library column adapters. Kept these execution edges intact and added a regression proving a lazy AddIndexColumn can execute over a Materialize result whose own plan source is detached. Details: `docs/P10-938.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run; recent CI runs fail before runner steps.
+
 ## P10-937 — Detach eager operator plan inputs
 
 Eager NestedJoin, Group, RenameColumns, and SelectColumns now retain detached explain-plan snapshots rather than live source Table pointers. Lazy Rename/Select execution edges remain intact because they are required to produce rows. Added a regression test covering all four eager operators and verifying NestedJoin input order and Group provenance. Details: `docs/P10-937.md`.
