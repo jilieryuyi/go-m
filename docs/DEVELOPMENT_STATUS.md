@@ -1,7 +1,7 @@
 ## P10-815 — Table.ToRecords factory and replay recovery
 
 Added `TestTableToRecordsRetriesTransientFailureWhileReplayingCachedPrefix` and `TestTableToRecordsRetriesTransientIteratorFactoryFailure`. These pin transient recovery during lazy iterator creation and cached-prefix replay: committed output index remains stable, failed traversal is closed once, and retry emits the next row without skipping/recommitting. Test-only; no API/dependency/StandardLibraryVersion change. Details: `docs/P10-815.md`.
-- Exact-HEAD CI result is pending inspection; do not report tests as passing until the runner executes Go tests.
+- Exact test commit Actions run `47961853433` completed with all five jobs failed and zero steps recorded. No Go compiler/test output was produced; validation remains blocked before runner startup.
 
 ## P10-814 — Table.ToRecords terminal ownership release
 
