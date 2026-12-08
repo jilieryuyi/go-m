@@ -1136,3 +1136,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare the bounded optimizer's estimated work and stable order with the exhaustive optimum on a nine-relation star.
 - [ ] Expand oracle coverage to multi-predicate/composite-key transitions only after their independent semantics are specified.
 - [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1216 — Multi-predicate exhaustive Join oracle
+
+- [x] Extend exhaustive enumeration to prefixes where a new relation has multiple connecting equality predicates.
+- [x] Independently reproduce deterministic predicate ranking and compose additional equality/residual selectivity factors.
+- [x] Add cyclic multi-predicate and composite-key/residual-selectivity comparisons against the exhaustive optimum.
+- [ ] Add exact-frequency-distribution and feedback-aware oracle semantics only with separately specified transition models.
+- [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
