@@ -54,7 +54,7 @@ func TestChainedProjectionRejectsColumnRemovedByPriorProjection(t *testing.T) {
 
 
 func TestChainedRenamesExecuteFromOriginalSourceWithoutIntermediateIterators(t *testing.T) {
-	sourceOpens, firstRenameOpens := 0, 0
+	sourceOpens := 0
 	calls := map[string]int{}
 	row := lazyRecordValue([]LazyRecordField{
 		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
@@ -84,17 +84,12 @@ func TestChainedRenamesExecuteFromOriginalSourceWithoutIntermediateIterators(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Wrap the first rename in a second lazy table so opening it is observable.
-	intermediate, err := NewLazyTable(first.Columns(), func() (TableRowIterator, error) {
-		firstRenameOpens++
-		return first.Iterate()
-	})
+	second, err := first.RenameColumnsLazy([][2]string{{"body", "content"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := intermediate.RenameColumnsLazy([][2]string{{"body", "content"}})
-	if err != nil {
-		t.Fatal(err)
+	if second.renameSource != source {
+		t.Fatal("second rename retained the intermediate rename instead of the original source")
 	}
 	iterator, err := second.Iterate()
 	if err != nil {
@@ -107,8 +102,8 @@ func TestChainedRenamesExecuteFromOriginalSourceWithoutIntermediateIterators(t *
 	if err != nil || !ok {
 		t.Fatalf("Next = (ok=%v, err=%v), want row", ok, err)
 	}
-	if sourceOpens != 1 || firstRenameOpens != 0 {
-		t.Fatalf("iterator opens source=%d intermediate=%d, want 1 and 0", sourceOpens, firstRenameOpens)
+	if sourceOpens != 1 {
+		t.Fatalf("source opened %d times, want 1", sourceOpens)
 	}
 	if calls["id"] != 0 || calls["payload"] != 0 || calls["unused"] != 0 {
 		t.Fatalf("rename chain forced fields: %v", calls)
