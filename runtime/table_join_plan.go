@@ -1076,10 +1076,62 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	for _, candidate := range continuations {
 		reserve(candidate)
 	}
+
+	// Preserve one low-skew continuation per future equality key. Compare
+	// maximum-bucket frequency against the key's average bucket size:
+	// maxFrequency*NDV/rows. Absolute bucket counts alone favor smaller
+	// relations and are not a comparable skew signal.
+	leastSkewByKey := make(map[string]joinOrderDPRankedState)
+	for i := 0; i < source.len(); i++ {
+		item := source.at(i)
+		for key, frequency := range item.state.maxFrequency {
+			ndv := item.state.distinct[key]
+			if frequency == 0 || ndv == 0 || item.state.rows == 0 {
+				continue
+			}
+			current, exists := leastSkewByKey[key]
+			if !exists || compareJoinOrderSkewRatio(
+					frequency, ndv, item.state.rows,
+					current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
+				) < 0 || (compareJoinOrderSkewRatio(
+					frequency, ndv, item.state.rows,
+					current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
+				) == 0 && less(item, current)) {
+				leastSkewByKey[key] = item
+			}
+		}
+	}
+	bySkewSignature := make(map[string]joinOrderDPRankedState, len(leastSkewByKey))
+	for _, candidate := range leastSkewByKey {
+		bySkewSignature[candidate.signature] = candidate
+	}
+	leastSkew := make([]joinOrderDPRankedState, 0, len(bySkewSignature))
+	for _, candidate := range bySkewSignature {
+		leastSkew = append(leastSkew, candidate)
+	}
+	sort.Slice(leastSkew, func(i, j int) bool {
+		return less(leastSkew[i], leastSkew[j])
+	})
+	for _, candidate := range leastSkew {
+		reserve(candidate)
+	}
 	return kept
 }
 
-// OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
+// compareJoinOrderSkewRatio compares maxFrequency*NDV/rows without overflow.
+// A lower ratio indicates a largest bucket closer to (or below) the average
+// bucket size. Inputs are expected to be positive and rows non-zero.
+func compareJoinOrderSkewRatio(leftFrequency, leftNDV, leftRows, rightFrequency, rightNDV, rightRows uint64) int {
+	left := new(big.Int).SetUint64(leftFrequency)
+	left.Mul(left, new(big.Int).SetUint64(leftNDV))
+	left.Mul(left, new(big.Int).SetUint64(rightRows))
+	right := new(big.Int).SetUint64(rightFrequency)
+	right.Mul(right, new(big.Int).SetUint64(rightNDV))
+	right.Mul(right, new(big.Int).SetUint64(leftRows))
+	return left.Cmp(right)
+}
+
+ // OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
 // left-deep order. Cyclic graphs and multiple predicates between a relation
 // pair are supported. Each subset retains distinct path-dependent statistical
 // states, deduplicating equivalent row-count/NDV signatures. The bounded
