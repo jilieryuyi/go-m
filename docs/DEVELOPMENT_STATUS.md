@@ -1,3 +1,9 @@
+## P10-801 — Pre-start Close and cached close failures
+
+- Fixed both fused Project/Filter/Distinct iterator variants to retain an upstream Close error as the terminal result; later Next calls now replay the close failure rather than silently returning EOF.
+- Added composed Join → Filter → Project → Distinct regressions for Close before first Next (no lazy source open) and explicit Close failure replay across Next/repeated Close, with exactly-once source cleanup and budget refund. Production + tests; no API/dependency/StandardLibraryVersion change. Details: `docs/P10-801.md`.
+- Test committed; local execution and exact-HEAD CI remain unverified until the runner diagnostics are available.
+
 ## P10-800 — Next after explicit Close
 
 - Added a composed Join → Filter → Project → Distinct lifecycle regression: after one output row, explicit Close must refund retained budget, close the source once, and make subsequent Next calls return stable clean EOF without reading another source row or replaying the predicate. The existing fused iterator's closed-state guard already provides this behavior; test-only, no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-800.md`.
