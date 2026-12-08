@@ -74,10 +74,15 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 		in.DistinctKeys > 0 || in.DuplicateRows > 0 || in.MaxBucketRows > 0
 	out.HasObservedBuildDistribution = distributionObserved
 	if distinctKeys == 0 && hashableRows > 0 {
-		if distributionObserved {
-			if in.DuplicateRows < hashableRows {
-				distinctKeys = hashableRows - in.DuplicateRows
-			} else {
+		// A maximum-bucket observation proves that at least one bucket was
+		// measured, but it does not reveal how many distinct keys exist.
+		// Infer NDV from duplicate rows only when that counter is available;
+		// otherwise retain the conservative prior instead of assuming all
+		// remaining rows are unique.
+		if in.DuplicateRows > 0 {
+			duplicates := minUint64(in.DuplicateRows, hashableRows)
+			distinctKeys = hashableRows - duplicates
+			if distinctKeys == 0 {
 				distinctKeys = 1
 			}
 		} else {
@@ -91,10 +96,13 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	if distinctKeys > 0 {
 		out.AverageBucket = float64(hashableRows) / float64(distinctKeys)
 	}
+	// MaxBucketRows describes the hashable build index, not fallback rows.
+	// Clamp inconsistent or stale counters to the population they can index.
+	maxBucketRows := minUint64(in.MaxBucketRows, hashableRows)
 	if out.AverageBucket > 0 {
-		out.SkewRatio = float64(in.MaxBucketRows) / out.AverageBucket
+		out.SkewRatio = float64(maxBucketRows) / out.AverageBucket
 	}
-	out.Skewed = in.MaxBucketRows > 0 && (out.SkewRatio >= 4 || in.MaxBucketRows >= 1024)
+	out.Skewed = maxBucketRows > 0 && (out.SkewRatio >= 4 || maxBucketRows >= 1024)
 
 	// Expected work uses the average bucket size. The largest bucket is
 	// reported separately as a skew-risk bound; applying it to every probe
@@ -115,7 +123,7 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 		// count those comparisons a second time.
 		out.FallbackCost = 0
 	}
-	out.WorstCaseCandidateCost = saturatingMul(saturatingMul(in.ProbeRows, maxUint64(averageBucket, in.MaxBucketRows)), candidateWeight)
+	out.WorstCaseCandidateCost = saturatingMul(saturatingMul(in.ProbeRows, maxUint64(averageBucket, maxBucketRows)), candidateWeight)
 	out.TotalCost = saturatingAdd(out.BuildCost, out.ProbeCost)
 	out.TotalCost = saturatingAdd(out.TotalCost, out.CandidateCost)
 	out.TotalCost = saturatingAdd(out.TotalCost, out.TrackingCost)
