@@ -1910,6 +1910,24 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		protected[candidate.signature] = struct{}{}
 	}
 
+	// Preserve the strongest statistics-confidence lineage independently
+	// from work/cardinality reservations. Otherwise a cheap heuristic prefix
+	// can crowd out the only fully evidenced continuation before later joins.
+	var strongestConfidence joinOrderDPRankedState
+	hasStrongestConfidence := false
+	confidenceRank := func(lineage uint16) int { return bits.OnesCount16(lineage) }
+	for i := 0; i < source.len(); i++ {
+		item := source.at(i)
+		if !hasStrongestConfidence ||
+			confidenceRank(item.state.confidenceLineage) < confidenceRank(strongestConfidence.state.confidenceLineage) ||
+			(confidenceRank(item.state.confidenceLineage) == confidenceRank(strongestConfidence.state.confidenceLineage) && less(item, strongestConfidence)) {
+			strongestConfidence, hasStrongestConfidence = item, true
+		}
+	}
+	if hasStrongestConfidence {
+		reserve(strongestConfidence)
+	}
+
 	var smallest joinOrderDPRankedState
 	hasSmallest := false
 	for i := 0; i < source.len(); i++ {
