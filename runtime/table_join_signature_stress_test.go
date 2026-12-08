@@ -157,6 +157,7 @@ func TestJoinOrderSignatureWorkspaceClearsRetainedStringReferences(t *testing.T)
 	workspace := new(joinOrderSignatureWorkspace)
 	large := joinOrderDPState{
 		distinct: map[string]uint64{"distinct-key-a": 1, "distinct-key-b": 2, "distinct-key-c": 3},
+		maxFrequency: map[string]uint64{"orphan-frequency-a": 4, "orphan-frequency-b": 5},
 		valueFrequency: map[string]map[string]uint64{
 			"distribution-a": {"value-a1": 1, "value-a2": 2, "value-a3": 3},
 			"distribution-b": {"value-b1": 4, "value-b2": 5},
