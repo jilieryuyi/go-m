@@ -1241,6 +1241,53 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 	for key, state := range kept { states[key] = state }
 }
 
+// joinOrderParetoCostEstimate describes structural work before pruning.
+// Comparison counts are upper bounds, not measured runtime predictions: the
+// dominance predicate may reject early and incremental pruning may shrink its
+// frontier. FingerprintEntries counts key material traversed while forming
+// compatibility groups, keeping hashing overhead visible as a separate unit.
+type joinOrderParetoCostEstimate struct {
+	Candidates int
+	CompatibilityGroups int
+	FingerprintEntries int
+	UnpartitionedComparisonUpperBound uint64
+	PartitionedComparisonUpperBound uint64
+}
+
+// estimateJoinOrderParetoCost computes deterministic workload features without
+// mutating states. Hash collisions only merge groups, so the resulting
+// partitioned comparison bound remains conservative for correctness.
+func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderParetoCostEstimate {
+	type groupKey struct {
+		feedbackApplied bool
+		distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
+		distinctSum, distinctXOR uint64
+		maxSum, maxXOR uint64
+		valueSum, valueXOR uint64
+	}
+	groups := make(map[groupKey]int, len(states))
+	estimate := joinOrderParetoCostEstimate{Candidates: len(states)}
+	for _, state := range states {
+		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
+		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
+		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+		group := groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
+		groups[group]++
+		estimate.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
+		for _, buckets := range state.valueFrequency {
+			estimate.FingerprintEntries += len(buckets)
+		}
+	}
+	estimate.CompatibilityGroups = len(groups)
+	n := uint64(len(states))
+	if n > 1 { estimate.UnpartitionedComparisonUpperBound = n * (n - 1) }
+	for _, groupSize := range groups {
+		size := uint64(groupSize)
+		if size > 1 { estimate.PartitionedComparisonUpperBound += size * (size - 1) }
+	}
+	return estimate
+}
+
 type joinOrderParetoPruneStrategy uint8
 
 const (
