@@ -416,6 +416,22 @@ func TestRecordsTableIteratorReservesRowFieldsBeforeAllocation(t *testing.T) {
 	}
 }
 
+func TestTableFromRecordsExplicitSchemaReleasesWrapperStaging(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+	table, err := TableFromRecordsValueWithOptions(ListValue(row), []string{"id"}, true, missingFieldError, ctx)
+	if err != nil { t.Fatal(err) }
+	if got := table.ColumnNames(); len(got) != 1 || got[0] != "id" {
+		t.Fatalf("columns = %v, want [id]", got)
+	}
+	// The wrapper's one schema slice is staging and is refunded after the
+	// inner lazy table publishes its three retained schema snapshots.
+	if got := ctx.BytesConsumed(); got != 192 {
+		t.Fatalf("retained bytes = %d, want 192 after staging release", got)
+	}
+}
+
 func TestTableFromRecordsReservesRetainedSchemaCopiesAtomically(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
 	if err != nil { t.Fatal(err) }
