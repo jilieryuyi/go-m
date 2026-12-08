@@ -1,0 +1,104 @@
+package runtime
+
+import (
+	"fmt"
+	"testing"
+)
+
+func makeJoinOrderParetoBenchmarkStates(count int) map[string]joinOrderDPState {
+	states := make(map[string]joinOrderDPState, count)
+	for i := 0; i < count; i++ {
+		// Trade off work, cardinality, NDV, and skew so most candidates are
+		// incomparable. This stresses the quadratic pairwise Pareto scan.
+		n := uint64(i + 1)
+		states[fmt.Sprintf("state-%05d", i)] = joinOrderDPState{
+			work: n,
+			rows: uint64(count-i),
+			order: []int{i % 12, (i + 1) % 12},
+			distinct: map[string]uint64{
+				"customer_id": n,
+				"region_id":   uint64(count - i),
+			},
+			maxFrequency: map[string]uint64{
+				"customer_id": uint64(count - i),
+				"region_id":   n,
+			},
+		}
+	}
+	return states
+}
+
+func makeJoinOrderRetentionBenchmarkCandidates(count int) []joinOrderDPRankedState {
+	candidates := make([]joinOrderDPRankedState, count)
+	for i := range candidates {
+		n := uint64(i + 1)
+		candidates[i] = joinOrderDPRankedState{
+			state: joinOrderDPState{
+				work: n * 17,
+				rows: uint64(count - i),
+				order: []int{i % 12, (i + 1) % 12},
+				distinct: map[string]uint64{
+					"customer_id": n,
+					"region_id":   uint64(count - i),
+				},
+				maxFrequency: map[string]uint64{
+					"customer_id": uint64(count - i),
+					"region_id":   n,
+				},
+			},
+			signature: fmt.Sprintf("state-%05d", i),
+		}
+	}
+	return candidates
+}
+
+func TestJoinOrderFrontierDiversityDocumentsSkewContinuationGap(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, order: []int{0, 1}, distinct: map[string]uint64{"customer_id": 10}, maxFrequency: map[string]uint64{"customer_id": 50}}},
+		{signature: "cheap-2", state: joinOrderDPState{work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
+		{signature: "cheap-3", state: joinOrderDPState{work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30}}},
+		{signature: "cheap-4", state: joinOrderDPState{work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20}}},
+		{signature: "least-skew", state: joinOrderDPState{work: 90, rows: 90, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 4, true, nil,
+	)
+	if _, exists := got["least-skew"]; exists {
+		t.Fatalf("fixture no longer demonstrates skew-reservation gap: %v", frontierSignatures(got))
+	}
+	t.Logf("existing reservations retain %v; least-skew candidate is omitted despite maxFrequency=1", frontierSignatures(got))
+}
+
+func BenchmarkJoinOrderParetoPruning(b *testing.B) {
+	for _, count := range []int{32, 64, 128, 256, 512} {
+		b.Run(fmt.Sprintf("states_%d", count), func(b *testing.B) {
+			states := makeJoinOrderParetoBenchmarkStates(count)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				pruneJoinOrderDominatedStates(states)
+			}
+		})
+	}
+}
+
+func BenchmarkJoinOrderFrontierRetentionPolicy(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		candidates := makeJoinOrderRetentionBenchmarkCandidates(count)
+		b.Run(fmt.Sprintf("topk_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				retainJoinOrderDPFrontierRanked(candidates, 128, true)
+			}
+		})
+		b.Run(fmt.Sprintf("diverse_%d", count), func(b *testing.B) {
+			source := joinOrderFrontierCandidateSource{ranked: candidates}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 128, true, nil)
+			}
+		})
+	}
+}
