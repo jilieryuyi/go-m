@@ -689,3 +689,29 @@ func TestTableToListTextSizesDoesNotChargeNoOpQuoteReplacement(t *testing.T) {
 		t.Fatalf("output estimate = %d, want %d", got, want)
 	}
 }
+
+
+func TestTableToRowsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	iterator := &conversionErrorIterator{rows: rows}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := tableToRows([]Value{TableValue(table)}, ctx)
+	if err != nil { t.Fatal(err) }
+	if got, want := result.String(), `{{1}, {2}, {3}}`; got != want {
+		t.Fatalf("ToRows result = %s, want %s", got, want)
+	}
+	// Three rows leave an outer result slice with capacity four. Account for
+	// that retained backing array (4 * 24), not merely three logical slots.
+	if got, want := ctx.BytesConsumed(), int64(3*88+4*24); got != want {
+		t.Fatalf("bytes consumed = %d, want capacity-aware charge %d", got, want)
+	}
+	if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
+}
