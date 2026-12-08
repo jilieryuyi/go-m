@@ -84,7 +84,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		keep := true
 		for i := it.predicateCursor; i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
-			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{it.pendingProjected}, context)
+			result, invokeErr := invokeHostFunctionWithBudgetedArg(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
 			if invokeErr != nil { wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr); if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }; return Value{}, false, it.fail(wrapped) }
 			value, valid := result.Logical()
 			if !valid { return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
@@ -201,7 +201,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		keep := true
 		for i := it.predicateCursor; i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
-			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{it.pendingRow}, context)
+			result, invokeErr := invokeHostFunctionWithBudgetedArg(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
 			if invokeErr != nil { wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr); if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }; return Value{}, false, it.fail(wrapped) }
 			value, valid := result.Logical()
 			if !valid { return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
