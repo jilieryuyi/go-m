@@ -531,3 +531,27 @@ func BenchmarkTableDistinctHighDuplicateRatio(b *testing.B) {
 		if _, err := table.Distinct(NewEvaluationContext()); err != nil { b.Fatal(err) }
 	}
 }
+
+
+// P10-1060: per-row detached field vectors are scratch space, not retained
+// index state; their byte charge must be refunded before the next input row.
+func TestTableDistinctReleasesDuplicateRowFieldVectorBudget(t *testing.T) {
+	rows := make([]Value, 1024)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(11)})
+	}
+	table, err := NewTable([]TableColumn{{Name: "key"}}, rows)
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 2048, 4096)
+	result, err := table.Distinct(ctx)
+	if err != nil {
+		t.Fatalf("Distinct with reusable per-row scratch budget: %v", err)
+	}
+	if got := result.RowCount(); got != 1 {
+		t.Fatalf("Distinct rows = %d, want 1", got)
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("output table reservation was not retained")
+	}
+}
