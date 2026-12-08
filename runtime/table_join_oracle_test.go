@@ -120,3 +120,83 @@ func TestTableJoinMatchesDuplicateKeyFrequencyOracle(t *testing.T) {
 		})
 	}
 }
+
+
+type joinOracleCompositeKey struct {
+	region int64
+	product int64
+}
+
+func compositeJoinOracleFrequencies(keys []joinOracleCompositeKey) map[joinOracleCompositeKey]uint64 {
+	frequencies := make(map[joinOracleCompositeKey]uint64)
+	for _, key := range keys {
+		frequencies[key]++
+	}
+	return frequencies
+}
+
+func exactCompositeJoinOracleRows(left, right []joinOracleCompositeKey) uint64 {
+	leftFrequencies := compositeJoinOracleFrequencies(left)
+	rightFrequencies := compositeJoinOracleFrequencies(right)
+	var rows uint64
+	for key, frequency := range leftFrequencies {
+		rows += frequency * rightFrequencies[key]
+	}
+	return rows
+}
+
+func compositeJoinOracleTable(t *testing.T, regionColumn, productColumn string, keys []joinOracleCompositeKey) *Table {
+	t.Helper()
+	records := make([]Value, len(keys))
+	for i, key := range keys {
+		records[i] = mustRecord(t,
+			RecordField{Name: regionColumn, Value: NumberFromInt64(key.region)},
+			RecordField{Name: productColumn, Value: NumberFromInt64(key.product)},
+		)
+	}
+	table, err := TableFromRecords(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return table
+}
+
+func TestTableJoinMatchesCompositeKeyFrequencyOracle(t *testing.T) {
+	tests := []struct {
+		name string
+		left, right []joinOracleCompositeKey
+	}{
+		{
+			name: "correlated composite frequencies",
+			left: []joinOracleCompositeKey{{1, 10}, {1, 10}, {1, 20}, {2, 10}, {2, 10}, {2, 10}},
+			right: []joinOracleCompositeKey{{1, 10}, {1, 10}, {1, 20}, {2, 10}, {3, 30}},
+		},
+		{
+			name: "same marginal counts different joint distribution",
+			left: []joinOracleCompositeKey{{1, 10}, {1, 20}, {2, 10}, {2, 20}},
+			right: []joinOracleCompositeKey{{1, 20}, {1, 20}, {2, 10}, {2, 10}},
+		},
+		{
+			name: "hot composite key",
+			left: []joinOracleCompositeKey{{7, 99}, {7, 99}, {7, 99}, {7, 99}, {8, 99}},
+			right: []joinOracleCompositeKey{{7, 99}, {7, 99}, {9, 99}},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			want := exactCompositeJoinOracleRows(test.left, test.right)
+			left := compositeJoinOracleTable(t, "left_region", "left_product", test.left)
+			right := compositeJoinOracleTable(t, "right_region", "right_product", test.right)
+			joined, err := left.Join(NewEvaluationContext(), right,
+				[]string{"left_region", "left_product"},
+				[]string{"right_region", "right_product"}, JoinKindInner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := uint64(joined.RowCount()); got != want {
+				t.Fatalf("composite join rows=%d, frequency oracle=%d; left=%v right=%v",
+					got, want, test.left, test.right)
+			}
+		})
+	}
+}
