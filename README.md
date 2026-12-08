@@ -1,3 +1,4 @@
+- [P10-1321 — Verify generated-shape Pareto check-order invariants](docs/P10-1321.md)
 - [P10-1320 — Precompute Pareto dominance check order per candidate](docs/P10-1320.md)
 - [P10-1319 — Include summary construction in Pareto benchmark comparisons](docs/P10-1319.md)
 - [P10-1318 — Reuse per-candidate Pareto comparison summaries](docs/P10-1318.md)
