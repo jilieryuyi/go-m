@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -276,7 +277,8 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	if v.kind != KindList { return nil, ErrTypeMismatch }
 	if context == nil { context = NewEvaluationContext() }
 	length := int64(0)
-	if v.listGenerator == nil {
+	knownLength := v.listGenerator == nil
+	if knownLength {
 		length, _ = v.ListLength()
 		if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
 	}
@@ -286,12 +288,28 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	// references on success, cancellation, budget failure, or producer error.
 	defer iterator.Close()
 	result := make([]Value, 0)
+	if knownLength && length > 0 {
+		// Known-length lists should allocate their final backing array once.
+		// Repeated geometric growth both allocates transient arrays and charges
+		// the evaluation budget for storage that the exact-size allocation avoids.
+		const maxInt64 = int64(^uint64(0) >> 1)
+		valueBytes := int64(unsafe.Sizeof(Value{}))
+		if length > maxInt64/valueBytes {
+			return nil, fmt.Errorf("Value.ListWithContext output size overflow")
+		}
+		if err := context.consumeBytes(length * valueBytes); err != nil {
+			return nil, err
+		}
+		result = make([]Value, 0, int(length))
+	}
 	for {
 		item, ok, nextErr := iterator.Next()
 		if nextErr != nil { return nil, nextErr }
 		if !ok { break }
-		result, err = growBudgetedValueSlice(result, context, "Value.ListWithContext")
-		if err != nil { return nil, err }
+		if !knownLength {
+			result, err = growBudgetedValueSlice(result, context, "Value.ListWithContext")
+			if err != nil { return nil, err }
+		}
 		result = append(result, item)
 	}
 	return result, nil
