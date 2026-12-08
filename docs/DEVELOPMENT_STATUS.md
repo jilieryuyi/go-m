@@ -1,3 +1,7 @@
+## P10-1058 — Pre-size canonical table key builders
+
+Added a bounded eight-byte-per-component initial capacity estimate to the shared scalar key builder paths used by Distinct, Group, and Join. Added overflow/boundary tests and an allocation-reporting benchmark across key-vector widths 1–32. Encoded key bytes, composite fallback, and lazy evaluation semantics are unchanged. Formatting, Go tests, race, vet, and benchmark measurements remain pending because the hosted Runner has not initialized. Details: `docs/P10-1058.md`.
+
 ## CI execution note — P10-1057
 
 The exact benchmark-change push workflow (run `48048536300`, commit `b49782d`) completed with all five jobs marked failed in approximately two seconds. Every job reports an empty `steps` list and runner ID 0, so no workflow command or Go test result is available. Keep formatting, compilation, benchmark, unit tests, race, vet, fuzz, and Unicode validation unverified; this is not evidence of a source-level failure or a pass.
