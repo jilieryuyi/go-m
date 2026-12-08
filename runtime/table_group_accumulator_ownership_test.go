@@ -562,7 +562,11 @@ func TestIncrementalAccumulatorOwnershipBytesRejectsNegativeCount(t *testing.T) 
 
 func TestIncrementalAccumulatorOwnershipBytesRejectsOverflow(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
-	if got, err := incrementalAccumulatorOwnershipBytes(maxInt); err == nil || got != 0 {
+	firstOverflowCount := int64(^uint64(0)>>1)/64 + 1
+	if firstOverflowCount > int64(maxInt) {
+		t.Skip("int cannot represent an overflowing accumulator count on this architecture")
+	}
+	if got, err := incrementalAccumulatorOwnershipBytes(int(firstOverflowCount)); err == nil || got != 0 {
 		t.Fatalf("ownership bytes=%d err=%v, want overflow error", got, err)
 	}
 }
