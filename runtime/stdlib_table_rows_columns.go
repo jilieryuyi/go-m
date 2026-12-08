@@ -37,6 +37,8 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		if resultErr != nil { result = Value{} }
 	}()
 	rows := make([]Value, 0)
+	rowCapacity := 0
+	const rowSlotBytes int64 = 24
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
@@ -61,8 +63,35 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		// values is newly owned by this conversion; transfer it directly
 		// rather than copying the complete row through ListValue.
 		rowValues := Value{kind: KindList, list: values}
-		if err := reservation.Reserve(24); err != nil {
-			return Value{}, fmt.Errorf("Table.ToRows result row %d: %w", rowIndex, err)
+		// Account for the actual retained backing-array capacity, not just
+		// one logical slot per append. Go's append growth can allocate nearly
+		// twice the current length; grow explicitly so the byte budget tracks
+		// the allocation that will remain reachable from the result.
+		if len(rows) == rowCapacity {
+			newCapacity := 1
+			if rowCapacity > 0 {
+				if rowCapacity > int(^uint(0)>>1)/2 {
+					return Value{}, fmt.Errorf("Table.ToRows row %d output capacity overflow", rowIndex)
+				}
+				newCapacity = rowCapacity * 2
+			}
+			if int64(newCapacity) > int64(^uint64(0)>>1)/rowSlotBytes {
+				return Value{}, fmt.Errorf("Table.ToRows row %d output capacity size overflow", rowIndex)
+			}
+			newBytes := int64(newCapacity) * rowSlotBytes
+			if err := reservation.Reserve(newBytes); err != nil {
+				return Value{}, fmt.Errorf("Table.ToRows row %d output capacity: %w", rowIndex, err)
+			}
+			grown := make([]Value, len(rows), newCapacity)
+			copy(grown, rows)
+			rows = grown
+			oldBytes := int64(rowCapacity) * rowSlotBytes
+			if oldBytes > 0 {
+				if err := reservation.ReleaseBytes(oldBytes); err != nil {
+					return Value{}, fmt.Errorf("Table.ToRows row %d release prior capacity: %w", rowIndex, err)
+				}
+			}
+			rowCapacity = newCapacity
 		}
 		rows = append(rows, rowValues)
 	}
