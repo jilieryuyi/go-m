@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import ("testing"; "strings")
 
 func TestPlanJoinPhysicalSupportsEveryJoinKindWithoutReversingInputs(t *testing.T) {
 	stats := TableOperatorStats{
@@ -68,5 +68,47 @@ func TestJoinBuildSideString(t *testing.T) {
 	}
 	if JoinBuildSide(255).String() != "unknown(255)" {
 		t.Fatal("unknown build side should remain diagnosable")
+	}
+}
+
+
+func TestJoinLazyWithPhysicalPlanExecutesAdmittedHashPlan(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	plan, err := PlanJoinPhysical(JoinKindLeftOuter, TableOperatorStats{
+		BuildRows: 100, ProbeRows: 100,
+		JoinHashDistinctKeys: 100, JoinHashIndexBytes: 512,
+	}, 4096)
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, plan)
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(joined.Plan().Details, "physical=hash, build=right") {
+		t.Fatalf("physical plan not exposed in explain details: %+v", joined.Plan())
+	}
+	materialized, err := joined.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 2 {
+		t.Fatalf("left outer rows = %d, want 2", materialized.RowCount())
+	}
+}
+
+func TestJoinLazyWithPhysicalPlanRejectsNonExecutablePlan(t *testing.T) {
+	left, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})})
+	right, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})})
+	plan, err := PlanJoinPhysical(JoinKindInner, TableOperatorStats{
+		BuildRows: 2, ProbeRows: 2, CandidatePairs: 2,
+	}, 1024)
+	if err != nil { t.Fatal(err) }
+	if plan.Executable { t.Fatalf("expected non-executable nested-loop recommendation: %+v", plan) }
+	if _, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, plan); err == nil {
+		t.Fatal("expected non-executable plan to be rejected")
 	}
 }
