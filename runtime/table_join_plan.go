@@ -414,7 +414,10 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 			maxValueCount = len(buckets)
 		}
 	}
-	values := make([]string, 0, maxValueCount)
+	var values []string
+	if maxValueCount > 1 {
+		values = make([]string, 0, maxValueCount)
+	}
 	appendValueDistribution := func(key string) {
 		buckets := state.valueFrequency[key]
 		encoded = append(encoded, 'V')
