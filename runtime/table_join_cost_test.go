@@ -364,8 +364,17 @@ func TestEstimateJoinCardinalityHandlesEmptyInputsAndOverflow(t *testing.T) {
 		Kind: JoinKindFullOuter, LeftRows: 7, RightRows: 0,
 	})
 	if err != nil { t.Fatal(err) }
-	if empty.Rows != 7 || empty.InnerMatches != 0 {
-		t.Fatalf("empty-side full outer estimate=%+v, want 7 rows", empty)
+	if empty.Rows != 7 || empty.InnerMatches != 0 || empty.UsedHeuristic {
+		t.Fatalf("empty-side full outer estimate=%+v, want exact 7 rows", empty)
+	}
+
+	inconsistent, err := EstimateJoinCardinality(JoinCardinalityInput{
+		Kind: JoinKindInner, LeftRows: 10, RightRows: 10,
+		LeftDistinctKeys: 1000, RightDistinctKeys: 1,
+	})
+	if err != nil { t.Fatal(err) }
+	if inconsistent.Rows != 10 {
+		t.Fatalf("distinct estimate exceeding input rows was not clamped: %+v", inconsistent)
 	}
 
 	overflow, err := EstimateJoinCardinality(JoinCardinalityInput{
