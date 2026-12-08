@@ -102,7 +102,7 @@ func BenchmarkJoinStatisticsFullRecompute(b *testing.B) {
 		rows[i] = mustRecord(b,
 			RecordField{Name: "key", Value: TextValue([]string{"A", "B", "C", "D"}[i%4])},
 			RecordField{Name: "tenant", Value: TextValue([]string{"north", "south"}[(i/4)%2])},
-			RecordField{Name: "account", Value: TextValue(string(rune('0' + i%10)))),
+			RecordField{Name: "account", Value: TextValue(string(rune('0' + i%10))),
 		)
 	}
 	table, err := NewTable(columns, rows)
