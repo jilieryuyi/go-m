@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"fmt"
+	"math/big"
+	"math/bits"
 	"testing"
 )
 
@@ -113,5 +115,144 @@ func BenchmarkJoinOrderFrontierReservationCapacityAllocation(b *testing.B) {
 				retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, capacity, true, nil)
 			}
 		})
+	}
+}
+
+type joinFrontierSignalOracle struct {
+	names []string
+	maskBySignature map[string]uint64
+}
+
+func buildJoinFrontierSignalOracle(candidates []joinOrderDPRankedState) joinFrontierSignalOracle {
+	const (
+		baselineSignal uint64 = 1 << iota
+		minRowsSignal
+		customerNDVSignal
+		regionNDVSignal
+		customerSkewSignal
+		regionSkewSignal
+	)
+	winners := make(map[uint64]joinOrderDPRankedState)
+	better := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		return left.signature < right.signature
+	}
+	update := func(signal uint64, candidate joinOrderDPRankedState, metricLess bool) {
+		current, exists := winners[signal]
+		if !exists || metricLess || (!metricLess && better(candidate, current)) {
+			winners[signal] = candidate
+		}
+	}
+	var baseline, smallest joinOrderDPRankedState
+	hasBaseline, hasSmallest := false, false
+	for _, candidate := range candidates {
+		if !candidate.state.feedbackApplied && (!hasBaseline || better(candidate, baseline)) {
+			baseline, hasBaseline = candidate, true
+		}
+		if !hasSmallest || candidate.state.rows < smallest.state.rows ||
+			(candidate.state.rows == smallest.state.rows && better(candidate, smallest)) {
+			smallest, hasSmallest = candidate, true
+		}
+	}
+	if hasBaseline { winners[baselineSignal] = baseline }
+	if hasSmallest { winners[minRowsSignal] = smallest }
+
+	for _, key := range []struct {
+		name string
+		signal uint64
+	}{{"customer_id", customerNDVSignal}, {"region_id", regionNDVSignal}} {
+		var best joinOrderDPRankedState
+		found := false
+		for _, candidate := range candidates {
+			ndv := candidate.state.distinct[key.name]
+			if ndv == 0 { continue }
+			if !found || ndv > best.state.distinct[key.name] ||
+				(ndv == best.state.distinct[key.name] && better(candidate, best)) {
+				best, found = candidate, true
+			}
+		}
+		if found { winners[key.signal] = best }
+	}
+
+	for _, key := range []struct {
+		name string
+		signal uint64
+	}{{"customer_id", customerSkewSignal}, {"region_id", regionSkewSignal}} {
+		var best joinOrderDPRankedState
+		found := false
+		for _, candidate := range candidates {
+			frequency := candidate.state.maxFrequency[key.name]
+			ndv, rows := candidate.state.distinct[key.name], candidate.state.rows
+			if frequency == 0 || ndv == 0 || rows == 0 { continue }
+			if !found {
+				best, found = candidate, true
+				continue
+			}
+			left := new(big.Int).Mul(new(big.Int).SetUint64(frequency), new(big.Int).SetUint64(ndv))
+			left.Mul(left, new(big.Int).SetUint64(best.state.rows))
+			right := new(big.Int).Mul(new(big.Int).SetUint64(best.state.maxFrequency[key.name]), new(big.Int).SetUint64(best.state.distinct[key.name]))
+			right.Mul(right, new(big.Int).SetUint64(rows))
+			if left.Cmp(right) < 0 || (left.Cmp(right) == 0 && better(candidate, best)) {
+				best = candidate
+			}
+		}
+		if found { winners[key.signal] = best }
+	}
+
+	maskBySignature := make(map[string]uint64, len(candidates))
+	for signal, winner := range winners {
+		maskBySignature[winner.signature] |= signal
+	}
+	names := []string{"baseline", "minimum_rows", "customer_max_ndv", "region_max_ndv", "customer_min_skew", "region_min_skew"}
+	return joinFrontierSignalOracle{names: names, maskBySignature: maskBySignature}
+}
+
+func exhaustiveJoinFrontierSignalSelection(candidates []joinOrderDPRankedState, capacity int, oracle joinFrontierSignalOracle) ([]string, uint64) {
+	if capacity > len(candidates) { capacity = len(candidates) }
+	bestCoverage := -1
+	bestWork := ^uint64(0)
+	var best []string
+	var visit func(start, remaining int, chosen []string, mask uint64, work uint64)
+	visit = func(start, remaining int, chosen []string, mask uint64, work uint64) {
+		if remaining == 0 {
+			coverage := bits.OnesCount64(mask)
+			if coverage > bestCoverage || (coverage == bestCoverage && work < bestWork) {
+				bestCoverage, bestWork = coverage, work
+				best = append(best[:0], chosen...)
+			}
+			return
+		}
+		for i := start; i <= len(candidates)-remaining; i++ {
+			candidate := candidates[i]
+			nextMask := mask | oracle.maskBySignature[candidate.signature]
+			visit(i+1, remaining-1, append(chosen, candidate.signature), nextMask, saturatingAdd(work, candidate.state.work))
+		}
+	}
+	visit(0, capacity, nil, 0, 0)
+	var mask uint64
+	for _, signature := range best { mask |= oracle.maskBySignature[signature] }
+	return best, mask
+}
+
+func TestJoinOrderFrontierSignalAllocationAgainstExhaustiveOracle(t *testing.T) {
+	candidates := frontierAllocationFixture()
+	oracle := buildJoinFrontierSignalOracle(candidates)
+	for _, capacity := range []int{2, 3, 4, 5, 6, 7, 8} {
+		actual := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{ranked: candidates}, capacity, true, nil,
+		)
+		var actualMask uint64
+		for signature := range actual { actualMask |= oracle.maskBySignature[signature] }
+		optimalSet, optimalMask := exhaustiveJoinFrontierSignalSelection(candidates, capacity, oracle)
+		actualCoverage := bits.OnesCount64(actualMask)
+		optimalCoverage := bits.OnesCount64(optimalMask)
+		if actualCoverage > optimalCoverage {
+			t.Fatalf("capacity %d production coverage=%d exceeds oracle=%d", capacity, actualCoverage, optimalCoverage)
+		}
+		t.Logf("capacity=%d actual_coverage=%d/%d oracle_coverage=%d/%d coverage_regret=%d actual=%v oracle=%v",
+			capacity, actualCoverage, len(oracle.names), optimalCoverage, len(oracle.names),
+			optimalCoverage-actualCoverage, frontierSignatures(actual), optimalSet)
 	}
 }
