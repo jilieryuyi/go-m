@@ -44,6 +44,9 @@ func listTopNValue(list, countOrCondition, criteria, includeNullsValue Value, co
 		}
 		candidate := listRankedValue{item:item, key:key, index:index}
 		if !countMode {
+			if err := reserveListOutputBytes(context, 1, functionName+" candidates"); err != nil {
+				return Value{}, fmt.Errorf("%s item %d: %w", functionName, index, err)
+			}
 			selected = append(selected, candidate)
 			if int64(len(selected)) > maxStandardListSize { return Value{}, fmt.Errorf("%s exceeds the runtime list limit", functionName) }
 			continue
@@ -55,7 +58,12 @@ func listTopNValue(list, countOrCondition, criteria, includeNullsValue Value, co
 			if (greatest && comparison > 0) || (!greatest && comparison < 0) { position = i; break }
 		}
 		if int64(position) >= count { continue }
-		if int64(len(selected)) < count { selected = append(selected, listRankedValue{}) }
+		if int64(len(selected)) < count {
+			if err := reserveListOutputBytes(context, 1, functionName+" candidates"); err != nil {
+				return Value{}, fmt.Errorf("%s item %d: %w", functionName, index, err)
+			}
+			selected = append(selected, listRankedValue{})
+		}
 		copy(selected[position+1:], selected[position:])
 		selected[position] = candidate
 	}
@@ -72,6 +80,9 @@ func listTopNValue(list, countOrCondition, criteria, includeNullsValue Value, co
 			kept = append(kept, candidate)
 		}
 		selected = kept
+	}
+	if err := reserveListOutputBytes(context, int64(len(selected)), functionName+" result"); err != nil {
+		return Value{}, err
 	}
 	items := make([]Value, len(selected))
 	for i, candidate := range selected { items[i] = candidate.item }
