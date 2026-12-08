@@ -1,3 +1,8 @@
+## P10-798 — Close after three EvaluationContext handoffs
+
+- Added a single-row Join → Filter → Project → Distinct regression with two cancellation-driven handoffs and a successful third-context resume. Explicit Close before EOF must refund all three contexts, repeated Close must be idempotent, and the source must close once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-798.md`.
+- Test committed; local execution and exact-HEAD CI remain unverified.
+
 ## P10-797 — Close refunds retained budget after Distinct comparer failure
 
 - Added Join → Filter → Project → Distinct coverage where the first row is committed and the next Distinct comparer returns a transient error. Explicit Close must refund retained iterator budget, repeated Close must be harmless, and the lazy source must close exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-797.md`.
