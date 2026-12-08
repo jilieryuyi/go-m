@@ -132,6 +132,7 @@ type streamJoinIterator struct {
 	right *Table
 	leftKeys, rightKeys []string
 	kind JoinKind
+	strategy JoinStrategy
 	leftColumns []TableColumn
 	initialized bool
 	initErr error
@@ -456,6 +457,20 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 	if !it.leftKeyPending {
 		return nil
 	}
+	if it.strategy == JoinStrategyNestedLoop {
+		cacheBytes, sizeErr := tableJoinProbeKeyCacheBytes(len(it.leftKeys))
+		if sizeErr != nil { return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, sizeErr) }
+		reservation := newRetainedByteReservation(ctx)
+		if reserveErr := reservation.Reserve(cacheBytes); reserveErr != nil { return fmt.Errorf("Table.Join left row %d composite key cache: %w", it.leftIndex-1, reserveErr) }
+		if err := ctx.HostContext().Err(); err != nil { reservation.Release(); return err }
+		it.fallbackLeftKeyValues = make([]Value, len(it.leftKeys))
+		it.fallbackLeftKeyValueReady = make([]bool, len(it.leftKeys))
+		it.fallbackLeftKeyValuesReservation = reservation
+		it.candidatesHashable = false
+		it.candidates = nil
+		it.leftKeyPending = false
+		return nil
+	}
 	key, canHash, err := tableRowKey(it.currentLeft, it.leftKeys, ctx)
 	if err != nil {
 		return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, err)
@@ -657,7 +672,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			}
 			for it.nextCandidate() {
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
-				ri:=it.candidates[it.candidateIndex]
+				ri:=it.candidateRowIndex()
 				right:=it.rightRows.rows[ri]
 				// Exact scalar-key buckets are collision-free: the type-tagged
 				// encoded probe key is byte-for-byte equal to every build key in
@@ -954,7 +969,17 @@ func (it *streamJoinIterator) Close() error {
 // candidate. Hashed joins traverse the bucket; semantic fallback scans the
 // already-buffered right rows by index without allocating candidate storage.
 func (it *streamJoinIterator) nextCandidate() bool {
+	if it.strategy == JoinStrategyNestedLoop {
+		return it.rightRows != nil && it.candidateIndex < len(it.rightRows.rows)
+	}
 	return it.candidateIndex < len(it.candidates)
+}
+
+func (it *streamJoinIterator) candidateRowIndex() int {
+	if it.strategy == JoinStrategyNestedLoop {
+		return it.candidateIndex
+	}
+	return it.candidates[it.candidateIndex]
 }
 
 
