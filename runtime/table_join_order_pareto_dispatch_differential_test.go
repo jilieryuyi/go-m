@@ -444,3 +444,37 @@ func TestJoinOrderCompactFrontierEntriesMatchMeasuredReference(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinOrderParetoSummaryConstructionStats(t *testing.T) {
+	fixture := makeJoinOrderParetoBenchmarkStates(96)
+	wantMaps, wantBuckets := 0, 0
+	for _, state := range fixture {
+		wantMaps += len(state.valueFrequency)
+		for _, buckets := range state.valueFrequency {
+			wantBuckets += len(buckets)
+		}
+	}
+
+	for _, strategy := range []struct {
+		name string
+		prune func(map[string]joinOrderDPState, *joinOrderParetoPruneStats)
+	}{
+		{name: "incremental", prune: pruneJoinOrderDominatedStatesIncremental},
+		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {\n\t\t\tgroups := buildJoinOrderParetoCompatibilityGroups(states)\n\t\t\tpruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states, groups, stats)\n\t\t}},
+	} {
+		t.Run(strategy.name, func(t *testing.T) {
+			states := cloneJoinOrderParetoTestStates(fixture)
+			stats := new(joinOrderParetoPruneStats)
+			strategy.prune(states, stats)
+			if stats.SummaryBuilds != len(fixture) {
+				t.Fatalf("summary builds=%d, want one per candidate (%d)", stats.SummaryBuilds, len(fixture))
+			}
+			if stats.SummaryHistogramMapsVisited != wantMaps {
+				t.Fatalf("histogram maps visited=%d, want %d", stats.SummaryHistogramMapsVisited, wantMaps)
+			}
+			if stats.SummaryHistogramBucketsCounted != wantBuckets {
+				t.Fatalf("histogram buckets counted=%d, want %d", stats.SummaryHistogramBucketsCounted, wantBuckets)
+			}
+		})
+	}
+}
