@@ -1058,13 +1058,23 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			}
 		}
 	}
-	keys := make([]string, 0, len(highestByKey))
-	for key := range highestByKey {
-		keys = append(keys, key)
+	// A bounded frontier may not have room for every key's preferred
+	// continuation. Do not let lexical key order decide which keys survive:
+	// deduplicate the per-key winners, then admit them by the same stable
+	// candidate ranking used by the work frontier.
+	bySignature := make(map[string]joinOrderDPRankedState, len(highestByKey))
+	for _, candidate := range highestByKey {
+		bySignature[candidate.signature] = candidate
 	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		reserve(highestByKey[key])
+	continuations := make([]joinOrderDPRankedState, 0, len(bySignature))
+	for _, candidate := range bySignature {
+		continuations = append(continuations, candidate)
+	}
+	sort.Slice(continuations, func(i, j int) bool {
+		return less(continuations[i], continuations[j])
+	})
+	for _, candidate := range continuations {
+		reserve(candidate)
 	}
 	return kept
 }
