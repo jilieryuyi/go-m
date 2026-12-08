@@ -58,7 +58,7 @@ func TestJoinOrderFrontierDiversityDocumentsSkewContinuationGap(t *testing.T) {
 		{signature: "cheap-2", state: joinOrderDPState{work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
 		{signature: "cheap-3", state: joinOrderDPState{work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30}}},
 		{signature: "cheap-4", state: joinOrderDPState{work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20}}},
-		{signature: "least-skew", state: joinOrderDPState{work: 90, rows: 90, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
+		{signature: "least-skew", state: joinOrderDPState{work: 90, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
 	}
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		joinOrderFrontierCandidateSource{ranked: candidates}, 4, true, nil,
