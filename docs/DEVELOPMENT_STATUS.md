@@ -6,7 +6,7 @@ Added composed Table → nested Table → dynamic List lifecycle regressions:
 - `TestNestedExpandTableThenListPermanentListFailureClosesBothOwners`: permanent list-production failure becomes stable terminal state, cascades cleanup once, and is not retried.
 
 No production change was needed: the composed adapters already satisfy these lifecycle invariants. No public API/dependency/StandardLibraryVersion change. Details: `docs/P10-818.md`.
-- Exact test commit Actions result pending inspection.
+- Exact test commit Actions run `47963201830` completed with all five jobs failed and zero steps recorded. No Go compiler/test output was produced; validation remains blocked before runner startup.
 
 ## P10-817 — Nested cancellation recovery and skipped-row budget release
 
