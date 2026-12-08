@@ -1444,3 +1444,34 @@ func TestJoinOrderSkewRatioIsMonotonicAndOverflowSafe(t *testing.T) {
 		t.Fatalf("overflow-boundary skew = %v, want %v", got, want)
 	}
 }
+
+func TestOptimizeInnerJoinOrderReportsSkewEvidenceConfidence(t *testing.T) {
+	complete := []JoinOrderRelation{
+		{Name: "left", Rows: 4, DistinctKeys: map[string]uint64{"k": 2}, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"a": 3, "b": 1}}},
+		{Name: "right", Rows: 2, DistinctKeys: map[string]uint64{"k": 2}, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"a": 1, "b": 1}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(complete, []JoinOrderPredicate{{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedJoinSkewIsExactAfterStep) != 1 || !plan.EstimatedJoinSkewIsExactAfterStep[0] {
+		t.Fatalf("complete exact distributions should mark skew as exact: %+v", plan.EstimatedJoinSkewIsExactAfterStep)
+	}
+
+	incomplete := []JoinOrderRelation{
+		{Name: "left", Rows: 4, DistinctKeys: map[string]uint64{"k": 2}},
+		{Name: "right", Rows: 2, DistinctKeys: map[string]uint64{"k": 2}},
+	}
+	plan, err = OptimizeInnerJoinOrder(incomplete, []JoinOrderPredicate{{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedJoinSkewIsExactAfterStep) != 1 || plan.EstimatedJoinSkewIsExactAfterStep[0] {
+		t.Fatalf("NDV-only estimates must not claim exact skew evidence: %+v", plan.EstimatedJoinSkewIsExactAfterStep)
+	}
+}
+
+func TestJoinOrderDPHistoryMaterializesSkewExactness(t *testing.T) {
+	history := appendJoinOrderDPHistory(nil, 10, 4, 1.5, true)
+	history = appendJoinOrderDPHistory(history, 8, 3, 2.0, false)
+	_, _, ratios, exact := materializeJoinOrderDPHistory(history)
+	if !reflect.DeepEqual(ratios, []float64{1.5, 2.0}) || !reflect.DeepEqual(exact, []bool{true, false}) {
+		t.Fatalf("history metrics mismatch: ratios=%v exact=%v", ratios, exact)
+	}
+}
