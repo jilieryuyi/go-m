@@ -1,4 +1,4 @@
-- [P10-1176 — Preserve unique Join DP states during Top-K retention](docs/P10-1176.md)\n- [P10-1175 — Bound Join DP frontier ranking with a Top-K heap](docs/P10-1175.md)
+- [P10-1177 — Differentially verify bounded Join DP frontier retention](docs/P10-1177.md)\n- [P10-1176 — Preserve unique Join DP states during Top-K retention](docs/P10-1176.md)\n- [P10-1175 — Bound Join DP frontier ranking with a Top-K heap](docs/P10-1175.md)
 - [P10-1174 — Cache signatures while ranking Join DP frontier](docs/P10-1174.md)
 - [P10-1173 — Reuse Join DP signature scratch storage](docs/P10-1173.md)
 - [P10-1172 — Share Join DP metric history](docs/P10-1172.md)
