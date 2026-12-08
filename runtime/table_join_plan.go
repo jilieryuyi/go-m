@@ -65,6 +65,9 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			if relations[j].Name == relation.Name { return JoinOrderPlan{}, fmt.Errorf("duplicate relation name %q", relation.Name) }
 		}
 	}
+	if len(predicates) != len(relations)-1 {
+		return JoinOrderPlan{}, fmt.Errorf("inner join ordering currently requires a connected tree with exactly %d predicates", len(relations)-1)
+	}
 	adjacent := make([][]JoinOrderPredicate, len(relations))
 	for _, predicate := range predicates {
 		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
@@ -79,6 +82,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	for i := range adjacent {
 		if len(adjacent[i]) == 0 { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
 	}
+	// With n-1 edges, every relation has at least one edge, and no cycles,
+	// the graph is a tree. This guarantees exactly one newly introduced
+	// equality edge at each left-deep expansion; multi-edge residual selectivity
+	// is deliberately not guessed by this first optimizer version.
 	best := JoinOrderPlan{EstimatedWork: ^uint64(0)}
 	order := make([]int, 0, len(relations))
 	used := make([]bool, len(relations))
