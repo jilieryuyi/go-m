@@ -624,7 +624,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	it.haveLeft = true
 	it.leftKeyPending = true
 	if it.stats != nil {
-		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1, CandidatePairsObserved: true})
+		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1})
 	}
 	// Retain the fetched probe row before checking cancellation. A retry can
 	// resume key preparation without advancing the upstream iterator again.
@@ -772,6 +772,12 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if it.kind == JoinKindLeftSemi {
 					it.candidateIndex = len(it.candidates)
 				}
+			}
+			// Mark candidate telemetry observed only after this probe row's
+			// candidate scan has completed. A cancellation during key extraction
+			// or comparison must not turn a partial zero into a measured zero.
+			if it.stats != nil {
+				it.stats.addOperator("Join", TableOperatorStats{CandidatePairsObserved: true})
 			}
 			left,matched:=it.currentLeft,it.matched
 			if matched && it.kind == JoinKindLeftSemi {
