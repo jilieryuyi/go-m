@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"sync"
+	"time"
 )
 
 // JoinOrderAccuracyTracker retains a bounded rolling window of per-stage
@@ -208,6 +209,39 @@ func RestoreJoinOrderAccuracyTracker(snapshot JoinOrderAccuracySnapshot) (*JoinO
 	tracker.stageOrder = append([]string(nil), snapshot.StageOrder...)
 	tracker.executionOrder = append([]string(nil), snapshot.ExecutionOrder...)
 	return tracker, nil
+}
+
+// ObserveStats maps a completed execution snapshot's explicit logical Join
+// node order to optimizer stages and records its measured cardinalities. The
+// caller supplies the observation time because the snapshot itself records
+// elapsed duration, not a wall-clock completion timestamp.
+func (tracker *JoinOrderAccuracyTracker) ObserveStats(
+	expectedPlanID string,
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	plan JoinOrderPlan,
+	snapshot TableExecutionStatsSnapshot,
+	observedAt time.Time,
+) error {
+	if len(snapshot.JoinOrderRelationOrder) != len(plan.RelationOrder) {
+		return fmt.Errorf("Join execution snapshot relation order does not match optimizer plan")
+	}
+	for i, relation := range plan.RelationOrder {
+		if snapshot.JoinOrderRelationOrder[i] != relation {
+			return fmt.Errorf("Join execution snapshot relation order differs at position %d", i)
+		}
+	}
+	if len(snapshot.JoinOrderJoinNodeIDsInExecutionOrder) != len(plan.EstimatedRowsAfterStep) {
+		return fmt.Errorf("Join execution snapshot node mapping does not match optimizer stages")
+	}
+	feedback, err := JoinExecutionFeedbackFromStatsInPlanOrder(
+		expectedPlanID, plan, snapshot, snapshot.JoinOrderJoinNodeIDsInExecutionOrder,
+	)
+	if err != nil {
+		return err
+	}
+	feedback.ObservedAt = observedAt
+	return tracker.Observe(expectedPlanID, relations, predicates, plan, feedback)
 }
 
 // Snapshot returns detached mean-error summaries for all retained stage
