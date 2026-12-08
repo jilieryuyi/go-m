@@ -800,3 +800,39 @@ func TestTableViewAndCombineContainUpstreamClosePanics(t *testing.T) {
 		}
 	})
 }
+
+
+func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures(t *testing.T) {
+	nestedFailure := errors.New("nested EOF close failed")
+	outerFailure := errors.New("outer cleanup close failed")
+	nested := &p8130CloseErrorIterator{closeErr: nestedFailure}
+	outer := &p8130CloseErrorIterator{closeErr: outerFailure}
+	iterator := &expandTableColumnIterator{
+		outer: outer,
+		nested: nested,
+		column: "details",
+		fields: []string{"value"},
+		outputNames: []string{"value"},
+		optionalFields: map[string]bool{},
+		outerColumnCount: 1,
+	}
+
+	var firstErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, nestedFailure) || !errors.Is(err, outerFailure) {
+			t.Fatalf("Next #%d = (ok=%v, err=%v), want both nested EOF and outer cleanup failures", attempt+1, ok, err)
+		}
+		if attempt == 0 {
+			firstErr = err
+		} else if err.Error() != firstErr.Error() {
+			t.Fatalf("terminal error changed after replay: first=%q second=%q", firstErr, err)
+		}
+	}
+	if nested.closeCalls != 1 || outer.closeCalls != 1 {
+		t.Fatalf("nested/outer Close calls=%d/%d, want exactly 1/1", nested.closeCalls, outer.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, nestedFailure) || !errors.Is(err, outerFailure) {
+		t.Fatalf("Close after terminal failure=%v, want both cached cleanup failures", err)
+	}
+}
