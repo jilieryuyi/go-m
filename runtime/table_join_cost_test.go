@@ -154,3 +154,40 @@ func TestChooseJoinStrategyFromBuildMemoryHonorsBudget(t *testing.T) {
 		t.Fatalf("expected hash plan within budget: %+v", got)
 	}
 }
+
+func TestEstimateJoinCostFromOperatorStats(t *testing.T) {
+	stats := TableOperatorStats{
+		BuildRows: 100, ProbeRows: 20, CandidatePairs: 35, Matches: 12,
+		JoinHashDistinctKeys: 10, JoinHashDuplicateRows: 80,
+		JoinMaxHashBucketRows: 30, JoinHashIndexBytes: 4096,
+		JoinMatchTrackingBytes: 128, JoinFallbackIndexBytes: 64,
+	}
+	got := EstimateJoinCostFromOperatorStats(stats)
+	if got.AverageBucket != 1 || got.SkewRatio != 30 || !got.Skewed {
+		t.Fatalf("unexpected hash distribution estimate: %+v", got)
+	}
+	if got.FallbackCost != 1600 {
+		t.Fatalf("fallback cost = %d, want 1600", got.FallbackCost)
+	}
+	if got.EstimatedMemoryBytes != 4288 {
+		t.Fatalf("estimated memory = %d, want 4288", got.EstimatedMemoryBytes)
+	}
+	if got.TrackingCost != 100 {
+		t.Fatalf("tracking cost = %d, want 100", got.TrackingCost)
+	}
+}
+
+func TestEstimateJoinCostFromOperatorStatsSaturatesAndClamps(t *testing.T) {
+	stats := TableOperatorStats{
+		BuildRows: 5, ProbeRows: ^uint64(0),
+		JoinHashDistinctKeys: ^uint64(0), JoinHashDuplicateRows: ^uint64(0),
+		JoinHashIndexBytes: ^uint64(0), JoinFallbackIndexBytes: 1,
+	}
+	got := EstimateJoinCostFromOperatorStats(stats)
+	if got.EstimatedMemoryBytes != ^uint64(0) {
+		t.Fatalf("memory estimate did not saturate: %+v", got)
+	}
+	if got.FallbackCost != 0 {
+		t.Fatalf("fallback rows should clamp to zero when hash rows exceed build rows: %+v", got)
+	}
+}
