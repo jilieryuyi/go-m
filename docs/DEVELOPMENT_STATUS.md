@@ -1,3 +1,9 @@
+## P10-1100 — Exact value-frequency overlap for base-table joins
+
+Added optional complete value-to-frequency maps and exact first-stage base-table equi-join cardinality based on shared key values. Incomplete maps safely fall back to NDV estimation; disjoint complete maps correctly estimate zero matches. Later stages remain heuristic until intermediate value distributions can be propagated. Details: `docs/P10-1100.md`.
+
+Implementation and regression tests are committed. Hosted Actions runner allocation failures have prevented test execution; no passing test result is claimed.
+
 ## P10-1099 — Histogram-backed Join skew statistics
 
 Added optional per-key-vector frequency bucket summaries to Join-order relation metadata. The optimizer now derives skew bounds from the largest histogram bucket when no explicit positive maximum is supplied, with explicit maximum metadata taking precedence. Observations are bounded by source and intermediate row counts. Added regression coverage. Details: `docs/P10-1099.md`.
