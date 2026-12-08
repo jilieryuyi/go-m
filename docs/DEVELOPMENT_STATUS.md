@@ -1,3 +1,9 @@
+## P10-1075 — Join cardinality prior for missing statistics
+
+Corrected an optimistic cost-model assumption: absent hash distribution counters no longer imply one distinct key per build row. Unknown distributions now use a deterministic square-root distinct-key prior, with explicit `HasObservedBuildDistribution` and `UsedHeuristicCardinality` fields so downstream planning/explain consumers can distinguish measured values from estimates. Observed cardinality counters continue to take precedence. The integer square-root ceiling is division-based and safe at `MaxUint64`. Regression tests cover unknown versus observed distributions and integer boundaries. Details: `docs/P10-1075.md`.
+
+Tests are committed but not executed because hosted Actions fails before runner allocation.
+
 ## P10-1074 — Suspended Join close lifecycle
 
 Added regression coverage for explicitly closing a Hash Join while either a semantic composite-key fallback comparison is suspended or a fully constructed output row remains unpublished after cancellation. It verifies release of the probe-key cache and provisional output reservation to their owners, clearing of cached key/equality/probe/output state, exactly-once source close, idempotent repeated Close, and clean EOF without re-entering the source. The existing Close implementation satisfied these assertions, so this pass strengthens lifecycle guarantees without changing runtime behavior. Details: `docs/P10-1074.md`.
