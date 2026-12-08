@@ -61,7 +61,7 @@ func TestReverseRowsLazyBudgetsRetainedRowsAndRetriesWithFreshContext(t *testing
 	if err != nil { t.Fatal(err) }
 	reversed, err := source.ReverseRowsLazy()
 	if err != nil { t.Fatal(err) }
-	iterator, err := reversed.Iterate()
+	iterator, err := reversed.iteratorFactory()
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
 
