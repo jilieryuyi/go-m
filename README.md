@@ -1,3 +1,4 @@
+- [P10-957 — Reduce plan-clone frame metadata](docs/P10-957.md)
 - [P10-956 — Store detached plan nodes in one backing array](docs/P10-956.md)
 - [P10-955 — Remove per-node range bookkeeping from plan snapshots](docs/P10-955.md)
 - [P10-954 — Batch output-schema snapshots across plan trees](docs/P10-954.md)
