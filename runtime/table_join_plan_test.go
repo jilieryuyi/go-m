@@ -1296,3 +1296,21 @@ func BenchmarkOptimizeInnerJoinOrderChainScales(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderStateSignatureSingletonAndEmptyMaps(t *testing.T) {
+	states := []joinOrderDPState{
+		{rows: 7},
+		{rows: 7, distinct: map[string]uint64{}, maxFrequency: map[string]uint64{}, valueFrequency: map[string]map[string]uint64{}},
+		{rows: 7, distinct: map[string]uint64{"k": 3}, maxFrequency: map[string]uint64{"k": 4},
+			valueFrequency: map[string]map[string]uint64{"k": {"only": 4}}},
+		{rows: 7, distinct: map[string]uint64{"k": 3}, maxFrequency: map[string]uint64{"k": 4},
+			valueFrequency: map[string]map[string]uint64{"k": {"only": 4}}},
+	}
+	if joinOrderStateSignature(states[0]) != joinOrderStateSignature(states[1]) {
+		t.Fatal("nil and allocated-empty statistics maps must have the same canonical signature")
+	}
+	if joinOrderStateSignature(states[2]) != joinOrderStateSignature(states[3]) {
+		t.Fatal("singleton statistics maps must produce stable canonical signatures")
+	}
+}
