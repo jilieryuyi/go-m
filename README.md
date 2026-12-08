@@ -60,6 +60,10 @@
 - [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
 
+- [P10-833 — Cache permanent delayed Buffer materialization failures](docs/P10-833.md)
+- [P10-832 — Concurrent Delayed Buffer retry handoff](docs/P10-832.md)
+- [P10-831 — Delayed Buffer transient retry lifecycle](docs/P10-831.md)
+
 - [P10-730 — Table.View callback cancellation commit boundaries](docs/P10-730.md)
 
 - [P10-720 — Table.View callback cancellation commit boundaries](docs/P10-720.md)
