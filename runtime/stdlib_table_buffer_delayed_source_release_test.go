@@ -130,3 +130,45 @@ func TestTableBufferDelayedReadersReleaseLocalReferencesIndependently(t *testing
 		t.Fatal("closing all cursors unexpectedly mutated table-owned snapshot state")
 	}
 }
+
+func TestTableBufferDelayedPlanSnapshotDoesNotRetainSourceTable(t *testing.T) {
+	ancestor, err := NewTable([]TableColumn{{Name: "id"}}, []Value{retryTestRow(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{retryTestRow(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.planOperation = "Filter"
+	source.planDetails = "predicates=1"
+	source.planSources = []*Table{ancestor}
+
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("delayed Table.Buffer: %v", err)
+	}
+	buffered, ok := value.Table()
+	if !ok || buffered == nil {
+		t.Fatal("delayed Table.Buffer did not return a table")
+	}
+	if len(buffered.planSources) != 0 {
+		t.Fatalf("delayed Buffer retains %d source Table pointers, want none", len(buffered.planSources))
+	}
+	if len(buffered.planSourceNodes) != 1 {
+		t.Fatalf("detached plan children=%d, want one", len(buffered.planSourceNodes))
+	}
+	plan := buffered.Plan()
+	if plan.Operation != "Buffer" || len(plan.Children) != 1 {
+		t.Fatalf("Buffer plan=%+v, want one detached source child", plan)
+	}
+	if plan.Children[0].Operation != "Filter" || plan.Children[0].Details != "predicates=1" {
+		t.Fatalf("detached source plan=%+v, want Filter metadata", plan.Children[0])
+	}
+	if len(plan.Children[0].Children) != 1 || plan.Children[0].Children[0].Operation != "Materialized" {
+		t.Fatalf("detached ancestor plan=%+v, want Materialized child", plan.Children[0])
+	}
+	if len(buffered.planSourceNodes[0].Children) != 1 {
+		t.Fatal("detached plan snapshot lost its nested child metadata")
+	}
+}
