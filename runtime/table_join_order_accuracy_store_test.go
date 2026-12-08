@@ -1517,3 +1517,72 @@ func TestFileJoinOrderAccuracyStoreCleanupRejectsInvalidAgeAndMissingDirectory(t
 		}
 	}
 }
+
+
+func TestJoinAccuracyConcurrentStoreSaveHelper(t *testing.T) {
+	path := os.Getenv("GO_M_JOIN_ACCURACY_CONCURRENT_SAVE_PATH")
+	if path == "" {
+		return
+	}
+	count := 20
+	store := &FileJoinOrderAccuracyStore{Path: path, LockTimeout: 10 * time.Second}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < count; i++ {
+		if err := store.Save(snapshot); err != nil {
+			t.Fatalf("save iteration %d: %v", i, err)
+		}
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accuracy.json")
+	store := &FileJoinOrderAccuracyStore{Path: path, LockTimeout: 10 * time.Second}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err != nil {
+		t.Fatal(err)
+	}
+
+	const processes = 3
+	const savesPerProcess = 20
+	commands := make([]*exec.Cmd, 0, processes)
+	for i := 0; i < processes; i++ {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestJoinAccuracyConcurrentStoreSaveHelper$")
+		cmd.Env = append(os.Environ(), "GO_M_JOIN_ACCURACY_CONCURRENT_SAVE_PATH="+path)
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("start writer process %d: %v", i, err)
+		}
+		commands = append(commands, cmd)
+	}
+	for i, cmd := range commands {
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("writer process %d failed: %v; output=%s", i, err, output)
+		}
+	}
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := uint64(1 + processes*savesPerProcess)
+	if loaded.Generation != want {
+		t.Fatalf("final generation=%d, want %d after %d independent processes", loaded.Generation, want, processes)
+	}
+	for _, suffix := range []string{".lock", ".io.lock"} {
+		if _, err := os.Stat(path + suffix); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("lock artifact %q remains after successful operations: %v", suffix, err)
+		}
+	}
+}
