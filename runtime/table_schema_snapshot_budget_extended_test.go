@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-
 )
 
 func newExtendedSchemaSnapshotTable(t *testing.T, opened *bool) *Table {
