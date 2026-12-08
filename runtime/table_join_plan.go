@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"sort"
 	"strings"
 )
 
@@ -124,6 +125,16 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 	return dst
 }
 
+func joinOrderStateSignature(state joinOrderDPState) string {
+	keys := make([]string, 0, len(state.distinct))
+	for key := range state.distinct { keys = append(keys, key) }
+	sort.Strings(keys)
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "%d|", state.rows)
+	for _, key := range keys { fmt.Fprintf(&builder, "%d:%s=%d;", len(key), key, state.distinct[key]) }
+	return builder.String()
+}
+
 func joinOrderLexicographicallyLess(left, right []int) bool {
 	for i := 0; i < len(left) && i < len(right); i++ {
 		if left[i] != right[i] { return left[i] < right[i] }
@@ -194,19 +205,23 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		}
 	}
 	fullMask := uint64(1<<len(relations)) - 1
-	states := make(map[uint64]joinOrderDPState, 1<<len(relations))
+	const maxStatesPerSubset = 128
+	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
 	for start, relation := range relations {
 		mask := uint64(1) << start
-		states[mask] = joinOrderDPState{
-			rows: relation.Rows,
-			order: []int{start},
-			distinct: cloneJoinDistinct(initialDistinct),
-		}
+		state := joinOrderDPState{rows: relation.Rows, order: []int{start}, distinct: cloneJoinDistinct(initialDistinct)}
+		states[mask] = map[string]joinOrderDPState{joinOrderStateSignature(state): state}
 	}
 	for mask := uint64(1); mask <= fullMask; mask++ {
-		state, exists := states[mask]
-		if !exists || len(state.order) == len(relations) { continue }
-		for candidate := range relations {
+		subsetStates := states[mask]
+		if len(subsetStates) == 0 { continue }
+		signatures := make([]string, 0, len(subsetStates))
+		for signature := range subsetStates { signatures = append(signatures, signature) }
+		sort.Strings(signatures)
+		for _, signature := range signatures {
+			state := subsetStates[signature]
+			if len(state.order) == len(relations) { continue }
+			for candidate := range relations {
 			bit := uint64(1) << candidate
 			if mask&bit != 0 { continue }
 			connecting := make([]int, 0, len(adjacent[candidate]))
@@ -285,15 +300,43 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				ndvAfter: append(append([]uint64(nil), state.ndvAfter...), stepNDV),
 			}
 			nextMask := mask | bit
-			current, hasCurrent := states[nextMask]
+			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
+			nextSignature := joinOrderStateSignature(next)
+			current, hasCurrent := states[nextMask][nextSignature]
 			if !hasCurrent || next.work < current.work ||
 				(next.work == current.work && joinOrderLexicographicallyLess(next.order, current.order)) {
-				states[nextMask] = next
+				states[nextMask][nextSignature] = next
+			}
+			// Keep a bounded frontier. Exact-statistics duplicates are already
+			// collapsed; when the cap is reached, retain the cheapest states.
+			// This bounded fallback is explicitly surfaced as heuristic.
+			if len(states[nextMask]) > maxStatesPerSubset {
+				candidates := make([]joinOrderDPState, 0, len(states[nextMask]))
+				for _, candidateState := range states[nextMask] { candidates = append(candidates, candidateState) }
+				sort.Slice(candidates, func(i, j int) bool {
+					if candidates[i].work != candidates[j].work { return candidates[i].work < candidates[j].work }
+					return joinOrderLexicographicallyLess(candidates[i].order, candidates[j].order)
+				})
+				kept := make(map[string]joinOrderDPState, maxStatesPerSubset)
+				for _, candidateState := range candidates[:maxStatesPerSubset] {
+					candidateState.heuristic = true
+					kept[joinOrderStateSignature(candidateState)] = candidateState
+				}
+				states[nextMask] = kept
+			}
 			}
 		}
 	}
-	best, ok := states[fullMask]
-	if !ok { return JoinOrderPlan{}, fmt.Errorf("no legal connected inner join order") }
+	finalStates := states[fullMask]
+	if len(finalStates) == 0 { return JoinOrderPlan{}, fmt.Errorf("no legal connected inner join order") }
+	var best joinOrderDPState
+	firstBest := true
+	for _, candidate := range finalStates {
+		if firstBest || candidate.work < best.work ||
+			(candidate.work == best.work && joinOrderLexicographicallyLess(candidate.order, best.order)) {
+			best, firstBest = candidate, false
+		}
+	}
 	return JoinOrderPlan{
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: best.rowsAfter,
