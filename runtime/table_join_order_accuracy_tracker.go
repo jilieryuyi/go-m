@@ -129,10 +129,11 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 // tracker state. It contains only bounded counters and stage identities.
 var ErrUnsupportedJoinOrderAccuracySnapshotVersion = fmt.Errorf("unsupported Join accuracy snapshot schema version")
 
-const CurrentJoinOrderAccuracySnapshotVersion = 1
+const CurrentJoinOrderAccuracySnapshotVersion = 2
 
 type JoinOrderAccuracySnapshot struct {
 	Version int
+	Generation uint64
 	MaxSamples int
 	MaxStageFingerprints int
 	StageSamples map[string][]uint64
