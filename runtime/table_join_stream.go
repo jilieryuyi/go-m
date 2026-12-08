@@ -786,7 +786,7 @@ func (it *streamJoinIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	if it.left != nil {
-		it.closeErr = it.left.Close()
+		it.closeErr = invokeTableIteratorClose(it.left)
 		it.left = nil
 	}
 	// Release all retained build/probe references on close, including source
