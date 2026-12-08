@@ -1,3 +1,8 @@
+## P10-923 — eager ToRecords row-storage sharing
+
+Removed an avoidable full row-slice copy in `Table.ToRecords()`. Added internal `listValueOwned` to share the immutable table row backing array while preserving defensive copies in public `ListValue` and `Value.List()`. Added `TestTableToRecordsSharesImmutableRowsWithoutCopying`. Details: `docs/P10-923.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-922 — nested table ownership transfer
 
 Found and fixed an avoidable unbudgeted clone: internal NestedJoin and Group paths wrapped freshly constructed nested tables with public `TableValue`, copying schema/row backing slices despite having exclusive ownership. Added internal `tableValueOwned` and used it in NestedJoin (including right-only rows) and Group. Public `TableValue` and `Value.Table()` snapshot semantics remain defensive. Added tests for ownership transfer and preservation of public snapshot isolation. Details: `docs/P10-922.md`.
