@@ -1,3 +1,8 @@
+## P10-940 — Make plan cloning and node ID assignment iterative
+
+Detached TablePlanNode cloning and deterministic ID assignment now use explicit stacks rather than recursive descent. The regression constructs a 2,048-edge tree and checks traversal depth, leaf IDs, and deep metadata isolation. Live Table-to-plan construction and Explain rendering remain follow-up stack-safety work. Details: `docs/P10-940.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-939 — Reduce repeated plan construction in Table.Combine lineage
 
 Table.Combine now computes each input's root plan operation once and reuses it across output-column lineage construction, avoiding repeated full plan-tree traversal for every column. Live input references remain because Combine is lazy. Added regression coverage for ordered multi-input lineage and snapshot stability. Details: `docs/P10-939.md`.
