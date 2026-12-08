@@ -5406,3 +5406,7 @@ A review of the new high-NDV reserve found an early-return interaction: if the m
 ## P10-1220 — Per-key Join frontier continuation reservations
 
 Join DP frontier retention now reserves the highest-NDV continuation independently for each future join-key identity instead of selecting one global maximum that may belong to an unrelated key. The minimum-row candidate and previously selected per-key candidates are protected from later replacements, while the feedback baseline and fixed frontier bound remain intact. Added a regression covering two distinct future keys, an unrelated high-NDV key, and an already-retained minimum-row candidate. Source and tests are committed; Go tests, race, vet, and end-to-end graph validation remain pending. Details: `docs/P10-1220.md`.
+
+## P10-1221 — Deterministic per-key NDV tie-breaking
+
+Added a focused regression proving that equal-NDV candidates for the same future join key are resolved by the existing stable work/order/signature ranking, while the minimum-row continuation remains protected. Production behavior required no additional change because the P10-1220 selector already uses that comparator. The prior workflow's job logs were unavailable from GitHub's log endpoint; the new commit will produce a fresh CI run. Local Go tests and vet remain unverified. Details: `docs/P10-1221.md`.
