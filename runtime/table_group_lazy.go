@@ -183,18 +183,7 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 	grouped.planOperation = "Group"
 	grouped.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
-	for _, key := range keyCopy {
-		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
-			OutputName: key, SourceName: key, SourceOperation: "Group",
-		})
-	}
-	for _, aggregation := range aggregationCopy {
-		if len(aggregation.InputColumns) == 0 { continue }
-		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
-			OutputName: aggregation.Name, SourceOperation: "Group",
-			SourceColumns: append([]string(nil), aggregation.InputColumns...),
-		})
-	}
+	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
 	return grouped, nil
 }
 
@@ -202,6 +191,47 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 // cloneTableAggregations snapshots aggregation descriptors and their nested
 // dependency slices. Lazy grouping plans retain these descriptors beyond the
 // call that creates them, so they must not alias caller-owned backing arrays.
+
+func buildGroupColumnLineage(keys []string, aggregations []TableAggregation) []ColumnLineage {
+	lineageCount := len(keys)
+	sourceColumnCount := 0
+	for _, aggregation := range aggregations {
+		if len(aggregation.InputColumns) == 0 {
+			continue
+		}
+		lineageCount++
+		sourceColumnCount += len(aggregation.InputColumns)
+	}
+	if lineageCount == 0 {
+		return nil
+	}
+	lineage := make([]ColumnLineage, lineageCount)
+	var sourceColumnsBacking []string
+	if sourceColumnCount > 0 {
+		sourceColumnsBacking = make([]string, sourceColumnCount)
+	}
+	for i, key := range keys {
+		lineage[i] = ColumnLineage{OutputName:key, SourceName:key, SourceOperation:"Group"}
+	}
+	lineageIndex := len(keys)
+	sourceOffset := 0
+	for _, aggregation := range aggregations {
+		if len(aggregation.InputColumns) == 0 {
+			continue
+		}
+		sourceEnd := sourceOffset + len(aggregation.InputColumns)
+		lineage[lineageIndex] = ColumnLineage{
+			OutputName:aggregation.Name,
+			SourceOperation:"Group",
+			SourceColumns:sourceColumnsBacking[sourceOffset:sourceEnd:sourceEnd],
+		}
+		copy(lineage[lineageIndex].SourceColumns, aggregation.InputColumns)
+		sourceOffset = sourceEnd
+		lineageIndex++
+	}
+	return lineage
+}
+
 func cloneTableAggregations(aggregations []TableAggregation) []TableAggregation {
 	cloned := append([]TableAggregation(nil), aggregations...)
 	for i := range cloned {
@@ -265,18 +295,7 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	grouped.planOperation = "Group"
 	grouped.planDetails = fmt.Sprintf("local-streaming, keys=%s, aggregations=%d", strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
-	for _, key := range keyCopy {
-		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
-			OutputName: key, SourceName: key, SourceOperation: "Group",
-		})
-	}
-	for _, aggregation := range aggregationCopy {
-		if len(aggregation.InputColumns) == 0 { continue }
-		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
-			OutputName: aggregation.Name, SourceOperation: "Group",
-			SourceColumns: append([]string(nil), aggregation.InputColumns...),
-		})
-	}
+	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
 	// The input schema snapshot is captured by the lazy iterator factory.
 	// Transfer its staging charge to the published plan only after construction succeeds.
 	staging.Detach()
