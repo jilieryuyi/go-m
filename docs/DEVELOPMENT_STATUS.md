@@ -1564,3 +1564,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added focused regression tests for state identity, dominance, and history materialization.
 - Local Go tests, race detector, vet, and benchmarks were not executed; validation remains pending.
 - Details: `docs/P10-1346.md`.
+
+
+## P10-1347 — Confidence-aware Join DP frontier retention
+
+- Added a dedicated strongest-statistics-confidence reservation to bounded Join DP frontier retention. The reservation is composed with existing baseline, minimum-cardinality, NDV, and skew signals rather than replacing them.
+- Confidence ranking minimizes the number of heuristic transitions; ties use the existing stable candidate ranking.
+- Added regression coverage for exact-path retention and input permutation invariance.
+- Validation remains pending. Recent GitHub Actions jobs were created without runner assignment (runner_id=0, empty steps), so their failures do not establish a Go test failure or a passing result.
