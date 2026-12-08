@@ -1,3 +1,7 @@
+## P10-850 — Table conversion cleanup publication boundary
+
+Fixed `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` so a source iterator Close failure invalidates the conversion result: the functions now return an invalid Value together with the joined error rather than exposing a populated result alongside failure. Extended `TestTableEagerConversionsReturnCloseErrorAfterSuccessfulRead` to assert that no result is publishable after cleanup failure. Local Go tests have not been executed.
+
 ## P10-849 — Materialize close-failure rollback
 
 Audited the public materialization failure path and added `TestMaterializeCloseFailureRollsBackSnapshotReservation` in `runtime/table_iterator_close_lifecycle_test.go`. It exercises a source iterator that reaches EOF but reports an error from Close; Materialize must surface that close error, discard the would-be snapshot, and release the complete schema/row-slot reservation. This locks down the deferred cleanup ordering in `materializeWithReservationAndStats`. Local Go tests have not been executed.
