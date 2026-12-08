@@ -1,3 +1,7 @@
+## P10-1344 — Preserve zero-valued Join distribution observations
+
+Added independent observation flags for Join NDV, duplicate-row count, and maximum bucket size. The streaming hash-build path marks all three only after the build index has been fully constructed and published, so measured zero (including all-fallback builds) is no longer conflated with absent telemetry. Stats aggregation preserves the flags, and the cost estimator classifies quality from per-counter presence rather than nonzero values. Legacy callers remain compatible: nonzero counters continue to imply observation. Added regressions for zero-valued complete distributions and stats merging. Local Go tests/race/vet were not run. Details: docs/P10-1344.md.
+
 ## P10-1186 — Skip heap setup when the complete frontier fits
 
 Ranked frontier retention now directly deduplicates into the result map when candidate count is at most the requested limit, avoiding heap and positions-map setup when no eviction is possible. Duplicate representatives still use the existing comparator; baseline reservation remains satisfied because all unique candidates fit. Added all-fit parity coverage and 8/16/32/64-candidate allocation benchmarks. Tests and benchmarks have not been executed in this environment. Details: `docs/P10-1186.md`.
