@@ -55,7 +55,10 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 
 	workingSet := newTableWorkingSet(context)
 	if err := workingSet.Reserve(64); err != nil {
-		return Value{}, false, it.fail(fmt.Errorf("Table.TransformColumns row %d working set: %w", it.index, err))
+		if contextErr := context.HostContext().Err(); contextErr != nil {
+			return Value{}, false, contextErr
+		}
+		return Value{}, false, it.fail(context, fmt.Errorf("Table.TransformColumns row %d working set: %w", it.index, err))
 	}
 	defer workingSet.Release()
 
@@ -98,7 +101,12 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 
 	if !it.hasPendingResult {
 		result, err := RecordValue(it.fields...)
-		if err != nil { return Value{}, false, it.finish(err) }
+		if err != nil {
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
+			return Value{}, false, it.finish(err)
+		}
 		it.pendingResult = result
 		it.hasPendingResult = true
 	}
@@ -116,7 +124,8 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 	return result, true, nil
 }
 
-func (it *transformColumnsTableIterator) fail(err error) error {
+func (it *transformColumnsTableIterator) fail(context *EvaluationContext, err error) error {
+	if context != nil && context.HostContext().Err() != nil { return context.HostContext().Err() }
 	if isTransientEvaluationError(err) { return err }
 	return it.finish(err)
 }

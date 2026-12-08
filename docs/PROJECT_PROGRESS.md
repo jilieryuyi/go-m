@@ -1,3 +1,7 @@
+## P10-888 — TransformColumns cancellation at budget-failure boundary
+
+Closed a cancellation race after a failed temporary working-set reservation: TransformColumns now rechecks the host context before classifying the budget error and keeps its pending row/source alive when cancellation wins. Applied the same precedence check to final record construction. Added deterministic threshold-context regression proving no leaked reservation, no premature close, fresh-context retry without rereading, and exactly-once EOF close. No public API/dependency/StandardLibraryVersion change. Local Go execution unavailable; CI result checked separately.
+
 ## P10-887 — TransformColumns source cancellation retry
 
 Fixed two remaining cancellation/error classification gaps in TransformColumns: wrapped source iterator Next errors and lazy record field materialization errors now check the active host context before deciding an error is terminal. When cancellation wins, the pending row and source iterator remain available for fresh-context retry. Added source iterator cancellation/error precedence regression with retry and exactly-once EOF close assertions. No public API/dependency/StandardLibraryVersion change. Local Go execution unavailable; CI result is checked separately.

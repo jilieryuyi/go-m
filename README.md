@@ -1,3 +1,4 @@
+- [P10-888 — TransformColumns cancellation at budget-failure boundary](docs/P10-888.md)
 - [P10-887 — TransformColumns source cancellation retry](docs/P10-887.md)
 - [P10-886 — TransformRows cancellation precedence and retry](docs/P10-886.md)
 - [P10-885 — M-source TransformColumns relational pipeline](docs/P10-885.md)
