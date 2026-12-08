@@ -1,0 +1,91 @@
+package runtime
+
+import (
+	"reflect"
+	"testing"
+)
+
+func calibrationFixture() JoinExecutionCalibration {
+	return JoinExecutionCalibration{
+		PlanID: "plan-fingerprint", SampleCount: 4,
+		ExecutionIDs: []string{"e1", "e2", "e3", "e4"},
+		MedianRowsAfterStep: []uint64{100, 20},
+		MinRowsAfterStep: []uint64{95, 19},
+		MaxRowsAfterStep: []uint64{105, 21},
+	}
+}
+
+func TestAssessJoinExecutionCalibrationAcceptsStableSufficientSamples(t *testing.T) {
+	plan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}}
+	got, err := AssessJoinExecutionCalibration(plan, calibrationFixture(), JoinExecutionCalibrationPolicy{
+		MinSamples: 3, MaxRelativeSpreadPercent: 10,
+	})
+	if err != nil { t.Fatal(err) }
+	if !got.Accepted || got.SampleCount != 4 || len(got.RelativeSpreadPercent) != 2 {
+		t.Fatalf("assessment = %+v", got)
+	}
+	if !reflect.DeepEqual(got.EstimatedRowsAfterStep, []uint64{80, 25}) {
+		t.Fatalf("assessment changed optimizer estimates: %v", got.EstimatedRowsAfterStep)
+	}
+}
+
+func TestAssessJoinExecutionCalibrationRejectsInsufficientSamplesWithoutError(t *testing.T) {
+	calibration := calibrationFixture()
+	calibration.SampleCount = 2
+	calibration.ExecutionIDs = calibration.ExecutionIDs[:2]
+	got, err := AssessJoinExecutionCalibration(JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}}, calibration,
+		JoinExecutionCalibrationPolicy{MinSamples: 3, MaxRelativeSpreadPercent: 10})
+	if err != nil { t.Fatal(err) }
+	if got.Accepted || got.Reason == "" { t.Fatalf("expected explicit insufficient-sample rejection: %+v", got) }
+}
+
+func TestAssessJoinExecutionCalibrationRejectsUnstableStage(t *testing.T) {
+	calibration := calibrationFixture()
+	calibration.MaxRowsAfterStep[1] = 40
+	got, err := AssessJoinExecutionCalibration(JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}}, calibration,
+		JoinExecutionCalibrationPolicy{MinSamples: 3, MaxRelativeSpreadPercent: 10})
+	if err != nil { t.Fatal(err) }
+	if got.Accepted || got.Reason == "" || got.RelativeSpreadPercent[1] <= 10 {
+		t.Fatalf("expected stage dispersion rejection: %+v", got)
+	}
+}
+
+func TestAssessJoinExecutionCalibrationRejectsMalformedEvidence(t *testing.T) {
+	plan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}}
+	policy := JoinExecutionCalibrationPolicy{MinSamples: 2, MaxRelativeSpreadPercent: 10}
+	tests := []struct {
+		name string
+		mutate func(*JoinExecutionCalibration)
+	}{
+		{"missing plan", func(c *JoinExecutionCalibration) { c.PlanID = "" }},
+		{"duplicate execution", func(c *JoinExecutionCalibration) { c.ExecutionIDs[1] = c.ExecutionIDs[0] }},
+		{"empty execution", func(c *JoinExecutionCalibration) { c.ExecutionIDs[0] = "" }},
+		{"sample mismatch", func(c *JoinExecutionCalibration) { c.SampleCount++ }},
+		{"stage mismatch", func(c *JoinExecutionCalibration) { c.MedianRowsAfterStep = c.MedianRowsAfterStep[:1] }},
+		{"inconsistent range", func(c *JoinExecutionCalibration) { c.MinRowsAfterStep[0] = 101 }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			calibration := calibrationFixture()
+			test.mutate(&calibration)
+			if _, err := AssessJoinExecutionCalibration(plan, calibration, policy); err == nil {
+				t.Fatal("expected malformed calibration to be rejected")
+			}
+		})
+	}
+}
+
+func TestAssessJoinExecutionCalibrationSpreadHandlesUint64Bounds(t *testing.T) {
+	calibration := JoinExecutionCalibration{
+		PlanID: "p", SampleCount: 2, ExecutionIDs: []string{"a", "b"},
+		MedianRowsAfterStep: []uint64{^uint64(0) / 2},
+		MinRowsAfterStep: []uint64{0},
+		MaxRowsAfterStep: []uint64{^uint64(0)},
+	}
+	got, err := AssessJoinExecutionCalibration(JoinOrderPlan{EstimatedRowsAfterStep: []uint64{1}}, calibration,
+		JoinExecutionCalibrationPolicy{MinSamples: 2, MaxRelativeSpreadPercent: 10000})
+	if err != nil { t.Fatal(err) }
+	if got.RelativeSpreadPercent[0] != 200 {
+		t.Fatalf("spread = %d%%, want 200%%", got.RelativeSpreadPercent[0])
+	}
+}
