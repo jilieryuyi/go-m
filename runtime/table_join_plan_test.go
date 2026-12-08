@@ -514,10 +514,10 @@ func TestJoinOrderStateSignatureDistinguishesPathDependentStatistics(t *testing.
 func TestOptimizeInnerJoinOrderIsIndependentOfPredicateInputOrder(t *testing.T) {
 	relations := []JoinOrderRelation{
 		{Name: "orders", Rows: 10000, DistinctKeys: map[string]uint64{
-			"tenant": 1000, "region": 20, "status": 4,
+			"tenant": 1000, "region": 20, // status NDV intentionally unknown
 		}},
 		{Name: "tenants", Rows: 1000, DistinctKeys: map[string]uint64{
-			"id": 1000, "region_code": 20, "state": 4,
+			"id": 1000, "region_code": 20, // state NDV intentionally unknown
 		}},
 	}
 	predicates := []JoinOrderPredicate{
