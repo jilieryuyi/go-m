@@ -65,8 +65,8 @@ func TestStreamingJoinRetainsProbeEOFWhenSourceCancels(t *testing.T) {
 	if left.calls != 1 {
 		t.Fatalf("left source Next calls=%d, want exactly one EOF observation", left.calls)
 	}
-	if left.closed != 0 {
-		t.Fatalf("left source closed before iterator close: %d", left.closed)
+	if left.closed != 1 {
+		t.Fatalf("left source Close calls after durable EOF=%d, want exactly one", left.closed)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("terminal Next = (ok=%t, err=%v), want EOF", ok, err)
@@ -75,6 +75,55 @@ func TestStreamingJoinRetainsProbeEOFWhenSourceCancels(t *testing.T) {
 		t.Fatal(err)
 	}
 	if left.closed != 1 {
-		t.Fatalf("left source Close calls=%d, want exactly one", left.closed)
+		t.Fatalf("left source Close calls after final join close=%d, want still exactly one", left.closed)
+	}
+}
+
+
+type closeErrorOnJoinEOFIterator struct {
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *closeErrorOnJoinEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, nil
+}
+
+func (it *closeErrorOnJoinEOFIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed(t *testing.T) {
+	closeErr := errors.New("probe close at EOF failed")
+	left := &closeErrorOnJoinEOFIterator{closeErr: closeErr}
+	right := &Table{
+		columns: []TableColumn{{Name: "rightKey", TypeName: "text"}},
+		rows: []Value{mustRecord(t, RecordField{Name: "rightKey", Value: TextValue("R")})},
+	}
+	iterator := &streamJoinIterator{
+		left: left,
+		right: right,
+		kind: JoinKindRightOuter,
+		leftColumns: []TableColumn{{Name: "leftKey", TypeName: "text"}},
+		initialized: true,
+		rightRows: right,
+		trackRight: true,
+		rightMatched: []bool{false},
+	}
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, closeErr) {
+			t.Fatalf("Next #%d = (ok=%t, err=%v), want probe close error", attempt+1, ok, err)
+		}
+	}
+	if left.nextCalls != 1 || left.closeCalls != 1 {
+		t.Fatalf("probe calls Next=%d Close=%d, want exactly 1/1", left.nextCalls, left.closeCalls)
+	}
+	if iterator.left != nil || !iterator.closed {
+		t.Fatalf("terminal state: left=%v closed=%t, want nil/true", iterator.left, iterator.closed)
 	}
 }
