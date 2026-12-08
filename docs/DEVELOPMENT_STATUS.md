@@ -1,3 +1,8 @@
+## P10-978 — Filter-to-Distinct comparer retry boundary
+
+Added fused Project → Filter → Distinct and Filter → Project → Distinct regressions for a transient custom-comparer error after Filter has completed. Retry must retain the candidate, avoid replaying the Filter predicate or source read, suppress a duplicate, and emit the next unique row. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-978.md`.
+- Validation remains blocked before runner allocation; no Go compiler/test result is available.
+
 ## P10-977 — Fused Filter recovery across mixed interruption types
 
 Added fused Project → Filter → Distinct and Filter → Project → Distinct regressions combining a transient predicate error with a later successful predicate that cancels its host context. Both retries must preserve the pending source row and completed-stage cursor; callbacks already committed must not replay, and the row must eventually emit exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-977.md`.
