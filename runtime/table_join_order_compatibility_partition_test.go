@@ -627,3 +627,55 @@ func TestJoinOrderParetoFastPathMatchesMeasuredRandomized(t *testing.T) {
 		}
 	}
 }
+
+
+func TestJoinOrderParetoIncrementalMatchesBatchPruning(t *testing.T) {
+	for seed := int64(1); seed <= 160; seed++ {
+		count := 2 + int(seed%95)
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		batch := cloneJoinOrderDPStateMap(base)
+		incremental := cloneJoinOrderDPStateMap(base)
+		batchStats := joinOrderParetoPruneStats{}
+		incrementalStats := joinOrderParetoPruneStats{}
+		pruneJoinOrderDominatedStatesMeasured(batch, &batchStats)
+		pruneJoinOrderDominatedStatesIncremental(incremental, &incrementalStats)
+		batchKeys := make([]string, 0, len(batch))
+		incrementalKeys := make([]string, 0, len(incremental))
+		for key := range batch {
+			batchKeys = append(batchKeys, key)
+		}
+		for key := range incremental {
+			incrementalKeys = append(incrementalKeys, key)
+		}
+		sort.Strings(batchKeys)
+		sort.Strings(incrementalKeys)
+		if !reflect.DeepEqual(incrementalKeys, batchKeys) {
+			t.Fatalf("seed=%d count=%d: incremental frontier differs: got=%v want=%v",
+				seed, count, incrementalKeys, batchKeys)
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoIncrementalVsBatch(b *testing.B) {
+	for _, count := range []int{32, 64, 128, 256} {
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		b.Run(fmt.Sprintf("batch/states_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
+				pruneJoinOrderDominatedStates(states)
+			}
+		})
+		b.Run(fmt.Sprintf("incremental/states_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
+				pruneJoinOrderDominatedStatesIncremental(states, nil)
+			}
+		})
+	}
+}
