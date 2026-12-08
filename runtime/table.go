@@ -211,17 +211,17 @@ func (t *Table) planNode() TablePlanNode {
 		table *Table
 		node  *TablePlanNode
 	}
-	stack := make([]pendingTable, 0, len(rootSources))
-	if len(rootSources) > 0 {
-		root.Children = make([]TablePlanNode, len(rootSources))
-		for i := len(rootSources) - 1; i >= 0; i-- {
-			stack = append(stack, pendingTable{table: rootSources[i], node: &root.Children[i]})
-		}
-	}
+	var rootDetached []TablePlanNode
 	if t != nil {
-		for _, child := range t.planSourceNodes {
-			root.Children = append(root.Children, cloneTablePlanNode(child))
-		}
+		rootDetached = t.planSourceNodes
+	}
+	stack := make([]pendingTable, 0, len(rootSources))
+	root.Children = make([]TablePlanNode, len(rootSources)+len(rootDetached))
+	for i := range rootDetached {
+		root.Children[len(rootSources)+i] = cloneTablePlanNode(rootDetached[i])
+	}
+	for i := len(rootSources) - 1; i >= 0; i-- {
+		stack = append(stack, pendingTable{table: rootSources[i], node: &root.Children[i]})
 	}
 	for len(stack) > 0 {
 		last := len(stack) - 1
@@ -233,15 +233,12 @@ func (t *Table) planNode() TablePlanNode {
 		if current.table != nil {
 			detached = current.table.planSourceNodes
 		}
-		if len(sources) > 0 {
-			liveChildren := make([]TablePlanNode, len(sources))
-			current.node.Children = append(liveChildren, current.node.Children...)
-			for i := len(sources) - 1; i >= 0; i-- {
-				stack = append(stack, pendingTable{table: sources[i], node: &current.node.Children[i]})
-			}
+		current.node.Children = make([]TablePlanNode, len(sources)+len(detached))
+		for i := range detached {
+			current.node.Children[len(sources)+i] = cloneTablePlanNode(detached[i])
 		}
-		for _, child := range detached {
-			current.node.Children = append(current.node.Children, cloneTablePlanNode(child))
+		for i := len(sources) - 1; i >= 0; i-- {
+			stack = append(stack, pendingTable{table: sources[i], node: &current.node.Children[i]})
 		}
 	}
 	return root
