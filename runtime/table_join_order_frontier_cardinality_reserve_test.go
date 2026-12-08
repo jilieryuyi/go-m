@@ -113,6 +113,9 @@ func TestJoinOrderFrontierPreservesHighNDVContinuation(t *testing.T) {
 	if _, ok := withoutNDVReserve[candidates[frontierLimit].signature]; ok {
 		t.Fatal("fixture error: work-only Top-K unexpectedly retained the high-NDV path")
 	}
+	if _, ok := withoutNDVReserve[candidates[0].signature]; !ok {
+		t.Fatal("fixture error: minimum-row reserve candidate should already be in work-only Top-K")
+	}
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, frontierLimit, false, nil)
 	highNDV, ok := got[candidates[frontierLimit].signature]
 	if !ok {
