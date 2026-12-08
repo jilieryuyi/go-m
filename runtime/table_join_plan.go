@@ -128,6 +128,12 @@ type JoinPredicateStatisticsEvidence struct {
 	RightKey string
 	LeftConfidence JoinStatisticsConfidence
 	RightConfidence JoinStatisticsConfidence
+	LeftRows uint64
+	LeftCoveredRows uint64
+	LeftDistinctKeys uint64
+	RightRows uint64
+	RightCoveredRows uint64
+	RightDistinctKeys uint64
 	ExactJoinEligible bool
 	Reason string
 }
@@ -376,6 +382,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			PredicateIndex: index, LeftRelation: predicate.LeftRelation, RightRelation: predicate.RightRelation,
 			LeftKey: leftName, RightKey: rightName,
 			LeftConfidence: leftCoverage.Confidence, RightConfidence: rightCoverage.Confidence,
+			LeftRows: leftCoverage.Rows, LeftCoveredRows: leftCoverage.CoveredRows,
+			LeftDistinctKeys: leftCoverage.DistinctKeys,
+			RightRows: rightCoverage.Rows, RightCoveredRows: rightCoverage.CoveredRows,
+			RightDistinctKeys: rightCoverage.DistinctKeys,
 			ExactJoinEligible: leftCoverage.Confidence == JoinStatisticsExact && rightCoverage.Confidence == JoinStatisticsExact &&
 				predicate.ResidualSelectivityDenominator == 0 && predicate.ResidualKeyFrequencyByValue == nil,
 			Reason: "left: " + leftCoverage.Reason + "; right: " + rightCoverage.Reason,
