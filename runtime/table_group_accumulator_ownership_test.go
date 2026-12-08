@@ -396,3 +396,31 @@ func TestGroupIncrementalRejectsReusedChannelAccumulatorAcrossGroups(t *testing.
 		t.Fatalf("shared channel length=%d, want only first group's Add", got)
 	}
 }
+
+
+func TestTableAccumulatorSliceAddressRangeRejectsMultiplicationOverflow(t *testing.T) {
+	maxUintptr := ^uintptr(0)
+	_, _, ok, err := tableAccumulatorSliceAddressRange(1, int(maxUintptr), 2)
+	if err == nil || ok {
+		t.Fatalf("range result ok=%v err=%v, want multiplication overflow", ok, err)
+	}
+}
+
+func TestTableAccumulatorSliceAddressRangeRejectsAdditionOverflow(t *testing.T) {
+	maxUintptr := ^uintptr(0)
+	_, _, ok, err := tableAccumulatorSliceAddressRange(maxUintptr-1, 1, 2)
+	if err == nil || ok {
+		t.Fatalf("range result ok=%v err=%v, want address addition overflow", ok, err)
+	}
+}
+
+func TestTableAccumulatorSliceAddressRangeSkipsEmptyStorage(t *testing.T) {
+	_, _, ok, err := tableAccumulatorSliceAddressRange(123, 0, 8)
+	if err != nil || ok {
+		t.Fatalf("empty range result ok=%v err=%v, want no range", ok, err)
+	}
+	_, _, ok, err = tableAccumulatorSliceAddressRange(123, 4, 0)
+	if err != nil || ok {
+		t.Fatalf("zero-sized element range result ok=%v err=%v, want no range", ok, err)
+	}
+}
