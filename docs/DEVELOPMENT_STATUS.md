@@ -1,3 +1,13 @@
+## P10-821 — Concurrent independent cursor stress
+
+Added `runtime/table_cursor_concurrency_test.go`:
+- 24 concurrent independent cursors over one lazy Table; validates factory overlap, independent full traversal, and per-cursor EOF.
+- 16 concurrent ListIterators over one dynamic List; validates identical ordered results and exactly-once memoized production for each index.
+- Closing a distinct idle ListIterator while another cursor is blocked in shared generation does not disrupt the active cursor.
+
+The tests respect the documented single-consumer boundary: no concurrent Next on the same cursor and no Next/Close race. No production API or dependency change. Details: `docs/P10-821.md`.
+- Exact test commit Actions result pending inspection.
+
 ## P10-820 — Terminal reference release and independent cursor isolation
 
 Released terminal-only metadata retained by the two expansion adapters:
