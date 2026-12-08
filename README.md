@@ -1,3 +1,4 @@
+- [P10-797 — Close refunds retained budget after Distinct comparer failure](docs/P10-797.md)
 - [P10-796 — Retry a transient Distinct comparer failure in a joined pipeline](docs/P10-796.md)
 - [P10-795 — Budget retry after a previously committed output row](docs/P10-795.md)
 - [P10-794 — Repeated row-level predicate dependency cancellation](docs/P10-794.md)
