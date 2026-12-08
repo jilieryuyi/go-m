@@ -469,6 +469,51 @@ func makeJoinOrderParetoGroupDistribution(count, groupCount, skewPercent int) ma
 	return states
 }
 
+func TestJoinOrderParetoStrategyCostModel(t *testing.T) {
+	for _, workload := range []struct {
+		name string
+		count int
+		groups int
+		skew int
+	}{
+		{"balanced", 96, 8, 0},
+		{"skewed", 96, 8, 90},
+		{"homogeneous", 96, 1, 0},
+	} {
+		t.Run(workload.name, func(t *testing.T) {
+			states := makeJoinOrderParetoGroupDistribution(workload.count, workload.groups, workload.skew)
+			estimate := estimateJoinOrderParetoCost(states)
+			model := buildJoinOrderParetoStrategyCostModel(estimate)
+			if estimate.Candidates != workload.count || estimate.CompatibilityGroups != workload.groups {
+				t.Fatalf("unexpected grouping estimate: %+v", estimate)
+			}
+			if estimate.PartitionedComparisonUpperBound > estimate.UnpartitionedComparisonUpperBound {
+				t.Fatalf("partition bound exceeds global bound: %+v", estimate)
+			}
+			if model.Pairwise.DominanceComparisonUpperBound != estimate.UnpartitionedComparisonUpperBound ||
+				model.Incremental.DominanceComparisonUpperBound != estimate.UnpartitionedComparisonUpperBound {
+				t.Fatalf("non-partitioned strategy bounds mismatch: %+v", model)
+			}
+			if model.PartitionedIncremental.DominanceComparisonUpperBound != estimate.PartitionedComparisonUpperBound {
+				t.Fatalf("partitioned strategy bound mismatch: %+v", model)
+			}
+			if model.PartitionedIncremental.FingerprintEntries != estimate.FingerprintEntries ||
+				model.PartitionedIncremental.FingerprintBuckets != estimate.FingerprintBuckets {
+				t.Fatalf("partition preprocessing costs mismatch: %+v", model)
+			}
+			if estimate.MaxGroupWidth < 1 || estimate.AverageGroupWidth <= 0 {
+				t.Fatalf("invalid group-width features: %+v", estimate)
+			}
+			if workload.groups == 1 && estimate.PartitionedComparisonUpperBound != estimate.UnpartitionedComparisonUpperBound {
+				t.Fatalf("single group should not reduce pair bound: %+v", estimate)
+			}
+			if workload.groups > 1 && estimate.PartitionedComparisonUpperBound >= estimate.UnpartitionedComparisonUpperBound {
+				t.Fatalf("multiple groups should reduce pair bound: %+v", estimate)
+			}
+		})
+	}
+}
+
 func TestJoinOrderParetoCostFeatures(t *testing.T) {
 	const count = 96
 	const groups = 8
