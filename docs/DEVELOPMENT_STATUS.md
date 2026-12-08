@@ -1,3 +1,9 @@
+## P10-1152 — Atomic snapshot temporary-file cleanup error propagation
+
+Fixed a silent error-loss path in the atomic snapshot writer: pre-commit temporary-file cleanup errors are now joined with the original failure, and Close errors during failure unwinding are retained. Cleanup is skipped after successful rename commit. Added regression coverage proving the previous destination remains intact and an unremovable orphan is reported for inspection. Details: `docs/P10-1152.md`.
+
+Validation remains pending; no local Go test or race pass is claimed.
+
 ## P10-1151 — Concurrent stale-lock recovery contention tests
 
 Added repeated concurrent contention tests for token-verified and uninitialized lifecycle-lock recovery. Twelve contenders race per iteration; the tests require exactly one winner, no leftover quarantine path, and successful fresh lock reacquisition. The tests explicitly do not claim to fence a new writer that starts after operator confirmation; callers must quiesce all writers. Details: `docs/P10-1151.md`.
