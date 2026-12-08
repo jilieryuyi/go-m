@@ -1,3 +1,4 @@
+- [P10-1181 — Twelve-relation Join DP pressure coverage](docs/P10-1181.md)
 - [P10-1180 — Join frontier signature and duplicate-state regression coverage](docs/P10-1180.md)
 - [P10-1179 — Benchmark bounded Join DP frontier against sorted reference](docs/P10-1179.md)\n- [P10-1178 — Repair Join optimizer compile-time issues](docs/P10-1178.md)\n- [P10-1177 — Differentially verify bounded Join DP frontier retention](docs/P10-1177.md)\n- [P10-1176 — Preserve unique Join DP states during Top-K retention](docs/P10-1176.md)\n- [P10-1175 — Bound Join DP frontier ranking with a Top-K heap](docs/P10-1175.md)
 - [P10-1174 — Cache signatures while ranking Join DP frontier](docs/P10-1174.md)
