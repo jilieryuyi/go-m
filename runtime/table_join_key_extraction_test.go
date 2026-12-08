@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -292,5 +293,45 @@ func TestStreamJoinPartialCompositeKeyCacheResumesAfterTransientFieldFailure(t *
 	if got := owner.BytesConsumed(); got != 0 { t.Fatalf("bytes after cache cleanup = %d, want 0", got) }
 	if iterator.fallbackLeftKeyValues != nil || iterator.fallbackLeftKeyValueReady != nil || iterator.fallbackLeftKeyValuesReservation != nil {
 		t.Fatal("cache cleanup retained slots or reservation token")
+	}
+}
+
+
+func TestWriteTableValueKeyPreservesByteLengthEncoding(t *testing.T) {
+	values := []Value{
+		NullValue(),
+		LogicalValue(false),
+		LogicalValue(true),
+		NumberFromInt64(-12345),
+		TextValue(""),
+		TextValue("a:b"),
+		TextValue("新加坡🙂"),
+	}
+	var builder strings.Builder
+	for _, value := range values {
+		ok, err := writeTableValueKey(&builder, value)
+		if err != nil { t.Fatal(err) }
+		if !ok { t.Fatalf("value kind %v unexpectedly rejected", value.Kind()) }
+	}
+	want := "n0:b1:0b1:1d6:-12345t0:t3:a:bt14:新加坡🙂"
+	if got := builder.String(); got != want {
+		t.Fatalf("encoded key = %q, want %q", got, want)
+	}
+}
+
+func BenchmarkWriteTableValueKeyComposite(b *testing.B) {
+	values := []Value{
+		NullValue(),
+		LogicalValue(true),
+		NumberFromInt64(123456789),
+		TextValue("composite-key-value"),
+	}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		var builder strings.Builder
+		for _, value := range values {
+			if _, err := writeTableValueKey(&builder, value); err != nil { b.Fatal(err) }
+		}
+		_ = builder.String()
 	}
 }
