@@ -605,3 +605,35 @@ func BenchmarkTablePlanDeepOperations(b *testing.B) {
 		}
 	})
 }
+
+
+func TestTablePlanDetectsCyclesWithoutCollapsingSharedSources(t *testing.T) {
+	shared := &Table{planOperation: "Shared"}
+	root := &Table{planOperation: "Root", planSources: []*Table{shared, shared}}
+	rootPlan := root.Plan()
+	if len(rootPlan.Children) != 2 {
+		t.Fatalf("shared source edges = %d, want 2", len(rootPlan.Children))
+	}
+	for i, child := range rootPlan.Children {
+		if child.Operation != "Shared" {
+			t.Fatalf("shared child %d operation = %q, want Shared", i, child.Operation)
+		}
+	}
+
+	cycleRoot := &Table{planOperation: "CycleRoot"}
+	cycleChild := &Table{planOperation: "CycleChild"}
+	cycleRoot.planSources = []*Table{cycleChild}
+	cycleChild.planSources = []*Table{cycleRoot}
+	plan := cycleRoot.Plan()
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "CycleChild" {
+		t.Fatalf("cycle child = %#v", plan.Children)
+	}
+	if len(plan.Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Operation != "Cycle" ||
+		plan.Children[0].Children[0].Details != "source table cycle" {
+		t.Fatalf("cycle marker = %#v", plan.Children[0].Children)
+	}
+	if got := strings.Count(cycleRoot.Explain(), "Cycle (source table cycle)"); got != 1 {
+		t.Fatalf("Explain cycle marker count = %d, want 1", got)
+	}
+}
