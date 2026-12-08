@@ -212,10 +212,16 @@ func joinOrderExactFrequencyJoin(left map[string]uint64, leftRows uint64, right 
 	var rows uint64
 	for value, leftCount := range left {
 		if rightCount, ok := right[value]; ok {
-			count := saturatingMul(leftCount, rightCount)
+			if rightCount > 0 && leftCount > ^uint64(0)/rightCount {
+				return 0, nil, false
+			}
+			count := leftCount * rightCount
+			if ^uint64(0)-rows < count {
+				return 0, nil, false
+			}
 			if count > 0 {
 				out[value] = count
-				rows = saturatingAdd(rows, count)
+				rows += count
 			}
 		}
 	}
