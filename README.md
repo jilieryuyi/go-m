@@ -60,6 +60,8 @@
 - [P10-714 — Composite probe-cache reservation retry](docs/P10-714.md)
 # go-m
 
+- [P10-835 — Make delayed Buffer snapshot waits cancellable](docs/P10-835.md)
+
 - [P10-834 — Serialize delayed Buffer iterator lifecycle](docs/P10-834.md)
 
 - [P10-833 — Cache permanent delayed Buffer materialization failures](docs/P10-833.md)
