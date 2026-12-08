@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"sort"
+	"time"
 )
 
 // JoinOrderStageFeedback is a cardinality observation scoped to one exact
@@ -15,6 +17,26 @@ type JoinOrderStageFeedback struct {
 	SampleCount int
 	ObservedRows uint64
 	WeightPercent uint64
+	// ObservedAt is the newest trustworthy sample timestamp represented by
+	// this aggregate. A zero value is deliberately treated as unknown.
+	ObservedAt time.Time
+}
+
+// JoinOrderStageFeedbackPolicy bounds the lifetime of historical evidence.
+// Weight decays linearly to zero at MaxAge; Now is injected for deterministic
+// planning and testing rather than read from a global clock.
+type JoinOrderStageFeedbackPolicy struct {
+	Now time.Time
+	MaxAge time.Duration
+}
+
+type joinOrderStageRelationIdentity struct {
+	Name string
+	Rows uint64
+	DistinctKeys map[string]uint64
+	MaxKeyFrequency map[string]uint64
+	KeyFrequencyHistogram map[string][]uint64
+	KeyFrequencyByValue map[string]map[string]uint64
 }
 
 type joinOrderStagePredicateIdentity struct {
@@ -25,6 +47,7 @@ type joinOrderStagePredicateIdentity struct {
 	RightKeys []string
 	ResidualSelectivityNumerator uint64
 	ResidualSelectivityDenominator uint64
+	ResidualKeyFrequencyByValue map[string]uint64
 }
 
 // joinOrderStageFingerprint identifies a logical prefix, not merely its
@@ -36,7 +59,7 @@ func joinOrderStageFingerprint(relations []JoinOrderRelation, predicates []JoinO
 	}
 	position := make([]int, len(relations))
 	for i := range position { position[i] = -1 }
-	names := make([]string, len(order))
+	stageRelations := make([]joinOrderStageRelationIdentity, len(order))
 	for ordinal, relationIndex := range order {
 		if relationIndex < 0 || relationIndex >= len(relations) {
 			return "", fmt.Errorf("Join stage fingerprint relation index %d is out of range", relationIndex)
@@ -45,9 +68,22 @@ func joinOrderStageFingerprint(relations []JoinOrderRelation, predicates []JoinO
 			return "", fmt.Errorf("Join stage fingerprint repeats relation index %d", relationIndex)
 		}
 		position[relationIndex] = ordinal
-		names[ordinal] = relations[relationIndex].Name
-		if names[ordinal] == "" {
+		relation := relations[relationIndex]
+		if relation.Name == "" {
 			return "", fmt.Errorf("Join stage fingerprint relation %d has an empty name", relationIndex)
+		}
+		histograms := make(map[string][]uint64, len(relation.KeyFrequencyHistogram))
+		for key, buckets := range relation.KeyFrequencyHistogram {
+			canonical := append([]uint64(nil), buckets...)
+			sort.Slice(canonical, func(i, j int) bool { return canonical[i] < canonical[j] })
+			histograms[key] = canonical
+		}
+		stageRelations[ordinal] = joinOrderStageRelationIdentity{
+			Name: relation.Name, Rows: relation.Rows,
+			DistinctKeys: cloneJoinDistinct(relation.DistinctKeys),
+			MaxKeyFrequency: cloneJoinDistinct(relation.MaxKeyFrequency),
+			KeyFrequencyHistogram: histograms,
+			KeyFrequencyByValue: cloneJoinValueFrequencies(relation.KeyFrequencyByValue),
 		}
 	}
 	identities := make([]joinOrderStagePredicateIdentity, 0)
@@ -71,15 +107,16 @@ func joinOrderStageFingerprint(relations []JoinOrderRelation, predicates []JoinO
 			RightKeys: append([]string(nil), rightKeys...),
 			ResidualSelectivityNumerator: predicate.ResidualSelectivityNumerator,
 			ResidualSelectivityDenominator: predicate.ResidualSelectivityDenominator,
+			ResidualKeyFrequencyByValue: cloneJoinDistinct(predicate.ResidualKeyFrequencyByValue),
 		})
 	}
 	if len(identities) == 0 {
 		return "", fmt.Errorf("Join stage fingerprint has no predicate within its relation prefix")
 	}
 	payload := struct {
-		Relations []string
+		Relations []joinOrderStageRelationIdentity
 		Predicates []joinOrderStagePredicateIdentity
-	}{Relations: names, Predicates: identities}
+	}{Relations: stageRelations, Predicates: identities}
 	encoded, err := json.Marshal(payload)
 	if err != nil { return "", fmt.Errorf("marshal Join stage identity: %w", err) }
 	sum := sha256.Sum256(encoded)
@@ -116,6 +153,7 @@ func JoinOrderStageFeedbackFromCalibration(
 			SampleCount: calibration.SampleCount,
 			ObservedRows: calibration.MedianRowsAfterStep[stage],
 			WeightPercent: blended.ObservedWeightPercent,
+			ObservedAt: calibration.LatestObservedAt,
 		}
 	}
 	return feedback, assessment, nil
