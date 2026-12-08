@@ -1118,3 +1118,37 @@ func TestOptimizeInnerJoinOrderRejectsMixedExactAndRationalResiduals(t *testing.
 	}})
 	if err == nil { t.Fatal("exact residual buckets and rational residual selectivity must be mutually exclusive") }
 }
+
+
+func TestJoinOrderExactFrequencyJoinRejectsOutputOverflow(t *testing.T) {
+	max := ^uint64(0)
+	if _, _, ok := joinOrderExactFrequencyJoin(
+		map[string]uint64{"A": max}, max,
+		map[string]uint64{"A": 2}, 2,
+	); ok {
+		t.Fatal("overflowing exact bucket product must not be reported as exact")
+	}
+	if _, _, ok := joinOrderExactFrequencyJoin(
+		map[string]uint64{"A": max / 2, "B": max / 2}, max-1,
+		map[string]uint64{"A": 2, "B": 2}, 4,
+	); ok {
+		t.Fatal("overflowing exact output sum must not be reported as exact")
+	}
+}
+
+func TestOptimizeInnerJoinOrderUsesEmptyExactResidualDistribution(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 2, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2}}},
+		{Name: "right", Rows: 3, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualKeyFrequencyByValue: map[string]uint64{},
+	}})
+	if err != nil { t.Fatal(err) }
+	if plan.EstimatedRowsAfterStep[0] != 0 || plan.EstimatedJoinKeyDistinctAfterStep[0] != 0 ||
+		plan.EstimatedJoinSkewRatioAfterStep[0] != 0 {
+		t.Fatalf("empty exact residual distribution must describe an empty result: %+v", plan)
+	}
+	if plan.UsedHeuristic { t.Fatalf("empty exact residual distribution is still exact: %+v", plan) }
+}
