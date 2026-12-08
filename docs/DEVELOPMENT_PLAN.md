@@ -1164,3 +1164,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add deterministic regression coverage for the loss and recovery.
 - [ ] Build an end-to-end connected relation graph that reaches the same frontier shape and validates returned-plan quality.
 - [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1219 — Independent continuation reservations
+
+- [x] Review the P10-1218 reserve helper for interactions between row and NDV signals.
+- [x] Remove the early return that skipped NDV reservation when the minimum-row candidate was already in Top-K.
+- [x] Add a regression assertion that explicitly exercises this interaction.
+- [ ] Construct a full connected Join graph whose real DP expansion produces the adversarial frontier and compare its final plan against exhaustive search.
+- [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
