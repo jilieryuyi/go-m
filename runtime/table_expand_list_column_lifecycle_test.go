@@ -113,3 +113,66 @@ func TestExpandListColumnCloseReleasesActiveListCursor(t *testing.T) {
 		t.Fatal("ExpandListColumn retained pending list or row state after Close")
 	}
 }
+
+
+type expandListFailureRowIterator struct {
+	row Value
+	nextCalls int
+	closeCalls int
+}
+
+func (it *expandListFailureRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *expandListFailureRowIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow(t *testing.T) {
+	itemFailure := errors.New("generated list item failed")
+	sourceListGenerator := &listGeneratorData{}
+	sourceListGenerator.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		return Value{}, false, itemFailure
+	}
+	row, err := RecordValue(RecordField{
+		Name: "items",
+		Value: Value{kind: KindList, listGenerator: sourceListGenerator},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &expandListFailureRowIterator{row: row}
+	iterator := &expandListColumnIterator{
+		inner: source,
+		column: "items",
+		outerColumnCount: 1,
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, itemFailure) {
+		t.Fatalf("Next() = (ok=%v, err=%v), want permanent list item failure", ok, firstErr)
+	}
+	if !iterator.closed || iterator.terminalErr == nil {
+		t.Fatal("permanent list item failure did not terminate the expansion iterator")
+	}
+	if iterator.items != nil || iterator.hasPendingRow || iterator.pendingRow.IsValid() ||
+		iterator.hasPendingItem || iterator.pendingItem.IsValid() || iterator.listInitialized {
+		t.Fatal("terminal expansion retained its active list cursor or pending row/item")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly one", source.closeCalls)
+	}
+	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	if ok || repeatedErr != iterator.terminalErr || !errors.Is(repeatedErr, itemFailure) {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal failure", ok, repeatedErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("repeated Next retried source Close: calls=%d", source.closeCalls)
+	}
+}
