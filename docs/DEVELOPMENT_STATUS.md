@@ -6,7 +6,7 @@ Added `runtime/table_cursor_concurrency_test.go`:
 - Closing a distinct idle ListIterator while another cursor is blocked in shared generation does not disrupt the active cursor.
 
 The tests respect the documented single-consumer boundary: no concurrent Next on the same cursor and no Next/Close race. No production API or dependency change. Details: `docs/P10-821.md`.
-- Exact test commit Actions result pending inspection.
+- Exact test commit Actions run `47963988274` completed with all five jobs failed and zero steps recorded. No Go compiler/test output was produced; validation remains blocked before runner startup.
 
 ## P10-820 — Terminal reference release and independent cursor isolation
 
