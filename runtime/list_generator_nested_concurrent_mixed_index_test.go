@@ -115,7 +115,7 @@ func TestNestedListGeneratorsConcurrentMixedIndexReadersShareMemoizedPrefix(t *t
 	if innerLength != int(count) || innerDone || innerErr != nil || innerGenerating {
 		t.Fatalf("inner state: items=%d done=%t err=%v generating=%t", innerLength, innerDone, innerErr, innerGenerating)
 	}
-	if outerLength == 0 || outerDone || outerErr != nil || outerGenerating {
-		t.Fatalf("outer state: items=%d done=%t err=%v generating=%t", outerLength, outerDone, outerErr, outerGenerating)
+	if outerLength != int(count-1) || outerDone || outerErr != nil || outerGenerating {
+		t.Fatalf("outer state: items=%d want=%d done=%t err=%v generating=%t", outerLength, count-1, outerDone, outerErr, outerGenerating)
 	}
 }
