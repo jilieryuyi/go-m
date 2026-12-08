@@ -1,3 +1,9 @@
+## P10-1050 — Check scalar key encoding against semantic equality
+
+- [x] Build scalar edge-case matrix across null, logical, number, and text.
+- [x] Assert key equality iff semantic equality for every pair.
+- [ ] Run focused tests, full suite, race, and vet.
+
 ## P10-1049 — Verify Group and Distinct share canonical key encoding
 
 - [x] Compare Group, Distinct, and value-vector encodings for supported scalar keys.
