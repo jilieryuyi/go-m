@@ -97,6 +97,23 @@ func TestTableFromRecordsSchemaDeepClonesNestedSemanticTypes(t *testing.T) {
 	assertNestedTableColumnTypeUnchanged(t, table.Columns()[0].Type)
 }
 
+func assertExtractedTableSchemaTypesUnchanged(t *testing.T, columns []TableColumn) {
+	t.Helper()
+	if len(columns) != 2 || columns[0].Name != "items" || columns[1].Name != "map" {
+		t.Fatalf("extracted schema columns = %#v", columns)
+	}
+	if columns[0].Type == nil || columns[0].Type.Kind != semantic.TypeList ||
+		columns[0].Type.Item == nil || columns[0].Type.Item.Kind != semantic.TypeNullable ||
+		columns[0].Type.Item.Item == nil || columns[0].Type.Item.Item.Name != "number" {
+		t.Fatalf("extracted list field type changed: %#v", columns[0].Type)
+	}
+	if columns[1].Type == nil || columns[1].Type.Kind != semantic.TypeFunction ||
+		len(columns[1].Type.Parameters) != 1 || columns[1].Type.Parameters[0].Type.Item.Item.Name != "number" ||
+		columns[1].Type.Return == nil || columns[1].Type.Return.Item.Item.Item.Name != "number" {
+		t.Fatalf("extracted function field type changed: %#v", columns[1].Type)
+	}
+}
+
 func TestTableTypeValueSchemaExtractionDeepClonesNestedSemanticTypes(t *testing.T) {
 	original := nestedTableColumnType()
 	value := TypeValue(original)
@@ -111,14 +128,16 @@ func TestTableTypeValueSchemaExtractionDeepClonesNestedSemanticTypes(t *testing.
 		t.Fatal("TypeValue lost its type information")
 	}
 	mutateNestedTableColumnType(&exposed)
-	assertNestedTableColumnTypeUnchanged(t, columns[0].Type)
+	assertExtractedTableSchemaTypesUnchanged(t, columns)
 
-	mutateNestedTableColumnType(columns[0].Type)
+	columns[0].Type.Item.Item.Name = "date"
+	columns[1].Type.Parameters[0].Type.Item.Item.Name = "logical"
+	columns[1].Type.Return.Item.Item.Item.Name = "text"
 	again, err := tableColumnsFromTypeValueWithContext(value, NewEvaluationContext())
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNestedTableColumnTypeUnchanged(t, again[0].Type)
+	assertExtractedTableSchemaTypesUnchanged(t, again)
 }
 
 func TestTableTypeValueSchemaExtractionHonorsCancellationAndRollsBack(t *testing.T) {
