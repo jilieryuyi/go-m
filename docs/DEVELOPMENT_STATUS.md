@@ -2,7 +2,7 @@
 
 - Added a two-row Join → Project → Filter regression: row one is emitted, then row two completes a nested dependency before its predicate exhausts the byte budget.
 - Verifies the first output remains committed, the second source row is retained, its completed thunk is reused, only the pending predicate retries, and EOF/Close remain exact. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-795.md`.
-- Exact-HEAD CI pending; prior workflow job-log downloads continue to return BlobNotFound, so earlier CI failures remain unexplained.
+- Exact code-commit workflow `47956113099` completed with all five jobs marked failed (unit tests, fuzz campaigns, static/race, runner smoke, Unicode validation). The Unit tests job log again returned BlobNotFound. A local `git clone` attempt also failed because this execution environment could not resolve github.com, so no local test result is available. Failure causes remain unverified; do not infer that the regression passed.
 
 ## P10-794 — Repeated row-level predicate dependency cancellation
 
