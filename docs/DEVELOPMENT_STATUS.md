@@ -1,7 +1,7 @@
 ## P10-798 — Close after three EvaluationContext handoffs
 
 - Added a single-row Join → Filter → Project → Distinct regression with two cancellation-driven handoffs and a successful third-context resume. Explicit Close before EOF must refund all three contexts, repeated Close must be idempotent, and the source must close once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-798.md`.
-- Test committed; local execution and exact-HEAD CI remain unverified.
+- Exact-HEAD workflow `47957099715` completed with failure: Lexer and parser fuzz campaigns: failure; Pinned Unicode table validation: failure; Runner and artifact smoke test: failure; Unit tests: failure; Static analysis and race detector: failure. The workflow summary does not reveal root causes; local execution remains unavailable because this environment cannot resolve github.com. Do not infer that the regression passed.
 
 ## P10-797 — Close refunds retained budget after Distinct comparer failure
 
