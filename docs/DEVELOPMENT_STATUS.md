@@ -30187,3 +30187,11 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Test-only integration coverage; no public API/semantics/dependency/StandardLibraryVersion change.
 - Details: `docs/P10-781.md`.
 - Validation: not executed locally; verify exact-head CI.
+
+
+## P10-782 — FullOuter Join match state across Filter
+
+- Added `runtime/table_join_filter_match_state_test.go`: a lazy FullOuter Join → Filter regression with one matching and one unmatched build row. The downstream Filter rejects the joined match and retains only synthesized right-tail rows; the expected result contains only the genuinely unmatched build row.
+- Locks down the operator boundary: downstream Filter rejection must not roll back Join's already-published match bookkeeping or cause a matched build row to be emitted again in the FullOuter right tail.
+- Test-only; no public API or production semantics change. Details: `docs/P10-782.md`.
+- Validation: not run locally; verify exact-head CI.
