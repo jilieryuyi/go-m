@@ -350,6 +350,24 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		}
 		rightMatched = make([]bool, len(right.rows))
 	}
+	if it.strategy == JoinStrategyNestedLoop {
+		it.rightRows = right
+		it.trackRight = trackRight
+		it.rightMatched = rightMatched
+		it.buckets = nil
+		it.fallbackRows = nil
+		it.hashable = false
+		it.initialized = true
+		it.matchTrackingReservation = matchTrackingReservation
+		published = true
+		if it.stats != nil {
+			it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{
+				BuildRows: uint64(len(right.rows)),
+				JoinMatchTrackingBytes: uint64(matchTrackingBytes),
+			})
+		}
+		return nil
+	}
 	if err := indexReservation.Reserve(tableHashIndexBaseBytes); err != nil {
 		return err
 	}
