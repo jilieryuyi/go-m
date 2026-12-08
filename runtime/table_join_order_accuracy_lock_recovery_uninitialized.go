@@ -1,10 +1,11 @@
 package runtime
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 // RecoverUninitializedStaleJoinOrderAccuracyLock removes a lifecycle lock
@@ -43,13 +44,11 @@ func recoverUninitializedJoinAccuracyLock(lockPath string) error {
 		return fmt.Errorf("Join accuracy lock is not uninitialized: expected an empty directory, found %d entries", len(entries))
 	}
 
-	quarantine, err := os.MkdirTemp(filepath.Dir(lockPath), filepath.Base(lockPath)+".recovery-*")
-	if err != nil {
-		return fmt.Errorf("create Join accuracy lock quarantine: %w", err)
+	var suffix [12]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return fmt.Errorf("generate Join accuracy lock quarantine name: %w", err)
 	}
-	if err := os.Remove(quarantine); err != nil {
-		return fmt.Errorf("prepare Join accuracy lock quarantine: %w", err)
-	}
+	quarantine := lockPath + ".recovery-" + hex.EncodeToString(suffix[:])
 	if err := os.Rename(lockPath, quarantine); err != nil {
 		return fmt.Errorf("quarantine uninitialized Join accuracy lock: %w", err)
 	}
