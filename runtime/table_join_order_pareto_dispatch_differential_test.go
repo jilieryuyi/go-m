@@ -87,6 +87,9 @@ func TestJoinOrderParetoImplementationsMatchPairwiseOracle(t *testing.T) {
 		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
 		}},
+		{name: "measured_batch", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesMeasured(states, nil)
+		}},
 		{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesAdaptive(states, nil)
 		}},
@@ -660,5 +663,34 @@ func TestJoinOrderParetoCompatibilityGroupsSortKeysLocallyAndDeterministically(t
 		if len(seen) != len(input) {
 			t.Fatalf("grouped %d candidates, want %d", len(seen), len(input))
 		}
+	}
+}
+
+func TestJoinOrderMeasuredCompatibilityGroupingCountersMatchBuiltGroups(t *testing.T) {
+	states := makeJoinOrderParetoPartitionedBenchmarkStates(192, 12)
+	stats := &joinOrderParetoPruneStats{}
+	groups := buildJoinOrderParetoCompatibilityGroupsMeasured(states, stats)
+	if stats.FingerprintEntries == 0 {
+		t.Fatal("measured group builder did not count fingerprint entries")
+	}
+	wantEntries, wantBuckets := 0, 0
+	for _, state := range states {
+		wantEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
+		for _, buckets := range state.valueFrequency {
+			wantEntries += len(buckets)
+			wantBuckets += len(buckets)
+		}
+	}
+	if stats.FingerprintEntries != wantEntries {
+		t.Fatalf("fingerprint entries=%d, want %d", stats.FingerprintEntries, wantEntries)
+	}
+	if stats.FingerprintBuckets != wantBuckets {
+		t.Fatalf("fingerprint buckets=%d, want %d", stats.FingerprintBuckets, wantBuckets)
+	}
+	if len(groups.byKey) != 12 {
+		t.Fatalf("compatibility groups=%d, want 12", len(groups.byKey))
+	}
+	if stats.SortComparisons == 0 {
+		t.Fatal("measured group builder did not count ordering comparisons")
 	}
 }
