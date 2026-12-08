@@ -967,8 +967,21 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 // candidate in the same feedback and accuracy lineage is no worse in every
 // modeled dimension and strictly better in at least one. Signature ordering
 // makes pair traversal deterministic despite Go map iteration order.
+type joinOrderParetoPruneStats struct {
+	Candidates int
+	Groups int
+	DominanceComparisons int
+}
+
+// pruneJoinOrderDominatedStates preserves the allocation-light production API.
+// The instrumented helper is used by tests and benchmarks only.
 func pruneJoinOrderDominatedStates(states map[string]joinOrderDPState) {
+	pruneJoinOrderDominatedStatesMeasured(states, nil)
+}
+
+func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	if len(states) < 2 {
+		if stats != nil { stats.Candidates = len(states) }
 		return
 	}
 	// Feedback lineage and statistics-map cardinalities are necessary
@@ -990,6 +1003,10 @@ func pruneJoinOrderDominatedStates(states map[string]joinOrderDPState) {
 		}
 		groups[group] = append(groups[group], key)
 	}
+	if stats != nil {
+		stats.Candidates = len(states)
+		stats.Groups = len(groups)
+	}
 	dominated := make([]string, 0, len(states)/2)
 	for _, keys := range groups {
 		if len(keys) < 2 {
@@ -1001,6 +1018,7 @@ func pruneJoinOrderDominatedStates(states map[string]joinOrderDPState) {
 				if candidateKey == otherKey {
 					continue
 				}
+				if stats != nil { stats.DominanceComparisons++ }
 				if joinOrderDPStateDominates(states[otherKey], candidate) {
 					dominated = append(dominated, candidateKey)
 					break
