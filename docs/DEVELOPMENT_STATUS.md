@@ -1,3 +1,10 @@
+## P10-791 — Join → Project → Filter predicate cancellation recovery
+
+- Added a cancellation/retry regression for a nested lazy predicate dependency after Join → Project.
+- The nested thunk cancels the first consumer context while returning a value. The test asserts the source row, completed thunk result, and committed predicate are retained; a healthy retry returns the row without repeating the predicate, thunk, or source acquisition.
+- Verifies clean EOF and exactly-once upstream Close. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-791.md`.
+- Local execution remains unverified; exact-HEAD CI is required.
+
 ## P10-790 — Join → Project → Filter dependency and lazy-field semantics
 
 - Added a three-row Join → Project → Filter regression. Project retains the predicate key and an unrelated lazy payload; Filter accepts only the middle row.
