@@ -52,3 +52,40 @@ func TestJoinOrderDPFrontierBudgetAllZeroWeightStagesUseFloor(t *testing.T) {
 		t.Fatalf("frontier budget=%d, want low-confidence floor 32", got)
 	}
 }
+
+func TestJoinOrderDPFrontierBudgetForSubsetIgnoresUnmatchedFeedback(t *testing.T) {
+	feedback := map[string]JoinOrderStageFeedback{"unmatched": {WeightPercent: 100}}
+	candidates := []joinOrderDPState{{work: 1}, {work: 2}, {work: 3}}
+	if got := joinOrderDPFrontierBudgetForSubset(feedback, candidates); got != 128 {
+		t.Fatalf("unmatched feedback budget=%d, want legacy 128", got)
+	}
+}
+
+func TestJoinOrderDPFrontierBudgetForSubsetScalesByMatchedCoverage(t *testing.T) {
+	feedback := map[string]JoinOrderStageFeedback{"matched": {WeightPercent: 100}}
+	candidates := []joinOrderDPState{
+		{feedbackApplied: true},
+		{feedbackApplied: true},
+		{},
+		{},
+	}
+	if got := joinOrderDPFrontierBudgetForSubset(feedback, candidates); got != 192 {
+		t.Fatalf("half-covered subset budget=%d, want 192", got)
+	}
+}
+
+func TestJoinOrderDPFrontierBudgetForSubsetAllMatchedUsesGlobalBudget(t *testing.T) {
+	feedback := map[string]JoinOrderStageFeedback{"matched": {WeightPercent: 100}}
+	candidates := []joinOrderDPState{{feedbackApplied: true}, {feedbackApplied: true}}
+	if got := joinOrderDPFrontierBudgetForSubset(feedback, candidates); got != 256 {
+		t.Fatalf("fully covered subset budget=%d, want 256", got)
+	}
+}
+
+func TestJoinOrderDPFrontierBudgetForSubsetZeroWeightUsesFloorWhenMatched(t *testing.T) {
+	feedback := map[string]JoinOrderStageFeedback{"zero": {WeightPercent: 0}}
+	candidates := []joinOrderDPState{{feedbackApplied: true}, {}}
+	if got := joinOrderDPFrontierBudgetForSubset(feedback, candidates); got != 80 {
+		t.Fatalf("zero-weight matched subset budget=%d, want 80", got)
+	}
+}

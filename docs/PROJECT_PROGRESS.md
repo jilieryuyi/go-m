@@ -1,3 +1,8 @@
+## P10-1168 — Local feedback coverage controls Join DP frontier
+
+Moved from a single global frontier budget to a per-subset budget. Unmatched feedback no longer reduces unrelated subsets' search budgets; matched-state coverage scales the global confidence budget relative to the 128-state legacy baseline. Added tests for zero, partial, and full coverage. Exact-HEAD validation pending.
+
+
 ## P10-1167 — Confidence aggregation ignores inactive Join feedback
 
 Updated the adaptive DP budget to exclude zero-weight feedback records from its confidence mean. This prevents inactive records from shrinking the search frontier when positive-confidence observations are present. An all-zero feedback set still receives the low-confidence exploration floor. Added regression coverage for both cases. Fingerprint matching remains exact and is not claimed to be precomputed by this change. Validation pending.

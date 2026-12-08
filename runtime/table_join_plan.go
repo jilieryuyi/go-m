@@ -345,8 +345,6 @@ func joinOrderDPFrontierBudget(feedbackByStage map[string]JoinOrderStageFeedback
 	var total uint64
 	var effectiveStages uint64
 	for _, feedback := range feedbackByStage {
-		// Zero-weight observations have no influence on cardinality estimates
-		// and must not dilute the confidence of observations that do.
 		if feedback.WeightPercent == 0 {
 			continue
 		}
@@ -363,6 +361,40 @@ func joinOrderDPFrontierBudget(feedbackByStage map[string]JoinOrderStageFeedback
 	confidence := total / effectiveStages
 	span := uint64(maximum - minimum)
 	return minimum + int((span*confidence+99)/100)
+}
+
+// joinOrderDPFrontierBudgetForSubset adapts each subset's frontier to feedback
+// that actually matched one of its candidate paths. Unmatched feedback must
+// not shrink a subset's search space. Matched coverage scales the confidence
+// budget, while the no-match case preserves the legacy exploration budget.
+func joinOrderDPFrontierBudgetForSubset(
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	candidates []joinOrderDPState,
+) int {
+	const legacy = 128
+	if len(feedbackByStage) == 0 || len(candidates) == 0 {
+		return legacy
+	}
+	matched := 0
+	for _, candidate := range candidates {
+		if candidate.feedbackApplied {
+			matched++
+		}
+	}
+	if matched == 0 {
+		return legacy
+	}
+	globalBudget := joinOrderDPFrontierBudget(feedbackByStage)
+	// Coverage is measured over distinct retained states for this subset.
+	// Integer ceiling ensures a small but real matched lineage is not erased.
+	coverageScaled := (uint64(matched)*100 + uint64(len(candidates))-1) / uint64(len(candidates))
+	if coverageScaled > 100 {
+		coverageScaled = 100
+	}
+	if globalBudget >= legacy {
+		return legacy + int((uint64(globalBudget-legacy)*coverageScaled+99)/100)
+	}
+	return legacy - int((uint64(legacy-globalBudget)*coverageScaled+99)/100)
 }
 
 func joinOrderLexicographicallyLess(left, right []int) bool {
@@ -560,7 +592,6 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		}
 	}
 	fullMask := uint64(1<<len(relations)) - 1
-	maxStatesPerSubset := joinOrderDPFrontierBudget(feedbackByStage)
 	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
 	for start, relation := range relations {
 		mask := uint64(1) << start
@@ -816,12 +847,13 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// This keeps an unmodified search lineage alive through every subset
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
-			if len(states[nextMask]) > maxStatesPerSubset {
+			if len(states[nextMask]) > 128 {
 				candidates := make([]joinOrderDPState, 0, len(states[nextMask]))
 				for _, candidateState := range states[nextMask] {
 					candidates = append(candidates, candidateState)
 				}
-				states[nextMask] = retainJoinOrderDPFrontier(candidates, maxStatesPerSubset, len(feedbackByStage) > 0)
+				budget := joinOrderDPFrontierBudgetForSubset(feedbackByStage, candidates)
+				states[nextMask] = retainJoinOrderDPFrontier(candidates, budget, len(feedbackByStage) > 0)
 			}
 			}
 		}

@@ -1,3 +1,7 @@
+## P10-1168 — Allocate Join DP frontier budget by actual subset coverage
+
+Frontier pruning now derives a per-subset budget from candidate states that actually consumed matching positive-weight feedback. Subsets with no matched state retain the legacy 128-state budget; partial coverage scales the confidence budget toward its configured floor or ceiling. Baseline reservation and deterministic ordering remain intact. Added coverage regressions. Validation pending. Details: docs/P10-1168.md.
+
 ## P10-1167 — Exclude zero-weight observations from Join DP confidence aggregation
 
 Frontier confidence now averages only positive-weight stage observations. Zero-weight records no longer dilute active evidence; a supplied all-zero set retains the 32-state exploration floor, while no feedback retains the 128-state legacy budget. Added mixed-weight and all-zero regressions. Exact-HEAD validation remains pending. Details: docs/P10-1167.md.
