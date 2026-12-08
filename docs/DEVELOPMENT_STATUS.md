@@ -1,7 +1,7 @@
 ## P10-799 — Stable repeated EOF and Close lifecycle
 
 - Added a one-row Join → Filter → Project → Distinct terminal-state regression. It checks repeated EOF, Close after EOF, repeated Close, and Next after Close following EOF without extra source advancement, predicate replay, or retained budget. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-799.md`.
-- Test committed; local execution and exact-HEAD CI outcome are recorded below when available.
+- Exact-HEAD workflow `47957394512` completed with failure in all five jobs (runner smoke, Unicode validation, fuzz, unit tests, static/race). Downloading the Unit tests job log returned GitHub/Azure `BlobNotFound`; the root causes and Go test result remain unknown. Local execution is also unavailable because this environment cannot resolve github.com. Do not infer a test pass.
 
 ## P10-798 — Close after three EvaluationContext handoffs
 
