@@ -226,6 +226,30 @@ func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uin
 	return rows, ndv, skewRatio
 }
 
+// joinOrderStatsValue reads a branch-local statistics map, falling back to
+// its immutable parent while the branch has not needed a private copy.
+func joinOrderStatsValue(current, parent map[string]uint64, key string) uint64 {
+	if current != nil { return current[key] }
+	return parent[key]
+}
+
+// joinOrderStatsHas distinguishes an absent key from a present zero estimate.
+func joinOrderStatsHas(current, parent map[string]uint64, key string) bool {
+	if current != nil { _, ok := current[key]; return ok }
+	_, ok := parent[key]
+	return ok
+}
+
+// setJoinOrderStatsValue performs copy-on-write: unchanged values keep sharing
+// the parent map; the first actual mutation creates a branch-owned copy.
+func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64, key string, value uint64) {
+	if *current == nil {
+		if prior, ok := parent[key]; ok && prior == value { return }
+		*current = cloneJoinDistinct(parent)
+	}
+	if (*current)[key] != value { (*current)[key] = value }
+}
+
 func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 	dst := make(map[string]uint64, len(src))
 	for key, value := range src { dst[key] = value }
@@ -1012,22 +1036,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// Keep parent statistics immutable and share them until a value
 			// actually changes in this branch. The first write takes a private copy.
 			var nextDistinct map[string]uint64
-			getDistinct := func(key string) uint64 {
-				if nextDistinct != nil { return nextDistinct[key] }
-				return state.distinct[key]
-			}
-			hasDistinct := func(key string) bool {
-				if nextDistinct != nil { _, ok := nextDistinct[key]; return ok }
-				_, ok := state.distinct[key]
-				return ok
-			}
-			setDistinct := func(key string, value uint64) {
-				if nextDistinct == nil {
-					if prior, ok := state.distinct[key]; ok && prior == value { return }
-					nextDistinct = cloneJoinDistinct(state.distinct)
-				}
-				if nextDistinct[key] != value { nextDistinct[key] = value }
-			}
+			getDistinct := func(key string) uint64 { return joinOrderStatsValue(nextDistinct, state.distinct, key) }
+			hasDistinct := func(key string) bool { return joinOrderStatsHas(nextDistinct, state.distinct, key) }
+			setDistinct := func(key string, value uint64) { setJoinOrderStatsValue(&nextDistinct, state.distinct, key, value) }
 			for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
 			for key, ndv := range relations[candidate].DistinctKeys {
 				setDistinct(joinKeyID(candidate, key), minUint64(ndv, nextRows))
@@ -1048,17 +1059,8 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				}
 			}
 			var nextMaxFrequency map[string]uint64
-			getMaxFrequency := func(key string) uint64 {
-				if nextMaxFrequency != nil { return nextMaxFrequency[key] }
-				return state.maxFrequency[key]
-			}
-			setMaxFrequency := func(key string, value uint64) {
-				if nextMaxFrequency == nil {
-					if prior, ok := state.maxFrequency[key]; ok && prior == value { return }
-					nextMaxFrequency = cloneJoinDistinct(state.maxFrequency)
-				}
-				if nextMaxFrequency[key] != value { nextMaxFrequency[key] = value }
-			}
+			getMaxFrequency := func(key string) uint64 { return joinOrderStatsValue(nextMaxFrequency, state.maxFrequency, key) }
+			setMaxFrequency := func(key string, value uint64) { setJoinOrderStatsValue(&nextMaxFrequency, state.maxFrequency, key, value) }
 			// Filtering can only reduce a propagated bucket-count upper bound.
 			for key, frequency := range state.maxFrequency {
 				setMaxFrequency(key, minUint64(frequency, nextRows))
