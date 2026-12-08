@@ -1,3 +1,7 @@
+## P10-1238 — End-to-end Join frontier capacity regret
+
+Added an unexported diagnostic frontier-capacity ceiling; zero preserves the existing production budget, while positive values clamp only the computed subset budget. Added six-relation chain/star/cycle/dense tests at K=1..256 that execute the real optimizer transition engine and compare completed-plan estimated work with the independent exhaustive connected-order oracle. Logs absolute plan regret and heuristic-pruning status. Regret is intentionally not required to be monotonic in K. Public optimizer behavior remains unchanged. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1238.md`.
+
 ## P10-1237 — Exhaustive Join frontier signal-allocation oracle
 
 Added an independent test-only exhaustive subset selector for the six reservation signals: baseline, minimum rows, per-key maximum NDV, and per-key minimum normalized skew. For K=2..8 it enumerates all subsets that preserve baseline, maximizes distinct signal coverage, then minimizes total estimated work. Tests compare production retention against the oracle and log coverage/work regret; an independent exact-ratio implementation and candidate-order permutation test guard oracle determinism. This is a bounded synthetic signal objective, not an end-to-end Join-plan oracle; no production policy changed. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1237.md`.
