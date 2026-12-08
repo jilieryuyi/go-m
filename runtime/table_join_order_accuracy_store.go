@@ -11,9 +11,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
-	"strings"
 )
 
 // JoinOrderAccuracyStore persists versioned tracker snapshots. Implementations
@@ -206,7 +206,7 @@ func (store *FileJoinOrderAccuracyStore) CleanupOrphanedTempFiles(olderThan time
 	var cleanupErr error
 	for _, entry := range entries {
 		name := entry.Name()
-		if !strings.HasPrefix(name, ".join-accuracy-") || !strings.HasSuffix(name, ".tmp") {
+		if !strings.HasPrefix(name, joinAccuracyTempPrefix(store.Path)) || !strings.HasSuffix(name, ".tmp") {
 			continue
 		}
 		info, infoErr := entry.Info()
@@ -362,6 +362,15 @@ func (store *FileJoinOrderAccuracyStore) writeSnapshotAtomically(path string, da
 	return writeJoinAccuracySnapshotAtomicallyWithOps(path, data, ops)
 }
 
+func joinAccuracyTempPrefix(snapshotPath string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(snapshotPath)))
+	return fmt.Sprintf(".join-accuracy-%x-", sum[:8])
+}
+
+func joinAccuracyTempPattern(snapshotPath string) string {
+	return joinAccuracyTempPrefix(snapshotPath) + "*.tmp"
+}
+
 func writeJoinAccuracySnapshotAtomically(path string, data []byte) error {
 	return writeJoinAccuracySnapshotAtomicallyWithOps(path, data, osJoinAccuracyAtomicFileOps{})
 }
@@ -370,7 +379,7 @@ func writeJoinAccuracySnapshotAtomically(path string, data []byte) error {
 // single store instance; production callers always use the OS implementation.
 func writeJoinAccuracySnapshotAtomicallyWithOps(path string, data []byte, ops joinAccuracyAtomicFileOps) error {
 	dir := filepath.Dir(path)
-	file, err := ops.CreateTemp(dir, ".join-accuracy-*.tmp")
+	file, err := ops.CreateTemp(dir, joinAccuracyTempPattern(path))
 	if err != nil {
 		return fmt.Errorf("create temporary snapshot: %w", err)
 	}
