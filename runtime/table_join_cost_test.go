@@ -191,3 +191,18 @@ func TestEstimateJoinCostFromOperatorStatsSaturatesAndClamps(t *testing.T) {
 		t.Fatalf("fallback rows should clamp to zero when hash rows exceed build rows: %+v", got)
 	}
 }
+
+func TestChooseJoinStrategyFromOperatorStats(t *testing.T) {
+	stats := TableOperatorStats{
+		BuildRows: 10000, ProbeRows: 10000,
+		JoinHashDistinctKeys: 10000, JoinHashIndexBytes: 1024,
+	}
+	got := ChooseJoinStrategyFromOperatorStats(stats, 1<<20)
+	if got.Strategy != JoinStrategyHash {
+		t.Fatalf("expected hash strategy from observed stats: %+v", got)
+	}
+	got = ChooseJoinStrategyFromOperatorStats(stats, 512)
+	if got.Strategy != JoinStrategyNestedLoop || got.Reason != "hash build state exceeds the memory budget" {
+		t.Fatalf("expected observed memory usage to reject hash strategy: %+v", got)
+	}
+}
