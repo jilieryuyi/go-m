@@ -172,8 +172,8 @@ func (strategy JoinStrategy) String() string {
 	}
 }
 
-// JoinStrategyDecision compares a hash join against a simple nested-loop
-// implementation using the same relative cost units.
+// JoinStrategyDecision compares the hash and nested-loop implementations
+// using the same relative work units.
 type JoinStrategyDecision struct {
 	Strategy JoinStrategy
 	Hash JoinCostEstimate
