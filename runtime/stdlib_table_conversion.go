@@ -157,10 +157,23 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
 	}
 	if itemCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
-	rows := make([]Value, 0)
+	// The source length is known before construction. Reserve the exact
+	// result-row backing array up front and allocate that exact capacity;
+	// appending into a zero-capacity slice would geometrically over-allocate
+	// while the former per-row charge covered only logical slots.
+	const resultRowSlotBytes int64 = 24
+	maxInt64 := int64(^uint64(0) >> 1)
+	if itemCount > maxInt64/resultRowSlotBytes {
+		return Value{}, fmt.Errorf("Table.FromList result capacity size overflow")
+	}
 	// All output-owned charges are transactional: if any later row, splitter,
 	// or table materialization fails, no partial constructor result is published.
 	outputReservation := newRetainedByteReservation(ctx)
+	if err := outputReservation.Reserve(itemCount * resultRowSlotBytes); err != nil {
+		outputReservation.Release()
+		return Value{}, fmt.Errorf("Table.FromList result capacity: %w", err)
+	}
+	rows := make([]Value, 0, int(itemCount))
 	published := false
 	defer func() {
 		if !published {
@@ -233,9 +246,6 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 		if err := reserveTableConversionBytesWithReservation(outputReservation, 1, int64(columnCount), "Table.FromList"); err != nil {
 			return Value{}, fmt.Errorf("item %d: %w", index, err)
-		}
-		if err := outputReservation.Reserve(24); err != nil {
-			return Value{}, fmt.Errorf("Table.FromList item %d result slot: %w", index, err)
 		}
 		fields := make([]RecordField, columnCount)
 		for columnIndex := 0; columnIndex < columnCount; columnIndex++ {
