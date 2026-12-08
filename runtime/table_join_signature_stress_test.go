@@ -844,3 +844,51 @@ func TestJoinOrderDPDominanceAcceptsMatchingZeroFrequencyValueKeys(t *testing.T)
 		t.Fatal("matching zero-frequency value keys should remain comparable")
 	}
 }
+
+func TestJoinOrderDPDominanceGeneratedPartialOrderProperties(t *testing.T) {
+	rng := rand.New(rand.NewSource(1280))
+	states := make([]joinOrderDPState, 96)
+	for i := range states {
+		states[i] = joinOrderDPState{
+			rows: uint64(rng.Intn(8) + 1),
+			work: uint64(rng.Intn(8) + 1),
+			heuristic: rng.Intn(2) == 1,
+			feedbackApplied: rng.Intn(2) == 1,
+			distinct: map[string]uint64{
+				"key-a": uint64(rng.Intn(5)),
+				"key-b": uint64(rng.Intn(5)),
+			},
+			maxFrequency: map[string]uint64{
+				"key-a": uint64(rng.Intn(8)),
+				"key-b": uint64(rng.Intn(8)),
+			},
+			valueFrequency: map[string]map[string]uint64{
+				"key-a": {
+					"value-0": uint64(rng.Intn(4)),
+					"value-1": uint64(rng.Intn(4)),
+				},
+				"key-b": {
+					"value-0": uint64(rng.Intn(4)),
+					"value-1": uint64(rng.Intn(4)),
+				},
+			},
+		}
+	}
+
+	for i := range states {
+		for j := range states {
+			if !joinOrderDPStateDominates(states[i], states[j]) {
+				continue
+			}
+			if joinOrderDPStateDominates(states[j], states[i]) {
+				t.Fatalf("dominance is not asymmetric for generated states %d and %d: left=%+v right=%+v", i, j, states[i], states[j])
+			}
+			for k := range states {
+				if joinOrderDPStateDominates(states[j], states[k]) &&
+					!joinOrderDPStateDominates(states[i], states[k]) {
+					t.Fatalf("dominance is not transitive for generated states %d, %d, %d", i, j, k)
+				}
+			}
+		}
+	}
+}
