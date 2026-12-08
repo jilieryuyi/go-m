@@ -1,3 +1,10 @@
+## P10-1039 — Reduce temporary allocations in Join key encoding
+
+- [x] Replace per-component `strconv.Itoa` with stack-buffer `strconv.AppendInt` in Join key encoding.
+- [x] Preserve the existing encoded format and composite-value fallback behavior.
+- [x] Add exact encoding coverage, including UTF-8 byte-length semantics, and an allocation benchmark.
+- [ ] Run gofmt, focused regression, benchmark, full suite, race, and vet on exact HEAD.
+
 ## P10-1038 — Differential Join oracle and composite-key arity benchmarks
 
 - [x] Add deterministic duplicate-key Join inputs and an independent nested-loop oracle.
