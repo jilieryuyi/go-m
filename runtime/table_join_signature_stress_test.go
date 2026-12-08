@@ -140,6 +140,48 @@ func TestJoinOrderSignatureWorkspaceSkipsScratchForSingletonBuckets(t *testing.T
 	}
 }
 
+func TestJoinOrderSignatureWorkspaceClearsRetainedStringReferences(t *testing.T) {
+	workspace := new(joinOrderSignatureWorkspace)
+	large := joinOrderDPState{
+		distinct: map[string]uint64{"distinct-key-a": 1, "distinct-key-b": 2, "distinct-key-c": 3},
+		valueFrequency: map[string]map[string]uint64{
+			"distribution-a": {"value-a1": 1, "value-a2": 2, "value-a3": 3},
+			"distribution-b": {"value-b1": 4, "value-b2": 5},
+		},
+	}
+	_ = workspace.signature(large)
+	if cap(workspace.keys) == 0 || cap(workspace.valueKeys) == 0 || cap(workspace.values) == 0 {
+		t.Fatal("large signature did not populate all expected scratch buffers")
+	}
+
+	small := joinOrderDPState{
+		distinct: map[string]uint64{"small-key": 1},
+		valueFrequency: map[string]map[string]uint64{"small-distribution": {"only": 1}},
+	}
+	_ = workspace.signature(small)
+
+	assertCleared := func(name string, values []string) {
+		t.Helper()
+		if len(values) != 0 {
+			t.Fatalf("%s scratch should be retained at zero length, got %d", name, len(values))
+		}
+	}
+	assertBackingCleared := func(name string, values []string) {
+		t.Helper()
+		for i, value := range values {
+			if value != "" {
+				t.Fatalf("%s backing slot %d retains %q", name, i, value)
+			}
+		}
+	}
+	assertCleared("keys", workspace.keys)
+	assertCleared("valueKeys", workspace.valueKeys)
+	assertCleared("values", workspace.values)
+	assertBackingCleared("keys", workspace.keys[:cap(workspace.keys)])
+	assertBackingCleared("valueKeys", workspace.valueKeys[:cap(workspace.valueKeys)])
+	assertBackingCleared("values", workspace.values[:cap(workspace.values)])
+}
+
 func TestJoinOrderStateSignatureTreatsNilAndEmptyMapsEqually(t *testing.T) {
 	nilMaps := joinOrderDPState{rows: 42}
 	emptyMaps := joinOrderDPState{

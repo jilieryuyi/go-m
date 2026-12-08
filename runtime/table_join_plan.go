@@ -479,9 +479,16 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	} else {
 		for _, key := range valueKeys { appendValueDistribution(key) }
 	}
-	workspace.keys = keys
-	workspace.valueKeys = valueKeys
-	workspace.values = values
+	// Scratch slices contain references into candidate statistics maps.
+	// Clear their full backing arrays before retaining them: clearing only the
+	// current lengths would leave stale tail entries after a large-to-small
+	// workspace reuse and could keep obsolete key/value strings alive.
+	clear(keys[:cap(keys)])
+	clear(valueKeys[:cap(valueKeys)])
+	clear(values[:cap(values)])
+	workspace.keys = keys[:0]
+	workspace.valueKeys = valueKeys[:0]
+	workspace.values = values[:0]
 	return encoded.String()
 }
 // joinOrderDPFrontierBudget maps the confidence-weighted feedback supplied

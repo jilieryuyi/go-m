@@ -5302,3 +5302,8 @@ Replaced the temporary byte-slice-plus-string conversion in canonical Join DP si
 ## P10-1197 — Skip singleton Join signature sorting scratch
 
 Changed Join DP signature workspace sizing so the reusable bucket-value sorting slice is allocated only when at least one exact value-frequency bucket contains multiple entries. Singleton buckets already use direct encoding and do not need sorting scratch. Added regression coverage for the no-allocation singleton path and the subsequent multi-value path, including canonical-signature parity. The signature format and workspace ownership are unchanged. Go tests and benchmarks have not been executed in this environment; no measured allocation or latency improvement is claimed. Details: `docs/P10-1197.md`.
+
+
+## P10-1198 — Clear retained Join signature scratch references
+
+Join signature workspaces now clear the full backing arrays of their reusable key and value sorting slices after encoding, then retain the zero-length slices for capacity reuse. This prevents strings from prior candidate states remaining reachable through unused tail slots after large-to-small workspace reuse. The signature output is already materialized as an independent string before scratch cleanup, so canonical encoding and caller ownership are unchanged. Added a regression test that exercises large-to-small reuse and inspects the complete backing arrays. Tests and benchmarks have not been run locally; no measured performance claim is made. Details: `docs/P10-1198.md`.

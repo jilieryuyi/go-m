@@ -1,3 +1,4 @@
+- [P10-1198 — Clear retained Join signature scratch references](docs/P10-1198.md)
 - [P10-1197 — Skip singleton Join signature sorting scratch](docs/P10-1197.md)
 - [P10-1186 — Skip heap setup when the complete frontier fits](docs/P10-1186.md)
 - [P10-1185 — Reuse signature sorting scratch and broaden Join graph benchmarks](docs/P10-1185.md)
