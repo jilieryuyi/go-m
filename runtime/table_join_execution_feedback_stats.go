@@ -6,12 +6,12 @@ import (
 )
 
 // JoinOperatorFeedback is the execution telemetry attributed to one logical
-// Join plan node. These counters describe work and matching, not output
-// cardinality; RowsOut is intentionally not inferred from Matches because
-// outer/semi/anti joins have different emission semantics.
+// Join plan node. RowsOut is counted at the iterator emission boundary and
+// is not inferred from Matches because outer/semi/anti joins have different
+// emission semantics.
 type JoinOperatorFeedback struct {
 	NodeID string
-		BuildRows uint64
+	BuildRows uint64
 	RowsOut uint64
 	ProbeRows uint64
 	CandidatePairs uint64
