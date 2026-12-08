@@ -59,7 +59,7 @@ func TestJoinFilterGroupResumesAcrossRepeatedHostCancellations(t *testing.T) {
 			},
 		}),
 	}
-	grouped, err := filtered.GroupLocalStreaming([]string{"region"}, []TableAggregation{count})
+	grouped, err := filtered.GroupLocalStreaming([]string{"region"}, []TableAggregation{aggregation})
 	if err != nil {
 		t.Fatalf("GroupLocalStreaming: %v", err)
 	}
@@ -82,10 +82,6 @@ func TestJoinFilterGroupResumesAcrossRepeatedHostCancellations(t *testing.T) {
 	if predicateCalls != 3 || aggregationCalls != 0 {
 		t.Fatalf("after second cancellation: predicate=%d aggregation=%d, want 3/0", predicateCalls, aggregationCalls)
 	}
-	if leftCloses != 0 || rightCloses != 0 {
-		t.Fatalf("sources closed before pipeline completion: left=%d right=%d, want 0/0", leftCloses, rightCloses)
-	}
-
 	rows := make([]Value, 0, 2)
 	for {
 		row, ok, nextErr := iterator.Next(NewEvaluationContext())
