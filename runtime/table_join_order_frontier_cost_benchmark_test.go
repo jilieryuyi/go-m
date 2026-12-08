@@ -56,10 +56,10 @@ func makeJoinOrderRetentionBenchmarkCandidates(count int) []joinOrderDPRankedSta
 func TestJoinOrderFrontierDiversityReservesLeastSkewContinuation(t *testing.T) {
 	candidates := []joinOrderDPRankedState{
 		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, order: []int{0, 1}, distinct: map[string]uint64{"customer_id": 10}, maxFrequency: map[string]uint64{"customer_id": 50}}},
-		{signature: "cheap-2", state: joinOrderDPState{work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
-		{signature: "cheap-3", state: joinOrderDPState{work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30}}},
-		{signature: "cheap-4", state: joinOrderDPState{work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20}}},
-		{signature: "least-skew", state: joinOrderDPState{work: 90, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
+		{signature: "cheap-2", state: joinOrderDPState{feedbackApplied: true, work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
+		{signature: "cheap-3", state: joinOrderDPState{feedbackApplied: true, work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30}}},
+		{signature: "cheap-4", state: joinOrderDPState{feedbackApplied: true, work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20}}},
+		{signature: "least-skew", state: joinOrderDPState{feedbackApplied: true, work: 90, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
 	}
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		joinOrderFrontierCandidateSource{ranked: candidates}, 4, true, nil,
@@ -111,10 +111,10 @@ func BenchmarkJoinOrderFrontierRetentionPolicy(b *testing.B) {
 func TestJoinOrderLeastSkewReservationIsPermutationInvariant(t *testing.T) {
 	candidates := []joinOrderDPRankedState{
 		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, order: []int{0, 1}, distinct: map[string]uint64{"customer_id": 10}, maxFrequency: map[string]uint64{"customer_id": 50}}},
-		{signature: "cheap-2", state: joinOrderDPState{work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
-		{signature: "cheap-3", state: joinOrderDPState{work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30}}},
-		{signature: "cheap-4", state: joinOrderDPState{work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20}}},
-		{signature: "least-skew", state: joinOrderDPState{work: 90, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
+		{signature: "cheap-2", state: joinOrderDPState{feedbackApplied: true, work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
+		{signature: "cheap-3", state: joinOrderDPState{feedbackApplied: true, work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30}}},
+		{signature: "cheap-4", state: joinOrderDPState{feedbackApplied: true, work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20}}},
+		{signature: "least-skew", state: joinOrderDPState{feedbackApplied: true, work: 90, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1}}},
 	}
 	retain := func(input []joinOrderDPRankedState) map[string]joinOrderDPState {
 		return retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
@@ -157,11 +157,11 @@ func TestJoinOrderSkewRatioUsesNormalizedLargestBucket(t *testing.T) {
 func TestJoinOrderLeastSkewReservationIsIndependentPerKey(t *testing.T) {
 	candidates := []joinOrderDPRankedState{
 		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, order: []int{0, 1}, distinct: map[string]uint64{"customer_id": 10, "region_id": 10}, maxFrequency: map[string]uint64{"customer_id": 50, "region_id": 50}}},
-		{signature: "cheap-2", state: joinOrderDPState{work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20, "region_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40, "region_id": 40}}},
-		{signature: "cheap-3", state: joinOrderDPState{work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30, "region_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30, "region_id": 30}}},
-		{signature: "max-ndv", state: joinOrderDPState{work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40, "region_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20, "region_id": 20}}},
-		{signature: "least-skew-customer", state: joinOrderDPState{work: 80, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5, "region_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1, "region_id": 100}}},
-		{signature: "least-skew-region", state: joinOrderDPState{work: 90, rows: 1000, order: []int{5, 6}, distinct: map[string]uint64{"customer_id": 5, "region_id": 5}, maxFrequency: map[string]uint64{"customer_id": 100, "region_id": 1}}},
+		{signature: "cheap-2", state: joinOrderDPState{feedbackApplied: true, work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20, "region_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40, "region_id": 40}}},
+		{signature: "cheap-3", state: joinOrderDPState{feedbackApplied: true, work: 3, rows: 100, order: []int{2, 3}, distinct: map[string]uint64{"customer_id": 30, "region_id": 30}, maxFrequency: map[string]uint64{"customer_id": 30, "region_id": 30}}},
+		{signature: "max-ndv", state: joinOrderDPState{feedbackApplied: true, work: 4, rows: 100, order: []int{3, 4}, distinct: map[string]uint64{"customer_id": 40, "region_id": 40}, maxFrequency: map[string]uint64{"customer_id": 20, "region_id": 20}}},
+		{signature: "least-skew-customer", state: joinOrderDPState{feedbackApplied: true, work: 80, rows: 1000, order: []int{4, 5}, distinct: map[string]uint64{"customer_id": 5, "region_id": 5}, maxFrequency: map[string]uint64{"customer_id": 1, "region_id": 100}}},
+		{signature: "least-skew-region", state: joinOrderDPState{feedbackApplied: true, work: 90, rows: 1000, order: []int{5, 6}, distinct: map[string]uint64{"customer_id": 5, "region_id": 5}, maxFrequency: map[string]uint64{"customer_id": 100, "region_id": 1}}},
 	}
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		joinOrderFrontierCandidateSource{ranked: candidates}, 5, true, nil,
