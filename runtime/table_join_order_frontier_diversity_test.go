@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"fmt"
 	"math/rand"
 	"testing"
 )
@@ -144,5 +143,4 @@ func TestJoinOrderParetoPruningThenDiversityRetention(t *testing.T) {
 			t.Errorf("all-fit retention lost Pareto state %q", signature)
 		}
 	}
-	_ = fmt.Sprintf // keep diagnostic formatting available for future fixture extensions
 }
