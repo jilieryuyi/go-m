@@ -147,6 +147,17 @@ func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
 	result, err := NewLazyTable(columns,func()(TableRowIterator,error){
 		source,err:=t.Iterate();if err!=nil{return nil,err}
 		return &transformTableIterator{inner:source,label:"Table.RenameColumns",transform:func(row Value,ctx *EvaluationContext)(Value,error){
+			// Renaming changes only field labels. Preserve lazy field thunks
+			// rather than forcing every field merely to rebuild the record.
+			if row.lazyFields != nil {
+				fields := make([]LazyRecordField, len(row.lazyFields))
+				for i, field := range row.lazyFields {
+					name := field.Name
+					if replacement, ok := renameMap[name]; ok { name = replacement }
+					fields[i] = LazyRecordField{Name: name, Thunk: field.Thunk}
+				}
+				return lazyRecordValue(fields), nil
+			}
 			fields,err:=row.FieldsWithContext(ctx);if err!=nil{return Value{},err}
 			for i:=range fields{if replacement,ok:=renameMap[fields[i].Name];ok{fields[i].Name=replacement}}
 			return RecordValue(fields...)
