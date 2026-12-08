@@ -1,3 +1,7 @@
+## P10-846 — Delayed Buffer snapshot reservation ownership
+
+Retain the exact materialization reservation beside the delayed shared snapshot instead of discarding the token. Add regression coverage proving that an individual reader Close cannot release a snapshot still shared by the delayed table. Next design a table-level shared-resource lifetime contract (active-reader leases, idempotent disposal, and safe release ordering) before introducing any automatic refund. Validate focused and race tests before broadening to other operators.
+
 ## P10-845 — Table.View and delayed Buffer composition
 
 Add an integration regression that composes Table.View.GetRows with delayed Table.Buffer. Cancel the consumer at the delayed snapshot publication boundary, retry the same view cursor with a fresh EvaluationContext, and verify a new view cursor independently reuses the same snapshot. Assert exactly-once source open/Close. Keep this as test evidence only unless it exposes a production defect; separately design deterministic snapshot disposal and reservation ownership.
