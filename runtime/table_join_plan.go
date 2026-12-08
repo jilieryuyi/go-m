@@ -82,7 +82,7 @@ func (t *Table) JoinLazyWithPhysicalPlan(right *Table, leftKeys, rightKeys []str
 	if !plan.Executable {
 		return nil, fmt.Errorf("physical join plan is not executable: %s", plan.Reason)
 	}
-	if plan.ExecutableStrategy != JoinStrategyHash {
+	if plan.ExecutableStrategy != JoinStrategyHash && plan.ExecutableStrategy != JoinStrategyNestedLoop {
 		return nil, fmt.Errorf("physical join algorithm %d is not implemented", plan.ExecutableStrategy)
 	}
 	if plan.BuildSide != JoinBuildSideRight {
