@@ -432,6 +432,100 @@ func makeJoinOrderParetoShapeWorkload(count int, wide bool) map[string]joinOrder
 	return states
 }
 
+func makeJoinOrderParetoGroupDistribution(count, groupCount, skewPercent int) map[string]joinOrderDPState {
+	if groupCount < 1 { groupCount = 1 }
+	if groupCount > count { groupCount = count }
+	if skewPercent < 0 { skewPercent = 0 }
+	if skewPercent > 100 { skewPercent = 100 }
+	groupSizes := make([]int, groupCount)
+	if groupCount == 1 {
+		groupSizes[0] = count
+	} else {
+		large := (count * skewPercent) / 100
+		if large < 1 { large = 1 }
+		if large > count-groupCount+1 { large = count-groupCount+1 }
+		groupSizes[0] = large
+		remaining := count - large
+		for i := 0; i < remaining; i++ {
+			groupSizes[1+i%(groupCount-1)]++
+		}
+	}
+	states := make(map[string]joinOrderDPState, count)
+	index := 0
+	for group, size := range groupSizes {
+		for position := 0; position < size; position++ {
+			states[fmt.Sprintf("distribution-%03d-%05d", group, index)] = joinOrderDPState{
+				work: uint64(position + 1),
+				rows: uint64(size - position),
+				distinct: map[string]uint64{fmt.Sprintf("d%d", group): uint64(10 + position%3)},
+				maxFrequency: map[string]uint64{fmt.Sprintf("m%d", group): uint64(2 + position%2)},
+				valueFrequency: map[string]map[string]uint64{
+					fmt.Sprintf("h%d", group): {"a": 3, "b": 7},
+				},
+			}
+			index++
+		}
+	}
+	return states
+}
+
+func TestJoinOrderParetoGroupDistributionMatrix(t *testing.T) {
+	for _, count := range []int{32, 96} {
+		for _, groups := range []int{1, 2, 8, 24} {
+			if groups > count { continue }
+			for _, skew := range []int{0, 75, 95} {
+				t.Run(fmt.Sprintf("states_%d/groups_%d/skew_%d", count, groups, skew), func(t *testing.T) {
+					base := makeJoinOrderParetoGroupDistribution(count, groups, skew)
+					want := cloneJoinOrderDPStateMap(base)
+					pruneJoinOrderDominatedStatesPairwise(want, nil)
+					got := cloneJoinOrderDPStateMap(base)
+					stats := joinOrderParetoPruneStats{}
+					pruneJoinOrderDominatedStatesMeasured(got, &stats)
+					if len(got) != len(want) {
+						t.Fatalf("frontier width=%d, pairwise=%d", len(got), len(want))
+					}
+					for key := range want {
+						if _, ok := got[key]; !ok {
+							t.Fatalf("production partition omitted pairwise frontier key %q", key)
+						}
+					}
+					if stats.Groups != groups || stats.GroupedCandidates != count {
+						t.Fatalf("group accounting=%+v, want groups=%d candidates=%d", stats, groups, count)
+					}
+				})
+			}
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoGroupDistribution(b *testing.B) {
+	for _, groups := range []int{1, 4, 16, 64} {
+		for _, skew := range []int{0, 75, 95} {
+			if groups == 1 && skew != 0 { continue }
+			base := makeJoinOrderParetoGroupDistribution(256, groups, skew)
+			b.Run(fmt.Sprintf("groups_%d/skew_%d", groups, skew), func(b *testing.B) {
+				b.ReportAllocs()
+				var stats joinOrderParetoPruneStats
+				frontierWidth := 0
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					b.StopTimer()
+					states := cloneJoinOrderDPStateMap(base)
+					stats = joinOrderParetoPruneStats{}
+					b.StartTimer()
+					pruneJoinOrderDominatedStatesMeasured(states, &stats)
+					frontierWidth = len(states)
+				}
+				b.ReportMetric(float64(stats.FingerprintEntries), "fingerprint-entries/op")
+				b.ReportMetric(float64(stats.SortComparisons), "sort-comparisons/op")
+				b.ReportMetric(float64(stats.DominanceComparisons), "comparisons/op")
+				b.ReportMetric(float64(stats.Groups), "groups/op")
+				b.ReportMetric(float64(frontierWidth), "frontier-width/op")
+			})
+		}
+	}
+}
+
 func TestJoinOrderParetoStageCounters(t *testing.T) {
 	states := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(64)
 	stats := joinOrderParetoPruneStats{}
