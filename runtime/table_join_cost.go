@@ -43,14 +43,27 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	if in.TracksBuildRows {
 		out.TrackingCost = in.BuildRows
 	}
-	distinctKeys := in.DistinctKeys
-	// Infer cardinality when only duplicate-row telemetry is available.
-	if distinctKeys == 0 && in.BuildRows > 0 {
-		if in.DuplicateRows < in.BuildRows { distinctKeys = in.BuildRows - in.DuplicateRows } else { distinctKeys = 1 }
+	hashableRows := in.BuildRows
+	if in.FallbackRows >= hashableRows {
+		hashableRows = 0
+	} else {
+		hashableRows -= in.FallbackRows
 	}
-	if distinctKeys > in.BuildRows { distinctKeys = in.BuildRows }
+	distinctKeys := in.DistinctKeys
+	// Infer cardinality from hashable rows only; non-hashable composite keys
+	// live in a separate fallback index and must not inflate hash buckets.
+	if distinctKeys == 0 && hashableRows > 0 {
+		if in.DuplicateRows < hashableRows {
+			distinctKeys = hashableRows - in.DuplicateRows
+		} else {
+			distinctKeys = 1
+		}
+	}
+	if distinctKeys > hashableRows {
+		distinctKeys = hashableRows
+	}
 	if distinctKeys > 0 {
-		out.AverageBucket = float64(in.BuildRows) / float64(distinctKeys)
+		out.AverageBucket = float64(hashableRows) / float64(distinctKeys)
 	}
 	if out.AverageBucket > 0 {
 		out.SkewRatio = float64(in.MaxBucketRows) / out.AverageBucket
@@ -60,9 +73,9 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	// Expected work uses the average bucket size. The largest bucket is
 	// reported separately as a skew-risk bound; applying it to every probe
 	// would systematically overestimate joins with one isolated hot key.
-	averageBucket := uint64(1)
-	if distinctKeys > 0 && in.BuildRows > 0 {
-		averageBucket = ceilDiv(in.BuildRows, distinctKeys)
+	averageBucket := uint64(0)
+	if distinctKeys > 0 && hashableRows > 0 {
+		averageBucket = ceilDiv(hashableRows, distinctKeys)
 	}
 	out.CandidateCost = saturatingMul(saturatingMul(in.ProbeRows, averageBucket), candidateWeight)
 	out.WorstCaseCandidateCost = saturatingMul(saturatingMul(in.ProbeRows, maxUint64(averageBucket, in.MaxBucketRows)), candidateWeight)
