@@ -514,3 +514,20 @@ func TestTableDistinctDuplicateHeavyInputUsesUniqueKeyBudget(t *testing.T) {
 		t.Fatalf("Distinct rows = %d, want 1", got)
 	}
 }
+
+
+func BenchmarkTableDistinctHighDuplicateRatio(b *testing.B) {
+	rows := make([]Value, 4096)
+	for i := range rows {
+		row, err := RecordValue(RecordField{Name: "key", Value: NumberFromInt64(int64(i % 8))})
+		if err != nil { b.Fatal(err) }
+		rows[i] = row
+	}
+	table, err := NewTable([]TableColumn{{Name: "key"}}, rows)
+	if err != nil { b.Fatal(err) }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := table.Distinct(NewEvaluationContext()); err != nil { b.Fatal(err) }
+	}
+}
