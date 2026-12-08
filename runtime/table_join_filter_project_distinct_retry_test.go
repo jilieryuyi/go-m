@@ -704,3 +704,111 @@ func TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF(t *testing.T
 		t.Fatalf("original context retained %d bytes after repeated terminal operations, want 0", got)
 	}
 }
+
+var errP10801SourceClose = errors.New("P10-801 source close failed")
+
+type p10801CloseErrorSource struct {
+	rows []Value
+	index int
+	nextCalls int
+	closeCalls int
+}
+func (it *p10801CloseErrorSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+func (it *p10801CloseErrorSource) Close() error {
+	it.closeCalls++
+	return errP10801SourceClose
+}
+
+func p10801JoinFilterProjectDistinct(t *testing.T, left *Table) Table {
+	t.Helper()
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(801)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10801KeepJoinedRow",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id", "payload"})
+	if err != nil { t.Fatal(err) }
+	distinct, err := projected.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	return distinct
+}
+
+func TestJoinFilterProjectDistinctCloseBeforeFirstNextDoesNotOpenSource(t *testing.T) {
+	factoryCalls := 0
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &p8200JoinDistinctSource{rows: []Value{
+			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(801)}, RecordField{Name: "payload", Value: TextValue("never-open")}),
+		}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	table := p10801JoinFilterProjectDistinct(t, left)
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil { t.Fatalf("Close before first Next: %v", err) }
+	if factoryCalls != 0 {
+		t.Fatalf("source factory calls=%d, want 0 when closed before first Next", factoryCalls)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+			t.Fatalf("Next after pre-start Close %d: ok=%t err=%v, want clean EOF", attempt, ok, nextErr)
+		}
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("repeated Close: %v", err) }
+	if factoryCalls != 0 {
+		t.Fatalf("terminal operations opened source %d times, want 0", factoryCalls)
+	}
+}
+
+func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *testing.T) {
+	source := &p10801CloseErrorSource{rows: []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(801)}, RecordField{Name: "payload", Value: TextValue("close-error")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(802)}, RecordField{Name: "payload", Value: TextValue("must-not-read")}),
+	}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	table := p10801JoinFilterProjectDistinct(t, left)
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContext()
+	if _, ok, nextErr := iterator.Next(ctx); nextErr != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v, want row", ok, nextErr)
+	}
+	closeErr := iterator.Close()
+	if !errors.Is(closeErr, errP10801SourceClose) {
+		t.Fatalf("Close error=%v, want source close error", closeErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes after failed Close, want 0", got)
+	}
+	if source.closeCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after Close: source Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, errP10801SourceClose) {
+			t.Fatalf("Next after failed Close %d: ok=%t err=%v, want cached close error", attempt, ok, nextErr)
+		}
+	}
+	if repeatErr := iterator.Close(); !errors.Is(repeatErr, errP10801SourceClose) {
+		t.Fatalf("repeated Close error=%v, want cached source close error", repeatErr)
+	}
+	if source.closeCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after terminal replay: source Next=%d Close=%d, want unchanged 1/1", source.nextCalls, source.closeCalls)
+	}
+}
