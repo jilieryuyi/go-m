@@ -1393,6 +1393,6 @@ After successful right-side materialization, streaming Join drops the original b
 ## P10-1215 — Exhaustive Join-order oracle
 
 - Added `runtime/table_join_order_oracle_test.go`: an independent test-only enumerator explores every connected left-deep order for a restricted model (single-column equality edges, no residual filters, no feedback, no frequency maps), carrying per-key NDV and cumulative work.
-- Added a nine-relation star fixture; it requires at least 10,000 complete orders and checks that bounded DP matches the exhaustive minimum work and stable logical order.
+- Added a nine-relation star fixture; it requires exactly 80,640 complete orders and checks that bounded DP matches the exhaustive minimum work and stable logical order.
 - The oracle reuses the runtime cardinality estimator but not DP state signatures, frontier retention, Top-K, or Pareto pruning. It is an exact-search oracle for the stated estimator model, not a real-execution-cost oracle. Details: `docs/P10-1215.md`.
 - Validation not yet executed; gofmt, focused/full tests, race, vet, and exact-HEAD CI remain pending.
