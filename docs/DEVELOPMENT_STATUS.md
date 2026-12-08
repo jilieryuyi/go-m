@@ -1,3 +1,10 @@
+## P10-829 — Delayed Buffer snapshot byte-budget ownership
+
+Added `TestTableBufferDelayedSnapshotBytesChargedOnlyToMaterializingContext`. It proves that the first consumer's EvaluationContext pays the retained snapshot materialization cost, while a later independent consumer reads the already-published snapshot without paying the same retained-storage byte charge again. The first context's byte balance remains stable after the second traversal, and the source factory is invoked once.
+
+This documents the current ownership contract: the context that wins first materialization accounts for snapshot allocation; the shared delayed table reuses that snapshot. This does not yet add deterministic snapshot disposal or a general table-owned reservation lifecycle. Those require a broader API/lifetime design and remain open.
+
+Validation is pending; the regression test has not been executed in this environment.
 ## P10-828 — Concurrent first readers of Delayed Table.Buffer
 
 Added concurrent first-reader coverage for Delayed Table.Buffer. Twelve independent CountRows traversals race to trigger the first materialization; the test asserts that the shared factory opens the source exactly once, the single source iterator is closed once, and every reader observes the complete snapshot. This exercises the shared snapshot publication lock while preserving the documented single-consumer rule for each individual row iterator.
