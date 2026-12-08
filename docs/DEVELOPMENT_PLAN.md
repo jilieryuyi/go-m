@@ -1,3 +1,12 @@
+## P10-857 — Transactional Table.FromRows and Table.FromColumns
+
+- [x] Put FromRows result slots and row records under one retained reservation.
+- [x] Put FromColumns staging arrays, result slots, and row records under one retained reservation.
+- [x] Release FromColumns staging charges after row materialization.
+- [x] Roll back partial output on late row shape, schema, cancellation, and budget errors.
+- [x] Add failure-rollback and exact-budget regression coverage.
+- [ ] Run gofmt, focused tests, full tests, race tests, and vet on exact HEAD.
+
 ## P10-856 — Transactional Table.FromList output ownership
 
 - [x] Put all Table.FromList output-owned byte charges under one retained reservation.
