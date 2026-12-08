@@ -40,7 +40,7 @@ func TestTableColumnListTransientFailureRetriesOnlyAfterSuccessfulClose(t *testi
 
 func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
 	closeErr := errors.New("column source close failed")
-	_, cancel := context.WithCancel(context.Background())
+	host, cancel := context.WithCancel(context.Background())
 	iterator := &cancelDuringColumnReadIterator{cancel: cancel, closeErr: closeErr}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return iterator, nil
@@ -48,7 +48,7 @@ func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	state := &tableColumnListState{table: table, column: "id"}
 
-	_, ok, err := state.next(NewEvaluationContext(), 0)
+	_, ok, err := state.next(NewEvaluationContextWithContext(host), 0)
 	if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
 		t.Fatalf("canceled during source read = (ok=%t, err=%v), want cancellation and close errors", ok, err)
 	}
