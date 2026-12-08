@@ -1,6 +1,7 @@
 ## P10-807 — Panic-safe nested iterator cleanup
 
 ExpandTableColumn (nested and outer sources), ExpandListColumn, and Table.Column's lazy adapter now route upstream Close through `invokeTableIteratorClose`. Added panic regressions verifying cleanup continues across nested owners, errors are surfaced, and resources are closed at most once. No API/dependency/StandardLibraryVersion change. Details: `docs/P10-807.md`.
+- Exact regression-test commit Actions run `47959342855` failed all five jobs with zero steps recorded. No Go compile/test output was produced; P10-807 remains unverified pending a green exact-HEAD run.
 
 ## P10-806 — Panic-safe cleanup across core table iterators
 
