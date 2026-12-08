@@ -469,6 +469,53 @@ func makeJoinOrderParetoGroupDistribution(count, groupCount, skewPercent int) ma
 	return states
 }
 
+func TestJoinOrderParetoCostFeatures(t *testing.T) {
+	const count = 96
+	const groups = 8
+	base := makeJoinOrderParetoGroupDistribution(count, groups, 75)
+	stats := joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesMeasured(cloneJoinOrderDPStateMap(base), &stats)
+	features := estimateJoinOrderParetoCostFeatures(stats)
+	if features.Candidates != count || features.Groups != groups {
+		t.Fatalf("candidate/group features=%+v", features)
+	}
+	if features.MaxGroupWidth < 1 || features.AverageGroupWidth <= 0 {
+		t.Fatalf("invalid group width features: %+v", features)
+	}
+	if features.GlobalPairUpperBound != count*(count-1) {
+		t.Fatalf("global pair bound=%d, want %d", features.GlobalPairUpperBound, count*(count-1))
+	}
+	if features.PartitionPairUpperBound != stats.DominanceComparisons {
+		t.Fatalf("partition pair bound=%d, actual comparisons=%d", features.PartitionPairUpperBound, stats.DominanceComparisons)
+	}
+	if features.PairReductionRatio < 0 || features.PairReductionRatio > 1 {
+		t.Fatalf("invalid pair reduction ratio: %+v", features)
+	}
+	if features.PairReductionRatio == 0 {
+		t.Fatalf("expected partitioning to reduce pair work: %+v", features)
+	}
+	if features.FingerprintEntries == 0 || features.SortComparisons == 0 {
+		t.Fatalf("missing preprocessing cost features: %+v", features)
+	}
+}
+
+func BenchmarkJoinOrderParetoCostFeatureExtraction(b *testing.B) {
+	for _, groups := range []int{1, 4, 16, 64} {
+		base := makeJoinOrderParetoGroupDistribution(256, groups, 90)
+		stats := joinOrderParetoPruneStats{}
+		pruneJoinOrderDominatedStatesMeasured(cloneJoinOrderDPStateMap(base), &stats)
+		b.Run(fmt.Sprintf("groups_%d", groups), func(b *testing.B) {
+			b.ReportAllocs()
+			var features joinOrderParetoCostFeatures
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				features = estimateJoinOrderParetoCostFeatures(stats)
+			}
+			_ = features
+		})
+	}
+}
+
 func TestJoinOrderParetoGroupDistributionMatrix(t *testing.T) {
 	for _, count := range []int{32, 96} {
 		for _, groups := range []int{1, 2, 8, 24} {
