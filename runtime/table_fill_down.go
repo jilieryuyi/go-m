@@ -38,8 +38,16 @@ func tableFillDown(args []Value, ctx *EvaluationContext) (Value, error) {
 			return Value{}, fmt.Errorf("Table.FillDown: column %q not found", name)
 		}
 	}
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.FillDown input schema snapshot"); err != nil { return Value{}, err }
+	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.FillDown"); err != nil { return Value{}, err }
 
-	result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil {
 			return nil, openErr
