@@ -532,6 +532,17 @@ func (g *listGeneratorData) lifecycleStateLocked() listGeneratorState {
 	if g == nil {
 		return listGeneratorInvalid
 	}
+	// A completed callback whose cache admission failed is retained as a
+	// pending value. It is a valid retryable idle state, but it must never
+	// overlap an active producer or a terminal state. Conversely, a value
+	// without the ownership flag would be silently retained and leaked.
+	if g.hasPendingValue {
+		if g.generating || g.done || g.err != nil || g.next == nil || !g.pendingValue.IsValid() {
+			return listGeneratorInvalid
+		}
+	} else if g.pendingValue.IsValid() {
+		return listGeneratorInvalid
+	}
 	if g.generating {
 		if g.done || g.err != nil || g.next == nil {
 			return listGeneratorInvalid
