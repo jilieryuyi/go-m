@@ -1,3 +1,7 @@
+## P10-1183 — Reuse canonical signatures during Join DP frontier pruning
+
+The optimizer now collects each subset map's existing canonical signature alongside its state and passes pre-ranked entries directly to heap-based frontier retention, avoiding a second signature encoding pass. Feedback budget selection also uses the matched-candidate count gathered during collection. The signature-generating wrapper remains for existing tests. Added parity tests for ranked retention and count-based budgets. No benchmark or test pass is claimed pending execution. Details: `docs/P10-1183.md`.
+
 ## P10-1182 — Reuse Join DP frontier candidate storage
 
 Join DP now reuses one optimizer-local scratch slice when collecting subset states for frontier pruning, avoiding a fresh candidate-slice allocation at each pruning event. The bounded frontier policy, signature semantics, ranking, baseline reservation, and retained-map ownership are unchanged. P10-1181's 12-relation regression and allocation benchmark exercise this path. No measured speedup or test pass is claimed pending execution. Details: `docs/P10-1182.md`.
