@@ -193,6 +193,12 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		adaptiveGapUnchanged int
 		adaptiveGapNarrowingTotal uint64
 		adaptiveGapWideningTotal uint64
+		adaptiveExpansionSlots int
+		adaptiveExpansionGapNarrowed int
+		adaptiveExpansionNoNarrowing int
+		adaptiveExpansionGapBenefit uint64
+		adaptiveContractionSlots int
+		adaptiveContractionGapWidened int
 	}
 	policyStats := new(policyAggregate)
 	anyCapacityLimited := false
@@ -377,6 +383,24 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				default:
 					policyStats.adaptiveGapUnchanged++
 				}
+				if event.Budget > event.BaselineBudget {
+					extraSlots := event.Budget - event.BaselineBudget
+					policyStats.adaptiveExpansionSlots += extraSlots
+					if event.FinalBoundaryGap < event.BaselineBoundaryGap {
+						policyStats.adaptiveExpansionGapNarrowed++
+						policyStats.adaptiveExpansionGapBenefit = saturatingAdd(
+							policyStats.adaptiveExpansionGapBenefit,
+							event.BaselineBoundaryGap-event.FinalBoundaryGap)
+					} else {
+						policyStats.adaptiveExpansionNoNarrowing++
+					}
+				}
+				if event.Budget < event.BaselineBudget {
+					policyStats.adaptiveContractionSlots += event.BaselineBudget-event.Budget
+					if event.FinalBoundaryGap > event.BaselineBoundaryGap {
+						policyStats.adaptiveContractionGapWidened++
+					}
+				}
 				policyStats.adaptiveBudgetEvents++
 				policyStats.adaptiveBaselineBudget += event.BaselineBudget
 				policyStats.adaptiveFinalBudget += event.Budget
@@ -447,7 +471,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if policyStats.runs != 16 {
 		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
 	}
-	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d adaptive_budget_events=%d adaptive_baseline_budget=%d adaptive_final_budget=%d adaptive_expansions=%d adaptive_contractions=%d adaptive_unchanged=%d adaptive_baseline_gap_total=%d adaptive_final_gap_total=%d adaptive_gap_narrowed=%d adaptive_gap_widened=%d adaptive_gap_unchanged=%d adaptive_gap_narrowing_total=%d adaptive_gap_widening_total=%d",
+	t.Logf("random_frontier_policy_summary runs=%d stage_wins=%d stage_ties=%d stage_losses=%d adaptive_wins=%d adaptive_ties=%d adaptive_losses=%d fixed_mean_regret=%d stage_mean_regret=%d adaptive_mean_regret=%d fixed_mean_candidates=%d stage_mean_candidates=%d adaptive_mean_candidates=%d fixed_peak=%d stage_peak=%d adaptive_peak=%d adaptive_budget_events=%d adaptive_baseline_budget=%d adaptive_final_budget=%d adaptive_expansions=%d adaptive_contractions=%d adaptive_unchanged=%d adaptive_baseline_gap_total=%d adaptive_final_gap_total=%d adaptive_gap_narrowed=%d adaptive_gap_widened=%d adaptive_gap_unchanged=%d adaptive_gap_narrowing_total=%d adaptive_gap_widening_total=%d adaptive_expansion_slots=%d adaptive_expansion_gap_narrowed=%d adaptive_expansion_no_narrowing=%d adaptive_expansion_gap_benefit=%d adaptive_contraction_slots=%d adaptive_contraction_gap_widened=%d",
 		policyStats.runs, policyStats.dynamicWins, policyStats.ties, policyStats.dynamicLosses,
 		policyStats.adaptiveWins, policyStats.adaptiveTies, policyStats.adaptiveLosses,
 		policyStats.fixedRegret/uint64(policyStats.runs),
@@ -462,7 +486,10 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		policyStats.adaptiveBudgetContractions, policyStats.adaptiveBudgetUnchanged,
 		policyStats.adaptiveBaselineGapTotal, policyStats.adaptiveFinalGapTotal,
 		policyStats.adaptiveGapNarrowed, policyStats.adaptiveGapWidened, policyStats.adaptiveGapUnchanged,
-		policyStats.adaptiveGapNarrowingTotal, policyStats.adaptiveGapWideningTotal)
+		policyStats.adaptiveGapNarrowingTotal, policyStats.adaptiveGapWideningTotal,
+		policyStats.adaptiveExpansionSlots, policyStats.adaptiveExpansionGapNarrowed,
+		policyStats.adaptiveExpansionNoNarrowing, policyStats.adaptiveExpansionGapBenefit,
+		policyStats.adaptiveContractionSlots, policyStats.adaptiveContractionGapWidened)
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
 		if aggregate.runs != 16 {
