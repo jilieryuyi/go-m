@@ -25,6 +25,12 @@ type JoinOrderAdaptiveFeedbackPolicy struct {
 	// 95th-percentile historical stage error reaches this threshold. Zero
 	// disables this additional gate for backward compatibility.
 	MaxP95AbsoluteErrorPercent uint64
+	// MaxMaximumAbsoluteErrorPercent optionally rejects a stage if any
+	// retained execution exceeded this error percentage. Zero disables it.
+	MaxMaximumAbsoluteErrorPercent uint64
+	// TargetAccuracySamples optionally scales feedback weight by sample
+	// coverage. Zero disables sample-count scaling.
+	TargetAccuracySamples int
 	MaxEstimatedWorkRegressionPercent uint64
 }
 
@@ -50,6 +56,9 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 	if policy.MaxEstimatedWorkRegressionPercent > 10000 {
 		return JoinOrderPlan{}, fmt.Errorf("adaptive Join feedback work regression tolerance is unreasonable")
 	}
+	if policy.TargetAccuracySamples < 0 {
+		return JoinOrderPlan{}, fmt.Errorf("adaptive Join feedback target sample count cannot be negative")
+	}
 	weighted := make([]JoinOrderStageFeedback, 0, len(feedback))
 	seen := make(map[string]struct{}, len(feedback))
 	for index, item := range feedback {
@@ -71,9 +80,33 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 			accuracy.P95AbsoluteErrorPercent >= policy.MaxP95AbsoluteErrorPercent {
 			continue
 		}
-		remaining := policy.MaxMeanAbsoluteErrorPercent - accuracy.MeanAbsoluteErrorPercent
-		numerator := new(big.Int).Mul(new(big.Int).SetUint64(item.WeightPercent), new(big.Int).SetUint64(remaining))
-		numerator.Quo(numerator, new(big.Int).SetUint64(policy.MaxMeanAbsoluteErrorPercent))
+		if policy.MaxMaximumAbsoluteErrorPercent > 0 &&
+			accuracy.MaxAbsoluteErrorPercent >= policy.MaxMaximumAbsoluteErrorPercent {
+			continue
+		}
+		numerator := new(big.Int).SetUint64(item.WeightPercent)
+		meanRemaining := policy.MaxMeanAbsoluteErrorPercent - accuracy.MeanAbsoluteErrorPercent
+		numerator.Mul(numerator, new(big.Int).SetUint64(meanRemaining))
+		denominator := new(big.Int).SetUint64(policy.MaxMeanAbsoluteErrorPercent)
+		if policy.MaxP95AbsoluteErrorPercent > 0 {
+			p95Remaining := policy.MaxP95AbsoluteErrorPercent - accuracy.P95AbsoluteErrorPercent
+			numerator.Mul(numerator, new(big.Int).SetUint64(p95Remaining))
+			denominator.Mul(denominator, new(big.Int).SetUint64(policy.MaxP95AbsoluteErrorPercent))
+		}
+		if policy.MaxMaximumAbsoluteErrorPercent > 0 {
+			maxRemaining := policy.MaxMaximumAbsoluteErrorPercent - accuracy.MaxAbsoluteErrorPercent
+			numerator.Mul(numerator, new(big.Int).SetUint64(maxRemaining))
+			denominator.Mul(denominator, new(big.Int).SetUint64(policy.MaxMaximumAbsoluteErrorPercent))
+		}
+		if policy.TargetAccuracySamples > 0 {
+			coverage := accuracy.SampleCount
+			if coverage > policy.TargetAccuracySamples {
+				coverage = policy.TargetAccuracySamples
+			}
+			numerator.Mul(numerator, new(big.Int).SetUint64(uint64(coverage)))
+			denominator.Mul(denominator, new(big.Int).SetUint64(uint64(policy.TargetAccuracySamples)))
+		}
+		numerator.Quo(numerator, denominator)
 		if !numerator.IsUint64() {
 			return JoinOrderPlan{}, fmt.Errorf("adaptive Join feedback accuracy weight overflow at index %d", index)
 		}
