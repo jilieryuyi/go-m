@@ -1,3 +1,10 @@
+## P10-785 — Semi Join → Filter selected-side semantics
+
+- Added LeftSemi/RightSemi lazy integration coverage after Filter, including duplicate keys on both sides.
+- Verifies semi joins preserve selected-side fields, input multiplicity/order, and do not leak non-selected-side fields or multiply rows by opposite-side matches.
+- Test-only; no production/API/dependency/StandardLibraryVersion change. Task record: `docs/P10-785.md`.
+- Local Go validation remains unverified; exact-HEAD CI is required.
+
 ## P10-784 — RightOuter and anti Join → Filter semantics
 
 - Added lazy RightOuter Join → Filter coverage: rejecting matched output retains only the genuinely unmatched build-side row.
