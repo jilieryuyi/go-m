@@ -56,13 +56,13 @@ func TestCompareJoinOrderByStableRankIgnoresCallerIndexOrder(t *testing.T) {
 	// The logical order [A, B] is represented as [2, 0] in one index
 	// namespace and [1, 2] in another. Both must compare identically.
 	leftRanks := []int{2, 0, 1}
-	rightRanks := []int{2, 1, 0}
+	rightRanks := []int{4, 1, 2}
 	left := []int{2, 0}
 	right := []int{1, 2}
 	if got := compareJoinOrderByStableRank(left, right, leftRanks); got != 0 {
 		t.Fatalf("equivalent logical sequences compare as %d, want 0", got)
 	}
-	if got := compareJoinOrderByStableRank(left, right, rightRanks); got == 0 {
-		t.Fatal("different stable-rank namespaces unexpectedly compare equal")
+	if got := compareJoinOrderByStableRank(left, right, rightRanks); got != 0 {
+		t.Fatalf("same logical sequences compare as %d in second namespace, want 0", got)
 	}
 }
