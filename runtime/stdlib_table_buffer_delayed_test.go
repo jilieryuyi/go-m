@@ -1203,25 +1203,53 @@ func TestTableBufferDelayedCancellationWithCloseErrorRemainsRetryable(t *testing
 	}
 	buffered, _ := value.Table()
 
+	iterator, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, countErr := buffered.CountRows(NewEvaluationContextWithContext(host))
-	if !errors.Is(countErr, context.Canceled) || !errors.Is(countErr, closeErr) {
-		t.Fatalf("canceled materialization error=%v, want cancellation and source close error", countErr)
+	_, rowOK, countErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if rowOK || !errors.Is(countErr, context.Canceled) || !errors.Is(countErr, closeErr) {
+		t.Fatalf("canceled materialization Next=(ok=%t, err=%v), want cancellation and source close error", rowOK, countErr)
 	}
 	if first.closed != 1 {
 		t.Fatalf("canceled source Close calls=%d, want exactly one", first.closed)
 	}
 
-	count, retryErr := buffered.CountRows(NewEvaluationContext())
-	if retryErr != nil || count != len(rows) {
-		t.Fatalf("retry CountRows=%d err=%v, want %d rows", count, retryErr, len(rows))
+	count := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("retry Next: %v", nextErr)
+		}
+		if !ok {
+			break
+		}
+		count++
+	}
+	if count != len(rows) {
+		t.Fatalf("retry row count=%d, want %d", count, len(rows))
 	}
 	if opens != 2 {
 		t.Fatalf("source factory calls=%d, want canceled attempt plus successful retry", opens)
 	}
-	count, retryErr = buffered.CountRows(NewEvaluationContext())
-	if retryErr != nil || count != len(rows) || opens != 2 {
-		t.Fatalf("cached CountRows=%d err=%v opens=%d, want %d rows and no reopen", count, retryErr, opens, len(rows))
+	count = 0
+	cached, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		_, ok, nextErr := cached.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("cached snapshot Next: %v", nextErr)
+		}
+		if !ok {
+			break
+		}
+		count++
+	}
+	if count != len(rows) || opens != 2 {
+		t.Fatalf("cached row count=%d opens=%d, want %d rows without reopening", count, opens, len(rows))
 	}
 }
