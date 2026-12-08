@@ -105,3 +105,38 @@ func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 		})
 	}
 }
+
+
+
+func TestDistinctFusedProjectionsKeepNonKeyFieldsLazy(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, Value) TableRowIterator
+	}{
+		{name: "project-filter-distinct", build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: inner, names: []string{"id", "keep", "payload"}, predicates: []Value{predicate}, indexes: []int{0}, distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})}}
+		}},
+		{name: "filter-project-distinct", build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: inner, names: []string{"id", "payload"}, predicates: []Value{predicate}, indexes: []int{0}, distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})}}
+		}},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			payloadCalls := 0
+			row := lazyRecordValue([]LazyRecordField{
+				{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(81), nil })},
+				{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return LogicalValue(true), nil })},
+				{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { payloadCalls++; return TextValue("still lazy"), nil })},
+			})
+			predicate := FunctionValue(&NativeFunction{Name: "keep", Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil }})
+			iterator := builder.build(&sliceTableIterator{rows: []Value{row}}, predicate)
+			defer iterator.Close()
+			out, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v), want row", ok, err) }
+			if payloadCalls != 0 { t.Fatalf("payload forced %d times before read", payloadCalls) }
+			value, found, err := out.FieldWithContext("payload", NewEvaluationContext())
+			if err != nil || !found || value.String() != "\"still lazy\"" { t.Fatalf("payload = (%v, %v, %v), want still lazy", value, found, err) }
+			if payloadCalls != 1 { t.Fatalf("payload calls = %d, want 1", payloadCalls) }
+		})
+	}
+}
