@@ -685,7 +685,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				if fingerprintErr != nil {
 					return JoinOrderPlan{}, fingerprintErr
 				}
-				if stageFeedback, exists := feedbackByStage[stageFingerprint]; exists {
+				if stageFeedback, exists := feedbackByStage[stageFingerprint]; exists && stageFeedback.WeightPercent > 0 {
 					nextRows = blendJoinCardinalityRows(nextRows, stageFeedback.ObservedRows, stageFeedback.WeightPercent)
 					feedbackApplied = true
 				}

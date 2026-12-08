@@ -59,3 +59,55 @@ func TestJoinOrderDPStateSignatureSeparatesFeedbackLineage(t *testing.T) {
 		t.Fatal("baseline and feedback-adjusted states must not be deduplicated")
 	}
 }
+
+
+func TestJoinOrderZeroWeightFeedbackDoesNotChangePlanLineage(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 100, DistinctKeys: map[string]uint64{"id": 100}},
+		{Name: "right", Rows: 100, DistinctKeys: map[string]uint64{"id": 100}},
+	}
+	predicates := []JoinOrderPredicate{{
+		LeftRelation: 0,
+		RightRelation: 1,
+		LeftKey: "id",
+		RightKey: "id",
+	}}
+	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("optimize baseline: %v", err)
+	}
+	fingerprint, err := joinOrderStageFingerprint(relations, predicates, []int{0, 1})
+	if err != nil {
+		t.Fatalf("fingerprint stage: %v", err)
+	}
+	withZeroWeight, err := OptimizeInnerJoinOrderWithExecutionFeedback(relations, predicates, []JoinOrderStageFeedback{{
+		StageFingerprint: fingerprint,
+		SampleCount: 1,
+		ObservedRows: 1,
+		WeightPercent: 0,
+	}})
+	if err != nil {
+		t.Fatalf("optimize with zero-weight feedback: %v", err)
+	}
+	if withZeroWeight.UsedHeuristic != baseline.UsedHeuristic {
+		t.Fatalf("zero-weight feedback changed heuristic lineage: got %t, baseline %t",
+			withZeroWeight.UsedHeuristic, baseline.UsedHeuristic)
+	}
+	if withZeroWeight.EstimatedWork != baseline.EstimatedWork ||
+		len(withZeroWeight.RelationOrder) != len(baseline.RelationOrder) ||
+		len(withZeroWeight.EstimatedRowsAfterStep) != len(baseline.EstimatedRowsAfterStep) {
+		t.Fatalf("zero-weight feedback changed plan estimates: got %+v, baseline %+v", withZeroWeight, baseline)
+	}
+	for i := range baseline.RelationOrder {
+		if withZeroWeight.RelationOrder[i] != baseline.RelationOrder[i] {
+			t.Fatalf("zero-weight feedback changed relation order: got %v, baseline %v",
+				withZeroWeight.RelationOrder, baseline.RelationOrder)
+		}
+	}
+	for i := range baseline.EstimatedRowsAfterStep {
+		if withZeroWeight.EstimatedRowsAfterStep[i] != baseline.EstimatedRowsAfterStep[i] {
+			t.Fatalf("zero-weight feedback changed estimated rows: got %v, baseline %v",
+				withZeroWeight.EstimatedRowsAfterStep, baseline.EstimatedRowsAfterStep)
+		}
+	}
+}

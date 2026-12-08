@@ -1,3 +1,8 @@
+## P10-1166 — Zero-weight Join feedback lineage
+
+Corrected the feedback-aware Join DP so a matching observation with zero confidence is not treated as consumed feedback. It no longer changes the state's feedback lineage or marks the plan heuristic, and it leaves estimated cardinality unchanged. Added a regression that compares the zero-weight plan with the no-feedback baseline. The P10-1165 frontier budget remains unchanged: the low-confidence exploration floor is still part of the explicit search policy. Exact-HEAD validation remains pending.
+
+
 ## P10-1137 — Managed persistent Join accuracy lifecycle
 
 Added a managed persistent tracker that restores validated state at startup, automatically saves after a configurable number of accepted executions, supports explicit Flush and final Close, and exposes current accuracy evidence to adaptive Join optimization. A missing snapshot is now distinct from a corrupt snapshot or unrelated storage failure. Failed saves retain the accepted in-memory observation and dirty count for retry, and report that durability is pending. Tests cover autosave, restart, deduplication, retry, close, corruption, and concurrent calls. Multi-process transactions and full repository validation remain outstanding; no test pass is claimed.

@@ -1,3 +1,9 @@
+## P10-1166 — Zero-weight Join feedback is not an applied observation
+
+A matching stage fingerprint with zero WeightPercent no longer marks a DP state as feedback-applied or heuristic. Its cardinality estimate and plan lineage therefore remain identical to the no-feedback path. The documented P10-1165 low-confidence frontier-budget policy is unchanged. Added a regression comparing order, row estimates, work, and heuristic classification. Details: docs/P10-1166.md.
+
+Validation is pending; no gofmt, focused/full Go test, race, or vet pass is claimed. The latest inspected hosted Actions jobs failed before recording any execution steps, so they provide no source-level test result.
+
 ## P10-1157 — Fail-closed snapshot load path validation
 
 Hardened `LoadWithReport` to reject unsafe snapshot filesystem objects and OS path/I/O errors instead of silently falling back to the peer slot. Missing slots and content corruption with a valid peer retain their existing recovery semantics. Added tests for symlink primary/previous slots when the peer contains a valid snapshot. Existing concurrent in-process and independent-process Save/Load generation tests cover serialization; no duplicate concurrency test was added. Details: `docs/P10-1157.md`.
