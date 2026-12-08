@@ -1,3 +1,4 @@
+- [P10-976 — Three-stage Filter recovery across repeated cancellation](docs/P10-976.md)
 - [P10-975 — Commit rejected Filter predicates across cancellation](docs/P10-975.md)
 - [P10-964 — Validate BFS queue representation on balanced wide trees](docs/P10-964.md)
 - [P10-963 — Fuse metadata counting into breadth-first collection](docs/P10-963.md)
