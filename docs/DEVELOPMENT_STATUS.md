@@ -1,3 +1,8 @@
+## P10-939 — Reduce repeated plan construction in Table.Combine lineage
+
+Table.Combine now computes each input's root plan operation once and reuses it across output-column lineage construction, avoiding repeated full plan-tree traversal for every column. Live input references remain because Combine is lazy. Added regression coverage for ordered multi-input lineage and snapshot stability. Details: `docs/P10-939.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-938 — Verify lazy execution edges across eager snapshot boundaries
 
 Audited the remaining live planSources references. They belong to lazy operators whose iterator factories still read their source tables, including lazy Rename/Select/TransformColumns, AddIndexColumn, Combine, and standard-library column adapters. Kept these execution edges intact and added a regression proving a lazy AddIndexColumn can execute over a Materialize result whose own plan source is detached. Details: `docs/P10-938.md`.
