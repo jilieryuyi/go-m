@@ -1,3 +1,7 @@
+## P10-1255 — Compare Join frontier regret across graph topologies
+
+Extended the exhaustive-oracle topology matrix (chain, star, cycle, dense) to run diagnostic optimization across capacities 1–256. Per topology/capacity, logs now report absolute and oracle-normalized regret, peak candidates, pruning/capacity-limit counts, and retention events by DP subset size. Event masks, stage sizes, candidate/budget relationships, boundary-gap bounds, and aggregate event counts are validated. This complements the 16-seed random-graph experiment; results remain fixture-specific and do not justify a universal capacity policy. Test-only; Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1255.md`.
+
 ## P10-1254 — Expand Join frontier regret study across deterministic seeds
 
 Expanded the random connected-graph exhaustive-oracle regression to 16 deterministic seeds and added capacity 256. Per capacity, the test aggregates run-level zero-regret/mean/max regret and capacity-limited events; it also groups retention boundary-gap, work-spread, candidate-count, and budget observations by DP subset cardinality. Relation-permutation invariance remains checked for every seed/capacity. Event observations remain clustered within runs and are not treated as independent samples. Test-only; no production budget change. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1254.md`.
