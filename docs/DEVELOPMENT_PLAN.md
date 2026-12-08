@@ -1,3 +1,9 @@
+## P10-1053 — Retained reservation transfer/release lifecycle
+
+- [x] Audit retained reservation ownership and transfer semantics.
+- [x] Add concurrent Transfer-versus-Release lifecycle regression coverage.
+- [ ] Run focused tests, full suite, race, and vet on exact HEAD.
+
 ## CI blocker — P10-1052 workflow attempt
 
 - [x] Trigger workflow on P10-1052 commit `99b1eb6`.
