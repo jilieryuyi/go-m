@@ -1,3 +1,11 @@
+## P10-937 — Detach eager operator plan inputs
+
+- [x] Detach eager NestedJoin's two input plan edges.
+- [x] Detach eager Group, RenameColumns, and SelectColumns plan edges.
+- [x] Keep lazy execution/source edges intact.
+- [x] Add regression coverage for live-source detachment and ordered plan preservation.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-936 — Detach materialized table plan metadata
 
 - [x] Replace Materialize's live source Table plan edge with a detached plan snapshot.
