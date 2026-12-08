@@ -1092,3 +1092,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Assert the chosen relation order, row estimates, NDV estimates, estimated work, and heuristic marker are invariant.
 - [x] Keep caller-relative predicate evidence indexes out of cross-order equality assertions; those indexes intentionally refer to each caller's input slice.
 - [ ] Run focused/full Go tests, gofmt, race, vet, and exact-HEAD CI; do not infer success from commit creation.
+
+
+## P10-1211 — Join optimizer relation-index permutation invariance
+
+- [x] Permute an eight-relation dense graph's Relations slice and remap every predicate endpoint into the new index namespace.
+- [x] Translate the optimized order back to original relation identities and compare it with the baseline.
+- [x] Compare per-step row, NDV, and skew estimates, estimated work, and heuristic marker across four deterministic permutations.
+- [ ] Run focused/full Go tests, gofmt, race, vet, and exact-HEAD CI; do not infer success from commit creation.
