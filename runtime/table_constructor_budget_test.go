@@ -14,10 +14,10 @@ func TestNewTableWithContextBudgetsOwnedCopies(t *testing.T) {
 	if _, err := newTableWithContext(columns, rows, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("newTableWithContext error = %v, want byte limit", err)
 	}
-	// Schema (64), outer row slot (24), and normalized Record (88) fit;
-	// the additional one-Value staging slot (24) is rejected.
-	if got := limited.BytesConsumed(); got != 176 {
-		t.Fatalf("rejected constructor consumed %d bytes, want 176", got)
+	// Constructor-owned schema, row, record, and staging reservations roll
+	// back together when the final staging allocation cannot be admitted.
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected constructor retained %d bytes, want complete rollback", got)
 	}
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 200)
@@ -42,8 +42,8 @@ func TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots(t *testin
 	if _, err := newTableFromNormalizedRowsWithContext([]TableColumn{{Name: "id"}}, rows, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("normalized constructor error = %v, want bitmap byte limit", err)
 	}
-	if got := limited.BytesConsumed(); got != 128 {
-		t.Fatalf("normalized constructor consumed %d bytes, want lookup and snapshot reservations", got)
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("normalized constructor retained %d bytes after bitmap rejection, want rollback", got)
 	}
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 129)
@@ -69,5 +69,31 @@ func TestNewTableFromNormalizedRowsRollsBackValidationReservations(t *testing.T)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 after validation rollback", got)
+	}
+}
+
+
+func TestNewTableWithContextRollsBackLateValidationFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "unexpected", Value: NumberFromInt64(1)})
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	_, err := newTableWithContext([]TableColumn{{Name: "expected"}}, []Value{row}, ctx)
+	if err == nil {
+		t.Fatal("newTableWithContext unexpectedly accepted an unknown column")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after late validation rollback", got)
+	}
+}
+
+func TestTableFromRecordsRollsBackInvalidExplicitSchema(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	records := ListValue(row)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	_, err := TableFromRecordsValueWithOptions(records, []string{"id", "id"}, true, missingFieldError, ctx)
+	if err == nil {
+		t.Fatal("Table.FromRecords unexpectedly accepted duplicate schema columns")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after schema construction rollback", got)
 	}
 }
