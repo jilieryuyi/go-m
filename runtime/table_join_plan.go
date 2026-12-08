@@ -524,11 +524,19 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				}
 				eqNDV := minUint64(nextDistinct[leftID], nextDistinct[rightID])
 				eqNDV = minUint64(eqNDV, nextRows)
-				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
-				// The product is a key-alignment risk proxy, not a histogram
-				// observation. Bound it by the estimated output cardinality so it
-				// remains a valid maximum-bucket count for the next DP stage.
 				joinedMaxFrequency := minUint64(saturatingMul(leftFrequency, rightFrequency), nextRows)
+				// A complete propagated distribution provides exact NDV and
+				// maximum-bucket statistics for this key, replacing the
+				// conservative frequency-product proxy.
+				if exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 &&
+					leftID == leftValueID && rightID == rightValueID {
+					eqNDV = minUint64(uint64(len(exactDistribution)), nextRows)
+					joinedMaxFrequency = 0
+					for _, frequency := range exactDistribution {
+						if frequency > joinedMaxFrequency { joinedMaxFrequency = frequency }
+					}
+				}
+				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
 				nextMaxFrequency[leftID], nextMaxFrequency[rightID] = joinedMaxFrequency, joinedMaxFrequency
 				stepMaxFrequency = maxUint64(stepMaxFrequency, joinedMaxFrequency)
 			}
