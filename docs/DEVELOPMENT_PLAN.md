@@ -1,3 +1,7 @@
+## P10-784 — RightOuter and anti Join → Filter semantics
+
+Added lazy RightOuter and LeftAnti/RightAnti Join → Filter regressions. This completes the first operator-boundary pass across FullOuter, Inner, LeftOuter, RightOuter, LeftAnti, and RightAnti. Next cover semi joins and multi-match outer joins, then run focused/full validation on an exact HEAD.
+
 ## P10-774 — Distinct comparer cancellation and retry state
 
 Added coverage for custom comparer success followed by cancellation and transient comparer failure. Audited retained-byte reservation transfer and Project+Distinct nested cleanup. Next verify structural `valueEqualityState` retry cursor semantics and fused projection cleanup under cancellation and budget-transfer failure.
