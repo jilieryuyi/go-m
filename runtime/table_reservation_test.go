@@ -266,3 +266,36 @@ func TestRetainedByteReservationDetachPreservesChargeWithoutOwner(t *testing.T) 
 	}
 }
 
+
+
+// Materialize does not return its reservation token, so it must detach the
+// charge to the enclosing evaluation result instead of abandoning a live token.
+func TestMaterializeDetachesSnapshotReservationCharge(t *testing.T) {
+	table := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	snapshot, err := table.Materialize(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot == nil {
+		t.Fatal("Materialize returned a nil snapshot")
+	}
+	if got, want := ctx.BytesConsumed(), int64(88); got != want {
+		t.Fatalf("context retained bytes after Materialize = %d, want detached schema+row charge %d", got, want)
+	}
+
+	// The public API intentionally exposes no token that could later refund
+	// this output snapshot's charge. A second snapshot must be charged in full.
+	second, err := table.Materialize(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == nil {
+		t.Fatal("second Materialize returned a nil snapshot")
+	}
+	if got, want := ctx.BytesConsumed(), int64(176); got != want {
+		t.Fatalf("context retained bytes after second Materialize = %d, want %d", got, want)
+	}
+}
