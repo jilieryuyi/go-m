@@ -116,3 +116,15 @@ func AnalyzeJoinExecutionFeedbackForPlan(joinPlan JoinOrderPlan, tablePlan Table
 	}
 	return planID, errors, summary, nil
 }
+
+
+// AnalyzeJoinExecutionFeedbackFromBuiltPlan is the strict feedback entry point
+// for pipelines created by BuildInnerJoinPipeline. In addition to the logical
+// and optimizer-plan fingerprints, it requires the builder-produced execution
+// descriptor to be present and internally consistent in the completed snapshot.
+func AnalyzeJoinExecutionFeedbackFromBuiltPlan(planID string, joinPlan JoinOrderPlan, tablePlan TablePlanNode, snapshot TableExecutionStatsSnapshot) ([]JoinCardinalityError, JoinCardinalitySummary, error) {
+	if err := ValidateJoinOrderExecutionSnapshot(joinPlan, snapshot); err != nil {
+		return nil, JoinCardinalitySummary{}, err
+	}
+	return AnalyzeJoinExecutionFeedbackFromPlan(planID, joinPlan, tablePlan, snapshot)
+}
