@@ -299,6 +299,12 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 	if errors.Is(previousErr, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
 		return fmt.Errorf("refusing to overwrite a newer previous Join accuracy snapshot: %w", previousErr)
 	}
+	// Missing slots are normal. A content-corrupt slot may be tolerated only
+	// when the other slot is valid, so the known-good generation can be
+	// retained. Filesystem/path errors and two unusable slots fail closed.
+	if err := validateJoinAccuracySaveSlotErrors(primaryErr, previousErr); err != nil {
+		return err
+	}
 	if primaryErr == nil && previousErr == nil && primary.Generation == previous.Generation {
 		primaryBytes, primaryMarshalErr := json.Marshal(primary)
 		previousBytes, previousMarshalErr := json.Marshal(previous)
@@ -483,6 +489,34 @@ func joinAccuracySnapshotDigest(snapshot JoinOrderAccuracySnapshot) (string, err
 	return hex.EncodeToString(sum[:]), nil
 }
 
+var errJoinAccuracySnapshotUnsafePath = errors.New("Join accuracy snapshot path is not a regular file or changed during open")
+
+func validateJoinAccuracySaveSlotErrors(primaryErr, previousErr error) error {
+	for _, slot := range []struct {
+		name string
+		err error
+		other error
+	}{
+		{name: "primary", err: primaryErr, other: previousErr},
+		{name: "previous", err: previousErr, other: primaryErr},
+	} {
+		if slot.err == nil || errors.Is(slot.err, os.ErrNotExist) {
+			continue
+		}
+		if errors.Is(slot.err, errJoinAccuracySnapshotUnsafePath) {
+			return fmt.Errorf("refusing to replace unsafe %s Join accuracy snapshot slot: %w", slot.name, slot.err)
+		}
+		var pathErr *os.PathError
+		if errors.As(slot.err, &pathErr) {
+			return fmt.Errorf("cannot safely inspect %s Join accuracy snapshot slot: %w", slot.name, slot.err)
+		}
+		if slot.other != nil {
+			return fmt.Errorf("refusing to replace Join accuracy snapshots when both slots are unusable (primary: %v; previous: %v)", primaryErr, previousErr)
+		}
+	}
+	return nil
+}
+
 func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error) {
 	// Snapshot slots must be regular files, not symlinks or directories. Check
 	// both sides of Open and compare file identity to reject a path swapped
@@ -492,7 +526,7 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 		return JoinOrderAccuracySnapshot{}, err
 	}
 	if !pathInfo.Mode().IsRegular() {
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot path is not a regular file (mode %s)", pathInfo.Mode())
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("%w (mode %s)", errJoinAccuracySnapshotUnsafePath, pathInfo.Mode())
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -504,7 +538,7 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("stat Join accuracy snapshot: %w", err)
 	}
 	if !info.Mode().IsRegular() || !os.SameFile(pathInfo, info) {
-		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot path changed or is not a regular file")
+		return JoinOrderAccuracySnapshot{}, errJoinAccuracySnapshotUnsafePath
 	}
 	if info.Size() > maxJoinAccuracySnapshotBytes {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot exceeds %d bytes", maxJoinAccuracySnapshotBytes)
