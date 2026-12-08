@@ -339,17 +339,18 @@ func walkSemanticTypeGraph(root semantic.Type, account func(int64) error) error 
 			}
 			stack = append(stack, tableSchemaTypeTask{typ: &parameterType})
 		}
-		for _, pointer := range []*semantic.Type{typ.Item, typ.Return, typ.Row} {
+		pointers := [3]*semantic.Type{typ.Item, typ.Return, typ.Row}
+		for _, pointer := range pointers {
 			if pointer == nil {
 				continue
 			}
 			if _, exists := visited[pointer]; exists {
 				continue
 			}
-			visited[pointer] = struct{}{}
 			if err := accountNode(pointer); err != nil {
 				return err
 			}
+			visited[pointer] = struct{}{}
 			stack = append(stack, tableSchemaTypeTask{typ: pointer})
 		}
 	}
