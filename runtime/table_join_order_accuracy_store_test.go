@@ -1254,3 +1254,243 @@ func TestFileJoinOrderAccuracyStoreProcessExitBeforeRenameKeepsPrimary(t *testin
 		t.Fatalf("expected one orphaned temp file after abrupt process exit, got %v", temps)
 	}
 }
+
+
+type crashAfterRenameJoinAccuracyFileOps struct {
+	mode string
+	count int
+}
+
+func (crashAfterRenameJoinAccuracyFileOps) CreateTemp(dir, pattern string) (joinAccuracyAtomicTempFile, error) {
+	return (osJoinAccuracyAtomicFileOps{}).CreateTemp(dir, pattern)
+}
+
+func (ops crashAfterRenameJoinAccuracyFileOps) Rename(oldPath, newPath string) error {
+	if err := (osJoinAccuracyAtomicFileOps{}).Rename(oldPath, newPath); err != nil {
+		return err
+	}
+	ops.count++
+	if ops.mode == "backup" && ops.count == 1 {
+		os.Exit(74)
+	}
+	if ops.mode == "primary" && ops.count == 2 {
+		os.Exit(75)
+	}
+	return nil
+}
+
+func (crashAfterRenameJoinAccuracyFileOps) Remove(path string) error {
+	return (osJoinAccuracyAtomicFileOps{}).Remove(path)
+}
+func (crashAfterRenameJoinAccuracyFileOps) OpenDir(path string) (joinAccuracyAtomicDirectory, error) {
+	return (osJoinAccuracyAtomicFileOps{}).OpenDir(path)
+}
+
+func TestJoinAccuracyStoreCrashAfterRenameHelper(t *testing.T) {
+	mode := os.Getenv("GO_M_JOIN_ACCURACY_CRASH_AFTER_RENAME")
+	if mode == "" {
+		return
+	}
+	path := os.Getenv("GO_M_JOIN_ACCURACY_CRASH_PATH")
+	if path == "" {
+		os.Exit(76)
+	}
+	store := &FileJoinOrderAccuracyStore{
+		Path: path,
+		fileOps: crashAfterRenameJoinAccuracyFileOps{mode: mode},
+	}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		os.Exit(77)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		os.Exit(78)
+	}
+	if err := store.Save(snapshot); err != nil {
+		os.Exit(79)
+	}
+	os.Exit(0)
+}
+
+func TestFileJoinOrderAccuracyStoreProcessExitAfterEachRename(t *testing.T) {
+	for _, scenario := range []struct {
+		mode       string
+		exitCode   int
+		wantPrimary uint64
+		wantBackup uint64
+	}{
+		{mode: "backup", exitCode: 74, wantPrimary: 1, wantBackup: 1},
+		{mode: "primary", exitCode: 75, wantPrimary: 2, wantBackup: 1},
+	} {
+		t.Run(scenario.mode, func(t *testing.T) {
+			store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+			tracker, err := NewJoinOrderAccuracyTracker(3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := tracker.Export()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Save(snapshot); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestJoinAccuracyStoreCrashAfterRenameHelper$")
+			cmd.Env = append(os.Environ(),
+				"GO_M_JOIN_ACCURACY_CRASH_AFTER_RENAME="+scenario.mode,
+				"GO_M_JOIN_ACCURACY_CRASH_PATH="+store.Path,
+			)
+			output, runErr := cmd.CombinedOutput()
+			exitErr, ok := runErr.(*exec.ExitError)
+			if !ok || exitErr.ExitCode() != scenario.exitCode {
+				t.Fatalf("crash helper exit=%v output=%s; want %d", runErr, output, scenario.exitCode)
+			}
+			primary, err := readJoinAccuracySnapshotFile(store.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			previous, err := readJoinAccuracySnapshotFile(store.Path + ".previous")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if primary.Generation != scenario.wantPrimary || previous.Generation != scenario.wantBackup {
+				t.Fatalf("post-crash generations primary=%d previous=%d; want %d/%d", primary.Generation, previous.Generation, scenario.wantPrimary, scenario.wantBackup)
+			}
+			loaded, err := store.LoadWithReport()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if loaded.Snapshot.Generation != scenario.wantPrimary || loaded.Report.Source != store.Path {
+				t.Fatalf("recovery selected generation=%d source=%q; want primary generation %d", loaded.Snapshot.Generation, loaded.Report.Source, scenario.wantPrimary)
+			}
+		})
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreCleanupOrphanedTempFiles(t *testing.T) {
+	dir := t.TempDir()
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "accuracy.json")}
+	stale := filepath.Join(dir, ".join-accuracy-stale.tmp")
+	fresh := filepath.Join(dir, ".join-accuracy-fresh.tmp")
+	unrelated := filepath.Join(dir, ".other-stale.tmp")
+	staleDir := filepath.Join(dir, ".join-accuracy-directory.tmp")
+	for _, path := range []string{stale, fresh, unrelated} {
+		if err := os.WriteFile(path, []byte("orphan"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(staleDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := store.CleanupOrphanedTempFiles(time.Hour, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed=%d, want 1", removed)
+	}
+	for _, path := range []string{stale} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("stale temp still exists or stat failed: %s: %v", path, err)
+		}
+	}
+	for _, path := range []string{fresh, unrelated, staleDir} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("non-orphan candidate %s was changed: %v", path, err)
+		}
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreCleanupRequiresConfirmationAndLifecycleLock(t *testing.T) {
+	dir := t.TempDir()
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "accuracy.json"), LockTimeout: 30 * time.Millisecond}
+	stale := filepath.Join(dir, ".join-accuracy-stale.tmp")
+	if err := os.WriteFile(stale, []byte("orphan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CleanupOrphanedTempFiles(time.Hour, false); err == nil {
+		t.Fatal("cleanup without unmanaged-writer confirmation must fail")
+	}
+	release, err := store.AcquireLifecycleLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CleanupOrphanedTempFiles(time.Hour, true); err == nil {
+		t.Fatal("cleanup must not run while another lifecycle owner holds the lock")
+	}
+	if _, err := os.Stat(stale); err != nil {
+		t.Fatalf("stale file was removed despite lock contention: %v", err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := store.CleanupOrphanedTempFiles(time.Hour, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed after lock release=%d, want 1", removed)
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreConcurrentSaveAndLoad(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const writers = 4
+	const savesPerWriter = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, writers* savesPerWriter+writers)
+	for writer := 0; writer < writers; writer++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < savesPerWriter; i++ {
+				if err := store.Save(snapshot); err != nil {
+					errs <- err
+					return
+				}
+			}
+		}()
+	}
+	for reader := 0; reader < 2; reader++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < writers*savesPerWriter; i++ {
+				if _, err := store.Load(); err != nil {
+					errs <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantGeneration := uint64(writers * savesPerWriter)
+	if loaded.Generation != wantGeneration {
+		t.Fatalf("final generation=%d, want %d", loaded.Generation, wantGeneration)
+	}
+}
