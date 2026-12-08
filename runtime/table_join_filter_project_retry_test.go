@@ -123,3 +123,82 @@ func TestJoinFilterProjectPipelineResumesAfterProjectedFieldCancellation(t *test
 		t.Fatalf("left source Close calls=%d, want exactly one", leftSource.closeCalls)
 	}
 }
+
+
+func TestJoinFilterProjectDoesNotForceProjectedFieldsForRejectedRows(t *testing.T) {
+	payloadCalls := 0
+	predicateCalls := 0
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(9), nil
+		})},
+		{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return LogicalValue(false), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			return TextValue("must-not-be-forced"), nil
+		})},
+	})
+	source := &p8199JoinPipelineSource{row: leftRow}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(9)},
+			RecordField{Name: "label", Value: TextValue("matched")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name:       "RejectBeforeProjection",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			predicateCalls++
+			keep, found, fieldErr := args[0].FieldWithContext("keep", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			return keep, nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"payload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	iterator, err := projected.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("Next = (ok=%t, err=%v), want clean EOF after Filter rejection", ok, nextErr)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("predicate calls=%d, want 1", predicateCalls)
+	}
+	if payloadCalls != 0 {
+		t.Fatalf("projected payload thunk calls=%d, want 0 for rejected row", payloadCalls)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 1 {
+		t.Fatalf("source calls/closes=%d/%d, want 2/1", source.nextCalls, source.closeCalls)
+	}
+}
