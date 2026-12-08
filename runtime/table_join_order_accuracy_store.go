@@ -104,6 +104,26 @@ func RecoverStaleJoinOrderAccuracyIOLock(snapshotPath, expectedOwner string, con
 	return RecoverStaleJoinOrderAccuracyLock(snapshotPath+".io", expectedOwner, confirmedNoActiveWriter)
 }
 
+// createJoinAccuracyLockOwner creates the owner marker exclusively. Unlike
+// os.WriteFile, O_EXCL refuses an already-present path (including a symlink)
+// instead of following it and truncating an unrelated target.
+func createJoinAccuracyLockOwner(path, token string) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := io.Copy(file, strings.NewReader(token))
+	if writeErr == nil {
+		writeErr = file.Sync()
+	}
+	closeErr := file.Close()
+	if writeErr != nil || closeErr != nil {
+		_ = os.Remove(path)
+		return errors.Join(writeErr, closeErr)
+	}
+	return nil
+}
+
 // AcquireLifecycleLock reserves <snapshot-path>.lock using atomic directory
 // creation. The owner token prevents a delayed release from deleting a lock
 // directory that was externally replaced after the original lock disappeared.
@@ -129,7 +149,7 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 		err := os.Mkdir(lockPath, 0700)
 		if err == nil {
 			ownerPath := filepath.Join(lockPath, "owner")
-			if writeErr := os.WriteFile(ownerPath, []byte(token), 0600); writeErr != nil {
+			if writeErr := createJoinAccuracyLockOwner(ownerPath, token); writeErr != nil {
 				_ = os.Remove(ownerPath)
 				_ = os.Remove(lockPath)
 				return nil, fmt.Errorf("write Join accuracy lock owner: %w", writeErr)
@@ -153,7 +173,7 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 					return fmt.Errorf("remove Join accuracy lock owner: %w", removeErr)
 				}
 				if removeErr := os.Remove(lockPath); removeErr != nil {
-					if restoreErr := os.WriteFile(ownerPath, []byte(token), 0600); restoreErr != nil {
+					if restoreErr := createJoinAccuracyLockOwner(ownerPath, token); restoreErr != nil {
 						return errors.Join(
 							fmt.Errorf("remove Join accuracy lifecycle lock: %w", removeErr),
 							fmt.Errorf("restore Join accuracy lock owner for retry: %w", restoreErr),
