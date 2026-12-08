@@ -1,3 +1,7 @@
+## P10-1064 — Expose Join hash-index cardinality
+
+Added `HashDistinctKeys` to `JoinBuildMemoryEstimate`, reporting unique hashable build keys independently from build rows, bucket entries, and composite fallback rows. Added 257-row high-cardinality, high-duplication, and mixed-key regression cases; each compares runtime index/match-tracking reservations with the estimate and checks cleanup. Details: `docs/P10-1064.md`.
+
 Additional P10-1063 accounting-transfer fix `1bb79b0` was also followed by workflow run `48051137497`; all five jobs again failed before runner allocation (`runner_id: 0`, zero steps). This does not provide a source-code test result.
 
 ## CI execution note — P10-1063
