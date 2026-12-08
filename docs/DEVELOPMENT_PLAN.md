@@ -1102,3 +1102,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Replace caller-index tie breaks with stable relation-name ranks in DP state selection, bounded-frontier ranking, and final plan selection.
 - [x] Use relation names in predicate tie identities so multi-predicate expansion order is also index-independent.
 - [ ] Run focused/full Go tests, gofmt, race, vet, and exact-HEAD CI; do not infer success from commit creation.
+
+
+## P10-1212 — Stable-rank Top-K frontier verification
+
+- [x] Add a 96-candidate equal-cost Top-K test with caller indexes deliberately out of stable-name order.
+- [x] Compare the bounded frontier against a complete sorted reference, including retained signatures and heuristic lineage.
+- [x] Verify equivalent logical relation sequences compare identically across caller index namespaces.
+- [ ] Execute focused/full Go tests, gofmt, race, vet, and exact-HEAD CI before marking validation complete.
