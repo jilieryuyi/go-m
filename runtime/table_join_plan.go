@@ -1169,6 +1169,13 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 // optimizeInnerJoinOrderWithFrontierLimit keeps the production budget when
 // limit is zero. A positive limit is an internal test/diagnostic ceiling used
 // to measure how bounded-frontier capacity affects final plan regret.
+type joinOrderFrontierRetentionEvent struct {
+	CandidateCount int
+	Budget int
+	WorkSpread uint64
+	BoundaryGap uint64
+}
+
 type joinOrderFrontierDiagnostics struct {
 	PruneEvents int
 	CapacityLimitedEvents int
@@ -1181,6 +1188,9 @@ type joinOrderFrontierDiagnostics struct {
 	LargestCandidateWorkSpread uint64
 	LargestRetentionBoundaryGap uint64
 	RetentionBoundaryGapEvents int
+	// RetentionEvents preserves per-event observations for offline analysis.
+	// Events from one optimization run are clustered, not independent samples.
+	RetentionEvents []joinOrderFrontierRetentionEvent
 }
 
 func recordJoinOrderFrontierCostDiagnostics(
@@ -1208,6 +1218,9 @@ func recordJoinOrderFrontierCostDiagnostics(
 	if gap > diagnostics.LargestRetentionBoundaryGap {
 		diagnostics.LargestRetentionBoundaryGap = gap
 	}
+	diagnostics.RetentionEvents = append(diagnostics.RetentionEvents, joinOrderFrontierRetentionEvent{
+		CandidateCount: len(works), Budget: budget, WorkSpread: spread, BoundaryGap: gap,
+	})
 }
 
 func optimizeInnerJoinOrderWithFrontierLimit(
