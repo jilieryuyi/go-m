@@ -1079,6 +1079,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 		valueFrequencyKeyXOR uint64
 	}
 	groups := make(map[groupKey][]string)
+	groupOrder := make([]groupKey, 0, len(states))
 	for key, state := range states {
 		distinctSum, distinctXOR := joinOrderMapKeyFingerprint(state.distinct)
 		maxSum, maxXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
@@ -1095,14 +1096,31 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 			valueFrequencyKeySum: valueSum,
 			valueFrequencyKeyXOR: valueXOR,
 		}
+		if _, exists := groups[group]; !exists {
+			groupOrder = append(groupOrder, group)
+		}
 		groups[group] = append(groups[group], key)
 	}
+	sort.Slice(groupOrder, func(i, j int) bool {
+		left, right := groupOrder[i], groupOrder[j]
+		if left.feedbackApplied != right.feedbackApplied { return !left.feedbackApplied }
+		if left.distinctKeys != right.distinctKeys { return left.distinctKeys < right.distinctKeys }
+		if left.maxFrequencyKeys != right.maxFrequencyKeys { return left.maxFrequencyKeys < right.maxFrequencyKeys }
+		if left.valueFrequencyKeys != right.valueFrequencyKeys { return left.valueFrequencyKeys < right.valueFrequencyKeys }
+		if left.distinctKeySum != right.distinctKeySum { return left.distinctKeySum < right.distinctKeySum }
+		if left.distinctKeyXOR != right.distinctKeyXOR { return left.distinctKeyXOR < right.distinctKeyXOR }
+		if left.maxFrequencyKeySum != right.maxFrequencyKeySum { return left.maxFrequencyKeySum < right.maxFrequencyKeySum }
+		if left.maxFrequencyKeyXOR != right.maxFrequencyKeyXOR { return left.maxFrequencyKeyXOR < right.maxFrequencyKeyXOR }
+		if left.valueFrequencyKeySum != right.valueFrequencyKeySum { return left.valueFrequencyKeySum < right.valueFrequencyKeySum }
+		return left.valueFrequencyKeyXOR < right.valueFrequencyKeyXOR
+	})
 	if stats != nil {
 		stats.Candidates = len(states)
 		stats.Groups = len(groups)
 	}
 	dominated := make([]string, 0, len(states)/2)
-	for _, keys := range groups {
+	for _, group := range groupOrder {
+		keys := groups[group]
 		if len(keys) < 2 {
 			continue
 		}
