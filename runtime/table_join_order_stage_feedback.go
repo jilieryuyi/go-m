@@ -17,8 +17,8 @@ type JoinOrderStageFeedback struct {
 	SampleCount int
 	ObservedRows uint64
 	WeightPercent uint64
-	// ObservedAt is the newest trustworthy sample timestamp represented by
-	// this aggregate. A zero value is deliberately treated as unknown.
+	// ObservedAt is the oldest contributing sample timestamp. This conservative bound
+	// prevents a recent sample from making older aggregate evidence look fresh. A zero value is deliberately treated as unknown.
 	ObservedAt time.Time
 }
 
@@ -153,7 +153,7 @@ func JoinOrderStageFeedbackFromCalibration(
 			SampleCount: calibration.SampleCount,
 			ObservedRows: calibration.MedianRowsAfterStep[stage],
 			WeightPercent: blended.ObservedWeightPercent,
-			ObservedAt: calibration.LatestObservedAt,
+			ObservedAt: calibration.OldestObservedAt,
 		}
 	}
 	return feedback, assessment, nil
