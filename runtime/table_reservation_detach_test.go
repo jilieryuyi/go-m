@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -140,5 +141,45 @@ func TestMaterializeClosePanicRollsBackSnapshotReservation(t *testing.T) {
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("context retained %d bytes after failed publication, want rollback to 0", got)
+	}
+}
+
+
+// Cancellation after a source row has been acquired is the primary failure;
+// a subsequent Close failure must be joined without publishing the partial
+// snapshot or leaking its reservation.
+func TestMaterializeCancellationJoinsCloseFailureAndRollsBack(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	closeErr := errors.New("materialize cancellation cleanup failure")
+	source := &lifecycleTestIterator{
+		rows: []Value{row},
+		closeErr: closeErr,
+		afterNext: cancel,
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	eval := NewEvaluationContextWithContext(ctx)
+	snapshot, err := table.Materialize(eval, 0)
+	if snapshot != nil {
+		t.Fatalf("Materialize returned partial snapshot %v after cancellation", snapshot)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Materialize error = %v, want cancellation", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("Materialize error = %v, want joined Close failure", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", source.closeCalls)
+	}
+	if got := eval.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes after cancellation, want rollback to 0", got)
 	}
 }
