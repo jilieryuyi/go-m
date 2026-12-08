@@ -98,13 +98,20 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	result.planOperation = "Combine"
 	result.planDetails = fmt.Sprintf("tables=%d, columns=%s", len(tables), strings.Join(names, ","))
 	result.planSources = append([]*Table(nil), tables...)
+	// A source plan's root operation is identical for every output column.
+	// Snapshot it once per input instead of rebuilding the entire plan tree
+	// inside the column-by-input lineage loop.
+	sourceOperations := make([]string, len(tables))
+	for i, source := range tables {
+		sourceOperations[i] = source.planNode().Operation
+	}
 	for _, column := range columns {
 		mapping := ColumnLineage{OutputName: column.Name}
 		for inputIndex, source := range tables {
 			if tableColumnIndex(source.columns, column.Name) < 0 { continue }
 			mapping.Sources = append(mapping.Sources, ColumnLineageSource{
 				InputIndex: inputIndex, ColumnName: column.Name,
-				Operation: source.planNode().Operation,
+				Operation: sourceOperations[inputIndex],
 			})
 		}
 		if len(mapping.Sources) == 1 {
