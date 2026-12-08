@@ -231,16 +231,28 @@ func tableColumnsFromTypeValueWithContext(value Value, context *EvaluationContex
 // caller's constructor transaction. The caller commits or rolls back the
 // schema charge together with the rows and final Table allocation.
 func tableColumnsFromTypeValueWithReservation(value Value, reservation *retainedByteReservation) ([]TableColumn, int64, error) {
-	typ, ok := value.TypeInfo()
-	if !ok || typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
+	if value.kind != KindType {
 		return nil, 0, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
 	}
 	if reservation == nil { return nil, 0, fmt.Errorf("nil table schema reservation") }
+	// TypeValue owns an immutable, detached type graph. Read that graph
+	// directly instead of calling TypeInfo, which would clone the entire
+	// graph before each field is cloned again into the TableColumn snapshot.
+	typ := value.typeInfo
+	if typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
+		return nil, 0, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
+	}
 	if err := reservation.ReserveSchema(int64(len(typ.Row.Fields)), "Table type schema snapshot"); err != nil {
 		return nil, 0, err
 	}
 	columns := make([]TableColumn, len(typ.Row.Fields))
+	context := reservation.Context()
 	for i, field := range typ.Row.Fields {
+		if context != nil {
+			if err := context.HostContext().Err(); err != nil {
+				return nil, 0, fmt.Errorf("Table type schema field %q: %w", field.Name, err)
+			}
+		}
 		fieldType := cloneType(field.Type)
 		columns[i] = TableColumn{Name: field.Name, TypeName: fieldType.String(), Type: &fieldType, Optional: field.Optional}
 	}
