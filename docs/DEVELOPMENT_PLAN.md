@@ -1110,3 +1110,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare the bounded frontier against a complete sorted reference, including retained signatures and heuristic lineage.
 - [x] Verify equivalent logical relation sequences compare identically across caller index namespaces.
 - [ ] Execute focused/full Go tests, gofmt, race, vet, and exact-HEAD CI before marking validation complete.
+
+
+## P10-1213 — Cardinality-aware frontier reservation
+
+- [x] Identify the continuation-cost blind spot in work-only Top-K ranking.
+- [x] Reserve a smallest-row continuation in addition to work-ranked candidates.
+- [x] Preserve the non-feedback baseline when execution feedback is active.
+- [x] Add regression coverage for a cheaper future continuation and competing feedback/baseline reserves.
+- [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI.
