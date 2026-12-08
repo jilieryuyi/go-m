@@ -1,3 +1,8 @@
+## P10-908 — Stable terminal results for Table.Column
+
+Fixed terminal-state precedence in the lazy Table.Column list adapter. Once an adapter reaches permanent failure or clean EOF, later caller cancellation no longer masks that stable result; live adapters still reject pre-canceled reads before source acquisition. Added regressions for terminal error and EOF stability. Details: `docs/P10-908.md`.
+- Local Go tests were not run. The prior Actions run exposed failed jobs with empty step lists; verify CI on the current HEAD.
+
 ## P10-907 — Table.Column cancellation test contract alignment
 
 Corrected two lifecycle tests made inconsistent by P10-906. Pre-canceled requests now assert zero source acquisition and successful later retry; the close-failure case now cancels during the opened iterator's Next call, preserving coverage of in-flight cleanup and terminal close failure. Test-only correction. Details: `docs/P10-907.md`.
