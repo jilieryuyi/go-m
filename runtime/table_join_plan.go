@@ -975,13 +975,26 @@ type joinOrderDPStateSummary struct {
 // summarizeJoinOrderDPState computes immutable comparison-cost hints once per
 // candidate. It never participates in the dominance result.
 func summarizeJoinOrderDPState(state joinOrderDPState) joinOrderDPStateSummary {
+	return summarizeJoinOrderDPStateMeasured(state, nil)
+}
+
+// summarizeJoinOrderDPStateMeasured also records summary-construction work
+// when called from an instrumented pruning path.
+func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderParetoPruneStats) joinOrderDPStateSummary {
 	summary := joinOrderDPStateSummary{
 		distinctEntries: len(state.distinct),
 		maxFrequencyEntries: len(state.maxFrequency),
 		histogramMaps: len(state.valueFrequency),
 	}
+	if stats != nil {
+		stats.SummaryBuilds++
+		stats.SummaryHistogramMapsVisited += len(state.valueFrequency)
+	}
 	for _, buckets := range state.valueFrequency {
 		summary.histogramBuckets += len(buckets)
+	}
+	if stats != nil {
+		stats.SummaryHistogramBucketsCounted += summary.histogramBuckets
 	}
 
 	// Precompute the three-check order once. The comparator previously sorted
@@ -1206,6 +1219,9 @@ func joinOrderNestedMapKeyFingerprint(values map[string]map[string]uint64) (uint
 
 type joinOrderParetoPruneStats struct {
 	Candidates int
+	SummaryBuilds int
+	SummaryHistogramMapsVisited int
+	SummaryHistogramBucketsCounted int
 	Groups int
 	GroupedCandidates int
 	MaxGroupWidth int
@@ -1343,7 +1359,7 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 	frontier := make([]joinOrderDPFrontierEntry, 0, len(keys))
 	for _, candidateKey := range keys {
 		candidate := states[candidateKey]
-		candidateSummary := summarizeJoinOrderDPState(candidate)
+		candidateSummary := summarizeJoinOrderDPStateMeasured(candidate, stats)
 		dominated := false
 		for _, existing := range frontier {
 			if stats != nil {
