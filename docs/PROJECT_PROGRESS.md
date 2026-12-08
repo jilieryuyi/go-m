@@ -1,3 +1,7 @@
+## P10-892 — concurrent nested generator readers
+
+Added concurrent mixed-index coverage for nested memoized list generators. Direct inner readers and outer-generator readers race to extend the same inner prefix; the test verifies values, exactly-once production, and stable non-terminal lifecycle state. Test-only; no runtime/API/dependency changes.
+
 ## P10-891 — nested transform cancellation and committed-cell retry
 
 Added M-source regression coverage for cancellation after an inner TransformColumns callback commits a cell but before outer TransformRows publishes its list item. A fresh-context retry must publish the committed value without replaying the callback, and subsequent rows must continue. Regression-only; no runtime/API/dependency changes.

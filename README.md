@@ -1,3 +1,4 @@
+- [P10-892 — concurrent nested generator readers](docs/P10-892.md)
 - [P10-891 — nested transform cancellation and committed-cell retry](docs/P10-891.md)
 - [P10-890 — nested TransformColumns / TransformRows context handoff](docs/P10-890.md)\n- [P10-889 — TransformRows cancellation at row-budget admission](docs/P10-889.md)
 - [P10-888 — TransformColumns cancellation at budget-failure boundary](docs/P10-888.md)
