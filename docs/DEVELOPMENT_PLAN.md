@@ -4,6 +4,7 @@
 - [x] Keep CSV splitter staging row-scoped while retaining output text in the constructor transaction.
 - [x] Roll back prior successful rows if a later row, splitter, budget check, or table materialization fails.
 - [x] Detach output charges only after the completed table is ready to publish.
+- [x] Make normalized schema snapshot and row-validation reservations transactional, with rollback on late validation errors.
 - [x] Add late-row budget and malformed-CSV rollback regressions.
 - [ ] Run gofmt, focused runtime tests, full tests, race tests, and vet on exact HEAD.
 
