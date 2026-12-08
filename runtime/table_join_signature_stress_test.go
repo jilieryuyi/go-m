@@ -10,6 +10,17 @@ import (
 	"testing"
 )
 
+
+func referenceJoinOrderRelationOrder(left, right []int) int {
+	for i := 0; i < len(left) && i < len(right); i++ {
+		if left[i] < right[i] { return -1 }
+		if left[i] > right[i] { return 1 }
+	}
+	if len(left) < len(right) { return -1 }
+	if len(left) > len(right) { return 1 }
+	return 0
+}
+
 func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *testing.T) {
 	rng := rand.New(rand.NewSource(1190))
 	keys := make([]string, 24)
@@ -352,8 +363,7 @@ func TestRetainJoinOrderDPFrontierHighCardinalityMatchesSortedReference(t *testi
 	}
 	less := func(left, right joinOrderDPRankedState) bool {
 		if left.state.work != right.state.work { return left.state.work < right.state.work }
-		if joinOrderLexicographicallyLess(left.state.order, right.state.order) { return true }
-		if joinOrderLexicographicallyLess(right.state.order, left.state.order) { return false }
+		if order := referenceJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 { return order < 0 }
 		return left.signature < right.signature
 	}
 	bestBySignature := make(map[string]joinOrderDPRankedState)
@@ -431,12 +441,7 @@ func TestCompareJoinOrderRelationOrderMatchesLexicographicReference(t *testing.T
 		for i := range left { left[i] = rng.Intn(12) }
 		for i := range right { right[i] = rng.Intn(12) }
 		got := compareJoinOrderRelationOrder(left, right)
-		want := 0
-		if joinOrderLexicographicallyLess(left, right) {
-			want = -1
-		} else if joinOrderLexicographicallyLess(right, left) {
-			want = 1
-		}
+		want := referenceJoinOrderRelationOrder(left, right)
 		if got != want {
 			t.Fatalf("iteration %d: compare(%v, %v) = %d, want %d", iteration, left, right, got, want)
 		}
