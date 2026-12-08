@@ -935,7 +935,9 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 	}{
 		{name: "low_ndv_uniform", rowsBase: 700, rowsStep: 90, ndvBase: 8, ndvStep: 3, skewNumerator: 1},
 		{name: "high_ndv_uniform", rowsBase: 700, rowsStep: 90, ndvBase: 180, ndvStep: 17, skewNumerator: 1},
+		{name: "moderate_skew", rowsBase: 700, rowsStep: 90, ndvBase: 80, ndvStep: 11, skewNumerator: 8},
 		{name: "high_skew", rowsBase: 700, rowsStep: 90, ndvBase: 80, ndvStep: 11, skewNumerator: 24},
+		{name: "extreme_skew", rowsBase: 700, rowsStep: 90, ndvBase: 80, ndvStep: 11, skewNumerator: 65},
 	}
 	capacities := []int{0, 1, 4, 16, 32, 64, 128}
 	for profileIndex, profile := range profiles {
@@ -950,6 +952,7 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 				}
 			}
 			predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+			maxFrequencySkewRatio := uint64(1)
 			for left := 0; left < relationCount; left++ {
 				for right := left + 1; right < relationCount; right++ {
 					key := fmt.Sprintf("p%d_e%d_%d", profileIndex, left, right)
@@ -965,10 +968,27 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 					}
 					relations[left].MaxKeyFrequency[key] = leftFrequency
 					relations[right].MaxKeyFrequency[key] = rightFrequency
+					if leftFrequency == 0 || rightFrequency == 0 ||
+						leftFrequency > relations[left].Rows || rightFrequency > relations[right].Rows {
+						t.Fatalf("invalid key frequency bounds for %s: left=%d/%d right=%d/%d",
+							key, leftFrequency, relations[left].Rows, rightFrequency, relations[right].Rows)
+					}
+					largerFrequency, smallerFrequency := leftFrequency, rightFrequency
+					if largerFrequency < smallerFrequency {
+						largerFrequency, smallerFrequency = smallerFrequency, largerFrequency
+					}
+					ratio := (largerFrequency + smallerFrequency - 1) / smallerFrequency
+					if ratio > maxFrequencySkewRatio { maxFrequencySkewRatio = ratio }
 					predicates = append(predicates, JoinOrderPredicate{
 						LeftRelation: left, RightRelation: right, LeftKey: key, RightKey: key,
 					})
 				}
+			}
+			if profile.skewNumerator == 1 && maxFrequencySkewRatio != 1 {
+				t.Fatalf("uniform profile %s unexpectedly has frequency skew ratio %d", profile.name, maxFrequencySkewRatio)
+			}
+			if profile.skewNumerator > 1 && maxFrequencySkewRatio <= 1 {
+				t.Fatalf("skewed profile %s did not produce frequency skew", profile.name)
 			}
 			oracle, completeOrders, _, _ := exhaustiveJoinOrderOracle(relations, predicates)
 			if len(oracle.order) != relationCount {
@@ -1074,8 +1094,8 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 				if capacity == 0 && diagnostics.CapacityLimitedEvents != 0 {
 					t.Fatalf("adaptive budget unexpectedly reports explicit capacity clamps: %+v", diagnostics)
 				}
-				t.Logf("profile=%s capacity=%d work=%d oracle=%d regret=%d heuristic=%t peak_candidates=%d capacity_limited=%d",
-					profile.name, capacity, plan.EstimatedWork, oracle.work, regret,
+				t.Logf("profile=%s max_frequency_skew_ratio=%d capacity=%d work=%d oracle=%d regret=%d heuristic=%t peak_candidates=%d capacity_limited=%d",
+					profile.name, maxFrequencySkewRatio, capacity, plan.EstimatedWork, oracle.work, regret,
 					plan.UsedHeuristic, diagnostics.PeakCandidates, diagnostics.CapacityLimitedEvents)
 			}
 			for _, capacity := range capacities {
@@ -1116,8 +1136,8 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 			}
 			fixedRegret := fixedPlan.EstimatedWork - oracle.work
 			stageRegret := stagePlan.EstimatedWork - oracle.work
-			t.Logf("profile_stage_policy_comparison profile=%s fixed_capacity=%d fixed_regret=%d fixed_candidates=%d fixed_peak=%d stage_policy=%v stage_regret=%d stage_candidates=%d stage_peak=%d stage_capacity_limited=%d",
-				profile.name, fixedCapacity, fixedRegret,
+			t.Logf("profile_stage_policy_comparison profile=%s max_frequency_skew_ratio=%d fixed_capacity=%d fixed_regret=%d fixed_candidates=%d fixed_peak=%d stage_policy=%v stage_regret=%d stage_candidates=%d stage_peak=%d stage_capacity_limited=%d",
+				profile.name, maxFrequencySkewRatio, fixedCapacity, fixedRegret,
 				fixedDiagnostics.CandidatesBeforeRetention, fixedDiagnostics.PeakCandidates,
 				stagePolicy, stageRegret, stageDiagnostics.CandidatesBeforeRetention,
 				stageDiagnostics.PeakCandidates, stageDiagnostics.CapacityLimitedEvents)
