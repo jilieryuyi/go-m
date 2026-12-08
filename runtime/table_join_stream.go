@@ -813,7 +813,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				it.haveLeft=false
 				it.commitOutputReservation()
 				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedLeft: 1}) }
-				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1, RowsOutObserved: true}) }
 				return row, true, nil
 			}
 			it.haveLeft=false
@@ -855,7 +855,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				row := it.rightRows.rows[i]
 				it.commitRightTailRow(i)
 				it.commitOutputReservation()
-				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1, RowsOutObserved: true}) }
 				return row, true, nil
 			}
 			if it.rightMatched[i] { it.commitRightTailRow(i); continue }
@@ -870,7 +870,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				it.commitRightTailRow(i)
 				it.commitOutputReservation()
 				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedRight: 1}) }
-				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1, RowsOutObserved: true}) }
 				return row, true, nil
 			}
 			if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
@@ -887,7 +887,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			it.commitRightTailRow(i)
 			it.commitOutputReservation()
 			if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{UnmatchedRight: 1}) }
-			if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1}) }
+			if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOut: 1, RowsOutObserved: true}) }
 				return row, true, nil
 		}
 		// Exhaustion is terminal for this iterator. Release the probe cursor
