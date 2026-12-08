@@ -1,3 +1,4 @@
+- [P10-845 — Table.View over delayed Buffer publication retry](docs/P10-845.md)
 - [P10-801 — Pre-start Close and cached close failures](docs/P10-801.md)
 - [P10-800 — Next after explicit Close](docs/P10-800.md)
 - [P10-799 — Stable repeated EOF and Close lifecycle](docs/P10-799.md)
