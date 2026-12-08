@@ -345,8 +345,8 @@ func BenchmarkJoinOrderParetoLargeFrontierAllocations(b *testing.B) {
 }
 
 func makeJoinOrderDominanceBenchmarkPair(distinctKeys, maxFrequencyKeys, histogramKeys, bucketsPerHistogram int) (joinOrderDPState, joinOrderDPState) {
-	left := joinOrderDPState{work: 2, rows: 100, distinct: make(map[string]uint64, distinctKeys), maxFrequency: make(map[string]uint64, maxFrequencyKeys), valueFrequency: make(map[string]map[string]uint64, histogramKeys)}
-	right := joinOrderDPState{work: 1, rows: 100, distinct: make(map[string]uint64, distinctKeys), maxFrequency: make(map[string]uint64, maxFrequencyKeys), valueFrequency: make(map[string]map[string]uint64, histogramKeys)}
+	left := joinOrderDPState{work: 1, rows: 100, distinct: make(map[string]uint64, distinctKeys), maxFrequency: make(map[string]uint64, maxFrequencyKeys), valueFrequency: make(map[string]map[string]uint64, histogramKeys)}
+	right := joinOrderDPState{work: 2, rows: 100, distinct: make(map[string]uint64, distinctKeys), maxFrequency: make(map[string]uint64, maxFrequencyKeys), valueFrequency: make(map[string]map[string]uint64, histogramKeys)}
 	for i := 0; i < distinctKeys; i++ {
 		key := fmt.Sprintf("d-%04d", i)
 		left.distinct[key], right.distinct[key] = uint64(i+2), uint64(i+1)
