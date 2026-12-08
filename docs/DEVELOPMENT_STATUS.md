@@ -1,3 +1,7 @@
+## CI execution note — P10-1061
+
+The workflow for Distinct scratch-refund fix `8437974` (run `48050176504`) failed all five jobs before runner allocation. Each job reports `runner_id: 0` and zero executed steps. No Go formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1061 remains unverified pending runner availability.
+
 ## P10-1061 — Correct Distinct scratch-budget refunds
 
 Corrected the P10-1060 scratch refund to return the full amount originally reserved: max(declared schema width, concrete row field count). This closes a budget leak for records narrower than their declared schema. Added a 1,024-row regression under a 4 KiB budget. Details: `docs/P10-1061.md`.
