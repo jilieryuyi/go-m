@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"sort"
+	"time"
 )
 
 // JoinExecutionCalibration summarizes independent executions of one exact
@@ -15,6 +16,10 @@ type JoinExecutionCalibration struct {
 	MedianRowsAfterStep []uint64
 	MinRowsAfterStep []uint64
 	MaxRowsAfterStep []uint64
+	// Timestamp bounds are populated only when every contributing sample has
+	// a non-zero observation timestamp.
+	OldestObservedAt time.Time
+	LatestObservedAt time.Time
 }
 
 // CalibrateJoinExecutionFeedback builds a detached calibration from successful
@@ -36,6 +41,8 @@ func CalibrateJoinExecutionFeedback(samples []JoinExecutionFeedback) (JoinExecut
 	seen := make(map[string]struct{}, len(samples))
 	ids := make([]string, 0, len(samples))
 	values := make([][]uint64, stageCount)
+	allTimestamped := true
+	var oldestObservedAt, latestObservedAt time.Time
 	for stage := range values {
 		values[stage] = make([]uint64, 0, len(samples))
 	}
@@ -54,6 +61,12 @@ func CalibrateJoinExecutionFeedback(samples []JoinExecutionFeedback) (JoinExecut
 			return JoinExecutionCalibration{}, fmt.Errorf("Join execution calibration sample %d has %d stages; expected %d", sampleIndex, len(sample.ActualRowsAfterStep), stageCount)
 		}
 		ids = append(ids, sample.ExecutionID)
+		if sample.ObservedAt.IsZero() {
+			allTimestamped = false
+		} else {
+			if oldestObservedAt.IsZero() || sample.ObservedAt.Before(oldestObservedAt) { oldestObservedAt = sample.ObservedAt }
+			if latestObservedAt.IsZero() || sample.ObservedAt.After(latestObservedAt) { latestObservedAt = sample.ObservedAt }
+		}
 		for stage, rows := range sample.ActualRowsAfterStep {
 			values[stage] = append(values[stage], rows)
 		}
@@ -69,6 +82,10 @@ func CalibrateJoinExecutionFeedback(samples []JoinExecutionFeedback) (JoinExecut
 		MedianRowsAfterStep: make([]uint64, stageCount),
 		MinRowsAfterStep: make([]uint64, stageCount),
 		MaxRowsAfterStep: make([]uint64, stageCount),
+	}
+	if allTimestamped {
+		calibration.OldestObservedAt = oldestObservedAt
+		calibration.LatestObservedAt = latestObservedAt
 	}
 	for stage := range values {
 		sort.Slice(values[stage], func(i, j int) bool { return values[stage][i] < values[stage][j] })
