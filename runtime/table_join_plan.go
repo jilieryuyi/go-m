@@ -23,6 +23,153 @@ func (side JoinBuildSide) String() string {
 	}
 }
 
+// JoinOrderRelation is the planning metadata for one relation in an
+// inner-join component. DistinctKeys is keyed by the local join-column name.
+type JoinOrderRelation struct {
+	Name string
+	Rows uint64
+	DistinctKeys map[string]uint64
+}
+
+// JoinOrderPredicate connects two relations by equality of the named columns.
+// Relation indexes refer to the Relations slice supplied to OptimizeInnerJoinOrder.
+type JoinOrderPredicate struct {
+	LeftRelation int
+	RightRelation int
+	LeftKey string
+	RightKey string
+}
+
+// JoinOrderPlan is a left-deep inner-join order. EstimatedRowsAfterStep and
+// EstimatedWork are heuristic planning values, not execution measurements.
+type JoinOrderPlan struct {
+	RelationOrder []int
+	EstimatedRowsAfterStep []uint64
+	EstimatedWork uint64
+	UsedHeuristic bool
+}
+
+// OptimizeInnerJoinOrder exhaustively evaluates connected left-deep orders for
+// small inner-join components. It intentionally rejects outer/semi/anti joins:
+// their null-extension and row-preservation semantics require stronger
+// legality analysis before reordering is safe. Components are capped at eight
+// relations to bound factorial planning work.
+func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (JoinOrderPlan, error) {
+	const maxRelations = 8
+	if len(relations) < 2 || len(relations) > maxRelations {
+		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires 2 to %d relations", maxRelations)
+	}
+	for i, relation := range relations {
+		if relation.Name == "" { return JoinOrderPlan{}, fmt.Errorf("relation %d has an empty name", i) }
+		for j := 0; j < i; j++ {
+			if relations[j].Name == relation.Name { return JoinOrderPlan{}, fmt.Errorf("duplicate relation name %q", relation.Name) }
+		}
+	}
+	adjacent := make([][]JoinOrderPredicate, len(relations))
+	for _, predicate := range predicates {
+		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
+			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) ||
+			predicate.LeftRelation == predicate.RightRelation ||
+			predicate.LeftKey == "" || predicate.RightKey == "" {
+			return JoinOrderPlan{}, fmt.Errorf("invalid inner join predicate: %+v", predicate)
+		}
+		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicate)
+		adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], predicate)
+	}
+	for i := range adjacent {
+		if len(adjacent[i]) == 0 { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
+	}
+	best := JoinOrderPlan{EstimatedWork: ^uint64(0)}
+	order := make([]int, 0, len(relations))
+	used := make([]bool, len(relations))
+	var visit func(rows, work uint64, heuristic bool) 
+	visit = func(rows, work uint64, heuristic bool) {
+		if len(order) == len(relations) {
+			if work < best.EstimatedWork {
+				best = JoinOrderPlan{
+					RelationOrder: append([]int(nil), order...),
+					EstimatedRowsAfterStep: make([]uint64, 0, len(order)-1),
+					EstimatedWork: work, UsedHeuristic: heuristic,
+				}
+				// Recompute the chosen order's intermediate row estimates below.
+			}
+			return
+		}
+		for candidate := range relations {
+			if used[candidate] { continue }
+			var connecting *JoinOrderPredicate
+			for _, edge := range adjacent[candidate] {
+				other := edge.LeftRelation
+				if other == candidate { other = edge.RightRelation }
+				if used[other] { connecting = &edge; break }
+			}
+			if len(order) > 0 && connecting == nil { continue }
+			nextRows := relations[candidate].Rows
+			nextWork := work
+			nextHeuristic := heuristic
+			if len(order) > 0 {
+				edge := *connecting
+				existing := edge.LeftRelation
+				newKey := edge.RightKey
+				existingKey := edge.LeftKey
+				if edge.RightRelation == candidate {
+					existing = edge.LeftRelation
+				} else {
+					existing = edge.RightRelation
+					existingKey, newKey = edge.RightKey, edge.LeftKey
+				}
+				existingNDV := relations[existing].DistinctKeys[existingKey]
+				newNDV := relations[candidate].DistinctKeys[newKey]
+				estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
+					Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows,
+					LeftDistinctKeys: minUint64(existingNDV, rows), RightDistinctKeys: newNDV,
+				})
+				if err != nil { continue }
+				nextRows = estimate.Rows
+				nextWork = saturatingAdd(nextWork, saturatingMul(rows, relations[candidate].Rows))
+				nextWork = saturatingAdd(nextWork, nextRows)
+				nextHeuristic = nextHeuristic || estimate.UsedHeuristic
+			}
+			used[candidate] = true
+			order = append(order, candidate)
+			visit(nextRows, nextWork, nextHeuristic)
+			order = order[:len(order)-1]
+			used[candidate] = false
+		}
+	}
+	for start := range relations {
+		used[start] = true
+		order = append(order, start)
+		visit(relations[start].Rows, 0, false)
+		order = order[:0]
+		used[start] = false
+	}
+	if len(best.RelationOrder) == 0 { return JoinOrderPlan{}, fmt.Errorf("no legal connected inner join order") }
+	rows := relations[best.RelationOrder[0]].Rows
+	for step := 1; step < len(best.RelationOrder); step++ {
+		candidate := best.RelationOrder[step]
+		for _, edge := range adjacent[candidate] {
+			existing := edge.LeftRelation
+			existingKey, newKey := edge.LeftKey, edge.RightKey
+			if edge.LeftRelation == candidate {
+				existing, existingKey, newKey = edge.RightRelation, edge.RightKey, edge.LeftKey
+			}
+			found := false
+			for _, prior := range best.RelationOrder[:step] { if prior == existing { found = true; break } }
+			if !found { continue }
+			estimate, _ := EstimateJoinCardinality(JoinCardinalityInput{
+				Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows,
+				LeftDistinctKeys: minUint64(relations[existing].DistinctKeys[existingKey], rows),
+				RightDistinctKeys: relations[candidate].DistinctKeys[newKey],
+			})
+			rows = estimate.Rows
+			break
+		}
+		best.EstimatedRowsAfterStep = append(best.EstimatedRowsAfterStep, rows)
+	}
+	return best, nil
+}
+
 // JoinPhysicalPlan is an explainable, conservative physical-plan decision.
 // PreferredStrategy is a cost-model recommendation; ExecutableStrategy is
 // constrained to algorithms implemented by the current runtime.
