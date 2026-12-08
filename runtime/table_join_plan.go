@@ -2004,6 +2004,17 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 	if len(relations) < 2 || len(relations) > maxRelations {
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires 2 to %d relations", maxRelations)
 	}
+	if frontierLimit < 0 {
+		return JoinOrderPlan{}, fmt.Errorf("Join frontier limit cannot be negative")
+	}
+	for stage, limit := range stageLimits {
+		if stage < 2 || stage > len(relations) {
+			return JoinOrderPlan{}, fmt.Errorf("Join frontier stage %d is outside the valid range [2,%d]", stage, len(relations))
+		}
+		if limit < 0 {
+			return JoinOrderPlan{}, fmt.Errorf("Join frontier stage %d has a negative limit", stage)
+		}
+	}
 	for i, relation := range relations {
 		if relation.Name == "" { return JoinOrderPlan{}, fmt.Errorf("relation %d has an empty name", i) }
 		for j := 0; j < i; j++ {
