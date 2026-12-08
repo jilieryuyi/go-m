@@ -457,13 +457,13 @@ func TestCompareJoinOrderRelationOrderMatchesLexicographicReference(t *testing.T
 
 func TestRetainJoinOrderDPFrontierDiscardedDuplicateImprovementMatchesSortedReference(t *testing.T) {
 	candidates := []joinOrderDPRankedState{
-		{state: joinOrderDPState{work: 1, order: []int{0}, feedbackApplied: true}, signature: "kept-a"},
-		{state: joinOrderDPState{work: 2, order: []int{1}, feedbackApplied: true}, signature: "kept-b"},
+		{state: joinOrderDPState{work: 10, order: []int{0}, feedbackApplied: true}, signature: "kept-a"},
+		{state: joinOrderDPState{work: 20, order: []int{1}, feedbackApplied: true}, signature: "kept-b"},
 		{state: joinOrderDPState{work: 90, order: []int{9}, feedbackApplied: true}, signature: "discarded-x"},
 		{state: joinOrderDPState{work: 91, order: []int{9, 1}, feedbackApplied: true}, signature: "discarded-x"},
 		{state: joinOrderDPState{work: 3, order: []int{2}, feedbackApplied: true}, signature: "discarded-x"},
-		{state: joinOrderDPState{work: 4, order: []int{3}, feedbackApplied: true}, signature: "discarded-y"},
-		{state: joinOrderDPState{work: 0, order: []int{8}, feedbackApplied: false}, signature: "baseline"},
+		{state: joinOrderDPState{work: 30, order: []int{3}, feedbackApplied: true}, signature: "discarded-y"},
+		{state: joinOrderDPState{work: 4, order: []int{8}, feedbackApplied: false}, signature: "baseline"},
 	}
 	got := retainJoinOrderDPFrontierRanked(candidates, 2, true)
 	want := referenceRetainJoinOrderDPFrontierRanked(candidates, 2, true)
