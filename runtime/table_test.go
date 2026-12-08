@@ -58,8 +58,9 @@ func TestTableCloneDetachesOwnedSlicesAndPlanMetadata(t *testing.T) {
 	clone.columnLineage[0].SourceColumns[0] = "changed"
 	clone.columnLineage[0].Sources[0].Path[0] = "changed"
 
+	predicate, predicateOK := source.filterPredicates[0].Logical()
 	if source.columns[0].Name != "id" || source.rows[0].String() != "1" ||
-		!source.filterPredicates[0].Equal(LogicalValue(true)) ||
+		!predicateOK || !predicate ||
 		source.projectionNames[0] != "id" || source.renameNames["old"] != "new" ||
 		source.planSources[0] == nil {
 		t.Fatal("Table.clone shared mutable table-owned slices or maps")
