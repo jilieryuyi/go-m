@@ -1,3 +1,7 @@
+## P10-1243 — Join statistics quality boundary profiles
+
+Added deterministic regression coverage for absent, empty, explicit-zero, mixed-validity, and out-of-range NDV/MaxKeyFrequency profiles on a connected seven-relation graph. Each profile is run twice at K=0/1/4/16/64; tests require complete plans and repeatable relation order, estimated work, and heuristic status without incorrectly equating malformed and valid statistics. Test-only change; production behavior and public APIs unchanged. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1243.md`.
+
 ## P10-1242 — Join statistics map insertion-order invariance
 
 Added an eight-relation complete-graph regression with per-edge NDV and maximum-frequency statistics. An equivalent statistics snapshot is reconstructed with reverse lexical insertion order for both `DistinctKeys` and `MaxKeyFrequency`. Adaptive K=0 and explicit frontier ceilings K=1/4/16/32/64/128 must preserve estimated work, heuristic status, and relation-name order. Production behavior and public APIs are unchanged. Go tests/race/vet/benchmarks remain unexecuted; no pass is claimed. Details: `docs/P10-1242.md`.
