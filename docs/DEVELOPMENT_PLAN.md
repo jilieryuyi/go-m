@@ -1,3 +1,7 @@
+## P10-785 — Semi Join → Filter selected-side semantics
+
+Added LeftSemi/RightSemi → Filter coverage with duplicate matching keys. This closes the first Join-kind Filter matrix across Inner, all outer kinds, both anti kinds, and both semi kinds. Next focus on multi-match outer-join filtering and unmatched-tail ordering, then exact-HEAD validation.
+
 ## P10-784 — RightOuter and anti Join → Filter semantics
 
 Added lazy RightOuter and LeftAnti/RightAnti Join → Filter regressions. This completes the first operator-boundary pass across FullOuter, Inner, LeftOuter, RightOuter, LeftAnti, and RightAnti. Next cover semi joins and multi-match outer joins, then run focused/full validation on an exact HEAD.
