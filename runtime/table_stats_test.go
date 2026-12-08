@@ -717,3 +717,26 @@ func TestTableIterateWithStatsCapturesWindowFilterProjectCounters(t *testing.T) 
 		t.Fatalf("public traversal stats=%#v, want one row and closed", got)
 	}
 }
+
+
+func TestJoinKeySkewStatsMergeWithSumAndMaximumSemantics(t *testing.T) {
+	current := TableOperatorStats{
+		JoinHashDuplicateRows: 12,
+		JoinMaxHashBucketRows: 7,
+	}
+	delta := TableOperatorStats{
+		JoinHashDuplicateRows: 9,
+		JoinMaxHashBucketRows: 11,
+	}
+	got := mergeTableOperatorStats(current, delta)
+	if got.JoinHashDuplicateRows != 21 {
+		t.Fatalf("duplicate rows=%d, want 21", got.JoinHashDuplicateRows)
+	}
+	if got.JoinMaxHashBucketRows != 11 {
+		t.Fatalf("max bucket rows=%d, want 11", got.JoinMaxHashBucketRows)
+	}
+	got = mergeTableOperatorStats(got, TableOperatorStats{JoinMaxHashBucketRows: 3})
+	if got.JoinMaxHashBucketRows != 11 {
+		t.Fatalf("max bucket regressed to %d, want 11", got.JoinMaxHashBucketRows)
+	}
+}
