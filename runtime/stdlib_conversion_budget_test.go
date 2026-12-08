@@ -351,16 +351,28 @@ func TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget(t *testing
 }
 
 
-func TestTableFromListReleasesPreviousRowSplitterScratch(t *testing.T) {
+func TestTableFromListRollsBackWholeOutputOnLaterRowFailure(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
 	_, err := evalBudgetedM(t, `Table.FromList({"a,b", "c,d"})`, ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte limit on second row", err)
 	}
-	// First row retains its 3 bytes of split text plus 112 bytes of row
-	// storage and a 24-byte outer row slot. Its 144-byte splitter staging
-	// charge must have been released before the second row is processed.
-	if got, want := ctx.BytesConsumed(), int64(139); got != want {
-		t.Fatalf("bytes consumed = %d, want %d for first-row output only", got, want)
+	// The first row was fully materialized, but the constructor did not
+	// publish a table. Its row storage and retained split text therefore
+	// belong to the same transaction and must all be rolled back.
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after whole-constructor rollback", got)
+	}
+}
+
+
+func TestTableFromListRollsBackAfterLateSplitterError(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	_, err := evalBudgetedM(t, `Table.FromList({"a,b", "unterminated"})`, ctx)
+	if err == nil || !strings.Contains(err.Error(), "unterminated quoted field") {
+		t.Fatalf("error = %v, want unterminated CSV field error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after late splitter failure", got)
 	}
 }
