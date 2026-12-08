@@ -160,7 +160,7 @@ func (it *expandListColumnIterator) Close() error {
 	if it.inner != nil {
 		inner := it.inner
 		it.inner = nil
-		it.closeErr = inner.Close()
+		it.closeErr = invokeTableIteratorClose(inner)
 	}
 	return it.closeErr
 }
