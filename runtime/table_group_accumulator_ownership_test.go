@@ -451,3 +451,54 @@ func TestGroupIncrementalRejectsAccumulatorReuseAcrossAggregations(t *testing.T)
 		t.Fatalf("shared map Close calls=%d, want exactly one accepted owner", shared["close"])
 	}
 }
+
+
+func TestGroupIncrementalRejectsSliceAccumulatorReuseAcrossAggregations(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("only-group")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backing := make([]int, 2)
+	overlappingSliceAccumulatorCloseCalls = 0
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{
+		{Name: "first", NewAccumulator: func() TableAccumulator { return overlappingSliceAccumulator(backing[:1]) }},
+		{Name: "second", NewAccumulator: func() TableAccumulator { return overlappingSliceAccumulator(backing[:1]) }},
+	}, GroupKindGlobal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after cross-aggregation slice alias rejection", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "reused an accumulator instance") {
+		t.Fatalf("error=%v, want cross-aggregation reused-instance error", gotErr)
+	}
+	if backing[0] != 1 {
+		t.Fatalf("shared backing value=%d, want only first aggregation to run", backing[0])
+	}
+	if overlappingSliceAccumulatorCloseCalls != 1 {
+		t.Fatalf("slice accumulator Close calls=%d, want exactly one accepted owner", overlappingSliceAccumulatorCloseCalls)
+	}
+}
+
+func TestGroupIncrementalRejectsChannelAccumulatorReuseAcrossAggregations(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("only-group")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := make(channelAccumulator, 4)
+	result, gotErr := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{
+		{Name: "first", NewAccumulator: func() TableAccumulator { return shared }},
+		{Name: "second", NewAccumulator: func() TableAccumulator { return shared }},
+	}, GroupKindGlobal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after cross-aggregation channel alias rejection", result)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "reused an accumulator instance") {
+		t.Fatalf("error=%v, want cross-aggregation reused-instance error", gotErr)
+	}
+	if got := len(shared); got != 1 {
+		t.Fatalf("shared channel length=%d, want only first aggregation to run", got)
+	}
+}
