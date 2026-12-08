@@ -290,3 +290,76 @@ func TestFullOuterJoinFilterMultiMatchDoesNotReemitRejectedMatches(t *testing.T)
 		t.Fatalf("second row must be the unmatched build-side tail, id=%v found=%t", id, found)
 	}
 }
+
+
+func TestRightOuterJoinFilterMultiMatchDoesNotReemitMatchedBuildRow(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("probe-keep")},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("probe-reject")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: NumberFromInt64(1)},
+			RecordField{Name: "detail", Value: TextValue("matched-build-row")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindRightOuter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name:       "KeepFirstProbeOrUnmatchedBuild",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			id, found, fieldErr := args[0].FieldWithContext("id", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			label, found, fieldErr := args[0].FieldWithContext("label", context)
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			text, ok := label.Text()
+			if !ok {
+				return Value{}, ErrTypeMismatch
+			}
+			return LogicalValue(id.Kind() == KindNull || text == "probe-keep"), nil
+		},
+	})
+	rows := p10784FilterRows(t, joined, predicate)
+	if len(rows) != 1 {
+		t.Fatalf("RightOuter Join → Filter returned %d rows, want only the retained matched row", len(rows))
+	}
+	label, found := rows[0].Field("label")
+	if !found {
+		t.Fatal("retained row is missing probe label")
+	}
+	if got, ok := label.Text(); !ok || got != "probe-keep" {
+		t.Fatalf("retained label = %q, want probe-keep", got)
+	}
+	detail, found := rows[0].Field("detail")
+	if !found {
+		t.Fatal("retained row is missing build-side detail")
+	}
+	if got, ok := detail.Text(); !ok || got != "matched-build-row" {
+		t.Fatalf("retained detail = %q, want matched-build-row", got)
+	}
+}
