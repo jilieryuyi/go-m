@@ -1,3 +1,4 @@
+- [P10-992 — Join → GroupLocalStreaming reservation handoff](docs/P10-992.md)
 - [P10-991 — Verify Join right-tail snapshot release across contexts](docs/P10-991.md)
 - [P10-990 — Verify local Group lookahead reservation handoff](docs/P10-990.md)
 - [P10-989 — Transfer local Group retained-row budget on retry](docs/P10-989.md)
