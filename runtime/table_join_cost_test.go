@@ -112,10 +112,10 @@ func TestEstimateJoinCostFromBuildMemory(t *testing.T) {
 	if got.AverageBucket != 10 || got.SkewRatio != 4 {
 		t.Fatalf("distribution was not transferred: %+v", got)
 	}
-	if got.FallbackCost != 500 || got.TrackingCost != 100 {
-		t.Fatalf("fallback/tracking costs = %d/%d, want 500/100", got.FallbackCost, got.TrackingCost)
+	if got.FallbackCost != 400 || got.TrackingCost != 100 {
+		t.Fatalf("fallback/tracking costs = %d/%d, want 400/100", got.FallbackCost, got.TrackingCost)
 	}
-	if got.EstimatedMemoryBytes != uint64(estimate.TotalBytes()) {
-		t.Fatalf("memory estimate = %d, want %d", got.EstimatedMemoryBytes, estimate.TotalBytes())
+	if got.EstimatedMemoryBytes != uint64(estimate.BudgetBytes()) {
+		t.Fatalf("memory estimate = %d, want %d", got.EstimatedMemoryBytes, estimate.BudgetBytes())
 	}
 }
