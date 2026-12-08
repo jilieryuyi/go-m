@@ -231,3 +231,39 @@ func TestBuildInnerJoinPipelineDifferentOrdersProduceEquivalentRows(t *testing.T
 	}
 	if len(canonical) != 2 { t.Fatalf("result rows = %d, want 2: %v", len(canonical), canonical) }
 }
+
+func TestBuiltJoinStatsObserveZeroRowsAtEveryStage(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"a_key"}}, []Value{mustRecord(t, RecordField{Name:"a_key",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	middle, err := NewTable([]TableColumn{{Name:"b_a_key"},{Name:"b_c_key"}}, []Value{mustRecord(t,
+		RecordField{Name:"b_a_key",Value:NumberFromInt64(99)},
+		RecordField{Name:"b_c_key",Value:NumberFromInt64(7)},
+	)})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"c_key"}}, []Value{mustRecord(t, RecordField{Name:"c_key",Value:NumberFromInt64(7)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"A"},{Name:"B"},{Name:"C"}}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation:0,RightRelation:1,LeftKey:"a_key",RightKey:"b_a_key"},
+		{LeftRelation:1,RightRelation:2,LeftKey:"b_c_key",RightKey:"c_key"},
+	}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1,2}}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{left,middle,right}, relations, predicates, plan)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := pipeline.IterateWithBuiltJoinPlanStats(plan)
+	if err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("expected empty pipeline result, ok=%v err=%v", ok, nextErr)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	snapshot := stats.Snapshot()
+	for _, nodeID := range snapshot.JoinOrderJoinNodeIDsInExecutionOrder {
+		nodeStats, exists := snapshot.Nodes[nodeID]
+		if !exists || !nodeStats.RowsOutObserved || nodeStats.RowsOut != 0 {
+			t.Fatalf("Join node %q must report an observed zero output, exists=%v stats=%+v", nodeID, exists, nodeStats)
+		}
+	}
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("empty-result", plan, pipeline.Plan(), snapshot); err != nil {
+		t.Fatalf("strict feedback must accept completed zero-row stages: %v", err)
+	}
+}
