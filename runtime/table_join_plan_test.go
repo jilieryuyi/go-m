@@ -149,7 +149,7 @@ func TestJoinLazyWithPhysicalPlanExecutesNestedLoopForAllKinds(t *testing.T) {
 			if materialized.RowCount() != want {
 				t.Fatalf("nested-loop %s rows = %d, want %d", joinKindName(kind), materialized.RowCount(), want)
 			}
-			if !strings.Contains(joined.Plan().Details, "physical=1") {
+			if !strings.Contains(joined.Plan().Details, "physical=nested-loop") {
 				t.Fatalf("physical nested-loop choice missing from plan: %+v", joined.Plan())
 			}
 		})
