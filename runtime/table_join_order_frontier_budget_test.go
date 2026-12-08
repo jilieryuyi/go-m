@@ -557,9 +557,11 @@ func TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized(t *testing.T)
 				order: order,
 				distinct: map[string]uint64{"key": uint64(1 + stateID%5)},
 				maxFrequency: map[string]uint64{"key": uint64(1 + stateID%3)},
+				heuristic: rng.Intn(2) == 1,
 			}
 		}
-		for limit := 1; limit <= 8; limit++ {
+		limits := []int{1, 2, 4, 8, candidateCount, candidateCount + 1}
+		for _, limit := range limits {
 			for _, reserve := range []bool{false, true} {
 				got := retainJoinOrderDPFrontier(candidates, limit, reserve)
 				ordered := make([]joinOrderDPState, len(candidates))
