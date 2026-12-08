@@ -1,3 +1,9 @@
+## P10-1104 — Versioned Join statistics catalog
+
+Added a concurrency-safe bounded catalog for detached Join statistics snapshots. Snapshots carry caller-owned source versions and monotonic catalog revisions; stale versions are cache misses. The catalog supports conditional invalidation, optimizer-ready relation retrieval, entry and estimated-byte budgets, and deterministic FIFO eviction. Added a collect-and-publish helper that leaves existing snapshots intact when collection fails. The byte budget is a payload estimate, not an exact heap measurement. Details: `docs/P10-1104.md`.
+
+Implementation and regression tests are committed. Hosted Actions runner allocation failures have prevented job execution; no passing test result is claimed.
+
 ## P10-1103 — Runtime collection of exact Join statistics
 
 Added `CollectTableJoinStatistics` to scan materialized or repeatable lazy tables and derive row counts, NDV, exact per-value frequencies, maximum bucket frequency, and deterministic descending histograms for requested single or composite key vectors. It reuses the physical Join key encoder and refuses partial distributions when any row contains an unsupported value. The returned `JoinOrderRelation` feeds directly into `OptimizeInnerJoinOrder`. Details: `docs/P10-1103.md`.
