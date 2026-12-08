@@ -138,3 +138,19 @@ func TestEstimateJoinCostEmptyBuildHasNoCandidateWork(t *testing.T) {
 		t.Fatalf("empty build should have no candidate comparisons: %+v", got)
 	}
 }
+
+func TestChooseJoinStrategyFromBuildMemoryHonorsBudget(t *testing.T) {
+	estimate := JoinBuildMemoryEstimate{
+		BuildRows: 100, HashDistinctKeys: 10, HashDuplicateRows: 90,
+		MaxHashBucketRows: 10, HashIndexBase: 64, HashKeyStorage: 256,
+		HashBucketEntries: 800,
+	}
+	got := ChooseJoinStrategyFromBuildMemory(estimate, 20, 1)
+	if got.Strategy != JoinStrategyNestedLoop || got.Reason != "hash build state exceeds the memory budget" {
+		t.Fatalf("expected memory budget to reject hash plan: %+v", got)
+	}
+	got = ChooseJoinStrategyFromBuildMemory(estimate, 20, 1<<20)
+	if got.Strategy != JoinStrategyHash {
+		t.Fatalf("expected hash plan within budget: %+v", got)
+	}
+}
