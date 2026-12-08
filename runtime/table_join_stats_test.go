@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"math/big"
 	"reflect"
 	"testing"
 )
@@ -41,7 +42,7 @@ func TestCollectTableJoinStatisticsMatchesJoinKeyEncoding(t *testing.T) {
 func TestCollectTableJoinStatisticsUsesJoinCanonicalNumericKeys(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
-		mustRecord(t, RecordField{Name: "key", Value: NumberValueFromRat(mustRat(t, 2, 2))}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberValue(new(big.Rat).SetFrac64(2, 2))}),
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
 	}
 	table, err := NewTable([]TableColumn{{Name: "key"}}, rows)
@@ -56,7 +57,7 @@ func TestCollectTableJoinStatisticsUsesJoinCanonicalNumericKeys(t *testing.T) {
 
 func TestCollectTableJoinStatisticsOmitsIncompleteCompositeValues(t *testing.T) {
 	rows := []Value{
-		mustRecord(t, RecordField{Name: "key", Value: TextValue("scalar"))),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("scalar")}),
 		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
 	}
 	table, err := NewTable([]TableColumn{{Name: "key"}}, rows)
