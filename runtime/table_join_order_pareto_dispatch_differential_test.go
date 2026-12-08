@@ -481,3 +481,53 @@ func TestJoinOrderParetoSummaryConstructionStats(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinOrderNestedFingerprintReturnsTraversalCounts(t *testing.T) {
+	fixtures := []map[string]map[string]uint64{
+		nil,
+		{},
+		{"empty": {}},
+		{"one": {"a": 1, "b": 2}},
+		{"first": {"a": 1}, "second": {"x": 4, "y": 5, "z": 6}},
+	}
+	for fixtureIndex, fixture := range fixtures {
+		wantSum, wantXOR := joinOrderNestedMapKeyFingerprint(fixture)
+		gotSum, gotXOR, outerMaps, bucketCount := joinOrderNestedMapKeyFingerprintWithCounts(fixture)
+		if gotSum != wantSum || gotXOR != wantXOR {
+			t.Fatalf("fixture %d fingerprint changed: got=(%d,%d) want=(%d,%d)", fixtureIndex, gotSum, gotXOR, wantSum, wantXOR)
+		}
+		wantBuckets := 0
+		for _, buckets := range fixture {
+			wantBuckets += len(buckets)
+		}
+		if outerMaps != len(fixture) {
+			t.Fatalf("fixture %d outer map count=%d, want %d", fixtureIndex, outerMaps, len(fixture))
+		}
+		if bucketCount != wantBuckets {
+			t.Fatalf("fixture %d bucket count=%d, want %d", fixtureIndex, bucketCount, wantBuckets)
+		}
+	}
+}
+
+func TestJoinOrderParetoCostEstimateFingerprintCounts(t *testing.T) {
+	states := map[string]joinOrderDPState{
+		"empty": {valueFrequency: map[string]map[string]uint64{}},
+		"wide": {distinct: map[string]uint64{"d": 1}, maxFrequency: map[string]uint64{"m": 2},
+			valueFrequency: map[string]map[string]uint64{"a": {"x": 1, "y": 2}, "b": {"z": 3}}},
+	}
+	estimate := estimateJoinOrderParetoCost(states)
+	wantEntries, wantBuckets := 0, 0
+	for _, state := range states {
+		wantEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
+		for _, buckets := range state.valueFrequency {
+			wantEntries += len(buckets)
+			wantBuckets += len(buckets)
+		}
+	}
+	if estimate.FingerprintEntries != wantEntries {
+		t.Fatalf("fingerprint entries=%d, want %d", estimate.FingerprintEntries, wantEntries)
+	}
+	if estimate.FingerprintBuckets != wantBuckets {
+		t.Fatalf("fingerprint buckets=%d, want %d", estimate.FingerprintBuckets, wantBuckets)
+	}
+}
