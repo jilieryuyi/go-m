@@ -1120,6 +1120,55 @@ func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, s
 	for _, key := range dominated { delete(states, key) }
 }
 
+// pruneJoinOrderDominatedStatesIncremental builds the Pareto set as candidates
+// arrive in stable key order. A candidate is rejected as soon as an existing
+// frontier member dominates it; otherwise, members dominated by the candidate
+// are removed. This is an alternative implementation kept separate from the
+// production batch path until differential tests and benchmarks justify use.
+func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+	keys := make([]string, 0, len(states))
+	for key := range states {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	if stats != nil {
+		stats.Candidates = len(keys)
+		if len(keys) > 0 {
+			stats.Groups = 1
+		}
+	}
+	frontier := make(map[string]joinOrderDPState, len(states))
+	for _, candidateKey := range keys {
+		candidate := states[candidateKey]
+		dominated := false
+		for _, existing := range frontier {
+			if stats != nil {
+				stats.DominanceComparisons++
+			}
+			if joinOrderDPStateDominates(existing, candidate) {
+				dominated = true
+				break
+			}
+		}
+		if dominated {
+			continue
+		}
+		for existingKey, existing := range frontier {
+			if stats != nil {
+				stats.DominanceComparisons++
+			}
+			if joinOrderDPStateDominates(candidate, existing) {
+				delete(frontier, existingKey)
+			}
+		}
+		frontier[candidateKey] = candidate
+	}
+	clear(states)
+	for key, state := range frontier {
+		states[key] = state
+	}
+}
+
 func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	if len(states) < 2 {
 		if stats != nil { stats.Candidates = len(states) }
