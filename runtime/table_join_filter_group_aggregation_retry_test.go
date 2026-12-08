@@ -63,8 +63,8 @@ func TestJoinFilterGroupPublishesCompletedAggregationAfterCancellation(t *testin
 	if _,ok,err:=iterator.Next(NewEvaluationContextWithContext(host));ok||!errors.Is(err,context.Canceled){
 		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation after aggregate callback",ok,err)
 	}
-	if aggregateCalls!=1 || predicateCalls!=1 || source.nextCalls!=1 {
-		t.Fatalf("after cancel aggregate/filter/source Next=%d/%d/%d, want 1/1/1",aggregateCalls,predicateCalls,source.nextCalls)
+	if aggregateCalls!=1 || predicateCalls!=1 || source.nextCalls!=2 {
+		t.Fatalf("after cancel aggregate/filter/source Next=%d/%d/%d, want 1/1/2 (row plus EOF)",aggregateCalls,predicateCalls,source.nextCalls)
 	}
 
 	row,ok,err:=iterator.Next(NewEvaluationContext())
