@@ -22,6 +22,7 @@ func (t *Table) replaceRows(context *EvaluationContext, offset, count int, inser
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	baseVersion := t.Version()
 	if offset < 0 || offset > int(^uint(0)>>1)-len(inserted) {
 		return nil, fmt.Errorf("Table.%s offset is out of range", operation)
 	}
@@ -44,6 +45,7 @@ func (t *Table) replaceRows(context *EvaluationContext, offset, count int, inser
 	if len(inserted) > int(^uint(0)>>1)-(len(source.rows)-count) {
 		return nil, fmt.Errorf("Table.%s result is too large", operation)
 	}
+	removedRows := append([]Value(nil), source.rows[offset:offset+count]...)
 	resultRows := make([]Value, 0, len(source.rows)-count+len(inserted))
 	resultRows = append(resultRows, source.rows[:offset]...)
 	resultRows = append(resultRows, inserted...)
@@ -58,6 +60,7 @@ func (t *Table) replaceRows(context *EvaluationContext, offset, count int, inser
 	result.planOperation = operation
 	result.planDetails = fmt.Sprintf("offset=%d, replaced=%d, inserted=%d", offset, count, len(inserted))
 	result.planSources = []*Table{t}
+	result.setChangeSet(baseVersion, operation, result.rows[offset:offset+len(inserted)], removedRows)
 	return result, nil
 }
 
