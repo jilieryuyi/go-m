@@ -484,6 +484,16 @@ func joinAccuracySnapshotDigest(snapshot JoinOrderAccuracySnapshot) (string, err
 }
 
 func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error) {
+	// Snapshot slots must be regular files, not symlinks or directories. Check
+	// both sides of Open and compare file identity to reject a path swapped
+	// between Lstat and Open.
+	pathInfo, err := os.Lstat(path)
+	if err != nil {
+		return JoinOrderAccuracySnapshot{}, err
+	}
+	if !pathInfo.Mode().IsRegular() {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot path is not a regular file (mode %s)", pathInfo.Mode())
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return JoinOrderAccuracySnapshot{}, err
@@ -492,6 +502,9 @@ func readJoinAccuracySnapshotFile(path string) (JoinOrderAccuracySnapshot, error
 	info, err := file.Stat()
 	if err != nil {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("stat Join accuracy snapshot: %w", err)
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(pathInfo, info) {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot path changed or is not a regular file")
 	}
 	if info.Size() > maxJoinAccuracySnapshotBytes {
 		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy snapshot exceeds %d bytes", maxJoinAccuracySnapshotBytes)
