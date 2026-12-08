@@ -1,3 +1,7 @@
+## P10-1030 — Table.Sort materializes unselected lazy row fields
+
+Fixed a correctness gap where Table.Sort evaluated only selected key fields but passed partially lazy records to the materialized output-table constructor. Already materialized rows are retained as-is; lazy rows now reserve temporary working-set capacity, force all declared fields, check cancellation, and become materialized records before publication. Added success coverage for preserving an unselected lazy payload exactly once and cancellation coverage for releasing temporary reservations. Local Go tests and race checks remain unverified; GitHub Actions failures persist and job-log artifacts are unavailable.
+
 ## P10-1029 — Table.Sort cancellation between lazy key evaluations
 
 Fixed a cancellation gap during Table.Sort key precomputation: after a lazy row field successfully evaluates, the host context is checked immediately before another key on the same row can execute. Added a regression that cancels from the first lazy key, proves the second key thunk is not called, and checks temporary sort working-set reservations are rolled back. Local Go tests and race checks remain unverified; recent GitHub Actions failures still lack retrievable job logs.
