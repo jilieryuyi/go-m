@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"sync"
@@ -1007,7 +1008,7 @@ func TestFileJoinOrderAccuracyStoreRejectsFutureSchemaWithUnknownFields(t *testi
 
 
 type faultJoinAccuracyFileOps struct {
-	failPhase   string
+	failPhase    string
 	renameTarget string
 }
 
@@ -1073,6 +1074,9 @@ func (f faultJoinAccuracyFileOps) Remove(path string) error {
 }
 
 func (f faultJoinAccuracyFileOps) OpenDir(path string) (joinAccuracyAtomicDirectory, error) {
+	if f.failPhase == "directory-open" {
+		return nil, errors.New("injected directory open failure")
+	}
 	directory, err := (osJoinAccuracyAtomicFileOps{}).OpenDir(path)
 	if err != nil {
 		return nil, err
@@ -1112,16 +1116,20 @@ func TestWriteJoinAccuracySnapshotAtomicallyFailureMatrix(t *testing.T) {
 }
 
 func TestWriteJoinAccuracySnapshotAtomicallyDirectorySyncIsBestEffort(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "snapshot.json")
-	if err := writeJoinAccuracySnapshotAtomicallyWithOps(path, []byte("committed"), faultJoinAccuracyFileOps{failPhase: "directory-sync"}); err != nil {
-		t.Fatalf("directory sync is documented best-effort after rename: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(data) != "committed" {
-		t.Fatalf("renamed snapshot = %q, want committed", data)
+	for _, phase := range []string{"directory-open", "directory-sync"} {
+		t.Run(phase, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "snapshot.json")
+			if err := writeJoinAccuracySnapshotAtomicallyWithOps(path, []byte("committed"), faultJoinAccuracyFileOps{failPhase: phase}); err != nil {
+				t.Fatalf("directory operations are documented best-effort after rename: %v", err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != "committed" {
+				t.Fatalf("renamed snapshot = %q, want committed", data)
+			}
+		})
 	}
 }
 
@@ -1159,5 +1167,111 @@ func TestFileJoinOrderAccuracyStorePrimaryRenameFailureKeepsRecoveryGeneration(t
 	}
 	if result.Snapshot.Generation != 1 {
 		t.Fatalf("recovered generation=%d, want 1", result.Snapshot.Generation)
+	}
+}
+
+
+type crashJoinAccuracyFileOps struct{}
+
+type crashJoinAccuracyTempFile struct {
+	joinAccuracyAtomicTempFile
+}
+
+func (crashJoinAccuracyTempFile) Sync() error {
+	return nil
+}
+
+func (f crashJoinAccuracyTempFile) SyncAfterDurableWrite() error {
+	return f.joinAccuracyAtomicTempFile.Sync()
+}
+
+func (f crashJoinAccuracyTempFile) Write(data []byte) (int, error) {
+	return f.joinAccuracyAtomicTempFile.Write(data)
+}
+
+func (f crashJoinAccuracyTempFile) Chmod(mode os.FileMode) error {
+	return f.joinAccuracyAtomicTempFile.Chmod(mode)
+}
+
+func (f crashJoinAccuracyTempFile) Name() string {
+	return f.joinAccuracyAtomicTempFile.Name()
+}
+
+func (f crashJoinAccuracyTempFile) Close() error {
+	return f.joinAccuracyAtomicTempFile.Close()
+}
+
+func (crashJoinAccuracyFileOps) CreateTemp(dir, pattern string) (joinAccuracyAtomicTempFile, error) {
+	file, err := (osJoinAccuracyAtomicFileOps{}).CreateTemp(dir, pattern)
+	if err != nil {
+		return nil, err
+	}
+	return crashAfterSyncJoinAccuracyFile{joinAccuracyAtomicTempFile: file}, nil
+}
+
+type crashAfterSyncJoinAccuracyFile struct {
+	joinAccuracyAtomicTempFile
+}
+
+func (f crashAfterSyncJoinAccuracyFile) Sync() error {
+	if err := f.joinAccuracyAtomicTempFile.Sync(); err != nil {
+		return err
+	}
+	os.Exit(73)
+	return nil
+}
+
+func (crashJoinAccuracyFileOps) Rename(oldPath, newPath string) error {
+	return (osJoinAccuracyAtomicFileOps{}).Rename(oldPath, newPath)
+}
+func (crashJoinAccuracyFileOps) Remove(path string) error {
+	return (osJoinAccuracyAtomicFileOps{}).Remove(path)
+}
+func (crashJoinAccuracyFileOps) OpenDir(path string) (joinAccuracyAtomicDirectory, error) {
+	return (osJoinAccuracyAtomicFileOps{}).OpenDir(path)
+}
+
+func TestJoinAccuracyAtomicWriterCrashHelper(t *testing.T) {
+	path := os.Getenv("GO_M_JOIN_ACCURACY_CRASH_PATH")
+	if path == "" {
+		return
+	}
+	_ = writeJoinAccuracySnapshotAtomicallyWithOps(path, []byte("uncommitted"), crashJoinAccuracyFileOps{})
+	os.Exit(0)
+}
+
+func TestFileJoinOrderAccuracyStoreProcessExitBeforeRenameKeepsPrimary(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestJoinAccuracyAtomicWriterCrashHelper$")
+	cmd.Env = append(os.Environ(), "GO_M_JOIN_ACCURACY_CRASH_PATH="+store.Path)
+	output, runErr := cmd.CombinedOutput()
+	exitErr, ok := runErr.(*exec.ExitError)
+	if !ok || exitErr.ExitCode() != 73 {
+		t.Fatalf("crash helper exit = %v, output=%s; want exit code 73", runErr, output)
+	}
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Generation != 1 {
+		t.Fatalf("primary generation after pre-rename process exit=%d, want 1", loaded.Generation)
+	}
+	temps, err := filepath.Glob(filepath.Join(filepath.Dir(store.Path), ".join-accuracy-*.tmp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(temps) != 1 {
+		t.Fatalf("expected one orphaned temp file after abrupt process exit, got %v", temps)
 	}
 }
