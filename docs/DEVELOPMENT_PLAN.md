@@ -1,3 +1,11 @@
+## P10-914 — exact-capacity materialized Table.ToRows output
+
+- [x] Detect plain materialized tables with an exact row count.
+- [x] Reserve the exact outer result-slice capacity before allocation.
+- [x] Preserve capacity-aware incremental growth for lazy/operator-backed sources.
+- [x] Add a regression for values, exact capacity, and retained-byte accounting.
+- [ ] Run focused runtime tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-913 — known-length list materialization
 
 - [x] Preallocate exact output capacity for lists with known length.
