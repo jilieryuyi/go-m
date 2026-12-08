@@ -183,8 +183,10 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 	}
 	// Reserve all three retained schema snapshots atomically: the iterator
 	// factory's detached schema plus NewLazyTable's validation and table copies.
-	if err := reservation.ReserveSchema(3*int64(len(columns)), "Table.FromRecords retained schema"); err != nil {
-		return nil, err
+	for snapshot := 0; snapshot < 3; snapshot++ {
+		if err := reservation.ReserveSchema(int64(len(columns)), fmt.Sprintf("Table.FromRecords retained schema snapshot %d", snapshot+1)); err != nil {
+			return nil, err
+		}
 	}
 	columnCopy := cloneTableColumns(columns)
 	table, err := NewLazyTable(columnCopy, func() (TableRowIterator, error) {
