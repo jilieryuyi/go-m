@@ -1071,6 +1071,10 @@ func joinOrderNestedMapKeyFingerprint(values map[string]map[string]uint64) (uint
 type joinOrderParetoPruneStats struct {
 	Candidates int
 	Groups int
+	GroupedCandidates int
+	FingerprintEntries int
+	FingerprintBuckets int
+	SortComparisons int
 	DominanceComparisons int
 	ScalarChecks int
 	ScalarRejects int
@@ -1101,7 +1105,14 @@ func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, s
 	for key := range states {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	if stats != nil {
+			sort.Slice(keys, func(i, j int) bool {
+				stats.SortComparisons++
+				return keys[i] < keys[j]
+			})
+		} else {
+			sort.Strings(keys)
+		}
 	if stats != nil {
 		stats.Candidates = len(keys)
 		if len(keys) > 0 { stats.Groups = 1 }
@@ -1415,6 +1426,12 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	groups := make(map[groupKey][]string)
 	groupOrder := make([]groupKey, 0, len(states))
 	for key, state := range states {
+		if stats != nil {
+			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
+				for _, buckets := range state.valueFrequency {
+					stats.FingerprintBuckets += len(buckets)
+				}
+		}
 		distinctSum, distinctXOR := joinOrderMapKeyFingerprint(state.distinct)
 		maxSum, maxXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
 		valueSum, valueXOR := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
@@ -1436,6 +1453,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 		groups[group] = append(groups[group], key)
 	}
 	sort.Slice(groupOrder, func(i, j int) bool {
+		if stats != nil { stats.SortComparisons++ }
 		left, right := groupOrder[i], groupOrder[j]
 		if left.feedbackApplied != right.feedbackApplied { return !left.feedbackApplied }
 		if left.distinctKeys != right.distinctKeys { return left.distinctKeys < right.distinctKeys }
@@ -1451,6 +1469,7 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	if stats != nil {
 		stats.Candidates = len(states)
 		stats.Groups = len(groups)
+		stats.GroupedCandidates += len(states)
 	}
 	dominated := make([]string, 0, len(states)/2)
 	for _, group := range groupOrder {
@@ -1458,7 +1477,14 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 		if len(keys) < 2 {
 			continue
 		}
-		sort.Strings(keys)
+		if stats != nil {
+			sort.Slice(keys, func(i, j int) bool {
+				stats.SortComparisons++
+				return keys[i] < keys[j]
+			})
+		} else {
+			sort.Strings(keys)
+		}
 		for _, candidateKey := range keys {
 			candidate := states[candidateKey]
 			for _, otherKey := range keys {
