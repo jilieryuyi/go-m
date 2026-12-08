@@ -839,7 +839,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// trace the nested payload column back to the right-hand table.
 	result.planOperation = "NestedJoin"
 	result.planDetails = fmt.Sprintf("kind=%d leftKeys=%v rightKeys=%v nestedColumn=%s", kind, leftKeys, rightKeys, newColumn)
-	result.planSources = []*Table{t, right}
+	// NestedJoin is eager: preserve input plan metadata without retaining either
+	// input Table and its materialized rows.
+	result.planSourceNodes = []TablePlanNode{t.Plan(), right.Plan()}
 	for _, column := range leftOutputColumns {
 		result.columnLineage = append(result.columnLineage, ColumnLineage{
 			OutputName: column.Name, SourceName: column.Name, SourceOperation: "NestedJoin",
@@ -1247,7 +1249,9 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "Group"
 	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
-	result.planSources = []*Table{t}
+	// Group has consumed its input into independent output rows. Keep only the
+	// detached explain-plan tree across this eager boundary.
+	result.planSourceNodes = []TablePlanNode{t.Plan()}
 	for _, key := range keys {
 		result.columnLineage = append(result.columnLineage, ColumnLineage{OutputName:key, SourceName:key, SourceOperation:"Group"})
 	}
@@ -1584,7 +1588,7 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	}
 	result.planOperation = "RenameColumns"
 	result.planDetails = fmt.Sprintf("renames=%v", renames)
-	result.planSources = []*Table{t}
+	result.planSourceNodes = []TablePlanNode{t.Plan()}
 	return result, nil
 }
 
@@ -1751,7 +1755,7 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	}
 	result.planOperation = "SelectColumns"
 	result.planDetails = fmt.Sprintf("columns=%v", names)
-	result.planSources = []*Table{t}
+	result.planSourceNodes = []TablePlanNode{t.Plan()}
 	return result, nil
 }
 
