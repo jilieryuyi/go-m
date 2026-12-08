@@ -1,3 +1,8 @@
+## P10-974 — Filter fusion cancellation commit boundary
+
+Added a differential test for fused and nested-unfused filters when a predicate successfully returns while canceling the active host context. It verifies that later predicates wait for a healthy retry and completed callback side effects are not replayed. Reviewed Distinct's pending-decision state machine; no production defect was established, so this increment is test-focused. Details: `docs/P10-974.md`.
+- Validation pending: gofmt and Go tests have not been run in this environment.
+
 ## P10-973 — Fused filter error-semantic differential
 
 Added a differential regression that runs the same two-stage predicate pipeline through fused and nested-unfused iterators. It checks callback errors and non-logical predicate results, requiring identical errors and stage-local row numbering even when the first predicate rejects an earlier row. This increment adds regression coverage without changing production runtime behavior. Details: `docs/P10-973.md`.
