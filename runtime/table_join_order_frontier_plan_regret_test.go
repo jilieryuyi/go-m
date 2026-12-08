@@ -401,6 +401,36 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 // connected dense graph under different cardinality and skew evidence. The
 // exhaustive oracle remains independent of max-frequency ranking signals;
 // this isolates whether those signals change bounded-search plan quality.
+func TestJoinOrderAdaptiveFrontierBudgetByBoundaryGap(t *testing.T) {
+	makeCandidates := func(works ...uint64) []joinOrderDPRankedState {
+		candidates := make([]joinOrderDPRankedState, len(works))
+		for i, work := range works {
+			candidates[i] = joinOrderDPRankedState{state: joinOrderDPState{work: work}}
+		}
+		return candidates
+	}
+	tests := []struct {
+		name string
+		works []uint64
+		base int
+		want int
+	}{
+		{name: "ambiguous boundary expands", works: []uint64{1, 2, 3, 4, 5, 6, 7, 8}, base: 4, want: 6},
+		{name: "sharp boundary contracts", works: []uint64{1, 2, 3, 4, 100, 101, 102, 103}, base: 4, want: 3},
+		{name: "flat work keeps bounded expansion", works: []uint64{9, 9, 9, 9, 9, 9, 9, 9}, base: 4, want: 6},
+		{name: "cannot exceed candidates", works: []uint64{1, 2, 3, 4, 5}, base: 4, want: 4},
+		{name: "invalid base is unchanged", works: []uint64{1, 2, 3}, base: 0, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := adjustJoinOrderFrontierBudgetByBoundaryGap(makeCandidates(tt.works...), tt.base)
+			if got != tt.want {
+				t.Fatalf("adjusted budget = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 	const relationCount = 8
 	profiles := []struct {
