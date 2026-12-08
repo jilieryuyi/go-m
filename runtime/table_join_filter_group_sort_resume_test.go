@@ -54,14 +54,10 @@ func TestJoinFilterGroupPipelineResumesBeforeSort(t *testing.T) {
 						return Value{}, errors.New("group row missing amount")
 					}
 					number, numberOK := value.Number()
-					if !numberOK {
+					if !numberOK || !number.IsInt() {
 						return Value{}, ErrTypeMismatch
 					}
-					integer, integerOK := number.Int64()
-					if !integerOK {
-						return Value{}, ErrTypeMismatch
-					}
-					total += integer
+					total += number.Num().Int64()
 				}
 				return NumberFromInt64(total), nil
 			},
