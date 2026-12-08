@@ -203,3 +203,50 @@ func TestJoinOrderAdaptiveParetoDispatcherSelectsEveryStrategy(t *testing.T) {
 		t.Fatalf("mixed frontier selected strategy %d, want partitioned incremental", got)
 	}
 }
+
+func TestJoinOrderDominanceCheckOrderingMatchesMeasuredReference(t *testing.T) {
+	next := func(seed *uint64) uint64 {
+		*seed = *seed*6364136223846793005 + 1442695040888963407
+		return *seed
+	}
+	states := make([]joinOrderDPState, 256)
+	seed := uint64(0x5eed)
+	for i := range states {
+		distinctCount := int(next(&seed) % 6)
+		maxFrequencyCount := int(next(&seed) % 6)
+		histogramCount := int(next(&seed) % 6)
+		state := joinOrderDPState{
+			rows: next(&seed) % 100,
+			work: next(&seed) % 100,
+			heuristic: next(&seed)%2 == 0,
+			feedbackApplied: next(&seed)%2 == 0,
+			distinct: make(map[string]uint64, distinctCount),
+			maxFrequency: make(map[string]uint64, maxFrequencyCount),
+			valueFrequency: make(map[string]map[string]uint64, histogramCount),
+		}
+		for j := 0; j < distinctCount; j++ {
+			state.distinct[fmt.Sprintf("d%d", j)] = next(&seed) % 20
+		}
+		for j := 0; j < maxFrequencyCount; j++ {
+			state.maxFrequency[fmt.Sprintf("m%d", j)] = next(&seed) % 20
+		}
+		for j := 0; j < histogramCount; j++ {
+			bucketCount := int(next(&seed) % 5)
+			buckets := make(map[string]uint64, bucketCount)
+			for k := 0; k < bucketCount; k++ {
+				buckets[fmt.Sprintf("v%d", k)] = next(&seed) % 10
+			}
+			state.valueFrequency[fmt.Sprintf("h%d", j)] = buckets
+		}
+		states[i] = state
+	}
+	for i := range states {
+		for j := range states {
+			got := joinOrderDPStateDominates(states[i], states[j])
+			want := joinOrderDPStateDominatesMeasured(states[i], states[j], nil)
+			if got != want {
+				t.Fatalf("dominance mismatch for pair (%d,%d): reordered=%t reference=%t", i, j, got, want)
+			}
+		}
+	}
+}
