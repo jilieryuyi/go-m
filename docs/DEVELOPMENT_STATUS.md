@@ -1,3 +1,7 @@
+## P10-1062 — Reuse GroupIncremental candidate-key scratch budget
+
+GroupIncremental now reserves each candidate key vector before allocation, refunds it after matching an existing group, or transfers that reservation into the retained descriptor when creating a new group. Added a 1,024-row repeated-key regression under a 1 KiB budget. Details: `docs/P10-1062.md`.
+
 ## CI execution note — P10-1061
 
 The workflow for Distinct scratch-refund fix `8437974` (run `48050176504`) failed all five jobs before runner allocation. Each job reports `runner_id: 0` and zero executed steps. No Go formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1061 remains unverified pending runner availability.
