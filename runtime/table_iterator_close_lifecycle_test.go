@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"testing"
 	"strings"
+	"testing"
 )
 
 func TestTableIteratorWrappersCloseUpstreamExactlyOnce(t *testing.T) {
