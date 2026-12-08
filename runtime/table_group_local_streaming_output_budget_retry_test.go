@@ -58,3 +58,62 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 		t.Fatalf("published group checkpoint remains retained: resultReady=%t active=%t", iterator.resultReady, iterator.active)
 	}
 }
+
+
+func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState(t *testing.T) {
+	callbackCalls := 0
+	iterator := &localGroupStreamingIterator{
+		inner: &sliceTableIterator{rows: []Value{
+			mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
+		}},
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+		aggregations: []TableAggregation{{
+			Name: "total",
+			Function: FunctionValue(&NativeFunction{
+				Name: "P10998Aggregate",
+				Parameters: []NativeParameter{{Name: "group"}},
+				Contextual: func([]Value, *EvaluationContext) (Value, error) {
+					callbackCalls++
+					return NumberFromInt64(88), nil
+				},
+			}),
+		}},
+	}
+	defer iterator.Close()
+
+	original := NewEvaluationContextWithLimits(nil, 0, 1<<20)
+	if _, ok, err := iterator.Next(original); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("initial Next=(ok=%t, err=%v), want output row limit", ok, err)
+	}
+	originalCharge := original.BytesConsumed()
+	if originalCharge == 0 {
+		t.Fatal("initial context has no retained-state reservation")
+	}
+
+	undersized := NewEvaluationContextWithLimits(nil, 1, 1)
+	if _, ok, err := iterator.Next(undersized); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized retry=(ok=%t, err=%v), want retained-state byte limit", ok, err)
+	}
+	if got := original.BytesConsumed(); got != originalCharge {
+		t.Fatalf("failed transfer changed original context charge to %d, want %d", got, originalCharge)
+	}
+	if callbackCalls != 1 || !iterator.resultReady {
+		t.Fatalf("after rejected transfer callback calls=%d resultReady=%t, want 1/true", callbackCalls, iterator.resultReady)
+	}
+
+	retry := NewEvaluationContext()
+	row, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("final retry=(ok=%t, err=%v), want completed row", ok, err)
+	}
+	if callbackCalls != 1 {
+		t.Fatalf("aggregation callback calls=%d, want exactly 1", callbackCalls)
+	}
+	if got := original.BytesConsumed(); got != 0 {
+		t.Fatalf("original context retained %d bytes after successful transfer, want 0", got)
+	}
+	if value, found := row.Field("total"); !found || value.String() != "88" {
+		t.Fatalf("total=%v found=%t, want 88", value, found)
+	}
+}
