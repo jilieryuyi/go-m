@@ -99,9 +99,25 @@ func (t *Table) Plan() TablePlanNode {
 }
 
 func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
-	node.ID = id
-	for i := range node.Children {
-		assignTablePlanNodeIDs(&node.Children[i], fmt.Sprintf("%s.%d", id, i))
+	if node == nil {
+		return
+	}
+	type pendingNode struct {
+		node *TablePlanNode
+		id   string
+	}
+	stack := []pendingNode{{node: node, id: id}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		current := stack[last]
+		stack = stack[:last]
+		current.node.ID = current.id
+		for i := len(current.node.Children) - 1; i >= 0; i-- {
+			stack = append(stack, pendingNode{
+				node: &current.node.Children[i],
+				id:   fmt.Sprintf("%s.%d", current.id, i),
+			})
+		}
 	}
 }
 
@@ -109,10 +125,33 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	clone := node
 	clone.OutputColumns = append([]string(nil), node.OutputColumns...)
 	clone.ColumnLineage = cloneColumnLineage(node.ColumnLineage)
-	if len(node.Children) > 0 {
-		clone.Children = make([]TablePlanNode, len(node.Children))
-		for i := range node.Children {
-			clone.Children[i] = cloneTablePlanNode(node.Children[i])
+	if len(node.Children) == 0 {
+		clone.Children = nil
+		return clone
+	}
+
+	type cloneFrame struct {
+		source *TablePlanNode
+		target *TablePlanNode
+	}
+	clone.Children = make([]TablePlanNode, len(node.Children))
+	stack := []cloneFrame{{source: &node, target: &clone}}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		frame := stack[last]
+		stack = stack[:last]
+		for i := range frame.source.Children {
+			sourceChild := &frame.source.Children[i]
+			targetChild := &frame.target.Children[i]
+			*targetChild = *sourceChild
+			targetChild.OutputColumns = append([]string(nil), sourceChild.OutputColumns...)
+			targetChild.ColumnLineage = cloneColumnLineage(sourceChild.ColumnLineage)
+			if len(sourceChild.Children) == 0 {
+				targetChild.Children = nil
+				continue
+			}
+			targetChild.Children = make([]TablePlanNode, len(sourceChild.Children))
+			stack = append(stack, cloneFrame{source: sourceChild, target: targetChild})
 		}
 	}
 	return clone
