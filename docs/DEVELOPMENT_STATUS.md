@@ -1,3 +1,7 @@
+## P10-1054 — Incremental Group benchmark coverage
+
+Added allocation-reporting benchmarks for scalar unique/high-duplicate/all-duplicate keys, a larger scalar cardinality, and composite-key fallback distributions. Input construction is excluded from timed iterations so results focus on GroupIncremental execution. Benchmark execution and Go validation remain pending. Details: `docs/P10-1054.md`.
+
 ## P10-1053 — Retained reservation transfer/release lifecycle
 
 Added a 128-round concurrent Transfer-versus-Release regression for retained byte reservations. It checks both legal linearization orders, verifies that unrelated charges in origin/destination EvaluationContexts are preserved, and ensures the transferred charge cannot survive terminal Release. Validation pending. Details: `docs/P10-1053.md`.
