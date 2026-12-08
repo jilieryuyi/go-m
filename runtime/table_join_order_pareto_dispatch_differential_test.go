@@ -531,3 +531,28 @@ func TestJoinOrderParetoCostEstimateFingerprintCounts(t *testing.T) {
 		t.Fatalf("fingerprint buckets=%d, want %d", estimate.FingerprintBuckets, wantBuckets)
 	}
 }
+
+func TestJoinOrderPartitionedFrontierReusesBufferAcrossSingletonGroups(t *testing.T) {
+	states := make(map[string]joinOrderDPState, 64)
+	for i := 0; i < 64; i++ {
+		key := fmt.Sprintf("candidate-%03d", i)
+		distinctKey := fmt.Sprintf("distinct-%03d", i)
+		states[key] = joinOrderDPState{
+			distinct: map[string]uint64{distinctKey: uint64(i + 1)},
+			work: uint64(i + 1),
+			rows: uint64(i + 1),
+		}
+	}
+	groups := buildJoinOrderParetoCompatibilityGroups(states)
+	if len(groups.byKey) != len(states) {
+		t.Fatalf("fixture groups=%d, want %d singleton groups", len(groups.byKey), len(states))
+	}
+	stats := &joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states, groups, stats)
+	if len(states) != 64 {
+		t.Fatalf("pruning changed singleton groups: retained %d candidates", len(states))
+	}
+	if stats.FrontierBufferAllocations != 1 {
+		t.Fatalf("frontier buffer allocations=%d, want 1 for %d singleton groups", stats.FrontierBufferAllocations, len(groups.byKey))
+	}
+}
