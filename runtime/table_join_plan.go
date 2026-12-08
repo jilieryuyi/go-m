@@ -45,6 +45,7 @@ type JoinOrderPredicate struct {
 type JoinOrderPlan struct {
 	RelationOrder []int
 	EstimatedRowsAfterStep []uint64
+	EstimatedJoinKeyDistinctAfterStep []uint64
 	EstimatedWork uint64
 	UsedHeuristic bool
 }
@@ -104,8 +105,13 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	best := JoinOrderPlan{EstimatedWork: ^uint64(0)}
 	order := make([]int, 0, len(relations))
 	used := make([]bool, len(relations))
-	var visit func(rows, work uint64, heuristic bool) 
-	visit = func(rows, work uint64, heuristic bool) {
+	joinKeyID := func(relation int, key string) string { return fmt.Sprintf("%d:%s", relation, key) }
+	initialDistinct := make(map[string]uint64)
+	for relationIndex, relation := range relations {
+		for key, ndv := range relation.DistinctKeys { initialDistinct[joinKeyID(relationIndex, key)] = minUint64(ndv, relation.Rows) }
+	}
+	var visit func(rows, work uint64, heuristic bool, distinct map[string]uint64)
+	visit = func(rows, work uint64, heuristic bool, distinct map[string]uint64) {
 		if len(order) == len(relations) {
 			betterTie := len(best.RelationOrder) > 0 && work == best.EstimatedWork &&
 				relations[order[0]].Rows < relations[best.RelationOrder[0]].Rows
@@ -113,6 +119,7 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				best = JoinOrderPlan{
 					RelationOrder: append([]int(nil), order...),
 					EstimatedRowsAfterStep: make([]uint64, 0, len(order)-1),
+					EstimatedJoinKeyDistinctAfterStep: make([]uint64, 0, len(order)-1),
 					EstimatedWork: work, UsedHeuristic: heuristic,
 				}
 				// Recompute the chosen order's intermediate row estimates below.
@@ -131,6 +138,8 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			nextRows := relations[candidate].Rows
 			nextWork := work
 			nextHeuristic := heuristic
+			nextDistinct := make(map[string]uint64, len(distinct)+len(relations[candidate].DistinctKeys))
+			for key, ndv := range distinct { nextDistinct[key] = ndv }
 			if len(order) > 0 {
 				edge := *connecting
 				existing := edge.LeftRelation
@@ -142,8 +151,10 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 					existing = edge.RightRelation
 					existingKey, newKey = edge.RightKey, edge.LeftKey
 				}
-				existingNDV := relations[existing].DistinctKeys[existingKey]
-				newNDV := relations[candidate].DistinctKeys[newKey]
+				existingID := joinKeyID(existing, existingKey)
+				newID := joinKeyID(candidate, newKey)
+				existingNDV := distinct[existingID]
+				newNDV := minUint64(relations[candidate].DistinctKeys[newKey], relations[candidate].Rows)
 				estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
 					Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows,
 					LeftDistinctKeys: minUint64(existingNDV, rows), RightDistinctKeys: newNDV,
@@ -153,10 +164,16 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				nextWork = saturatingAdd(nextWork, saturatingMul(rows, relations[candidate].Rows))
 				nextWork = saturatingAdd(nextWork, nextRows)
 				nextHeuristic = nextHeuristic || estimate.UsedHeuristic
+				for key, ndv := range nextDistinct { nextDistinct[key] = minUint64(ndv, nextRows) }
+				for key, ndv := range relations[candidate].DistinctKeys { nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows) }
+				joinedNDV := minUint64(existingNDV, newNDV)
+				joinedNDV = minUint64(joinedNDV, nextRows)
+				nextDistinct[existingID] = joinedNDV
+				nextDistinct[newID] = joinedNDV
 			}
 			used[candidate] = true
 			order = append(order, candidate)
-			visit(nextRows, nextWork, nextHeuristic)
+			visit(nextRows, nextWork, nextHeuristic, nextDistinct)
 			order = order[:len(order)-1]
 			used[candidate] = false
 		}
@@ -164,32 +181,39 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	for start := range relations {
 		used[start] = true
 		order = append(order, start)
-		visit(relations[start].Rows, 0, false)
+		startDistinct := make(map[string]uint64, len(initialDistinct))
+		for key, ndv := range initialDistinct { startDistinct[key] = ndv }
+		visit(relations[start].Rows, 0, false, startDistinct)
 		order = order[:0]
 		used[start] = false
 	}
 	if len(best.RelationOrder) == 0 { return JoinOrderPlan{}, fmt.Errorf("no legal connected inner join order") }
 	rows := relations[best.RelationOrder[0]].Rows
+	distinct := make(map[string]uint64, len(initialDistinct))
+	for key, ndv := range initialDistinct { distinct[key] = ndv }
 	for step := 1; step < len(best.RelationOrder); step++ {
 		candidate := best.RelationOrder[step]
 		for _, edge := range adjacent[candidate] {
 			existing := edge.LeftRelation
 			existingKey, newKey := edge.LeftKey, edge.RightKey
-			if edge.LeftRelation == candidate {
-				existing, existingKey, newKey = edge.RightRelation, edge.RightKey, edge.LeftKey
-			}
+			if edge.LeftRelation == candidate { existing, existingKey, newKey = edge.RightRelation, edge.RightKey, edge.LeftKey }
 			found := false
 			for _, prior := range best.RelationOrder[:step] { if prior == existing { found = true; break } }
 			if !found { continue }
-			estimate, _ := EstimateJoinCardinality(JoinCardinalityInput{
-				Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows,
-				LeftDistinctKeys: minUint64(relations[existing].DistinctKeys[existingKey], rows),
-				RightDistinctKeys: relations[candidate].DistinctKeys[newKey],
-			})
+			existingNDV := distinct[joinKeyID(existing, existingKey)]
+			newNDV := minUint64(relations[candidate].DistinctKeys[newKey], relations[candidate].Rows)
+			estimate, _ := EstimateJoinCardinality(JoinCardinalityInput{Kind: JoinKindInner, LeftRows: rows, RightRows: relations[candidate].Rows, LeftDistinctKeys: existingNDV, RightDistinctKeys: newNDV})
 			rows = estimate.Rows
+			for key, ndv := range distinct { distinct[key] = minUint64(ndv, rows) }
+			for key, ndv := range relations[candidate].DistinctKeys { distinct[joinKeyID(candidate, key)] = minUint64(ndv, rows) }
+			joinedNDV := minUint64(existingNDV, newNDV)
+			joinedNDV = minUint64(joinedNDV, rows)
+			distinct[joinKeyID(existing, existingKey)] = joinedNDV
+			distinct[joinKeyID(candidate, newKey)] = joinedNDV
+			best.EstimatedRowsAfterStep = append(best.EstimatedRowsAfterStep, rows)
+			best.EstimatedJoinKeyDistinctAfterStep = append(best.EstimatedJoinKeyDistinctAfterStep, joinedNDV)
 			break
 		}
-		best.EstimatedRowsAfterStep = append(best.EstimatedRowsAfterStep, rows)
 	}
 	return best, nil
 }
