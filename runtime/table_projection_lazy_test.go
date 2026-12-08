@@ -147,7 +147,7 @@ func TestLazyRenamePreservesUnforcedFieldThunks(t *testing.T) {
 	}
 
 	body, found, err := projected.FieldWithContext("body", ctx)
-	if err != nil || !found || body.String() != "\\"deferred\\"" {
+	if err != nil || !found || body.String() != "\"deferred\"" {
 		t.Fatalf("renamed body = (%v, %v, %v), want deferred", body, found, err)
 	}
 	if calls["payload"] != 1 || calls["id"] != 0 {
