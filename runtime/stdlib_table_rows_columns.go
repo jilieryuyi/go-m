@@ -197,7 +197,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
 		var err error
-		columns, err = tableColumnsFromArgument(args[1], ctx, "Table.FromRows")
+		columns, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromRows")
 		if err != nil { return Value{}, err }
 	}
 
@@ -341,7 +341,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
 		var err error
-		columns, err = tableColumnsFromArgument(args[1], ctx, "Table.FromColumns")
+		columns, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromColumns")
 		if err != nil { return Value{}, err }
 		if len(columns) != len(inputColumns) {
 			return Value{}, fmt.Errorf("Table.FromColumns received %d columns for schema width %d", len(inputColumns), len(columns))
@@ -419,9 +419,9 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	return TableValue(table), nil
 }
 
-func tableColumnsFromArgument(value Value, ctx *EvaluationContext, function string) ([]TableColumn, error) {
+func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *retainedByteReservation, function string) ([]TableColumn, error) {
 	if value.Kind() == KindType {
-		columns, err := tableColumnsFromTypeValueWithContext(value, ctx)
+		columns, err := tableColumnsFromTypeValueWithReservation(value, reservation)
 		if err != nil { return nil, fmt.Errorf("%s schema: %w", function, err) }
 		return columns, nil
 	}
