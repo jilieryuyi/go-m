@@ -1,0 +1,105 @@
+package runtime
+
+import (
+	"fmt"
+	"reflect"
+	"sort"
+	"testing"
+)
+
+func cloneJoinOrderParetoTestStates(source map[string]joinOrderDPState) map[string]joinOrderDPState {
+	clone := make(map[string]joinOrderDPState, len(source))
+	for key, state := range source {
+		clone[key] = state
+	}
+	return clone
+}
+
+func joinOrderParetoTestSignatures(states map[string]joinOrderDPState) []string {
+	keys := make([]string, 0, len(states))
+	for key := range states {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func TestJoinOrderAdaptiveParetoDispatcherMatchesPairwiseReference(t *testing.T) {
+	next := func(seed *uint64) uint64 {
+		*seed = *seed*6364136223846793005 + 1442695040888963407
+		return *seed
+	}
+
+	for seed := uint64(1); seed <= 120; seed++ {
+		rng := seed
+		count := 2 + int(next(&rng)%63)
+		input := make(map[string]joinOrderDPState, count)
+		for i := 0; i < count; i++ {
+			// Rotate compatibility shapes so generated batches exercise
+			// homogeneous and partitionable frontiers.
+			shape := int(next(&rng) % 4)
+			keyCount := 1 + shape%3
+			distinct := make(map[string]uint64, keyCount)
+			maxFrequency := make(map[string]uint64, keyCount)
+			for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+				key := fmt.Sprintf("k%d", keyIndex)
+				distinct[key] = 1 + next(&rng)%100
+				maxFrequency[key] = 1 + next(&rng)%30
+			}
+			valueFrequency := map[string]map[string]uint64(nil)
+			if shape%2 == 0 {
+				valueFrequency = map[string]map[string]uint64{
+					"exact": {"a": 7, "b": 3},
+				}
+			}
+			state := joinOrderDPState{
+				rows: 1 + next(&rng)%1000,
+				work: 1 + next(&rng)%5000,
+				feedbackApplied: shape == 3 || next(&rng)%3 == 0,
+				heuristic: next(&rng)%4 == 0,
+				distinct: distinct,
+				maxFrequency: maxFrequency,
+				valueFrequency: valueFrequency,
+			}
+			input[fmt.Sprintf("seed_%03d_state_%03d", seed, i)] = state
+		}
+
+		want := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesPairwise(want, nil)
+
+		got := cloneJoinOrderParetoTestStates(input)
+		strategy := pruneJoinOrderDominatedStatesAdaptive(got, nil)
+		if actual, expected := joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(want); !reflect.DeepEqual(actual, expected) {
+			t.Fatalf("seed=%d strategy=%d: adaptive frontier differs from pairwise reference: got=%v want=%v",
+				seed, strategy, actual, expected)
+		}
+	}
+}
+
+func TestJoinOrderAdaptiveParetoDispatcherSelectsEveryStrategy(t *testing.T) {
+	small := makeJoinOrderParetoBenchmarkStates(joinOrderParetoPartitionThreshold)
+	if got := selectJoinOrderParetoPruneStrategy(len(small), joinOrderParetoCompatibilityGroupCount(small)); got != joinOrderParetoStrategyPairwise {
+		t.Fatalf("small frontier selected strategy %d, want pairwise", got)
+	}
+
+	homogeneous := makeJoinOrderParetoBenchmarkStates(joinOrderParetoPartitionThreshold + 1)
+	if got := selectJoinOrderParetoPruneStrategy(len(homogeneous), joinOrderParetoCompatibilityGroupCount(homogeneous)); got != joinOrderParetoStrategyIncremental {
+		t.Fatalf("homogeneous frontier selected strategy %d, want incremental", got)
+	}
+
+	mixed := make(map[string]joinOrderDPState, joinOrderParetoPartitionThreshold+1)
+	for i := 0; i < joinOrderParetoPartitionThreshold+1; i++ {
+		state := joinOrderDPState{
+			rows: uint64(i + 1), work: uint64(i + 1),
+			distinct: map[string]uint64{"k": uint64(i + 1)},
+			maxFrequency: map[string]uint64{"k": 1},
+		}
+		if i%2 == 0 {
+			state.valueFrequency = map[string]map[string]uint64{"k": {"a": 1}}
+		}
+		mixed[fmt.Sprintf("mixed_%03d", i)] = state
+	}
+	if got := selectJoinOrderParetoPruneStrategy(len(mixed), joinOrderParetoCompatibilityGroupCount(mixed)); got != joinOrderParetoStrategyPartitionedIncremental {
+		t.Fatalf("mixed frontier selected strategy %d, want partitioned incremental", got)
+	}
+}
