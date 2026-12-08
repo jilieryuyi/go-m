@@ -8,15 +8,11 @@ import "testing"
 // result cardinality of any connected prefix is therefore the size of the
 // intersection of those key domains, i.e. their minimum row count.
 func bruteForceUniqueKeyJoinRows(rowCounts []uint64, order []int) []uint64 {
-	if len(order) < 2 {
-		return nil
-	}
+	if len(order) < 2 { return nil }
 	minimum := rowCounts[order[0]]
 	rows := make([]uint64, 0, len(order)-1)
 	for _, relation := range order[1:] {
-		if rowCounts[relation] < minimum {
-			minimum = rowCounts[relation]
-		}
+		if rowCounts[relation] < minimum { minimum = rowCounts[relation] }
 		rows = append(rows, minimum)
 	}
 	return rows
@@ -27,40 +23,28 @@ func TestOptimizeInnerJoinOrderMatchesExhaustiveUniqueKeyOracle(t *testing.T) {
 	relations := make([]JoinOrderRelation, len(rowCounts))
 	predicates := make([]JoinOrderPredicate, 0, len(rowCounts)-1)
 	for i, rows := range rowCounts {
-		relations[i] = JoinOrderRelation{
-			Name: "r" + string(rune('a'+i)),
-			Rows: rows,
-			DistinctKeys: map[string]uint64{"k": rows},
-		}
+		relations[i] = JoinOrderRelation{Name: "r" + string(rune('a'+i)), Rows: rows,
+			DistinctKeys: map[string]uint64{"k": rows}}
 		if i > 0 {
 			predicates = append(predicates, JoinOrderPredicate{
 				LeftRelation: i - 1, RightRelation: i, LeftKey: "k", RightKey: "k",
 			})
 		}
 	}
-
 	plan, err := OptimizeInnerJoinOrder(relations, predicates)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	wantRows := bruteForceUniqueKeyJoinRows(rowCounts, plan.RelationOrder)
 	if len(plan.EstimatedRowsAfterStep) != len(wantRows) {
-		t.Fatalf("estimated steps=%d, oracle steps=%d; plan=%+v",
-			len(plan.EstimatedRowsAfterStep), len(wantRows), plan)
+		t.Fatalf("estimated steps=%d, oracle steps=%d; plan=%+v", len(plan.EstimatedRowsAfterStep), len(wantRows), plan)
 	}
 	for i := range wantRows {
 		if plan.EstimatedRowsAfterStep[i] != wantRows[i] {
-			t.Fatalf("step %d estimated rows=%d, exact oracle=%d; order=%v",
-				i, plan.EstimatedRowsAfterStep[i], wantRows[i], plan.RelationOrder)
+			t.Fatalf("step %d estimated rows=%d, exact oracle=%d; order=%v", i, plan.EstimatedRowsAfterStep[i], wantRows[i], plan.RelationOrder)
 		}
 		if plan.EstimatedJoinKeyDistinctAfterStep[i] != wantRows[i] {
-			t.Fatalf("step %d propagated key NDV=%d, exact oracle=%d; order=%v",
-				i, plan.EstimatedJoinKeyDistinctAfterStep[i], wantRows[i], plan.RelationOrder)
+			t.Fatalf("step %d propagated key NDV=%d, exact oracle=%d; order=%v", i, plan.EstimatedJoinKeyDistinctAfterStep[i], wantRows[i], plan.RelationOrder)
 		}
 	}
-
-	// Independently recompute the optimizer's documented work objective from
-	// the chosen order and exact intermediate cardinalities.
 	var wantWork uint64
 	currentRows := rowCounts[plan.RelationOrder[0]]
 	for i, relation := range plan.RelationOrder[1:] {
@@ -69,7 +53,71 @@ func TestOptimizeInnerJoinOrderMatchesExhaustiveUniqueKeyOracle(t *testing.T) {
 		currentRows = wantRows[i]
 	}
 	if plan.EstimatedWork != wantWork {
-		t.Fatalf("estimated work=%d, oracle work=%d; order=%v",
-			plan.EstimatedWork, wantWork, plan.RelationOrder)
+		t.Fatalf("estimated work=%d, oracle work=%d; order=%v", plan.EstimatedWork, wantWork, plan.RelationOrder)
+	}
+}
+
+// exactJoinCardinalityFromFrequencies independently counts duplicate-key
+// matches without consulting the runtime hash index or cardinality estimator.
+func exactJoinCardinalityFromFrequencies(left, right map[int64]uint64) uint64 {
+	var rows uint64
+	for key, leftFrequency := range left { rows += leftFrequency * right[key] }
+	return rows
+}
+
+func frequencyMapForJoinOracle(keys []int64) map[int64]uint64 {
+	frequencies := make(map[int64]uint64)
+	for _, key := range keys { frequencies[key]++ }
+	return frequencies
+}
+
+func tableForJoinOracle(t *testing.T, column string, keys []int64) *Table {
+	t.Helper()
+	records := make([]Value, len(keys))
+	for i, key := range keys {
+		records[i] = mustRecord(t, RecordField{Name: column, Value: NumberFromInt64(key)})
+	}
+	table, err := TableFromRecords(records)
+	if err != nil { t.Fatal(err) }
+	return table
+}
+
+func TestTableJoinMatchesDuplicateKeyFrequencyOracle(t *testing.T) {
+	tests := []struct { name string; left, right []int64 }{
+		{name: "many-to-many duplicates", left: []int64{1, 1, 1, 2, 2, 4}, right: []int64{1, 1, 2, 2, 2, 3}},
+		{name: "heavy hitter and long tail", left: []int64{7, 7, 7, 7, 7, 8, 9, 10}, right: []int64{7, 7, 7, 8, 8, 11}},
+		{name: "disjoint key domains", left: []int64{1, 1, 2, 3}, right: []int64{4, 4, 5}},
+		{name: "one-sided duplicates", left: []int64{1, 2, 3, 4}, right: []int64{2, 2, 2, 4, 4}},
+		{name: "empty input", left: []int64{}, right: []int64{1, 1}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			leftFrequencies := frequencyMapForJoinOracle(test.left)
+			rightFrequencies := frequencyMapForJoinOracle(test.right)
+			want := exactJoinCardinalityFromFrequencies(leftFrequencies, rightFrequencies)
+			left := tableForJoinOracle(t, "left_key", test.left)
+			right := tableForJoinOracle(t, "right_key", test.right)
+			joined, err := left.Join(NewEvaluationContext(), right, []string{"left_key"}, []string{"right_key"}, JoinKindInner)
+			if err != nil { t.Fatal(err) }
+			if got := uint64(joined.RowCount()); got != want {
+				t.Fatalf("join rows=%d, frequency oracle=%d; left=%v right=%v", got, want, test.left, test.right)
+			}
+			gotFrequencies := make(map[int64]uint64)
+			for _, row := range joined.rows {
+				value, found := row.Field("left_key")
+				if !found { t.Fatal("joined row lost its left join key") }
+				number, ok := value.Number()
+				if !ok { t.Fatalf("joined key has non-number type: %v", value) }
+				floating, err := number.Float64()
+				if err != nil { t.Fatal(err) }
+				gotFrequencies[int64(floating)]++
+			}
+			for key, leftFrequency := range leftFrequencies {
+				wantForKey := leftFrequency * rightFrequencies[key]
+				if gotFrequencies[key] != wantForKey {
+					t.Errorf("key %d output multiplicity=%d, oracle=%d", key, gotFrequencies[key], wantForKey)
+				}
+			}
+		})
 	}
 }
