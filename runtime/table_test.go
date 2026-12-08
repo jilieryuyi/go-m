@@ -110,6 +110,87 @@ func BenchmarkTableCloneWideSchemaAndLineage(b *testing.B) {
 	}
 }
 
+
+func TestCloneColumnLineageBatchesStorageWithoutAliasing(t *testing.T) {
+	source := []ColumnLineage{
+		{
+			OutputName: "first",
+			SourcePath: []string{"record", "first"},
+			SourceColumns: []string{"a", "b"},
+			References: []ColumnDependencyReference{{Column: "a", AccessKind: "direct_row"}},
+			Sources: []ColumnLineageSource{
+				{InputIndex: 0, ColumnName: "a", Path: []string{"left", "a"}},
+				{InputIndex: 1, ColumnName: "b", Path: []string{"right", "b"}},
+			},
+		},
+		{
+			OutputName: "second",
+			SourcePath: []string{"record", "second"},
+			SourceColumns: []string{"c"},
+			References: []ColumnDependencyReference{{Column: "c", AccessKind: "row_alias"}},
+			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: "c", Path: []string{"nested", "c"}}},
+		},
+	}
+	clone := cloneColumnLineage(source)
+	if len(clone) != len(source) {
+		t.Fatalf("clone length = %d, want %d", len(clone), len(source))
+	}
+
+	clone[0].SourcePath[0] = "changed"
+	clone[0].SourceColumns[0] = "changed"
+	clone[0].References[0].Column = "changed"
+	clone[0].Sources[0].ColumnName = "changed"
+	clone[0].Sources[0].Path[0] = "changed"
+	clone[1].SourcePath[0] = "changed"
+	clone[1].Sources[0].Path[0] = "changed"
+
+	if source[0].SourcePath[0] != "record" ||
+		source[0].SourceColumns[0] != "a" ||
+		source[0].References[0].Column != "a" ||
+		source[0].Sources[0].ColumnName != "a" ||
+		source[0].Sources[0].Path[0] != "left" ||
+		source[1].SourcePath[0] != "record" ||
+		source[1].Sources[0].Path[0] != "nested" {
+		t.Fatal("cloned lineage aliases source storage")
+	}
+
+	clone[0].SourcePath[0] = "first-only"
+	if clone[1].SourcePath[0] != "changed" {
+		t.Fatal("separate lineage path slices overlap")
+	}
+	if got := cloneColumnLineage(nil); got != nil {
+		t.Fatalf("nil lineage clone = %#v, want nil", got)
+	}
+	if got := cloneColumnLineage([]ColumnLineage{}); got != nil {
+		t.Fatalf("empty lineage clone = %#v, want nil", got)
+	}
+}
+
+func BenchmarkCloneColumnLineageWide(b *testing.B) {
+	const width = 256
+	lineage := make([]ColumnLineage, width)
+	for i := range lineage {
+		lineage[i] = ColumnLineage{
+			OutputName: "output",
+			SourcePath: []string{"record", "nested", "field"},
+			SourceColumns: []string{"source_a", "source_b"},
+			References: []ColumnDependencyReference{
+				{Column: "source_a", AccessKind: "direct_row"},
+				{Column: "source_b", AccessKind: "row_alias"},
+			},
+			Sources: []ColumnLineageSource{
+				{InputIndex: 0, ColumnName: "source_a", Path: []string{"left", "a"}},
+				{InputIndex: 1, ColumnName: "source_b", Path: []string{"right", "b"}},
+			},
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneColumnLineage(lineage)
+	}
+}
+
 func TestTableSchemaAndRowOperations(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "name", Value: TextValue("c")}),
