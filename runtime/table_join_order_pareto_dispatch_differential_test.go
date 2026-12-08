@@ -76,6 +76,70 @@ func TestJoinOrderAdaptiveParetoDispatcherMatchesPairwiseReference(t *testing.T)
 	}
 }
 
+func TestJoinOrderParetoImplementationsMatchPairwiseOracle(t *testing.T) {
+	strategies := []struct {
+		name string
+		prune func(map[string]joinOrderDPState)
+	}{
+		{name: "incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncremental(states, nil)
+		}},
+		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+		}},
+		{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesAdaptive(states, nil)
+		}},
+	}
+	next := func(seed *uint64) uint64 {
+		*seed = *seed*6364136223846793005 + 1442695040888963407
+		return *seed
+	}
+	for seed := uint64(1); seed <= 300; seed++ {
+		rng := seed
+		count := 2 + int(next(&rng)%95)
+		input := make(map[string]joinOrderDPState, count)
+		for i := 0; i < count; i++ {
+			// Small value domains deliberately create ties and duplicate
+			// statistical profiles, not just continuously distributed values.
+			distinct := map[string]uint64{"a": next(&rng)%8, "b": next(&rng)%8}
+			maxFrequency := map[string]uint64{"a": next(&rng)%8, "b": next(&rng)%8}
+			histogram := map[string]map[string]uint64(nil)
+			switch next(&rng) % 3 {
+			case 0:
+				histogram = map[string]map[string]uint64{}
+			case 1:
+				histogram = map[string]map[string]uint64{"a": {"x": next(&rng)%5, "y": next(&rng)%5}}
+			}
+			state := joinOrderDPState{
+				rows: next(&rng)%20,
+				work: next(&rng)%20,
+				heuristic: next(&rng)%2 == 0,
+				feedbackApplied: next(&rng)%2 == 0,
+				distinct: distinct,
+				maxFrequency: maxFrequency,
+				valueFrequency: histogram,
+			}
+			// Periodically duplicate an earlier complete state to exercise
+			// strict (rather than non-strict) dominance semantics.
+			if i > 0 && i%7 == 0 {
+				state = input[fmt.Sprintf("state_%03d", i-1)]
+			}
+			input[fmt.Sprintf("state_%03d", i)] = state
+		}
+		want := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesPairwise(want, nil)
+		expected := joinOrderParetoTestSignatures(want)
+		for _, strategy := range strategies {
+			got := cloneJoinOrderParetoTestStates(input)
+			strategy.prune(got)
+			if actual := joinOrderParetoTestSignatures(got); !reflect.DeepEqual(actual, expected) {
+				t.Fatalf("seed=%d strategy=%s: frontier mismatch: got=%v want=%v", seed, strategy.name, actual, expected)
+			}
+		}
+	}
+}
+
 func TestJoinOrderAdaptiveParetoDispatcherSelectsEveryStrategy(t *testing.T) {
 	small := makeJoinOrderParetoBenchmarkStates(joinOrderParetoPartitionThreshold)
 	if got := selectJoinOrderParetoPruneStrategy(len(small), joinOrderParetoCompatibilityGroupCount(small)); got != joinOrderParetoStrategyPairwise {
