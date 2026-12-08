@@ -1,6 +1,7 @@
 ## P10-811 — ExpandListColumn active list cursor release
 
 Fixed `expandListColumnIterator.clearPending` to close an active `ListIterator` before dropping it, releasing the retained source list and construction context on early termination. Added `TestExpandListColumnCloseReleasesActiveListCursor`. Details: `docs/P10-811.md`.
+- Exact regression-test commit Actions run `47960602957` failed all five jobs with zero steps recorded. No Go compiler/test output was produced; validation remains blocked before runner steps.
 
 ## P10-810 — Nested expansion cleanup aggregation
 
