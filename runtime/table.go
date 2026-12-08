@@ -20,14 +20,75 @@ type TableColumn struct {
 }
 
 func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
-	result := append([]ColumnLineage(nil), lineage...)
-	for i := range result {
-		result[i].SourcePath = append([]string(nil), lineage[i].SourcePath...)
-		result[i].SourceColumns = append([]string(nil), lineage[i].SourceColumns...)
-		result[i].References = append([]ColumnDependencyReference(nil), lineage[i].References...)
-		result[i].Sources = append([]ColumnLineageSource(nil), lineage[i].Sources...)
+	if len(lineage) == 0 {
+		return nil
+	}
+
+	// Count nested storage first, then copy all lineage-owned slices into a
+	// small number of exact-size backing arrays. Each exposed slice receives a
+	// disjoint range, so callers retain independent mutation semantics without
+	// one allocation per output column or source path.
+	stringCount := 0
+	referenceCount := 0
+	sourceCount := 0
+	for i := range lineage {
+		stringCount += len(lineage[i].SourcePath) + len(lineage[i].SourceColumns)
+		referenceCount += len(lineage[i].References)
+		sourceCount += len(lineage[i].Sources)
+		for j := range lineage[i].Sources {
+			stringCount += len(lineage[i].Sources[j].Path)
+		}
+	}
+
+	result := make([]ColumnLineage, len(lineage))
+	var stringsBacking []string
+	if stringCount > 0 {
+		stringsBacking = make([]string, stringCount)
+	}
+	var referencesBacking []ColumnDependencyReference
+	if referenceCount > 0 {
+		referencesBacking = make([]ColumnDependencyReference, referenceCount)
+	}
+	var sourcesBacking []ColumnLineageSource
+	if sourceCount > 0 {
+		sourcesBacking = make([]ColumnLineageSource, sourceCount)
+	}
+	stringOffset, referenceOffset, sourceOffset := 0, 0, 0
+
+	copyStrings := func(source []string) []string {
+		if len(source) == 0 {
+			return nil
+		}
+		end := stringOffset + len(source)
+		target := stringsBacking[stringOffset:end]
+		copy(target, source)
+		stringOffset = end
+		return target
+	}
+	for i := range lineage {
+		result[i] = lineage[i]
+		result[i].SourcePath = copyStrings(lineage[i].SourcePath)
+		result[i].SourceColumns = copyStrings(lineage[i].SourceColumns)
+
+		if len(lineage[i].References) == 0 {
+			result[i].References = nil
+		} else {
+			end := referenceOffset + len(lineage[i].References)
+			result[i].References = referencesBacking[referenceOffset:end]
+			copy(result[i].References, lineage[i].References)
+			referenceOffset = end
+		}
+
+		if len(lineage[i].Sources) == 0 {
+			result[i].Sources = nil
+			continue
+		}
+		end := sourceOffset + len(lineage[i].Sources)
+		result[i].Sources = sourcesBacking[sourceOffset:end]
+		copy(result[i].Sources, lineage[i].Sources)
+		sourceOffset = end
 		for j := range result[i].Sources {
-			result[i].Sources[j].Path = append([]string(nil), lineage[i].Sources[j].Path...)
+			result[i].Sources[j].Path = copyStrings(lineage[i].Sources[j].Path)
 		}
 	}
 	return result
