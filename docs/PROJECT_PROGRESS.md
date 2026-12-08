@@ -1,3 +1,8 @@
+## P10-1128 — Strict Join execution report feedback adapter
+
+Added an explicit adapter from builder-validated Join execution reports to optimizer feedback. The conversion preserves plan/execution identity and ordered stage cardinalities, validates stage/relation/node/predicate correspondence and exact output observations, and returns detached feedback. Added positive multi-stage, malformed-report, and alias-isolation tests. CI remains unverified because hosted jobs fail before starting any steps; no local Go validation is claimed.
+
+
 ## P10-1035 — Remove the redundant Sort input row snapshot
 
 Changed eager Table.SortBy to iterate the immutable source table row slice directly while building its ranked vector. Removed the detached Rows() copy and its temporary per-row byte reservation; ranked/key storage, output row slice, lazy-row materialization, and final table ownership accounting remain separately charged. Added an exact-budget regression proving Sort succeeds without the former extra input snapshot. Local Go tests/race checks remain unverified; recent Actions failures occur before workflow steps start.
