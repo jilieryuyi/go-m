@@ -1,7 +1,7 @@
 ## P10-931 — Release consumed right-tail build rows
 
 Right-tail Join processing now clears each build-snapshot row and its match bit immediately after the tail position is committed, while retaining future rows and any pending row across cancellation/budget retry. Once the final tail position commits, the iterator drops the complete right-side snapshot reference (including schema metadata) and releases materialization/match-tracking reservations; emitted Right Semi/Anti values retain independent output ownership. Added per-row/final-release regression coverage. Details: `docs/P10-931.md`. A follow-up also drops `rightRows` after final-tail commit, releasing the retained schema reference.
-- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17066 was retried; all five jobs again failed before runner allocation (empty step lists/no logs). No source test result is available.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17066 was retried; all five jobs again failed before runner allocation (empty step lists/no logs). No source test result is available. Run #17073 was also retried; all five jobs again failed before runner allocation (empty step lists/no logs).
 
 ## P10-930 — Release join lookup state at probe EOF
 
