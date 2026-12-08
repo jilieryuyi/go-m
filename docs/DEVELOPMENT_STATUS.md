@@ -1,3 +1,10 @@
+## P10-790 — Join → Project → Filter dependency and lazy-field semantics
+
+- Added a three-row Join → Project → Filter regression. Project retains the predicate key and an unrelated lazy payload; Filter accepts only the middle row.
+- Verifies predicate dependency access, zero payload forcing during filtering/output production, exactly one payload evaluation when explicitly read, no evaluation for rejected rows, clean EOF, and exactly-once Close.
+- Test-only; no production/API/dependency/StandardLibraryVersion change. Task record: `docs/P10-790.md`.
+- Local execution remains unverified; exact-HEAD CI is required.
+
 ## P10-789 — Multi-row Join → Filter → Project lazy-field demand
 
 - Added a three-row Join → Filter → Project regression: first and third rows are rejected; only the retained middle row's projected payload thunk may run.
