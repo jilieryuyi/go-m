@@ -124,6 +124,92 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 	return nil
 }
 
+// JoinOrderAccuracySnapshot is a versioned, detached representation of
+// tracker state. It contains only bounded counters and stage identities.
+type JoinOrderAccuracySnapshot struct {
+	Version int
+	MaxSamples int
+	MaxStageFingerprints int
+	StageSamples map[string][]uint64
+	StageOrder []string
+	ExecutionOrder []string
+}
+
+// Export returns a deep copy suitable for durable storage or transfer.
+func (tracker *JoinOrderAccuracyTracker) Export() (JoinOrderAccuracySnapshot, error) {
+	if tracker == nil {
+		return JoinOrderAccuracySnapshot{}, fmt.Errorf("Join accuracy tracker is nil")
+	}
+	tracker.mu.RLock()
+	defer tracker.mu.RUnlock()
+	snapshot := JoinOrderAccuracySnapshot{
+		Version: 1,
+		MaxSamples: tracker.maxSamples,
+		MaxStageFingerprints: tracker.maxStageFingerprints,
+		StageSamples: make(map[string][]uint64, len(tracker.stages)),
+		StageOrder: append([]string(nil), tracker.stageOrder...),
+		ExecutionOrder: append([]string(nil), tracker.executionOrder...),
+	}
+	for fingerprint, samples := range tracker.stages {
+		snapshot.StageSamples[fingerprint] = append([]uint64(nil), samples...)
+	}
+	return snapshot, nil
+}
+
+// RestoreJoinOrderAccuracyTracker validates and restores a detached snapshot.
+func RestoreJoinOrderAccuracyTracker(snapshot JoinOrderAccuracySnapshot) (*JoinOrderAccuracyTracker, error) {
+	if snapshot.Version != 1 {
+		return nil, fmt.Errorf("unsupported Join accuracy snapshot version %d", snapshot.Version)
+	}
+	if snapshot.MaxSamples <= 0 || snapshot.MaxSamples > int(^uint(0)>>1)/16 ||
+		snapshot.MaxStageFingerprints != snapshot.MaxSamples*16 {
+		return nil, fmt.Errorf("invalid Join accuracy snapshot capacities")
+	}
+	if len(snapshot.ExecutionOrder) > snapshot.MaxSamples ||
+		len(snapshot.StageOrder) > snapshot.MaxStageFingerprints ||
+		len(snapshot.StageSamples) != len(snapshot.StageOrder) {
+		return nil, fmt.Errorf("Join accuracy snapshot exceeds configured bounds")
+	}
+	tracker, err := NewJoinOrderAccuracyTracker(snapshot.MaxSamples)
+	if err != nil {
+		return nil, err
+	}
+	stageSeen := make(map[string]struct{}, len(snapshot.StageOrder))
+	for _, fingerprint := range snapshot.StageOrder {
+		if fingerprint == "" {
+			return nil, fmt.Errorf("Join accuracy snapshot contains an empty stage fingerprint")
+		}
+		if _, exists := stageSeen[fingerprint]; exists {
+			return nil, fmt.Errorf("Join accuracy snapshot repeats stage fingerprint %q", fingerprint)
+		}
+		stageSeen[fingerprint] = struct{}{}
+		samples, exists := snapshot.StageSamples[fingerprint]
+		if !exists || len(samples) == 0 || len(samples) > snapshot.MaxSamples {
+			return nil, fmt.Errorf("Join accuracy snapshot has invalid samples for stage %q", fingerprint)
+		}
+		tracker.stages[fingerprint] = append([]uint64(nil), samples...)
+	}
+	for fingerprint := range snapshot.StageSamples {
+		if _, exists := stageSeen[fingerprint]; !exists {
+			return nil, fmt.Errorf("Join accuracy snapshot contains unordered stage %q", fingerprint)
+		}
+	}
+	executionSeen := make(map[string]struct{}, len(snapshot.ExecutionOrder))
+	for _, executionID := range snapshot.ExecutionOrder {
+		if executionID == "" {
+			return nil, fmt.Errorf("Join accuracy snapshot contains an empty execution ID")
+		}
+		if _, exists := executionSeen[executionID]; exists {
+			return nil, fmt.Errorf("Join accuracy snapshot repeats execution ID %q", executionID)
+		}
+		executionSeen[executionID] = struct{}{}
+		tracker.executionIDs[executionID] = struct{}{}
+	}
+	tracker.stageOrder = append([]string(nil), snapshot.StageOrder...)
+	tracker.executionOrder = append([]string(nil), snapshot.ExecutionOrder...)
+	return tracker, nil
+}
+
 // Snapshot returns detached mean-error summaries for all retained stage
 // fingerprints. MeanAbsoluteErrorPercent is an integer percentage rounded down;
 // a zero/non-zero estimate pair is represented by MaxUint64 and is therefore
