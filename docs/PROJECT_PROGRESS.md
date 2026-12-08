@@ -1,3 +1,7 @@
+## P10-1257 — Evaluate stage-based Join frontier policy on seeded graphs
+
+Extended the 16-seed, eight-relation deterministic connected-graph experiment to compare fixed capacity 32 with stage ceilings 8/16/24/32/48/64/64 for subset sizes 2–8. Each run compares both plans with the exhaustive oracle and records regret, candidates generated before retention, and peak frontier. Aggregate output reports dynamic wins/ties/losses plus mean regret/candidate volume and peak frontier. Test-only; no production default change. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1257.md`.
+
 ## P10-1256 — Add experimental per-stage Join frontier ceilings
 
 Added an internal optimizer path with optional DP subset-cardinality ceilings. Effective retention budget is the minimum of the existing feedback-derived budget, optional global cap, and configured positive stage cap; the existing diagnostics entry point delegates without stage overrides. Added exhaustive-oracle comparisons of fixed capacity 32 versus a non-uniform 2–6 relation stage policy across chain, star, cycle, and dense fixtures, reporting plan work/regret and peak frontier candidates. Experimental only; no default policy change or public API. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1256.md`.
