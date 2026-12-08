@@ -159,6 +159,57 @@ func JoinOrderStageFeedbackFromCalibration(
 	return feedback, assessment, nil
 }
 
+// OptimizeInnerJoinOrderWithFreshExecutionFeedback applies only non-expired,
+// timestamped stage observations. Unknown timestamps and expired observations
+// are ignored; future timestamps are rejected because they indicate a clock or
+// provenance error. Weight decays linearly from WeightPercent to zero at MaxAge.
+func OptimizeInnerJoinOrderWithFreshExecutionFeedback(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedback []JoinOrderStageFeedback,
+	policy JoinOrderStageFeedbackPolicy,
+) (JoinOrderPlan, error) {
+	if policy.Now.IsZero() {
+		return JoinOrderPlan{}, fmt.Errorf("fresh Join feedback policy requires an explicit current time")
+	}
+	if policy.MaxAge <= 0 {
+		return JoinOrderPlan{}, fmt.Errorf("fresh Join feedback policy maximum age must be positive")
+	}
+	seen := make(map[string]struct{}, len(feedback))
+	fresh := make([]JoinOrderStageFeedback, 0, len(feedback))
+	for index, item := range feedback {
+		if item.StageFingerprint == "" || item.SampleCount <= 0 || item.WeightPercent > 100 {
+			return JoinOrderPlan{}, fmt.Errorf("invalid Join stage feedback at index %d", index)
+		}
+		if _, exists := seen[item.StageFingerprint]; exists {
+			return JoinOrderPlan{}, fmt.Errorf("Join stage feedback repeats fingerprint %q", item.StageFingerprint)
+		}
+		seen[item.StageFingerprint] = struct{}{}
+		if item.ObservedAt.IsZero() {
+			continue
+		}
+		if item.ObservedAt.After(policy.Now) {
+			return JoinOrderPlan{}, fmt.Errorf("Join stage feedback timestamp is in the future")
+		}
+		age := policy.Now.Sub(item.ObservedAt)
+		if age >= policy.MaxAge {
+			continue
+		}
+		remaining := policy.MaxAge - age
+		weight := new(big.Int).Mul(new(big.Int).SetUint64(item.WeightPercent), big.NewInt(int64(remaining)))
+		weight.Quo(weight, big.NewInt(int64(policy.MaxAge)))
+		if !weight.IsUint64() {
+			return JoinOrderPlan{}, fmt.Errorf("Join stage feedback decayed weight overflow")
+		}
+		item.WeightPercent = weight.Uint64()
+		if item.WeightPercent == 0 {
+			continue
+		}
+		fresh = append(fresh, item)
+	}
+	return OptimizeInnerJoinOrderWithExecutionFeedback(relations, predicates, fresh)
+}
+
 // blendJoinCardinalityRows computes a weighted average without overflowing
 // uint64. The caller validates WeightPercent is at most 100.
 func blendJoinCardinalityRows(estimated, observed, weightPercent uint64) uint64 {
