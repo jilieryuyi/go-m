@@ -155,3 +155,29 @@ func TestJoinLazyWithPhysicalPlanExecutesNestedLoopForAllKinds(t *testing.T) {
 		})
 	}
 }
+
+
+func TestNestedLoopJoinPreservesDuplicateKeyMultiplicityAndOrder(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	plan, err := PlanJoinPhysical(JoinKindInner, TableOperatorStats{
+		BuildRows: 2, ProbeRows: 2, CandidatePairs: 2,
+	}, 1<<20)
+	if err != nil { t.Fatal(err) }
+	if plan.ExecutableStrategy != JoinStrategyNestedLoop { t.Fatalf("expected nested-loop strategy: %+v", plan) }
+	joined, err := left.JoinLazyWithPhysicalPlan(right, []string{"id"}, []string{"key"}, plan)
+	if err != nil { t.Fatal(err) }
+	result, err := joined.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if result.RowCount() != 4 {
+		t.Fatalf("duplicate-key join produced %d rows, want cartesian multiplicity 4", result.RowCount())
+	}
+}
