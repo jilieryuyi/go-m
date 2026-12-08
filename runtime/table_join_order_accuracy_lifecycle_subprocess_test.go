@@ -122,10 +122,14 @@ func TestFileJoinOrderAccuracyLifecycleLockCrashLeavesRecoverableEvidence(t *tes
 	if _, err := store.AcquireLifecycleLock(); err == nil {
 		t.Fatal("stale lock must not be silently stolen after process exit")
 	}
-	// Recovery is deliberately explicit: remove only after the child has exited
-	// and the test has confirmed its owner marker.
-	if err := os.RemoveAll(lockPath); err != nil {
+	// The child has exited and the test now performs the same explicit,
+	// owner-token-guarded recovery available to operators.
+	owner, err := os.ReadFile(filepath.Join(lockPath, "owner"))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if err := RecoverStaleJoinOrderAccuracyLock(path, string(owner), true); err != nil {
+		t.Fatalf("explicit stale-lock recovery failed: %v", err)
 	}
 	release, err := store.AcquireLifecycleLock()
 	if err != nil {
