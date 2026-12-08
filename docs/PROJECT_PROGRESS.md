@@ -5418,3 +5418,7 @@ When the frontier limit cannot accommodate every future-key NDV winner, selectio
 ## P10-1223 — End-to-end Join frontier permutation regression
 
 Added a production-optimizer integration test over a dense ten-relation complete equality graph. The fixture is intended to exceed the legacy per-subset frontier budget, then reruns optimization after reversing relation input order and remapping predicate endpoints. It exercises the dense bounded-search path and asserts that named relation order, estimated work, and the selected plan's heuristic-lineage flag remain identical. The lineage flag is not treated as a proxy for whether any candidate was pruned. This covers DP expansion and frontier retention together, without claiming exhaustive optimality. Local tests, race, vet, and fresh CI remain unverified. Details: `docs/P10-1223.md`.
+
+## P10-1224 — Dense-graph exhaustive regret measurement
+
+Added an eight-relation complete equality graph with 28 predicates. The independent exhaustive oracle enumerates all 5,040 connected left-deep orders; the production bounded optimizer runs on the same fixture. The test logs optimal and bounded work, absolute regret, regret basis points, visited prefixes, legal transitions, and both plans. It rejects a bounded cost below the oracle cost as a model-consistency warning, but does not invent a quality threshold before baseline measurements exist. Local tests, race, vet, and CI remain unverified. Details: `docs/P10-1224.md`.
