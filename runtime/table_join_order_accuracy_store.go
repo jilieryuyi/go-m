@@ -93,6 +93,17 @@ func RecoverStaleJoinOrderAccuracyLock(snapshotPath, expectedOwner string, confi
 	return nil
 }
 
+// RecoverStaleJoinOrderAccuracyIOLock explicitly recovers the per-operation
+// lock left by a crashed FileJoinOrderAccuracyStore Save/Load transaction.
+// It has the same operator-confirmation and owner-token requirements as
+// RecoverStaleJoinOrderAccuracyLock.
+func RecoverStaleJoinOrderAccuracyIOLock(snapshotPath, expectedOwner string, confirmedNoActiveWriter bool) error {
+	if snapshotPath == "" {
+		return fmt.Errorf("Join accuracy snapshot path is required")
+	}
+	return RecoverStaleJoinOrderAccuracyLock(snapshotPath+".io", expectedOwner, confirmedNoActiveWriter)
+}
+
 // AcquireLifecycleLock reserves <snapshot-path>.lock using atomic directory
 // creation. The owner token prevents a delayed release from deleting a lock
 // directory that was externally replaced after the original lock disappeared.
