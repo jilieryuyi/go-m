@@ -76,10 +76,13 @@ func TestJoinOrderFrontierDiversityReservesLeastSkewContinuation(t *testing.T) {
 func BenchmarkJoinOrderParetoPruning(b *testing.B) {
 	for _, count := range []int{32, 64, 128, 256, 512} {
 		b.Run(fmt.Sprintf("states_%d", count), func(b *testing.B) {
-			states := makeJoinOrderParetoBenchmarkStates(count)
+			base := makeJoinOrderParetoBenchmarkStates(count)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
 				pruneJoinOrderDominatedStates(states)
 			}
 		})
