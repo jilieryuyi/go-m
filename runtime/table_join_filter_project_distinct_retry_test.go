@@ -102,14 +102,28 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		t.Fatal(err)
 	}
 	defer iterator.Close()
+	contexts := make([]*EvaluationContext, 0, 3)
 	for attempt := 1; attempt <= 2; attempt++ {
 		host, cancel := context.WithCancel(context.Background())
 		cancelCurrent = cancel
-		_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
+		attemptContext := NewEvaluationContextWithContext(host)
+		contexts = append(contexts, attemptContext)
+		_, ok, nextErr := iterator.Next(attemptContext)
 		cancelCurrent = nil
 		cancel()
 		if ok || !errors.Is(nextErr, context.Canceled) {
 			t.Fatalf("attempt %d: ok=%t err=%v, want cancellation during projected payload", attempt, ok, nextErr)
+		}
+		if attempt == 1 && attemptContext.BytesConsumed() == 0 {
+			t.Fatal("first canceled turn retained no Join/Distinct budget; expected pending pipeline state")
+		}
+		if attempt == 2 {
+			if got := contexts[0].BytesConsumed(); got != 0 {
+				t.Fatalf("first context retained %d bytes after second-context retry, want ownership transferred", got)
+			}
+			if got := attemptContext.BytesConsumed(); got == 0 {
+				t.Fatal("second context owns no retained Join/Distinct budget after retry")
+			}
 		}
 		if idCalls != 1 || payloadCalls != attempt || predicateCalls != 1 || source.nextCalls != 1 {
 			t.Fatalf("after cancellation %d: id=%d payload=%d predicate=%d sourceNext=%d, want 1,%d,1,1",
@@ -117,7 +131,9 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		}
 	}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	successContext := NewEvaluationContext()
+	contexts = append(contexts, successContext)
+	row, ok, err := iterator.Next(successContext)
 	if err != nil || !ok {
 		t.Fatalf("retry Next: ok=%t err=%v, want distinct joined row", ok, err)
 	}
@@ -128,17 +144,33 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		!labelFound || label.String() != `"joined"` {
 		t.Fatalf("result id=%v/%t payload=%v/%t label=%v/%t", id, found, payload, payloadFound, label, labelFound)
 	}
+	if got := contexts[1].BytesConsumed(); got != 0 {
+		t.Fatalf("second context retained %d bytes after successful third-context retry, want ownership transferred", got)
+	}
+	if got := successContext.BytesConsumed(); got == 0 {
+		t.Fatal("successful context owns no retained Join output budget")
+	}
 	if idCalls != 1 || payloadCalls != 3 || predicateCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("after retry id=%d payload=%d predicate=%d sourceNext=%d, want 1,3,1,1",
 			idCalls, payloadCalls, predicateCalls, source.nextCalls)
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+	eofContext := NewEvaluationContext()
+	if _, ok, err := iterator.Next(eofContext); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
 	}
 	if idCalls != 2 || payloadCalls != 4 || predicateCalls != 2 {
 		t.Fatalf("after duplicate suppression id=%d payload=%d predicate=%d, want 2,4,2",
 			idCalls, payloadCalls, predicateCalls)
+	}
+	if got := contexts[0].BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained %d bytes after EOF, want 0", got)
+	}
+	if got := contexts[1].BytesConsumed(); got != 0 {
+		t.Fatalf("second context retained %d bytes after EOF, want 0", got)
+	}
+	if got := eofContext.BytesConsumed(); got != 0 {
+		t.Fatalf("EOF context retained %d iterator bytes after terminal cleanup, want 0", got)
 	}
 	if source.nextCalls != 3 || source.closeCalls != 1 {
 		t.Fatalf("source calls/closes=%d/%d, want 3/1", source.nextCalls, source.closeCalls)
