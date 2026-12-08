@@ -1,3 +1,11 @@
+## P10-1114 — Join 统计快照不变量与读取隔离
+
+Added `ValidateTableJoinStatistics` and enforced it at both catalog publication entry points. Exact distributions must cover the declared row count; bucket counts, NDV, maximum frequency, and descending histograms must agree; empty/duplicate vectors and stray map entries are rejected. Added malformed-snapshot rejection and detached-read tests for `GetByRevision` and `GetRelation`. Existing concurrency/eviction tests remain the broader catalog lifecycle coverage. Details: `docs/P10-1114.md`.
+
+Implementation commits: `0af9247`, `b996476`; tests: `a5609b1`.
+
+Validation: awaiting hosted runner; no passing test result claimed.
+
 ## P10-1113 — Null Key、并发 CAS 与统计基准
 
 Added exact null-scalar frequency scan/delta regressions (null remains hashable under the runtime join key contract), a 24-goroutine same-revision CAS test requiring exactly one winner, and allocation-reporting full-recompute versus incremental-delta benchmarks. Benchmarks are authored but not yet executed; no performance claim is made. Details: `docs/P10-1113.md`.
