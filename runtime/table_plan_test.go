@@ -407,3 +407,58 @@ func TestEagerOperatorsDetachSourceTablesButKeepPlanSnapshots(t *testing.T) {
 		t.Fatalf("Group input plan not preserved: %+v", groupPlan.Children)
 	}
 }
+
+
+func TestLazyOperatorKeepsExecutionSourceAliveAcrossDetachedBoundary(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.planOperation = "SourceMarker"
+	source.planDetails = "source snapshot"
+
+	eager, err := source.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("Materialize: %v", err)
+	}
+	if len(eager.planSources) != 0 || len(eager.planSourceNodes) != 1 {
+		t.Fatalf("materialized ownership = live:%d detached:%d", len(eager.planSources), len(eager.planSourceNodes))
+	}
+
+	// AddIndexColumn is lazy and must retain its execution input.
+	lazy, err := eager.AddIndexColumn(NewEvaluationContext(), "index", 10, 2)
+	if err != nil {
+		t.Fatalf("AddIndexColumn: %v", err)
+	}
+	if len(lazy.planSources) != 1 || lazy.planSources[0] != eager {
+		t.Fatal("lazy operator did not retain its required execution source")
+	}
+	plan := lazy.Plan()
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "Materialize" {
+		t.Fatalf("lazy plan lost detached eager boundary: %+v", plan)
+	}
+	count, err := lazy.CountRows(NewEvaluationContext())
+	if err != nil || count != 1 {
+		t.Fatalf("CountRows = %d, %v; want 1, nil", count, err)
+	}
+	iterator, err := lazy.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("Next = %v, %v, %v", row, ok, err)
+	}
+	index, found, err := row.FieldWithContext("index", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("index field = %v, %v, %v", index, found, err)
+	}
+	if got, _ := index.Number(); got.Cmp(NumberFromInt64(10)) != 0 {
+		t.Fatalf("index = %v, want 10", index)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
