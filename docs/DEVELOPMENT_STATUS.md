@@ -1,3 +1,8 @@
+## P10-937 — Detach eager operator plan inputs
+
+Eager NestedJoin, Group, RenameColumns, and SelectColumns now retain detached explain-plan snapshots rather than live source Table pointers. Lazy Rename/Select execution edges remain intact because they are required to produce rows. Added a regression test covering all four eager operators and verifying NestedJoin input order and Group provenance. Details: `docs/P10-937.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. CI must execute on the exact revision before claiming validation.
+
 ## P10-936 — Detach materialized table plan metadata
 
 The shared materialization path now snapshots source explain-plan metadata into detached plan nodes instead of retaining the source Table in `planSources`. This covers eager Buffer, Materialize, and eager operators using the common materializer. `Table.clone` deep-copies detached plan nodes and column lineage. Added regressions for source pointer release, preserved nested plans, and clone/Plan mutation isolation. Details: `docs/P10-936.md`.
