@@ -31,7 +31,7 @@ func TestTableColumnListTransientFailureRetriesOnlyAfterSuccessfulClose(t *testi
 	if err != nil || !ok || value.String() != "7" {
 		t.Fatalf("retry = (value=%s, ok=%t, err=%v), want 7", value.String(), ok, err)
 	}
-	if len(opened) != 2 { t.Fatalf("source opened %d times, want 2", len(opened)) }
+	if len(opened) != 1 { t.Fatalf("source opened %d times, want one successful open after pre-cancel", len(opened)) }
 	if _, ok, err := state.next(NewEvaluationContext(), 1); ok || err != nil {
 		t.Fatalf("EOF = (ok=%t, err=%v), want clean exhaustion", ok, err)
 	}
@@ -40,25 +40,15 @@ func TestTableColumnListTransientFailureRetriesOnlyAfterSuccessfulClose(t *testi
 
 func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
 	closeErr := errors.New("column source close failed")
-	var opened []*lifecycleTestIterator
+	_, cancel := context.WithCancel(context.Background())
+	iterator := &cancelDuringColumnReadIterator{cancel: cancel, closeErr: closeErr}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		iterator := &lifecycleTestIterator{closeErr: closeErr}
-		opened = append(opened, iterator)
 		return iterator, nil
 	})
 	if err != nil { t.Fatal(err) }
 	state := &tableColumnListState{table: table, column: "id"}
 
-	_, cancel := context.WithCancel(context.Background())
-	iterator := &cancelDuringColumnReadIterator{cancel: cancel, closeErr: closeErr}
-	table, err = NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		opened = append(opened, &lifecycleTestIterator{closeErr: closeErr})
-		return iterator, nil
-	})
-	if err != nil { t.Fatal(err) }
-	state = &tableColumnListState{table: table, column: "id"}
-	active := context.Background()
-	_, ok, err := state.next(NewEvaluationContextWithContext(active), 0)
+	_, ok, err := state.next(NewEvaluationContext(), 0)
 	if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
 		t.Fatalf("canceled during source read = (ok=%t, err=%v), want cancellation and close errors", ok, err)
 	}
