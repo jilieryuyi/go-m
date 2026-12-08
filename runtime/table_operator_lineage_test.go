@@ -272,36 +272,25 @@ func BenchmarkSchemaProjectionLineageWide(b *testing.B) {
 	columns := make([]TableColumn, width)
 	names := make([]string, width)
 	renames := make([][2]string, width)
-	source, err := NewTable(columns, nil)
-	if err != nil {
-		b.Fatal(err)
-	}
-	source.columnLineage = make([]ColumnLineage, width)
 	for i := 0; i < width; i++ {
 		name := fmt.Sprintf("column_%d", i)
 		columns[i] = TableColumn{Name: name}
 		names[i] = name
 		renames[i] = [2]string{name, fmt.Sprintf("renamed_%d", i)}
+	}
+	source, err := NewTable(columns, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	source.columnLineage = make([]ColumnLineage, width)
+	for i := range source.columnLineage {
+		name := names[i]
 		source.columnLineage[i] = ColumnLineage{
 			OutputName: name,
 			SourcePath: []string{"record", name},
 			SourceColumns: []string{"source_" + name},
 			References: []ColumnDependencyReference{{Column: name, AccessKind: "direct_row"}},
 			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: name, Path: []string{"nested", name}}},
-		}
-	}
-	source, err = NewTable(columns, nil)
-	if err != nil {
-		b.Fatal(err)
-	}
-	source.columnLineage = make([]ColumnLineage, width)
-	for i := range source.columnLineage {
-		source.columnLineage[i] = ColumnLineage{
-			OutputName: names[i],
-			SourcePath: []string{"record", names[i]},
-			SourceColumns: []string{"source_" + names[i]},
-			References: []ColumnDependencyReference{{Column: names[i], AccessKind: "direct_row"}},
-			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: names[i], Path: []string{"nested", names[i]}}},
 		}
 	}
 
