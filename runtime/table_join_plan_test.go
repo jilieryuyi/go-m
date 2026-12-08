@@ -357,10 +357,11 @@ func TestOptimizeInnerJoinOrderRejectsUnsafeOrInvalidGraphs(t *testing.T) {
 
 
 func TestOptimizeInnerJoinOrderSupportsCompositeEqualityKeys(t *testing.T) {
-	const compositeKey = "country\x1fcustomer_id"
+	const leftCompositeKey = "country\x1fcustomer_id"
+	const rightCompositeKey = "country_code\x1fid"
 	relations := []JoinOrderRelation{
-		{Name: "orders", Rows: 1000, DistinctKeys: map[string]uint64{compositeKey: 100}},
-		{Name: "customers", Rows: 100, DistinctKeys: map[string]uint64{compositeKey: 20}},
+		{Name: "orders", Rows: 1000, DistinctKeys: map[string]uint64{leftCompositeKey: 100}},
+		{Name: "customers", Rows: 100, DistinctKeys: map[string]uint64{rightCompositeKey: 20}},
 	}
 	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
 		LeftRelation: 0, RightRelation: 1,
