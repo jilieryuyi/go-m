@@ -116,6 +116,7 @@ func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	if err := reserveTableColumnsSchema(staging, source.columns, "Table.View input schema snapshot"); err != nil { return Value{}, err }
 	columns := source.Columns()
 	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.View"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &tableViewIterator{source: source, handlers: handlers}, nil
 	})
