@@ -1349,3 +1349,11 @@ Updated the fused Project/Filter/Distinct cleanup regression: after an explicit 
 
 After successful right-side materialization, streaming Join drops the original build-source pointer and the private snapshot's provenance edge to that source graph. Retry behavior is unchanged because detachment occurs only after materialization succeeds. Right Semi, Right Outer, and Full Outer now join Right Anti in the right-tail row-release regression coverage. A dedicated test checks source-graph detachment and budget cleanup. Details: `docs/P10-932.md`.
 - Validation: local Go tests, gofmt, race, and vet not run. GitHub Actions run #17081 was retried; all five jobs again failed before runner allocation (empty step lists/no logs), so no source test result is available.
+
+
+## P10-1210 — Join optimizer predicate-order invariance
+
+- Added `runtime/table_join_order_predicate_permutation_test.go`: cyclically reorders the dense nine-relation predicate set and checks the optimized relation order and cost estimates remain invariant.
+- The test intentionally excludes `StatisticsEvidence.PredicateIndex` from cross-input comparisons because it is defined against the caller's predicate slice.
+- Test-only change; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1210.md`.
+- Validation: Go commands were not run in this environment. The exact-HEAD Actions run must be inspected; recent runs have failed before useful test logs, so this change is not reported as passing.
