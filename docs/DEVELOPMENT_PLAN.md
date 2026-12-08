@@ -1,3 +1,13 @@
+# P10-1145 — Atomic snapshot write fault injection
+
+- [x] Add per-store private file-operation injection; keep production defaults on standard-library OS operations.
+- [x] Inject CreateTemp, Write, file Sync, Close, and Rename failures.
+- [x] Verify pre-rename failures preserve destination bytes and clean temporary files.
+- [x] Verify primary rename failure leaves the previous valid generation recoverable.
+- [x] Pin directory Sync as best-effort after the Rename commit point.
+- [ ] Add subprocess termination tests and platform-specific durability validation.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 - [x] Retain the highest valid generation from either slot during rotation.
 - [x] Probe schema version before strict decoding so future schemas with new fields fail closed.
 - [x] Add V2 migration, future-field, and newest-backup rotation regressions.
