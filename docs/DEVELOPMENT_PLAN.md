@@ -1,3 +1,11 @@
+## P10-931 — Release consumed right-tail build rows
+
+- [x] Clear a build-snapshot row only after its right-tail output/skip commits.
+- [x] Preserve uncommitted rows across cancellation and budget retry.
+- [x] Release the full snapshot and retained-byte reservations after the final tail commit.
+- [x] Verify emitted values remain valid and retain independent output charges.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-930 — Release join lookup state at probe EOF
 
 - [x] Separate right-match bitmap reservation from hash/fallback index reservation.
