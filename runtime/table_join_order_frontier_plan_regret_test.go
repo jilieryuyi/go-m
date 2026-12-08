@@ -340,6 +340,11 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			if err != nil {
 				t.Fatalf("adaptive boundary-gap policy: %v", err)
 			}
+			for _, event := range adaptiveDiagnostics.RetentionEvents {
+				if event.Budget > 64 {
+					t.Fatalf("adaptive policy exceeded hard global cap: %+v", event)
+				}
+			}
 			if fixedPolicyPlan.EstimatedWork < oracle.work ||
 				dynamicPolicyPlan.EstimatedWork < oracle.work ||
 				adaptivePlan.EstimatedWork < oracle.work ||
