@@ -1,3 +1,7 @@
+## P10-895 — mixed cancellation across three nested generators
+
+Added a three-level nested memoized List regression with twelve concurrent waiters, five independently canceled and seven remaining live. It verifies cancellation isolation across the outer/middle/inner producer chain, exactly-once production at each layer, successful publication for the owner and live waiters, and stable lifecycle state across all three generators. Test-only; runtime/API/M semantics/dependencies unchanged. Go tests and race detector remain unverified.
+
 ## P10-894 — canceled nested-list waiter isolation
 
 Added regression coverage for cancellation of a waiter requesting an in-flight nested memoized List item. The canceled waiter must return independently while the active producer completes and publishes the value; a fresh-context reader must reuse the memoized result without replay. Test/documentation only; runtime/API/M semantics/dependencies unchanged. Test and race-detector execution remain unverified.
