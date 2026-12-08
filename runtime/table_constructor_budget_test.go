@@ -117,3 +117,56 @@ func TestTableFromRecordsCanRetryAfterSchemaRollbackOnSameContext(t *testing.T) 
 		t.Fatalf("retry schema = %v, want [id]", got)
 	}
 }
+
+func TestRecordFieldsViewBorrowsOnlyMaterializedRecordStorage(t *testing.T) {
+	record := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "label", Value: TextValue("row")},
+	)
+	view, ok := record.recordFieldsView()
+	if !ok {
+		t.Fatal("materialized record did not expose an internal read-only field view")
+	}
+	if len(view) != 2 || cap(view) != cap(record.record) {
+		t.Fatalf("view len/cap=%d/%d, want 2/%d", len(view), cap(view), cap(record.record))
+	}
+	if &view[0] != &record.record[0] {
+		t.Fatal("recordFieldsView copied the field backing array")
+	}
+	if _, ok := (Value{kind: KindRecord, lazyFields: []LazyRecordField{{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+		return NumberFromInt64(7), nil
+	})}}}).recordFieldsView(); ok {
+		t.Fatal("lazy record unexpectedly exposed materialized field storage")
+	}
+	if _, ok := (Value{kind: KindText, text: "not a record"}).recordFieldsView(); ok {
+		t.Fatal("non-record unexpectedly exposed record field storage")
+	}
+}
+
+func TestNewTableWithContextUsesOwnedNormalizedRecordStorage(t *testing.T) {
+	input := mustRecord(t,
+		RecordField{Name: "second", Value: TextValue("b")},
+		RecordField{Name: "first", Value: NumberFromInt64(1)},
+	)
+	table, err := newTableWithContext(
+		[]TableColumn{{Name: "first"}, {Name: "second"}},
+		[]Value{input},
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("newTableWithContext: %v", err)
+	}
+	got := table.rows[0]
+	if got.kind != KindRecord || got.lazyFields != nil {
+		t.Fatalf("normalized row kind/lazy=%v/%t", got.kind, got.lazyFields != nil)
+	}
+	if len(got.record) != 2 || got.record[0].Name != "first" || got.record[1].Name != "second" {
+		t.Fatalf("normalized field order = %#v, want schema order [first second]", got.record)
+	}
+	if got.record[0].Value.String() != "1" || got.record[1].Value.String() != "\"b\"" {
+		t.Fatalf("normalized values = %#v", got.record)
+	}
+	if &got.record[0] == &input.record[0] {
+		t.Fatal("table constructor aliased caller-owned record storage")
+	}
+}
