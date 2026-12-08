@@ -2179,7 +2179,7 @@ func reserveTableProjectionWorkingSet(context *EvaluationContext, rowCount, colu
 // tableDistinctFallbackFingerprint is a conservative, order-independent
 // prefilter for rows that contain values unsupported by the scalar key
 // encoder. Equal records must have the same field names and equality-
- // compatible value kinds, so they always land in the same bucket. Hash
+// compatible value kinds, so they always land in the same bucket. Hash
 // collisions only add comparisons; they can never change equality results.
 func tableDistinctFallbackFingerprint(fields []RecordField) uint64 {
 	var fingerprint uint64
