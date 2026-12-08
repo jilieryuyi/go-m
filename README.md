@@ -1,3 +1,4 @@
+- [P10-935 — Detach delayed Buffer plan metadata from source tables](docs/P10-935.md)
 - [P10-934 — Delayed Buffer multi-reader close isolation](docs/P10-934.md)
 - [P10-933 — Release delayed Buffer source graph after publication](docs/P10-933.md)
 - [P10-902 — mixed waiter cancellation during nested budget handoff](docs/P10-902.md)
