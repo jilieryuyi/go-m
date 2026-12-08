@@ -1,3 +1,7 @@
+## P10-1174 — Reduce Join DP frontier ranking work
+
+Decorated frontier candidates with one precomputed canonical signature and reused it for ordering and retained-map insertion. Preserved ranking semantics and added determinism coverage. CI runner failure diagnosis recorded; test execution still unverified.
+
 ## P10-1173 — Reduce signature scratch allocations
 
 Reused a single scratch slice while sorting value-frequency keys in the canonical Join DP signature encoder. Added determinism coverage for equivalent maps with different insertion orders. Validation pending.

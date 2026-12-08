@@ -494,42 +494,55 @@ func retainJoinOrderDPFrontier(
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].work != candidates[j].work {
-			return candidates[i].work < candidates[j].work
-		}
-		if joinOrderLexicographicallyLess(candidates[i].order, candidates[j].order) {
-			return true
-		}
-		if joinOrderLexicographicallyLess(candidates[j].order, candidates[i].order) {
-			return false
-		}
-		return joinOrderStateSignature(candidates[i]) < joinOrderStateSignature(candidates[j])
-	})
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
 	}
+	// State signatures are comparatively expensive: they sort and encode
+	// nested statistics maps. Compute each signature once before sorting,
+	// rather than recomputing it from the sort comparator (O(n log n) calls).
+	type rankedState struct {
+		state joinOrderDPState
+		signature string
+	}
+	ranked := make([]rankedState, len(candidates))
+	for i, candidate := range candidates {
+		ranked[i] = rankedState{state: candidate, signature: joinOrderStateSignature(candidate)}
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		left, right := ranked[i], ranked[j]
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		if joinOrderLexicographicallyLess(left.state.order, right.state.order) {
+			return true
+		}
+		if joinOrderLexicographicallyLess(right.state.order, left.state.order) {
+			return false
+		}
+		return left.signature < right.signature
+	})
 	kept := make(map[string]joinOrderDPState, limit)
 	if reserveBaseline {
-		for _, candidate := range candidates {
-			if candidate.feedbackApplied {
+		for _, candidate := range ranked {
+			if candidate.state.feedbackApplied {
 				continue
 			}
-			candidate.heuristic = true
-			kept[joinOrderStateSignature(candidate)] = candidate
+			state := candidate.state
+			state.heuristic = true
+			kept[candidate.signature] = state
 			break
 		}
 	}
-	for _, candidate := range candidates {
+	for _, candidate := range ranked {
 		if len(kept) >= limit {
 			break
 		}
-		signature := joinOrderStateSignature(candidate)
-		if _, exists := kept[signature]; exists {
+		if _, exists := kept[candidate.signature]; exists {
 			continue
 		}
-		candidate.heuristic = true
-		kept[signature] = candidate
+		state := candidate.state
+		state.heuristic = true
+		kept[candidate.signature] = state
 	}
 	return kept
 }

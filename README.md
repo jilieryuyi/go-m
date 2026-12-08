@@ -1,3 +1,4 @@
+- [P10-1174 — Cache signatures while ranking Join DP frontier](docs/P10-1174.md)
 - [P10-1173 — Reuse Join DP signature scratch storage](docs/P10-1173.md)
 - [P10-1172 — Share Join DP metric history](docs/P10-1172.md)
 - [P10-1171 — Share immutable singleton Join DP statistics](docs/P10-1171.md)

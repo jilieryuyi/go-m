@@ -1,3 +1,7 @@
+## P10-1174 — Cache signatures while ranking Join DP frontier
+
+Frontier retention now computes each candidate's canonical signature once and reuses it through sorting and map construction, avoiding repeated nested-map encoding inside the comparator. Ordering and baseline reservation are unchanged. Added deterministic retention coverage. Recent Actions jobs failed before recording any steps, so Go tests remain unverified. Details: docs/P10-1174.md.
+
 ## P10-1173 — Reuse Join DP signature scratch storage
 
 The signature encoder now reuses one value-key scratch slice across exact distributions instead of allocating one per key. Canonical sorting and encoded output remain unchanged. Added map-insertion-order determinism coverage. Validation pending. Details: docs/P10-1173.md.

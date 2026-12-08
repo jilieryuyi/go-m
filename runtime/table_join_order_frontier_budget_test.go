@@ -243,3 +243,27 @@ func TestJoinOrderStateSignatureStableAcrossMapInsertionOrder(t *testing.T) {
 		t.Fatalf("signature depends on map insertion order: %q != %q", got, want)
 	}
 }
+
+func TestRetainJoinOrderDPFrontierKeepsDeterministicCheapestStates(t *testing.T) {
+	candidates := []joinOrderDPState{
+		{rows: 30, work: 30, order: []int{2, 1}, distinct: map[string]uint64{"k": 3}},
+		{rows: 10, work: 10, order: []int{1, 2}, distinct: map[string]uint64{"k": 1}},
+		{rows: 20, work: 20, order: []int{1, 3}, distinct: map[string]uint64{"k": 2}},
+	}
+	first := retainJoinOrderDPFrontier(append([]joinOrderDPState(nil), candidates...), 2, false)
+	second := retainJoinOrderDPFrontier(append([]joinOrderDPState(nil), candidates...), 2, false)
+	if len(first) != 2 || len(second) != 2 {
+		t.Fatalf("frontier sizes = %d and %d, want 2", len(first), len(second))
+	}
+	for signature, state := range first {
+		other, ok := second[signature]
+		if !ok || other.work != state.work {
+			t.Fatalf("frontier differs between runs at signature %q", signature)
+		}
+	}
+	for _, state := range first {
+		if state.work == 30 {
+			t.Fatal("frontier retained a more expensive state over a cheaper state")
+		}
+	}
+}
