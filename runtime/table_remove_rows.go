@@ -26,6 +26,7 @@ func (t *Table) RemoveRows(context *EvaluationContext, offset, count int) (*Tabl
 	resultRows = append(resultRows, sourceSnapshot.rows[end:]...)
 	result, err := newTableWithContext(sourceSnapshot.columns, resultRows, context)
 	if err != nil { return nil, fmt.Errorf("Table.RemoveRows: %w", err) }
+	result.columnLineage = cloneColumnLineage(sourceSnapshot.columnLineage)
 	result.planOperation = "RemoveRows"
 	result.planDetails = fmt.Sprintf("offset=%d, count=%d", offset, count)
 	result.planSources = []*Table{t}
