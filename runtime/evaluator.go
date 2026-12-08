@@ -507,7 +507,8 @@ func (state *valueEqualityState) finish(equal bool) {
 		state.pendingReservation.Release()
 		state.pendingReservation = nil
 	}
-	state.terminalErr = errors.Join(state.terminalErr, closeErr)
+	state.terminalErr = errors.Join(state.terminalErr, state.cleanupErr, closeErr)
+	state.cleanupErr = nil
 	state.done = true
 	state.equal = equal && state.terminalErr == nil
 	return
@@ -515,6 +516,7 @@ func (state *valueEqualityState) finish(equal bool) {
 
 type valueEqualityState struct {
 	pending []valueEqualityPair
+	cleanupErr error
 	pendingReservation *retainedByteReservation
 	done bool
 	equal bool
@@ -690,6 +692,13 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				rightIterator, err := rightTable.Iterate()
 				if err != nil {
 					closeErr := invokeTableIteratorClose(leftIterator)
+					if closeErr != nil {
+						// The equality state remains resumable after a transient
+						// factory failure, but a failed cleanup must survive that
+						// retry and prevent a later "successful" comparison from
+						// silently discarding the resource error.
+						state.cleanupErr = errors.Join(state.cleanupErr, fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
+					}
 					return false, errors.Join(err, closeErr)
 				}
 				pair.leftTableIterator, pair.rightTableIterator = leftIterator, rightIterator
