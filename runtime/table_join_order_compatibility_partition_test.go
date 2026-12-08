@@ -706,3 +706,70 @@ func BenchmarkJoinOrderParetoIncrementalVsBatch(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderParetoIncrementalPartitionedMatchesBatch(t *testing.T) {
+	for seed := int64(1299); seed < 1459; seed++ {
+		count := 17 + int(seed%112)
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		rng := rand.New(rand.NewSource(seed))
+		for key, state := range base {
+			state.work = uint64(1 + rng.Intn(2000))
+			state.rows = uint64(1 + rng.Intn(1000))
+			state.feedbackApplied = rng.Intn(2) == 0
+			state.heuristic = rng.Intn(2) == 0
+			for statKey := range state.distinct { state.distinct[statKey] = uint64(1 + rng.Intn(200)) }
+			for statKey := range state.maxFrequency { state.maxFrequency[statKey] = uint64(1 + rng.Intn(100)) }
+			for statKey, buckets := range state.valueFrequency {
+				for bucketKey := range buckets { buckets[bucketKey] = uint64(1 + rng.Intn(50)) }
+				state.valueFrequency[statKey] = buckets
+			}
+			base[key] = state
+		}
+		batch := cloneJoinOrderDPStateMap(base)
+		partitioned := cloneJoinOrderDPStateMap(base)
+		batchStats := joinOrderParetoPruneStats{}
+		partitionedStats := joinOrderParetoPruneStats{}
+		pruneJoinOrderDominatedStatesMeasured(batch, &batchStats)
+		pruneJoinOrderDominatedStatesIncrementalPartitioned(partitioned, &partitionedStats)
+		batchKeys := make([]string, 0, len(batch))
+		partitionedKeys := make([]string, 0, len(partitioned))
+		for key := range batch { batchKeys = append(batchKeys, key) }
+		for key := range partitioned { partitionedKeys = append(partitionedKeys, key) }
+		sort.Strings(batchKeys)
+		sort.Strings(partitionedKeys)
+		if !reflect.DeepEqual(partitionedKeys, batchKeys) {
+			t.Fatalf("seed=%d count=%d: partitioned incremental=%v batch=%v", seed, count, partitionedKeys, batchKeys)
+		}
+		again := cloneJoinOrderDPStateMap(base)
+		againStats := joinOrderParetoPruneStats{}
+		pruneJoinOrderDominatedStatesIncrementalPartitioned(again, &againStats)
+		if !reflect.DeepEqual(partitionedStats, againStats) {
+			t.Fatalf("seed=%d: partitioned diagnostics differ: first=%+v second=%+v", seed, partitionedStats, againStats)
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoPartitionedIncrementalVsBatch(b *testing.B) {
+	for _, count := range []int{32, 64, 128, 256, 512} {
+		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
+		b.Run(fmt.Sprintf("batch/states_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
+				pruneJoinOrderDominatedStates(states)
+			}
+		})
+		b.Run(fmt.Sprintf("incremental_partitioned/states_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				states := cloneJoinOrderDPStateMap(base)
+				b.StartTimer()
+				pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+			}
+		})
+	}
+}
