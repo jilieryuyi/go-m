@@ -1265,3 +1265,94 @@ func TestTableBufferDelayedCancellationWithCloseErrorRemainsRetryable(t *testing
 		t.Fatalf("cached row count=%d opens=%d, want %d rows without reopening", count, opens, len(rows))
 	}
 }
+
+
+type delayedBufferCancelAfterEOFIterator struct {
+	rows []Value
+	index int
+	cancel context.CancelFunc
+	closed int
+}
+
+func (it *delayedBufferCancelAfterEOFIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	if it.index < len(it.rows) {
+		row := it.rows[it.index]
+		it.index++
+		return row, true, nil
+	}
+	it.cancel()
+	return Value{}, false, nil
+}
+
+func (it *delayedBufferCancelAfterEOFIterator) Close() error {
+	it.closed++
+	return nil
+}
+
+func TestTableBufferDelayedSnapshotSurvivesCancellationAtFirstRead(t *testing.T) {
+	rows := []Value{retryTestRow(501), retryTestRow(502), retryTestRow(503)}
+	host, cancel := context.WithCancel(context.Background())
+	sourceIterator := &delayedBufferCancelAfterEOFIterator{rows: rows, cancel: cancel}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return sourceIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+	iterator, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want canceled read after successful materialization", ok, firstErr)
+	}
+	if opens != 1 || sourceIterator.closed != 1 {
+		t.Fatalf("after snapshot publication factory opens=%d source closes=%d, want 1 each", opens, sourceIterator.closed)
+	}
+
+	count := 0
+	for {
+		_, rowOK, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("retry Next: %v", nextErr)
+		}
+		if !rowOK {
+			break
+		}
+		count++
+	}
+	if count != len(rows) {
+		t.Fatalf("resumed snapshot rows=%d, want %d", count, len(rows))
+	}
+	if opens != 1 || sourceIterator.closed != 1 {
+		t.Fatalf("retry rematerialized source: opens=%d closes=%d, want 1 each", opens, sourceIterator.closed)
+	}
+
+	cached, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count = 0
+	for {
+		_, rowOK, nextErr := cached.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("cached snapshot Next: %v", nextErr)
+		}
+		if !rowOK {
+			break
+		}
+		count++
+	}
+	if count != len(rows) || opens != 1 {
+		t.Fatalf("second reader rows=%d opens=%d, want %d rows and one source open", count, opens, len(rows))
+	}
+}
