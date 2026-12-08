@@ -1,6 +1,6 @@
 ## P10-1084 — Residual predicate selectivity
 
-Added optional rational residual selectivity to Join-order predicates. The planner applies the exact integer ratio after equality-key cardinality estimation, uses the filtered estimate for cost and subsequent NDV propagation, and marks plans using this estimate as heuristic. Invalid ratios are rejected. Added regression tests for fractional and zero selectivity and malformed inputs. Details: `docs/P10-1084.md`.
+Added optional rational residual selectivity to Join-order predicates. The planner applies the exact integer ratio after equality-key cardinality estimation, uses the filtered estimate for cost and subsequent NDV propagation, and marks plans using this estimate as heuristic. Invalid ratios are rejected. Added regression tests for fractional and zero selectivity malformed inputs, and overflow-safe integer scaling. Details: `docs/P10-1084.md`.
 
 Implementation and regression tests are committed. Validation is pending; no successful Go test result is claimed.
 
