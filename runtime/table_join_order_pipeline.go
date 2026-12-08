@@ -77,7 +77,9 @@ func BuildInnerJoinPipeline(tables []*Table, relations []JoinOrderRelation, pred
 		}
 		result = next
 	}
-	descriptor, err := newJoinOrderExecutionDescriptor(plan, steps)
+	joinNodeIDs, err := JoinNodeIDsInExecutionOrder(result.Plan())
+	if err != nil { return nil, fmt.Errorf("map built Join pipeline nodes: %w", err) }
+	descriptor, err := newJoinOrderExecutionDescriptor(plan, steps, joinNodeIDs)
 	if err != nil {
 		return nil, err
 	}
