@@ -70,7 +70,7 @@ func TestThreeLevelListGeneratorCanceledOuterOwnerPreservesCommittedMiddleCache(
 	// The second context publishes the middle pending value. The outer callback
 	// receives that committed value and pauses before returning to its owner.
 	host, cancel := context.WithCancel(context.Background())
-	secondContext := NewEvaluationContextWithContextAndLimits(host, 10, valueBytes)
+	secondContext := NewEvaluationContextWithLimits(host, 10, valueBytes)
 	secondResult := make(chan error, 1)
 	go func() {
 		_, err := outerList.ListItem(secondContext, 0)
