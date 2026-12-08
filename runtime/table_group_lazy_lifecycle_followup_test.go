@@ -41,3 +41,44 @@ func TestGroupLazyReplaysExplicitInnerCloseFailureOnNext(t *testing.T) {
 		t.Fatal("GroupLazy retained owned iterator or plan references after Close")
 	}
 }
+
+func TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences(t *testing.T) {
+	source := &Table{columns: []TableColumn{{Name: "key"}}}
+	aggregation := TableAggregation{
+		Name: "count",
+		Function: FunctionValue(NewNativeFunction("count", func([]Value, *EvaluationContext) (Value, error) {
+			return NumberFromInt64(0), nil
+		})),
+		InputColumns: []string{"value"},
+	}
+	comparer := FunctionValue(NewNativeFunction("compare", func([]Value, *EvaluationContext) (Value, error) {
+		return BooleanValue(true), nil
+	}))
+	iterator := &groupLazyIterator{
+		source: source,
+		keys: []string{"key"},
+		aggregations: []TableAggregation{aggregation},
+		kind: GroupKindGlobal,
+		comparer: comparer,
+		stats: &TableExecutionStats{},
+		nodeID: "group-lazy-close-before-init",
+	}
+
+	if iterator.initialized {
+		t.Fatal("test iterator unexpectedly initialized")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close before initialization = %v", err)
+	}
+	if !iterator.closed || iterator.source != nil || iterator.keys != nil ||
+		iterator.aggregations != nil || iterator.comparer.IsValid() ||
+		iterator.stats != nil || iterator.nodeID != "" || iterator.inner != nil {
+		t.Fatal("Close before initialization retained GroupLazy plan references")
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("Next after pre-initialization Close = (ok=%t, err=%v), want closed error", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close = %v, want idempotent success", err)
+	}
+}
