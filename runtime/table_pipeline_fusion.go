@@ -103,6 +103,10 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			it.indexes[i]++
 			it.predicateCursor = i + 1
 			if !value { keep = false; break }
+			// A predicate may cancel the host context as a side effect. Commit
+			// its successful result, but do not invoke the next predicate until
+			// the caller retries with a live context.
+			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		}
 		if !keep {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
@@ -216,6 +220,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			it.indexes[i]++
 			it.predicateCursor = i + 1
 			if !value { keep = false; break }
+			// A predicate may cancel the host context as a side effect. Commit
+			// its successful result, but do not invoke the next predicate until
+			// the caller retries with a live context.
+			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		}
 		if !keep {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
