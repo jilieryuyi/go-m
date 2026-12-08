@@ -293,6 +293,10 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	offset = 0
 	for i := range pairs {
 		frame := &pairs[i]
+		target := &clone
+		if i > 0 {
+			target = &nodeStorage[i-1]
+		}
 		end := offset + len(frame.source.ColumnLineage)
 		if offset == end {
 			target.ColumnLineage = nil
