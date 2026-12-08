@@ -1514,6 +1514,10 @@ After successful right-side materialization, streaming Join drops the original b
 
 
 
+## P10-1343 — Classify Join statistics evidence in the Cost Model
+
+Added explicit unknown/heuristic/partial/complete/inconsistent Join statistics quality. Impossible counter combinations now fall back to the deterministic cardinality prior rather than being silently trusted. When evidence is partial or inconsistent, physical strategy comparison can use the bounded worst-case hot-bucket candidate cost, exposed separately from expected TotalCost. Added classification, conflict fallback, and strategy-selection regressions. Local Go tests, race detector, and vet were not run; CI still fails without step details. Details: docs/P10-1343.md.
+
 ## P10-1342 — Separate maximum-bucket evidence from NDV evidence
 
 Join cost estimation no longer treats a maximum-bucket observation as proof that all remaining hashable rows have unique keys. When NDV and duplicate-row counters are absent, it retains the deterministic square-root prior and marks cardinality heuristic, while still using the measured maximum bucket for skew risk. Maximum bucket counts are clamped to hashable build rows so stale or inconsistent telemetry cannot inflate skew and worst-case cost beyond the indexed population. Added regressions for max-bucket-only telemetry and out-of-range counters. Validation remains pending; no local Go test, race, vet, or benchmark pass is claimed. Details: docs/P10-1342.md.
