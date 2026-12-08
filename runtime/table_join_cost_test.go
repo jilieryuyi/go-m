@@ -505,3 +505,58 @@ func TestMergeTableOperatorStatsPreservesObservedZeroDistribution(t *testing.T) 
 		t.Fatalf("merge lost zero-valued observation flags: %+v", merged)
 	}
 }
+
+
+func TestClassifyJoinStatisticsFreshness(t *testing.T) {
+	tests := []struct {
+		name string
+		stats, current uint64
+		hasStats, hasCurrent, conflict bool
+		want JoinStatisticsFreshness
+	}{
+		{"unknown", 0, 0, false, false, false, JoinStatisticsFreshnessUnknown},
+		{"current", 7, 7, true, true, false, JoinStatisticsFreshnessCurrent},
+		{"stale", 6, 7, true, true, false, JoinStatisticsFreshnessStale},
+		{"conflict", 7, 7, true, true, true, JoinStatisticsFreshnessConflict},
+		{"missing current generation", 7, 0, true, false, false, JoinStatisticsFreshnessUnknown},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := classifyJoinStatisticsFreshness(test.stats, test.current, test.hasStats, test.hasCurrent, test.conflict)
+			if got != test.want { t.Fatalf("freshness=%s, want %s", got, test.want) }
+		})
+	}
+}
+
+func TestEstimateJoinCostDiscardsStaleDistribution(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 10000, ProbeRows: 100,
+		DistinctKeys: 100, DuplicateRows: 9900, MaxBucketRows: 9000,
+		DistinctKeysObserved: true, DuplicateRowsObserved: true, MaxBucketRowsObserved: true,
+		StatisticsDataVersion: 4, CurrentDataVersion: 5,
+		HasStatisticsDataVersion: true, HasCurrentDataVersion: true,
+	})
+	if got.StatisticsFreshness != JoinStatisticsFreshnessStale {
+		t.Fatalf("freshness=%s, want stale", got.StatisticsFreshness)
+	}
+	if got.StatisticsQuality != JoinStatisticsHeuristic || !got.UsedHeuristicCardinality {
+		t.Fatalf("stale distribution still trusted: %+v", got)
+	}
+	if got.Skewed || got.SkewRatio != 0 || got.HasObservedBuildDistribution {
+		t.Fatalf("stale hot-bucket data leaked into estimate: %+v", got)
+	}
+}
+
+func TestMergeTableOperatorStatsMarksVersionConflict(t *testing.T) {
+	merged := mergeTableOperatorStats(
+		TableOperatorStats{JoinStatisticsDataVersion: 10, JoinStatisticsVersionObserved: true},
+		TableOperatorStats{JoinStatisticsDataVersion: 11, JoinStatisticsVersionObserved: true},
+	)
+	if !merged.JoinStatisticsVersionConflict {
+		t.Fatalf("different data generations were silently merged: %+v", merged)
+	}
+	cost := EstimateJoinCostFromOperatorStats(merged)
+	if cost.StatisticsFreshness != JoinStatisticsFreshnessConflict || cost.StatisticsQuality != JoinStatisticsHeuristic {
+		t.Fatalf("conflicting generation metadata was trusted: %+v", cost)
+	}
+}
