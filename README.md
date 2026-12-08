@@ -1,3 +1,4 @@
+- [P10-1022 — Multi-source iterator close replay under cancellation](docs/P10-1022.md)
 - [P10-1021 — Stable iterator terminal errors take precedence over cancellation](docs/P10-1021.md)
 - [P10-1020 — Replay explicit Close failures from local streaming Group](docs/P10-1020.md)
 - [P10-1019 — Cross-kind ownership identity and factory-failure cleanup](docs/P10-1019.md)
