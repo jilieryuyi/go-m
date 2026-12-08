@@ -78,6 +78,12 @@ func AnalyzeJoinExecutionFeedbackFromPlan(planID string, joinPlan JoinOrderPlan,
 	if err != nil {
 		return nil, JoinCardinalitySummary{}, err
 	}
+	if snapshot.ExecutionID == "" {
+		return nil, JoinCardinalitySummary{}, fmt.Errorf("execution snapshot has no execution ID")
+	}
+	if !snapshot.Closed || !snapshot.Completed || snapshot.NextErrors != 0 || snapshot.CloseError != "" {
+		return nil, JoinCardinalitySummary{}, fmt.Errorf("execution snapshot is not a clean, completed execution")
+	}
 	if snapshot.PlanFingerprint == "" || snapshot.PlanFingerprint != fingerprint {
 		return nil, JoinCardinalitySummary{}, fmt.Errorf("execution snapshot plan fingerprint does not match the supplied table plan")
 	}
