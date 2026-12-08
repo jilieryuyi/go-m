@@ -1,3 +1,4 @@
+- [P10-852 — Scoped budget ownership for eager table conversions](docs/P10-852.md)
 - [P10-851 — Complete ToRows/ToColumns/ToList cleanup-result contract](docs/P10-851.md)
 - [P10-850 — Table conversion result publication on cleanup failure](docs/P10-850.md)
 - [P10-849 — Materialize close-failure reservation rollback](docs/P10-849.md)
