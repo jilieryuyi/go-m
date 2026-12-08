@@ -387,3 +387,42 @@ func TestPersistentJoinAccuracyTrackerRejectsCorruptExistingStore(t *testing.T) 
 		t.Fatal("corrupt existing snapshot must not be treated as first startup")
 	}
 }
+
+func TestPersistentJoinAccuracyTrackerConcurrentObservations(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	store := &testJoinAccuracyStore{}
+	persistent, err := OpenPersistentJoinOrderAccuracyTracker(store, 64, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const executions = 32
+	var workers sync.WaitGroup
+	errs := make(chan error, executions)
+	for i := 0; i < executions; i++ {
+		workers.Add(1)
+		go func(index int) {
+			defer workers.Done()
+			id := fmt.Sprintf("persistent-concurrent-%d", index)
+			feedback, _ := NewJoinExecutionFeedbackForExecution(planID, id, plan.EstimatedRowsAfterStep)
+			errs <- persistent.Observe(planID, relations, predicates, plan, feedback)
+		}(i)
+	}
+	workers.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, accuracy := range persistent.Snapshot() {
+		if accuracy.SampleCount != executions {
+			t.Fatalf("concurrent persistent sample count=%d, want %d", accuracy.SampleCount, executions)
+		}
+	}
+	if err := persistent.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !store.hasSnapshot {
+		t.Fatal("concurrent observations were not flushed on close")
+	}
+}
