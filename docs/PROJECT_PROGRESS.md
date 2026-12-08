@@ -1,3 +1,14 @@
+## P10-1269 — Compare adaptive Join budgets across graph densities
+
+The 16 seeded connected graphs are now partitioned into sparse (at most eight
+edges) and dense (more than eight) groups. Group and density-by-DP-stage
+summaries compare expansion events/slots, cutoff-gap narrowing and gap benefit
+per slot, plus complete-plan Regret outcomes against fixed capacity. Logs are
+deterministically ordered and classification invariants cover density/stage
+groups. This coarse six-relation edge-count split is descriptive only; it
+does not control topology, skew, or selectivity. No production policy/default
+change. CI pending. Details: `docs/P10-1269.md`.
+
 ## P10-1268 — Quantify stage-level adaptive budget efficiency
 
 Per-stage adaptive frontier summaries now include total cutoff-gap reduction,
