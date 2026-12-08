@@ -1084,3 +1084,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Cover Right Semi, Right Outer, and Full Outer tail release in regression tests.
 - [x] Verify retained reservations return to zero on Close after source-graph detachment.
 - [ ] Run focused/full Go tests, gofmt, race, and vet on exact HEAD.
+
+
+## P10-1210 — Join optimizer predicate-order invariance
+
+- [x] Add a metamorphic test that rotates the same dense nine-relation predicate set through every non-zero cyclic shift.
+- [x] Assert the chosen relation order, row estimates, NDV estimates, estimated work, and heuristic marker are invariant.
+- [x] Keep caller-relative predicate evidence indexes out of cross-order equality assertions; those indexes intentionally refer to each caller's input slice.
+- [ ] Run focused/full Go tests, gofmt, race, vet, and exact-HEAD CI; do not infer success from commit creation.
