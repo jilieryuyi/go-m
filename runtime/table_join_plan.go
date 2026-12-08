@@ -112,8 +112,8 @@ type JoinOrderPlan struct {
 // OptimizeInnerJoinOrder exhaustively evaluates connected left-deep orders for
 // small inner-join components. It intentionally rejects outer/semi/anti joins:
 // their null-extension and row-preservation semantics require stronger
-// legality analysis before reordering is safe. Components are capped at eight
-// relations to bound factorial planning work.
+// legality analysis before reordering is safe. Components are capped at twelve
+// relations; subset-state retention is bounded to control planning memory.
 type joinSelectivityFactor struct { numerator, denominator uint64 }
 
 func applyJoinSelectivityFactors(rows uint64, factors []joinSelectivityFactor) uint64 {
