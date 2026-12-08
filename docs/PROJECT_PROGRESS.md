@@ -1,3 +1,12 @@
+## P10-1311 — Differentially verify every Pareto pruning strategy
+
+Added 300 deterministic generated differential cases comparing Incremental,
+Partitioned Incremental, and Adaptive with the Pairwise oracle. Small value
+domains intentionally create ties and duplicate states; nil/empty histograms
+and lineage flags are covered. Test-only change; no production strategy or
+threshold change. CI status remains unresolved because Actions jobs expose no
+step logs. Details: `docs/P10-1311.md`.
+
 ## P10-1270 — Stratify adaptive Join budgets by topology
 
 The seeded graph experiment now combines sparse/dense edge-count bands with
