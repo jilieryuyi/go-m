@@ -17,7 +17,10 @@ func (t *Table) ensureVersionState() *tableVersionState {
 	tableVersionMu.Lock()
 	defer tableVersionMu.Unlock()
 	if t.versionState == nil {
-		if nextTableVersion != ^uint64(0) { nextTableVersion++ }
+		if nextTableVersion == ^uint64(0) {
+			panic("runtime Table version space exhausted")
+		}
+		nextTableVersion++
 		t.versionState = &tableVersionState{value: nextTableVersion}
 	}
 	return t.versionState
