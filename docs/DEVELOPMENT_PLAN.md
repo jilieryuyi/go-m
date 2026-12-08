@@ -1,3 +1,10 @@
+## P10-921 — nested immutable values in table constructors
+
+- [x] Audit nested Value ownership in FromRows and FromColumns.
+- [x] Verify nested List/Record/Text payloads survive both constructors.
+- [x] Assert budget includes new row/record containers only, excluding reused immutable payloads.
+- [ ] Execute focused tests and full Go validation on exact HEAD.
+
 ## P10-920 — nested immutable values in eager table projections
 
 - [x] Audit immutable nested Value ownership in ToRows and ToColumns.
