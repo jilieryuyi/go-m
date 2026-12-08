@@ -97,3 +97,33 @@ func TestFileJoinOrderAccuracyLifecycleLockDoesNotRemoveReplacementOwner(t *test
 		t.Fatalf("release removed another owner's lock: %v", err)
 	}
 }
+
+func TestFileJoinOrderAccuracyLifecycleLockReleaseCanRetry(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{
+		Path: filepath.Join(t.TempDir(), "accuracy.json"),
+		LockTimeout: 50 * time.Millisecond,
+	}
+	release, err := store.AcquireLifecycleLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocker := filepath.Join(store.Path+".lock", "unexpected")
+	if err := os.WriteFile(blocker, []byte("block"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); err == nil {
+		t.Fatal("release should fail while unexpected lock contents remain")
+	}
+	if _, err := os.Stat(filepath.Join(store.Path+".lock", "owner")); err != nil {
+		t.Fatalf("owner token should be restored after failed release: %v", err)
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); err != nil {
+		t.Fatalf("release should succeed on retry: %v", err)
+	}
+	if err := release(); err != nil {
+		t.Fatalf("release should remain idempotent: %v", err)
+	}
+}
