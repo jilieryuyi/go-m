@@ -1,3 +1,4 @@
+- [P10-1030 — Table.Sort materializes unselected lazy row fields](docs/P10-1030.md)
 - [P10-1029 — Table.Sort cancellation between lazy key evaluations](docs/P10-1029.md)
 - [P10-1028 — GroupLazy close before initialization](docs/P10-1028.md)
 - [P10-1027 — Explicit close after ExpandListColumn cancellation](docs/P10-1027.md)
