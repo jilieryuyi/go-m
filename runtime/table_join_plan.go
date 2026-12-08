@@ -1026,6 +1026,50 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	delete(kept, worstSignature)
 	smallest.state.heuristic = true
 	kept[smallest.signature] = smallest.state
+
+	// A low-row reserve protects small intermediate results, but it does not
+	// protect a path whose larger NDV can make a later equality join much more
+	// selective. Preserve the candidate with the strongest observed NDV as a
+	// second, independent continuation signal.
+	ndvOf := func(state joinOrderDPState) uint64 {
+		var maximum uint64
+		for _, ndv := range state.distinct {
+			if ndv > maximum {
+				maximum = ndv
+			}
+		}
+		return maximum
+	}
+	var highestNDV joinOrderDPRankedState
+	hasHighestNDV := false
+	for i := 0; i < source.len(); i++ {
+		item := source.at(i)
+		ndv := ndvOf(item.state)
+		if !hasHighestNDV || ndv > ndvOf(highestNDV.state) ||
+			(ndv == ndvOf(highestNDV.state) && less(item, highestNDV)) {
+			highestNDV, hasHighestNDV = item, true
+		}
+	}
+	if hasHighestNDV {
+		if _, exists := kept[highestNDV.signature]; !exists {
+			worstSignature = ""
+			hasWorst = false
+			for signature, state := range kept {
+				if reserveBaseline && !state.feedbackApplied {
+					continue
+				}
+				item := joinOrderDPRankedState{state: state, signature: signature}
+				if !hasWorst || less(worst, item) {
+					worst, worstSignature, hasWorst = item, signature, true
+				}
+			}
+			if hasWorst {
+				delete(kept, worstSignature)
+				highestNDV.state.heuristic = true
+				kept[highestNDV.signature] = highestNDV.state
+			}
+		}
+	}
 	return kept
 }
 
