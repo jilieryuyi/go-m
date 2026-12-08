@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 )
-import "testing"
 
 // A retained snapshot can cross multiple evaluation boundaries, shrink, and
 // finally be published. The final Detach must preserve only the latest
