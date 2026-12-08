@@ -623,3 +623,116 @@ func TestRestoreJoinOrderAccuracyTrackerReportsUnsupportedVersion(t *testing.T) 
 		t.Fatalf("expected typed unsupported-version error, got %v", err)
 	}
 }
+
+
+func TestFileJoinOrderAccuracyStoreMigratesLegacyV1AndAdvancesGeneration(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy.Version = 1
+	legacyData, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, legacyData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Version != CurrentJoinOrderAccuracySnapshotVersion || loaded.Generation != 0 {
+		t.Fatalf("legacy migration produced version=%d generation=%d", loaded.Version, loaded.Generation)
+	}
+	if err := store.Save(loaded); err != nil {
+		t.Fatal(err)
+	}
+	first, err := readJoinAccuracySnapshotFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Generation != 1 {
+		t.Fatalf("first persisted generation=%d, want 1", first.Generation)
+	}
+	if err := store.Save(loaded); err != nil {
+		t.Fatal(err)
+	}
+	second, err := readJoinAccuracySnapshotFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous, err := readJoinAccuracySnapshotFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Generation != 2 || previous.Generation != 1 {
+		t.Fatalf("generation chain primary=%d previous=%d, want 2 and 1", second.Generation, previous.Generation)
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreLoadsHighestValidGeneration(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := snapshot
+	older.Generation = 4
+	newer := snapshot
+	newer.Generation = 7
+	olderData, _ := json.Marshal(older)
+	newerData, _ := json.Marshal(newer)
+	if err := os.WriteFile(store.Path, olderData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path+".previous", newerData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Generation != 7 {
+		t.Fatalf("loaded stale generation %d, want newest valid generation 7", loaded.Generation)
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreGenerationOverflowIsRejected(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.Generation = ^uint64(0)
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err == nil {
+		t.Fatal("generation overflow must be rejected")
+	}
+	after, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, data) {
+		t.Fatal("snapshot changed after generation overflow rejection")
+	}
+}
