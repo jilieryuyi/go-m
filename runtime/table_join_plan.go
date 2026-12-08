@@ -751,6 +751,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	}
 	fullMask := uint64(1<<len(relations)) - 1
 	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
+	// Frontier pruning is synchronous: one scratch buffer can be reused for
+	// every subset instead of allocating a candidate slice at each threshold.
+	frontierCandidates := make([]joinOrderDPState, 0, 256)
 	for start, relation := range relations {
 		mask := uint64(1) << start
 		initialValueFrequency := make(map[string]map[string]uint64)
@@ -1011,13 +1014,13 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
 			if len(states[nextMask]) > 32 {
-				candidates := make([]joinOrderDPState, 0, len(states[nextMask]))
+				frontierCandidates = frontierCandidates[:0]
 				for _, candidateState := range states[nextMask] {
-					candidates = append(candidates, candidateState)
+					frontierCandidates = append(frontierCandidates, candidateState)
 				}
-				budget := joinOrderDPFrontierBudgetForSubset(feedbackByStage, candidates)
-				if len(candidates) > budget {
-					states[nextMask] = retainJoinOrderDPFrontier(candidates, budget, len(feedbackByStage) > 0)
+				budget := joinOrderDPFrontierBudgetForSubset(feedbackByStage, frontierCandidates)
+				if len(frontierCandidates) > budget {
+					states[nextMask] = retainJoinOrderDPFrontier(frontierCandidates, budget, len(feedbackByStage) > 0)
 				}
 			}
 			}
