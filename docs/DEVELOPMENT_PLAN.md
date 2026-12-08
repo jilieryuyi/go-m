@@ -1,3 +1,12 @@
+# P10-1152 — Atomic snapshot temporary-file cleanup error propagation
+
+- [x] Preserve cleanup failures instead of silently discarding them.
+- [x] Join cleanup errors with the original pre-commit failure.
+- [x] Preserve Close errors during chmod/write/file-sync failure unwinding.
+- [x] Skip temp cleanup after successful rename commit.
+- [x] Test combined write and cleanup failure while preserving destination bytes.
+- [ ] Run focused/full tests, race, vet, fuzz, and filesystem-specific validation on exact HEAD.
+
 # P10-1151 — Concurrent stale-lock recovery contention tests
 
 - [x] Stress token-verified lifecycle-lock recovery with concurrent contenders.
