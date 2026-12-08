@@ -1,3 +1,8 @@
+## P10-1130 — Join calibration acceptance policy
+
+Added a configurable acceptance assessment for repeated Join execution observations. It validates sample/execution identity and stage consistency, requires minimum sample count, and rejects unstable stage distributions using overflow-safe relative spread calculations. Results remain advisory and detached from optimizer plans and base statistics. Exact plan fingerprint binding remains an integration-boundary requirement. Hosted validation is still blocked before workflow steps start; no test pass is claimed.
+
+
 ## P10-1129 — Multi-execution Join cardinality calibration
 
 Added a read-only, plan-scoped aggregation of repeated Join execution feedback. It validates unique execution identity and consistent stage shape, then reports per-stage min/median/max cardinalities with deterministic execution ID ordering. It does not overwrite source statistics or automatically retrain the optimizer. Added malformed-input, overflow, and detached-ownership tests. Hosted validation remains blocked before workflow steps start; no test pass is claimed.
