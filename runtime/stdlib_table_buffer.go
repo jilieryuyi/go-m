@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 )
@@ -80,11 +81,13 @@ type delayedBufferIterator struct {
 	lock *sync.Mutex
 	inner TableRowIterator
 	closed bool
+	closeErr error
+	terminalErr error
 }
 
 func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		return Value{}, false, nil
+		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
 	}
 	if context == nil {
 		context = NewEvaluationContext()
@@ -113,28 +116,35 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 		if isTransientEvaluationError(err) {
 			return Value{}, false, err
 		}
-		it.closed = true
-		return Value{}, false, err
+		return Value{}, false, it.finish(err)
 	}
 	if !ok {
-		it.closed = true
-		if closeErr := invokeTableIteratorClose(it.inner); closeErr != nil {
+		if closeErr := it.Close(); closeErr != nil {
+			it.terminalErr = closeErr
 			return Value{}, false, closeErr
 		}
-		it.inner = nil
 	}
 	return row, ok, nil
 }
 
+func (it *delayedBufferIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("Table.Buffer delayed iterator close: %w", closeErr))
+	}
+	it.terminalErr = err
+	return err
+}
+
 func (it *delayedBufferIterator) Close() error {
 	if it.closed {
-		return nil
+		return it.closeErr
 	}
 	it.closed = true
 	if it.inner != nil {
-		err := invokeTableIteratorClose(it.inner)
+		inner := it.inner
 		it.inner = nil
-		return err
+		it.closeErr = invokeTableIteratorClose(inner)
 	}
-	return nil
+	return it.closeErr
 }
