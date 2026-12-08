@@ -1,3 +1,4 @@
+- [P10-1200 — High-cardinality Join DP frontier reference and benchmarks](docs/P10-1200.md)
 - [P10-1199 — Clear only populated Join signature scratch prefixes](docs/P10-1199.md)
 - [P10-1198 — Clear retained Join signature scratch references](docs/P10-1198.md)
 - [P10-1197 — Skip singleton Join signature sorting scratch](docs/P10-1197.md)

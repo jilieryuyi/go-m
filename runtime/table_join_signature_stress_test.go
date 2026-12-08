@@ -328,3 +328,93 @@ func BenchmarkJoinOrderStatsMapCopyOnWrite(b *testing.B) {
 		}
 	})
 }
+
+func TestRetainJoinOrderDPFrontierHighCardinalityMatchesSortedReference(t *testing.T) {
+	const candidateCount, limit = 600, 48
+	rng := rand.New(rand.NewSource(1200))
+	candidates := make([]joinOrderDPRankedState, candidateCount)
+	for i := range candidates {
+		// Repeated signatures exercise representative replacement while
+		// randomized costs and feedback lineage exercise the bounded heap.
+		signature := fmt.Sprintf("state-%03d", rng.Intn(180))
+		order := []int{i % 13, (i*7 + 3) % 13}
+		candidates[i] = joinOrderDPRankedState{
+			state: joinOrderDPState{
+				work: uint64(rng.Intn(10000)),
+				order: order,
+				feedbackApplied: rng.Intn(4) != 0,
+			},
+			signature: signature,
+		}
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work { return left.state.work < right.state.work }
+		if joinOrderLexicographicallyLess(left.state.order, right.state.order) { return true }
+		if joinOrderLexicographicallyLess(right.state.order, left.state.order) { return false }
+		return left.signature < right.signature
+	}
+	bestBySignature := make(map[string]joinOrderDPRankedState)
+	var baseline joinOrderDPRankedState
+	hasBaseline := false
+	for _, candidate := range candidates {
+		if !candidate.state.feedbackApplied && (!hasBaseline || less(candidate, baseline)) {
+			baseline, hasBaseline = candidate, true
+		}
+		if current, ok := bestBySignature[candidate.signature]; !ok || less(candidate, current) {
+			bestBySignature[candidate.signature] = candidate
+		}
+	}
+	unique := make([]joinOrderDPRankedState, 0, len(bestBySignature))
+	for _, candidate := range bestBySignature { unique = append(unique, candidate) }
+	sort.Slice(unique, func(i, j int) bool { return less(unique[i], unique[j]) })
+	if len(unique) > limit { unique = unique[:limit] }
+	foundBaseline := false
+	for _, candidate := range unique {
+		if candidate.signature == baseline.signature { foundBaseline = true; break }
+	}
+	if hasBaseline && !foundBaseline && len(unique) > 0 {
+		unique[len(unique)-1] = baseline
+		sort.Slice(unique, func(i, j int) bool { return less(unique[i], unique[j]) })
+	}
+	want := make(map[string]joinOrderDPState, len(unique))
+	for _, candidate := range unique {
+		state := candidate.state
+		state.heuristic = true
+		want[candidate.signature] = state
+	}
+	got := retainJoinOrderDPFrontierRanked(candidates, limit, true)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("bounded frontier differs from sorted reference: got %d states, want %d", len(got), len(want))
+	}
+}
+
+func BenchmarkRetainJoinOrderDPFrontierHighCardinality(b *testing.B) {
+	for _, shape := range []struct {
+		name string
+		count int
+		unique int
+	}{
+		{name: "256_unique", count: 256, unique: 256},
+		{name: "1024_mixed", count: 1024, unique: 512},
+		{name: "4096_duplicate_heavy", count: 4096, unique: 512},
+	} {
+		b.Run(shape.name, func(b *testing.B) {
+			candidates := make([]joinOrderDPRankedState, shape.count)
+			for i := range candidates {
+				candidates[i] = joinOrderDPRankedState{
+					state: joinOrderDPState{
+						work: uint64((i*7919)%100000),
+						order: []int{i % 16, (i*7 + 1) % 16},
+						feedbackApplied: i%5 != 0,
+					},
+					signature: fmt.Sprintf("frontier-%04d", i%shape.unique),
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = retainJoinOrderDPFrontierRanked(candidates, 128, true)
+			}
+		})
+	}
+}

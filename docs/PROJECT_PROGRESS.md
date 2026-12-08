@@ -5312,3 +5312,8 @@ Join signature workspaces now clear the full backing arrays of their reusable ke
 ## P10-1199 — Clear only populated Join signature scratch prefixes
 
 Reduced per-signature scratch cleanup work. The previous call clears each entire backing array, so every invocation begins with a clean buffer. During the current invocation only the populated prefixes can acquire references. The workspace now clears the exact populated prefixes for distinct keys and value-distribution keys, and clears the maximum bucket-value prefix used during the invocation (not merely the final bucket's length, because a later smaller bucket can follow a larger one). This preserves the full-backing-array cleanliness invariant while avoiding a scan over unused capacity. Added a regression test with oversized preallocated buffers and mixed large/singleton bucket distributions; it checks complete backing-array cleanliness and capacity retention. Tests and benchmarks have not been run; no measured speedup is claimed. Details: `docs/P10-1199.md`.
+
+
+## P10-1200 — High-cardinality Join DP frontier reference and benchmarks
+
+Added a deterministic randomized differential test for bounded Join DP frontier retention. The reference implementation deduplicates by signature, ranks all unique representatives, applies the Top-K limit, and reserves the cheapest non-feedback lineage; the production heap implementation must return the same states and heuristic markings. Added allocation-reporting benchmarks at 256 unique candidates, 1,024 mixed candidates, and 4,096 duplicate-heavy candidates. This expands coverage of the frontier's high-cardinality and duplicate-heavy behavior without changing planner semantics. Tests and benchmarks have not yet been run in this environment.
