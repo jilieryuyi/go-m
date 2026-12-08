@@ -1,3 +1,10 @@
+## P10-830 — Delayed Buffer partial-materialization rollback
+
+Added `TestTableBufferDelayedFailedPartialMaterializationRollsBackSnapshotBytes`. Its source emits a row and then cancels the host context before materialization can finish. The test asserts that the failed delayed snapshot leaves zero retained snapshot bytes charged to the evaluation context and closes the source iterator exactly once.
+
+This complements the lower-level `materializeWithReservation` rollback coverage with an end-to-end Delayed Buffer path. It verifies that a partially built snapshot is not published and its reservation is rolled back when cancellation interrupts the scan.
+
+Validation is pending; the test has not been executed in this environment.
 ## P10-829 — Delayed Buffer snapshot byte-budget ownership
 
 Added `TestTableBufferDelayedSnapshotBytesChargedOnlyToMaterializingContext`. It proves that the first consumer's EvaluationContext pays the retained snapshot materialization cost, while a later independent consumer reads the already-published snapshot without paying the same retained-storage byte charge again. The first context's byte balance remains stable after the second traversal, and the source factory is invoked once.
