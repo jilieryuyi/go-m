@@ -1,3 +1,7 @@
+## P10-854 — CSV quoting peak scratch accounting
+
+Fixed the default Table.ToList CSV combiner's peak scratch estimate. When a field requires quoting, strings.ReplaceAll first allocates the doubled-quote string and concatenation then allocates the surrounding-quote string. Both may coexist temporarily, so tableToListTextSizes now charges both with checked arithmetic. Added an exact 128/129-byte peak-budget boundary regression and test assertions that failed conversion rolls back its owned charges while success retains only the joined string and result-list slot. Production and regression-test commits are present. Go execution, race validation, gofmt, and vet remain pending; no passing test claim is made.
+
 ## P10-853 — Temporary scratch and lazy column capacity accounting
 
 The default `Table.ToList` text-combiner path now separates its temporary row Value slice, `[]string` parts buffer, and CSV-quoted intermediate strings from the retained joined output string. Temporary charges use a row-scoped reservation released immediately after combining; only the joined string and result-list slot remain charged on success. Custom combiner arguments remain charged as potentially escaping callback inputs.
