@@ -427,20 +427,21 @@ func TestClassifyJoinStatisticsEvidence(t *testing.T) {
 	tests := []struct {
 		name string
 		rows, distinct, duplicates, maxBucket uint64
-		observed bool
+		distinctObserved, duplicatesObserved, maxBucketObserved bool
 		want JoinStatisticsQuality
 	}{
-		{"unknown", 0, 0, 0, 0, false, JoinStatisticsUnknown},
-		{"heuristic", 100, 0, 0, 0, false, JoinStatisticsHeuristic},
-		{"partial max bucket", 100, 0, 0, 60, true, JoinStatisticsPartial},
-		{"complete exact distribution", 100, 10, 90, 20, true, JoinStatisticsComplete},
-		{"complete all unique", 100, 100, 0, 1, true, JoinStatisticsComplete},
-		{"conflicting counts", 100, 10, 80, 20, true, JoinStatisticsInconsistent},
-		{"impossible max bucket", 100, 100, 0, 50, true, JoinStatisticsInconsistent},
+		{"unknown", 0, 0, 0, 0, false, false, false, JoinStatisticsUnknown},
+		{"heuristic", 100, 0, 0, 0, false, false, false, JoinStatisticsHeuristic},
+		{"partial max bucket", 100, 0, 0, 60, false, false, true, JoinStatisticsPartial},
+		{"complete exact distribution", 100, 10, 90, 20, true, true, true, JoinStatisticsComplete},
+		{"complete all unique", 100, 100, 0, 1, true, true, true, JoinStatisticsComplete},
+		{"conflicting counts", 100, 10, 80, 20, true, true, true, JoinStatisticsInconsistent},
+		{"impossible max bucket", 100, 100, 0, 50, true, true, true, JoinStatisticsInconsistent},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := classifyJoinStatistics(test.rows, test.distinct, test.duplicates, test.maxBucket, test.observed)
+			got := classifyJoinStatistics(test.rows, test.distinct, test.duplicates, test.maxBucket,
+				test.distinctObserved, test.duplicatesObserved, test.maxBucketObserved)
 			if got != test.want { t.Fatalf("quality=%s, want %s", got, test.want) }
 		})
 	}
