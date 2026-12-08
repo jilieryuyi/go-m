@@ -1,3 +1,9 @@
+## P10-1077 — Join short-circuit statistics aggregation
+
+Added a regression for saturating aggregation of `ShortCircuitProbeRows` and monotonic merging of the candidate-scan observation marker. The test verifies uint64 saturation and confirms an empty later delta cannot erase previously observed telemetry. Test/documentation-only; no runtime behavior, API, standard-library, or dependency changes. Details: `docs/P10-1077.md`.
+
+Validation is pending. Recent hosted Actions runs have failed before runner allocation, so no Go test result is claimed.
+
 ## P10-1076 — LeftSemi short-circuit telemetry
 
 Added `ShortCircuitProbeRows` to Join operator statistics. The streaming iterator increments it when LeftSemi finds a match and skips the rest of that probe bucket. Cost estimates preserve the count and a separate observation flag. Candidate comparison cost remains based on actual `CandidatePairs`; no extra discount is applied, avoiding double-counting. Tests cover all eight Join kinds and telemetry conversion. Details: `docs/P10-1076.md`.
