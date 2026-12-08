@@ -1119,3 +1119,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Preserve the non-feedback baseline when execution feedback is active.
 - [x] Add regression coverage for a cheaper future continuation and competing feedback/baseline reserves.
 - [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1214 — Conservative Pareto pruning
+
+- [x] Define conservative dominance across work, intermediate rows, per-key NDV, maximum bucket frequency, evidence lineage, and exact distributions.
+- [x] Remove only strictly dominated states before bounded Top-K retention.
+- [x] Keep incomparable work/cardinality/NDV/skew trade-offs and protect exact-accuracy and feedback-baseline lineages.
+- [x] Add deterministic Pareto-frontier regression tests.
+- [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI.
