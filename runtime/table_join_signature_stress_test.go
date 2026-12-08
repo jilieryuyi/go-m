@@ -63,6 +63,19 @@ func TestJoinOrderStateSignatureStableAcrossRandomizedMapInsertionOrders(t *test
 	}
 }
 
+func TestJoinOrderStateSignatureTreatsNilAndEmptyMapsEqually(t *testing.T) {
+	nilMaps := joinOrderDPState{rows: 42}
+	emptyMaps := joinOrderDPState{
+		rows: 42,
+		distinct: make(map[string]uint64),
+		maxFrequency: make(map[string]uint64),
+		valueFrequency: make(map[string]map[string]uint64),
+	}
+	if got, want := joinOrderStateSignature(nilMaps), joinOrderStateSignature(emptyMaps); got != want {
+		t.Fatalf("nil and empty statistics maps changed signature: nil=%q empty=%q", got, want)
+	}
+}
+
 func BenchmarkJoinOrderStateSignatureShape(b *testing.B) {
 	shapes := []struct {
 		name string
@@ -81,7 +94,9 @@ func BenchmarkJoinOrderStateSignatureShape(b *testing.B) {
 				rows: 100000,
 				distinct: make(map[string]uint64, shape.keys),
 				maxFrequency: make(map[string]uint64, shape.keys),
-				valueFrequency: make(map[string]map[string]uint64, shape.keys),
+			}
+			if shape.values > 0 {
+				state.valueFrequency = make(map[string]map[string]uint64, shape.keys)
 			}
 			for i := 0; i < shape.keys; i++ {
 				key := fmt.Sprintf("key-%02d", i)
