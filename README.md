@@ -1,3 +1,4 @@
+- [P10-945 — Reduce Table plan node ID formatting overhead](docs/P10-945.md)
 - [P10-944 — Strengthen Table plan cycle regression coverage](docs/P10-944.md)
 - [P10-943 — Detect cycles in live Table plan graphs](docs/P10-943.md)
 - [P10-942 — Validate deep plan JSON and add traversal benchmarks](docs/P10-942.md)
