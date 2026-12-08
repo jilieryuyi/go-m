@@ -171,12 +171,9 @@ func TestDistinctFusedPredicateBudgetFailureDoesNotInvokeCallback(t *testing.T) 
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
 			calls := 0
-			predicate := FunctionValue(&NativeFunction{
-				Name: "budgeted-keep",
-				Implementation: func([]Value) (Value, error) {
-					calls++
-					return LogicalValue(true), nil
-				},
+			predicate := retryTestFunction("budgeted-keep", func([]Value) (Value, error) {
+				calls++
+				return LogicalValue(true), nil
 			})
 			iterator := builder.build(&sliceTableIterator{rows: []Value{retryTestRow(91)}}, predicate)
 			defer iterator.Close()
