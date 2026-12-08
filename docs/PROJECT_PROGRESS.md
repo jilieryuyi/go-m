@@ -1,3 +1,13 @@
+## P10-1317 — Benchmark dominance checks across statistics shapes
+
+Added shape-specific dominance benchmarks for distinct-heavy, max-frequency-
+heavy, many-histogram, and few-wide-histogram states. A companion test checks
+that both reordered and measured-reference predicates actually traverse the
+statistics and agree on dominance. No cached summary fields were introduced;
+benchmark evidence is needed before accepting their memory/lifecycle cost.
+CI remains unverified due to runner failures before job steps. See
+`docs/P10-1317.md`.
+
 ## P10-1316 follow-up — Keep reordered checks allocation-conscious
 
 Refactored the staged map comparisons into small standalone helpers instead
