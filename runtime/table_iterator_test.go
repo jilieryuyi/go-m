@@ -3712,3 +3712,161 @@ func TestDistinctComparerRetriesTransientFailureAtSameFallbackEntry(t *testing.T
 		t.Fatalf("after retry calls=%d cursor=%d index=%d, want 2/0/1", calls, it.fallbackCursor, it.index)
 	}
 }
+
+type toRecordsLifecycleIterator struct {
+	row Value
+	nextErr error
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *toRecordsLifecycleIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextErr != nil {
+		return Value{}, false, it.nextErr
+	}
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *toRecordsLifecycleIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableToRecordsReleasesTableAfterEOF(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	var source *toRecordsLifecycleIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source = &toRecordsLifecycleIterator{row: row}
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := list.listGenerator
+	if state == nil {
+		t.Fatal("ToRecords did not create a lazy list generator")
+	}
+	first, ok, err := state.next(NewEvaluationContext(), 0)
+	if err != nil || !ok {
+		t.Fatalf("first item = (ok=%v, err=%v)", ok, err)
+	}
+	if !first.IsRecordLike() {
+		t.Fatalf("first item kind = %v, want record-like", first.Kind())
+	}
+	if _, ok, err := state.next(NewEvaluationContext(), 1); err != nil || ok {
+		t.Fatalf("EOF item = (ok=%v, err=%v), want clean EOF", ok, err)
+	}
+	if state.table != nil || state.iterator != nil || !state.closed {
+		t.Fatal("EOF did not release the retained table and iterator")
+	}
+	if source == nil || source.closeCalls != 1 {
+		t.Fatalf("source close calls = %v, want exactly one", source)
+	}
+}
+
+func TestTableToRecordsRetainsTableAcrossTransientFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
+	transientErr := ErrEvaluationByteLimit
+	factoryCalls := 0
+	var firstSource *toRecordsLifecycleIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		if factoryCalls == 1 {
+			firstSource = &toRecordsLifecycleIterator{nextErr: transientErr}
+			return firstSource, nil
+		}
+		return &toRecordsLifecycleIterator{row: row}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := list.listGenerator
+	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, transientErr) {
+		t.Fatalf("first item = (ok=%v, err=%v), want transient failure", ok, err)
+	}
+	if state.closed || state.table == nil || state.iterator != nil {
+		t.Fatal("transient failure must close only the active traversal and retain the repeatable table")
+	}
+	if firstSource == nil || firstSource.closeCalls != 1 {
+		t.Fatal("transient failure did not close the failed traversal exactly once")
+	}
+	value, ok, err := state.next(NewEvaluationContext(), 0)
+	if err != nil || !ok {
+		t.Fatalf("retry item = (ok=%v, err=%v)", ok, err)
+	}
+	id, found := value.Field("id")
+	if !found || id.String() != "9" {
+		t.Fatalf("retry item id = %v, found=%v; want 9", id, found)
+	}
+	if factoryCalls != 2 {
+		t.Fatalf("factory calls = %d, want 2", factoryCalls)
+	}
+}
+
+func TestTableToRecordsReleasesTableAfterTerminalFailure(t *testing.T) {
+	terminalErr := errors.New("permanent ToRecords source failure")
+	var source *toRecordsLifecycleIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source = &toRecordsLifecycleIterator{nextErr: terminalErr}
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := list.listGenerator
+	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, terminalErr) {
+		t.Fatalf("item = (ok=%v, err=%v), want terminal failure", ok, err)
+	}
+	if !state.closed || state.table != nil || state.iterator != nil {
+		t.Fatal("terminal failure retained the table or active iterator")
+	}
+	if source == nil || source.closeCalls != 1 {
+		t.Fatal("terminal failure did not close source exactly once")
+	}
+}
+
+func TestTableToRecordsCloseFailureMakesAdapterTerminalAndReleasesTable(t *testing.T) {
+	terminalErr := errors.New("source read failure")
+	closeErr := errors.New("source close failure")
+	var source *toRecordsLifecycleIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source = &toRecordsLifecycleIterator{nextErr: terminalErr, closeErr: closeErr}
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := list.listGenerator
+	_, ok, gotErr := state.next(NewEvaluationContext(), 0)
+	if ok || !errors.Is(gotErr, terminalErr) || !errors.Is(gotErr, closeErr) {
+		t.Fatalf("item = (ok=%v, err=%v), want read and close errors", ok, gotErr)
+	}
+	if !state.closed || state.table != nil || state.iterator != nil {
+		t.Fatal("failed cleanup did not make adapter terminal and release retained references")
+	}
+	if source == nil || source.closeCalls != 1 {
+		t.Fatal("failed cleanup did not attempt source Close exactly once")
+	}
+}
+
