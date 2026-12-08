@@ -1,3 +1,9 @@
+## P10-1051 — Retry fused lazy projection with a replacement evaluation context
+
+- [x] Simulate a context-local byte-budget failure during lazy field projection.
+- [x] Retry with a fresh context and assert the row is emitted without rereading the source.
+- [ ] Run focused tests, full suite, race, and vet.
+
 ## CI blocker — runner startup / log availability
 
 - [x] Re-run failed jobs and observe the same immediate failure pattern.
