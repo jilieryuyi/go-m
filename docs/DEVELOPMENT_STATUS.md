@@ -1,3 +1,8 @@
+## P10-929 — Release streaming join probe source at EOF
+
+Streaming joins now detach and close the left/probe iterator immediately when its durable EOF is observed, including join kinds that still need to emit a right-side tail. Cancellation after EOF resumes from the saved checkpoint without re-reading the source. Probe close failures are terminal/replayed, and the detached iterator is not closed twice. Updated cancellation regression and added close-error replay coverage. Details: `docs/P10-929.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run; check CI for the exact test commit.
+
 ## P10-928 — Release consumed Table.Combine inputs incrementally
 
 Table.Combine now clears each input Table slot immediately after that input iterator reaches EOF and is closed, rather than retaining all earlier input Tables until the combined stream ends. The active/future inputs remain available; final Close still clears the slice. Added a two-input regression proving early input release, active input retention, and final cleanup. Details: `docs/P10-928.md`.
