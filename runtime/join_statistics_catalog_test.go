@@ -289,3 +289,76 @@ func TestJoinStatisticsCatalogCollectDeltaAndPublishMatchesFullRescan(t *testing
 		t.Fatalf("incremental stats differ from full rescan:\nincremental=%+v\nfull=%+v", incremental.Statistics, full)
 	}
 }
+
+
+func TestJoinStatisticsCatalogRejectsInconsistentExactStatistics(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := catalogFixtureStatistics("orders", "A", 3)
+	revision, err := catalog.Publish("orders", 1, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		mutate func(*TableJoinStatistics)
+	}{
+		{"row total mismatch", func(s *TableJoinStatistics) { s.Relation.Rows++ }},
+		{"distinct mismatch", func(s *TableJoinStatistics) { s.Relation.DistinctKeys[joinOrderKeyName([]string{"key"})]++ }},
+		{"maximum mismatch", func(s *TableJoinStatistics) { s.Relation.MaxKeyFrequency[joinOrderKeyName([]string{"key"})]++ }},
+		{"histogram mismatch", func(s *TableJoinStatistics) { s.Relation.KeyFrequencyHistogram[joinOrderKeyName([]string{"key"})][0]++ }},
+		{"zero bucket", func(s *TableJoinStatistics) { s.Relation.KeyFrequencyByValue[joinOrderKeyName([]string{"key"})]["A"] = 0 }},
+		{"missing vector map", func(s *TableJoinStatistics) { delete(s.Relation.KeyFrequencyByValue, joinOrderKeyName([]string{"key"})) }},
+		{"unknown vector map", func(s *TableJoinStatistics) { s.Relation.DistinctKeys["unknown"] = 0 }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := cloneTableJoinStatistics(initial)
+			tc.mutate(&candidate)
+			if _, err := catalog.Publish("orders", 2, candidate); err == nil {
+				t.Fatal("inconsistent statistics unexpectedly published")
+			}
+			if _, published, err := catalog.PublishIfRevision("orders", revision, 2, candidate); err == nil || published {
+				t.Fatalf("CAS accepted inconsistent statistics: published=%v err=%v", published, err)
+			}
+			snapshot, ok := catalog.Get("orders", 1)
+			if !ok || snapshot.Revision != revision {
+				t.Fatal("rejected statistics changed the existing snapshot")
+			}
+		})
+	}
+}
+
+func TestJoinStatisticsCatalogGetByRevisionAndRelationAreDetached(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := joinOrderKeyName([]string{"key"})
+	revision, err := catalog.Publish("orders", 3, catalogFixtureStatistics("orders", "A", 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, ok := catalog.GetByRevision("orders", revision)
+	if !ok {
+		t.Fatal("GetByRevision missed current snapshot")
+	}
+	snapshot.Statistics.Relation.KeyFrequencyByValue[key]["A"] = 99
+	snapshot.Statistics.Relation.KeyFrequencyHistogram[key][0] = 99
+	snapshot.Statistics.CompleteKeyVectors[0][0] = "mutated"
+	relation, ok := catalog.GetRelation("orders", 3)
+	if !ok {
+		t.Fatal("GetRelation missed current snapshot")
+	}
+	relation.KeyFrequencyByValue[key]["A"] = 77
+	relation.KeyFrequencyHistogram[key][0] = 77
+	again, ok := catalog.Get("orders", 3)
+	if !ok || again.Statistics.Relation.KeyFrequencyByValue[key]["A"] != 4 ||
+		again.Statistics.Relation.KeyFrequencyHistogram[key][0] != 4 ||
+		again.Statistics.CompleteKeyVectors[0][0] != "key" {
+		t.Fatalf("read API leaked mutable catalog storage: %+v", again)
+	}
+}
