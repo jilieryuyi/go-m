@@ -1,3 +1,10 @@
+## P10-939 — Reduce repeated plan construction in Table.Combine lineage
+
+- [x] Audit repeated plan-tree construction in multi-input lineage generation.
+- [x] Cache each Combine input's root operation once per construction.
+- [x] Add multi-input lineage ordering and snapshot regression coverage.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-938 — Verify lazy execution edges across eager snapshot boundaries
 
 - [x] Audit remaining live planSources assignments in table lazy execution paths.
