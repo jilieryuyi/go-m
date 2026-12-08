@@ -109,14 +109,19 @@ func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing
 
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	host2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
 	predicateCalls := 0
 	predicate := FunctionValue(&NativeFunction{
 		Name: "P101003CancelAfterDistinctDecision",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func([]Value, *EvaluationContext) (Value, error) {
 			predicateCalls++
-			if predicateCalls == 1 {
+			switch predicateCalls {
+			case 1:
 				cancel()
+			case 2:
+				cancel2()
 			}
 			return LogicalValue(true), nil
 		},
@@ -157,16 +162,31 @@ func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing
 	if got := tooSmall.BytesConsumed(); got != 0 {
 		t.Fatalf("undersized context retained %d bytes after failed transfer, want 0", got)
 	}
+	secondTooSmall := NewEvaluationContextWithLimits(nil, 100, 1)
+	if _, ok, nextErr := iterator.Next(secondTooSmall); ok || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+		t.Fatalf("second undersized retry=(ok=%t, err=%v), want repeated byte-budget transfer failure", ok, nextErr)
+	}
+	if firstContext.BytesConsumed() != firstCharge || secondTooSmall.BytesConsumed() != 0 {
+		t.Fatalf("second failed transfer changed ownership: original=%d second undersized=%d, want %d/0",
+			firstContext.BytesConsumed(), secondTooSmall.BytesConsumed(), firstCharge)
+	}
 	if predicateCalls != 1 {
 		t.Fatalf("budget failure replayed predicate: calls=%d, want 1", predicateCalls)
 	}
 
-	retryContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	retryContext := NewEvaluationContextWithLimits(host2, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(retryContext); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("retry interrupted by second cancellation=(ok=%t, err=%v), want cancellation", ok, nextErr)
+	}
+	if predicateCalls != 2 {
+		t.Fatalf("predicate calls after second cancellation=%d, want 2", predicateCalls)
+	}
+	finalContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	var rows []Value
 	for {
-		row, ok, nextErr := iterator.Next(retryContext)
+		row, ok, nextErr := iterator.Next(finalContext)
 		if nextErr != nil {
-			t.Fatalf("healthy retry: %v", nextErr)
+			t.Fatalf("final retry: %v", nextErr)
 		}
 		if !ok {
 			break
@@ -192,9 +212,11 @@ func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing
 			t.Fatalf("group %d rowCount=%v found=%t, want 1", i, count, found)
 		}
 	}
-	if firstContext.BytesConsumed() != 0 || tooSmall.BytesConsumed() != 0 || retryContext.BytesConsumed() != 0 {
-		t.Fatalf("budget after completion: original=%d undersized=%d retry=%d, want all zero",
-			firstContext.BytesConsumed(), tooSmall.BytesConsumed(), retryContext.BytesConsumed())
+	if firstContext.BytesConsumed() != 0 || tooSmall.BytesConsumed() != 0 ||
+		secondTooSmall.BytesConsumed() != 0 || retryContext.BytesConsumed() != 0 || finalContext.BytesConsumed() != 0 {
+		t.Fatalf("budget after completion: original=%d undersized=%d second undersized=%d retry=%d final=%d, want all zero",
+			firstContext.BytesConsumed(), tooSmall.BytesConsumed(), secondTooSmall.BytesConsumed(),
+			retryContext.BytesConsumed(), finalContext.BytesConsumed())
 	}
 	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each",
