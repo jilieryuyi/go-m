@@ -5387,3 +5387,8 @@ Added a test-only exhaustive search oracle for connected left-deep join orders i
 ## P10-1216 — Multi-predicate exhaustive Join oracle
 
 Extended the exhaustive Join-order oracle to cover cyclic graphs where adding one relation activates multiple equality predicates against the current prefix. Added independent predicate ranking, multi-predicate selectivity composition, composite-key handling, and rational residual selectivity, with comparison against the exhaustive optimum. Feedback and exact frequency distributions remain explicitly out of scope pending separately defined oracle semantics. Details: `docs/P10-1216.md`.
+
+
+## P10-1217 — Join-order oracle quality metrics
+
+Added measurable exhaustive-search diagnostics: complete orders, visited prefixes, legal transitions, bounded-plan cost, absolute regret, and relative regret in basis points. Relative-gap calculations use overflow-safe big-integer arithmetic. These test-only metrics prepare the next stage: adversarial graphs that actually exceed the bounded Frontier and quantify whether pruning loses the exhaustive optimum. Details: `docs/P10-1217.md`.
