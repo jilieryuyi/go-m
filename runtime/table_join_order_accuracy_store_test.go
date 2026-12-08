@@ -99,6 +99,43 @@ func TestFileJoinOrderAccuracyStoreRoundTrip(t *testing.T) {
 	}
 }
 
+
+func TestFileJoinOrderAccuracyStoreRejectsSymlinkSnapshotSlots(t *testing.T) {
+	dir := t.TempDir()
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(dir, "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "external.json")
+	if err := os.WriteFile(target, marshalSealedJoinAccuracySnapshotForTest(t, snapshot), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, store.Path); err != nil {
+		t.Skipf("symlinks unavailable on this platform: %v", err)
+	}
+	if _, err := store.Load(); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("symlink snapshot must be rejected without following it, got %v", err)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("external target should remain untouched: %v", err)
+	}
+}
+
+func TestReadJoinAccuracySnapshotRejectsDirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accuracy.json")
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readJoinAccuracySnapshotFile(path); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("directory snapshot slot must be rejected explicitly, got %v", err)
+	}
+}
+
 func TestFileJoinOrderAccuracyStoreRejectsMalformedAndTrailingJSON(t *testing.T) {
 	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
 	for _, data := range [][]byte{
