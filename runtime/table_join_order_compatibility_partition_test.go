@@ -333,3 +333,42 @@ func BenchmarkJoinOrderParetoPruningPartitionStrategies(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderParetoKeyFingerprintsAreOrderIndependent(t *testing.T) {
+	first := make(map[string]uint64)
+	second := make(map[string]uint64)
+	keys := []string{"customer", "region", "product", "store", "date"}
+	for i, key := range keys {
+		first[key] = uint64(i + 1)
+	}
+	for i := len(keys) - 1; i >= 0; i-- {
+		second[keys[i]] = uint64(i + 1)
+	}
+	firstSum, firstXOR := joinOrderMapKeyFingerprint(first)
+	secondSum, secondXOR := joinOrderMapKeyFingerprint(second)
+	if firstSum != secondSum || firstXOR != secondXOR {
+		t.Fatalf("map key fingerprint depends on insertion order: first=(%d,%d) second=(%d,%d)",
+			firstSum, firstXOR, secondSum, secondXOR)
+	}
+
+	nestedFirst := map[string]map[string]uint64{
+		"orders.customer": {"c1": 4, "c2": 6, "c3": 2},
+		"orders.region":   {"north": 7, "south": 5},
+	}
+	nestedSecond := make(map[string]map[string]uint64)
+	for i := len(keys) - 1; i >= 0; i-- {
+		switch keys[i] {
+		case "customer":
+			nestedSecond["orders.customer"] = map[string]uint64{"c3": 2, "c2": 6, "c1": 4}
+		case "region":
+			nestedSecond["orders.region"] = map[string]uint64{"south": 5, "north": 7}
+		}
+	}
+	nestedFirstSum, nestedFirstXOR := joinOrderNestedMapKeyFingerprint(nestedFirst)
+	nestedSecondSum, nestedSecondXOR := joinOrderNestedMapKeyFingerprint(nestedSecond)
+	if nestedFirstSum != nestedSecondSum || nestedFirstXOR != nestedSecondXOR {
+		t.Fatalf("nested fingerprint depends on insertion order: first=(%d,%d) second=(%d,%d)",
+			nestedFirstSum, nestedFirstXOR, nestedSecondSum, nestedSecondXOR)
+	}
+}
