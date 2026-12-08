@@ -48,7 +48,7 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	})
 	if err != nil { t.Fatal(err) }
 	accumulator := &trackedGrowingAccumulator{}
-	ctx := NewEvaluationContextWithLimits(nil, 100, 168)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 232)
 	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "count", NewAccumulator: func() TableAccumulator { return accumulator },
 	}}, GroupKindLocal)
@@ -78,7 +78,7 @@ func TestGroupIncrementalInitialAccumulatorBudgetFailureClosesSource(t *testing.
 	})
 	if err != nil { t.Fatal(err) }
 	accumulator := &initiallyAllocatedAccumulator{retained: 40}
-	ctx := NewEvaluationContextWithLimits(nil, 100, 191)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 255)
 	_, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "custom", NewAccumulator: func() TableAccumulator { return accumulator },
 	}}, GroupKindLocal)
@@ -274,5 +274,58 @@ func TestGroupIncrementalReleasesWorkingSetAfterCancellation(t *testing.T) {
 	if !errors.Is(err, context.Canceled) { t.Fatalf("GroupIncremental error = %v, want context.Canceled", err) }
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after cancellation = %d, want 0", got)
+	}
+}
+
+
+func TestGroupIncrementalReservesOwnershipMetadataBeforeFactory(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "key", TypeName: "text"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("only")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptorBytes, err := incrementalGroupDescriptorBytes(1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, slackBytes := tableSliceGrowthSlack(0, 1, tableGroupStateSlotBytes)
+	groupBytes, err := addIncrementalGroupReservationBytes(descriptorBytes, tableGroupStateSlotBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupBytes, err = addIncrementalGroupReservationBytes(groupBytes, slackBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownershipBytes, err := incrementalAccumulatorOwnershipBytes(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	totalBytes, err := addIncrementalGroupReservationBytes(groupBytes, ownershipBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	factoryCalls := 0
+	ctx := NewEvaluationContextWithLimits(nil, 100, totalBytes-1)
+	result, _, gotErr := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator {
+			factoryCalls++
+			return &trackedGrowingAccumulator{}
+		},
+	}}, GroupKindLocal)
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after ownership metadata budget rejection", result)
+	}
+	if !errors.Is(gotErr, ErrEvaluationByteLimit) {
+		t.Fatalf("error=%v, want byte-budget rejection", gotErr)
+	}
+	if factoryCalls != 0 {
+		t.Fatalf("factory calls=%d, want zero before ownership metadata is admitted", factoryCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after rejected reservation=%d, want 0", got)
 	}
 }
