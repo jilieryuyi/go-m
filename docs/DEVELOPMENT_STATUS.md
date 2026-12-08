@@ -1,3 +1,8 @@
+## P10-981 — Fused comparer retry across retained-budget transfer failure
+
+Added both fused Filter/Project/Distinct orderings for a candidate whose comparer first returns a transient cancellation, followed by a failed retained-index budget transfer to an undersized EvaluationContext, then a successful retry under a healthy budget. Assertions cover callback/source exactly-once behavior, atomic budget ownership on failure, duplicate suppression, and stale-owner release. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-981.md`.
+- Go compiler/test, race, and vet results remain unavailable in this environment.
+
 ## P10-980 — Alternate fused Distinct comparer error and cancellation
 
 Added both fused Filter/Project/Distinct orderings for a candidate whose custom comparer first returns a transient error, then successfully classifies it as duplicate while canceling the host context. A healthy retry must commit the cached decision without replaying the Filter predicate, comparer, or source read, then emit the next unique row. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-980.md`.
