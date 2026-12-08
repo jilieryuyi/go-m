@@ -1,3 +1,8 @@
+## P10-816 — Nested Table/List expansion retry and ownership
+
+Added `TestNestedExpandTableThenListPreservesCursorAcrossTransientListFailure`, an end-to-end Table → nested Table → dynamic List expansion regression. A transient first list production failure must preserve the nested/outer cursor chain; retry emits both items exactly once, generator calls match failure + two items + EOF, and nested/outer sources close exactly once. Existing adapter implementation satisfies the scenario; test-only, no API/dependency/StandardLibraryVersion change. Details: `docs/P10-816.md`.
+- Exact-HEAD Actions result pending inspection; no test-pass claim until Go tests actually execute.
+
 ## P10-815 — Table.ToRecords factory and replay recovery
 
 Added `TestTableToRecordsRetriesTransientFailureWhileReplayingCachedPrefix` and `TestTableToRecordsRetriesTransientIteratorFactoryFailure`. These pin transient recovery during lazy iterator creation and cached-prefix replay: committed output index remains stable, failed traversal is closed once, and retry emits the next row without skipping/recommitting. Test-only; no API/dependency/StandardLibraryVersion change. Details: `docs/P10-815.md`.
