@@ -252,7 +252,9 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	// cannot rewrite retained plan metadata after construction.
 	aggregationCopy := cloneTableAggregations(aggregations)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if err := reserveTableColumnsSchema(context, t.columns, "Table.GroupLocalStreaming retained input schema"); err != nil { return nil, err }
+	// The staging reservation already owns the captured inputColumns slice.
+	// Detach it only after the plan is published; a second schema reservation
+	// here would charge the same retained snapshot twice.
 	if err := reserveLazyProjectionSchema(context, len(columns), "Table.GroupLocalStreaming"); err != nil { return nil, err }
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
