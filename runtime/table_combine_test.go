@@ -786,3 +786,52 @@ func TestTableCombineTerminalAndCloseFailuresRemainDiscoverable(t *testing.T) {
 		t.Fatalf("source Close calls = %d, want exactly once", sourceIterator.closeCalls)
 	}
 }
+
+
+func TestTableCombineLineageSnapshotsEachInputOperationInOrder(t *testing.T) {
+	makeSource := func(operation, details string, value int64) *Table {
+		table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "label"}}, []Value{
+			mustRecord(t,
+				RecordField{Name: "id", Value: NumberFromInt64(value)},
+				RecordField{Name: "label", Value: TextValue(operation)},
+			),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		table.planOperation = operation
+		table.planDetails = details
+		return table
+	}
+	left := makeSource("LeftInput", "left", 1)
+	right := makeSource("RightInput", "right", 2)
+	value, err := tableCombine([]Value{ListValue(TableValue(left), TableValue(right))}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Table.Combine: %v", err)
+	}
+	combined, ok := value.Table()
+	if !ok {
+		t.Fatal("Table.Combine did not return a table")
+	}
+	lineage := combined.Plan().ColumnLineage
+	if len(lineage) != 2 {
+		t.Fatalf("lineage columns = %d, want 2: %+v", len(lineage), lineage)
+	}
+	for _, mapping := range lineage {
+		if len(mapping.Sources) != 2 {
+			t.Fatalf("%s sources = %+v, want both inputs", mapping.OutputName, mapping.Sources)
+		}
+		if mapping.Sources[0].InputIndex != 0 || mapping.Sources[0].Operation != "LeftInput" ||
+			mapping.Sources[1].InputIndex != 1 || mapping.Sources[1].Operation != "RightInput" {
+			t.Fatalf("%s source order/operation = %+v", mapping.OutputName, mapping.Sources)
+		}
+	}
+	// The lineage is a point-in-time summary and remains stable if source
+	// metadata changes after Combine has been constructed.
+	left.planOperation = "ChangedLeft"
+	right.planOperation = "ChangedRight"
+	after := combined.Plan().ColumnLineage
+	if after[0].Sources[0].Operation != "LeftInput" || after[0].Sources[1].Operation != "RightInput" {
+		t.Fatalf("lineage changed with source metadata: %+v", after[0].Sources)
+	}
+}
