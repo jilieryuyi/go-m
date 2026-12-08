@@ -627,3 +627,75 @@ func TestDelayedBufferMaterializationGateWaitIsContextCancelable(t *testing.T) {
 		t.Fatalf("rows after canceled wait=%d, want 1", count)
 	}
 }
+
+
+func TestDelayedBufferCanceledWaitersDoNotConsumeSharedGate(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{retryTestRow(1), retryTestRow(2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+
+	const readers = 16
+	iterators := make([]*delayedBufferIterator, readers)
+	for i := range iterators {
+		iterator, iterateErr := buffered.Iterate()
+		if iterateErr != nil {
+			t.Fatalf("create reader %d: %v", i, iterateErr)
+		}
+		var ok bool
+		iterators[i], ok = iterator.(*delayedBufferIterator)
+		if !ok {
+			t.Fatalf("reader %d iterator type=%T", i, iterator)
+		}
+	}
+	gate := iterators[0].gate
+	<-gate // Simulate a different reader owning the one-time materialization.
+
+	var wg sync.WaitGroup
+	errs := make(chan error, readers)
+	for i, iterator := range iterators {
+		wg.Add(1)
+		go func(index int, current *delayedBufferIterator) {
+			defer wg.Done()
+			host, cancel := context.WithCancel(context.Background())
+			cancel()
+			_, ok, nextErr := current.Next(NewEvaluationContextWithContext(host))
+			if ok || !errors.Is(nextErr, context.Canceled) {
+				errs <- fmt.Errorf("reader %d: Next=(ok=%t, err=%v), want canceled", index, ok, nextErr)
+			}
+		}(i, iterator)
+	}
+	wg.Wait()
+	close(errs)
+	for waitErr := range errs {
+		t.Error(waitErr)
+	}
+	if len(gate) != 0 {
+		t.Fatalf("canceled waiters unexpectedly returned or duplicated the held gate token; len=%d", len(gate))
+	}
+	gate <- struct{}{}
+
+	fresh, err := buffered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for {
+		_, ok, nextErr := fresh.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("fresh reader after canceled waiters: %v", nextErr)
+		}
+		if !ok {
+			break
+		}
+		count++
+	}
+	if count != 2 {
+		t.Fatalf("fresh reader rows=%d, want 2", count)
+	}
+}
