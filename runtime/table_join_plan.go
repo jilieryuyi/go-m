@@ -1,6 +1,6 @@
 package runtime
 
-import (
+import (\n\t"math/bits"
 	"fmt"
 	"math/big"
 	"sort"
@@ -1306,7 +1306,12 @@ func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinO
 type joinOrderParetoCostEstimate struct {
 	Candidates int
 	CompatibilityGroups int
+	MaxGroupWidth int
+	AverageGroupWidth float64
+	SingletonGroups int
 	FingerprintEntries int
+	FingerprintBuckets int
+	SortComparisonUpperBound uint64
 	UnpartitionedComparisonUpperBound uint64
 	PartitionedComparisonUpperBound uint64
 	SampledCandidates int
@@ -1314,6 +1319,23 @@ type joinOrderParetoCostEstimate struct {
 	SampledDominanceHits uint64
 	SampledDominanceDensity float64
 	SampledFrontierWidth int
+}
+
+// joinOrderParetoStrategyCostProfile keeps unlike work dimensions separate.
+// These are structural bounds, not calibrated CPU-time estimates.
+type joinOrderParetoStrategyCostProfile struct {
+	DominanceComparisonUpperBound uint64
+	FingerprintEntries int
+	FingerprintBuckets int
+	SortComparisonUpperBound uint64
+}
+
+// joinOrderParetoStrategyCostModel compares candidate algorithms without
+// collapsing map traversal, sorting, and dominance checks into arbitrary units.
+type joinOrderParetoStrategyCostModel struct {
+	Pairwise joinOrderParetoStrategyCostProfile
+	Incremental joinOrderParetoStrategyCostProfile
+	PartitionedIncremental joinOrderParetoStrategyCostProfile
 }
 
 // joinOrderParetoCostSampleLimit bounds the additional quadratic diagnostic
@@ -1342,14 +1364,24 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 		estimate.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
 		for _, buckets := range state.valueFrequency {
 			estimate.FingerprintEntries += len(buckets)
+			estimate.FingerprintBuckets += len(buckets)
 		}
 	}
 	estimate.CompatibilityGroups = len(groups)
 	n := uint64(len(states))
-	if n > 1 { estimate.UnpartitionedComparisonUpperBound = n * (n - 1) }
 	for _, groupSize := range groups {
 		size := uint64(groupSize)
+		if groupSize > estimate.MaxGroupWidth { estimate.MaxGroupWidth = groupSize }
+		if groupSize == 1 { estimate.SingletonGroups++ }
 		if size > 1 { estimate.PartitionedComparisonUpperBound += size * (size - 1) }
+	}
+	if estimate.CompatibilityGroups > 0 {
+		estimate.AverageGroupWidth = float64(estimate.Candidates) / float64(estimate.CompatibilityGroups)
+	}
+	if n > 1 {
+		estimate.UnpartitionedComparisonUpperBound = n * (n - 1)
+		// Conservative comparison bound for comparison sorting, not an observed count.
+		estimate.SortComparisonUpperBound = n * uint64(bits.Len(uint(estimate.Candidates)))
 	}
 
 	// Sample evenly spaced, stable keys. The fixed sample cap makes the
@@ -1386,6 +1418,31 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 		estimate.SampledDominanceDensity = float64(estimate.SampledDominanceHits) / float64(estimate.SampledDominanceComparisons)
 	}
 	return estimate
+}
+
+// buildJoinOrderParetoStrategyCostModel maps workload features to per-strategy
+// structural work. Incremental pruning retains a quadratic worst-case bound;
+// sampled frontier statistics are descriptive and are not used as guarantees.
+func buildJoinOrderParetoStrategyCostModel(estimate joinOrderParetoCostEstimate) joinOrderParetoStrategyCostModel {
+	fingerprint := estimate.FingerprintEntries
+	buckets := estimate.FingerprintBuckets
+	sorting := estimate.SortComparisonUpperBound
+	return joinOrderParetoStrategyCostModel{
+		Pairwise: joinOrderParetoStrategyCostProfile{
+			DominanceComparisonUpperBound: estimate.UnpartitionedComparisonUpperBound,
+			SortComparisonUpperBound: sorting,
+		},
+		Incremental: joinOrderParetoStrategyCostProfile{
+			DominanceComparisonUpperBound: estimate.UnpartitionedComparisonUpperBound,
+			SortComparisonUpperBound: sorting,
+		},
+		PartitionedIncremental: joinOrderParetoStrategyCostProfile{
+			DominanceComparisonUpperBound: estimate.PartitionedComparisonUpperBound,
+			FingerprintEntries: fingerprint,
+			FingerprintBuckets: buckets,
+			SortComparisonUpperBound: sorting,
+		},
+	}
 }
 
 type joinOrderParetoPruneStrategy uint8
