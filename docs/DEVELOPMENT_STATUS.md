@@ -30154,3 +30154,12 @@ An empty `values` list now returns -1 before opening or forcing the source itera
 - Test-only change; no production behavior/API/dependency/StandardLibraryVersion change.
 - Details: `docs/P10-777.md`.
 - Validation: not executed locally; awaiting exact-HEAD CI. Do not report as passing before CI completes.
+
+
+## P10-778 — Fused Distinct retained-budget transfer
+
+- Fixed both fused `Project → Filter → Distinct` and `Filter → Project → Distinct` wrappers: every Next now transfers the Distinct retained-byte reservation to the active EvaluationContext before initialization/accept. This closes the pending-decision retry gap where no later positive reservation would trigger transfer.
+- Added `runtime/table_pipeline_fusion_distinct_budget_transfer_test.go` for both wrapper orders, checking old-context refund, new-context charge, and Close cleanup.
+- Internal runtime fix; no public API, language semantics, dependency, or StandardLibraryVersion change.
+- Details: `docs/P10-778.md`.
+- Validation: not executed locally; awaiting exact-HEAD CI.
