@@ -257,6 +257,8 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 				largestWorkSpread uint64
 				largestBoundaryGap uint64
 				boundaryGapEvents int
+				totalBoundaryGap uint64
+				retentionEventCount int
 			}
 			summaries := make(map[int]capacitySummary, len(capacities))
 			for _, capacity := range capacities {
@@ -289,6 +291,20 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 					summary.largestBoundaryGap = diagnostics.LargestRetentionBoundaryGap
 				}
 				summary.boundaryGapEvents += diagnostics.RetentionBoundaryGapEvents
+				summary.retentionEventCount += len(diagnostics.RetentionEvents)
+				for _, event := range diagnostics.RetentionEvents {
+					if event.CandidateCount <= event.Budget || event.Budget <= 0 {
+						t.Fatalf("capacity %d recorded invalid retention event: %+v", capacity, event)
+					}
+					if event.BoundaryGap > event.WorkSpread {
+						t.Fatalf("capacity %d boundary gap exceeds candidate spread: %+v", capacity, event)
+					}
+					summary.totalBoundaryGap = saturatingAdd(summary.totalBoundaryGap, event.BoundaryGap)
+				}
+				if len(diagnostics.RetentionEvents) != diagnostics.RetentionBoundaryGapEvents {
+					t.Fatalf("capacity %d event count mismatch: retained=%d aggregate=%d",
+						capacity, len(diagnostics.RetentionEvents), diagnostics.RetentionBoundaryGapEvents)
+				}
 				summaries[capacity] = summary
 				if diagnostics.PeakCandidates <= 32 {
 					t.Fatalf("capacity %d failed to exercise the production pruning threshold: %+v", capacity, diagnostics)
@@ -302,10 +318,14 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 			}
 			for _, capacity := range capacities {
 				summary := summaries[capacity]
-				t.Logf("profile=%s capacity_summary=%d complete_orders=%d zero_regret=%d/%d total_regret=%d max_regret=%d capacity_limited_events=%d max_work_spread=%d max_boundary_gap=%d boundary_gap_events=%d",
+				t.Logf("profile=%s capacity_summary=%d complete_orders=%d zero_regret=%d/%d total_regret=%d max_regret=%d capacity_limited_events=%d max_work_spread=%d max_boundary_gap=%d boundary_gap_events=%d event_count=%d mean_boundary_gap=%d",
 					profile.name, capacity, completeOrders, summary.zeroRegret, 1,
 					summary.totalRegret, summary.maxRegret, summary.capacityLimited,
-					summary.largestWorkSpread, summary.largestBoundaryGap, summary.boundaryGapEvents)
+					summary.largestWorkSpread, summary.largestBoundaryGap, summary.boundaryGapEvents,
+					summary.retentionEventCount, func() uint64 {
+						if summary.retentionEventCount == 0 { return 0 }
+						return summary.totalBoundaryGap / uint64(summary.retentionEventCount)
+					}())
 			}
 		})
 	}
