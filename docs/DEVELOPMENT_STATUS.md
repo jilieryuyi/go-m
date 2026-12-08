@@ -1,3 +1,9 @@
+## P10-1098 — Bound propagated Join frequency by intermediate cardinality
+
+Fixed Join-order skew propagation so carried and newly introduced maximum-frequency estimates never exceed the current intermediate row estimate. The product-based key-alignment proxy is now bounded before it enters DP state, preventing impossible bucket counts from compounding across joins. Added zero-selectivity coverage and updated multi-stage skew expectations. Details: `docs/P10-1098.md`.
+
+Implementation and tests are committed. Hosted Actions currently fails before executing any job steps (runner allocation unavailable); no Go test result is claimed.
+
 ## P10-1097 — Bound and validate Join-order frequency priors
 
 Added regression coverage for maximum-key-frequency clamping, zero/unknown-frequency fallback to the deterministic square-root prior, heuristic labeling, and immutability of caller-owned metadata. Removed a duplicate P10-1096 index entry from README. Details: `docs/P10-1097.md`.
