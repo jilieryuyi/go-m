@@ -1,3 +1,4 @@
+- [P10-1027 — Explicit close after ExpandListColumn cancellation](docs/P10-1027.md)
 - [P10-1026 — Preserve table equality buffers across cancellation](docs/P10-1026.md)
 - [P10-1025 — Preserve paired table rows across equality retries](docs/P10-1025.md)
 - [P10-1024 — Retain equality cleanup failures across retry](docs/P10-1024.md)
