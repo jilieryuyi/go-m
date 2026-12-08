@@ -212,6 +212,10 @@ func TestTableIteratorWrappersPreserveCloseErrorsAndDoNotRetry(t *testing.T) {
 			if !errors.Is(firstErr, closeFailure) {
 				t.Fatalf("first Close() = %v, want upstream close cause", firstErr)
 			}
+			_, ok, nextErr := iterator.Next(NewEvaluationContext())
+			if ok || !errors.Is(nextErr, closeFailure) {
+				t.Fatalf("Next() after failed Close = (ok=%t, err=%v), want cached upstream close cause", ok, nextErr)
+			}
 			secondErr := iterator.Close()
 			if !errors.Is(secondErr, closeFailure) {
 				t.Fatalf("second Close() = %v, want cached upstream close cause", secondErr)
