@@ -1,3 +1,11 @@
+## P10-934 — Delayed Buffer multi-reader close isolation
+
+- [x] Fix early-Close test to avoid dereferencing the released state pointer.
+- [x] Verify readers release source references independently after observing a published snapshot.
+- [x] Verify closing one reader does not invalidate the table-owned shared snapshot or another reader.
+- [x] Verify closing all readers does not mutate shared snapshot state.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-933 — Release delayed Buffer source graph after publication
 
 - [x] Detach the private materialized snapshot from its source provenance graph after successful publication.
