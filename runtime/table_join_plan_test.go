@@ -211,7 +211,7 @@ func TestHashAndNestedLoopJoinProduceIdenticalRows(t *testing.T) {
 				value, found, fieldErr := row.FieldWithContext(column.Name, NewEvaluationContext())
 				if fieldErr != nil { return nil, fieldErr }
 				if !found { return nil, fmt.Errorf("row %d missing output field %q", i, column.Name) }
-				fields = append(fields, column.Name+"="+fmt.Sprint(value))
+				fields = append(fields, column.Name+"="+value.String())
 			}
 			rows[i] = strings.Join(fields, "|")
 		}
