@@ -125,6 +125,12 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 	return t.GroupLazyWithComparer(keys, aggregations, kind, Value{})
 }
 
+// GroupLazyWithContext creates a lazy grouping plan with schema allocations
+// charged to the supplied evaluation context.
+func (t *Table) GroupLazyWithContext(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind) (*Table, error) {
+	return t.GroupLazyWithComparerAndContext(context, keys, aggregations, kind, Value{})
+}
+
 // GroupLazyWithComparer defers grouping and optionally compares composite keys
 // with an M comparer. Single-column keys are passed as scalar values; multiple
 // keys are passed as a list in the declared key-column order.
@@ -218,9 +224,12 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if err := reserveTableColumnsSchema(context, t.columns, "Table.GroupLocalStreaming retained input schema"); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(context, t.columns, "Table.GroupLocalStreaming retained input schema"); err != nil { return nil, err }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
