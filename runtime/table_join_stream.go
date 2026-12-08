@@ -781,6 +781,10 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			// or comparison must not turn a partial zero into a measured zero.
 			if it.stats != nil {
 				it.stats.addOperator("Join", TableOperatorStats{CandidatePairsObserved: true})
+if it.kind == JoinKindLeftSemi {
+					it.stats.addOperator("Join", TableOperatorStats{ShortCircuitProbeRowsObserved: true})
+				}
+				
 			}
 			left,matched:=it.currentLeft,it.matched
 			if matched && it.kind == JoinKindLeftSemi {
