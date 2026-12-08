@@ -1,3 +1,8 @@
+## P10-969 — Preserve lazy fields through SelectColumns
+
+Updated the ordinary `SelectColumnsLazy` iterator to build lazy projected records by reusing selected field thunks instead of forcing them during row production. Materialized records keep their prior path. Added coverage for schema visibility, selected-field-only evaluation, and omitted-field non-evaluation. Fused Project/Filter/Distinct iterators remain a separate follow-up. Details: `docs/P10-969.md`.
+- Validation pending: gofmt, focused projection/rename tests, runtime race tests, and the full Go suite have not been run in this environment.
+
 ## P10-968 — Compose adjacent lazy rename stages
 
 Changed `RenameColumnsLazy` to resolve output fields to the nearest non-rename source and execute one composed transformation. The composed path preserves schema order, maps final names to physical source fields, reuses lazy thunks, and retains non-rename semantic barriers. Added chained-rename regression coverage for source resolution, single source opening, and deferred field evaluation. Details: `docs/P10-968.md`.
