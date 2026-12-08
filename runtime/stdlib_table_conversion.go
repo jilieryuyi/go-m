@@ -309,7 +309,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			// The default text combiner consumes this Value slice only for
 			// the duration of the current row.
 			rowScratchReservation = newRetainedByteReservation(ctx)
-			if err := rowScratchReservation.Reserve(64 + int64(len(columns))*24); err != nil {
+			if err := reserveTableConversionBytesWithReservation(rowScratchReservation, 1, int64(len(columns)), "Table.ToList values scratch"); err != nil {
 				rowScratchReservation.Release()
 				return Value{}, fmt.Errorf("Table.ToList row %d values scratch: %w", rowIndex, err)
 			}
