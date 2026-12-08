@@ -297,3 +297,50 @@ func TestStandardLibraryTableGroupComparerRejectsNonFunction(t *testing.T) {
 		}
 	}
 }
+
+func TestTableGroupGlobalHashPathRetainsKeysAndFirstSeenOrder(t *testing.T) {
+	rows := make([]Value, 0, 96)
+	for i := 0; i < 96; i++ {
+		team := "A"
+		if i%3 == 1 { team = "B" }
+		if i%3 == 2 { team = "C" }
+		rows = append(rows, mustRecord(t,
+			RecordField{Name: "team", Value: TextValue(team)},
+			RecordField{Name: "region", Value: NumberFromInt64(int64(i%2))},
+			RecordField{Name: "ordinal", Value: NumberFromInt64(int64(i))},
+		))
+	}
+	source, err := TableFromRecords(rows)
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.Group(NewEvaluationContext(), []string{"team", "region"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if grouped.RowCount() != 6 { t.Fatalf("groups = %d, want 6", grouped.RowCount()) }
+	wantTeams := []string{"A", "A", "B", "B", "C", "C"}
+	wantRegions := []string{"0", "1", "0", "1", "0", "1"}
+	for i := range wantTeams {
+		team, found, fieldErr := grouped.rows[i].FieldWithContext("team", NewEvaluationContext())
+		if fieldErr != nil || !found { t.Fatalf("group %d team: found=%t err=%v", i, found, fieldErr) }
+		region, found, fieldErr := grouped.rows[i].FieldWithContext("region", NewEvaluationContext())
+		if fieldErr != nil || !found { t.Fatalf("group %d region: found=%t err=%v", i, found, fieldErr) }
+		if team.String() != wantTeams[i] || region.String() != wantRegions[i] {
+			t.Fatalf("group %d key=(%s,%s), want (%s,%s)", i, team, region, wantTeams[i], wantRegions[i])
+		}
+	}
+}
+
+func BenchmarkTableGroupGlobalRepeatedKeys(b *testing.B) {
+	rows := make([]Value, 0, 2048)
+	for i := 0; i < 2048; i++ {
+		rows = append(rows, mustRecord(b,
+			RecordField{Name: "team", Value: TextValue("team-" + strconv.Itoa(i%32))},
+			RecordField{Name: "region", Value: NumberFromInt64(int64(i%4))},
+		))
+	}
+	source, err := TableFromRecords(rows)
+	if err != nil { b.Fatal(err) }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := source.Group(NewEvaluationContext(), []string{"team", "region"}, nil, GroupKindGlobal); err != nil { b.Fatal(err) }
+	}
+}
