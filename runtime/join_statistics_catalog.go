@@ -349,6 +349,7 @@ func (catalog *JoinStatisticsCatalog) GetRelation(snapshotName string, sourceVer
 func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRevision, sourceVersion uint64, statistics TableJoinStatistics) (uint64, bool, error) {
 	if catalog == nil { return 0, false, fmt.Errorf("nil JoinStatisticsCatalog") }
 	if name == "" { return 0, false, fmt.Errorf("statistics snapshot name must not be empty") }
+	if err := ValidateTableJoinStatistics(statistics); err != nil { return 0, false, fmt.Errorf("invalid join statistics: %w", err) }
 	estimatedBytes, err := estimateTableJoinStatisticsBytes(name, statistics)
 	if err != nil { return 0, false, err }
 	if estimatedBytes > catalog.maxBytes {
