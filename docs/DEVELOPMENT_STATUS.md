@@ -1,3 +1,10 @@
+## P10-793 — Completed predicate dependency before budget failure
+
+- Added a regression where Filter successfully forces and memoizes a nested Project dependency, then exhausts the active context budget before the predicate result is published.
+- Verifies the outer predicate retries, the completed nested thunk does not rerun, and the Join source row is not reacquired.
+- Verifies the emitted nested value, clean EOF, and exactly-once Close. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-793.md`.
+- Exact-HEAD CI status pending; local execution unavailable in this environment.
+
 ## P10-792 — Join → Project → Filter predicate dependency byte-budget recovery
 
 - Added a transient byte-budget regression for a nested lazy predicate dependency after Join → Project.
