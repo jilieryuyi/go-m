@@ -216,7 +216,9 @@ func (t *Table) planNode() TablePlanNode {
 		rootDetached = t.planSourceNodes
 	}
 	stack := make([]pendingTable, 0, len(rootSources))
-	root.Children = make([]TablePlanNode, len(rootSources)+len(rootDetached))
+	if len(rootSources)+len(rootDetached) > 0 {
+		root.Children = make([]TablePlanNode, len(rootSources)+len(rootDetached))
+	}
 	for i := range rootDetached {
 		root.Children[len(rootSources)+i] = cloneTablePlanNode(rootDetached[i])
 	}
@@ -233,7 +235,9 @@ func (t *Table) planNode() TablePlanNode {
 		if current.table != nil {
 			detached = current.table.planSourceNodes
 		}
-		current.node.Children = make([]TablePlanNode, len(sources)+len(detached))
+		if len(sources)+len(detached) > 0 {
+			current.node.Children = make([]TablePlanNode, len(sources)+len(detached))
+		}
 		for i := range detached {
 			current.node.Children[len(sources)+i] = cloneTablePlanNode(detached[i])
 		}
