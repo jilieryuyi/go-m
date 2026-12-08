@@ -44,7 +44,15 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 		return JoinOrderPlan{}, fmt.Errorf("adaptive Join feedback work regression tolerance is unreasonable")
 	}
 	weighted := make([]JoinOrderStageFeedback, 0, len(feedback))
+	seen := make(map[string]struct{}, len(feedback))
 	for index, item := range feedback {
+		if item.StageFingerprint == "" || item.SampleCount <= 0 || item.WeightPercent > 100 {
+			return JoinOrderPlan{}, fmt.Errorf("invalid adaptive Join stage feedback at index %d", index)
+		}
+		if _, exists := seen[item.StageFingerprint]; exists {
+			return JoinOrderPlan{}, fmt.Errorf("adaptive Join feedback repeats fingerprint %q", item.StageFingerprint)
+		}
+		seen[item.StageFingerprint] = struct{}{}
 		accuracy, exists := accuracyByStage[item.StageFingerprint]
 		if !exists || accuracy.SampleCount < policy.MinAccuracySamples {
 			continue
