@@ -1,3 +1,8 @@
+## P10-925 — Record/Table conversion failure ownership
+
+Added regressions for Record.FromTable's transactional output ownership: duplicate field names after a staged prefix, upstream Close failure aggregation, exactly-once source cleanup, rollback after a materialized-path missing Value error, and retained-byte charging after successful publication. The missing-Value case uses a lazy source so malformed rows reach the conversion boundary rather than being normalized by the Table constructor. Details: `docs/P10-925.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run; GitHub Actions runner assignment must be rechecked on exact HEAD.
+
 ## P10-924 — ToRecords public snapshot-isolation regression
 
 Added a focused ownership-boundary matrix around the P10-923 eager row-slice sharing optimization. It verifies that internal ToRecords storage is shared while Value.List, Table.Rows, ListValue, TableValue, and Value.Table retain detached public snapshots; also covers empty and nil-table results. Details: `docs/P10-924.md`.
