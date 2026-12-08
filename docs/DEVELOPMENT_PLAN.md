@@ -1,3 +1,14 @@
+## P10-1130 — Join calibration acceptance policy
+
+- [x] Define explicit minimum sample and maximum dispersion policy.
+- [x] Validate execution identity uniqueness, sample count, stage shape, and cardinality ranges.
+- [x] Compute relative spread without uint64 overflow.
+- [x] Return explicit non-error rejection reasons for insufficient or unstable evidence.
+- [x] Keep assessment detached and advisory; do not mutate optimizer or base statistics.
+- [ ] Bind accepted calibration to exact plan fingerprint at the integration boundary.
+- [ ] Run gofmt, focused tests, full suite, race, vet, fuzz, and Join benchmarks on exact HEAD when a Go runner is available.
+
+
 ## P10-1129 — Multi-execution Join cardinality calibration
 
 - [x] Add a plan-scoped calibration artifact for independent Join executions.
