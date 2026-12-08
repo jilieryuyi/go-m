@@ -1,3 +1,4 @@
+- [P10-1010 — Concurrent reservation transfer and release](docs/P10-1010.md)
 - [P10-1009 — Materialization cancellation and cleanup rollback](docs/P10-1009.md)
 - [P10-1008 — Materialization rollback when iterator cleanup panics](docs/P10-1008.md)
 - [P10-1007 — Roll back snapshot budget when iterator cleanup fails](docs/P10-1007.md)
