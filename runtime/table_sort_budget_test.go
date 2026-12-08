@@ -169,3 +169,27 @@ func TestTableSortTransfersDetachedLazyFieldsIntoOutputRecord(t *testing.T) {
 		t.Fatalf("payload thunk calls after read = %d, want still 1", payloadCalls)
 	}
 }
+
+func TestTableSortAvoidsDetachedInputRowSnapshotBudget(t *testing.T) {
+	source := newSortTestTable(t)
+	outputBudget := NewEvaluationContext()
+	if _, err := newTableWithContext(source.columns, source.rows, outputBudget); err != nil {
+		t.Fatalf("measure normalized output budget: %v", err)
+	}
+	// Sort retains one ranked row (48 bytes) plus one key Value (24 bytes)
+	// and one output row slot (24 bytes). There is no additional 24-byte
+	// per-row input snapshot because the immutable source slice is borrowed.
+	workingBytes := int64(source.RowCount()) * 96
+	limit := outputBudget.BytesConsumed() + workingBytes
+	ctx := NewEvaluationContextWithLimits(nil, 100, limit)
+	result, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	if err != nil {
+		t.Fatalf("SortBy at exact no-snapshot budget %d: %v", limit, err)
+	}
+	if result.RowCount() != source.RowCount() {
+		t.Fatalf("sorted row count = %d, want %d", result.RowCount(), source.RowCount())
+	}
+	if got := ctx.BytesConsumed(); got != outputBudget.BytesConsumed() {
+		t.Fatalf("retained bytes = %d, want output-only %d", got, outputBudget.BytesConsumed())
+	}
+}
