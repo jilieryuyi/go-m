@@ -1,6 +1,6 @@
 ## P10-1101 — Multi-stage exact Join key-distribution propagation
 
-Extended DP states to retain complete exact value-frequency distributions for join-key vectors. Exact distributions now flow through eligible single-key, no-residual Join stages, allowing later joins to calculate exact overlap and output cardinality. DP signatures include the distributions to avoid merging statistically different paths. Incomplete, multi-predicate, and residual-filter cases conservatively fall back to heuristic estimates. Details: `docs/P10-1101.md`.
+Extended DP states to retain complete exact value-frequency distributions for join-key vectors. Exact distributions now flow through eligible single-key, no-residual Join stages, allowing later joins to calculate exact overlap, output cardinality, NDV, and maximum bucket frequency. DP signatures include the distributions to avoid merging statistically different paths. Incomplete, multi-predicate, and residual-filter cases conservatively fall back to heuristic estimates. Details: `docs/P10-1101.md`.
 
 Implementation and regression tests are committed. Hosted Actions runner allocation failures have prevented job execution; no passing test result is claimed.
 
