@@ -93,3 +93,111 @@ func TestJoinDistinctFilterLocalGroupResumesAfterCancellation(t *testing.T) {
 			leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 }
+
+
+func TestJoinDistinctFilterLocalGroupBudgetTransferFailureIsRetryable(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P101003CancelAfterDistinctDecision",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			predicateCalls++
+			if predicateCalls == 1 {
+				cancel()
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := distinct.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatalf("SelectRowsLazy: %v", err)
+	}
+	grouped, err := filtered.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	defer iterator.Close()
+
+	firstContext := NewEvaluationContextWithLimits(host, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(firstContext); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("canceled Next=(ok=%t, err=%v), want cancellation", ok, nextErr)
+	}
+	firstCharge := firstContext.BytesConsumed()
+	if firstCharge == 0 {
+		t.Fatal("suspended pipeline retained no budget in the original context")
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("predicate calls after cancellation=%d, want 1", predicateCalls)
+	}
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 1)
+	if _, ok, nextErr := iterator.Next(tooSmall); ok || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized retry=(ok=%t, err=%v), want byte-budget transfer failure", ok, nextErr)
+	}
+	if got := firstContext.BytesConsumed(); got != firstCharge {
+		t.Fatalf("original owner charge after failed transfer=%d, want unchanged %d", got, firstCharge)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context retained %d bytes after failed transfer, want 0", got)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("budget failure replayed predicate: calls=%d, want 1", predicateCalls)
+	}
+
+	retryContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	var rows []Value
+	for {
+		row, ok, nextErr := iterator.Next(retryContext)
+		if nextErr != nil {
+			t.Fatalf("healthy retry: %v", nextErr)
+		}
+		if !ok {
+			break
+		}
+		rows = append(rows, row)
+	}
+	if predicateCalls != 2 {
+		t.Fatalf("predicate calls after retry=%d, want 2 distinct rows", predicateCalls)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("grouped rows=%d, want 2", len(rows))
+	}
+	for i, wantRegion := range []string{"North", "South"} {
+		region, found := rows[i].Field("region")
+		if !found {
+			t.Fatalf("group %d missing region", i)
+		}
+		if got, ok := region.Text(); !ok || got != wantRegion {
+			t.Fatalf("group %d region=%v, want %q", i, region, wantRegion)
+		}
+		count, found := rows[i].Field("rowCount")
+		if !found || count.String() != "1" {
+			t.Fatalf("group %d rowCount=%v found=%t, want 1", i, count, found)
+		}
+	}
+	if firstContext.BytesConsumed() != 0 || tooSmall.BytesConsumed() != 0 || retryContext.BytesConsumed() != 0 {
+		t.Fatalf("budget after completion: original=%d undersized=%d retry=%d, want all zero",
+			firstContext.BytesConsumed(), tooSmall.BytesConsumed(), retryContext.BytesConsumed())
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each",
+			leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+}
