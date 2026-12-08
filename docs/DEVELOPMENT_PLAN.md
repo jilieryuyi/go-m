@@ -1,3 +1,10 @@
+## CI blocker — runner startup / log availability
+
+- [x] Re-run failed jobs and observe the same immediate failure pattern.
+- [x] Confirm all five jobs terminate within ~2 seconds, including the shell-only runner smoke test.
+- [x] Confirm no step summaries are returned and log downloads fail with `BlobNotFound`.
+- [ ] Restore a run that reaches workflow steps; then run gofmt, unit tests, vet, race, fuzz, and Unicode validation.
+
 ## P10-1050 — Check scalar key encoding against semantic equality
 
 - [x] Build scalar edge-case matrix across null, logical, number, and text.
