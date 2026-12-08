@@ -1256,18 +1256,6 @@ func tableGroupRowKey(row Value, keys []string, context *EvaluationContext) (str
 // tableRowMatchesGroupKey compares a row directly with a retained group key.
 // It avoids constructing a temporary []Value for rows that join an existing
 // hashable group.
-func tableRowMatchesGroupKey(row Value, keys []string, expected []Value, context *EvaluationContext) (bool, error) {
-	if len(keys) != len(expected) { return false, nil }
-	for i, name := range keys {
-		if err := context.HostContext().Err(); err != nil { return false, err }
-		actual, found, err := row.FieldWithContext(name, context)
-		if err != nil { return false, err }
-		if !found { return false, fmt.Errorf("group key %q missing from row", name) }
-		equal, err := valuesEqualWithContext(actual, expected[i], context)
-		if err != nil || !equal { return equal, err }
-	}
-	return true, nil
-}
 
 
 
