@@ -1,3 +1,4 @@
+- [P10-1045 — Shape-bucket Distinct fallback comparisons](docs/P10-1045.md)
 - [P10-1044 — Verify composite Group key framing](docs/P10-1044.md)
 - [P10-1043 — Store one global Group index per encoded key](docs/P10-1043.md)
 - [P10-1042 — Encode Distinct keys directly from record fields](docs/P10-1042.md)
