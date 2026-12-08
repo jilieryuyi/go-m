@@ -70,47 +70,10 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 		}
 		seen[item.StageFingerprint] = struct{}{}
 		accuracy, exists := accuracyByStage[item.StageFingerprint]
-		if !exists || accuracy.SampleCount < policy.MinAccuracySamples {
+		if !exists {
 			continue
 		}
-		if accuracy.MeanAbsoluteErrorPercent >= policy.MaxMeanAbsoluteErrorPercent {
-			continue
-		}
-		if policy.MaxP95AbsoluteErrorPercent > 0 &&
-			accuracy.P95AbsoluteErrorPercent >= policy.MaxP95AbsoluteErrorPercent {
-			continue
-		}
-		if policy.MaxMaximumAbsoluteErrorPercent > 0 &&
-			accuracy.MaxAbsoluteErrorPercent >= policy.MaxMaximumAbsoluteErrorPercent {
-			continue
-		}
-		numerator := new(big.Int).SetUint64(item.WeightPercent)
-		meanRemaining := policy.MaxMeanAbsoluteErrorPercent - accuracy.MeanAbsoluteErrorPercent
-		numerator.Mul(numerator, new(big.Int).SetUint64(meanRemaining))
-		denominator := new(big.Int).SetUint64(policy.MaxMeanAbsoluteErrorPercent)
-		if policy.MaxP95AbsoluteErrorPercent > 0 {
-			p95Remaining := policy.MaxP95AbsoluteErrorPercent - accuracy.P95AbsoluteErrorPercent
-			numerator.Mul(numerator, new(big.Int).SetUint64(p95Remaining))
-			denominator.Mul(denominator, new(big.Int).SetUint64(policy.MaxP95AbsoluteErrorPercent))
-		}
-		if policy.MaxMaximumAbsoluteErrorPercent > 0 {
-			maxRemaining := policy.MaxMaximumAbsoluteErrorPercent - accuracy.MaxAbsoluteErrorPercent
-			numerator.Mul(numerator, new(big.Int).SetUint64(maxRemaining))
-			denominator.Mul(denominator, new(big.Int).SetUint64(policy.MaxMaximumAbsoluteErrorPercent))
-		}
-		if policy.TargetAccuracySamples > 0 {
-			coverage := accuracy.SampleCount
-			if coverage > policy.TargetAccuracySamples {
-				coverage = policy.TargetAccuracySamples
-			}
-			numerator.Mul(numerator, new(big.Int).SetUint64(uint64(coverage)))
-			denominator.Mul(denominator, new(big.Int).SetUint64(uint64(policy.TargetAccuracySamples)))
-		}
-		numerator.Quo(numerator, denominator)
-		if !numerator.IsUint64() {
-			return JoinOrderPlan{}, fmt.Errorf("adaptive Join feedback accuracy weight overflow at index %d", index)
-		}
-		item.WeightPercent = numerator.Uint64()
+		item.WeightPercent = joinOrderAdaptiveConfidenceWeight(item.WeightPercent, accuracy, policy)
 		if item.WeightPercent == 0 {
 			continue
 		}
@@ -134,4 +97,55 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 		return baseline, nil
 	}
 	return candidate, nil
+}
+
+
+// joinOrderAdaptiveConfidenceWeight combines independent evidence dimensions.
+// Each configured factor is in [0,1]; integer arithmetic rounds the resulting
+// weight down so uncertainty can never increase feedback influence.
+func joinOrderAdaptiveConfidenceWeight(
+	baseWeight uint64,
+	accuracy JoinOrderStageAccuracy,
+	policy JoinOrderAdaptiveFeedbackPolicy,
+) uint64 {
+	if accuracy.SampleCount < policy.MinAccuracySamples ||
+		accuracy.MeanAbsoluteErrorPercent >= policy.MaxMeanAbsoluteErrorPercent {
+		return 0
+	}
+	if policy.MaxP95AbsoluteErrorPercent > 0 &&
+		accuracy.P95AbsoluteErrorPercent >= policy.MaxP95AbsoluteErrorPercent {
+		return 0
+	}
+	if policy.MaxMaximumAbsoluteErrorPercent > 0 &&
+		accuracy.MaxAbsoluteErrorPercent >= policy.MaxMaximumAbsoluteErrorPercent {
+		return 0
+	}
+	numerator := new(big.Int).SetUint64(baseWeight)
+	denominator := big.NewInt(1)
+	applyFactor := func(remaining, limit uint64) {
+		if limit == 0 {
+			return
+		}
+		numerator.Mul(numerator, new(big.Int).SetUint64(remaining))
+		denominator.Mul(denominator, new(big.Int).SetUint64(limit))
+	}
+	applyFactor(policy.MaxMeanAbsoluteErrorPercent-accuracy.MeanAbsoluteErrorPercent, policy.MaxMeanAbsoluteErrorPercent)
+	if policy.MaxP95AbsoluteErrorPercent > 0 {
+		applyFactor(policy.MaxP95AbsoluteErrorPercent-accuracy.P95AbsoluteErrorPercent, policy.MaxP95AbsoluteErrorPercent)
+	}
+	if policy.MaxMaximumAbsoluteErrorPercent > 0 {
+		applyFactor(policy.MaxMaximumAbsoluteErrorPercent-accuracy.MaxAbsoluteErrorPercent, policy.MaxMaximumAbsoluteErrorPercent)
+	}
+	if policy.TargetAccuracySamples > 0 {
+		coverage := accuracy.SampleCount
+		if coverage > policy.TargetAccuracySamples {
+			coverage = policy.TargetAccuracySamples
+		}
+		applyFactor(uint64(coverage), uint64(policy.TargetAccuracySamples))
+	}
+	numerator.Quo(numerator, denominator)
+	if !numerator.IsUint64() {
+		return 0
+	}
+	return numerator.Uint64()
 }
