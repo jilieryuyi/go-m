@@ -1,3 +1,4 @@
+- [P10-1292 — Adaptive Pareto pruning for small frontiers](docs/P10-1292.md)
 - [P10-1291 — Verify Pareto fingerprint insertion-order independence](docs/P10-1291.md)
 - [P10-1290 — Fingerprint nested statistics and compare partition strategies](docs/P10-1290.md)
 - [P10-1289 — Partition Pareto states by statistics key sets](docs/P10-1289.md)
