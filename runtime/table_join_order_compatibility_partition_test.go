@@ -482,10 +482,10 @@ func TestJoinOrderParetoCostFeatures(t *testing.T) {
 	if features.MaxGroupWidth < 1 || features.AverageGroupWidth <= 0 {
 		t.Fatalf("invalid group width features: %+v", features)
 	}
-	if features.GlobalPairUpperBound != count*(count-1) {
+	if features.GlobalPairUpperBound != uint64(count*(count-1)) {
 		t.Fatalf("global pair bound=%d, want %d", features.GlobalPairUpperBound, count*(count-1))
 	}
-	if features.PartitionPairUpperBound != stats.DominanceComparisons {
+	if features.PartitionPairUpperBound != uint64(stats.DominanceComparisons) {
 		t.Fatalf("partition pair bound=%d, actual comparisons=%d", features.PartitionPairUpperBound, stats.DominanceComparisons)
 	}
 	if features.PairReductionRatio < 0 || features.PairReductionRatio > 1 {
@@ -576,7 +576,14 @@ func BenchmarkJoinOrderParetoGroupDistribution(b *testing.B) {
 				b.ReportMetric(float64(stats.FingerprintEntries), "fingerprint-entries/op")
 				b.ReportMetric(float64(stats.SortComparisons), "sort-comparisons/op")
 				b.ReportMetric(float64(stats.DominanceComparisons), "comparisons/op")
+				features := estimateJoinOrderParetoCostFeatures(stats)
 				b.ReportMetric(float64(stats.Groups), "groups/op")
+				b.ReportMetric(float64(features.MaxGroupWidth), "max-group-width/op")
+				b.ReportMetric(features.AverageGroupWidth, "avg-group-width/op")
+				b.ReportMetric(float64(features.SingletonGroups), "singleton-groups/op")
+				b.ReportMetric(float64(features.GlobalPairUpperBound), "global-pair-bound/op")
+				b.ReportMetric(float64(features.PartitionPairUpperBound), "partition-pair-bound/op")
+				b.ReportMetric(features.PairReductionRatio, "pair-reduction-ratio/op")
 				b.ReportMetric(float64(frontierWidth), "frontier-width/op")
 			})
 		}
