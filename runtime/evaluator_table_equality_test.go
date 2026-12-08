@@ -119,14 +119,14 @@ func TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails(t *testing.T) {
 	}
 
 	equal, err := state.Next(context)
-	if err != nil {
-		t.Fatalf("resumed equality attempt: %v", err)
-	}
-	if !equal {
-		t.Fatal("resumed equality attempt = false, want true")
+	if equal || !errors.Is(err, leftCloseErr) {
+		t.Fatalf("resumed equality attempt = (%t, %v), want cleanup failure retained from first attempt", equal, err)
 	}
 	if leftCalls != 2 || rightCalls != 2 {
 		t.Fatalf("iterator factory calls = left %d, right %d; want 2 each", leftCalls, rightCalls)
+	}
+	if _, repeatedErr := state.Next(context); repeatedErr != state.terminalErr || !errors.Is(repeatedErr, leftCloseErr) {
+		t.Fatalf("repeated equality attempt error = %v, want stable cleanup error %v", repeatedErr, state.terminalErr)
 	}
 }
 
