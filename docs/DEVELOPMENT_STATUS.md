@@ -1,3 +1,8 @@
+## P10-915 — exact-capacity materialized Table.ToList output
+
+Optimized `Table.ToList` to reserve and allocate the exact outer result-list capacity for plain materialized tables. Lazy/operator-backed sources retain incremental growth. Added regression coverage for values, exact capacity, and retained-byte accounting. Details: `docs/P10-915.md`.
+- Validation remains pending: CI jobs currently fail before runner assignment with empty step lists; local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-914 — exact-capacity materialized Table.ToRows output
 
 Optimized the eager `Table.ToRows` path for plain materialized tables: reserve the exact outer result-slice capacity before allocation and avoid geometric growth. Lazy/operator-backed sources retain capacity-aware incremental growth. Added a regression for output values, exact capacity, and retained-byte accounting. Details: `docs/P10-914.md`.
