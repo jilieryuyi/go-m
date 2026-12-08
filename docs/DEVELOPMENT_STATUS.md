@@ -1,3 +1,7 @@
+## CI execution note — P10-1066
+
+The workflow for Join key-skew telemetry commit `f2363e9` (run `48052726990`) failed all five jobs before runner allocation. Every job reports `runner_id: 0` and zero executed steps. No formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1066 remains unverified pending runner availability.
+
 ## P10-1066 — Join key-skew estimation and telemetry
 
 Extended `JoinBuildMemoryEstimate` with `HashDuplicateRows` and `MaxHashBucketRows`; streaming Join publishes matching execution counters. Duplicate counts sum across Join instances while maximum bucket length uses max aggregation. Composite fallback rows are excluded. Tests cover unique keys, uniform repetition, a 230-row hot key, mixed fallback data, and stats merge semantics. Details: `docs/P10-1066.md`.
