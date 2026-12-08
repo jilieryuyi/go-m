@@ -132,7 +132,14 @@ func (it *expandListColumnIterator) clearPending() {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.listInitialized = false
-	it.items = nil
+	if it.items != nil {
+		// ListIterator owns references to the source list and its construction
+		// context. Expansion may stop before list EOF (for example, explicit
+		// Close or a later permanent row error), so release that cursor here
+			// rather than relying on garbage collection.
+		_ = it.items.Close()
+		it.items = nil
+	}
 	it.itemIndex = 0
 	it.pendingItem = Value{}
 	it.hasPendingItem = false
