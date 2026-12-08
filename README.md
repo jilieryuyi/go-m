@@ -1,3 +1,4 @@
+- [P10-859 — Transactional schema argument staging](docs/P10-859.md)
 - [P10-858 — Transactional materialized and FromRecords construction](docs/P10-858.md)
 - [P10-857 — Transactional Table.FromRows and Table.FromColumns](docs/P10-857.md)
 - [P10-856 — Transactional Table.FromList output ownership](docs/P10-856.md)
