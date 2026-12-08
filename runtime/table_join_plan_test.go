@@ -592,13 +592,28 @@ func TestOptimizeInnerJoinOrderMatchesExhaustiveUniqueKeyWorkOracle(t *testing.T
 				candidates = append(candidates, i)
 			}
 		} else {
-			last := order[len(order)-1]
-			if last > 0 && !used[last-1] {
-				candidates = append(candidates, last-1)
+			// A connected prefix can be extended from any selected vertex,
+			// not merely from the relation appended in the previous step.
+			frontier := make([]bool, len(relations))
+			for _, selected := range order {
+				for _, predicate := range predicates {
+					other := -1
+					if predicate.LeftRelation == selected {
+						other = predicate.RightRelation
+					} else if predicate.RightRelation == selected {
+						other = predicate.LeftRelation
+					}
+					if other >= 0 && !used[other] {
+						frontier[other] = true
+					}
+				}
 			}
-			if last+1 < len(relations) && !used[last+1] {
-				candidates = append(candidates, last+1)
+			for candidate, available := range frontier {
+				if available {
+					candidates = append(candidates, candidate)
+				}
 			}
+
 		}
 		for _, candidate := range candidates {
 			nextRows := rowCounts[candidate]
@@ -631,5 +646,46 @@ func TestOptimizeInnerJoinOrderMatchesExhaustiveUniqueKeyWorkOracle(t *testing.T
 	if !reflect.DeepEqual(plan.RelationOrder, bestOrder) {
 		t.Fatalf("optimizer order=%v, exhaustive lexicographic optimum=%v",
 			plan.RelationOrder, bestOrder)
+	}
+}
+
+
+func TestOptimizeInnerJoinOrderReportsUniformEstimateUnderHotKeySkew(t *testing.T) {
+	leftKeys := make([]int64, 0, 100)
+	rightKeys := make([]int64, 0, 100)
+	for i := 0; i < 91; i++ {
+		leftKeys = append(leftKeys, 1)
+		rightKeys = append(rightKeys, 1)
+	}
+	for key := int64(2); key <= 10; key++ {
+		leftKeys = append(leftKeys, key)
+		rightKeys = append(rightKeys, key)
+	}
+	exactRows := exactJoinCardinalityFromFrequencies(
+		frequencyMapForJoinOracle(leftKeys),
+		frequencyMapForJoinOracle(rightKeys),
+	)
+	if exactRows != 8290 {
+		t.Fatalf("skew oracle rows=%d, want 8290", exactRows)
+	}
+
+	plan, err := OptimizeInnerJoinOrder(
+		[]JoinOrderRelation{
+			{Name: "left", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}},
+			{Name: "right", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}},
+		},
+		[]JoinOrderPredicate{{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 1000 {
+		t.Fatalf("uniform NDV estimate=%v, want 1000", plan.EstimatedRowsAfterStep)
+	}
+	if !plan.UsedHeuristic {
+		t.Fatal("uniform NDV estimate must be marked heuristic when frequency distribution is unavailable")
+	}
+	if plan.EstimatedRowsAfterStep[0] == exactRows {
+		t.Fatal("fixture must expose the error caused by ignoring hot-key frequency")
 	}
 }
