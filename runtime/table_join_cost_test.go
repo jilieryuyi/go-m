@@ -221,8 +221,8 @@ func TestEstimateJoinCostFromUnobservedStatsDoesNotAssumeFallbackOrZeroCandidate
 	if got.HasObservedCandidates {
 		t.Fatalf("missing candidate telemetry was treated as an observed zero: %+v", got)
 	}
-	if got.CandidateCost != 80 {
-		t.Fatalf("unknown distribution should use neutral one-row-per-key estimate, candidate cost = %d, want 80", got.CandidateCost)
+	if got.CandidateCost != 800 || !got.UsedHeuristicCardinality || got.HasObservedBuildDistribution {
+		t.Fatalf("unknown distribution should use square-root cardinality prior: %+v", got)
 	}
 }
 
@@ -271,5 +271,26 @@ func TestEstimateJoinCostUsesObservedCandidatePairs(t *testing.T) {
 	}
 	if observed.WorstCaseCandidateCost != 40000 {
 		t.Fatalf("worst-case bound lost after calibration: %+v", observed)
+	}
+}
+
+func TestEstimateJoinCostUsesObservedCardinalityInsteadOfPrior(t *testing.T) {
+	got := EstimateJoinCost(JoinCostInput{
+		BuildRows: 100, ProbeRows: 20, DuplicateRows: 90,
+	})
+	if got.CandidateCost != 800 || got.UsedHeuristicCardinality || !got.HasObservedBuildDistribution {
+		t.Fatalf("observed duplicate distribution did not override prior: %+v", got)
+	}
+}
+
+func TestIntegerSqrtCeilBoundariesAndOverflow(t *testing.T) {
+	for _, test := range []struct{ n, want uint64 }{
+		{0, 0}, {1, 1}, {2, 2}, {3, 2}, {4, 2}, {8, 3},
+		{9, 3}, {10, 4}, {15, 4}, {16, 4},
+		{^uint64(0), 1<<32},
+	} {
+		if got := integerSqrtCeil(test.n); got != test.want {
+			t.Errorf("integerSqrtCeil(%d)=%d, want %d", test.n, got, test.want)
+		}
 	}
 }
