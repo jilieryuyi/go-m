@@ -1,3 +1,4 @@
+- [P10-1269 — Compare adaptive Join budgets across graph densities](docs/P10-1269.md)
 - [P10-1268 — Quantify stage-level adaptive budget efficiency](docs/P10-1268.md)
 - [P10-1267 — Stage-level adaptive Join budget outcomes](docs/P10-1267.md)
 - [P10-1266 — Correlate adaptive Join expansion with per-seed plan regret](docs/P10-1266.md)
