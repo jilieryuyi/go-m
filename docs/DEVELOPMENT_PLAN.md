@@ -2,7 +2,7 @@
 
 - [x] Detach the private materialized snapshot from its source provenance graph after successful publication.
 - [x] Drop each reader's source-table pointer after it observes the shared snapshot.
-- [x] Release the source pointer on Close before first read.
+- [x] Release source and shared-state references on Close before first read or after publication.
 - [x] Preserve source references across cancellation/transient materialization failure.
 - [x] Add source-graph detachment, original-lineage isolation, retry, and early-Close regressions.
 - [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
