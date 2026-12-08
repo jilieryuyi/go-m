@@ -35,10 +35,12 @@ func FuzzCloneTablePlanNodePreservesTreeAndOwnership(f *testing.F) {
 			t.Fatal("mutating cloned plan changed source storage")
 		}
 
-		// Mutate the source in turn and verify the clone's storage was detached.
+		// Mutate the source in turn and verify the already-mutated clone is
+		// still unchanged by writes through the source's backing arrays.
+		cloneAfterMutation := cloneTablePlanNode(clone)
 		mutateFuzzTablePlanNode(&source)
-		if !reflect.DeepEqual(cloneTablePlanNode(expected), expected) {
-			t.Fatal("source mutation changed the detached expected snapshot")
+		if !reflect.DeepEqual(clone, cloneAfterMutation) {
+			t.Fatal("mutating source plan changed cloned storage")
 		}
 	})
 }
