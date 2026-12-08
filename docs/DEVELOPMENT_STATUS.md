@@ -1,3 +1,8 @@
+## P10-984 — Distinct terminal comparer error after budget handoff
+
+Added a three-way regression for ordinary Distinct and both fused Filter/Project/Distinct orders. A first unique row retains fallback-index budget under one EvaluationContext; the next call transfers ownership to a second context, then the comparer returns a terminal sentinel error. Assertions cover error identity, complete release from both contexts, clearing of retained Distinct state, exactly-once callbacks/source reads, and safe Close after terminal cleanup. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-984.md`.
+- Go compiler/test, race, and vet results remain unavailable in this environment.
+
 ## P10-983 — Distinct fallback budget refund after context handoff and Close
 
 Added ordinary Distinct and both fused execution orders. Each retains fallback entries, fails a growth reservation, transfers the retained balance to an exact-size new EvaluationContext, fails growth again, then explicitly closes twice. Assertions verify old/new owner charges, complete refund to the latest owner, and clearing of retained fallback/pending state. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-983.md`.
