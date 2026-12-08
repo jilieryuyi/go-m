@@ -5287,3 +5287,8 @@ Changed Join DP singleton initialization and candidate transitions to leave `val
 ## P10-1194 — Copy-on-write Join DP statistics maps
 
 Changed `distinct` and `maxFrequency` propagation to share immutable parent maps until a value actually changes. The first real mutation clones the map; subsequent writes remain branch-local. Untouched branches reuse the parent map directly. Added focused tests for unchanged-write sharing, branch isolation, new-key insertion, and fallback lookup. This preserves the existing flat-map state/signature representation and does not introduce overlay chains. Tests/benchmarks have not been run locally; no measured allocation reduction is claimed. Details: `docs/P10-1194.md`.
+
+
+## P10-1195 — Reusable Join DP signature workspace
+
+Introduced an optimizer-local `joinOrderSignatureWorkspace` that reuses distinct-key, value-distribution-key, and bucket-value sorting slices across singleton and candidate-state signatures. The optimizer also reuses the sorted signature-key slice across subset frontiers. Signatures are still returned as independent strings, and workspace buffers remain local to one optimizer invocation. Added randomized insertion-order coverage with repeated workspace reuse, mixed-shape workspace regression coverage, a workspace allocation benchmark, and eager-clone/COW unchanged-write/first-mutation benchmarks. Existing 8/10/12-relation star and sparse topology benchmarks already cover the requested shapes. Tests and benchmarks have not been run locally; no measured performance claim is made. Details: `docs/P10-1195.md`.
