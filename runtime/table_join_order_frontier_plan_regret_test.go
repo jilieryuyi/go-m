@@ -657,8 +657,9 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				t.Fatalf("%s density has expansion events without extra slots", density)
 			}
 			gapBenefitPerSlot := group.gapBenefit / uint64(group.expansionSlots)
-			t.Logf("adaptive_density_summary density=%s runs=%d mean_edges=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d gap_benefit_total=%d gap_benefit_per_slot=%d regret_improved_runs=%d no_regret_win_runs=%d",
-				density, group.runs, group.totalEdges/group.runs, group.expandedRuns,
+			t.Logf("adaptive_density_topology_summary group=%s runs=%d mean_edges=%d mean_max_degree=%d mean_cycle_rank=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d gap_benefit_total=%d gap_benefit_per_slot=%d regret_improved_runs=%d no_regret_win_runs=%d",
+				density, group.runs, group.totalEdges/group.runs,
+				group.totalMaxDegree/group.runs, group.totalCycleRank/group.runs, group.expandedRuns,
 				group.expansionEvents, group.expansionSlots, group.gapNarrowedEvents,
 				group.gapBenefit, gapBenefitPerSlot, group.regretImprovedRuns, group.noRegretWinRuns)
 		}
