@@ -122,3 +122,16 @@ func TestJoinOrderAccuracyTrackerSeparatesStatisticsDrift(t *testing.T) {
 	after:=tracker.Snapshot()
 	if len(after)<=len(before){t.Fatalf("statistics drift should create new stage identities: before=%d after=%d",len(before),len(after))}
 }
+
+func TestJoinOrderAccuracyTrackerBoundsDistinctStageFingerprints(t *testing.T) {
+	relations,predicates,_,planID:=accuracyFixture(t)
+	tracker,_:=NewJoinOrderAccuracyTracker(1)
+	for i:=0;i<20;i++ {
+		changed:=append([]JoinOrderRelation(nil),relations...)
+		changed[0].Rows+=uint64(i)
+		plan,err:=OptimizeInnerJoinOrder(changed,predicates);if err!=nil{t.Fatal(err)}
+		feedback,_:=NewJoinExecutionFeedbackForExecution(planID,string(rune(100+i)),plan.EstimatedRowsAfterStep)
+		if err:=tracker.Observe(planID,changed,predicates,plan,feedback);err!=nil{t.Fatal(err)}
+	}
+	if got:=len(tracker.Snapshot());got>16{t.Fatalf("distinct stage history exceeded its bound: %d",got)}
+}
