@@ -858,3 +858,36 @@ func TestMaterializeCloseFailureRollsBackSnapshotReservation(t *testing.T) {
 		t.Fatalf("retained bytes after close failure = %d, want complete reservation rollback", got)
 	}
 }
+
+
+func TestSliceTableIteratorReleasesRowsAfterFinalYield(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	last := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(2)},
+		RecordField{Name: "payload", Value: ListValue(TextValue("nested"))},
+	)
+	source := []Value{first, last}
+	iterator := &sliceTableIterator{rows: source}
+
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || got.String() != first.String() {
+		t.Fatalf("first Next() = (%s, %t, %v)", got.String(), ok, err)
+	}
+	if iterator.rows == nil {
+		t.Fatal("iterator released source before yielding the final row")
+	}
+
+	got, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || got.String() != last.String() {
+		t.Fatalf("final Next() = (%s, %t, %v)", got.String(), ok, err)
+	}
+	if iterator.rows != nil || iterator.index != 0 {
+		t.Fatal("iterator retained source rows after yielding the final row")
+	}
+	if got.String() != last.String() {
+		t.Fatalf("returned final row changed after source release: %s", got.String())
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next() after final yield = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+}
