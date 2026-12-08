@@ -1481,3 +1481,13 @@ After successful right-side materialization, streaming Join drops the original b
 - The residual distribution remains usable only for a single connecting predicate; multi-predicate and additional-selectivity paths do not propagate it as an exact output histogram.
 - Local Go tests, race detector, and vet were not executed. CI runs continue to fail across independent jobs including runner smoke; downloadable logs remain unavailable, so the cause is unresolved.
 - Details: `docs/P10-1335.md`.
+
+
+## P10-1336 — Residual selectivity with multiple Join predicates
+
+- Fixed a cardinality gap: a valid exact residual frequency map on the first connecting predicate was previously omitted when the same transition had additional connecting predicates.
+- The optimizer now validates that distribution and applies its exact filtered/raw row ratio as a selectivity factor to the combined multi-predicate estimate.
+- Single-predicate joins still retain the filtered exact histogram; multi-predicate joins do not propagate that predicate-specific histogram as if it described the complete output.
+- Added a regression with 62 first-predicate equality matches, a 6/62 residual reduction, and a 1/2 second-predicate selectivity; expected estimate is 3 rows and remains heuristic due to predicate correlation.
+- Local Go tests, race detector, and vet were not executed in this session.
+- Details: `docs/P10-1336.md`.
