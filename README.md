@@ -1,3 +1,4 @@
+- [P10-1058 — Pre-size canonical table key builders](docs/P10-1058.md)
 - [P10-1057 — Join fallback and selectivity benchmark expansion](docs/P10-1057.md)
 - [P10-1045 — Shape-bucket Distinct fallback comparisons](docs/P10-1045.md)
 - [P10-1044 — Verify composite Group key framing](docs/P10-1044.md)
