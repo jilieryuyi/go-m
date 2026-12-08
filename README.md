@@ -1,3 +1,4 @@
+- [P10-984 — Distinct terminal comparer error after budget handoff](docs/P10-984.md)
 - [P10-983 — Distinct fallback budget refund after context handoff and Close](docs/P10-983.md)
 - [P10-982 — Fused Distinct fallback growth retry](docs/P10-982.md)
 - [P10-981 — Fused comparer retry across retained-budget transfer failure](docs/P10-981.md)
