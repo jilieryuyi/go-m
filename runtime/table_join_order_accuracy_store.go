@@ -364,7 +364,7 @@ func (store *FileJoinOrderAccuracyStore) writeSnapshotAtomically(path string, da
 
 func joinAccuracyTempPrefix(snapshotPath string) string {
 	sum := sha256.Sum256([]byte(filepath.Clean(snapshotPath)))
-	return fmt.Sprintf(".join-accuracy-%x-", sum[:8])
+	return fmt.Sprintf(".join-accuracy-%x-", sum[:])
 }
 
 func joinAccuracyTempPattern(snapshotPath string) string {
