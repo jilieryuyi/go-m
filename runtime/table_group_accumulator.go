@@ -84,6 +84,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	defer workingSet.Release()
 	createdAccumulators := make([]TableAccumulator, 0)
 	createdAccumulatorPointers := make(map[any]struct{})
+	createdAccumulatorMaps := make(map[uintptr]struct{})
 	defer func() {
 		for i := len(createdAccumulators)-1; i >= 0; i-- {
 			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
@@ -250,7 +251,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 						return nil, fmt.Errorf("group aggregation %q factory returned a typed nil accumulator", aggregation.Name)
 					}
 				}
-				if accumulatorValue.Kind() == reflect.Ptr {
+				switch accumulatorValue.Kind() {
+				case reflect.Ptr:
 					// The dynamic key is a pointer-backed interface and is
 					// therefore comparable even when non-pointer accumulator
 					// implementations are not comparable.
@@ -258,6 +260,15 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
 					}
 					createdAccumulatorPointers[state.accumulators[i]] = struct{}{}
+				case reflect.Map:
+					// Named map types may implement accumulator methods using
+					// value receivers. Their interface values are not comparable,
+					// but Pointer identifies the shared map allocation.
+					mapPointer := accumulatorValue.Pointer()
+					if _, exists := createdAccumulatorMaps[mapPointer]; exists {
+						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
+					}
+					createdAccumulatorMaps[mapPointer] = struct{}{}
 				}
 				createdAccumulators = append(createdAccumulators, state.accumulators[i])
 				// Register ownership before observing cancellation so the deferred
