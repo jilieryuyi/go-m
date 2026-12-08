@@ -296,3 +296,71 @@ func TestTableBufferDelayedFailedPartialMaterializationRollsBackSnapshotBytes(t 
 		t.Fatalf("source iterator close count=%d, want exactly once", iterator.closed)
 	}
 }
+
+func TestTableBufferDelayedTransientFailureCanRetryAndPublishSnapshot(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	first := &delayedBufferCancelAfterFirstRowIterator{
+		row: retryTestRow(1),
+		cancel: cancel,
+	}
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	var opens int
+	var second *trackedBufferTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		if opens == 1 {
+			return first, nil
+		}
+		second = &trackedBufferTableIterator{rows: rows}
+		return second, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := result.Table()
+
+	failedContext := NewEvaluationContextWithContext(host)
+	if _, countErr := buffered.CountRows(failedContext); !errors.Is(countErr, context.Canceled) {
+		t.Fatalf("first CountRows error = %v, want context.Canceled", countErr)
+	}
+	if got := failedContext.BytesConsumed(); got != 0 {
+		t.Fatalf("failed materialization retained %d bytes, want zero", got)
+	}
+	if first.closed != 1 {
+		t.Fatalf("first source iterator close count=%d, want exactly once", first.closed)
+	}
+	if opens != 1 {
+		t.Fatalf("source opened %d times after transient failure, want one", opens)
+	}
+
+	retryContext := NewEvaluationContext()
+	if count, countErr := buffered.CountRows(retryContext); countErr != nil || count != int64(len(rows)) {
+		t.Fatalf("retry CountRows=%d err=%v, want %d rows", count, countErr, len(rows))
+	}
+	if got := retryContext.BytesConsumed(); got == 0 {
+		t.Fatal("successful retry did not retain and charge the published snapshot")
+	}
+	if opens != 2 {
+		t.Fatalf("source opened %d times after retry, want exactly two", opens)
+	}
+	if second == nil || second.closed != 1 {
+		t.Fatalf("retry source iterator=%v, want one iterator closed exactly once", second)
+	}
+
+	// A later independent traversal must reuse the published snapshot rather
+	// than opening the source or charging the retained snapshot a second time.
+	laterContext := NewEvaluationContext()
+	if count, countErr := buffered.CountRows(laterContext); countErr != nil || count != int64(len(rows)) {
+		t.Fatalf("later CountRows=%d err=%v, want %d rows", count, countErr, len(rows))
+	}
+	if got := laterContext.BytesConsumed(); got != 0 {
+		t.Fatalf("later reader charged %d bytes for an existing snapshot, want zero", got)
+	}
+	if opens != 2 {
+		t.Fatalf("source reopened after snapshot publication: opens=%d, want 2", opens)
+	}
+}
