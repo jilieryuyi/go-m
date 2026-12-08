@@ -66,6 +66,26 @@ func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, b
 
 func joinOrderKeyName(keys []string) string { return strings.Join(keys, "\x1f") }
 
+func joinOrderPredicatePriority(predicate JoinOrderPredicate, relations []JoinOrderRelation, state joinOrderDPState, candidate int) (uint64, string) {
+	leftKeys, rightKeys, _ := joinOrderPredicateKeys(predicate)
+	priorRelation := predicate.LeftRelation
+	priorKeys, candidateKeys := leftKeys, rightKeys
+	if predicate.LeftRelation == candidate {
+		priorRelation = predicate.RightRelation
+		priorKeys, candidateKeys = rightKeys, leftKeys
+	}
+	priorID := fmt.Sprintf("%d:%s", priorRelation, joinOrderKeyName(priorKeys))
+	priorNDV := state.distinct[priorID]
+	candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
+	denominator := maxUint64(priorNDV, candidateNDV)
+	if denominator == 0 { denominator = ^uint64(0) }
+	identity := fmt.Sprintf("%d:%s|%d:%s|%d/%d",
+		predicate.LeftRelation, joinOrderKeyName(leftKeys),
+		predicate.RightRelation, joinOrderKeyName(rightKeys),
+		predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator)
+	return denominator, identity
+}
+
 // applyJoinResidualSelectivity scales an equality-join cardinality by a
 // caller-supplied rational selectivity. Big integers keep the operation exact
 // even when rows*numerator exceeds uint64; the final result is bounded by rows.
@@ -232,6 +252,12 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				if mask&(uint64(1)<<other) != 0 { connecting = append(connecting, predicateIndex) }
 			}
 			if len(connecting) == 0 { continue }
+			sort.Slice(connecting, func(i, j int) bool {
+				leftRank, leftID := joinOrderPredicatePriority(predicates[connecting[i]], relations, state, candidate)
+				rightRank, rightID := joinOrderPredicatePriority(predicates[connecting[j]], relations, state, candidate)
+				if leftRank != rightRank { return leftRank < rightRank }
+				return leftID < rightID
+			})
 
 			first := predicates[connecting[0]]
 			leftKeys, rightKeys, _ := joinOrderPredicateKeys(first)
