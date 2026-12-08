@@ -89,8 +89,11 @@ func TestAnalyzeJoinExecutionFeedbackFromPlan(t *testing.T) {
 	}
 	fingerprint, err := TablePlanFingerprint(tablePlan)
 	if err != nil { t.Fatal(err) }
+	joinFingerprint, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil { t.Fatal(err) }
 	snapshot := TableExecutionStatsSnapshot{
 		PlanFingerprint: fingerprint,
+		JoinOrderPlanFingerprint: joinFingerprint,
 		Closed: true,
 		Completed: true,
 		Nodes: map[string]TableOperatorStats{
@@ -114,8 +117,11 @@ func TestAnalyzeJoinExecutionFeedbackForPlanUsesContentFingerprint(t *testing.T)
 	tablePlan := TablePlanNode{ID: "n0", Operation: "Join"}
 	fingerprint, err := TablePlanFingerprint(tablePlan)
 	if err != nil { t.Fatal(err) }
+	joinFingerprint, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil { t.Fatal(err) }
 	snapshot := TableExecutionStatsSnapshot{
 		PlanFingerprint: fingerprint,
+		JoinOrderPlanFingerprint: joinFingerprint,
 		Closed: true,
 		Completed: true,
 		Nodes: map[string]TableOperatorStats{"n0": {RowsOut: 7, RowsOutObserved: true}},
@@ -163,5 +169,33 @@ func TestNewTableExecutionStatsCapturesPlanFingerprint(t *testing.T) {
 	snapshot := newTableExecutionStats(plan).Snapshot()
 	if snapshot.PlanFingerprint != expected {
 		t.Fatalf("snapshot plan fingerprint = %q, want %q", snapshot.PlanFingerprint, expected)
+	}
+}
+
+
+func TestAnalyzeJoinExecutionFeedbackFromPlanRejectsMismatchedOptimizerFingerprint(t *testing.T) {
+	joinPlan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{3}}
+	tablePlan := TablePlanNode{ID: "n0", Operation: "Join"}
+	fingerprint, err := TablePlanFingerprint(tablePlan)
+	if err != nil { t.Fatal(err) }
+	snapshot := TableExecutionStatsSnapshot{
+		PlanFingerprint: fingerprint,
+		JoinOrderPlanFingerprint: "wrong-optimizer-plan",
+		Closed: true,
+		Completed: true,
+		Nodes: map[string]TableOperatorStats{"n0": {RowsOut: 3, RowsOutObserved: true}},
+		NodeOperations: map[string]string{"n0": "Join"},
+	}
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromPlan("plan-id", joinPlan, tablePlan, snapshot); err == nil {
+		t.Fatal("expected mismatched optimizer plan fingerprint to fail")
+	}
+}
+
+func TestNewTableExecutionStatsAssignsDistinctExecutionIDs(t *testing.T) {
+	plan := TablePlanNode{ID: "n0", Operation: "Scan"}
+	first := newTableExecutionStats(plan).Snapshot()
+	second := newTableExecutionStats(plan).Snapshot()
+	if first.ExecutionID == "" || second.ExecutionID == "" || first.ExecutionID == second.ExecutionID {
+		t.Fatalf("execution IDs must be non-empty and distinct: %q, %q", first.ExecutionID, second.ExecutionID)
 	}
 }
