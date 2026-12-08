@@ -1265,7 +1265,7 @@ func (crashAfterRenameJoinAccuracyFileOps) CreateTemp(dir, pattern string) (join
 	return (osJoinAccuracyAtomicFileOps{}).CreateTemp(dir, pattern)
 }
 
-func (ops crashAfterRenameJoinAccuracyFileOps) Rename(oldPath, newPath string) error {
+func (ops *crashAfterRenameJoinAccuracyFileOps) Rename(oldPath, newPath string) error {
 	if err := (osJoinAccuracyAtomicFileOps{}).Rename(oldPath, newPath); err != nil {
 		return err
 	}
@@ -1297,7 +1297,7 @@ func TestJoinAccuracyStoreCrashAfterRenameHelper(t *testing.T) {
 	}
 	store := &FileJoinOrderAccuracyStore{
 		Path: path,
-		fileOps: crashAfterRenameJoinAccuracyFileOps{mode: mode},
+		fileOps: &crashAfterRenameJoinAccuracyFileOps{mode: mode},
 	}
 	tracker, err := NewJoinOrderAccuracyTracker(3)
 	if err != nil {
