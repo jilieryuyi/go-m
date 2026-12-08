@@ -1,3 +1,7 @@
+## P10-845 — Table.View over delayed Table.Buffer publication retry
+
+Added `runtime/table_view_delayed_buffer_publication_retry_test.go`. The test composes Table.View.GetRows with a delayed Table.Buffer table, cancels the first consumer at the source EOF/publication boundary, then verifies retry on the same view iterator and traversal from an independent view iterator. It asserts that the delayed source is opened and closed exactly once. Test-only; no production/API/dependency change. Validation is pending and exact-HEAD focused, race, full-suite, and vet runs remain required.
+
 ## P10-844 — Repeated consumer cancellation after delayed snapshot publication
 
 Added `runtime/stdlib_table_buffer_delayed_publication_retry_test.go` and `docs/P10-844.md`. The source cancels the first consumer context at EOF, after delayed materialization has published its snapshot. The same consumer then encounters a second, pre-canceled EvaluationContext before successfully resuming; an independent reader also traverses the published snapshot. Assertions cover complete ordered rows, consumer-local cancellation, and exactly-once source factory/Close. This is test-only; no production/API/dependency change. Validation has not been executed in this environment. Exact-HEAD focused, race, full-suite, and vet runs remain required.
