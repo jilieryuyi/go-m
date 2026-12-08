@@ -15,6 +15,7 @@ type JoinOrderExecutionDescriptor struct {
 	Fingerprint string `json:"fingerprint"`
 	RelationOrder []int `json:"relationOrder"`
 	Steps []JoinOrderExecutionStep `json:"steps"`
+	JoinNodeIDsInExecutionOrder []string `json:"joinNodeIdsInExecutionOrder"`
 }
 
 // cloneJoinOrderExecutionDescriptor detaches all mutable slices before the
@@ -25,6 +26,7 @@ func cloneJoinOrderExecutionDescriptor(source *JoinOrderExecutionDescriptor) *Jo
 		Fingerprint: source.Fingerprint,
 		RelationOrder: append([]int(nil), source.RelationOrder...),
 		Steps: make([]JoinOrderExecutionStep, len(source.Steps)),
+		JoinNodeIDsInExecutionOrder: append([]string(nil), source.JoinNodeIDsInExecutionOrder...),
 	}
 	for i, step := range source.Steps {
 		clone.Steps[i] = step
@@ -33,10 +35,11 @@ func cloneJoinOrderExecutionDescriptor(source *JoinOrderExecutionDescriptor) *Jo
 	return clone
 }
 
-func newJoinOrderExecutionDescriptor(plan JoinOrderPlan, steps []JoinOrderExecutionStep) (*JoinOrderExecutionDescriptor, error) {
+func newJoinOrderExecutionDescriptor(plan JoinOrderPlan, steps []JoinOrderExecutionStep, joinNodeIDs []string) (*JoinOrderExecutionDescriptor, error) {
 	descriptor := &JoinOrderExecutionDescriptor{
 		RelationOrder: append([]int(nil), plan.RelationOrder...),
 		Steps: make([]JoinOrderExecutionStep, len(steps)),
+		JoinNodeIDsInExecutionOrder: append([]string(nil), joinNodeIDs...),
 	}
 	for i, step := range steps {
 		descriptor.Steps[i] = step
@@ -45,7 +48,8 @@ func newJoinOrderExecutionDescriptor(plan JoinOrderPlan, steps []JoinOrderExecut
 	payload := struct {
 		RelationOrder []int `json:"relationOrder"`
 		Steps []JoinOrderExecutionStep `json:"steps"`
-	}{RelationOrder: descriptor.RelationOrder, Steps: descriptor.Steps}
+		JoinNodeIDsInExecutionOrder []string `json:"joinNodeIdsInExecutionOrder"`
+	}{RelationOrder: descriptor.RelationOrder, Steps: descriptor.Steps, JoinNodeIDsInExecutionOrder: descriptor.JoinNodeIDsInExecutionOrder}
 	encoded, err := json.Marshal(payload)
 	if err != nil { return nil, fmt.Errorf("marshal Join execution descriptor: %w", err) }
 	sum := sha256.Sum256(encoded)
@@ -72,10 +76,20 @@ func ValidateJoinOrderExecutionSnapshot(plan JoinOrderPlan, snapshot TableExecut
 	if len(snapshot.JoinOrderExecutionSteps) != len(plan.RelationOrder)-1 {
 		return fmt.Errorf("execution snapshot Join execution descriptor has an invalid step count")
 	}
+	if len(snapshot.JoinOrderJoinNodeIDsInExecutionOrder) != len(snapshot.JoinOrderExecutionSteps) {
+		return fmt.Errorf("execution snapshot Join node mapping does not match the number of execution steps")
+	}
+	seenNodeIDs := make(map[string]struct{}, len(snapshot.JoinOrderJoinNodeIDsInExecutionOrder))
+	for _, id := range snapshot.JoinOrderJoinNodeIDsInExecutionOrder {
+		if id == "" { return fmt.Errorf("execution snapshot contains an empty Join node ID") }
+		if _, exists := seenNodeIDs[id]; exists { return fmt.Errorf("execution snapshot repeats Join node ID %q", id) }
+		seenNodeIDs[id] = struct{}{}
+	}
 	descriptor := &JoinOrderExecutionDescriptor{
 		Fingerprint: snapshot.JoinOrderExecutionFingerprint,
 		RelationOrder: append([]int(nil), snapshot.JoinOrderRelationOrder...),
 		Steps: make([]JoinOrderExecutionStep, len(snapshot.JoinOrderExecutionSteps)),
+		JoinNodeIDsInExecutionOrder: append([]string(nil), snapshot.JoinOrderJoinNodeIDsInExecutionOrder...),
 	}
 	for i, step := range snapshot.JoinOrderExecutionSteps {
 		descriptor.Steps[i] = step
@@ -84,7 +98,7 @@ func ValidateJoinOrderExecutionSnapshot(plan JoinOrderPlan, snapshot TableExecut
 			return fmt.Errorf("execution snapshot Join execution step %d does not match optimizer order", i+1)
 		}
 	}
-	expected, err := newJoinOrderExecutionDescriptor(plan, descriptor.Steps)
+	expected, err := newJoinOrderExecutionDescriptor(plan, descriptor.Steps, descriptor.JoinNodeIDsInExecutionOrder)
 	if err != nil { return err }
 	if expected.Fingerprint != descriptor.Fingerprint {
 		return fmt.Errorf("execution snapshot Join execution descriptor fingerprint is inconsistent")
