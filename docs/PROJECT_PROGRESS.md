@@ -1,3 +1,7 @@
+## P10-890 — nested TransformColumns / TransformRows context handoff
+
+Added an M-source integration regression for `Table.FromRows -> Table.TransformColumns -> Table.TransformRows`. Successive generated list items are requested using distinct EvaluationContexts, then validated for transformed values and EOF behavior. Covers parser/stdlib integration, nested lazy iterator ownership, memoization, and context handoff. Runtime behavior and public APIs unchanged.
+
 ## P10-889 — TransformRows cancellation at row-budget admission
 
 Fixed a cancellation race in Table.TransformRows row-budget admission: after a failed row charge, the generator now checks host cancellation before classifying the budget error. Cancellation preserves the pending row/source for fresh-context retry instead of making the generator terminal. Added deterministic threshold-context regression for no premature close, no source reread, and successful retry. No public API/dependency/StandardLibraryVersion change. Local Go execution unavailable; CI checked separately.

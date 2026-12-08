@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"testing"
+	"testing"\n\t"errors"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -140,5 +140,62 @@ func TestMSourceExecutesTransformFilterProjectDistinctEndToEnd(t *testing.T) {
 	columns := result.Columns()
 	if len(columns) != 2 || columns[1].Name != "amount" || columns[1].Type == nil || columns[1].TypeName != "number" {
 		t.Fatalf("projected amount schema = %#v, want number", columns)
+	}
+}
+
+
+// P10-890 exercises nested lazy ownership across a real M expression:
+// TransformColumns supplies a lazy table iterator to TransformRows' memoized
+// list generator. Different consumer contexts demand successive list items.
+func TestMSourceNestedTransformColumnsAndRowsAcrossContexts(t *testing.T) {
+	source := `let
+		input = Table.FromRows(
+			{{1, 10}, {2, 20}, {3, 30}},
+			{"id", "amount"}
+		),
+		columns = Table.TransformColumns(
+			input,
+			{{"amount", each _ * 2, type number}}
+		),
+		rows = Table.TransformRows(columns, each _)
+	in
+		rows`
+
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M query: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatalf("install standard library: %v", err)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil {
+		t.Fatalf("evaluate nested M query: %v", err)
+	}
+	if value.Kind() != KindList {
+		t.Fatalf("nested M query returned %v, want list", value.Kind())
+	}
+
+	for i, expected := range []struct{ id, amount string }{
+		{"1", "20"}, {"2", "40"}, {"3", "60"},
+	} {
+		// Successive demands intentionally use different EvaluationContexts.
+		ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+		row, itemErr := value.ListItem(ctx, int64(i))
+		if itemErr != nil {
+			t.Fatalf("ListItem(%d): %v", i, itemErr)
+		}
+		id, foundID, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+		if fieldErr != nil || !foundID || id.String() != expected.id {
+			t.Fatalf("row %d id=(%v,%t,%v), want %s", i, id, foundID, fieldErr, expected.id)
+		}
+		amount, foundAmount, fieldErr := row.FieldWithContext("amount", NewEvaluationContext())
+		if fieldErr != nil || !foundAmount || amount.String() != expected.amount {
+			t.Fatalf("row %d amount=(%v,%t,%v), want %s", i, amount, foundAmount, fieldErr, expected.amount)
+		}
+	}
+	if _, err := value.ListItem(NewEvaluationContext(), 3); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("nested list EOF error=%v, want ErrListIndexOutOfRange", err)
 	}
 }
