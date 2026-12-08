@@ -1,3 +1,7 @@
+# P10-1145 — Atomic snapshot write fault injection
+
+Added per-store private file-operation injection and deterministic failure tests for CreateTemp, Write, file Sync, Close, and Rename. Pre-rename failures must preserve destination bytes and remove temporary files. Added Save-level primary rename failure recovery coverage. Directory Sync remains explicitly best-effort after Rename. Subprocess crash tests and exact-HEAD validation remain pending; no Go test/race/vet/gofmt pass is claimed. Details: docs/P10-1145.md.
+
 Follow-up hardening: backup rotation now preserves the highest valid generation regardless of slot; schema probing classifies future versions before strict field decoding, including future-only fields. Added matching regression tests. Exact-HEAD execution remains pending.
 
 # P10-1144 — Join accuracy snapshot integrity and recovery provenance
