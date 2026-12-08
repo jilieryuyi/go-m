@@ -23,10 +23,14 @@ func TestJoinOrderStatisticsPerturbationRegret(t *testing.T) {
 		{name: "ndv_underestimated_4x", ndvNumerator: 1, ndvDenominator: 4, frequencyNumerator: 1, frequencyDenominator: 1},
 		{name: "ndv_overestimated_2x", ndvNumerator: 2, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 1},
 		{name: "ndv_overestimated_4x", ndvNumerator: 4, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 1},
+		{name: "ndv_underestimated_8x", ndvNumerator: 1, ndvDenominator: 8, frequencyNumerator: 1, frequencyDenominator: 1},
+		{name: "ndv_overestimated_8x", ndvNumerator: 8, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 1},
 		{name: "skew_underestimated_2x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 2},
 		{name: "skew_underestimated_4x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 4},
 		{name: "skew_overestimated_2x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 2, frequencyDenominator: 1},
 		{name: "skew_overestimated_4x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 4, frequencyDenominator: 1},
+		{name: "skew_underestimated_8x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 8},
+		{name: "skew_overestimated_8x", ndvNumerator: 1, ndvDenominator: 1, frequencyNumerator: 8, frequencyDenominator: 1},
 		{name: "conflicting_errors", ndvNumerator: 4, ndvDenominator: 1, frequencyNumerator: 1, frequencyDenominator: 4},
 	}
 	scale := func(value, numerator, denominator, ceiling uint64) uint64 {
@@ -91,6 +95,16 @@ func TestJoinOrderStatisticsPerturbationRegret(t *testing.T) {
 				}
 				if capacity == 0 && diagnostics.CapacityLimitedEvents != 0 {
 					t.Fatalf("adaptive capacity reported explicit clamps: %+v", diagnostics)
+				}
+				repeated, repeatErr := optimizeInnerJoinOrderWithFrontierDiagnostics(
+					relations, predicates, nil, capacity, new(joinOrderFrontierDiagnostics))
+				if repeatErr != nil {
+					t.Fatalf("capacity %d repeated optimization: %v", capacity, repeatErr)
+				}
+				if repeated.EstimatedWork != plan.EstimatedWork ||
+					repeated.UsedHeuristic != plan.UsedHeuristic ||
+					fmt.Sprint(repeated.RelationOrder) != fmt.Sprint(plan.RelationOrder) {
+					t.Fatalf("capacity %d is non-deterministic: first=%+v repeated=%+v", capacity, plan, repeated)
 				}
 				regret := plan.EstimatedWork - oracle.work
 				t.Logf("profile=%s capacity=%d oracle_orders=%d oracle_work=%d work=%d regret=%d heuristic=%t peak=%d limited=%d order=%v",
