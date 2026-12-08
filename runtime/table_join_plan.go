@@ -1090,13 +1090,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				continue
 			}
 			current, exists := leastSkewByKey[key]
-			if !exists || compareJoinOrderSkewRatio(
+			comparison := -1
+			if exists {
+				comparison = compareJoinOrderSkewRatio(
 					frequency, ndv, item.state.rows,
 					current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
-				) < 0 || (compareJoinOrderSkewRatio(
-					frequency, ndv, item.state.rows,
-					current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
-				) == 0 && less(item, current)) {
+				)
+			}
+			if !exists || comparison < 0 || (comparison == 0 && less(item, current)) {
 				leastSkewByKey[key] = item
 			}
 		}
@@ -1131,7 +1132,7 @@ func compareJoinOrderSkewRatio(leftFrequency, leftNDV, leftRows, rightFrequency,
 	return left.Cmp(right)
 }
 
- // OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
+// OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
 // left-deep order. Cyclic graphs and multiple predicates between a relation
 // pair are supported. Each subset retains distinct path-dependent statistical
 // states, deduplicating equivalent row-count/NDV signatures. The bounded
