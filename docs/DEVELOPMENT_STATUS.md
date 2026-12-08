@@ -1,3 +1,5 @@
+Additional P10-1063 accounting-transfer fix `1bb79b0` was also followed by workflow run `48051137497`; all five jobs again failed before runner allocation (`runner_id: 0`, zero steps). This does not provide a source-code test result.
+
 ## CI execution note — P10-1063
 
 The workflow for local streaming Group key-vector accounting `6557066` (run `48051057708`) failed all five jobs before runner allocation. Every job reports `runner_id: 0` and zero executed steps. No formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1063 remains unverified pending runner availability.
