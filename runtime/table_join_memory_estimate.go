@@ -24,6 +24,9 @@ type JoinBuildMemoryEstimate struct {
 	RightMatchTracking  int64
 	HashIndexBase       int64
 	HashKeyStorage      int64
+	// HashDistinctKeys counts unique hashable build keys. It exposes index
+	// cardinality separately from BuildRows and bucket-entry volume.
+	HashDistinctKeys    int
 	HashBucketEntries   int64
 	HashBucketCapacitySlack int64
 	CompositeFallbackRows int64
@@ -135,6 +138,7 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		if _, exists := estimateKeys[key]; !exists {
 			estimate.HashKeyStorage, err = checkedJoinEstimateAdd(estimate.HashKeyStorage, tableHashIndexKeyEntryBytes(key))
 			if err != nil { return JoinBuildMemoryEstimate{}, err }
+			estimate.HashDistinctKeys++
 			estimateKeys[key] = struct{}{}
 		}
 		estimate.HashBucketEntries, err = checkedJoinEstimateAdd(estimate.HashBucketEntries, tableHashIndexRowSlotBytes)
