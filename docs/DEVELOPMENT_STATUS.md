@@ -1,3 +1,10 @@
+## P10-1128 — Strict Join execution report to optimizer feedback adapter
+
+Added `JoinExecutionFeedbackFromReport` to convert builder-validated, detached Join execution reports into optimizer feedback without losing plan or execution identity. The adapter preserves stage order and copies observed cardinalities; it rejects malformed stage counts/ordinals, relation-order mismatches, duplicate or inconsistent Join node IDs, missing or inconsistent output observations, and invalid/duplicate predicate mappings. Added valid multi-stage conversion, source-alias isolation, and malformed-report matrix tests.
+
+Validation remains unverified: the latest GitHub Actions jobs fail before any workflow steps execute (empty step arrays). No passing Go test, race, vet, fuzz, formatting, or benchmark result is claimed. Details: `docs/P10-1128.md`.
+
+
 ## P10-1116 补充 — Histogram 顺序兼容
 
 统计可信度分类对 Histogram 采用多重集合比较，先排序副本再与精确频率桶比较，符合 `JoinOrderRelation` 对输入顺序不作要求的约定；增加了乱序但内容一致的回归用例。Commits: `f3b932a`, `b8b0653`, `1c588f6`.
