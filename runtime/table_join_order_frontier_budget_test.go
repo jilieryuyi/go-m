@@ -780,3 +780,32 @@ func TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage(t *testin
 		}
 	}
 }
+
+// TestJoinOrderDPFrontierBudgetCoverageEndpoints verifies that subset coverage
+// is normalized by each subset's own candidate count and reaches the global
+// confidence target only when every candidate path is feedback-matched.
+func TestJoinOrderDPFrontierBudgetCoverageEndpoints(t *testing.T) {
+	for _, confidence := range []uint8{0, 1, 25, 50, 75, 99, 100} {
+		feedback := map[string]JoinOrderStageFeedback{
+			"stage": {WeightPercent: confidence},
+		}
+		wantGlobal := joinOrderDPFrontierBudget(feedback)
+		for _, candidateCount := range []int{1, 2, 3, 7, 40, 257, 1024} {
+			zero := joinOrderDPFrontierBudgetForSubsetCounts(feedback, candidateCount, 0)
+			if zero != 128 {
+				t.Fatalf("confidence=%d candidates=%d zero coverage budget=%d, want legacy 128",
+					confidence, candidateCount, zero)
+			}
+			full := joinOrderDPFrontierBudgetForSubsetCounts(feedback, candidateCount, candidateCount)
+			if full != wantGlobal {
+				t.Fatalf("confidence=%d candidates=%d full coverage budget=%d, want global target %d",
+					confidence, candidateCount, full, wantGlobal)
+			}
+			overfull := joinOrderDPFrontierBudgetForSubsetCounts(feedback, candidateCount, candidateCount+1)
+			if overfull != wantGlobal {
+				t.Fatalf("confidence=%d candidates=%d overfull coverage budget=%d, want clamped global target %d",
+					confidence, candidateCount, overfull, wantGlobal)
+			}
+		}
+	}
+}
