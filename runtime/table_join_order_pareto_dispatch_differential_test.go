@@ -140,6 +140,42 @@ func TestJoinOrderParetoImplementationsMatchPairwiseOracle(t *testing.T) {
 	}
 }
 
+func TestJoinOrderParetoCompatibilityGroupsAreCompleteAndDeterministic(t *testing.T) {
+ states := makeJoinOrderParetoBenchmarkStates(joinOrderParetoPartitionThreshold + 9)
+ for i := 0; i < 6; i++ {
+  state := states[fmt.Sprintf("state-%05d", i)]
+  state.feedbackApplied = i%2 == 0
+  state.valueFrequency = map[string]map[string]uint64{"hist": {"x": uint64(i%3 + 1)}}
+  states[fmt.Sprintf("grouped-%02d", i)] = state
+ }
+ first := buildJoinOrderParetoCompatibilityGroups(states)
+ second := buildJoinOrderParetoCompatibilityGroups(states)
+ if len(first.byKey) != joinOrderParetoCompatibilityGroupCount(states) {
+  t.Fatalf("group count=%d, helper reports %d", len(first.byKey), joinOrderParetoCompatibilityGroupCount(states))
+ }
+ if !reflect.DeepEqual(first.ordered, second.ordered) { t.Fatal("compatibility group order is not deterministic") }
+ seen := make(map[string]bool, len(states))
+ for _, group := range first.ordered {
+  keys := first.byKey[group]
+  if !sort.StringsAreSorted(keys) { t.Fatalf("group keys are not sorted: %v", keys) }
+  for _, key := range keys {
+   if seen[key] { t.Fatalf("candidate %q appears in multiple groups", key) }
+   seen[key] = true
+  }
+ }
+ if len(seen) != len(states) { t.Fatalf("grouped %d candidates, want %d", len(seen), len(states)) }
+ want := cloneJoinOrderParetoTestStates(states)
+ pruneJoinOrderDominatedStatesPairwise(want, nil)
+ got := cloneJoinOrderParetoTestStates(states)
+ stats := new(joinOrderParetoPruneStats)
+ strategy := pruneJoinOrderDominatedStatesAdaptive(got, stats)
+ if strategy == joinOrderParetoStrategyPartitionedIncremental && stats.Groups != len(first.byKey) {
+  t.Fatalf("adaptive recorded %d groups, built %d", stats.Groups, len(first.byKey))
+ }
+ if !reflect.DeepEqual(joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(want)) {
+  t.Fatal("reused compatibility groups changed the Pareto frontier")
+ }
+}
 func TestJoinOrderAdaptiveParetoDispatcherSelectsEveryStrategy(t *testing.T) {
 	small := makeJoinOrderParetoBenchmarkStates(joinOrderParetoPartitionThreshold)
 	if got := selectJoinOrderParetoPruneStrategy(len(small), joinOrderParetoCompatibilityGroupCount(small)); got != joinOrderParetoStrategyPairwise {
