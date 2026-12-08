@@ -1,3 +1,12 @@
+# P10-1155 — Persistent tracker shutdown and recovery retries
+
+- [x] Verify failed final flush retains dirty observations and keeps lifecycle lock held.
+- [x] Verify release failure leaves Close retryable.
+- [x] Verify release retry does not repeat an already successful snapshot save.
+- [x] Verify successful Close is idempotent.
+- [x] Verify startup load failure releases an acquired lifecycle lock.
+- [ ] Run focused/full tests, race detector, vet, fuzz, and supported-platform CI on exact HEAD.
+
 # P10-1154 — Snapshot path identity and filesystem boundaries
 
 - [x] Reject symlinks and non-regular filesystem objects in snapshot slots.
