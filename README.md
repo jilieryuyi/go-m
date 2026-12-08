@@ -1,3 +1,4 @@
+- [P10-899 — nested generator pending-value budget handoff](docs/P10-899.md)
 - [P10-898 — concurrent EvaluationContext handoff for pending List cache values](docs/P10-898.md)
 - [P10-897 — validate generator lifecycle before pending publication](docs/P10-897.md)
 - [P10-896 — validate pending-value generator lifecycle](docs/P10-896.md)
