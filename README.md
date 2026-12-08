@@ -1,3 +1,4 @@
+- [P10-994 — Join → Filter → Group aggregation retry](docs/P10-994.md)
 - [P10-993 — Join → Filter → Group cancellation handoff](docs/P10-993.md)
 - [P10-992 — Join → GroupLocalStreaming reservation handoff](docs/P10-992.md)
 - [P10-991 — Verify Join right-tail snapshot release across contexts](docs/P10-991.md)
