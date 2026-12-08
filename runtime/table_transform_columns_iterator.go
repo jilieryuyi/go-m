@@ -5,9 +5,6 @@ import (
 	"fmt"
 )
 
-// transformColumnsTableIterator keeps per-row cell progress. Unlike a generic
-// whole-row transform, it never replays callbacks for cells that completed
-// before a later cell returned a transient error.
 type transformColumnsTableIterator struct {
 	inner TableRowIterator
 	operations map[string]TableColumnTransform
@@ -64,14 +61,9 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
 			return Value{}, false, it.finish(wrapped)
 		}
-		for _, name := range it.missingNames {
-			fields = append(fields, RecordField{Name: name, Value: NullValue()})
-		}
+		for _, name := range it.missingNames { fields = append(fields, RecordField{Name: name, Value: NullValue()}) }
 		it.fields = fields
 		it.fieldsReady = true
-		// The final lazy field may have completed while canceling the caller.
-		// Commit the materialized field snapshot before returning so retry
-		// neither forces the record again nor starts column callbacks early.
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	}
 
@@ -80,20 +72,17 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 		operation, selected := it.operations[field.Name]
 		transform := it.defaultTransform
 		if selected { transform = operation.Function }
-		if transform.Kind() == KindInvalid || transform.Kind() == KindNull {
-			it.fieldIndex++
-			continue
-		}
+		if transform.Kind() == KindInvalid || transform.Kind() == KindNull { it.fieldIndex++; continue }
 
 		value, err := invokeMFunctionWithBudgetedArg(transform, field.Value, context, "Table.TransformColumns")
 		if err != nil {
+			// Cancellation wins over a simultaneous ordinary callback error.
+			// Keep this cell uncommitted so a fresh-context retry can decide it.
+			if contextErr := context.HostContext().Err(); contextErr != nil { return Value{}, false, contextErr }
 			wrapped := fmt.Errorf("Table.TransformColumns row %d column %q: %w", it.index, field.Name, err)
 			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
 			return Value{}, false, it.finish(wrapped)
 		}
-		// Commit the cell result and advance the cursor before observing
-		// cancellation. A callback that completed successfully must not be
-		// replayed merely because cancellation arrived immediately afterward.
 		field.Value = value
 		it.fieldIndex++
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
