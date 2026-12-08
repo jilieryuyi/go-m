@@ -481,10 +481,16 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	// been published. A charged lookahead candidate belongs to the next group
 	// and remains reserved; refund only the rows released by this checkpoint.
 	if it.retainedReservation != nil && len(it.activeRows) > 0 {
-		released := int64(len(it.activeRows)) * 24
-		if err := it.retainedReservation.ReleaseBytes(released); err == nil && it.retainedReservation.Bytes() == 0 {
-			it.retainedReservation.Release()
-			it.retainedReservation = nil
+		released, sizeErr := tableRetainedRowBytes(len(it.activeRows))
+		if sizeErr == nil {
+			if err := it.retainedReservation.ReleaseBytes(released); err == nil && it.retainedReservation.Bytes() == 0 {
+				it.retainedReservation.Release()
+				it.retainedReservation = nil
+			}
+		}
+		if sizeErr != nil {
+			// Keep the reservation intact if the deterministic estimate cannot
+			// be represented; Close will still release the complete token.
 		}
 	}
 	it.active = false
