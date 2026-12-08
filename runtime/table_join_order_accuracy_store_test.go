@@ -485,6 +485,106 @@ func TestPersistentJoinAccuracyTrackerConcurrentObservations(t *testing.T) {
 }
 
 
+
+type testLifecycleJoinAccuracyStore struct {
+	testJoinAccuracyStore
+	releaseCalls int
+	releaseFailures int
+	loadErr error
+}
+
+func (store *testLifecycleJoinAccuracyStore) Load() (JoinOrderAccuracySnapshot, error) {
+	if store.loadErr != nil {
+		return JoinOrderAccuracySnapshot{}, store.loadErr
+	}
+	return store.testJoinAccuracyStore.Load()
+}
+
+func (store *testLifecycleJoinAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot) error {
+	return store.testJoinAccuracyStore.Save(snapshot)
+}
+
+func (store *testLifecycleJoinAccuracyStore) AcquireLifecycleLock() (func() error, error) {
+	return func() error {
+		store.releaseCalls++
+		if store.releaseFailures > 0 {
+			store.releaseFailures--
+			return fmt.Errorf("simulated lifecycle lock release failure")
+		}
+		return nil
+	}, nil
+}
+
+func TestPersistentJoinAccuracyTrackerCloseRetriesFlushAndLockRelease(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	store := &testLifecycleJoinAccuracyStore{
+		releaseFailures: 1,
+	}
+	persistent, err := OpenPersistentJoinOrderAccuracyTracker(store, 4, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedback, _ := NewJoinExecutionFeedbackForExecution(planID, "close-retry", plan.EstimatedRowsAfterStep)
+	if err := persistent.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+
+	store.saveErr = fmt.Errorf("simulated close flush failure")
+	if err := persistent.Close(); err == nil {
+		t.Fatal("close must report a failed final flush")
+	}
+	if got := persistent.PendingObservations(); got != 1 {
+		t.Fatalf("failed close flush lost pending observations: got %d", got)
+	}
+	if store.releaseCalls != 0 {
+		t.Fatalf("lifecycle lock released before successful flush: calls=%d", store.releaseCalls)
+	}
+	if err := persistent.Observe(planID, relations, predicates, plan, JoinExecutionFeedback{}); err == nil {
+		t.Fatal("invalid observation should fail while tracker remains open")
+	}
+
+	store.saveErr = nil
+	if err := persistent.Close(); err == nil || !strings.Contains(err.Error(), "release Join accuracy lifecycle lock") {
+		t.Fatalf("first successful flush should surface injected release failure, got %v", err)
+	}
+	if got := persistent.PendingObservations(); got != 0 {
+		t.Fatalf("successful flush did not clear pending observations: got %d", got)
+	}
+	if store.releaseCalls != 1 {
+		t.Fatalf("expected one release attempt, got %d", store.releaseCalls)
+	}
+
+	// A failed release must leave Close retryable and must not discard the
+	// release callback. The next Close retries only release, not Save.
+	savesBeforeRetry := store.hasSnapshot
+	if err := persistent.Close(); err != nil {
+		t.Fatalf("close retry should release lock: %v", err)
+	}
+	if store.releaseCalls != 2 {
+		t.Fatalf("expected release retry, calls=%d", store.releaseCalls)
+	}
+	if err := persistent.Close(); err != nil {
+		t.Fatalf("closed tracker Close should be idempotent: %v", err)
+	}
+	if store.releaseCalls != 2 {
+		t.Fatalf("idempotent Close repeated release: calls=%d", store.releaseCalls)
+	}
+	if !savesBeforeRetry {
+		t.Fatal("final flush did not persist snapshot")
+	}
+}
+
+func TestPersistentJoinAccuracyTrackerReleasesLifecycleLockAfterLoadFailure(t *testing.T) {
+	loadFailure := fmt.Errorf("simulated snapshot read failure")
+	store := &testLifecycleJoinAccuracyStore{loadErr: loadFailure}
+	if _, err := OpenPersistentJoinOrderAccuracyTracker(store, 4, 2); !errors.Is(err, loadFailure) {
+		t.Fatalf("open should preserve the load error, got %v", err)
+	}
+	if store.releaseCalls != 1 {
+		t.Fatalf("open failure did not release acquired lifecycle lock exactly once: calls=%d", store.releaseCalls)
+	}
+}
+
 func TestFileJoinOrderAccuracyStoreRecoversPreviousValidSnapshot(t *testing.T) {
 	relations, predicates, plan, planID := accuracyFixture(t)
 	tracker, err := NewJoinOrderAccuracyTracker(4)
