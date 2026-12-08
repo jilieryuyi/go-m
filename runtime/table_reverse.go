@@ -93,9 +93,23 @@ func (it *reverseRowsTableIterator) Close() error {
 // ReverseRowsLazy defers its blocking source scan until the first Next call.
 // It retains rows across transient failures and emits them in reverse order.
 func (t *Table) ReverseRowsLazy() (*Table, error) {
+	return t.ReverseRowsLazyWithContext(NewEvaluationContext())
+}
+
+// ReverseRowsLazyWithContext budgets the detached input schema and retained
+// output schema while keeping ReverseRowsLazy source-compatible.
+func (t *Table) ReverseRowsLazyWithContext(context *EvaluationContext) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("Table.ReverseRows requires a table") }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.ReverseRows input schema snapshot"); err != nil { return nil, err }
+	columns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveLazyProjectionSchema(context, len(columns), "Table.ReverseRows"); err != nil { return nil, err }
 	source := t
-	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
 		return &reverseRowsTableIterator{inner: inner}, nil
@@ -110,7 +124,7 @@ func (t *Table) ReverseRowsLazy() (*Table, error) {
 func tableReverseRows(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) != 1 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ReverseRows: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
-	result, err := table.ReverseRowsLazy()
+	result, err := table.ReverseRowsLazyWithContext(context)
 	if err != nil { return Value{}, err }
 	return TableValue(result), nil
 }
