@@ -77,3 +77,74 @@ func TestRightAntiReleasesBuildRowsAsTailEntriesCommit(t *testing.T) {
 		t.Fatal("Close refunded output rows already transferred to caller")
 	}
 }
+
+func TestRightTailJoinKindsReleaseRowsAndSnapshot(t *testing.T) {
+	cases := []struct {
+		name string
+		kind JoinKind
+		matched []bool
+		wantPayload string
+		wantRows int
+		wantNullLeft bool
+	}{
+		{name: "right-semi", kind: JoinKindRightSemi, matched: []bool{true, false}, wantPayload: "first", wantRows: 1},
+		{name: "right-outer", kind: JoinKindRightOuter, matched: []bool{true, false}, wantPayload: "second", wantRows: 1, wantNullLeft: true},
+		{name: "full-outer", kind: JoinKindFullOuter, matched: []bool{true, false}, wantPayload: "second", wantRows: 1, wantNullLeft: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			first := mustRecord(t,
+				RecordField{Name: "key", Value: NumberFromInt64(1)},
+				RecordField{Name: "payload", Value: TextValue("first")},
+			)
+			second := mustRecord(t,
+				RecordField{Name: "key", Value: NumberFromInt64(2)},
+				RecordField{Name: "payload", Value: TextValue("second")},
+			)
+			snapshot := &Table{
+				columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
+				rows: []Value{first, second},
+			}
+			ctx := NewEvaluationContextWithLimits(nil, 4096, 4096)
+			buildReservation := newRetainedByteReservation(ctx)
+			if err := buildReservation.Reserve(80); err != nil { t.Fatal(err) }
+			matchReservation := newRetainedByteReservation(ctx)
+			if err := matchReservation.Reserve(16); err != nil { t.Fatal(err) }
+			iterator := &streamJoinIterator{
+				kind: tc.kind,
+				initialized: true,
+				leftDone: true,
+				leftColumns: []TableColumn{{Name: "left"}},
+				rightRows: snapshot,
+				materializedRight: snapshot,
+				materializedRightReservation: buildReservation,
+				matchTrackingReservation: matchReservation,
+				trackRight: true,
+				rightMatched: append([]bool(nil), tc.matched...),
+			}
+			for i := 0; i < tc.wantRows; i++ {
+				row, ok, err := iterator.Next(ctx)
+				if err != nil || !ok { t.Fatalf("Next() = (ok=%t, err=%v)", ok, err) }
+				payload, found, err := row.FieldWithContext("payload", ctx)
+				if err != nil || !found || payload.String() != tc.wantPayload {
+					t.Fatalf("payload=(%v, found=%t, err=%v), want %q", payload, found, err, tc.wantPayload)
+				}
+				if tc.wantNullLeft {
+					left, found, err := row.FieldWithContext("left", ctx)
+					if err != nil || !found || left.Kind() != KindNull {
+						t.Fatalf("left=(%v, found=%t, err=%v), want null", left, found, err)
+					}
+				}
+			}
+			if snapshot.rows != nil || iterator.rightRows != nil || iterator.materializedRight != nil {
+				t.Fatal("right-tail snapshot remains after all rows are committed")
+			}
+			if iterator.rightMatched != nil || iterator.materializedRightReservation != nil || iterator.matchTrackingReservation != nil {
+				t.Fatal("right-tail match state or reservations remain after final commit")
+			}
+			if _, ok, err := iterator.Next(ctx); err != nil || ok {
+				t.Fatalf("final Next() = (ok=%t, err=%v), want EOF", ok, err)
+			}
+		})
+	}
+}
