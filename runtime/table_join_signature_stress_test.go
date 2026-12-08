@@ -87,7 +87,7 @@ func TestJoinOrderStateSignatureEncodingCompatibility(t *testing.T) {
 		maxFrequency: map[string]uint64{"k": 4},
 		valueFrequency: map[string]map[string]uint64{"k": {"x": 2, "yy": 5}},
 	}
-	const want = "42|F1|1:k=3/4;V1:k=1:x=2;2:yy=5;"
+	const want = "42|F1|1|H0|1:k=3/4;V1:k=1:x=2;2:yy=5;"
 	if got := joinOrderStateSignature(state); got != want {
 		t.Fatalf("signature encoding changed: got %q want %q", got, want)
 	}
@@ -717,5 +717,44 @@ func TestJoinOrderStateSignatureSeparatesExactDistributionsWithDifferentValueDom
 
 	if joinOrderStateSignature(left) == joinOrderStateSignature(right) {
 		t.Fatal("different exact value domains must not share a DP state signature")
+	}
+}
+
+func TestJoinOrderStateSignatureSeparatesExactAndHeuristicLineage(t *testing.T) {
+	exact := joinOrderDPState{
+		rows: 100,
+		work: 500,
+		order: []int{0, 1},
+		distinct: map[string]uint64{"k": 2},
+		maxFrequency: map[string]uint64{"k": 80},
+		valueFrequency: map[string]map[string]uint64{"k": {"hot": 80, "cold": 20}},
+	}
+	heuristic := exact
+	heuristic.heuristic = true
+
+	exactSignature := joinOrderStateSignature(exact)
+	heuristicSignature := joinOrderStateSignature(heuristic)
+	if exactSignature == heuristicSignature {
+		t.Fatal("exact and heuristic states must have different signatures")
+	}
+
+	retained := retainJoinOrderDPFrontierRanked([]joinOrderDPRankedState{
+		{state: exact, signature: exactSignature},
+		{state: heuristic, signature: heuristicSignature},
+	}, 2, false)
+	if len(retained) != 2 {
+		t.Fatalf("frontier retained %d accuracy lineages, want 2", len(retained))
+	}
+	if _, ok := retained[exactSignature]; !ok {
+		t.Fatal("frontier lost exact-estimate state")
+	}
+	if _, ok := retained[heuristicSignature]; !ok {
+		t.Fatal("frontier lost heuristic-estimate state")
+	}
+	if !joinOrderDPStateDominates(exact, heuristic) {
+		t.Fatal("exact state with equal metrics should dominate heuristic state")
+	}
+	if joinOrderDPStateDominates(heuristic, exact) {
+		t.Fatal("heuristic state must not dominate exact state")
 	}
 }
