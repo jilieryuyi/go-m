@@ -72,8 +72,8 @@ func JoinExecutionFeedbackFromStatsInPlanOrder(planID string, plan JoinOrderPlan
 	if planID == "" {
 		return JoinExecutionFeedback{}, fmt.Errorf("join execution feedback requires a non-empty plan ID")
 	}
-	if !snapshot.Closed || !snapshot.Completed || snapshot.CloseError != "" {
-		return JoinExecutionFeedback{}, fmt.Errorf("join execution feedback requires a successfully completed execution snapshot")
+	if !snapshot.Closed || !snapshot.Completed || snapshot.CloseError != "" || snapshot.NextErrors != 0 {
+		return JoinExecutionFeedback{}, fmt.Errorf("join execution feedback requires a successfully completed execution snapshot without iterator or close errors")
 	}
 	if len(nodeIDsInPlanOrder) != len(plan.EstimatedRowsAfterStep) {
 		return JoinExecutionFeedback{}, fmt.Errorf("join node mapping length %d does not match plan steps %d", len(nodeIDsInPlanOrder), len(plan.EstimatedRowsAfterStep))
