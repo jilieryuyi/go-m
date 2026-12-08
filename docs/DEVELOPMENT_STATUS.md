@@ -1,3 +1,5 @@
+Added a subprocess crash-boundary regression: the child exits immediately after temp-file Sync and before Rename; the parent verifies the prior primary remains loadable and the orphan temp is not treated as committed state. Exact-HEAD test execution remains pending.
+
 # P10-1145 — Atomic snapshot write fault injection
 
 Added per-store private file-operation injection and deterministic failure tests for CreateTemp, Write, file Sync, Close, and Rename. Pre-rename failures must preserve destination bytes and remove temporary files. Added Save-level primary rename failure recovery coverage. Directory Sync remains explicitly best-effort after Rename. Subprocess crash tests and exact-HEAD validation remain pending; no Go test/race/vet/gofmt pass is claimed. Details: docs/P10-1145.md.
