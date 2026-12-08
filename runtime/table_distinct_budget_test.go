@@ -489,3 +489,28 @@ func BenchmarkTableDistinctFallbackBucketGrowth(b *testing.B) {
 		})
 	}
 }
+
+
+// P10-1059: duplicate-heavy eager Distinct must not reserve an index sized
+// for every input row when only one scalar key is retained.
+func TestTableDistinctDuplicateHeavyInputUsesUniqueKeyBudget(t *testing.T) {
+	rows := make([]Value, 128)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)})
+	}
+	table, err := NewTable([]TableColumn{{Name: "key"}}, rows)
+	if err != nil { t.Fatal(err) }
+
+	// The previous row-count reservation required more than this budget
+	// before inspecting the first row (128 * 80 + fixed metadata). The
+	// incremental path accounts for per-row field vectors and one retained
+	// unique key, so this budget is sufficient for the actual working set.
+	ctx := NewEvaluationContextWithLimits(nil, 256, 4096)
+	result, err := table.Distinct(ctx)
+	if err != nil {
+		t.Fatalf("duplicate-heavy Distinct: %v", err)
+	}
+	if got := result.RowCount(); got != 1 {
+		t.Fatalf("Distinct rows = %d, want 1", got)
+	}
+}
