@@ -197,3 +197,11 @@ func TestJoinOrderAccuracyTrackerBoundsDistinctStageFingerprints(t *testing.T) {
 		t.Fatalf("distinct stage history exceeded its bound: %d", got)
 	}
 }
+
+func TestJoinOrderAccuracyTrackerRejectsPlansWithoutJoinStages(t *testing.T) {
+	tracker, _ := NewJoinOrderAccuracyTracker(2)
+	feedback, _ := NewJoinExecutionFeedbackForExecution("plan", "run", nil)
+	if err := tracker.Observe("plan", nil, nil, JoinOrderPlan{RelationOrder: []int{0}}, feedback); err == nil {
+		t.Fatal("a plan without Join stages must be rejected")
+	}
+}
