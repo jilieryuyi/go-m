@@ -5397,3 +5397,8 @@ Added measurable exhaustive-search diagnostics: complete orders, visited prefixe
 ## P10-1218 — High-NDV continuation reservation
 
 Found a second continuation blind spot in work-ranked Join frontiers: a candidate with equal current rows but much higher NDV on a future join key can be the cheapest continuation while ranking outside the 128-state no-feedback Top-K. The frontier now reserves the highest per-key NDV candidate as well as the smallest-row candidate, retaining the feedback-baseline policy. A 129-state Pareto-incomparable regression captures the issue. End-to-end graph validation and CI remain pending. Details: docs/P10-1218.md.
+
+
+## P10-1219 — Independent continuation reservations
+
+A review of the new high-NDV reserve found an early-return interaction: if the minimum-row candidate was already in Top-K, the NDV reserve never ran. The helper now applies row and NDV reservations independently and protects the feedback baseline during either replacement. The regression explicitly verifies the early-return case. A full optimizer-graph counterexample and executable validation remain pending. Details: docs/P10-1219.md.
