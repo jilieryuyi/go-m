@@ -1,3 +1,7 @@
+## P10-787 — RightOuter multi-match Join → Filter match-state semantics
+
+Added RightOuter multi-match Join → Filter coverage, verifying a partially rejected match set does not cause matched build-side rows to reappear in the unmatched tail. Next cover Join → Filter → Project and Distinct composition; isolate Actions runner failures and validate exact HEAD.
+
 ## P10-786 — FullOuter multi-match Join → Filter tail semantics
 
 Added a multi-match FullOuter → Filter regression: one matched output is rejected while another is retained, and a genuinely unmatched build row remains in the tail. Next extend to RightOuter multi-match and Join → Filter → Project/Distinct composition; diagnose Actions failures before claiming validation.
