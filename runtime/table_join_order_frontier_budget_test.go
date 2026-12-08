@@ -321,6 +321,85 @@ func TestRetainJoinOrderDPFrontierTopKMatchesSortedReference(t *testing.T) {
 	}
 }
 
+
+func retainJoinOrderDPFrontierSortedReference(
+	candidates []joinOrderDPState,
+	limit int,
+	reserveBaseline bool,
+) map[string]joinOrderDPState {
+	type rankedState struct {
+		state joinOrderDPState
+		signature string
+	}
+	items := make([]rankedState, 0, len(candidates))
+	for _, candidate := range candidates {
+		items = append(items, rankedState{
+			state: candidate,
+			signature: joinOrderStateSignature(candidate),
+		})
+	}
+	less := func(left, right rankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		if joinOrderLexicographicallyLess(left.state.order, right.state.order) {
+			return true
+		}
+		if joinOrderLexicographicallyLess(right.state.order, left.state.order) {
+			return false
+		}
+		return left.signature < right.signature
+	}
+	sort.Slice(items, func(i, j int) bool { return less(items[i], items[j]) })
+	kept := make(map[string]joinOrderDPState, minInt(limit, len(items)))
+	if limit <= 0 {
+		return kept
+	}
+	if reserveBaseline {
+		for _, item := range items {
+			if !item.state.feedbackApplied {
+				state := item.state
+				state.heuristic = true
+				kept[item.signature] = state
+				break
+			}
+		}
+	}
+	for _, item := range items {
+		if len(kept) >= limit {
+			break
+		}
+		if _, exists := kept[item.signature]; exists {
+			continue
+		}
+		state := item.state
+		state.heuristic = true
+		kept[item.signature] = state
+	}
+	return kept
+}
+
+func BenchmarkRetainJoinOrderDPFrontierSortedReference(b *testing.B) {
+	for _, size := range []int{128, 512, 2048} {
+		b.Run(fmt.Sprintf("candidates_%d", size), func(b *testing.B) {
+			candidates := make([]joinOrderDPState, size)
+			for i := range candidates {
+				candidates[i] = joinOrderDPState{
+					rows: uint64(i + 1),
+					work: uint64((i * 37) % size),
+					order: []int{i % 12, i / 12},
+					distinct: map[string]uint64{"key": uint64(i + 1)},
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = retainJoinOrderDPFrontierSortedReference(candidates, 128, false)
+			}
+		})
+	}
+}
+
 func BenchmarkRetainJoinOrderDPFrontier(b *testing.B) {
 	for _, size := range []int{128, 512, 2048} {
 		b.Run(fmt.Sprintf("candidates_%d", size), func(b *testing.B) {
