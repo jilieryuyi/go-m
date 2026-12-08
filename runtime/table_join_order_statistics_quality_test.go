@@ -50,30 +50,30 @@ func TestJoinOrderStatisticsQualityProfilesRemainDeterministic(t *testing.T) {
 				key := fmt.Sprintf("quality_edge_%d", i-1)
 				switch kind {
 				case "zero":
-					out[i-1].DistinctKeys = ensureJoinOrderStatsMap(out[i-1].DistinctKeys)
-					out[i].DistinctKeys = ensureJoinOrderStatsMap(out[i].DistinctKeys)
+					out[i-1].DistinctKeys = ensureJoinOrderQualityProfileMap(out[i-1].DistinctKeys)
+					out[i].DistinctKeys = ensureJoinOrderQualityProfileMap(out[i].DistinctKeys)
 					out[i-1].DistinctKeys[key] = 0
 					out[i].DistinctKeys[key] = 0
-					out[i-1].MaxKeyFrequency = ensureJoinOrderStatsMap(out[i-1].MaxKeyFrequency)
-					out[i].MaxKeyFrequency = ensureJoinOrderStatsMap(out[i].MaxKeyFrequency)
+					out[i-1].MaxKeyFrequency = ensureJoinOrderQualityProfileMap(out[i-1].MaxKeyFrequency)
+					out[i].MaxKeyFrequency = ensureJoinOrderQualityProfileMap(out[i].MaxKeyFrequency)
 					out[i-1].MaxKeyFrequency[key] = 0
 					out[i].MaxKeyFrequency[key] = 0
 				case "mixed":
-					out[i-1].DistinctKeys = ensureJoinOrderStatsMap(out[i-1].DistinctKeys)
-					out[i].DistinctKeys = ensureJoinOrderStatsMap(out[i].DistinctKeys)
+					out[i-1].DistinctKeys = ensureJoinOrderQualityProfileMap(out[i-1].DistinctKeys)
+					out[i].DistinctKeys = ensureJoinOrderQualityProfileMap(out[i].DistinctKeys)
 					out[i-1].DistinctKeys[key] = uint64(11 + i)
 					out[i].DistinctKeys[key] = 0
-					out[i-1].MaxKeyFrequency = ensureJoinOrderStatsMap(out[i-1].MaxKeyFrequency)
-					out[i].MaxKeyFrequency = ensureJoinOrderStatsMap(out[i].MaxKeyFrequency)
+					out[i-1].MaxKeyFrequency = ensureJoinOrderQualityProfileMap(out[i-1].MaxKeyFrequency)
+					out[i].MaxKeyFrequency = ensureJoinOrderQualityProfileMap(out[i].MaxKeyFrequency)
 					out[i-1].MaxKeyFrequency[key] = 3
 					out[i].MaxKeyFrequency[key] = 0
 				case "out_of_range":
-					out[i-1].DistinctKeys = ensureJoinOrderStatsMap(out[i-1].DistinctKeys)
-					out[i].DistinctKeys = ensureJoinOrderStatsMap(out[i].DistinctKeys)
+					out[i-1].DistinctKeys = ensureJoinOrderQualityProfileMap(out[i-1].DistinctKeys)
+					out[i].DistinctKeys = ensureJoinOrderQualityProfileMap(out[i].DistinctKeys)
 					out[i-1].DistinctKeys[key] = out[i-1].Rows + 1
 					out[i].DistinctKeys[key] = out[i].Rows + 1
-					out[i-1].MaxKeyFrequency = ensureJoinOrderStatsMap(out[i-1].MaxKeyFrequency)
-					out[i].MaxKeyFrequency = ensureJoinOrderStatsMap(out[i].MaxKeyFrequency)
+					out[i-1].MaxKeyFrequency = ensureJoinOrderQualityProfileMap(out[i-1].MaxKeyFrequency)
+					out[i].MaxKeyFrequency = ensureJoinOrderQualityProfileMap(out[i].MaxKeyFrequency)
 					out[i-1].MaxKeyFrequency[key] = out[i-1].Rows + 1
 					out[i].MaxKeyFrequency[key] = out[i].Rows + 1
 				}
@@ -110,9 +110,9 @@ func TestJoinOrderStatisticsQualityProfilesRemainDeterministic(t *testing.T) {
 	}
 }
 
-// ensureJoinOrderStatsMap allocates a map when the profile intentionally
+// ensureJoinOrderQualityProfileMap allocates a map when the profile intentionally
 // starts with absent or empty statistics.
-func ensureJoinOrderStatsMap(input map[string]uint64) map[string]uint64 {
+func ensureJoinOrderQualityProfileMap(input map[string]uint64) map[string]uint64 {
 	if input == nil {
 		return make(map[string]uint64)
 	}
