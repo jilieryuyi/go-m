@@ -841,6 +841,10 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	// Frontier pruning is synchronous: one scratch buffer can be reused for
 	// every subset instead of allocating a candidate slice at each threshold.
 	frontierCandidates := make([]joinOrderDPRankedState, 0, 256)
+	// Candidate expansion is sequential. Reuse these scratch slices across
+	// transitions; neither slice escapes into a retained DP state.
+	connectingScratch := make([]int, 0, len(predicates))
+	factorScratch := make([]joinSelectivityFactor, 0, len(predicates)*2)
 	for start, relation := range relations {
 		mask := uint64(1) << start
 		initialValueFrequency := make(map[string]map[string]uint64)
@@ -873,13 +877,14 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			for candidate := range relations {
 			bit := uint64(1) << candidate
 			if mask&bit != 0 { continue }
-			connecting := make([]int, 0, len(adjacent[candidate]))
+			connecting := connectingScratch[:0]
 			for _, predicateIndex := range adjacent[candidate] {
 				predicate := predicates[predicateIndex]
 				other := predicate.LeftRelation
 				if other == candidate { other = predicate.RightRelation }
 				if mask&(uint64(1)<<other) != 0 { connecting = append(connecting, predicateIndex) }
 			}
+			connectingScratch = connecting
 			if len(connecting) == 0 { continue }
 			sort.Slice(connecting, func(i, j int) bool {
 				leftRank, leftID := joinOrderPredicatePriority(predicates[connecting[i]], relations, state, candidate)
@@ -940,7 +945,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			if exactDistributionAvailable {
 				estimate = JoinCardinalityEstimate{Rows: exactMatches, InnerMatches: exactMatches}
 			}
-			factors := make([]joinSelectivityFactor, 0, len(connecting)*2)
+			factors := factorScratch[:0]
 			if first.ResidualSelectivityDenominator > 0 {
 				factors = append(factors, joinSelectivityFactor{first.ResidualSelectivityNumerator, first.ResidualSelectivityDenominator})
 			}
@@ -971,6 +976,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 			nextRows := applyJoinSelectivityFactors(estimate.Rows, factors)
 			if residualDistributionApplied { nextRows = estimate.Rows }
+			factorScratch = factors
 			nextOrder := append(append([]int(nil), state.order...), candidate)
 			feedbackApplied := false
 			if len(feedbackByStage) > 0 {
