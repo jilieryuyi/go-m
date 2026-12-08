@@ -1041,3 +1041,80 @@ func TestOptimizeInnerJoinOrderPropagatesExactDistributionWithReversedPredicate(
 		t.Fatalf("exact bucket skew ratio=%v, want %v", got, want)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderUsesExactCompositeKeyHistogram(t *testing.T) {
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 5, DistinctKeys: map[string]uint64{composite: 3},
+			KeyFrequencyByValue: map[string]map[string]uint64{composite: {
+				"t1/a1": 2, "t1/a2": 1, "t2/a1": 2,
+			}}},
+		{Name: "right", Rows: 8, DistinctKeys: map[string]uint64{composite: 3},
+			KeyFrequencyByValue: map[string]map[string]uint64{composite: {
+				"t1/a1": 3, "t2/a1": 1, "t3/a9": 4,
+			}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1,
+		LeftKeys: []string{"tenant", "account"},
+		RightKeys: []string{"tenant", "account"},
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 8 {
+		t.Fatalf("composite-key exact overlap should be 2*3 + 2*1 = 8: %+v", plan)
+	}
+	if plan.UsedHeuristic { t.Fatalf("complete composite-key distributions should be exact: %+v", plan) }
+}
+
+func TestOptimizeInnerJoinOrderUsesExactResidualKeyDistribution(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "B": 2}}},
+		{Name: "right", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 4, "B": 1}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		// The exact post-filter distribution is A:5, B:1 (six rows).
+		ResidualKeyFrequencyByValue: map[string]uint64{"A": 5, "B": 1},
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 6 {
+		t.Fatalf("exact residual distribution should produce six rows: %+v", plan)
+	}
+	if plan.EstimatedJoinKeyDistinctAfterStep[0] != 2 {
+		t.Fatalf("filtered exact distribution should retain two keys: %+v", plan)
+	}
+	if got, want := plan.EstimatedJoinSkewRatioAfterStep[0], 5.0/3.0; got < want-0.000001 || got > want+0.000001 {
+		t.Fatalf("filtered exact skew=%v, want %v", got, want)
+	}
+	if plan.UsedHeuristic {
+		t.Fatalf("complete exact input and residual distributions should remain exact: %+v", plan)
+	}
+}
+
+func TestJoinOrderExactResidualDistributionRejectsImpossibleBuckets(t *testing.T) {
+	raw := map[string]uint64{"A": 4, "B": 2}
+	for _, filtered := range []map[string]uint64{
+		{"A": 5}, // exceeds the unfiltered A bucket
+		{"C": 1}, // introduces a value absent from the join output
+		{"A": ^uint64(0), "B": 1}, // overflow and impossible bucket
+	} {
+		if _, _, ok := joinOrderApplyExactResidualDistribution(raw, filtered); ok {
+			t.Fatalf("invalid filtered distribution accepted: %#v", filtered)
+		}
+	}
+}
+
+func TestOptimizeInnerJoinOrderRejectsMixedExactAndRationalResiduals(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 1}, {Name: "right", Rows: 1},
+	}
+	_, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2,
+		ResidualKeyFrequencyByValue: map[string]uint64{"A": 1},
+	}})
+	if err == nil { t.Fatal("exact residual buckets and rational residual selectivity must be mutually exclusive") }
+}
