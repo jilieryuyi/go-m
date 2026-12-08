@@ -34,6 +34,13 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 	}
 
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, source.columns, "Table.PromoteHeaders input schema snapshot"); err != nil { return Value{}, err }
+	original := source.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+
 	// Read only the first row to establish the output schema. Every result
 	// traversal opens a fresh source iterator and skips that same header row.
 	peek, err := source.Iterate()
@@ -43,14 +50,14 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 	if readErr != nil { return Value{}, fmt.Errorf("Table.PromoteHeaders header: %w", readErr) }
 	if closeErr != nil { return Value{}, fmt.Errorf("Table.PromoteHeaders header iterator close: %w", closeErr) }
 	if !hasHeader {
-		result, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) { return source.Iterate() })
+		if err := reserveLazyProjectionSchema(ctx, len(original), "Table.PromoteHeaders"); err != nil { return Value{}, err }
+		result, err := NewLazyTable(original, func() (TableRowIterator, error) { return source.Iterate() })
 		if err != nil { return Value{}, err }
 		result.planOperation = "PromoteHeaders"
 		result.planDetails = "empty source; schema unchanged"
 		result.planSources = []*Table{source}
 		return TableValue(result), nil
 	}
-	original := source.Columns()
 	names := make([]string, len(original))
 	seen := make(map[string]struct{}, len(original))
 	for i, column := range original {
@@ -75,6 +82,8 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	columns := cloneTableColumns(original)
 	for i := range columns { columns[i].Name = names[i] }
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.PromoteHeaders"); err != nil { return Value{}, err }
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.DemoteHeaders"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
@@ -87,12 +96,18 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 	return TableValue(result), nil
 }
 
-func tableDemoteHeaders(args []Value, _ *EvaluationContext) (Value, error) {
+func tableDemoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) != 1 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.DemoteHeaders: %w", ErrTypeMismatch)
 	}
 	source, _ := args[0].Table()
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, source.columns, "Table.DemoteHeaders input schema snapshot"); err != nil { return Value{}, err }
 	original := source.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	columns := make([]TableColumn, len(original))
 	newNames := make([]string, len(original))
 	for i := range original {
