@@ -625,7 +625,10 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		if row.Kind() != KindRecord {
 			return nil, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
 		}
-		fields, ok := row.Fields()
+		// The input record is immutable and this constructor only reads its
+		// fields. Borrow the backing slice rather than allocating a detached
+		// Fields() snapshot that would be discarded after normalization.
+		fields, ok := row.recordFieldsView()
 		if !ok {
 			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
 		}
@@ -652,7 +655,7 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 			}
 			values[index] = field.Value
 		}
-		ordered := make([]RecordField, 0, len(columnCopy))
+		ordered := make([]RecordField, len(columnCopy))
 		for index, column := range columnCopy {
 			value := values[index]
 			if !value.IsValid() {
@@ -674,9 +677,11 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 					return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch)
 				}
 			}
-			ordered = append(ordered, RecordField{Name: column.Name, Value: value})
+			ordered[index] = RecordField{Name: column.Name, Value: value}
 		}
-		normalized, err := RecordValue(ordered...)
+		// ordered is a fresh, exact-capacity slice owned by this constructor;
+		// transfer it directly rather than copying it through RecordValue.
+		normalized, err := recordValueOwned(ordered)
 		if err != nil {
 			return nil, err
 		}
@@ -749,7 +754,9 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 		if row.Kind() != KindRecord {
 			return nil, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
 		}
-		fields, ok := row.Fields()
+		// Validation is read-only, so inspect the immutable record storage
+		// directly instead of allocating a Fields() copy for every row.
+		fields, ok := row.recordFieldsView()
 		if !ok {
 			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
 		}
