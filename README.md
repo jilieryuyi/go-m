@@ -1,3 +1,5 @@
+- [P10-1158 — Exclusive lock owner-marker creation](docs/P10-1158.md)
+- [P10-1157 — Fail-closed snapshot load path validation](docs/P10-1157.md)
 - [P10-1127 — Close the optimizer-to-execution plan binding gap](docs/P10-1127.md)
 - [P10-1126 — Optimizer plan binding and execution identity](docs/P10-1126.md)
 - [P10-1125 — Execution snapshot plan binding](docs/P10-1125.md)
