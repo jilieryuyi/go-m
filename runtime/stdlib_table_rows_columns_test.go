@@ -543,3 +543,18 @@ func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
 		t.Fatalf("retained bytes = %d, want joined output plus result slot %d", got, want)
 	}
 }
+
+
+func TestTableToListTextSizesDoesNotChargeNoOpQuoteReplacement(t *testing.T) {
+	values := []Value{TextValue("a,b")}
+	scratch, output, err := tableToListTextSizes(values, ",", 1)
+	if err != nil { t.Fatal(err) }
+	// The delimiter requires surrounding quotes, but ReplaceAll finds no
+	// embedded quote and returns the original string without allocating a copy.
+	if got, want := scratch, int64(16+5); got != want {
+		t.Fatalf("scratch estimate = %d, want %d", got, want)
+	}
+	if got, want := output, int64(5); got != want {
+		t.Fatalf("output estimate = %d, want %d", got, want)
+	}
+}
