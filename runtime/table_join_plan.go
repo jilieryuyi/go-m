@@ -1009,10 +1009,23 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 			nextWork := saturatingAdd(state.work, saturatingMul(state.rows, relations[candidate].Rows))
 			nextWork = saturatingAdd(nextWork, nextRows)
-			nextDistinct := cloneJoinDistinct(state.distinct)
-			for key, ndv := range nextDistinct { nextDistinct[key] = minUint64(ndv, nextRows) }
+			// Keep parent statistics immutable and share them until a value
+			// actually changes in this branch. The first write takes a private copy.
+			var nextDistinct map[string]uint64
+			getDistinct := func(key string) uint64 {
+				if nextDistinct != nil { return nextDistinct[key] }
+				return state.distinct[key]
+			}
+			setDistinct := func(key string, value uint64) {
+				if nextDistinct == nil {
+					if prior, ok := state.distinct[key]; ok && prior == value { return }
+					nextDistinct = cloneJoinDistinct(state.distinct)
+				}
+				if nextDistinct[key] != value { nextDistinct[key] = value }
+			}
+			for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
 			for key, ndv := range relations[candidate].DistinctKeys {
-				nextDistinct[joinKeyID(candidate, key)] = minUint64(ndv, nextRows)
+				setDistinct(joinKeyID(candidate, key), minUint64(ndv, nextRows))
 			}
 			// Most transitions cannot propagate an exact distribution. Keep
 			// the map nil unless this transition actually produces one.
@@ -1029,25 +1042,33 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 					nextValueFrequency[rightValueID] = buckets
 				}
 			}
-			nextMaxFrequency := cloneJoinDistinct(state.maxFrequency)
-			// A propagated maximum frequency is a bucket count in the current
-			// intermediate result. Filtering can only reduce its upper bound;
-			// retaining a pre-filter count would let later joins report a bucket
-			// larger than the entire intermediate relation.
-			for key, frequency := range nextMaxFrequency {
-				nextMaxFrequency[key] = minUint64(frequency, nextRows)
+			var nextMaxFrequency map[string]uint64
+			getMaxFrequency := func(key string) uint64 {
+				if nextMaxFrequency != nil { return nextMaxFrequency[key] }
+				return state.maxFrequency[key]
+			}
+			setMaxFrequency := func(key string, value uint64) {
+				if nextMaxFrequency == nil {
+					if prior, ok := state.maxFrequency[key]; ok && prior == value { return }
+					nextMaxFrequency = cloneJoinDistinct(state.maxFrequency)
+				}
+				if nextMaxFrequency[key] != value { nextMaxFrequency[key] = value }
+			}
+			// Filtering can only reduce a propagated bucket-count upper bound.
+			for key, frequency := range state.maxFrequency {
+				setMaxFrequency(key, minUint64(frequency, nextRows))
 			}
 			for key := range relations[candidate].MaxKeyFrequency {
 				id := joinKeyID(candidate, key)
 				if _, exists := nextDistinct[id]; !exists {
 					nextDistinct[id] = 0
 				}
-				nextMaxFrequency[id] = minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows)
+				setMaxFrequency(id, minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows))
 			}
 			for key := range relations[candidate].KeyFrequencyHistogram {
 				id := joinKeyID(candidate, key)
-				if nextMaxFrequency[id] == 0 {
-					nextMaxFrequency[id] = minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows)
+				if getMaxFrequency(id) == 0 {
+					setMaxFrequency(id, minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows))
 				}
 			}
 			stepMaxFrequency := uint64(0)
@@ -1062,15 +1083,15 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 				} else if predicate.RightRelation == candidate {
 					leftRows, rightRows = state.rows, relations[candidate].Rows
 				}
-				leftFrequency := nextMaxFrequency[leftID]
+				leftFrequency := getMaxFrequency(leftID)
 				if leftFrequency == 0 {
 					leftFrequency = joinOrderEstimatedMaxFrequency(leftRows, state.distinct[leftID])
 				}
-				rightFrequency := nextMaxFrequency[rightID]
+				rightFrequency := getMaxFrequency(rightID)
 				if rightFrequency == 0 {
 					rightFrequency = joinOrderEstimatedMaxFrequency(rightRows, state.distinct[rightID])
 				}
-				eqNDV := minUint64(nextDistinct[leftID], nextDistinct[rightID])
+				eqNDV := minUint64(getDistinct(leftID), getDistinct(rightID))
 				eqNDV = minUint64(eqNDV, nextRows)
 				joinedMaxFrequency := minUint64(saturatingMul(leftFrequency, rightFrequency), nextRows)
 				// A complete propagated distribution provides exact NDV and
@@ -1085,8 +1106,10 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 						if frequency > joinedMaxFrequency { joinedMaxFrequency = frequency }
 					}
 				}
-				nextDistinct[leftID], nextDistinct[rightID] = eqNDV, eqNDV
-				nextMaxFrequency[leftID], nextMaxFrequency[rightID] = joinedMaxFrequency, joinedMaxFrequency
+				setDistinct(leftID, eqNDV)
+				setDistinct(rightID, eqNDV)
+				setMaxFrequency(leftID, joinedMaxFrequency)
+				setMaxFrequency(rightID, joinedMaxFrequency)
 				stepMaxFrequency = maxUint64(stepMaxFrequency, joinedMaxFrequency)
 			}
 			stepNDV := minUint64(joinedNDV, nextRows)
@@ -1097,6 +1120,8 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 					skewRatio = float64(stepMaxFrequency) / float64(averageBucket)
 				}
 			}
+			if nextDistinct == nil { nextDistinct = state.distinct }
+			if nextMaxFrequency == nil { nextMaxFrequency = state.maxFrequency }
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
