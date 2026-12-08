@@ -70,6 +70,18 @@ func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
 		return Value{}, fmt.Errorf("Table.Schema: %w", ErrTypeMismatch)
 	}
 	table, _ := args[0].Table()
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	// Table.Columns returns a detached schema snapshot, including deep copies
+	// of nested semantic types. Account for that temporary snapshot before
+	// cloning it; the result constructor separately accounts for its retained
+	// output schema and rows.
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.Schema input schema snapshot"); err != nil {
+		return Value{}, err
+	}
 	columns := table.Columns()
 	schemaColumns := []TableColumn{
 		{Name: "Name", TypeName: "text"},
