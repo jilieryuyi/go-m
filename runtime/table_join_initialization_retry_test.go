@@ -197,3 +197,32 @@ func TestStreamJoinCloseReleasesOwnedResourcesWhenProbeCloseFails(t *testing.T) 
 		t.Fatalf("bytes after repeated Close = %d; want unchanged 32-byte unrelated charge", got)
 	}
 }
+
+func TestStreamJoinDropsBuildSourceGraphAfterMaterialization(t *testing.T) {
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+	})
+	if err != nil { t.Fatal(err) }
+	iterator := &streamJoinIterator{
+		left: &sliceTableIterator{},
+		right: right,
+		leftKeys: []string{"id"},
+		rightKeys: []string{"key"},
+		kind: JoinKindInner,
+	}
+	ctx := NewEvaluationContext()
+	if err := iterator.initialize(ctx); err != nil { t.Fatal(err) }
+	if iterator.right != nil {
+		t.Fatal("Join retained the original build source after materialization")
+	}
+	if iterator.materializedRight == nil {
+		t.Fatal("Join did not retain the materialized build snapshot")
+	}
+	if iterator.materializedRight.planSources != nil {
+		t.Fatal("materialized snapshot retained its source plan graph")
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("retained bytes after Close = %d, want zero", got)
+	}
+}
