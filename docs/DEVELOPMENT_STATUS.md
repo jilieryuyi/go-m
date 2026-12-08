@@ -1,3 +1,7 @@
+## P10-1043 — Store one global Group index per encoded key
+
+Global hashable Group now stores `map[string]int` rather than `map[string][]int`. Since the supported scalar key encoding is type-tagged, byte-length-prefixed, and canonical for rational numbers, each encoded key identifies one exact tuple. The lookup avoids per-key candidate slices, repeated field reads, and redundant semantic comparisons. Composite fallback and custom-comparer behavior remain unchanged. The obsolete comparison helper was removed. Existing repeated-key/order and fallback evaluation-order tests plus the Group allocation benchmark cover the path. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session. Details: `docs/P10-1043.md`.
+
 ## P10-1042 — Encode Distinct keys directly from record fields
 
 Eager `Table.Distinct` now serializes hashable keys directly from the detached `[]RecordField` returned by `FieldsWithContext`, eliminating the additional per-row `[]Value` allocation and copy. The existing key encoder, semantic fallback equality, and first-seen output order are retained. Added a differential encoding test and a 1,024-row repeated-key allocation benchmark. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session; performance impact remains unmeasured. Details: `docs/P10-1042.md`.
