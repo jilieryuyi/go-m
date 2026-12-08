@@ -53,3 +53,21 @@ func TestAnalyzeJoinExecutionFeedbackRejectsStepMismatch(t *testing.T) {
 		t.Fatal("expected observation count mismatch")
 	}
 }
+
+
+func TestNewJoinExecutionFeedbackForExecutionRequiresIdentityAndCopiesValues(t *testing.T) {
+	if _, err := NewJoinExecutionFeedbackForExecution("plan", "", []uint64{1}); err == nil {
+		t.Fatal("expected empty execution ID to fail")
+	}
+	values := []uint64{9, 4}
+	feedback, err := NewJoinExecutionFeedbackForExecution("plan", "exec-1", values)
+	if err != nil { t.Fatal(err) }
+	values[0] = 100
+	if feedback.ExecutionID != "exec-1" || feedback.ActualRowsAfterStep[0] != 9 {
+		t.Fatalf("execution feedback was not independently captured: %+v", feedback)
+	}
+	clone := feedback.Clone()
+	if clone.ExecutionID != feedback.ExecutionID {
+		t.Fatalf("clone lost execution ID: %+v", clone)
+	}
+}
