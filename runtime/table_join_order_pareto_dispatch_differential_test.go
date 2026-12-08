@@ -416,3 +416,31 @@ func TestJoinOrderStateSummaryCheckOrderIsSortedForGeneratedShapes(t *testing.T)
 		}
 	}
 }
+
+func TestJoinOrderCompactFrontierEntriesMatchMeasuredReference(t *testing.T) {
+	fixtures := []map[string]joinOrderDPState{
+		{},
+		makeJoinOrderParetoBenchmarkStates(1),
+		makeJoinOrderParetoBenchmarkStates(32),
+		makeJoinOrderParetoBenchmarkStates(128),
+		makeJoinOrderParetoBenchmarkStates(256),
+	}
+	for fixtureIndex, fixture := range fixtures {
+		reference := cloneJoinOrderParetoTestStates(fixture)
+		pruneJoinOrderDominatedStatesMeasured(reference, nil)
+		want := joinOrderParetoTestSignatures(reference)
+
+		incremental := cloneJoinOrderParetoTestStates(fixture)
+		pruneJoinOrderDominatedStatesIncremental(incremental, nil)
+		if got := joinOrderParetoTestSignatures(incremental); !reflect.DeepEqual(got, want) {
+			t.Fatalf("fixture %d incremental frontier mismatch: got %v want %v", fixtureIndex, got, want)
+		}
+
+		partitioned := cloneJoinOrderParetoTestStates(fixture)
+		groups := buildJoinOrderParetoCompatibilityGroups(partitioned)
+		pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(partitioned, groups, nil)
+		if got := joinOrderParetoTestSignatures(partitioned); !reflect.DeepEqual(got, want) {
+			t.Fatalf("fixture %d partitioned frontier mismatch: got %v want %v", fixtureIndex, got, want)
+		}
+	}
+}
