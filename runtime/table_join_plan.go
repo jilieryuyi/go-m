@@ -374,11 +374,10 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 		for _, key := range valueKeys {
 			capacity += len(key) + 24
 		}
-		for key, buckets := range state.valueFrequency {
+		for _, buckets := range state.valueFrequency {
 			for value := range buckets {
 				capacity += len(value) + 24
 			}
-			_ = key
 		}
 	}
 	encoded := make([]byte, 0, capacity)
