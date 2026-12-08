@@ -60,22 +60,14 @@ func TestJoinOrderFrontierReservationCapacityAllocationMatrix(t *testing.T) {
 				}
 			}
 			ndvKeys, skewKeys := 0, 0
-			for _, key := range []string{"customer_id", "region_id"} {
-				if signature, exists := map[string]string{
-					"customer_id": "customer-ndv",
-					"region_id": "region-ndv",
-				}[key]; exists {
-					if _, retained := got[signature]; retained {
-						ndvKeys++
-					}
+			for _, signature := range []string{"customer-ndv", "region-ndv"} {
+				if _, retained := got[signature]; retained {
+					ndvKeys++
 				}
-				if signature, exists := map[string]string{
-					"customer_id": "customer-skew",
-					"region_id": "region-skew",
-				}[key]; exists {
-					if _, retained := got[signature]; retained {
-						skewKeys++
-					}
+			}
+			for _, signature := range []string{"customer-skew", "region-skew"} {
+				if _, retained := got[signature]; retained {
+					skewKeys++
 				}
 			}
 			t.Logf("capacity=%d retained=%d ndv_key_coverage=%d/2 skew_key_coverage=%d/2 signatures=%v",
