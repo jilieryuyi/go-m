@@ -301,3 +301,54 @@ func TestJoinOrderFrontierSignalOracleIsPermutationInvariant(t *testing.T) {
 		}
 	}
 }
+
+
+func TestJoinOrderFrontierReservesStrongestConfidenceLineage(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, feedbackApplied: false, confidenceLineage: 7, order: []int{0, 1}}},
+		{signature: "cheap-a", state: joinOrderDPState{work: 2, rows: 100, feedbackApplied: true, confidenceLineage: 7, order: []int{1, 2}}},
+		{signature: "cheap-b", state: joinOrderDPState{work: 3, rows: 100, feedbackApplied: true, confidenceLineage: 3, order: []int{2, 3}}},
+		{signature: "exact", state: joinOrderDPState{work: 90, rows: 500, feedbackApplied: true, confidenceLineage: 0, order: []int{3, 4}}},
+		{signature: "mixed", state: joinOrderDPState{work: 80, rows: 400, feedbackApplied: true, confidenceLineage: 1, order: []int{4, 5}}},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 3, true, nil,
+	)
+	if len(got) != 3 {
+		t.Fatalf("retained %d candidates, want capacity 3", len(got))
+	}
+	if _, ok := got["baseline"]; !ok {
+		t.Fatal("baseline candidate was not retained")
+	}
+	if _, ok := got["exact"]; !ok {
+		t.Fatalf("strongest-confidence candidate was not retained: %v", frontierSignatures(got))
+	}
+}
+
+func TestJoinOrderFrontierConfidenceReservationPermutationInvariant(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, feedbackApplied: false, confidenceLineage: 7, order: []int{0, 1}}},
+		{signature: "cheap-a", state: joinOrderDPState{work: 2, rows: 100, feedbackApplied: true, confidenceLineage: 7, order: []int{1, 2}}},
+		{signature: "cheap-b", state: joinOrderDPState{work: 3, rows: 100, feedbackApplied: true, confidenceLineage: 3, order: []int{2, 3}}},
+		{signature: "exact", state: joinOrderDPState{work: 90, rows: 500, feedbackApplied: true, confidenceLineage: 0, order: []int{3, 4}}},
+		{signature: "mixed", state: joinOrderDPState{work: 80, rows: 400, feedbackApplied: true, confidenceLineage: 1, order: []int{4, 5}}},
+	}
+	retain := func(input []joinOrderDPRankedState) map[string]joinOrderDPState {
+		return retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{ranked: input}, 3, true, nil,
+		)
+	}
+	want := retain(candidates)
+	for shift := 1; shift < len(candidates); shift++ {
+		permuted := append(append([]joinOrderDPRankedState(nil), candidates[shift:]...), candidates[:shift]...)
+		got := retain(permuted)
+		if len(got) != len(want) {
+			t.Fatalf("shift %d changed retained size: got %d want %d", shift, len(got), len(want))
+		}
+		for signature := range want {
+			if _, ok := got[signature]; !ok {
+				t.Fatalf("shift %d changed retained set; missing %q", shift, signature)
+			}
+		}
+	}
+}
