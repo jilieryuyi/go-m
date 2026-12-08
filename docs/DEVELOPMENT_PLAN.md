@@ -1,3 +1,15 @@
+## P10-1132 — Stage-scoped execution feedback in Join DP
+
+- [x] Fingerprint stages by ordered relation prefix and predicate identity, not ordinal alone.
+- [x] Adapt accepted, plan-scoped calibration into stage-level feedback.
+- [x] Apply only exact matching stage feedback during DP candidate expansion.
+- [x] Recompute downstream state statistics and work from adjusted cardinality.
+- [x] Ignore unmatched feedback and disclose heuristic use.
+- [x] Preserve the original optimizer API as a no-feedback entry point.
+- [ ] Add trustworthy execution timestamps before implementing time decay.
+- [ ] Run formatting, focused/full tests, race, vet, fuzz, and benchmarks on a functioning Go runner.
+
+
 ## P10-1131 — Plan-scoped calibrated cardinality blending
 
 - [x] Require exact expected plan fingerprint equality before using calibration.
