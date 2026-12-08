@@ -3,7 +3,7 @@
 - [x] Add a concurrency-safe, standard-library-only per-stage accuracy tracker.
 - [x] Derive stage identity from exact ordered prefixes and statistics-rich fingerprints.
 - [x] Align actual execution cardinalities with optimizer estimates and calculate relative error safely.
-- [x] Bound retained per-stage samples and recent execution-ID deduplication.
+- [x] Bound retained per-stage samples, recent execution-ID deduplication, and distinct stage fingerprints.
 - [x] Expose detached per-stage accuracy snapshots.
 - [x] Add an optimizer entry point that consumes tracker snapshots automatically.
 - [x] Cover duplicate executions, plan mismatch, stage mismatch, zero rows, rolling bounds, and statistics drift.
