@@ -1,3 +1,8 @@
+## P10-799 — Stable repeated EOF and Close lifecycle
+
+- Added a one-row Join → Filter → Project → Distinct terminal-state regression. It checks repeated EOF, Close after EOF, repeated Close, and Next after Close following EOF without extra source advancement, predicate replay, or retained budget. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-799.md`.
+- Test committed; local execution and exact-HEAD CI outcome are recorded below when available.
+
 ## P10-798 — Close after three EvaluationContext handoffs
 
 - Added a single-row Join → Filter → Project → Distinct regression with two cancellation-driven handoffs and a successful third-context resume. Explicit Close before EOF must refund all three contexts, repeated Close must be idempotent, and the source must close once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-798.md`.
