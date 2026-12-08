@@ -1,3 +1,10 @@
+# P10-1154 — Snapshot path identity and filesystem boundaries
+
+- [x] Reject symlinks and non-regular filesystem objects in snapshot slots.
+- [x] Compare pre-open path identity with the opened file handle.
+- [x] Add symlink-target preservation and directory-slot regression tests.
+- [ ] Run focused/full tests, race detector, vet, fuzz, and supported-platform CI on exact HEAD.
+
 # P10-1153 — Dual-generation snapshot consistency boundaries
 
 - [x] Reject divergent equal-generation snapshots during Save without mutating either slot.
