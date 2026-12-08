@@ -5357,3 +5357,8 @@ The candidate-source descriptor introduced in P10-1206 contains only slice heade
 ## P10-1210 — Join optimizer predicate-order invariance
 
 Added a metamorphic regression that rotates a dense nine-relation predicate set through every non-zero cyclic shift. It verifies that caller predicate ordering does not change the selected relation order, estimated rows, estimated NDV, work, or heuristic marker. Caller-relative predicate evidence indexes are intentionally excluded because their values are defined by each input slice. This adds planner determinism coverage without changing runtime behavior. Go tests and benchmarks have not been run in this environment; exact-HEAD CI remains required. Details: `docs/P10-1210.md`.
+
+
+## P10-1211 — Join optimizer relation-index permutation invariance
+
+Added a metamorphic regression that permutes the eight-relation dense graph's Relations slice and consistently remaps predicate endpoints. The resulting plan is translated back to original relation identities and compared with the baseline for logical order, per-step row/NDV/skew estimates, estimated work, and heuristic marker across four deterministic permutations. This complements P10-1210 predicate-input ordering coverage and guards against accidental dependence on caller-local integer indexes. Go tests and benchmarks have not been run in this environment; exact-HEAD CI remains required. Details: `docs/P10-1211.md`.
