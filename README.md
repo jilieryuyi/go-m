@@ -1,3 +1,4 @@
+- [P10-1320 — Precompute Pareto dominance check order per candidate](docs/P10-1320.md)
 - [P10-1310 — Pareto strategy structural cost model](docs/P10-1310.md)
 - [P10-1309 — Structural Pareto cost feature vector](docs/P10-1309.md)
 - [P10-1308 — Pareto compatibility group count and skew matrix](docs/P10-1308.md)
