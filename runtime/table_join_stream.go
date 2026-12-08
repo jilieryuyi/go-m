@@ -823,6 +823,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		if err!=nil{return Value{},false,err}
 		if ok {continue}
 		if !it.trackRight {
+			// EOF is a completed zero-or-more output observation for this Join
+			// stage, including the zero-row case.
+			if it.stats != nil {
+				it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOutObserved: true})
+			}
 			// Even joins without a right-side tail must close the probe source
 			// when EOF is observed. Close is idempotent, and its error is
 			// replayed by subsequent Next calls.
