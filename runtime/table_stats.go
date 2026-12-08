@@ -57,6 +57,13 @@ type TableOperatorStats struct {
 	JoinMaxHashBucketRows uint64 `json:"joinMaxHashBucketRows,omitempty"`
 	// JoinMaxHashBucketRowsObserved distinguishes an empty measured hash index from missing telemetry.
 	JoinMaxHashBucketRowsObserved bool `json:"joinMaxHashBucketRowsObserved,omitempty"`
+	// JoinStatisticsDataVersion identifies the table-data generation measured by the Join build.
+	JoinStatisticsDataVersion uint64 `json:"joinStatisticsDataVersion,omitempty"`
+	JoinStatisticsVersionObserved bool `json:"joinStatisticsVersionObserved,omitempty"`
+	// JoinCurrentDataVersion is supplied by a caller that can validate the measured generation.
+	JoinCurrentDataVersion uint64 `json:"joinCurrentDataVersion,omitempty"`
+	JoinCurrentDataVersionObserved bool `json:"joinCurrentDataVersionObserved,omitempty"`
+	JoinStatisticsVersionConflict bool `json:"joinStatisticsVersionConflict,omitempty"`
 	// JoinMatchTrackingBytes accounts for right-side match flags and their fixed descriptor estimate.
 	JoinMatchTrackingBytes uint64 `json:"joinMatchTrackingBytes,omitempty"`
 	// JoinFallbackIndexBytes accounts for retained row indexes with non-hashable composite keys.
@@ -247,6 +254,21 @@ func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorSta
 	current.JoinHashDuplicateRowsObserved = current.JoinHashDuplicateRowsObserved || delta.JoinHashDuplicateRowsObserved
 	if delta.JoinMaxHashBucketRows > current.JoinMaxHashBucketRows { current.JoinMaxHashBucketRows = delta.JoinMaxHashBucketRows }
 	current.JoinMaxHashBucketRowsObserved = current.JoinMaxHashBucketRowsObserved || delta.JoinMaxHashBucketRowsObserved
+	if delta.JoinStatisticsVersionObserved {
+		if current.JoinStatisticsVersionObserved && current.JoinStatisticsDataVersion != delta.JoinStatisticsDataVersion {
+			current.JoinStatisticsVersionConflict = true
+		}
+		if !current.JoinStatisticsVersionObserved { current.JoinStatisticsDataVersion = delta.JoinStatisticsDataVersion }
+		current.JoinStatisticsVersionObserved = true
+	}
+	if delta.JoinCurrentDataVersionObserved {
+		if current.JoinCurrentDataVersionObserved && current.JoinCurrentDataVersion != delta.JoinCurrentDataVersion {
+			current.JoinStatisticsVersionConflict = true
+		}
+		if !current.JoinCurrentDataVersionObserved { current.JoinCurrentDataVersion = delta.JoinCurrentDataVersion }
+		current.JoinCurrentDataVersionObserved = true
+	}
+	current.JoinStatisticsVersionConflict = current.JoinStatisticsVersionConflict || delta.JoinStatisticsVersionConflict
 	current.JoinMatchTrackingBytes = saturatingAddUint64(current.JoinMatchTrackingBytes, delta.JoinMatchTrackingBytes)
 	current.JoinFallbackIndexBytes = saturatingAddUint64(current.JoinFallbackIndexBytes, delta.JoinFallbackIndexBytes)
 	current.ElapsedNanoseconds = saturatingAddUint64(current.ElapsedNanoseconds, delta.ElapsedNanoseconds)
