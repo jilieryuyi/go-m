@@ -49,25 +49,8 @@ func listSliceFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			if count == 0 { return ListValue(), nil }
 			if a[0].listGenerator != nil {
-				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
-				generator := &listGeneratorData{}
-				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-					if index >= count {
-						if closeErr := finishListStreamIterator(&iterator, nil, "List.FirstN"); closeErr != nil { return Value{}, false, closeErr }
-						return Value{}, false, nil
-					}
-					value, ok, nextErr := iterator.NextWithContext(callCtx)
-					if nextErr != nil {
-						wrapped := fmt.Errorf("List.FirstN item %d: %w", index, nextErr)
-						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
-					}
-					if !ok {
-						if closeErr := finishListStreamIterator(&iterator, nil, "List.FirstN"); closeErr != nil { return Value{}, false, closeErr }
-					}
-					return value, ok, nil
-				}
-				return Value{kind:KindList, listGenerator:generator}, nil
+				result, _, err := listCountPrefixValue(a[0], count, ctx, "List.FirstN")
+				return result, err
 			}
 			length, ok := a[0].ListLength()
 			if !ok { return Value{}, fmt.Errorf("%w: List.FirstN expects a list", ErrTypeMismatch) }
@@ -80,26 +63,8 @@ func listSliceFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			if count == 0 { return ListValue(), nil }
 			if a[0].listGenerator != nil {
-				iterator, err := NewListIterator(a[0], ctx)
-				if err != nil { return Value{}, err }
-				generator := &listGeneratorData{}
-				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-					if index >= count {
-						if closeErr := finishListStreamIterator(&iterator, nil, "List.Take"); closeErr != nil { return Value{}, false, closeErr }
-						return Value{}, false, nil
-					}
-					value, ok, nextErr := iterator.NextWithContext(callCtx)
-					if nextErr != nil {
-						wrapped := fmt.Errorf("List.Take item %d: %w", index, nextErr)
-						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
-						return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.Take")
-					}
-					if !ok {
-						if closeErr := finishListStreamIterator(&iterator, nil, "List.Take"); closeErr != nil { return Value{}, false, closeErr }
-					}
-					return value, ok, nil
-				}
-				return Value{kind: KindList, listGenerator: generator}, nil
+				result, _, err := listCountPrefixValue(a[0], count, ctx, "List.Take")
+				return result, err
 			}
 			length, ok := a[0].ListLength()
 			if !ok { return Value{}, fmt.Errorf("%w: List.Take expects a list", ErrTypeMismatch) }
@@ -141,6 +106,52 @@ func listSliceFunctions() []*NativeFunction {
 	}
 }
 
+
+
+type listCountPrefixState struct {
+	iterator *ListIterator
+}
+
+// listCountPrefixValue creates a counted lazy prefix. The adapter cursor is
+// closed as soon as the last requested item has been obtained, rather than
+// waiting for consumers to make an additional read solely to observe EOF.
+func listCountPrefixValue(source Value, count int64, context *EvaluationContext, operation string) (Value, *listCountPrefixState, error) {
+	iterator, err := NewListIterator(source, context)
+	if err != nil {
+		return Value{}, nil, err
+	}
+	state := &listCountPrefixState{iterator: iterator}
+	generator := &listGeneratorData{}
+	generator.next = func(callContext *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= count {
+			if closeErr := finishListStreamIterator(&state.iterator, nil, operation); closeErr != nil {
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
+		value, ok, nextErr := state.iterator.NextWithContext(callContext)
+		if nextErr != nil {
+			wrapped := fmt.Errorf("%s item %d: %w", operation, index, nextErr)
+			if isTransientEvaluationError(nextErr) {
+				return Value{}, false, wrapped
+			}
+			return Value{}, false, finishListStreamIterator(&state.iterator, wrapped, operation)
+		}
+		if !ok {
+			if closeErr := finishListStreamIterator(&state.iterator, nil, operation); closeErr != nil {
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
+		if index+1 == count {
+			if closeErr := finishListStreamIterator(&state.iterator, nil, operation); closeErr != nil {
+				return Value{}, false, closeErr
+			}
+		}
+		return value, true, nil
+	}
+	return Value{kind: KindList, listGenerator: generator}, state, nil
+}
 
 // listFirstNCondition returns a lazy prefix view. It retains a fetched item
 // until its predicate succeeds, so transient predicate/context failures can
