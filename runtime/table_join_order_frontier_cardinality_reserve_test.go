@@ -147,3 +147,34 @@ func TestJoinOrderFrontierPreservesHighNDVContinuation(t *testing.T) {
 		t.Fatalf("high-NDV continuation cost=%d, work-only frontier best=%d; expected reserve to retain the cheaper future path", cost, bestRetained)
 	}
 }
+
+func TestJoinOrderFrontierReservesNDVIndependentlyForEachFutureKey(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{state: joinOrderDPState{work: 1, rows: 1, order: []int{0}}, signature: "small-row"},
+		{state: joinOrderDPState{work: 2, rows: 100, distinct: map[string]uint64{"key-a": 10}, order: []int{1}}, signature: "ordinary-a"},
+		{state: joinOrderDPState{work: 3, rows: 100, distinct: map[string]uint64{"key-b": 10}, order: []int{2}}, signature: "ordinary-b"},
+		{state: joinOrderDPState{work: 4, rows: 100, distinct: map[string]uint64{"key-a": 90, "unrelated-key": 1000}, order: []int{3}}, signature: "key-a-continuation"},
+		{state: joinOrderDPState{work: 5, rows: 100, distinct: map[string]uint64{"key-b": 80}, order: []int{4}}, signature: "key-b-continuation"},
+	}
+	const limit = 3
+	source := joinOrderFrontierCandidateSource{ranked: candidates}
+	workOnly := retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, false, nil)
+	for _, signature := range []string{"key-a-continuation", "key-b-continuation"} {
+		if _, exists := workOnly[signature]; exists {
+			t.Fatalf("fixture error: work-only Top-K unexpectedly retained %q", signature)
+		}
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, limit, false, nil)
+	for _, signature := range []string{"small-row", "key-a-continuation", "key-b-continuation"} {
+		state, exists := got[signature]
+		if !exists {
+			t.Fatalf("frontier dropped independent continuation %q: %#v", signature, got)
+		}
+		if signature != "small-row" && !state.heuristic {
+			t.Fatalf("reserved continuation %q must be marked heuristic", signature)
+		}
+	}
+	if len(got) != limit {
+		t.Fatalf("frontier size=%d, want %d", len(got), limit)
+	}
+}
