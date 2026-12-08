@@ -5392,3 +5392,8 @@ Extended the exhaustive Join-order oracle to cover cyclic graphs where adding on
 ## P10-1217 — Join-order oracle quality metrics
 
 Added measurable exhaustive-search diagnostics: complete orders, visited prefixes, legal transitions, bounded-plan cost, absolute regret, and relative regret in basis points. Relative-gap calculations use overflow-safe big-integer arithmetic. These test-only metrics prepare the next stage: adversarial graphs that actually exceed the bounded Frontier and quantify whether pruning loses the exhaustive optimum. Details: `docs/P10-1217.md`.
+
+
+## P10-1218 — High-NDV continuation reservation
+
+Found a second continuation blind spot in work-ranked Join frontiers: a candidate with equal current rows but much higher NDV on a future join key can be the cheapest continuation while ranking outside the 128-state no-feedback Top-K. The frontier now reserves the highest per-key NDV candidate as well as the smallest-row candidate, retaining the feedback-baseline policy. A 129-state Pareto-incomparable regression captures the issue. End-to-end graph validation and CI remain pending. Details: docs/P10-1218.md.
