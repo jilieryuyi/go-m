@@ -198,3 +198,22 @@ func TestJoinOrderFrontierPerKeyNDVTieUsesStableWorkRank(t *testing.T) {
 		t.Fatalf("minimum-row candidate must remain reserved: %#v", got)
 	}
 }
+
+func TestJoinOrderFrontierCapacityPrefersBestContinuationAcrossKeys(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{state: joinOrderDPState{work: 1, rows: 1, order: []int{0}}, signature: "small-row"},
+		{state: joinOrderDPState{work: 5, rows: 100, distinct: map[string]uint64{"z-key": 80}, order: []int{1}}, signature: "best-continuation"},
+		{state: joinOrderDPState{work: 50, rows: 100, distinct: map[string]uint64{"a-key": 90}, order: []int{2}}, signature: "lexically-first-but-costlier"},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 2, false, nil)
+	if _, ok := got["best-continuation"]; !ok {
+		t.Fatalf("capacity should be allocated by candidate rank, not key spelling: %#v", got)
+	}
+	if _, ok := got["lexically-first-but-costlier"]; ok {
+		t.Fatalf("lexically earlier key must not displace a better continuation: %#v", got)
+	}
+	if _, ok := got["small-row"]; !ok {
+		t.Fatalf("minimum-row continuation must remain protected: %#v", got)
+	}
+}
