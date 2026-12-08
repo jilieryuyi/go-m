@@ -758,3 +758,49 @@ func TestJoinOrderStateSignatureSeparatesExactAndHeuristicLineage(t *testing.T) 
 		t.Fatal("heuristic state must not dominate exact state")
 	}
 }
+
+func TestJoinOrderStateSignatureSeparatesOrphanMaximumFrequencyStatistics(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 20,
+		distinct: map[string]uint64{"known-key": 2},
+		maxFrequency: map[string]uint64{"known-key": 10, "future-key-a": 7},
+	}
+	other := base
+	other.maxFrequency = map[string]uint64{"known-key": 10, "future-key-b": 7}
+
+	baseSignature := joinOrderStateSignature(base)
+	otherSignature := joinOrderStateSignature(other)
+	if baseSignature == otherSignature {
+		t.Fatalf("different non-zero max-frequency key domains collapsed: %q", baseSignature)
+	}
+	if joinOrderDPStateDominates(base, other) || joinOrderDPStateDominates(other, base) {
+		t.Fatal("states with different maximum-frequency key domains must not dominate each other")
+	}
+
+	retained := retainJoinOrderDPFrontierRanked([]joinOrderDPRankedState{
+		{state: base, signature: baseSignature},
+		{state: other, signature: otherSignature},
+	}, 2, false)
+	if len(retained) != 2 {
+		t.Fatalf("frontier retained %d states, want both distinct frequency domains", len(retained))
+	}
+	if _, ok := retained[baseSignature]; !ok {
+		t.Fatal("frontier lost the future-key-a frequency statistic")
+	}
+	if _, ok := retained[otherSignature]; !ok {
+		t.Fatal("frontier lost the future-key-b frequency statistic")
+	}
+}
+
+func TestJoinOrderStateSignatureIgnoresZeroOrphanMaximumFrequency(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 20,
+		distinct: map[string]uint64{"known-key": 2},
+		maxFrequency: map[string]uint64{"known-key": 10},
+	}
+	zeroOrphan := base
+	zeroOrphan.maxFrequency = map[string]uint64{"known-key": 10, "unused-key": 0}
+	if got, want := joinOrderStateSignature(zeroOrphan), joinOrderStateSignature(base); got != want {
+		t.Fatalf("zero orphan frequency changed semantic signature: got %q want %q", got, want)
+	}
+}
