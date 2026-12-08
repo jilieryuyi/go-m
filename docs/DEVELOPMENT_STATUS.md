@@ -1,7 +1,7 @@
 ## P10-929 — Release streaming join probe source at EOF
 
 Streaming joins now detach and close the left/probe iterator immediately when its durable EOF is observed, including join kinds that still need to emit a right-side tail. Cancellation after EOF resumes from the saved checkpoint without re-reading the source. Probe close failures are terminal/replayed, and the detached iterator is not closed twice. Updated cancellation regression and added close-error replay coverage. Details: `docs/P10-929.md`.
-- Validation pending: local Go tests, gofmt, race, and vet have not been run; check CI for the exact test commit.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run. GitHub Actions run #17051 was retried; all five jobs again failed before runner allocation with empty step lists and no logs.
 
 ## P10-928 — Release consumed Table.Combine inputs incrementally
 
