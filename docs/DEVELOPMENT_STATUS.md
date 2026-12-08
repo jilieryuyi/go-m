@@ -1,3 +1,9 @@
+## P10-796 — Retry a transient Distinct comparer failure in a joined pipeline
+
+- Added Join → Filter → Project → Distinct coverage with two identical projected rows. The first unique row is emitted; the comparer fails transiently on the duplicate and succeeds on retry.
+- Verifies the first output remains committed, Filter/source work is not replayed, the pending duplicate is re-compared exactly once, duplicate suppression completes, and EOF/Close occur once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-796.md`.
+- Exact-HEAD CI pending; local execution remains unavailable because the environment cannot resolve github.com. Prior Actions job logs returned BlobNotFound, so earlier failures remain unexplained.
+
 ## P10-795 — Budget retry after a previously committed output row
 
 - Added a two-row Join → Project → Filter regression: row one is emitted, then row two completes a nested dependency before its predicate exhausts the byte budget.
