@@ -1,3 +1,11 @@
+## P10-924 — ToRecords public snapshot-isolation regression
+
+- [x] Verify eager ToRecords continues to share immutable table row storage.
+- [x] Verify Value.List and Table.Rows return detached row slices.
+- [x] Verify public ListValue, TableValue, and Value.Table snapshot isolation.
+- [x] Cover empty materialized and nil-table ToRecords results.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-923 — eager ToRecords row-storage sharing
 
 - [x] Audit materialization, Buffer, Rows, and ToRecords copy behavior.
