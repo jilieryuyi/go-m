@@ -1,3 +1,8 @@
+## P10-926 — Release Record.ToTable source after traversal
+
+Fixed a retained-reference lifecycle gap in the lazy Record.ToTable row iterator: explicit Close and clean EOF now clear the source Record Value, releasing its nested List/Record/Table graph instead of retaining it for the iterator's remaining lifetime. Added regressions for explicit Close, EOF, and repeated reads after EOF. No public API or M semantics change is intended.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run; check GitHub Actions for the exact test commit.
+
 ## P10-925 — Record/Table conversion failure ownership
 
 Added regressions for Record.FromTable's transactional output ownership: duplicate field names after a staged prefix, upstream Close failure aggregation, exactly-once source cleanup, rollback after a materialized-path missing Value error, and retained-byte charging after successful publication. The missing-Value case uses a lazy source so malformed rows reach the conversion boundary rather than being normalized by the Table constructor. Details: `docs/P10-925.md`.
