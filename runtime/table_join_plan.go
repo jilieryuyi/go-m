@@ -513,14 +513,50 @@ func retainJoinOrderDPFrontier(
 		}
 		return left.signature < right.signature
 	}
-	// Keep only the best K entries in a max-heap. The root is the worst
-	// retained entry, so a better candidate replaces it in O(log K). This
-	// avoids sorting every candidate when a subset produces a wide frontier.
+
+	// The max-heap root is the worst retained unique state. The index keeps
+	// duplicate signatures from consuming multiple Top-K slots and lets a
+	// better-ranked representative replace the one already retained.
 	capacity := limit
 	if capacity > len(candidates) {
 		capacity = len(candidates)
 	}
 	heap := make([]rankedState, 0, capacity)
+	positions := make(map[string]int, capacity)
+	swap := func(i, j int) {
+		heap[i], heap[j] = heap[j], heap[i]
+		positions[heap[i].signature] = i
+		positions[heap[j].signature] = j
+	}
+	siftUp := func(index int) {
+		for index > 0 {
+			parent := (index - 1) / 2
+			if !less(heap[parent], heap[index]) {
+				break
+			}
+			swap(parent, index)
+			index = parent
+		}
+	}
+	siftDown := func(index int) {
+		for {
+			left := index*2 + 1
+			if left >= len(heap) {
+				break
+			}
+			worst := left
+			right := left + 1
+			if right < len(heap) && less(heap[worst], heap[right]) {
+				worst = right
+			}
+			if !less(heap[index], heap[worst]) {
+				break
+			}
+			swap(index, worst)
+			index = worst
+		}
+	}
+
 	var baseline rankedState
 	hasBaseline := false
 	for _, candidate := range candidates {
@@ -528,54 +564,43 @@ func retainJoinOrderDPFrontier(
 		if reserveBaseline && !candidate.feedbackApplied && (!hasBaseline || less(item, baseline)) {
 			baseline, hasBaseline = item, true
 		}
+		if index, exists := positions[item.signature]; exists {
+			// Equivalent statistical states can arrive through different
+			// paths. Preserve the representative that the full sorted scan
+			// would encounter first (lowest work, then relation order).
+			if less(item, heap[index]) {
+				heap[index] = item
+				siftDown(index)
+			}
+			continue
+		}
 		if len(heap) < capacity {
 			heap = append(heap, item)
-			for child := len(heap)-1; child > 0; {
-				parent := (child-1)/2
-				if !less(heap[parent], heap[child]) { break }
-				heap[parent], heap[child] = heap[child], heap[parent]
-				child = parent
-			}
+			positions[item.signature] = len(heap) - 1
+			siftUp(len(heap) - 1)
 			continue
 		}
 		if capacity == 0 || !less(item, heap[0]) {
 			continue
 		}
+		delete(positions, heap[0].signature)
 		heap[0] = item
-		for parent := 0; ; {
-			left := parent*2+1
-			if left >= len(heap) { break }
-			worst := left
-			right := left+1
-			if right < len(heap) && less(heap[worst], heap[right]) { worst = right }
-			if !less(heap[parent], heap[worst]) { break }
-			heap[parent], heap[worst] = heap[worst], heap[parent]
-			parent = worst
-		}
+		positions[item.signature] = 0
+		siftDown(0)
 	}
-	// Reserving the cheapest non-feedback lineage must not depend on whether
-	// it happened to fall inside the ordinary top-K window.
+
+	// Reserve the cheapest non-feedback lineage even when it falls outside
+	// the ordinary Top-K window. The map is updated with the heap replacement.
 	if hasBaseline {
-		found := false
-		for _, item := range heap {
-			if item.signature == baseline.signature { found = true; break }
-		}
-		if !found && len(heap) > 0 {
+		if _, found := positions[baseline.signature]; !found && len(heap) > 0 {
+			delete(positions, heap[0].signature)
 			heap[0] = baseline
-			for parent := 0; ; {
-				left := parent*2+1
-				if left >= len(heap) { break }
-				worst := left
-				right := left+1
-				if right < len(heap) && less(heap[worst], heap[right]) { worst = right }
-				if !less(heap[parent], heap[worst]) { break }
-				heap[parent], heap[worst] = heap[worst], heap[parent]
-				parent = worst
-			}
+			positions[baseline.signature] = 0
+			siftDown(0)
 		}
 	}
 	sort.Slice(heap, func(i, j int) bool { return less(heap[i], heap[j]) })
-	kept := make(map[string]joinOrderDPState, limit)
+	kept := make(map[string]joinOrderDPState, len(heap))
 	for _, item := range heap {
 		state := item.state
 		state.heuristic = true
