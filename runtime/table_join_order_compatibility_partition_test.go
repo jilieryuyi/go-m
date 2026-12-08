@@ -412,6 +412,113 @@ func TestJoinOrderParetoAdaptiveSmallFrontierMatchesPairwise(t *testing.T) {
 	}
 }
 
+func TestJoinOrderParetoStrategiesRandomizedDifferential(t *testing.T) {
+	for seed := int64(1); seed <= 128; seed++ {
+		for _, count := range []int{2, 8, 16, 17, 32, 64, 96} {
+			rng := rand.New(rand.NewSource(seed*1000 + int64(count)))
+			states := make(map[string]joinOrderDPState, count)
+			for i := 0; i < count; i++ {
+				// Vary compatibility shapes as well as scalar and histogram
+				// values. Some candidates deliberately share a schema so that
+				// dominance is exercised inside each compatibility partition.
+				schema := rng.Intn(4)
+				distinct := map[string]uint64{}
+				maximum := map[string]uint64{}
+				histograms := map[string]map[string]uint64{}
+				for column := 0; column < schema; column++ {
+					name := fmt.Sprintf("c%d", column)
+					distinct[name] = uint64(1 + rng.Intn(40))
+					maximum[name] = uint64(1 + rng.Intn(12))
+					buckets := map[string]uint64{}
+					for bucket := 0; bucket < 1+rng.Intn(3); bucket++ {
+						buckets[fmt.Sprintf("v%d", bucket)] = uint64(1 + rng.Intn(8))
+					}
+					histograms[name] = buckets
+				}
+				states[fmt.Sprintf("random-%03d", i)] = joinOrderDPState{
+					work: uint64(1 + rng.Intn(500)),
+					rows: uint64(1 + rng.Intn(500)),
+					feedbackApplied: rng.Intn(2) == 0,
+					heuristic: rng.Intn(3) == 0,
+					distinct: distinct,
+					maxFrequency: maximum,
+					valueFrequency: histograms,
+				}
+			}
+
+			want := cloneJoinOrderDPStateMap(states)
+			pruneJoinOrderDominatedStatesPairwise(want, nil)
+			strategies := []struct {
+				name string
+				run func(map[string]joinOrderDPState, *joinOrderParetoPruneStats)
+			}{
+				{"incremental", pruneJoinOrderDominatedStatesIncremental},
+				{"partitioned_incremental", pruneJoinOrderDominatedStatesIncrementalPartitioned},
+				{"adaptive", func(input map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+					pruneJoinOrderDominatedStatesAdaptive(input, stats)
+				}},
+			}
+			for _, strategy := range strategies {
+				got := cloneJoinOrderDPStateMap(states)
+				strategy.run(got, nil)
+				if len(got) != len(want) {
+					t.Fatalf("seed=%d count=%d strategy=%s: frontier size=%d pairwise=%d",
+						seed, count, strategy.name, len(got), len(want))
+				}
+				for key := range want {
+					if _, ok := got[key]; !ok {
+						t.Fatalf("seed=%d count=%d strategy=%s: missing frontier key %q",
+							seed, count, strategy.name, key)
+					}
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoStrategyCalibration(b *testing.B) {
+	workloads := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{"mixed", makeJoinOrderParetoMixedCompatibilityBenchmarkStates},
+		{"same_cardinality_different_keys", makeJoinOrderParetoSameCardinalityDifferentKeys},
+		{"same_outer_different_bucket_keys", makeJoinOrderParetoSameOuterDifferentBucketKeys},
+		{"adaptive_matrix", func(n int) map[string]joinOrderDPState {
+			return makeJoinOrderParetoAdaptiveMatrixStates(n, 16, 50)
+		}},
+	}
+	strategies := []struct {
+		name string
+		run func(map[string]joinOrderDPState, *joinOrderParetoPruneStats)
+	}{
+		{"pairwise", pruneJoinOrderDominatedStatesPairwise},
+		{"incremental", pruneJoinOrderDominatedStatesIncremental},
+		{"partitioned_incremental", pruneJoinOrderDominatedStatesIncrementalPartitioned},
+		{"production_batch", pruneJoinOrderDominatedStatesMeasured},
+	}
+	for _, workload := range workloads {
+		for _, count := range []int{16, 32, 64, 128, 256} {
+			base := workload.make(count)
+			for _, strategy := range strategies {
+				b.Run(fmt.Sprintf("%s/states_%d/%s", workload.name, count, strategy.name), func(b *testing.B) {
+					b.ReportAllocs()
+					var stats joinOrderParetoPruneStats
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						b.StopTimer()
+						states := cloneJoinOrderDPStateMap(base)
+						b.StartTimer()
+						strategy.run(states, &stats)
+					}
+					b.ReportMetric(float64(stats.DominanceComparisons)/float64(max(1, b.N)), "comparisons/op")
+					b.ReportMetric(float64(stats.Groups)/float64(max(1, b.N)), "groups/op")
+				})
+			}
+		}
+	}
+}
+
 func BenchmarkJoinOrderParetoSmallFrontierStrategies(b *testing.B) {
 	for _, count := range []int{4, 8, 12, 16, 20, 24, 32} {
 		base := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(count)
