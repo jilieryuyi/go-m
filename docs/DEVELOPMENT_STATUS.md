@@ -1,3 +1,7 @@
+## P10-862 — Deep schema type isolation and single-pass snapshot cloning
+
+Typed table schema extraction now reads the immutable graph already owned by TypeValue and clones each field type only once into the published TableColumn schema, avoiding the previous whole-graph TypeInfo clone plus per-field clone. Cancellation is checked between fields, with transaction rollback on cancellation. Added nested type-graph isolation tests for NewTable, Columns, Table.clone, FromRecords and TypeValue schema extraction, plus cancellation rollback coverage. Go tests, gofmt, race, and vet remain pending.
+
 ## P10-861 — Constructor rollback reuse and retry safety
 
 Added same-EvaluationContext retry regressions for FromRows, FromColumns, and Table.FromRecords. Each test first forces schema validation failure, asserts constructor-owned byte reservations return to zero, then retries with a valid schema on the same context. This distinguishes temporary constructor ownership from input Value storage and successfully published Table storage. Go test, gofmt, race, and vet remain pending.
