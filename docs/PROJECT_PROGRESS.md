@@ -1,3 +1,7 @@
+## P10-1248 — Frontier budget coverage endpoints and CI runner diagnosis
+
+Added endpoint property tests across confidence values 0/1/25/50/75/99/100 and subset candidate counts 1/2/3/7/40/257/1024. Zero coverage must preserve legacy 128, full coverage must reach the global confidence target, and overfull matched counts must clamp to full coverage. Test-only change. CI run 48153047073 shows all five jobs failing within ~2 seconds, each with runner_id 0 and no steps; no artifacts, logs unavailable (BlobNotFound). This strongly suggests failure before job execution/runner startup, but does not prove source correctness. Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1248.md`.
+
 ## P10-1247 — Adaptive frontier budget policy invariants
 
 Inspected the production budget path in `runtime/table_join_plan.go`: global confidence selects a 32..256 target, while per-subset matched-feedback coverage moves from legacy 128 toward that target. Added a deterministic property-style test spanning confidence 0..100 (5-point increments) and matched counts 0..40. It verifies bounds, legacy fallback when no paths match, monotonic movement toward the confidence target as coverage increases, and nondecreasing budget as confidence increases at fixed coverage. Test-only change; no production policy/API changes. Go tests/race/vet/benchmarks not executed; no pass claimed. Details: `docs/P10-1247.md`.
