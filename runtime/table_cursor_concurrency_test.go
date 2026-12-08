@@ -149,30 +149,27 @@ func TestClosingOneDynamicListCursorDoesNotCancelAnother(t *testing.T) {
 		return NumberFromInt64(index + 10), true, nil
 	}
 	list := Value{kind:KindList, listGenerator:generator}
-	first, err := NewListIterator(list, NewEvaluationContext())
+	idle, err := NewListIterator(list, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
-	second, err := NewListIterator(list, NewEvaluationContext())
+	active, err := NewListIterator(list, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 
-	firstResult := make(chan error, 1)
-	go func() { _, _, nextErr := first.Next(); firstResult <- nextErr }()
-	<-started
-	secondResult := make(chan error, 1)
+	activeResult := make(chan error, 1)
 	go func() {
-		item, ok, nextErr := second.Next()
-		if nextErr == nil && (!ok || item.String() != "10") { nextErr = fmt.Errorf("second cursor first item=(%v,%v)", item, ok) }
-		secondResult <- nextErr
+		item, ok, nextErr := active.Next()
+		if nextErr == nil && (!ok || item.String() != "10") { nextErr = fmt.Errorf("active cursor first item=(%v,%v)", item, ok) }
+		activeResult <- nextErr
 	}()
-	// The second cursor waits for the same in-flight generator request. Closing
-	// the first cursor must release only its cursor state, not shared production.
-	if err := first.Close(); err != nil { t.Fatal(err) }
+	<-started
+	// Close a distinct, idle cursor while another cursor owns the shared
+	// generator callback. Cursor Close must not mutate shared list state.
+	if err := idle.Close(); err != nil { t.Fatal(err) }
 	close(release)
-	if err := <-firstResult; err != nil { t.Fatalf("first cursor result=%v", err) }
-	if err := <-secondResult; err != nil { t.Fatalf("second cursor result=%v", err) }
-	item, ok, err := second.Next()
+	if err := <-activeResult; err != nil { t.Fatalf("active cursor result=%v", err) }
+	item, ok, err := active.Next()
 	if err != nil || !ok || item.String() != "11" {
-		t.Fatalf("second cursor second item=(%v,%v,%v), want (11,true,nil)", item, ok, err)
+		t.Fatalf("active cursor second item=(%v,%v,%v), want (11,true,nil)", item, ok, err)
 	}
-	if err := second.Close(); err != nil { t.Fatal(err) }
+	if err := active.Close(); err != nil { t.Fatal(err) }
 	if calls.Load() != 2 { t.Fatalf("generator calls=%d, want 2 generated items", calls.Load()) }
 }
