@@ -559,6 +559,7 @@ type Table struct {
 	// planSourceNodes retain detached plan metadata without retaining source
 	// Table values and their potentially large row/callback graphs.
 	planSourceNodes []TablePlanNode
+	joinOrderExecution *JoinOrderExecutionDescriptor
 	columnLineage []ColumnLineage
 }
 
