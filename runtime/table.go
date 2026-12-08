@@ -295,10 +295,13 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 
 // newTableWithContext validates and normalizes rows using the caller's shared
 // evaluation context so nested type checks cannot escape cancellation or budgets.
-func newTableWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (*Table, error) {
+func newTableWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (_ *Table, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	reservation := newRetainedByteReservation(context)
+	published := false
+	defer func() { if !published { reservation.Release() } }()
 	if err := context.HostContext().Err(); err != nil {
 		return nil, err
 	}
@@ -308,13 +311,13 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 
 	// Reserve the schema snapshot and its temporary lookup index before
 	// allocating either structure.
-	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
+	if err := reservation.ReserveSchema(int64(len(columns)), "Table constructor schema"); err != nil {
 		return nil, err
 	}
 	// Validate the borrowed schema and build one lookup index for the whole
 	// constructor call. The per-column schema budget covers this lookup
 	// structure as well as the detached TableColumn snapshot.
-	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
+	if err := reservation.ReserveSchema(int64(len(columns)), "Table constructor schema"); err != nil {
 		return nil, err
 	}
 	indexes := make(map[string]int, len(columns))
@@ -331,7 +334,7 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 	// This constructor owns a detached schema and row slice. Charge both
 	// retained containers before allocating either one. Per-row normalized
 	// records are charged separately immediately before their construction.
-	if err := reserveTableSnapshotSlots(context, int64(len(rows)), "Table constructor rows"); err != nil {
+	if err := reserveTableResultSlotsWithReservation(reservation, int64(len(rows)), "Table constructor rows"); err != nil {
 		return nil, err
 	}
 	columnCopy := cloneTableColumns(columns)
@@ -356,7 +359,7 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		if !ok {
 			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
 		}
-		if err := reserveTableConversionBytes(context, 1, int64(len(columnCopy)), "Table constructor normalized row"); err != nil {
+		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columnCopy)), "Table constructor normalized row"); err != nil {
 			return nil, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
 		}
 
@@ -365,7 +368,7 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		if int64(len(columnCopy)) > int64(^uint64(0)>>1)/24 {
 			return nil, fmt.Errorf("table row %d staging size overflow", rowIndex)
 		}
-		if err := context.consumeBytes(int64(len(columnCopy)) * 24); err != nil {
+		if err := reservation.Reserve(int64(len(columnCopy)) * 24); err != nil {
 			return nil, fmt.Errorf("table row %d staging allocation: %w", rowIndex, err)
 		}
 		values := make([]Value, len(columnCopy))
@@ -409,6 +412,8 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		}
 		rowCopy[rowIndex] = normalized
 	}
+	reservation.Detach()
+	published = true
 	return &Table{columns: columnCopy, rows: rowCopy}, nil
 }
 
