@@ -190,8 +190,9 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 	}
 	// Reserve all three retained schema snapshots atomically: the iterator
 	// factory's detached schema plus NewLazyTable's validation and table copies.
+	// Structured field types are included, not just the outer column slots.
 	for snapshot := 0; snapshot < 3; snapshot++ {
-		if err := reservation.ReserveSchema(int64(len(columns)), fmt.Sprintf("Table.FromRecords retained schema snapshot %d", snapshot+1)); err != nil {
+		if err := reserveTableColumnsSchema(reservation, columns, fmt.Sprintf("Table.FromRecords retained schema snapshot %d", snapshot+1)); err != nil {
 			return nil, err
 		}
 	}
@@ -242,9 +243,6 @@ func tableColumnsFromTypeValueWithReservation(value Value, reservation *retained
 	if typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
 		return nil, 0, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
 	}
-	if err := reservation.ReserveSchema(int64(len(typ.Row.Fields)), "Table type schema snapshot"); err != nil {
-		return nil, 0, err
-	}
 	columns := make([]TableColumn, len(typ.Row.Fields))
 	context := reservation.Context()
 	for i, field := range typ.Row.Fields {
@@ -256,7 +254,99 @@ func tableColumnsFromTypeValueWithReservation(value Value, reservation *retained
 		fieldType := cloneType(field.Type)
 		columns[i] = TableColumn{Name: field.Name, TypeName: fieldType.String(), Type: &fieldType, Optional: field.Optional}
 	}
-	return columns, int64(len(columns)) * tableSchemaColumnBudgetBytes, nil
+	stagingBytes, err := tableColumnsSchemaBytes(columns, context)
+	if err != nil {
+		return nil, 0, fmt.Errorf("Table type schema budget: %w", err)
+	}
+	if err := reservation.Reserve(stagingBytes); err != nil {
+		return nil, 0, fmt.Errorf("Table type schema snapshot: %w", err)
+	}
+	return columns, stagingBytes, nil
+}
+
+// Semantic type graphs are budgeted using deterministic logical allocation
+// units rather than architecture-dependent unsafe.Sizeof values. String data
+// is counted conservatively even though immutable Go strings may be shared.
+const (
+	tableSchemaTypeNodeBudgetBytes int64 = 64
+	tableSchemaTypeFieldBudgetBytes int64 = 48
+	tableSchemaTypeParameterBudgetBytes int64 = 48
+)
+
+type tableSchemaTypeTask struct {
+	typ *semantic.Type
+}
+
+func addTableSchemaBudget(total *int64, amount int64) error {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if amount < 0 || *total > maxInt64-amount {
+		return fmt.Errorf("schema allocation size overflow")
+	}
+	*total += amount
+	return nil
+}
+
+// semanticTypeGraphBudgetBytes counts each inline type node and each pointed
+// node once, so shared subgraphs and recursive pointers terminate safely.
+func semanticTypeGraphBudgetBytes(root semantic.Type, context *EvaluationContext) (int64, error) {
+	total := int64(0)
+	stack := []tableSchemaTypeTask{{typ: &root}}
+	visited := make(map[*semantic.Type]struct{})
+	for len(stack) > 0 {
+		if context != nil {
+			if err := context.HostContext().Err(); err != nil {
+				return 0, err
+			}
+		}
+		last := len(stack)-1
+		typ := *stack[last].typ
+		stack = stack[:last]
+		if err := addTableSchemaBudget(&total, tableSchemaTypeNodeBudgetBytes); err != nil { return 0, err }
+		if err := addTableSchemaBudget(&total, int64(len(typ.Name))); err != nil { return 0, err }
+		if err := addTableSchemaBudget(&total, int64(len(typ.Fields))*tableSchemaTypeFieldBudgetBytes); err != nil { return 0, err }
+		if err := addTableSchemaBudget(&total, int64(len(typ.Parameters))*tableSchemaTypeParameterBudgetBytes); err != nil { return 0, err }
+		for _, field := range typ.Fields {
+			if err := addTableSchemaBudget(&total, int64(len(field.Name))); err != nil { return 0, err }
+			fieldType := field.Type
+			stack = append(stack, tableSchemaTypeTask{typ: &fieldType})
+		}
+		for _, parameter := range typ.Parameters {
+			if err := addTableSchemaBudget(&total, int64(len(parameter.Name))); err != nil { return 0, err }
+			parameterType := parameter.Type
+			stack = append(stack, tableSchemaTypeTask{typ: &parameterType})
+		}
+		for _, pointer := range []*semantic.Type{typ.Item, typ.Return, typ.Row} {
+			if pointer == nil { continue }
+			if _, exists := visited[pointer]; exists { continue }
+			visited[pointer] = struct{}{}
+			stack = append(stack, tableSchemaTypeTask{typ: pointer})
+		}
+	}
+	return total, nil
+}
+
+// tableColumnsSchemaBytes estimates one independently owned schema snapshot.
+func tableColumnsSchemaBytes(columns []TableColumn, context *EvaluationContext) (int64, error) {
+	total := int64(0)
+	if err := addTableSchemaBudget(&total, int64(len(columns))*tableSchemaColumnBudgetBytes); err != nil { return 0, err }
+	for _, column := range columns {
+		if context != nil {
+			if err := context.HostContext().Err(); err != nil { return 0, err }
+		}
+		if column.Type == nil { continue }
+		typeBytes, err := semanticTypeGraphBudgetBytes(*column.Type, context)
+		if err != nil { return 0, err }
+		if err := addTableSchemaBudget(&total, typeBytes); err != nil { return 0, err }
+	}
+	return total, nil
+}
+
+func reserveTableColumnsSchema(reservation *retainedByteReservation, columns []TableColumn, operation string) error {
+	if reservation == nil { return fmt.Errorf("nil table schema reservation") }
+	bytes, err := tableColumnsSchemaBytes(columns, reservation.Context())
+	if err != nil { return fmt.Errorf("%s: %w", operation, err) }
+	if err := reservation.Reserve(bytes); err != nil { return fmt.Errorf("%s: %w", operation, err) }
+	return nil
 }
 
 const tableSchemaColumnBudgetBytes int64 = 64
