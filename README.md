@@ -1,3 +1,4 @@
+- [P10-1034 — Avoid redundant record-field copies in table constructors](docs/P10-1034.md)
 - [P10-1033 — Transfer detached fields into sorted output records](docs/P10-1033.md)
 - [P10-1032 — Stop Table.Sort output materialization at cancellation boundaries](docs/P10-1032.md)
 - [P10-1031 — Table.Sort output materialization accounting and retry](docs/P10-1031.md)
