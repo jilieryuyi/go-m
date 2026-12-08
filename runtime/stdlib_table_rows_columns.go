@@ -19,6 +19,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	defer staging.Release()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToRows input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 
 	reservation := newRetainedByteReservation(ctx)
 	defer func() {
@@ -80,6 +81,7 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	defer staging.Release()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToColumns input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 
 	reservation := newRetainedByteReservation(ctx)
 	defer func() {
