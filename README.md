@@ -1,3 +1,4 @@
+- [P10-1007 — Roll back snapshot budget when iterator cleanup fails](docs/P10-1007.md)
 - [P10-1006 — Multi-hop reservation publication after partial refunds](docs/P10-1006.md)
 - [P10-994 — Join → Filter → Group aggregation retry](docs/P10-994.md)
 - [P10-993 — Join → Filter → Group cancellation handoff](docs/P10-993.md)
