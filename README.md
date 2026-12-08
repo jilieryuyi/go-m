@@ -1,3 +1,4 @@
+- [P10-1170 — Reduce exact Join frequency-map copying](docs/P10-1170.md)
 - [P10-1169 — Reduce Join DP state-signature formatting overhead](docs/P10-1169.md)
 - [P10-1168 — Allocate Join DP frontier budget by actual subset coverage](docs/P10-1168.md)
 - [P10-1167 — Exclude zero-weight observations from Join DP confidence aggregation](docs/P10-1167.md)

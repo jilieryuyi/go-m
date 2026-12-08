@@ -1,3 +1,7 @@
+## P10-1170 — Reduce exact Join frequency-map copying
+
+Removed temporary nested-map wrapper clones and now clone an exact propagated frequency distribution once before sharing it between equivalent key identities. Initial input distributions remain independently copied. Added clone-isolation coverage and an allocation benchmark. Validation pending. Details: docs/P10-1170.md.
+
 ## P10-1169 — Reduce Join DP state-signature formatting overhead
 
 Replaced repeated fmt formatting with deterministic length-prefixed byte encoding using strconv.AppendUint. Added delimiter-heavy deterministic-signature regression and allocation-reporting benchmark. This targets formatting overhead only; no speedup is claimed before benchmark execution. Validation pending. Details: docs/P10-1169.md.

@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import ("testing"; "fmt")
 
 func TestJoinOrderDPFrontierBudgetScalesWithFeedbackConfidence(t *testing.T) {
 	tests := []struct {
@@ -140,5 +140,30 @@ func BenchmarkJoinOrderStateSignature(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		_ = joinOrderStateSignature(state)
+	}
+}
+
+func TestCloneJoinValueFrequencyBucketsIsIndependent(t *testing.T) {
+	source := map[string]uint64{"alpha": 2, "beta": 3}
+	cloned := cloneJoinValueFrequencyBuckets(source)
+	cloned["alpha"] = 99
+	cloned["gamma"] = 1
+	if source["alpha"] != 2 {
+		t.Fatalf("clone mutation changed source: %#v", source)
+	}
+	if _, exists := source["gamma"]; exists {
+		t.Fatalf("clone insertion changed source: %#v", source)
+	}
+}
+
+func BenchmarkCloneJoinValueFrequencyBuckets(b *testing.B) {
+	source := make(map[string]uint64, 256)
+	for i := 0; i < 256; i++ {
+		source[fmt.Sprintf("value-%03d", i)] = uint64(i + 1)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = cloneJoinValueFrequencyBuckets(source)
 	}
 }

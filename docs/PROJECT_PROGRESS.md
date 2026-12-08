@@ -1,3 +1,7 @@
+## P10-1170 — Share immutable exact Join distributions
+
+The Join DP now copies an exact propagated value-frequency distribution once per transition and shares the immutable bucket map between its left/right key identities. Initial caller-provided statistics remain copied to preserve ownership. Added a clone-isolation regression and allocation benchmark; performance claims await measurement.
+
 ## P10-1169 — Canonical Join DP signatures use compact encoding
 
 State signatures now use a canonical length-prefixed byte encoding rather than repeated fmt formatting. Sorting remains explicit, so signatures stay deterministic across map iteration orders. Added a benchmark and collision-oriented regression. Performance impact awaits measurement.

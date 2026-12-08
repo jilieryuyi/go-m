@@ -208,12 +208,13 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
  // joinOrderExactHistogramMatches returns exact equi-join matches only when
  // both value-frequency maps account for every row on their respective
  // relations. Partial maps deliberately fall back to the NDV estimator.
-func cloneJoinValueFrequencies(src map[string]map[string]uint64) map[string]map[string]uint64 {
-	dst := make(map[string]map[string]uint64, len(src))
-	for key, buckets := range src {
-		copyBuckets := make(map[string]uint64, len(buckets))
-		for value, count := range buckets { copyBuckets[value] = count }
-		dst[key] = copyBuckets
+// cloneJoinValueFrequencyBuckets copies one value-frequency distribution.
+// The DP treats distributions as immutable after construction, so callers may
+// safely share the returned map between equivalent join-key identities.
+func cloneJoinValueFrequencyBuckets(src map[string]uint64) map[string]uint64 {
+	dst := make(map[string]uint64, len(src))
+	for value, count := range src {
+		dst[value] = count
 	}
 	return dst
 }
@@ -638,7 +639,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		initialValueFrequency := make(map[string]map[string]uint64)
 		for key, buckets := range relation.KeyFrequencyByValue {
 			if completeJoinValueFrequencyMap(buckets, relation.Rows) {
-				initialValueFrequency[joinKeyID(start, key)] = cloneJoinValueFrequencies(map[string]map[string]uint64{"value": buckets})["value"]
+				initialValueFrequency[joinKeyID(start, key)] = cloneJoinValueFrequencyBuckets(buckets)
 			}
 		}
 		state := joinOrderDPState{
@@ -783,8 +784,11 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// per-key summaries. Other columns lose exactness after a join.
 			if exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 {
 				if len(exactDistribution) > 0 {
-					nextValueFrequency[leftValueID] = cloneJoinValueFrequencies(map[string]map[string]uint64{"v": exactDistribution})["v"]
-					nextValueFrequency[rightValueID] = cloneJoinValueFrequencies(map[string]map[string]uint64{"v": exactDistribution})["v"]
+					// Both identities describe the same equality-join distribution.
+					// Clone it once and share the immutable bucket map.
+					buckets := cloneJoinValueFrequencyBuckets(exactDistribution)
+					nextValueFrequency[leftValueID] = buckets
+					nextValueFrequency[rightValueID] = buckets
 				}
 			}
 			nextMaxFrequency := cloneJoinDistinct(state.maxFrequency)
