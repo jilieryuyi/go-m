@@ -1,3 +1,11 @@
+## P10-927 — Release slice-backed table rows after final yield
+
+- [x] Audit ListIterator EOF/Close reference release; avoid redundant changes.
+- [x] Release sliceTableIterator source rows immediately after final row publication.
+- [x] Verify final returned Value remains valid after iterator slice release.
+- [x] Verify subsequent Next remains clean EOF.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-926 — Release Record.ToTable source after traversal
 
 - [x] Audit Record.ToTable iterator source-reference lifecycle.
