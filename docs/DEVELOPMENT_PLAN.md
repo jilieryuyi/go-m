@@ -1128,3 +1128,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Keep incomparable work/cardinality/NDV/skew trade-offs and protect exact-accuracy and feedback-baseline lineages.
 - [x] Add deterministic Pareto-frontier regression tests.
 - [ ] Run gofmt, focused/full Go tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1215 — Exhaustive Join-order oracle
+
+- [x] Add a test-only exhaustive enumerator for a clearly bounded single-edge equality-join domain.
+- [x] Compare the bounded optimizer's estimated work and stable order with the exhaustive optimum on a nine-relation star.
+- [ ] Expand oracle coverage to multi-predicate/composite-key transitions only after their independent semantics are specified.
+- [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
