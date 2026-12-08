@@ -98,6 +98,19 @@ func (t *Table) Plan() TablePlanNode {
 	return node
 }
 
+func tablePlanChildNodeID(parent string, childIndex int) string {
+	// Avoid fmt's formatting machinery for this hot, deterministic path. The
+	// local digit buffer keeps the decimal conversion allocation-free; the
+	// builder performs the single allocation needed for the retained ID.
+	var builder strings.Builder
+	builder.Grow(len(parent) + 1 + 20)
+	builder.WriteString(parent)
+	builder.WriteByte('.')
+	var digits [20]byte
+	builder.Write(strconv.AppendInt(digits[:0], int64(childIndex), 10))
+	return builder.String()
+}
+
 func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 	if node == nil {
 		return
@@ -115,7 +128,7 @@ func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
 		for i := len(current.node.Children) - 1; i >= 0; i-- {
 			stack = append(stack, pendingNode{
 				node: &current.node.Children[i],
-				id:   fmt.Sprintf("%s.%d", current.id, i),
+				id:   tablePlanChildNodeID(current.id, i),
 			})
 		}
 	}
