@@ -314,6 +314,9 @@ func BenchmarkJoinOrderParetoLargeFrontierAllocations(b *testing.B) {
 		name string
 		prune func(map[string]joinOrderDPState)
 	}{
+		{name: "incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncremental(states, nil)
+		}},
 		{name: "batch_partitioned", prune: func(states map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStates(states)
 		}},
