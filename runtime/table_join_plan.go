@@ -82,6 +82,21 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 	for i := range adjacent {
 		if len(adjacent[i]) == 0 { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
 	}
+	connected := make([]bool, len(relations))
+	var markConnected func(int)
+	markConnected = func(index int) {
+		if connected[index] { return }
+		connected[index] = true
+		for _, edge := range adjacent[index] {
+			next := edge.LeftRelation
+			if next == index { next = edge.RightRelation }
+			markConnected(next)
+		}
+	}
+	markConnected(0)
+	for i, ok := range connected {
+		if !ok { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
+	}
 	// With n-1 edges, every relation has at least one edge, and no cycles,
 	// the graph is a tree. This guarantees exactly one newly introduced
 	// equality edge at each left-deep expansion; multi-edge residual selectivity
