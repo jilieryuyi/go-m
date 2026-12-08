@@ -1,3 +1,12 @@
+## P10-820 — Terminal reference release and independent cursor isolation
+
+Released terminal-only metadata retained by the two expansion adapters:
+- `expandListColumnIterator.Close` now clears the column-name string and schema column count after clearing pending row/item state, closing the active ListIterator, and closing the upstream table iterator.
+- `expandTableColumnIterator.Close` now resets the outer schema column count and optional-column flag in addition to detaching both iterators and clearing pending rows, field/output slices, optional-field map, and column name.
+
+Added structural cleanup tests for both adapters, including confirmation that ListIterator releases its list and construction context. Added interleaved independent-cursor tests for ExpandListColumn and ExpandTableColumn; closing one cursor must not affect the other cursor over the same immutable source. No public API/dependency/StandardLibraryVersion change. Details: `docs/P10-820.md`.
+- Exact test commit Actions result pending inspection.
+
 ## P10-819 — Nested iterator cleanup failures and ownership handoff
 
 Added two cleanup-failure regressions:
