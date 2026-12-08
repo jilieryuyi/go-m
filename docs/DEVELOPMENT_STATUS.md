@@ -1,3 +1,11 @@
+## P10-1115 — 统计发布边界修复与可信度分类
+
+Fixed a publication bypass: `PublishIfRevision` now validates exact-statistics invariants before estimating, copying, locking, or evicting. Added `ClassifyJoinOrderKeyStatistics` with exact / estimated / unavailable confidence, covered-row counts, and human-readable reasons. Exact classification requires positive value-frequency buckets to cover every row; NDV/max-frequency/histogram-only and partial evidence remain estimated. Added coverage tests for empty relations, partial/invalid maps, aggregate-only metadata, unavailable metadata, and invalid key vectors. Details: `docs/P10-1115.md`.
+
+Commits: `f2f8f21` (CAS validation), `a1136d2` (confidence classification), `81ed5a6` (tests).
+
+Validation: hosted Actions has not executed job steps due to runner allocation failure; tests are not claimed as passing.
+
 ## P10-1114 — Join 统计快照不变量与读取隔离
 
 Added `ValidateTableJoinStatistics` and enforced it at both catalog publication entry points. Exact distributions must cover the declared row count; bucket counts, NDV, maximum frequency, and descending histograms must agree; empty/duplicate vectors and stray map entries are rejected. Added malformed-snapshot rejection and detached-read tests for `GetByRevision` and `GetRelation`. Existing concurrency/eviction tests remain the broader catalog lifecycle coverage. Details: `docs/P10-1114.md`.
