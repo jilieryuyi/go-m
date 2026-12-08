@@ -200,3 +200,87 @@ func TestTableJoinMatchesCompositeKeyFrequencyOracle(t *testing.T) {
 		})
 	}
 }
+
+
+func joinOracleKeysFromTable(t *testing.T, table *Table, column string) []int64 {
+	t.Helper()
+	keys := make([]int64, 0, table.RowCount())
+	for _, row := range table.rows {
+		value, found := row.Field(column)
+		if !found {
+			t.Fatalf("joined table lost key column %q", column)
+		}
+		number, ok := value.Number()
+		if !ok {
+			t.Fatalf("join key %q is not numeric: %v", column, value)
+		}
+		floating, err := number.Float64()
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, int64(floating))
+	}
+	return keys
+}
+
+func TestMultiStageTableJoinMatchesFrequencyOracleAtEveryStage(t *testing.T) {
+	// Each stage is checked independently. The oracle carries the exact
+	// multiplicity produced by the preceding stage into the next stage.
+	fixtures := []struct {
+		name string
+		relations [][]int64
+	}{
+		{
+			name: "three relations with a hot key",
+			relations: [][]int64{
+				{1, 1, 1, 2, 3, 4},
+				{1, 1, 2, 2, 2, 5},
+				{1, 1, 1, 2, 6},
+			},
+		},
+		{
+			name: "four relations with sparse overlap",
+			relations: [][]int64{
+				{1, 1, 2, 3, 4, 4},
+				{1, 2, 2, 4, 5},
+				{1, 1, 2, 4, 4},
+				{1, 2, 2, 2, 4, 7},
+			},
+		},
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.name, func(t *testing.T) {
+			tables := make([]*Table, len(fixture.relations))
+			frequencies := make([]map[int64]uint64, len(fixture.relations))
+			for i, keys := range fixture.relations {
+				tables[i] = tableForJoinOracle(t, string(rune('a'+i))+"_key", keys)
+				frequencies[i] = frequencyMapForJoinOracle(keys)
+			}
+			current := tables[0]
+			currentFrequencies := frequencies[0]
+			currentKeyColumn := "a_key"
+			for stage := 1; stage < len(tables); stage++ {
+				nextKeyColumn := string(rune('a'+stage)) + "_key"
+				wantRows := exactJoinCardinalityFromFrequencies(currentFrequencies, frequencies[stage])
+				joined, err := current.Join(NewEvaluationContext(), tables[stage],
+					[]string{currentKeyColumn}, []string{nextKeyColumn}, JoinKindInner)
+				if err != nil {
+					t.Fatalf("stage %d join: %v", stage, err)
+				}
+				if got := uint64(joined.RowCount()); got != wantRows {
+					t.Fatalf("stage %d rows=%d, oracle=%d", stage, got, wantRows)
+				}
+				outputKeys := joinOracleKeysFromTable(t, joined, currentKeyColumn)
+				outputFrequencies := frequencyMapForJoinOracle(outputKeys)
+				for key, leftFrequency := range currentFrequencies {
+					wantForKey := leftFrequency * frequencies[stage][key]
+					if outputFrequencies[key] != wantForKey {
+						t.Fatalf("stage %d key %d frequency=%d, oracle=%d",
+							stage, key, outputFrequencies[key], wantForKey)
+					}
+				}
+				current, currentFrequencies = joined, outputFrequencies
+			}
+		})
+	}
+}
