@@ -1,3 +1,4 @@
+- [P10-979 — Commit fused Distinct comparer decisions across cancellation](docs/P10-979.md)
 - [P10-978 — Filter-to-Distinct comparer retry boundary](docs/P10-978.md)
 - [P10-977 — Fused Filter recovery across mixed interruption types](docs/P10-977.md)
 - [P10-976 — Three-stage Filter recovery across repeated cancellation](docs/P10-976.md)
