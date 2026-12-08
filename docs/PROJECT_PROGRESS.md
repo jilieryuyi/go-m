@@ -1,3 +1,7 @@
+## P10-1259 — Add bounded boundary-gap adaptive Join frontier budgeting
+
+Added an opt-in internal Join optimizer entry point that adjusts the existing feedback-derived retention budget using the relative Work Gap at the candidate cutoff. Ambiguous/flat boundaries expand capacity by up to 50%; pronounced gaps contract it by up to 25%. Adjustments are bounded by available candidates and remain subject to global/per-stage caps. Existing optimizer entry points remain unchanged. Added deterministic unit cases and extended the 16-seed exhaustive-oracle comparison to fixed, hand-authored stage, and adaptive policies, reporting regret and candidate-generation costs. This remains an experimental heuristic, not a learned model or production default. Local Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1259.md`.
+
 ## P10-1258 — Compare stage frontier policy across statistics profiles
 
 Extended the statistics-profile exhaustive-oracle experiment to compare fixed capacity 32 with the same 8/16/24/32/48/64/64 stage ceilings across low-NDV uniform, high-NDV uniform, and high-skew profiles. Each comparison reports oracle Regret, generated candidate volume, peak frontier, and stage-cap events. This tests policy transfer across synthetic statistics profiles; it does not establish a production adaptive model or universal default. Test-only; Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1258.md`.
