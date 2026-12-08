@@ -52,7 +52,7 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 			t.Logf("oracle shape=%s complete_orders=%d visited_prefixes=%d legal_transitions=%d work=%d",
 				fixture.name, completeOrders, visitedPrefixes, legalTransitions, oracle.work)
 
-			for _, capacity := range []int{2, 4, 8, 16, 32, 64, 128, 256} {
+			for _, capacity := range []int{1, 2, 4, 8, 16, 32, 64, 128, 256} {
 				plan, err := optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, nil, capacity)
 				if err != nil {
 					t.Fatalf("capacity %d: %v", capacity, err)
