@@ -80,9 +80,29 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 // as an inert parameter.
 func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	const relationCount = 8
-	capacities := []int{1, 4, 16, 32, 64, 128}
+	capacities := []int{1, 4, 16, 32, 64, 128, 256}
+	type stageAggregate struct {
+		events int
+		totalBoundaryGap uint64
+		maxBoundaryGap uint64
+		maxWorkSpread uint64
+		totalCandidates int
+		totalBudget int
+	}
+	type capacityAggregate struct {
+		runs int
+		zeroRegretRuns int
+		totalRegret uint64
+		maxRegret uint64
+		capacityLimitedEvents int
+		stages map[int]stageAggregate
+	}
+	aggregates := make(map[int]*capacityAggregate, len(capacities))
+	for _, capacity := range capacities {
+		aggregates[capacity] = &capacityAggregate{stages: make(map[int]stageAggregate)}
+	}
 	anyCapacityLimited := false
-	for seed := int64(1); seed <= 8; seed++ {
+	for seed := int64(1); seed <= 16; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
 			random := rand.New(rand.NewSource(seed))
 			relations := make([]JoinOrderRelation, relationCount)
@@ -148,6 +168,38 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 					anyCapacityLimited = true
 				}
 				regret := plan.EstimatedWork - oracle.work
+				aggregate := aggregates[capacity]
+				aggregate.runs++
+				if regret == 0 { aggregate.zeroRegretRuns++ }
+				aggregate.totalRegret = saturatingAdd(aggregate.totalRegret, regret)
+				if regret > aggregate.maxRegret { aggregate.maxRegret = regret }
+				aggregate.capacityLimitedEvents += diagnostics.CapacityLimitedEvents
+				for _, event := range diagnostics.RetentionEvents {
+					if event.SubsetMask == 0 || event.SubsetMask >= (1<<relationCount) {
+						t.Fatalf("capacity %d recorded invalid subset mask: %+v", capacity, event)
+					}
+					stageSize := 0
+					for mask := event.SubsetMask; mask != 0; mask >>= 1 {
+						stageSize += int(mask & 1)
+					}
+					if stageSize < 2 || stageSize > relationCount ||
+						event.CandidateCount <= event.Budget || event.Budget <= 0 ||
+						event.BoundaryGap > event.WorkSpread {
+						t.Fatalf("capacity %d recorded invalid stage observation: %+v", capacity, event)
+					}
+					stage := aggregate.stages[stageSize]
+					stage.events++
+					stage.totalBoundaryGap = saturatingAdd(stage.totalBoundaryGap, event.BoundaryGap)
+					if event.BoundaryGap > stage.maxBoundaryGap { stage.maxBoundaryGap = event.BoundaryGap }
+					if event.WorkSpread > stage.maxWorkSpread { stage.maxWorkSpread = event.WorkSpread }
+					stage.totalCandidates += event.CandidateCount
+					stage.totalBudget += event.Budget
+					aggregate.stages[stageSize] = stage
+				}
+				if len(diagnostics.RetentionEvents) != diagnostics.RetentionBoundaryGapEvents {
+					t.Fatalf("capacity %d retention event mismatch: events=%d aggregate=%d",
+						capacity, len(diagnostics.RetentionEvents), diagnostics.RetentionBoundaryGapEvents)
+				}
 				t.Logf("seed=%d capacity=%d work=%d oracle=%d regret=%d heuristic=%t prune_events=%d capacity_limited=%d peak_candidates=%d before=%d after=%d order=%v",
 					seed, capacity, plan.EstimatedWork, oracle.work, regret, plan.UsedHeuristic,
 					diagnostics.PruneEvents, diagnostics.CapacityLimitedEvents,
@@ -190,6 +242,25 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	}
 	if !anyCapacityLimited {
 		t.Fatal("no generated fixture demonstrated an effective frontier capacity limit")
+	}
+	for _, capacity := range capacities {
+		aggregate := aggregates[capacity]
+		if aggregate.runs != 16 {
+			t.Fatalf("capacity %d aggregated %d runs, want 16", capacity, aggregate.runs)
+		}
+		t.Logf("random_capacity_summary capacity=%d runs=%d zero_regret=%d/%d mean_regret=%d max_regret=%d capacity_limited_events=%d",
+			capacity, aggregate.runs, aggregate.zeroRegretRuns, aggregate.runs,
+			aggregate.totalRegret/uint64(aggregate.runs), aggregate.maxRegret,
+			aggregate.capacityLimitedEvents)
+		for stageSize := 2; stageSize <= relationCount; stageSize++ {
+			stage := aggregate.stages[stageSize]
+			if stage.events == 0 { continue }
+			t.Logf("random_stage_summary capacity=%d relations=%d events=%d mean_boundary_gap=%d max_boundary_gap=%d max_work_spread=%d mean_candidates=%d mean_budget=%d",
+				capacity, stageSize, stage.events,
+				stage.totalBoundaryGap/uint64(stage.events), stage.maxBoundaryGap,
+				stage.maxWorkSpread, stage.totalCandidates/stage.events,
+				stage.totalBudget/stage.events)
+		}
 	}
 }
 
