@@ -15,6 +15,100 @@ func mustRecord(t *testing.T, fields ...RecordField) Value {
 	return value
 }
 
+
+func TestTableCloneDetachesOwnedSlicesAndPlanMetadata(t *testing.T) {
+	source := &Table{
+		columns: []TableColumn{{Name: "id"}, {Name: "name"}},
+		rows: []Value{NumberFromInt64(1)},
+		filterPredicates: []Value{LogicalValue(true)},
+		projectionNames: []string{"id"},
+		renameNames: map[string]string{"old": "new"},
+		planSources: []*Table{{planOperation: "LiveInput"}},
+		planSourceNodes: []TablePlanNode{{
+			Operation: "DetachedInput",
+			OutputColumns: []string{"id"},
+			ColumnLineage: []ColumnLineage{{
+				OutputName: "id",
+				SourcePath: []string{"nested", "id"},
+				SourceColumns: []string{"source_id"},
+				Sources: []ColumnLineageSource{{Path: []string{"record", "id"}}},
+			}},
+			Children: []TablePlanNode{{Operation: "Leaf"}},
+		}},
+		columnLineage: []ColumnLineage{{
+			OutputName: "name",
+			SourcePath: []string{"record", "name"},
+			SourceColumns: []string{"source_name"},
+			Sources: []ColumnLineageSource{{Path: []string{"nested", "name"}}},
+		}},
+	}
+	clone := source.clone()
+	clone.columns[0].Name = "changed"
+	clone.rows[0] = TextValue("changed")
+	clone.filterPredicates[0] = LogicalValue(false)
+	clone.projectionNames[0] = "changed"
+	clone.renameNames["old"] = "changed"
+	clone.planSources[0] = nil
+	clone.planSourceNodes[0].Operation = "Changed"
+	clone.planSourceNodes[0].OutputColumns[0] = "changed"
+	clone.planSourceNodes[0].ColumnLineage[0].SourcePath[0] = "changed"
+	clone.planSourceNodes[0].ColumnLineage[0].Sources[0].Path[0] = "changed"
+	clone.planSourceNodes[0].Children[0].Operation = "ChangedLeaf"
+	clone.columnLineage[0].SourcePath[0] = "changed"
+	clone.columnLineage[0].SourceColumns[0] = "changed"
+	clone.columnLineage[0].Sources[0].Path[0] = "changed"
+
+	if source.columns[0].Name != "id" || source.rows[0].String() != "1" ||
+		!source.filterPredicates[0].Equal(LogicalValue(true)) ||
+		source.projectionNames[0] != "id" || source.renameNames["old"] != "new" ||
+		source.planSources[0] == nil {
+		t.Fatal("Table.clone shared mutable table-owned slices or maps")
+	}
+	if source.planSourceNodes[0].Operation != "DetachedInput" ||
+		source.planSourceNodes[0].OutputColumns[0] != "id" ||
+		source.planSourceNodes[0].ColumnLineage[0].SourcePath[0] != "nested" ||
+		source.planSourceNodes[0].ColumnLineage[0].Sources[0].Path[0] != "record" ||
+		source.planSourceNodes[0].Children[0].Operation != "Leaf" {
+		t.Fatal("Table.clone shared detached plan metadata")
+	}
+	if source.columnLineage[0].SourcePath[0] != "record" ||
+		source.columnLineage[0].SourceColumns[0] != "source_name" ||
+		source.columnLineage[0].Sources[0].Path[0] != "nested" {
+		t.Fatal("Table.clone shared column lineage metadata")
+	}
+
+	empty := (&Table{}).clone()
+	if empty.planSourceNodes != nil {
+		t.Fatal("empty detached plan nodes should remain nil after cloning")
+	}
+}
+
+func BenchmarkTableCloneWideSchemaAndLineage(b *testing.B) {
+	const width = 128
+	table := &Table{
+		columns: make([]TableColumn, width),
+		columnLineage: make([]ColumnLineage, width),
+		planSourceNodes: []TablePlanNode{{
+			Operation: "Input",
+			Children: []TablePlanNode{{Operation: "Leaf"}},
+		}},
+	}
+	for i := 0; i < width; i++ {
+		table.columns[i] = TableColumn{Name: "column"}
+		table.columnLineage[i] = ColumnLineage{
+			OutputName: "output",
+			SourcePath: []string{"nested", "field"},
+			SourceColumns: []string{"source_a", "source_b"},
+			Sources: []ColumnLineageSource{{Path: []string{"record", "field"}}},
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = table.clone()
+	}
+}
+
 func TestTableSchemaAndRowOperations(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "name", Value: TextValue("c")}),
