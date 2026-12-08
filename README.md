@@ -1,3 +1,4 @@
+- [P10-1025 — Preserve paired table rows across equality retries](docs/P10-1025.md)
 - [P10-1024 — Retain equality cleanup failures across retry](docs/P10-1024.md)
 - [P10-1023 — Deduplicate nested ExpandTableColumn cleanup errors](docs/P10-1023.md)
 - [P10-1022 — Multi-source iterator close replay under cancellation](docs/P10-1022.md)
