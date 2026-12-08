@@ -1,3 +1,7 @@
+## P10-810 — Nested expansion cleanup aggregation
+
+Added a regression for nested-table EOF where both nested and outer iterator Close fail. It asserts both causes survive, each source closes once, and terminal Next/Close calls replay the cleanup result. Existing implementation already provides the required behavior; tests/docs only. Details: `docs/P10-810.md`.
+
 ## P10-809 — Combine input transition cleanup regression
 
 Added a two-input streaming regression: when input 0 panics during EOF Close, Combine caches an input-indexed terminal error, closes input 0 once, and never opens input 1. Existing production state machine already enforces this; no production source change was needed. Details: `docs/P10-809.md`.
