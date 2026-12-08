@@ -1166,3 +1166,62 @@ func TestTableBufferDelayedInvocationsOwnIndependentSharedState(t *testing.T) {
 		t.Fatalf("source factory calls=%d, want one independent materialization per Table.Buffer invocation", opens)
 	}
 }
+
+
+type delayedBufferCanceledCloseIterator struct {
+	closeErr error
+	closed int
+}
+
+func (it *delayedBufferCanceledCloseIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return Value{}, false, context.HostContext().Err()
+}
+
+func (it *delayedBufferCanceledCloseIterator) Close() error {
+	it.closed++
+	return it.closeErr
+}
+
+func TestTableBufferDelayedCancellationWithCloseErrorRemainsRetryable(t *testing.T) {
+	closeErr := errors.New("canceled delayed buffer source close failed")
+	first := &delayedBufferCanceledCloseIterator{closeErr: closeErr}
+	rows := []Value{retryTestRow(401), retryTestRow(402)}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		if opens == 1 {
+			return first, nil
+		}
+		return &trackedBufferTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, countErr := buffered.CountRows(NewEvaluationContextWithContext(host))
+	if !errors.Is(countErr, context.Canceled) || !errors.Is(countErr, closeErr) {
+		t.Fatalf("canceled materialization error=%v, want cancellation and source close error", countErr)
+	}
+	if first.closed != 1 {
+		t.Fatalf("canceled source Close calls=%d, want exactly one", first.closed)
+	}
+
+	count, retryErr := buffered.CountRows(NewEvaluationContext())
+	if retryErr != nil || count != len(rows) {
+		t.Fatalf("retry CountRows=%d err=%v, want %d rows", count, retryErr, len(rows))
+	}
+	if opens != 2 {
+		t.Fatalf("source factory calls=%d, want canceled attempt plus successful retry", opens)
+	}
+	count, retryErr = buffered.CountRows(NewEvaluationContext())
+	if retryErr != nil || count != len(rows) || opens != 2 {
+		t.Fatalf("cached CountRows=%d err=%v opens=%d, want %d rows and no reopen", count, retryErr, opens, len(rows))
+	}
+}
