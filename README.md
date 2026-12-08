@@ -1,3 +1,4 @@
+- [P10-1160 — Conservative Join cardinality accuracy aggregation](docs/P10-1160.md)
 - [P10-1158 — Exclusive lock owner-marker creation](docs/P10-1158.md)
 - [P10-1157 — Fail-closed snapshot load path validation](docs/P10-1157.md)
 - [P10-1127 — Close the optimizer-to-execution plan binding gap](docs/P10-1127.md)
