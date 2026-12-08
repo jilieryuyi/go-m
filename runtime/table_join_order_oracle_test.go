@@ -142,8 +142,9 @@ func TestOptimizeInnerJoinOrderAgainstExhaustiveOracle(t *testing.T) {
 	}
 
 	oracle, expanded := exhaustiveJoinOrderOracle(relations, predicates)
-	if expanded < 10000 {
-		t.Fatalf("oracle explored only %d complete orders; fixture should exercise a broad search space", expanded)
+	const wantCompleteOrders = uint64(80640) // 8! orders from the center, plus 8*7! from a leaf.
+	if expanded != wantCompleteOrders {
+		t.Fatalf("oracle explored %d complete orders, want %d for the nine-node star", expanded, wantCompleteOrders)
 	}
 	got, err := OptimizeInnerJoinOrder(relations, predicates)
 	if err != nil {
