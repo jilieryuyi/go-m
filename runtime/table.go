@@ -760,7 +760,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if fieldErr != nil {
 			return nil, fmt.Errorf("Table.NestedJoin left row %d output fields: %w", li, fieldErr)
 		}
-		fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
+		fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 		row, rowErr := RecordValue(fields...)
 		if rowErr != nil { return nil, rowErr }
 		if err := context.consumeRows(1); err != nil { return nil, err }
@@ -1211,7 +1211,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
 		for _, aggregation := range aggregations {
-			result, invokeErr := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(subtable), context, "Table.Group aggregation")
+			result, invokeErr := invokeHostFunctionWithBudgetedArg(aggregation.Function, tableValueOwned(subtable), context, "Table.Group aggregation")
 			if invokeErr != nil { return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr) }
 			fields = append(fields, RecordField{Name:aggregation.Name, Value:result})
 		}
