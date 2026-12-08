@@ -178,6 +178,8 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	type densityAggregate struct {
 		runs int
 		totalEdges int
+		totalMaxDegree int
+		totalCycleRank int
 		expansionEvents int
 		expansionSlots int
 		gapNarrowedEvents int
@@ -262,6 +264,18 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			if len(edges) <= 8 {
 				density = "sparse"
 			}
+			degrees := make([]int, relationCount)
+			for _, e := range edges {
+				degrees[e.left]++
+				degrees[e.right]++
+			}
+			maxDegree := 0
+			for _, degree := range degrees {
+				if degree > maxDegree { maxDegree = degree }
+			}
+			topology := "distributed"
+			if maxDegree <= 2 { topology = "low_degree" } else if maxDegree >= relationCount-2 { topology = "hub" }
+			densityTopology := density + "_" + topology
 			predicates := make([]JoinOrderPredicate, 0, len(edges))
 			for edgeIndex, e := range edges {
 				key := fmt.Sprintf("seed_%02d_edge_%02d", seed, edgeIndex)
@@ -480,13 +494,15 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			fixedRegret := fixedPolicyPlan.EstimatedWork - oracle.work
 			dynamicRegret := dynamicPolicyPlan.EstimatedWork - oracle.work
 			adaptiveRegret := adaptivePlan.EstimatedWork - oracle.work
-			densitySummary := densityStats[density]
+			densitySummary := densityStats[densityTopology]
 			if densitySummary == nil {
 				densitySummary = &densityAggregate{stages: make(map[int]*adaptiveStageAggregate)}
-				densityStats[density] = densitySummary
+				densityStats[densityTopology] = densitySummary
 			}
 			densitySummary.runs++
 			densitySummary.totalEdges += len(edges)
+			densitySummary.totalMaxDegree += maxDegree
+			densitySummary.totalCycleRank += len(edges) - relationCount + 1
 			densitySummary.expansionEvents += seedExpansionEvents
 			densitySummary.expansionSlots += seedExpansionSlots
 			if seedExpansionEvents > 0 {
