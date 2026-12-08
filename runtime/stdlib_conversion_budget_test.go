@@ -185,7 +185,7 @@ func TestTableToRowsChargesRetainedResultItems(t *testing.T) {
 		t.Fatalf("error = %v, want byte limit for retained result row", err)
 	}
 	// The two-column row storage is admitted; the outer result-list slot
-	// is rejected before append.
+	// is rejected before append. The constructor transaction rolls back both.
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 after FromRows transaction rollback", got)
 	}
@@ -264,8 +264,8 @@ func TestTableFromRowsChargesRetainedOuterRowSlot(t *testing.T) {
 	}
 	// The 112-byte row record reservation succeeds; its separate 24-byte
 	// retained table-row slot is rejected before appending the record.
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112 for row storage only", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after FromRows transaction rollback", got)
 	}
 }
 
