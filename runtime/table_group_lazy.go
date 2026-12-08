@@ -344,6 +344,7 @@ type localGroupStreamingIterator struct {
 	stats *TableExecutionStats
 	nodeID string
 	resourceContext *EvaluationContext
+	retainedReservation *retainedByteReservation
 }
 
 func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationContext) ([]Value, error) {
@@ -413,8 +414,17 @@ func (it *localGroupStreamingIterator) chargeCandidate(context *EvaluationContex
 		}
 		return nil
 	}
-	if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil {
+	if it.retainedReservation == nil {
+		it.retainedReservation = newRetainedByteReservation(context)
+	}
+	if err := it.retainedReservation.Reserve(24); err != nil {
 		return err
+	}
+	if it.stats != nil {
+		it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{
+			GroupRetainedBytes: 24,
+			GroupRetainedRows: 1,
+		})
 	}
 	it.candidateCharged = true
 	it.resourceContext = context
@@ -432,8 +442,17 @@ func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationC
 	}
 	bytes, err := tableRetainedRowBytes(rowCount)
 	if err != nil { return err }
-	if bytes > 0 {
-		if err := chargeTableResource(context, nil, "Group", tableResourceGroupRetained, bytes, 0, it.nodeID); err != nil { return err }
+	if bytes == 0 {
+		it.resourceContext = context
+		return nil
+	}
+	if it.retainedReservation == nil {
+		// Older checkpoints may have no retained charge yet. Create a token
+		// for the complete checkpoint so subsequent retries can transfer it.
+		it.retainedReservation = newRetainedByteReservation(context)
+		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
+	} else if err := it.retainedReservation.Transfer(context); err != nil {
+		return err
 	}
 	it.resourceContext = context
 	return nil
@@ -643,6 +662,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.hasPendingAggregationValue = false
 	it.completedResult = Value{}
 	it.resultReady = false
+	if it.retainedReservation != nil {
+		it.retainedReservation.Release()
+		it.retainedReservation = nil
+	}
 	it.resourceContext = nil
 	it.inputColumns = nil
 	it.keys = nil
