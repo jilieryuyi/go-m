@@ -123,7 +123,7 @@ func TestListGeneratorPendingValueConcurrentBudgetHandoff(t *testing.T) {
 	// cannot admit it; the other has exactly enough budget. Whichever acquires
 	// the generator lock first, the pending value must be published once and
 	// the losing contender must observe either the budget error or the cache.
-	rejectedContext := NewEvaluationContextWithLimits(nil, 10, 0)
+	rejectedContext := NewEvaluationContextWithLimits(nil, 10, 2*valueBytes-1)
 	admittingContext := NewEvaluationContextWithLimits(nil, 10, 2*valueBytes)
 	start := make(chan struct{})
 	type result struct {
