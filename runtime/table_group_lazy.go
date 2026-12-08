@@ -546,7 +546,7 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 }
 
 func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if stats := it.stats; stats != nil {
 		nodeID := it.nodeID
 		started := time.Now()
