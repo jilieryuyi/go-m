@@ -1,4 +1,5 @@
 - [P10-1270 — Stratify adaptive Join budgets by topology](docs/P10-1270.md)
+- [P10-1280 — Validate Join Pareto dominance as a partial order](docs/P10-1280.md)
 - [P10-1279 — Require exact value-domain membership in Join Pareto dominance](docs/P10-1279.md)
 - [P10-1278 — Preserve Join maximum-frequency keys outside the NDV domain](docs/P10-1278.md)
 - [P10-1277 — Preserve Join estimate accuracy lineage in DP identity](docs/P10-1277.md)
