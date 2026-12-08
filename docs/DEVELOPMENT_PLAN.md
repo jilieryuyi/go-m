@@ -1,3 +1,7 @@
+## P10-806 — Panic-safe cleanup across core table iterators
+
+Production cleanup in fused Project/Filter/Distinct, Group (blocking and local streaming), Join, and Combine now uses the shared panic-safe `invokeTableIteratorClose` boundary. Added a six-wrapper panic regression matrix verifying error replay and exactly-once upstream cleanup. No API/dependency/StandardLibraryVersion change. Details: `docs/P10-806.md`.
+
 ## P10-805 — Partial lazy iterator factory cleanup matrix
 
 Added coverage for partial iterator + factory error, cleanup error aggregation, cleanup panic containment, and nil factory results. Confirms exactly-once cleanup and preservation of the initialization cause. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-805.md`.
