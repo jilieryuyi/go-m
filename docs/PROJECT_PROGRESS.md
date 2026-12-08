@@ -5372,3 +5372,8 @@ Added focused regression coverage for stable-rank Top-K retention. A 96-candidat
 ## P10-1213 — Cardinality-aware frontier reservation
 
 The optimizer's bounded frontier previously ranked candidates by accumulated work alone. This can discard a prefix with fewer intermediate rows even when that prefix would be substantially cheaper to extend. Added a cardinality-aware retention wrapper that reserves the minimum-row candidate while preserving the existing work-ranked Top-K; feedback mode also protects the cheapest non-feedback baseline. Added two focused regression tests. No public API or dependency change. Validation remains pending because Go execution is unavailable in this environment. Details: `docs/P10-1213.md`.
+
+
+## P10-1214 — Conservative Pareto pruning
+
+Added a conservative multi-dimensional Pareto pass to Join DP frontier pruning. It removes only states dominated across accumulated work, intermediate rows, per-key NDV, and maximum bucket frequency, while requiring matching exact distributions and feedback lineage and protecting exact-accuracy paths from heuristic replacements. Incomparable trade-offs remain available to the bounded Top-K stage. Added deterministic regression coverage. No public API or dependency change. Validation remains pending. Details: `docs/P10-1214.md`.
