@@ -1,3 +1,7 @@
+## P10-811 — ExpandListColumn active list cursor release
+
+Fixed `expandListColumnIterator.clearPending` to close an active `ListIterator` before dropping it, releasing the retained source list and construction context on early termination. Added `TestExpandListColumnCloseReleasesActiveListCursor`. Details: `docs/P10-811.md`.
+
 ## P10-810 — Nested expansion cleanup aggregation
 
 Added a regression for nested-table EOF where both nested and outer iterator Close fail. It asserts both causes survive, each source closes once, and terminal Next/Close calls replay the cleanup result. Existing implementation already provides the required behavior; tests/docs only. Details: `docs/P10-810.md`.
