@@ -1017,6 +1017,13 @@ type faultJoinAccuracyTempFile struct {
 	failPhase string
 }
 
+func (f faultJoinAccuracyTempFile) Chmod(mode os.FileMode) error {
+	if f.failPhase == "chmod" {
+		return errors.New("injected chmod failure")
+	}
+	return f.joinAccuracyAtomicTempFile.Chmod(mode)
+}
+
 func (f faultJoinAccuracyTempFile) Write(data []byte) (int, error) {
 	if f.failPhase == "write" {
 		return 0, errors.New("injected write failure")
@@ -1085,7 +1092,7 @@ func (f faultJoinAccuracyFileOps) OpenDir(path string) (joinAccuracyAtomicDirect
 }
 
 func TestWriteJoinAccuracySnapshotAtomicallyFailureMatrix(t *testing.T) {
-	for _, phase := range []string{"create", "write", "file-sync", "close", "rename"} {
+	for _, phase := range []string{"create", "chmod", "write", "file-sync", "close", "rename"} {
 		t.Run(phase, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "snapshot.json")
