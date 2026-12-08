@@ -336,7 +336,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			}
 			adaptiveDiagnostics := new(joinOrderFrontierDiagnostics)
 			adaptivePlan, err := optimizeInnerJoinOrderWithAdaptiveFrontierBudget(
-				relations, predicates, nil, 0, nil, adaptiveDiagnostics)
+				relations, predicates, nil, 64, nil, adaptiveDiagnostics)
 			if err != nil {
 				t.Fatalf("adaptive boundary-gap policy: %v", err)
 			}
