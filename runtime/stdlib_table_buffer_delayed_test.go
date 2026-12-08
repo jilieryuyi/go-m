@@ -1133,3 +1133,36 @@ func TestDelayedBufferGateCancellationContentionPreservesSharedToken(t *testing.
 		t.Fatalf("shared gate token count=%d, want exactly one", len(gate))
 	}
 }
+
+
+func TestTableBufferDelayedInvocationsOwnIndependentSharedState(t *testing.T) {
+	rows := []Value{retryTestRow(301), retryTestRow(302)}
+	var opens int
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &trackedBufferTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstValue, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondValue, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := firstValue.Table()
+	second, _ := secondValue.Table()
+
+	for name, table := range map[string]*Table{"first": first, "second": second} {
+		count, countErr := table.CountRows(NewEvaluationContext())
+		if countErr != nil || count != len(rows) {
+			t.Fatalf("%s delayed buffer count=%d err=%v, want %d", name, count, countErr, len(rows))
+		}
+	}
+	if opens != 2 {
+		t.Fatalf("source factory calls=%d, want one independent materialization per Table.Buffer invocation", opens)
+	}
+}
