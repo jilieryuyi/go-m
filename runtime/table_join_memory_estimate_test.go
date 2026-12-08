@@ -368,6 +368,7 @@ func TestJoinBuildEstimateReportsHashCardinalityAcrossDistributions(t *testing.T
 	}{
 		{name: "high-cardinality", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i)) }, wantDistinct: 257, wantDuplicates: 0, wantMaxBucket: 1},
 		{name: "high-duplication", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i % 8)) }, wantDistinct: 8, wantDuplicates: 249, wantMaxBucket: 33},
+		{name: "single-hot-key-skew", rows: 256, key: func(i int) Value { if i < 230 { return NumberFromInt64(0) }; return NumberFromInt64(int64(i)) }, wantDistinct: 27, wantDuplicates: 229, wantMaxBucket: 230},
 		{name: "mixed-hash-and-composite-fallback", rows: 257, key: func(i int) Value {
 			if i%4 == 0 { return ListValue(NumberFromInt64(int64(i % 8))) }
 			return NumberFromInt64(int64(i % 64))
