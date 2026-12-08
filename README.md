@@ -1,3 +1,4 @@
+- [P10-1099 — Histogram-backed Join skew statistics](docs/P10-1099.md)
 - [P10-1098 — Bound propagated Join frequency by intermediate cardinality](docs/P10-1098.md)
 - [P10-1097 — Bound and validate Join-order frequency priors](docs/P10-1097.md)
 - [P10-1096 — Join-order key-frequency skew propagation](docs/P10-1096.md)
