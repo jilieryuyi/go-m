@@ -60,7 +60,7 @@ func NewJoinStatisticsCatalog(maxEntries int, maxBytes int64) (*JoinStatisticsCa
 	}, nil
 }
 
-// Publish atomically replaces name's snapshot and evicts the oldest snapshots
+// Publish atomically replaces name's snapshot and evicts the earliest-published snapshots
 // as needed to remain within both configured budgets. An oversized snapshot
 // is rejected without changing the current catalog entry.
 func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64, statistics TableJoinStatistics) (uint64, error) {
@@ -70,14 +70,15 @@ func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64,
 	if name == "" {
 		return 0, fmt.Errorf("statistics snapshot name must not be empty")
 	}
-	copyOfStatistics := cloneTableJoinStatistics(statistics)
-	estimatedBytes, err := estimateTableJoinStatisticsBytes(name, copyOfStatistics)
+	estimatedBytes, err := estimateTableJoinStatisticsBytes(name, statistics)
 	if err != nil {
 		return 0, err
 	}
 	if estimatedBytes > catalog.maxBytes {
 		return 0, fmt.Errorf("statistics snapshot requires %d bytes, catalog limit is %d", estimatedBytes, catalog.maxBytes)
 	}
+
+	copyOfStatistics := cloneTableJoinStatistics(statistics)
 
 	catalog.mu.Lock()
 	defer catalog.mu.Unlock()
@@ -252,9 +253,8 @@ func estimateTableJoinStatisticsBytes(name string, statistics TableJoinStatistic
 	for _, vector := range statistics.CompleteKeyVectors {
 		if err := addStrings(vector); err != nil { return 0, err }
 	}
-	for key, value := range statistics.Relation.DistinctKeys {
+	for key := range statistics.Relation.DistinctKeys {
 		if err := add(int64(len(key)) + 32); err != nil { return 0, err }
-		_ = value
 	}
 	for key := range statistics.Relation.MaxKeyFrequency {
 		if err := add(int64(len(key)) + 32); err != nil { return 0, err }
