@@ -717,6 +717,56 @@ func TestTableToRowsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 }
 
 
+func TestTableToColumnsMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "name", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "name", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "name", Value: TextValue("c")}),
+	}
+	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "name"}}, rows)
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := tableToColumns([]Value{TableValue(table)}, ctx)
+	if err != nil { t.Fatal(err) }
+	if got, want := result.String(), `{{1, 2, 3}, {"a", "b", "c"}}`; got != want {
+		t.Fatalf("ToColumns result = %s, want %s", got, want)
+	}
+	if got, want := len(result.list), 2; got != want {
+		t.Fatalf("ToColumns outer length = %d, want %d", got, want)
+	}
+	for i, column := range result.list {
+		if column.Kind() != KindList { t.Fatalf("column %d kind = %v, want list", i, column.Kind()) }
+		if got, want := cap(column.list), 3; got != want {
+			t.Fatalf("column %d capacity = %d, want exact capacity %d", i, got, want)
+		}
+	}
+	// The conversion reserves its outer-column and all three-cell backing
+	// arrays as one transaction before allocating any output slice.
+	if got, want := ctx.BytesConsumed(), int64(4*(64+2*24)); got != want {
+		t.Fatalf("bytes consumed = %d, want atomic output reservation %d", got, want)
+	}
+}
+
+func TestTableToColumnsMaterializedEmptySourceKeepsZeroCellCapacity(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "name"}}, nil)
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := tableToColumns([]Value{TableValue(table)}, ctx)
+	if err != nil { t.Fatal(err) }
+	if got, want := result.String(), `{{}, {}}`; got != want {
+		t.Fatalf("ToColumns empty result = %s, want %s", got, want)
+	}
+	for i, column := range result.list {
+		if got := cap(column.list); got != 0 {
+			t.Fatalf("empty column %d capacity = %d, want 0", i, got)
+		}
+	}
+	if got, want := ctx.BytesConsumed(), int64(64+2*24); got != want {
+		t.Fatalf("bytes consumed = %d, want outer-only reservation %d", got, want)
+	}
+}
+
+
 func TestTableToRowsMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
