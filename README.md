@@ -1,3 +1,4 @@
+- [P10-1032 — Stop Table.Sort output materialization at cancellation boundaries](docs/P10-1032.md)
 - [P10-1031 — Table.Sort output materialization accounting and retry](docs/P10-1031.md)
 - [P10-1030 — Table.Sort materializes unselected lazy row fields](docs/P10-1030.md)
 - [P10-1029 — Table.Sort cancellation between lazy key evaluations](docs/P10-1029.md)
