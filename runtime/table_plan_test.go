@@ -1196,3 +1196,65 @@ func BenchmarkCloneTablePlanNodeMetadataHeavy(b *testing.B) {
 		_ = cloneTablePlanNode(source)
 	}
 }
+
+func TestCloneTablePlanNodeWritesLineageDirectlyToDetachedRanges(t *testing.T) {
+	source := TablePlanNode{
+		Operation: "Root",
+		ColumnLineage: []ColumnLineage{{
+			OutputName: "root", SourcePath: []string{"root", "field"},
+			SourceColumns: []string{"root_source"},
+			Sources: []ColumnLineageSource{{Path: []string{"root_source_path"}}},
+			References: []ColumnDependencyReference{{Column: "root_ref"}},
+		}},
+		Children: []TablePlanNode{
+			{Operation: "Empty"},
+			{Operation: "Left", ColumnLineage: []ColumnLineage{{
+				OutputName: "left", SourcePath: []string{"left", "field"},
+				SourceColumns: []string{"left_source"},
+				Sources: []ColumnLineageSource{{Path: []string{"left_source_path"}}},
+				References: []ColumnDependencyReference{{Column: "left_ref"}},
+			}}},
+			{Operation: "Right", Children: []TablePlanNode{{
+				Operation: "Leaf", ColumnLineage: []ColumnLineage{{
+					OutputName: "leaf", SourcePath: []string{"leaf", "field"},
+					SourceColumns: []string{"leaf_source"},
+					Sources: []ColumnLineageSource{{Path: []string{"leaf_source_path"}}},
+					References: []ColumnDependencyReference{{Column: "leaf_ref"}},
+				}},
+			}}},
+		},
+	}
+
+	clone := cloneTablePlanNode(source)
+	if clone.Children[0].ColumnLineage != nil {
+		t.Fatal("empty node lineage must remain nil")
+	}
+	root := clone.ColumnLineage[0]
+	left := clone.Children[1].ColumnLineage[0]
+	leaf := clone.Children[2].Children[0].ColumnLineage[0]
+	root.SourcePath[0] = "changed_root"
+	root.SourceColumns[0] = "changed_root_column"
+	root.Sources[0].Path[0] = "changed_root_source"
+	root.References[0].Column = "changed_root_reference"
+	left.SourcePath[0] = "changed_left"
+	left.SourceColumns[0] = "changed_left_column"
+	left.Sources[0].Path[0] = "changed_left_source"
+	left.References[0].Column = "changed_left_reference"
+	leaf.SourcePath[0] = "changed_leaf"
+	leaf.SourceColumns[0] = "changed_leaf_column"
+	leaf.Sources[0].Path[0] = "changed_leaf_source"
+	leaf.References[0].Column = "changed_leaf_reference"
+
+	if source.ColumnLineage[0].SourcePath[0] != "root" ||
+		source.ColumnLineage[0].SourceColumns[0] != "root_source" ||
+		source.ColumnLineage[0].Sources[0].Path[0] != "root_source_path" ||
+		source.ColumnLineage[0].References[0].Column != "root_ref" ||
+		source.Children[1].ColumnLineage[0].SourcePath[0] != "left" ||
+		source.Children[2].Children[0].ColumnLineage[0].SourcePath[0] != "leaf" {
+		t.Fatal("direct lineage cloning retained references to source metadata")
+	}
+	if clone.Children[1].ColumnLineage[0].SourcePath[0] != "changed_left" ||
+		clone.Children[2].Children[0].ColumnLineage[0].SourcePath[0] != "changed_leaf" {
+		t.Fatal("mutating one node's lineage range corrupted another node")
+	}
+}
