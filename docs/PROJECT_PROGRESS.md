@@ -1,3 +1,7 @@
+## P10-885 — M-source TransformColumns relational pipeline
+
+Added an M-source end-to-end integration regression for Table.TransformColumns -> Table.SelectRows -> Table.SelectColumns -> Table.Distinct. The test validates parser/evaluator/standard-library execution, lazy plan shape, transformed values, duplicate elimination, projected column order, and the annotated numeric output schema. No runtime/API/dependency/StandardLibraryVersion change. Local Go execution was not available in this session; GitHub Actions result must be checked independently and no test pass is claimed.
+
 ## P10-766 — Cancellation precedence over permanent Table.View callback errors
 
 Centralized post-callback context inspection so consumer cancellation takes precedence over a simultaneous ordinary callback error. This prevents cancellation from being misclassified as permanent handler failure and hidden by local fallback. Added GetRows cancellation/error/retry coverage and a two-sided OnJoin test proving a canceled left callback prevents right callback dispatch and result publication. No API/dependency/StandardLibraryVersion change. Actions jobs still fail before steps/logs; local Go validation remains unexecuted.

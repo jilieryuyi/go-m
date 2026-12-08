@@ -70,3 +70,75 @@ func TestMSourceExecutesJoinDistinctAndGroupEndToEnd(t *testing.T) {
 		}
 	}
 }
+
+ 
+// P10-885 exercises TransformColumns inside a real M-source relational
+// pipeline. This guards parser binding, closure invocation, schema propagation,
+// filter/project composition, and duplicate elimination as one execution path.
+func TestMSourceExecutesTransformFilterProjectDistinctEndToEnd(t *testing.T) {
+	source := `let
+		input = Table.FromRows(
+			{{1, 10, "a"}, {2, 20, "b"}, {2, 20, "b"}, {3, 30, "c"}},
+			{"id", "amount", "tag"}
+		),
+		transformed = Table.TransformColumns(
+			input,
+			{{"amount", each _ * 2, type number}}
+		),
+		filtered = Table.SelectRows(transformed, each [amount] >= 40),
+		projected = Table.SelectColumns(filtered, {"id", "amount"}),
+		uniqueRows = Table.Distinct(projected)
+	in
+		uniqueRows`
+
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M query: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatalf("install standard library: %v", err)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil {
+		t.Fatalf("evaluate M query: %v", err)
+	}
+	result, ok := value.Table()
+	if !ok {
+		t.Fatalf("M query returned %v, want table", value.Kind())
+	}
+	if got := result.ColumnNames(); len(got) != 2 || got[0] != "id" || got[1] != "amount" {
+		t.Fatalf("M query columns = %v, want [id amount]", got)
+	}
+	plan := result.Plan()
+	if plan.Operation != "Distinct" || len(plan.Children) != 1 ||
+		plan.Children[0].Operation != "Project" ||
+		len(plan.Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Operation != "Filter" ||
+		len(plan.Children[0].Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Children[0].Operation != "TransformColumns" {
+		t.Fatalf("unexpected M pipeline plan: %#v", plan)
+	}
+
+	materialized, err := result.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("materialize M query result: %v", err)
+	}
+	if materialized.RowCount() != 2 {
+		t.Fatalf("M query returned %d rows, want 2", materialized.RowCount())
+	}
+	for i, expected := range []struct{ id, amount string }{{"2", "40"}, {"3", "60"}} {
+		id, foundID, fieldErr := materialized.rows[i].FieldWithContext("id", NewEvaluationContext())
+		if fieldErr != nil || !foundID || id.String() != expected.id {
+			t.Fatalf("row %d id=(%v,%t,%v), want %s", i, id, foundID, fieldErr, expected.id)
+		}
+		amount, foundAmount, fieldErr := materialized.rows[i].FieldWithContext("amount", NewEvaluationContext())
+		if fieldErr != nil || !foundAmount || amount.String() != expected.amount {
+			t.Fatalf("row %d amount=(%v,%t,%v), want %s", i, amount, foundAmount, fieldErr, expected.amount)
+		}
+	}
+	columns := result.Columns()
+	if len(columns) != 2 || columns[1].Name != "amount" || columns[1].Type == nil || columns[1].TypeName != "number" {
+		t.Fatalf("projected amount schema = %#v, want number", columns)
+	}
+}
