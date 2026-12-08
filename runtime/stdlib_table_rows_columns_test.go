@@ -400,6 +400,51 @@ func TestTableEagerConversionsPreserveReadAndCloseErrors(t *testing.T) {
 	}
 }
 
+// Read and Close may both fail after conversion staging has been charged.
+// The combined error must not publish a partial result or retain any charge.
+func TestTableEagerConversionsRollbackBudgetWhenReadAndCloseFail(t *testing.T) {
+	tests := []struct {
+		name string
+		convert func(Value, *EvaluationContext) (Value, error)
+	}{
+		{name: "ToRows", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToRows([]Value{table}, ctx)
+		}},
+		{name: "ToColumns", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToColumns([]Value{table}, ctx)
+		}},
+		{name: "ToList", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
+			return tableToList([]Value{table}, ctx)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			readErr := errors.New("conversion source read failed")
+			closeErr := errors.New("conversion source close failed")
+			iterator := &conversionErrorIterator{readErr: readErr, closeErr: closeErr}
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+				return iterator, nil
+			})
+			if err != nil { t.Fatal(err) }
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			result, err := test.convert(TableValue(table), ctx)
+			if !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
+				t.Fatalf("conversion error = %v, want both read and close errors", err)
+			}
+			if result.IsValid() {
+				t.Fatalf("conversion published partial result %v alongside errors", result)
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("failed conversion retained %d bytes, want complete rollback", got)
+			}
+			if iterator.closeCalls != 1 {
+				t.Fatalf("source Close calls = %d, want exactly one", iterator.closeCalls)
+			}
+		})
+	}
+}
+
+
 func TestTableEagerConversionsReturnCloseErrorAfterSuccessfulRead(t *testing.T) {
 	tests := []struct {
 		name string
