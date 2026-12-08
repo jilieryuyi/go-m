@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/rand"
 	"reflect"
 	"sort"
 	"testing"
@@ -410,4 +411,99 @@ func TestRetainJoinOrderDPFrontierTopKDeduplicatesBeforeApplyingLimit(t *testing
 			}
 		}
 	}
+}
+
+
+func TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized(t *testing.T) {
+	rng := rand.New(rand.NewSource(1177))
+	for iteration := 0; iteration < 300; iteration++ {
+		candidateCount := 1 + rng.Intn(80)
+		candidates := make([]joinOrderDPState, candidateCount)
+		for i := range candidates {
+			// Reuse a small statistical-state pool to deliberately create
+			// duplicate signatures with different path costs and orders.
+			stateID := rng.Intn(18)
+			feedbackApplied := rng.Intn(2) == 1
+			order := []int{stateID % 6, (stateID/2 + rng.Intn(6)) % 6}
+			if order[0] == order[1] {
+				order[1] = (order[1] + 1) % 6
+			}
+			candidates[i] = joinOrderDPState{
+				rows: uint64(10 + stateID),
+				work: uint64(rng.Intn(500)),
+				feedbackApplied: feedbackApplied,
+				order: order,
+				distinct: map[string]uint64{"key": uint64(1 + stateID%5)},
+				maxFrequency: map[string]uint64{"key": uint64(1 + stateID%3)},
+			}
+		}
+		for limit := 1; limit <= 8; limit++ {
+			for _, reserve := range []bool{false, true} {
+				got := retainJoinOrderDPFrontier(candidates, limit, reserve)
+				ordered := make([]joinOrderDPState, len(candidates))
+				copy(ordered, candidates)
+				sort.Slice(ordered, func(i, j int) bool {
+					left := rankedStateForFrontierTest(ordered[i])
+					right := rankedStateForFrontierTest(ordered[j])
+					return lessRankedStateForFrontierTest(left, right)
+				})
+				unique := make([]joinOrderDPState, 0, len(ordered))
+				seen := make(map[string]struct{}, len(ordered))
+				for _, state := range ordered {
+					signature := joinOrderStateSignature(state)
+					if _, exists := seen[signature]; exists {
+						continue
+					}
+					seen[signature] = struct{}{}
+					unique = append(unique, state)
+				}
+				want := make(map[string]joinOrderDPState, limit)
+				if reserve {
+					for _, state := range unique {
+						if !state.feedbackApplied {
+							state.heuristic = true
+							want[joinOrderStateSignature(state)] = state
+							break
+						}
+					}
+				}
+				for _, state := range unique {
+					if len(want) >= limit {
+						break
+					}
+					signature := joinOrderStateSignature(state)
+					if _, exists := want[signature]; exists {
+						continue
+					}
+					state.heuristic = true
+					want[signature] = state
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("iteration=%d limit=%d reserve=%v: randomized sorted-reference mismatch\ngot=%v\nwant=%v", iteration, limit, reserve, got, want)
+				}
+			}
+		}
+	}
+}
+
+type frontierRankedStateForTest struct {
+	state joinOrderDPState
+	signature string
+}
+
+func rankedStateForFrontierTest(state joinOrderDPState) frontierRankedStateForTest {
+	return frontierRankedStateForTest{state: state, signature: joinOrderStateSignature(state)}
+}
+
+func lessRankedStateForFrontierTest(left, right frontierRankedStateForTest) bool {
+	if left.state.work != right.state.work {
+		return left.state.work < right.state.work
+	}
+	if joinOrderLexicographicallyLess(left.state.order, right.state.order) {
+		return true
+	}
+	if joinOrderLexicographicallyLess(right.state.order, left.state.order) {
+		return false
+	}
+	return left.signature < right.signature
 }
