@@ -1,3 +1,7 @@
+## P10-1186 — Skip heap setup when the complete frontier fits
+
+Ranked frontier retention now directly deduplicates into the result map when candidate count is at most the requested limit, avoiding heap and positions-map setup when no eviction is possible. Duplicate representatives still use the existing comparator; baseline reservation remains satisfied because all unique candidates fit. Added all-fit parity coverage and 8/16/32/64-candidate allocation benchmarks. Tests and benchmarks have not been executed in this environment. Details: `docs/P10-1186.md`.
+
 ## P10-1185 — Reuse signature sorting scratch and broaden Join graph benchmarks
 
 Canonical signature encoding now reuses one value-key sorting scratch slice across multi-value distributions, allocating it only when a bucket actually needs sorting; singleton distribution paths remain allocation-free. Added 8/10/12-relation star and sparse connected-graph benchmarks with allocation reporting, alongside the existing chain cases. Tests and benchmarks have not been executed in this environment. Details: `docs/P10-1185.md`.
