@@ -8,19 +8,19 @@ import (
 // JoinOrderStageAccuracy summarizes prior estimate quality for one exact
 // stage fingerprint. Error is mean absolute relative error in percent.
 type JoinOrderStageAccuracy struct {
-	SampleCount int
-	MeanAbsoluteErrorPercent uint64
-	P50AbsoluteErrorPercent uint64
-	P95AbsoluteErrorPercent uint64
-	MaxAbsoluteErrorPercent uint64
+	SampleCount                 int
+	MeanAbsoluteErrorPercent    uint64
+	P50AbsoluteErrorPercent     uint64
+	P95AbsoluteErrorPercent     uint64
+	MaxAbsoluteErrorPercent     uint64
 }
 
 // JoinOrderAdaptiveFeedbackPolicy controls accuracy gating and baseline
 // regression protection. Accuracy evidence is mandatory for every feedback
 // item; absent evidence fails closed.
 type JoinOrderAdaptiveFeedbackPolicy struct {
-	MinAccuracySamples int
-	MaxMeanAbsoluteErrorPercent uint64
+	MinAccuracySamples                 int
+	MaxMeanAbsoluteErrorPercent        uint64
 	// MaxP95AbsoluteErrorPercent optionally rejects feedback when the
 	// 95th-percentile historical stage error reaches this threshold. Zero
 	// disables this additional gate for backward compatibility.
@@ -87,7 +87,10 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 	if err != nil {
 		return JoinOrderPlan{}, err
 	}
-	limit := new(big.Int).Mul(new(big.Int).SetUint64(baseline.EstimatedWork), new(big.Int).SetUint64(100+policy.MaxEstimatedWorkRegressionPercent))
+	limit := new(big.Int).Mul(
+		new(big.Int).SetUint64(baseline.EstimatedWork),
+		new(big.Int).SetUint64(100+policy.MaxEstimatedWorkRegressionPercent),
+	)
 	limit.Quo(limit, big.NewInt(100))
 	if new(big.Int).SetUint64(candidate.EstimatedWork).Cmp(limit) > 0 {
 		baseline.FeedbackRejectedReason = fmt.Sprintf(
@@ -98,7 +101,6 @@ func OptimizeInnerJoinOrderWithAdaptiveFeedback(
 	}
 	return candidate, nil
 }
-
 
 // joinOrderAdaptiveConfidenceWeight combines independent evidence dimensions.
 // Each configured factor is in [0,1]; integer arithmetic rounds the resulting
@@ -129,7 +131,10 @@ func joinOrderAdaptiveConfidenceWeight(
 		numerator.Mul(numerator, new(big.Int).SetUint64(remaining))
 		denominator.Mul(denominator, new(big.Int).SetUint64(limit))
 	}
-	applyFactor(policy.MaxMeanAbsoluteErrorPercent-accuracy.MeanAbsoluteErrorPercent, policy.MaxMeanAbsoluteErrorPercent)
+	applyFactor(
+		policy.MaxMeanAbsoluteErrorPercent-accuracy.MeanAbsoluteErrorPercent,
+		policy.MaxMeanAbsoluteErrorPercent,
+	)
 	if policy.MaxP95AbsoluteErrorPercent > 0 {
 		applyFactor(policy.MaxP95AbsoluteErrorPercent-accuracy.P95AbsoluteErrorPercent, policy.MaxP95AbsoluteErrorPercent)
 	}
