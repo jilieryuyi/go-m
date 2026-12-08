@@ -1,3 +1,7 @@
+## P10-793 — Completed predicate dependency before budget failure
+
+Added coverage for a budget failure after a nested projected thunk completes but before Filter publishes its predicate result. The outer predicate retries in a fresh EvaluationContext while the nested thunk remains memoized and the Join row remains pending. Next exercise repeated context handoffs at this boundary, including reservation transfer ownership and failed-transfer rollback.
+
 ## P10-792 — Join → Project → Filter predicate dependency byte-budget recovery
 
 Added coverage for transient byte-budget exhaustion while a Filter predicate forces a nested projected field. The retry uses a fresh EvaluationContext and verifies retained Join input, retryable thunk state, successful memoization, and exactly-once cleanup. Next exercise a budget failure after the nested thunk has completed but before predicate/output publication, verifying cursor commit boundaries and exact reservation ownership.
