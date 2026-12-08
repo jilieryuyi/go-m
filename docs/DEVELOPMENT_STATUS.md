@@ -1,3 +1,7 @@
+## CI execution note — P10-1058
+
+The workflow for runtime commit `155f747` (run `48048866925`) completed with all five jobs failed before runner allocation. Each job reports `runner_id: 0` and an empty `steps` array. No formatter, compiler, test, benchmark, race, vet, fuzz, or Unicode validation result was produced. Source validation remains pending; do not interpret the workflow conclusion as a Go source failure or a pass.
+
 ## P10-1058 — Pre-size canonical table key builders
 
 Added a bounded eight-byte-per-component initial capacity estimate to the shared scalar key builder paths used by Distinct, Group, and Join. Added overflow/boundary tests and an allocation-reporting benchmark across key-vector widths 1–32. Encoded key bytes, composite fallback, and lazy evaluation semantics are unchanged. Formatting, Go tests, race, vet, and benchmark measurements remain pending because the hosted Runner has not initialized. Details: `docs/P10-1058.md`.
