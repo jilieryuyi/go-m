@@ -123,3 +123,26 @@ func BenchmarkJoinOrderParetoPruningMixedCompatibility(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderParetoPruningReportsActualComparisonReduction(t *testing.T) {
+	states := makeJoinOrderParetoMixedCompatibilityBenchmarkStates(64)
+	stats := joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesMeasured(states, &stats)
+	fullPairCount := stats.Candidates * (stats.Candidates - 1)
+	if stats.Candidates != 64 {
+		t.Fatalf("candidate count=%d, want 64", stats.Candidates)
+	}
+	if stats.Groups < 2 {
+		t.Fatalf("compatibility groups=%d, want multiple groups", stats.Groups)
+	}
+	if stats.DominanceComparisons >= fullPairCount {
+		t.Fatalf("partitioning did not reduce comparisons: got %d, full scan %d",
+			stats.DominanceComparisons, fullPairCount)
+	}
+	if stats.DominanceComparisons < 0 {
+		t.Fatalf("negative comparison count: %d", stats.DominanceComparisons)
+	}
+	t.Logf("candidates=%d groups=%d dominance_comparisons=%d full_pair_upper_bound=%d",
+		stats.Candidates, stats.Groups, stats.DominanceComparisons, fullPairCount)
+}
