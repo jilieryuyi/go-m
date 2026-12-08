@@ -314,3 +314,94 @@ func TestValuesEqualWithContextPropagatesIteratorCloseErrors(t *testing.T) {
 		t.Fatalf("iterators closed: left=%t right=%t, want both", leftIterator.closed, rightIterator.closed)
 	}
 }
+
+type equalityCancelOnFirstRowIterator struct {
+	row Value
+	cancel context.CancelFunc
+	delivered bool
+	closed bool
+}
+
+func (it *equalityCancelOnFirstRowIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.delivered {
+		return Value{}, false, nil
+	}
+	it.delivered = true
+	it.cancel()
+	return it.row, true, nil
+}
+
+func (it *equalityCancelOnFirstRowIterator) Close() error {
+	it.closed = true
+	return nil
+}
+
+type equalityContextAwareIterator struct {
+	row Value
+	delivered bool
+	nextCalls int
+	closed bool
+}
+
+func (it *equalityContextAwareIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.delivered {
+		return Value{}, false, nil
+	}
+	it.delivered = true
+	return it.row, true, nil
+}
+
+func (it *equalityContextAwareIterator) Close() error {
+	it.closed = true
+	return nil
+}
+
+func TestTableEqualityPreservesLeftRowWhenRightReadObservesCancellation(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(11)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftIterator := &equalityCancelOnFirstRowIterator{row: row, cancel: cancel}
+	rightIterator := &equalityContextAwareIterator{row: row}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(left), TableValue(right))
+	if equal, err := state.Next(NewEvaluationContextWithContext(host)); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first equality attempt = (%t, %v), want cancellation", equal, err)
+	}
+	if leftIterator.delivered != true || rightIterator.delivered {
+		t.Fatalf("read state after cancellation: left delivered=%t right delivered=%t, want only left buffered", leftIterator.delivered, rightIterator.delivered)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	if rightIterator.nextCalls != 2 {
+		t.Fatalf("right iterator Next calls = %d, want 2 (canceled attempt plus successful retry)", rightIterator.nextCalls)
+	}
+	if !leftIterator.closed || !rightIterator.closed {
+		t.Fatalf("iterator close state: left=%t right=%t, want both closed", leftIterator.closed, rightIterator.closed)
+	}
+}
