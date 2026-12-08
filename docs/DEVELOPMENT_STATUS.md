@@ -1,3 +1,11 @@
+## P10-1108 — Table ChangeSet structural validation
+
+Added `TableChangeSet.Validate()` and integrated it into `ApplyTableMutationAndPublish`. It checks monotonic non-zero version transitions, supported mutation operation names, record-typed delta rows, and operation direction consistency while preserving valid zero-row/no-op mutations. Added table-driven validation tests. This is structural validation only; source-row equality remains outside its contract and source-version/revision checks remain in the publisher. Details: `docs/P10-1108.md`.
+
+Implementation commits: `08634e1`, `33afbdd`, `47adac3`; tests: `d8a5752`, `2d93e61`.
+
+Validation: awaiting exact-HEAD CI. Previous Actions failures had zero executed steps; no passing test result is claimed.
+
 ## P10-1107 — Immutable Table ChangeSet ownership regressions
 
 Added test coverage proving ChangeSet reads return detached row slices, caller mutation cannot alter the retained record, and Table clones preserve snapshot version identity while owning independent ChangeSet storage, and 64 concurrent first readers observe one published version identity. Test-only; no runtime/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1107.md`.
