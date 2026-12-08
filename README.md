@@ -1,3 +1,4 @@
+- [P10-889 — TransformRows cancellation at row-budget admission](docs/P10-889.md)
 - [P10-888 — TransformColumns cancellation at budget-failure boundary](docs/P10-888.md)
 - [P10-887 — TransformColumns source cancellation retry](docs/P10-887.md)
 - [P10-886 — TransformRows cancellation precedence and retry](docs/P10-886.md)

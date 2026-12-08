@@ -104,6 +104,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 
 		if !pendingRowCharged {
 			if err := callCtx.consumeRows(1); err != nil {
+				// Cancellation may race with row-budget admission. Do not turn
+				// that canceled demand into a terminal generator failure.
+				if contextErr := callCtx.HostContext().Err(); contextErr != nil {
+					return Value{}, false, contextErr
+				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}

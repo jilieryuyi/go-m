@@ -1,3 +1,7 @@
+## P10-889 — TransformRows cancellation at row-budget admission
+
+Fixed a cancellation race in Table.TransformRows row-budget admission: after a failed row charge, the generator now checks host cancellation before classifying the budget error. Cancellation preserves the pending row/source for fresh-context retry instead of making the generator terminal. Added deterministic threshold-context regression for no premature close, no source reread, and successful retry. No public API/dependency/StandardLibraryVersion change. Local Go execution unavailable; CI checked separately.
+
 ## P10-888 — TransformColumns cancellation at budget-failure boundary
 
 Closed a cancellation race after a failed temporary working-set reservation: TransformColumns now rechecks the host context before classifying the budget error and keeps its pending row/source alive when cancellation wins. Applied the same precedence check to final record construction. Added deterministic threshold-context regression proving no leaked reservation, no premature close, fresh-context retry without rereading, and exactly-once EOF close. No public API/dependency/StandardLibraryVersion change. Local Go execution unavailable; CI result checked separately.
