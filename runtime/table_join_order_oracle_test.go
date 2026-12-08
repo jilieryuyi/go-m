@@ -207,7 +207,7 @@ func oracleOrderLess(left, right []int, relations []JoinOrderRelation) bool {
 	return len(left) < len(right)
 }
 
-func assertJoinOrderMatchesOracle(t *testing.T, relations []JoinOrderRelation, predicates []JoinOrderPredicate) {
+func assertJoinOrderMatchesOracle(t *testing.T, relations []JoinOrderRelation, predicates []JoinOrderPredicate) uint64 {
 	t.Helper()
 	oracle, expanded := exhaustiveJoinOrderOracle(relations, predicates)
 	got, err := OptimizeInnerJoinOrder(relations, predicates)
@@ -222,6 +222,7 @@ func assertJoinOrderMatchesOracle(t *testing.T, relations []JoinOrderRelation, p
 		t.Fatalf("bounded optimizer order=%v, exhaustive optimum=%v", got.RelationOrder, oracle.order)
 	}
 	t.Logf("oracle complete_orders=%d optimal_work=%d", expanded, oracle.work)
+	return expanded
 }
 
 func TestOptimizeInnerJoinOrderAgainstExhaustiveOracle(t *testing.T) {
@@ -240,13 +241,11 @@ func TestOptimizeInnerJoinOrderAgainstExhaustiveOracle(t *testing.T) {
 			LeftRelation: 0, RightRelation: i, LeftKey: "id", RightKey: "id",
 		})
 	}
-	oracle, expanded := exhaustiveJoinOrderOracle(relations, predicates)
 	const wantCompleteOrders = uint64(80640)
+	expanded := assertJoinOrderMatchesOracle(t, relations, predicates)
 	if expanded != wantCompleteOrders {
 		t.Fatalf("oracle explored %d complete orders, want %d for the nine-node star", expanded, wantCompleteOrders)
 	}
-	assertJoinOrderMatchesOracle(t, relations, predicates)
-	_ = oracle
 }
 
 func TestOptimizeInnerJoinOrderAgainstMultiPredicateOracle(t *testing.T) {
