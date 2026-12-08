@@ -14,6 +14,8 @@ import (
 type TableOperatorStats struct {
 	RowsIn uint64 `json:"rowsIn,omitempty"`
 	RowsOut uint64 `json:"rowsOut,omitempty"`
+	// RowsOutObserved distinguishes a measured zero from absent instrumentation.
+	RowsOutObserved bool `json:"rowsOutObserved,omitempty"`
 	RowsRejected uint64 `json:"rowsRejected,omitempty"`
 	RowsSkipped uint64 `json:"rowsSkipped,omitempty"`
 	PredicateEvaluations uint64 `json:"predicateEvaluations,omitempty"`
@@ -187,6 +189,7 @@ func saturatingAddUint64(current, delta uint64) uint64 {
 func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorStats {
 	current.RowsIn = saturatingAddUint64(current.RowsIn, delta.RowsIn)
 	current.RowsOut = saturatingAddUint64(current.RowsOut, delta.RowsOut)
+	current.RowsOutObserved = current.RowsOutObserved || delta.RowsOutObserved
 	current.RowsRejected = saturatingAddUint64(current.RowsRejected, delta.RowsRejected)
 	current.RowsSkipped = saturatingAddUint64(current.RowsSkipped, delta.RowsSkipped)
 	current.PredicateEvaluations = saturatingAddUint64(current.PredicateEvaluations, delta.PredicateEvaluations)
