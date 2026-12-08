@@ -1,3 +1,4 @@
+- [P10-1042 — Encode Distinct keys directly from record fields](docs/P10-1042.md)
 - [P10-1041 — Reduce temporary key vectors in global Group](docs/P10-1041.md)
 - [P10-1040 — Encode rational Join keys without RatString temporaries](docs/P10-1040.md)
 - [P10-1039 — Reduce temporary allocations in Join key encoding](docs/P10-1039.md)
