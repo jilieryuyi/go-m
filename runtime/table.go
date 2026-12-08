@@ -2273,6 +2273,17 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		// one allocation per row and duplicates the field references.
 		key, hashable, err := tableRecordFieldsKey(fields)
 		if err != nil { return nil, err }
+		// The detached field vector is needed only while encoding and
+		// fingerprinting this row. Do not accumulate one temporary vector
+		// reservation per input row across the whole blocking operation.
+		var fallbackFingerprint uint64
+		if !hashable {
+			fallbackFingerprint = tableDistinctFallbackFingerprint(fields)
+		}
+		rowFieldBytes := fieldCount * 24
+		if err := workingSet.ReleaseBytes(rowFieldBytes); err != nil {
+			return nil, fmt.Errorf("Table.Distinct row %d field vector release: %w", rowIndex, err)
+		}
 		if hashable {
 			if _, exists := hashes[key]; exists { continue }
 			// Account for the retained encoded key, hash-map entry, and
@@ -2283,7 +2294,7 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 			continue
 		}
 		duplicate := false
-		fingerprint := tableDistinctFallbackFingerprint(fields)
+		fingerprint := fallbackFingerprint
 		for _, existingIndex := range fallback[fingerprint] {
 			equal, compareErr := valuesEqualWithContext(candidate, t.rows[existingIndex], context)
 			if compareErr != nil { return nil, compareErr }
