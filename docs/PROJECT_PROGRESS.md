@@ -1,3 +1,7 @@
+## P10-1251 — Preserve per-event Join frontier cost observations
+
+Extended opt-in Join frontier diagnostics with per-retention-event candidate count, budget, EstimatedWork spread, and Top-K boundary gap. The statistics-profile exhaustive-oracle regression validates event counts and arithmetic invariants and reports event count/mean boundary gap beside final-plan regret. Events within one optimizer run share one outcome and are clustered, not independent samples; no correlation/significance or adaptive-budget claim is made. Production selection and public API are unchanged. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1251.md`.
+
 ## P10-1250 — Compare frontier cost gaps with plan regret
 
 Extended the existing exhaustive-oracle statistics-profile regret test to report, per profile/capacity, final EstimatedWork regret alongside maximum candidate work spread, maximum Top-K boundary gap, and boundary-gap event count. This creates an initial comparative data set without changing optimizer decisions. Metrics are aggregated maxima, not paired per-retention-event observations; they cannot establish statistical correlation or causality and must not yet drive adaptive budgets. Go tests/race/vet/benchmarks not executed locally. Details: `docs/P10-1250.md`.
