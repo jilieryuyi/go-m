@@ -460,7 +460,10 @@ func TestJoinOrderParetoSummaryConstructionStats(t *testing.T) {
 		prune func(map[string]joinOrderDPState, *joinOrderParetoPruneStats)
 	}{
 		{name: "incremental", prune: pruneJoinOrderDominatedStatesIncremental},
-		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {\n\t\t\tgroups := buildJoinOrderParetoCompatibilityGroups(states)\n\t\t\tpruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states, groups, stats)\n\t\t}},
+		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+			groups := buildJoinOrderParetoCompatibilityGroups(states)
+			pruneJoinOrderDominatedStatesIncrementalPartitionedGroups(states, groups, stats)
+		}},
 	} {
 		t.Run(strategy.name, func(t *testing.T) {
 			states := cloneJoinOrderParetoTestStates(fixture)
