@@ -1,3 +1,7 @@
+## P10-898 — concurrent EvaluationContext handoff for pending List cache values
+
+Added a concurrent handoff regression test for a generator value retained after cache-growth budget rejection. Two independent contexts race: one is one byte short of the capacity-2 allocation, the other has the exact budget. The test accepts either lock order while requiring a single cache publication, no producer rerun, exact charging to the admitting context, zero charge to the undersized context, and cleared pending state. No production-code change was justified. Tests/race detector remain unverified.
+
 ## P10-897 — validate generator lifecycle before pending publication
 
 Fixed an execution-path gap in P10-896: ListItem previously attempted pending-value publication before invoking the lifecycle validator, allowing malformed pending+running/EOF/failure states to bypass the new invariant. Lifecycle validation now precedes pending cache admission. Added regression coverage proving those invalid states are rejected without publishing or clearing the pending payload. Internal runtime correction only; no API/M semantics/dependency changes. Tests and race detector remain unverified.
