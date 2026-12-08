@@ -1,3 +1,7 @@
+## P10-789 — Multi-row Join → Filter → Project lazy-field demand
+
+Extended the lazy-field demand invariant across multiple input rows: rejected rows must not force projected payloads, while accepted rows still project normally. Next cover Project-before-Filter dependencies, then cancellation/retry and budget-transfer behavior across both operator orders.
+
 ## P10-788 — Join → Filter → Project lazy-field demand
 
 Added demand-driven projection coverage: a Filter-rejected Join row must not force a lazy field that Project would otherwise select. Next extend across multiple rows, Project-before-Filter ordering, cancellation/retry, and retained-byte budget transfer; keep Actions validation status explicit.
