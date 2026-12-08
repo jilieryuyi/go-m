@@ -257,6 +257,19 @@ func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 }
 
 
+// joinOrderSkewRatio compares one key's largest bucket with its own average
+// bucket size. A zero NDV or row count has no measurable skew.
+func joinOrderSkewRatio(rows, ndv, maxFrequency uint64) float64 {
+	if rows == 0 || ndv == 0 {
+		return 0
+	}
+	averageBucket := ceilDiv(rows, minUint64(ndv, rows))
+	if averageBucket == 0 {
+		return 0
+	}
+	return float64(minUint64(maxFrequency, rows)) / float64(averageBucket)
+}
+
 // joinOrderObservedMaxFrequency returns the strongest available observed
 // frequency bound. An explicit MaxKeyFrequency wins when present; otherwise
 // the histogram's largest bucket is used. Zero means no usable observation.
@@ -2554,7 +2567,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 					setMaxFrequency(id, minUint64(joinOrderObservedMaxFrequency(relations[candidate], key), nextRows))
 				}
 			}
-			stepMaxFrequency := uint64(0)
+			stepSkewRatio := float64(0)
 			for _, predicateIndex := range connecting {
 				predicate := predicates[predicateIndex]
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
@@ -2593,16 +2606,14 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				setDistinct(rightID, eqNDV)
 				setMaxFrequency(leftID, joinedMaxFrequency)
 				setMaxFrequency(rightID, joinedMaxFrequency)
-				stepMaxFrequency = maxUint64(stepMaxFrequency, joinedMaxFrequency)
+				// Compare each predicate's maximum bucket with the average bucket
+				// for that same key. Combining one key's maximum with another key's
+				// NDV produces a ratio that describes neither distribution.
+				predicateSkew := joinOrderSkewRatio(nextRows, eqNDV, joinedMaxFrequency)
+				if predicateSkew > stepSkewRatio { stepSkewRatio = predicateSkew }
 			}
 			stepNDV := minUint64(joinedNDV, nextRows)
-			skewRatio := float64(0)
-			if stepNDV > 0 && nextRows > 0 {
-				averageBucket := ceilDiv(nextRows, stepNDV)
-				if averageBucket > 0 {
-					skewRatio = float64(stepMaxFrequency) / float64(averageBucket)
-				}
-			}
+			skewRatio := stepSkewRatio
 			if nextDistinct == nil { nextDistinct = state.distinct }
 			if nextMaxFrequency == nil { nextMaxFrequency = state.maxFrequency }
 			next := joinOrderDPState{
