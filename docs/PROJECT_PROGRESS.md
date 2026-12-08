@@ -1,3 +1,7 @@
+## P10-1031 — Table.Sort output materialization accounting and retry
+
+Removed an unnecessary copied-field snapshot used only to distinguish materialized rows from lazy rows. Added same-context retry coverage for transient budget failure while materializing a non-key lazy field, asserting complete temporary working-set rollback and memoized sort-key reuse. Investigated GitHub Actions: all five jobs fail in 2–3 seconds with runner_id 0, empty steps, and no artifacts, indicating failure before workflow execution; exact platform-side cause remains unavailable. Local Go tests and race checks are not verified.
+
 ## P10-1030 — Table.Sort materializes unselected lazy row fields
 
 Fixed a correctness gap where Table.Sort evaluated only selected key fields but passed partially lazy records to the materialized output-table constructor. Already materialized rows are retained as-is; lazy rows now reserve temporary working-set capacity, force all declared fields, check cancellation, and become materialized records before publication. Added success coverage for preserving an unselected lazy payload exactly once and cancellation coverage for releasing temporary reservations. Local Go tests and race checks remain unverified; GitHub Actions failures persist and job-log artifacts are unavailable.
