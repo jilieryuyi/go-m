@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -118,4 +119,18 @@ func TestTableTypeValueSchemaExtractionDeepClonesNestedSemanticTypes(t *testing.
 		t.Fatal(err)
 	}
 	assertNestedTableColumnTypeUnchanged(t, again[0].Type)
+}
+
+func TestTableTypeValueSchemaExtractionHonorsCancellationAndRollsBack(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithLimits(host, 100, 4096)
+
+	_, err := tableColumnsFromTypeValueWithContext(TypeValue(nestedTableColumnType()), ctx)
+	if err == nil {
+		t.Fatal("schema extraction unexpectedly ignored host cancellation")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("cancelled schema extraction retained %d bytes, want rollback to zero", got)
+	}
 }
