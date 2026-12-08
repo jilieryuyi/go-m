@@ -305,3 +305,88 @@ func BenchmarkTableDistinctRepeatedRows(b *testing.B) {
 		if _, err := table.Distinct(NewEvaluationContext()); err != nil { b.Fatal(err) }
 	}
 }
+
+
+func TestTableDistinctFallbackFingerprintIsOrderIndependentAndShapeAware(t *testing.T) {
+	left, err := RecordValue(
+		RecordField{Name: "items", Value: ListValue(NumberFromInt64(1))},
+		RecordField{Name: "meta", Value: TextValue("x")},
+	)
+	if err != nil { t.Fatal(err) }
+	right, err := RecordValue(
+		RecordField{Name: "meta", Value: TextValue("y")},
+		RecordField{Name: "items", Value: ListValue(NumberFromInt64(2))},
+	)
+	if err != nil { t.Fatal(err) }
+	leftFields, err := left.FieldsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	rightFields, err := right.FieldsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if tableDistinctFallbackFingerprint(leftFields) != tableDistinctFallbackFingerprint(rightFields) {
+		t.Fatal("field declaration order or field values must not affect the fallback shape fingerprint")
+	}
+
+	differentShape, err := RecordValue(
+		RecordField{Name: "items", Value: RecordValueMustForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
+		RecordField{Name: "meta", Value: TextValue("x")},
+	)
+	if err != nil { t.Fatal(err) }
+	differentFields, err := differentShape.FieldsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if tableDistinctFallbackFingerprint(leftFields) == tableDistinctFallbackFingerprint(differentFields) {
+		t.Fatal("list and record field shapes should be separated")
+	}
+}
+
+func RecordValueMustForDistinctTest(t *testing.T, fields ...RecordField) Value {
+	t.Helper()
+	value, err := RecordValue(fields...)
+	if err != nil { t.Fatal(err) }
+	return value
+}
+
+func TestTableDistinctFallbackShapeBucketsPreserveStructuralEquality(t *testing.T) {
+	listOne := ListValue(NumberFromInt64(1))
+	listTwo := ListValue(NumberFromInt64(2))
+	recordOne := RecordValueMustForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	recordTwo := RecordValueMustForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	rows := []Value{
+		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: listOne}),
+		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: listOne}),
+		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: recordOne}),
+		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: recordOne}),
+		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: listTwo}),
+		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: recordTwo}),
+	}
+	table, err := NewTable([]TableColumn{{Name: "payload"}}, rows)
+	if err != nil { t.Fatal(err) }
+	result, err := table.Distinct(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if got := result.RowCount(); got != 4 {
+		t.Fatalf("Distinct rows = %d, want 4", got)
+	}
+}
+
+func BenchmarkTableDistinctHeterogeneousFallback(b *testing.B) {
+	rows := make([]Value, 0, 512)
+	for i := 0; i < 512; i++ {
+		var payload Value
+		if i%2 == 0 {
+			payload = ListValue(NumberFromInt64(int64(i % 32)))
+		} else {
+			var err error
+			payload, err = RecordValue(RecordField{Name: "id", Value: NumberFromInt64(int64(i % 32))})
+			if err != nil { b.Fatal(err) }
+		}
+		row, err := RecordValue(RecordField{Name: "payload", Value: payload})
+		if err != nil { b.Fatal(err) }
+		rows = append(rows, row)
+	}
+	table, err := NewTable([]TableColumn{{Name: "payload"}}, rows)
+	if err != nil { b.Fatal(err) }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := table.Distinct(NewEvaluationContext()); err != nil { b.Fatal(err) }
+	}
+}
