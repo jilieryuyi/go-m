@@ -178,7 +178,9 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	type densityAggregate struct {
 		runs int
 		totalEdges int
+		totalMinDegree int
 		totalMaxDegree int
+		totalLeafRelations int
 		totalCycleRank int
 		expansionEvents int
 		expansionSlots int
@@ -269,9 +271,20 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				degrees[e.left]++
 				degrees[e.right]++
 			}
+			minDegree := relationCount
 			maxDegree := 0
+			leafRelations := 0
+			degreeSum := 0
 			for _, degree := range degrees {
+				if degree < minDegree { minDegree = degree }
 				if degree > maxDegree { maxDegree = degree }
+				if degree == 1 { leafRelations++ }
+				degreeSum += degree
+			}
+			cycleRank := len(edges) - relationCount + 1 // connected by construction
+			if degreeSum != 2*len(edges) || minDegree < 1 || cycleRank < 0 {
+				t.Fatalf("seed %d has invalid connected-graph metrics: degree_sum=%d edges=%d min_degree=%d cycle_rank=%d",
+					seed, degreeSum, len(edges), minDegree, cycleRank)
 			}
 			topology := "distributed"
 			if maxDegree <= 2 { topology = "low_degree" } else if maxDegree >= relationCount-2 { topology = "hub" }
@@ -501,8 +514,10 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 			}
 			densitySummary.runs++
 			densitySummary.totalEdges += len(edges)
+			densitySummary.totalMinDegree += minDegree
 			densitySummary.totalMaxDegree += maxDegree
-			densitySummary.totalCycleRank += len(edges) - relationCount + 1
+			densitySummary.totalLeafRelations += leafRelations
+			densitySummary.totalCycleRank += cycleRank
 			densitySummary.expansionEvents += seedExpansionEvents
 			densitySummary.expansionSlots += seedExpansionSlots
 			if seedExpansionEvents > 0 {
@@ -657,9 +672,10 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				t.Fatalf("%s density has expansion events without extra slots", density)
 			}
 			gapBenefitPerSlot := group.gapBenefit / uint64(group.expansionSlots)
-			t.Logf("adaptive_density_topology_summary group=%s runs=%d mean_edges=%d mean_max_degree=%d mean_cycle_rank=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d gap_benefit_total=%d gap_benefit_per_slot=%d regret_improved_runs=%d no_regret_win_runs=%d",
+			t.Logf("adaptive_density_topology_summary group=%s runs=%d mean_edges=%d mean_min_degree=%d mean_max_degree=%d mean_leaf_relations=%d mean_cycle_rank=%d expanded_runs=%d expansion_events=%d expansion_slots=%d gap_narrowed_events=%d gap_benefit_total=%d gap_benefit_per_slot=%d regret_improved_runs=%d no_regret_win_runs=%d",
 				density, group.runs, group.totalEdges/group.runs,
-				group.totalMaxDegree/group.runs, group.totalCycleRank/group.runs, group.expandedRuns,
+				group.totalMinDegree/group.runs, group.totalMaxDegree/group.runs,
+				group.totalLeafRelations/group.runs, group.totalCycleRank/group.runs, group.expandedRuns,
 				group.expansionEvents, group.expansionSlots, group.gapNarrowedEvents,
 				group.gapBenefit, gapBenefitPerSlot, group.regretImprovedRuns, group.noRegretWinRuns)
 		}
