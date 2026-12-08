@@ -104,7 +104,7 @@ func TestTableFromRecordsNestedSchemaBudgetFailureRollsBack(t *testing.T) {
 		},
 	}
 	record := mustRecord(t, RecordField{Name: "payload", Value: NullValue()})
-	ctx := NewEvaluationContextWithLimits(nil, 100, 512)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
 	_, err := TableFromRecordsValueWithSchema(ListValue(record), []TableColumn{{
 		Name: "payload",
 		Type: func() *semantic.Type { copy := semantic.CloneType(*typ.Row.Fields[0].Type); return &copy }(),
@@ -152,7 +152,7 @@ func TestEagerTableConstructorsBudgetNestedSchemaSnapshots(t *testing.T) {
 		},
 	} {
 		t.Run(constructor.name, func(t *testing.T) {
-			ctx := NewEvaluationContextWithLimits(nil, 100, 512)
+			ctx := NewEvaluationContextWithLimits(nil, 100, 300)
 			if err := constructor.run(ctx); !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("constructor error = %v, want nested-schema byte limit", err)
 			}
