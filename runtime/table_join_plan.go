@@ -1196,6 +1196,42 @@ type joinOrderFrontierDiagnostics struct {
 	RetentionEvents []joinOrderFrontierRetentionEvent
 }
 
+// adjustJoinOrderFrontierBudgetByBoundaryGap makes a bounded adjustment
+// around the existing budget. A small cutoff gap relative to total work spread
+// indicates an ambiguous retention boundary and earns more search capacity;
+// a pronounced gap permits a modest reduction. The adjustment never exceeds
+// twice the base budget or the available candidate count.
+func adjustJoinOrderFrontierBudgetByBoundaryGap(
+	candidates []joinOrderDPRankedState,
+	baseBudget int,
+) int {
+	if baseBudget <= 0 || len(candidates) <= baseBudget+1 {
+		return baseBudget
+	}
+	works := make([]uint64, len(candidates))
+	for i, candidate := range candidates {
+		works[i] = candidate.state.work
+	}
+	sort.Slice(works, func(i, j int) bool { return works[i] < works[j] })
+	spread := works[len(works)-1] - works[0]
+	if spread == 0 {
+		return minInt(len(candidates), baseBudget+maxInt(1, baseBudget/2))
+	}
+	gap := works[baseBudget] - works[baseBudget-1]
+	adjusted := baseBudget
+	switch {
+	case gap <= spread/4:
+		adjusted += maxInt(1, baseBudget/2)
+	case gap >= spread/2 && baseBudget > 4:
+		adjusted -= maxInt(1, baseBudget/4)
+	}
+	lower := minInt(baseBudget, 4)
+	upper := baseBudget * 2
+	if adjusted < lower { adjusted = lower }
+	if adjusted > upper { adjusted = upper }
+	return minInt(adjusted, len(candidates))
+}
+
 func recordJoinOrderFrontierCostDiagnostics(
 	candidates []joinOrderDPRankedState,
 	budget int,
@@ -1257,6 +1293,33 @@ func optimizeInnerJoinOrderWithStageFrontierLimits(
 	feedbackByStage map[string]JoinOrderStageFeedback,
 	frontierLimit int,
 	stageLimits map[int]int,
+	diagnostics *joinOrderFrontierDiagnostics,
+) (JoinOrderPlan, error) {
+	return optimizeInnerJoinOrderWithFrontierPolicy(
+		relations, predicates, feedbackByStage, frontierLimit, stageLimits, false, diagnostics)
+}
+
+// optimizeInnerJoinOrderWithAdaptiveFrontierBudget enables a bounded,
+// boundary-gap-driven adjustment around the feedback-derived frontier budget.
+func optimizeInnerJoinOrderWithAdaptiveFrontierBudget(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	frontierLimit int,
+	stageLimits map[int]int,
+	diagnostics *joinOrderFrontierDiagnostics,
+) (JoinOrderPlan, error) {
+	return optimizeInnerJoinOrderWithFrontierPolicy(
+		relations, predicates, feedbackByStage, frontierLimit, stageLimits, true, diagnostics)
+}
+
+func optimizeInnerJoinOrderWithFrontierPolicy(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	frontierLimit int,
+	stageLimits map[int]int,
+	adaptiveBudget bool,
 	diagnostics *joinOrderFrontierDiagnostics,
 ) (JoinOrderPlan, error) {
 	const maxRelations = 12
@@ -1698,6 +1761,9 @@ func optimizeInnerJoinOrderWithStageFrontierLimits(
 					}
 				}
 				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
+				if adaptiveBudget {
+					budget = adjustJoinOrderFrontierBudgetByBoundaryGap(frontierCandidates, budget)
+				}
 				if diagnostics != nil {
 					diagnostics.PruneEvents++
 					diagnostics.CandidatesBeforeRetention += len(frontierCandidates)
