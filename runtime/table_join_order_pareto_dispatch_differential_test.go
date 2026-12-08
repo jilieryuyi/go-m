@@ -321,3 +321,49 @@ func TestJoinOrderSummarizedDominanceMatchesWideHistogramShapes(t *testing.T) {
 		if !got { t.Fatalf("%s: benchmark pair should exercise full dominance", profile.name) }
 	}
 }
+
+func TestJoinOrderStateSummaryPrecomputesStableDominanceCheckOrder(t *testing.T) {
+	tests := []struct {
+		name string
+		state joinOrderDPState
+		want [3]uint8
+	}{
+		{
+			name: "histogram first",
+			state: joinOrderDPState{
+				distinct: map[string]uint64{"a": 1, "b": 2, "c": 3},
+				maxFrequency: map[string]uint64{"a": 1},
+				valueFrequency: map[string]map[string]uint64{"h": {"x": 1}},
+			},
+			want: [3]uint8{1, 2, 0},
+		},
+		{
+			name: "stable ties",
+			state: joinOrderDPState{
+				distinct: map[string]uint64{"a": 1},
+				maxFrequency: map[string]uint64{"a": 1},
+				valueFrequency: map[string]map[string]uint64{"h": {}},
+			},
+			want: [3]uint8{0, 1, 2},
+		},
+		{
+			name: "many narrow histograms",
+			state: joinOrderDPState{
+				distinct: map[string]uint64{"a": 1, "b": 2},
+				maxFrequency: map[string]uint64{"a": 1, "b": 2, "c": 3},
+				valueFrequency: map[string]map[string]uint64{
+					"h1": {"x": 1}, "h2": {"x": 1}, "h3": {"x": 1}, "h4": {"x": 1},
+				},
+			},
+			want: [3]uint8{0, 1, 2},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			summary := summarizeJoinOrderDPState(tt.state)
+			if summary.dominanceCheckOrder != tt.want {
+				t.Fatalf("check order=%v, want %v", summary.dominanceCheckOrder, tt.want)
+			}
+		})
+	}
+}
