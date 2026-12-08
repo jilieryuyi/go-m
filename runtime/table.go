@@ -102,12 +102,13 @@ func tablePlanChildNodeID(parent string, childIndex int) string {
 	// Avoid fmt's formatting machinery for this hot, deterministic path. The
 	// local digit buffer keeps the decimal conversion allocation-free; the
 	// builder performs the single allocation needed for the retained ID.
+	var digits [20]byte
+	encodedIndex := strconv.AppendInt(digits[:0], int64(childIndex), 10)
 	var builder strings.Builder
-	builder.Grow(len(parent) + 1 + 20)
+	builder.Grow(len(parent) + 1 + len(encodedIndex))
 	builder.WriteString(parent)
 	builder.WriteByte('.')
-	var digits [20]byte
-	builder.Write(strconv.AppendInt(digits[:0], int64(childIndex), 10))
+	builder.Write(encodedIndex)
 	return builder.String()
 }
 
