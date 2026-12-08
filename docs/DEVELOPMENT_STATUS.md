@@ -1,6 +1,6 @@
 ## P10-933 — Release delayed Buffer source graph after publication
 
-Delayed `Table.Buffer` now drops the private snapshot's source-provenance edge after successful materialization. Each reader also releases its original source-table pointer once it observes the shared snapshot, and Close before first read releases the unused source pointer. Cancellation/transient failures preserve retryability, and the original source lineage remains unchanged. Added regression coverage for publication, retry, and early Close. Details: `docs/P10-933.md`.
+Delayed `Table.Buffer` now drops the private snapshot's source-provenance edge after successful materialization. Each reader also releases its original source-table pointer once it observes the shared snapshot; Close releases both the source pointer and that reader's shared-state reference, including before first read. Cancellation/transient failures preserve retryability, and the original source lineage remains unchanged. Added regression coverage for publication, retry, and early Close. Details: `docs/P10-933.md`.
 - Validation pending: local Go tests, gofmt, race, and vet have not been run. Recent GitHub Actions runs fail before runner allocation with empty step lists/no logs; no source test result is available.
 
 ## P10-931 — Release consumed right-tail build rows
