@@ -27,6 +27,7 @@ func listTopNValue(list, countOrCondition, criteria, includeNullsValue Value, co
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil { return Value{}, fmt.Errorf("%s: %w", functionName, err) }
+	defer iterator.Close()
 	capacity := 1024
 	if countMode && count < int64(capacity) { capacity = int(count) }
 	selected := make([]listRankedValue, 0, capacity)
