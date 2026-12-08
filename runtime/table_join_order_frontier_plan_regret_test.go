@@ -261,6 +261,14 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 				retentionEventCount int
 			}
 			summaries := make(map[int]capacitySummary, len(capacities))
+			type stageSummary struct {
+				events int
+				totalBoundaryGap uint64
+				maxBoundaryGap uint64
+				maxWorkSpread uint64
+				totalCandidates int
+				totalBudget int
+			}
 			for _, capacity := range capacities {
 				diagnostics := new(joinOrderFrontierDiagnostics)
 				plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
@@ -292,6 +300,7 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 				}
 				summary.boundaryGapEvents += diagnostics.RetentionBoundaryGapEvents
 				summary.retentionEventCount += len(diagnostics.RetentionEvents)
+				stageSummaries := make(map[int]stageSummary)
 				for _, event := range diagnostics.RetentionEvents {
 					if event.SubsetMask == 0 || event.SubsetMask >= (1<<relationCount) {
 						t.Fatalf("capacity %d recorded invalid subset mask: %+v", capacity, event)
@@ -310,12 +319,30 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 						t.Fatalf("capacity %d boundary gap exceeds candidate spread: %+v", capacity, event)
 					}
 					summary.totalBoundaryGap = saturatingAdd(summary.totalBoundaryGap, event.BoundaryGap)
+					stageSize := subsetSize
+					stage := stageSummaries[stageSize]
+					stage.events++
+					stage.totalBoundaryGap = saturatingAdd(stage.totalBoundaryGap, event.BoundaryGap)
+					if event.BoundaryGap > stage.maxBoundaryGap { stage.maxBoundaryGap = event.BoundaryGap }
+					if event.WorkSpread > stage.maxWorkSpread { stage.maxWorkSpread = event.WorkSpread }
+					stage.totalCandidates += event.CandidateCount
+					stage.totalBudget += event.Budget
+					stageSummaries[stageSize] = stage
 				}
 				if len(diagnostics.RetentionEvents) != diagnostics.RetentionBoundaryGapEvents {
 					t.Fatalf("capacity %d event count mismatch: retained=%d aggregate=%d",
 						capacity, len(diagnostics.RetentionEvents), diagnostics.RetentionBoundaryGapEvents)
 				}
 				summaries[capacity] = summary
+				for stageSize := 2; stageSize <= relationCount; stageSize++ {
+					stage := stageSummaries[stageSize]
+					if stage.events == 0 { continue }
+					t.Logf("profile=%s capacity=%d stage_relations=%d events=%d mean_boundary_gap=%d max_boundary_gap=%d max_work_spread=%d mean_candidates=%d mean_budget=%d",
+						profile.name, capacity, stageSize, stage.events,
+						stage.totalBoundaryGap/uint64(stage.events), stage.maxBoundaryGap,
+						stage.maxWorkSpread, stage.totalCandidates/stage.events,
+						stage.totalBudget/stage.events)
+				}
 				if diagnostics.PeakCandidates <= 32 {
 					t.Fatalf("capacity %d failed to exercise the production pruning threshold: %+v", capacity, diagnostics)
 				}
