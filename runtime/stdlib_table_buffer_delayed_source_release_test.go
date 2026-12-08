@@ -1,0 +1,81 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestTableBufferDelayedDetachesSourceGraphAfterSnapshotPublication(t *testing.T) {
+	ancestor, err := NewTable([]TableColumn{{Name: "ancestor"}}, []Value{retryTestRow(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []Value{retryTestRow(1), retryTestRow(2)}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The source's lineage is intentionally non-empty so the test can detect
+	// an accidental provenance edge retained by the private materialization.
+	source.planSources = []*Table{ancestor}
+	state := newDelayedBufferState()
+	reader := &delayedBufferIterator{source: source, state: state}
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, nextErr := reader.Next(NewEvaluationContextWithContext(cancelled)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("pre-canceled Next=(ok=%t, err=%v), want context.Canceled", ok, nextErr)
+	}
+	if reader.source != source {
+		t.Fatal("source reference was dropped before materialization could be retried")
+	}
+	if state.snapshot != nil {
+		t.Fatal("pre-canceled read unexpectedly published a snapshot")
+	}
+
+	row, ok, nextErr := reader.Next(NewEvaluationContext())
+	if nextErr != nil || !ok {
+		t.Fatalf("successful Next=(row=%v, ok=%t, err=%v)", row, ok, nextErr)
+	}
+	if reader.source != nil {
+		t.Fatal("reader retains original source after shared snapshot publication")
+	}
+	if state.snapshot == nil {
+		t.Fatal("successful read did not publish a snapshot")
+	}
+	if len(state.snapshot.planSources) != 0 {
+		t.Fatalf("private snapshot retains %d source-graph edges, want none", len(state.snapshot.planSources))
+	}
+	if len(source.planSources) != 1 || source.planSources[0] != ancestor {
+		t.Fatal("detaching the private snapshot mutated the original source lineage")
+	}
+	if state.reservation == nil || state.reservation.Bytes() == 0 {
+		t.Fatal("published snapshot reservation was not retained")
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
+func TestTableBufferDelayedCloseBeforeFirstReadDropsSourceReference(t *testing.T) {
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		t.Fatal("source iterator must not be opened by Close")
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &delayedBufferIterator{source: source, state: newDelayedBufferState()}
+	if err := reader.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if reader.source != nil {
+		t.Fatal("closed reader retains source table")
+	}
+	if reader.state.snapshot != nil {
+		t.Fatal("Close unexpectedly materialized a snapshot")
+	}
+}
