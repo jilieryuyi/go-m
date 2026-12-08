@@ -1,3 +1,13 @@
+## P10-1315 — Remove temporary map from Incremental Pareto pruning
+
+Incremental now keeps its Pareto frontier as an ordered key slice and removes
+rejected candidates from the original map after scanning the complete input.
+This eliminates its temporary frontier map and copy-back pass. The large
+frontier benchmark now compares Incremental as well, at 1,024–4,096
+candidates. Production batch pruning remains unchanged. CI is still
+unverified because Actions fails before job steps are recorded. See
+`docs/P10-1315.md`.
+
 ## P10-1314 — Remove temporary maps from partitioned incremental pruning
 
 Partitioned Incremental now uses an ordered frontier-key slice and deletes
