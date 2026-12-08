@@ -1,0 +1,97 @@
+package runtime
+
+import "testing"
+
+func TestOptimizeInnerJoinOrderReportsStatisticsEvidence(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{
+			Name: "a", Rows: 4,
+			DistinctKeys: map[string]uint64{"k": 2},
+			MaxKeyFrequency: map[string]uint64{"k": 3},
+			KeyFrequencyHistogram: map[string][]uint64{"k": {3, 1}},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"x": 3, "y": 1}},
+		},
+		{
+			Name: "b", Rows: 3,
+			DistinctKeys: map[string]uint64{"k": 2},
+			MaxKeyFrequency: map[string]uint64{"k": 2},
+			KeyFrequencyHistogram: map[string][]uint64{"k": {2, 1}},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"x": 2, "z": 1}},
+		},
+		{
+			Name: "c", Rows: 5,
+			DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"x": 4, "z": 1}},
+		},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.StatisticsEvidence) != len(predicates) {
+		t.Fatalf("evidence count=%d, want %d", len(plan.StatisticsEvidence), len(predicates))
+	}
+	first := plan.StatisticsEvidence[0]
+	if first.PredicateIndex != 0 || first.LeftConfidence != JoinStatisticsExact ||
+		first.RightConfidence != JoinStatisticsExact || !first.ExactJoinEligible {
+		t.Fatalf("first predicate evidence = %+v, want exact inputs", first)
+	}
+	second := plan.StatisticsEvidence[1]
+	if second.PredicateIndex != 1 || second.LeftConfidence != JoinStatisticsExact ||
+		second.RightConfidence != JoinStatisticsExact || !second.ExactJoinEligible {
+		t.Fatalf("second predicate evidence = %+v, want exact base inputs", second)
+	}
+	if first.Reason == "" || second.Reason == "" {
+		t.Fatal("evidence must explain its classification")
+	}
+}
+
+func TestOptimizeInnerJoinOrderDowngradesConflictingAndMissingEvidence(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{
+			Name: "a", Rows: 4,
+			DistinctKeys: map[string]uint64{"k": 9},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"x": 3, "y": 1}},
+		},
+		{Name: "b", Rows: 7},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.StatisticsEvidence) != 1 {
+		t.Fatalf("evidence = %+v", plan.StatisticsEvidence)
+	}
+	evidence := plan.StatisticsEvidence[0]
+	if evidence.LeftConfidence != JoinStatisticsEstimated ||
+		evidence.RightConfidence != JoinStatisticsUnavailable || evidence.ExactJoinEligible {
+		t.Fatalf("conflicting/missing statistics were promoted: %+v", evidence)
+	}
+	if !plan.UsedHeuristic {
+		t.Fatalf("missing exact statistics must be visible as heuristic planning: %+v", plan)
+	}
+}
+
+func TestOptimizeInnerJoinOrderDoesNotLabelResidualAsExactJoin(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 2, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"x": 2}}},
+		{Name: "b", Rows: 2, KeyFrequencyByValue: map[string]map[string]uint64{"k": {"x": 2}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k", ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence := plan.StatisticsEvidence[0]
+	if evidence.LeftConfidence != JoinStatisticsExact || evidence.RightConfidence != JoinStatisticsExact ||
+		evidence.ExactJoinEligible {
+		t.Fatalf("residual predicate incorrectly marked exact: %+v", evidence)
+	}
+}
