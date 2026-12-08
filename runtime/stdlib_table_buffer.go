@@ -82,6 +82,7 @@ type delayedBufferIterator struct {
 	materializeErr func() error
 	cacheMaterializeErr func(error)
 	lock *sync.Mutex
+	nextMu sync.Mutex
 	inner TableRowIterator
 	closed bool
 	closeErr error
@@ -89,6 +90,8 @@ type delayedBufferIterator struct {
 }
 
 func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	it.nextMu.Lock()
+	defer it.nextMu.Unlock()
 	if it.closed {
 		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
 	}
@@ -129,7 +132,7 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 		return Value{}, false, it.finish(err)
 	}
 	if !ok {
-		if closeErr := it.Close(); closeErr != nil {
+		if closeErr := it.closeLocked(); closeErr != nil {
 			it.terminalErr = closeErr
 			return Value{}, false, closeErr
 		}
@@ -138,7 +141,7 @@ func (it *delayedBufferIterator) Next(context *EvaluationContext) (Value, bool, 
 }
 
 func (it *delayedBufferIterator) finish(err error) error {
-	closeErr := it.Close()
+	closeErr := it.closeLocked()
 	if closeErr != nil {
 		err = errors.Join(err, fmt.Errorf("Table.Buffer delayed iterator close: %w", closeErr))
 	}
@@ -147,6 +150,14 @@ func (it *delayedBufferIterator) finish(err error) error {
 }
 
 func (it *delayedBufferIterator) Close() error {
+	it.nextMu.Lock()
+	defer it.nextMu.Unlock()
+	return it.closeLocked()
+}
+
+// closeLocked requires nextMu. Keeping the state transition and underlying
+// iterator release in one critical section prevents Close from racing Next.
+func (it *delayedBufferIterator) closeLocked() error {
 	if it.closed {
 		return it.closeErr
 	}
