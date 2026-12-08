@@ -1,3 +1,7 @@
+## P10-1235 — Skew-aware Join frontier reservation
+
+Extended bounded Join frontier retention with a per-key low-skew reservation. Candidates are compared by the normalized largest-bucket ratio `maxFrequency*NDV/rows`, using exact integer cross-products rather than raw frequency counts. Candidates lacking positive row/NDV/frequency evidence are ignored. Added positive retention, 64-permutation determinism, and normalized-ratio regressions; retained P10-1234 cost benchmarks. This remains a heuristic and no performance gain is claimed. Tests/race/vet/benchmarks have not been executed locally. Details: `docs/P10-1235.md`.
+
 ## P10-1234 — Join frontier cost and skew-signal characterization
 
 Added a deterministic regression documenting that existing Top-K + baseline + minimum-cardinality + per-key maximum-NDV reservations can omit a low-maximum-frequency candidate when it is not otherwise selected. Added Pareto-pruning benchmarks for 32/64/128/256/512 deliberately incomparable states and Top-K versus diversity-retention benchmarks for 256/1,024/4,096 candidates with allocation reporting. No production policy changed; synthetic benchmark results have not been collected. Go tests/race/vet remain unverified and the Actions failure root cause remains unresolved. Details: `docs/P10-1234.md`.
