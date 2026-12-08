@@ -1,0 +1,88 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+// P10-1074: explicit Close while a semantic fallback comparison is suspended
+// must release the retained probe-key cache and discard every resumable cursor.
+func TestStreamJoinCloseWhileFallbackComparisonIsSuspended(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	produced := 0
+	leftKey := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			if index > 0 {
+				return Value{}, false, nil
+			}
+			produced++
+			cancel()
+			return NumberFromInt64(7), true, nil
+		},
+	}}
+	leftRow := mustRecord(t, RecordField{Name: "key", Value: leftKey})
+	rightRow := mustRecord(t,
+		RecordField{Name: "other", Value: ListValue(NumberFromInt64(7))},
+		RecordField{Name: "tag", Value: TextValue("matched")},
+	)
+	source := &countingJoinIterator{rows: []Value{leftRow}}
+	iterator := &streamJoinIterator{
+		left: source,
+		leftKeys: []string{"key"},
+		rightKeys: []string{"other"},
+		kind: JoinKindInner,
+		leftColumns: []TableColumn{{Name: "key"}},
+		initialized: true,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "other"}, {Name: "tag"}},
+			rows: []Value{rightRow},
+		},
+		fallbackRows: []int{0},
+		hashable: true,
+	}
+
+	owner := NewEvaluationContextWithContext(host)
+	if _, ok, err := iterator.Next(owner); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next = (ok=%t, err=%v), want cancellation during fallback comparison", ok, err)
+	}
+	if iterator.fallbackLeftKeyValuesReservation == nil || owner.BytesConsumed() == 0 {
+		t.Fatal("suspended fallback did not retain its probe-key cache reservation")
+	}
+	if iterator.pendingEquality == nil || !iterator.pendingEqualityActive {
+		t.Fatal("suspended fallback did not retain its equality cursor")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close suspended join: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("owner retained %d bytes after Close, want 0", got)
+	}
+	if iterator.fallbackLeftKeyValuesReservation != nil ||
+		iterator.fallbackLeftKeyValues != nil ||
+		iterator.fallbackLeftKeyValueReady != nil ||
+		iterator.pendingEquality != nil ||
+		iterator.pendingEqualityActive ||
+		iterator.haveLeft ||
+		iterator.currentLeft.kind != KindNull {
+		t.Fatalf("Close retained suspended probe state: %+v", iterator)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe Close calls=%d, want exactly one", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if source.closeCalls != 1 || owner.BytesConsumed() != 0 {
+		t.Fatalf("repeated Close changed ownership: closeCalls=%d bytes=%d", source.closeCalls, owner.BytesConsumed())
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after explicit Close = (ok=%t, err=%v), want clean closed EOF", ok, err)
+	}
+	if produced != 1 || source.nextCalls != 1 {
+		t.Fatalf("Close/replay repeated upstream work: generator=%d pulls=%d, want 1/1", produced, source.nextCalls)
+	}
+}
