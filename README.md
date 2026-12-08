@@ -1,3 +1,4 @@
+- [P10-948 — Tighten Table snapshot clone ownership](docs/P10-948.md)
 - [P10-947 — Reduce Table plan traversal scratch allocations](docs/P10-947.md)
 - [P10-946 — Tighten plan ID allocation and clone regression coverage](docs/P10-946.md)
 - [P10-945 — Reduce Table plan node ID formatting overhead](docs/P10-945.md)
