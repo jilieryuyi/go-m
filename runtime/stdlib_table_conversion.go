@@ -24,6 +24,57 @@ func reserveTableConversionBytesWithReservation(reservation *retainedByteReserva
 	return nil
 }
 
+// tableToListTextSizes estimates the transient parts buffer and retained
+// joined string before combineTextValues allocates either one.
+func tableToListTextSizes(values []Value, delimiter string, quoteStyle int64) (scratchBytes, outputBytes int64, err error) {
+	const fixedScratch int64 = 64
+	const stringHeaderBytes int64 = 16
+	maxInt64 := int64(^uint64(0) >> 1)
+	count := int64(len(values))
+	if count > (maxInt64-fixedScratch)/stringHeaderBytes {
+		return 0, 0, fmt.Errorf("Table.ToList text combiner scratch size overflow")
+	}
+	scratchBytes = fixedScratch + count*stringHeaderBytes
+	for i, value := range values {
+		text, ok := value.Text()
+		if !ok {
+			return 0, 0, fmt.Errorf("cannot convert row value at index %d to text: %w", i, ErrTypeMismatch)
+		}
+		length := int64(len(text))
+		quotedLength := length
+		if quoteStyle == 1 && (strings.Contains(text, delimiter) || strings.ContainsAny(text, "\"\\r\\n")) {
+			quoteCount := int64(strings.Count(text, "\""))
+			if length > maxInt64-2-quoteCount {
+				return 0, 0, fmt.Errorf("Table.ToList text combiner output size overflow")
+			}
+			quotedLength += quoteCount + 2
+			// A quoted replacement string is temporary; account for its
+			// expanded bytes in addition to the parts slice header.
+			if scratchBytes > maxInt64-quotedLength {
+				return 0, 0, fmt.Errorf("Table.ToList text combiner scratch size overflow")
+			}
+			scratchBytes += quotedLength
+		}
+		if outputBytes > maxInt64-quotedLength {
+			return 0, 0, fmt.Errorf("Table.ToList text combiner output size overflow")
+		}
+		outputBytes += quotedLength
+	}
+	if count > 1 {
+		separators := count - 1
+		delimiterBytes := int64(len(delimiter))
+		if delimiterBytes != 0 && separators > maxInt64/delimiterBytes {
+			return 0, 0, fmt.Errorf("Table.ToList text combiner output size overflow")
+		}
+		separatorBytes := separators * delimiterBytes
+		if outputBytes > maxInt64-separatorBytes {
+			return 0, 0, fmt.Errorf("Table.ToList text combiner output size overflow")
+		}
+		outputBytes += separatorBytes
+	}
+	return scratchBytes, outputBytes, nil
+}
+
 func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, function string) error {
 	if rows <= 0 || columns < 0 { return nil }
 	if ctx == nil { ctx = NewEvaluationContext() }
@@ -276,12 +327,21 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			if callErr != nil { return Value{}, fmt.Errorf("Table.ToList combiner row %d: %w", rowIndex, callErr) }
 			output = value
 		} else {
-			// combineTextValues allocates a temporary []string alongside the
-			// already-budgeted Value slice. Charge that scratch before creating it.
-			if err := reserveTableConversionBytes(ctx, 1, int64(len(values)), "Table.ToList text combiner scratch"); err != nil {
-				return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+			// The parts slice and quoted intermediate strings are temporary;
+			// the joined string is retained in the result list. Keep their
+			// budget ownership separate.
+			scratchBytes, outputBytes, sizeErr := tableToListTextSizes(values, ",", 1)
+			if sizeErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, sizeErr) }
+			if err := reservation.Reserve(outputBytes); err != nil {
+				return Value{}, fmt.Errorf("Table.ToList default combiner row %d output: %w", rowIndex, err)
+			}
+			scratchReservation := newRetainedByteReservation(ctx)
+			if err := scratchReservation.Reserve(scratchBytes); err != nil {
+				scratchReservation.Release()
+				return Value{}, fmt.Errorf("Table.ToList default combiner row %d scratch: %w", rowIndex, err)
 			}
 			combined, combineErr := combineTextValues(values, ",", 1)
+			scratchReservation.Release()
 			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
 			output = TextValue(combined)
 		}
