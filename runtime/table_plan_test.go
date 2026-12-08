@@ -346,3 +346,64 @@ func TestMaterializeDetachesSourceTableWhilePreservingPlan(t *testing.T) {
 		t.Fatalf("clone plan metadata was not independently copied: %q", got)
 	}
 }
+
+func TestEagerOperatorsDetachSourceTablesButKeepPlanSnapshots(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "id"}, {Name: "label"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("one")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewTable([]TableColumn{{Name: "key"}, {Name: "value"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "value", Value: TextValue("matched")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left.planOperation, left.planDetails = "LeftInput", "left metadata"
+	right.planOperation, right.planDetails = "RightInput", "right metadata"
+
+	renamed, err := left.RenameColumns([][2]string{{"label", "name"}})
+	if err != nil {
+		t.Fatalf("RenameColumns: %v", err)
+	}
+	projected, err := renamed.SelectColumns([]string{"id"})
+	if err != nil {
+		t.Fatalf("SelectColumns: %v", err)
+	}
+	grouped, err := left.Group(NewEvaluationContext(), []string{"id"}, nil, GroupKindGlobal)
+	if err != nil {
+		t.Fatalf("Group: %v", err)
+	}
+	joined, err := left.NestedJoin(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
+	if err != nil {
+		t.Fatalf("NestedJoin: %v", err)
+	}
+
+	for name, result := range map[string]*Table{
+		"RenameColumns": renamed,
+		"SelectColumns": projected,
+		"Group": grouped,
+		"NestedJoin": joined,
+	} {
+		if len(result.planSources) != 0 {
+			t.Errorf("%s retained %d live source tables", name, len(result.planSources))
+		}
+		if len(result.planSourceNodes) == 0 {
+			t.Errorf("%s did not retain detached plan metadata", name)
+		}
+		if len(result.Plan().Children) == 0 {
+			t.Errorf("%s plan lost its input nodes: %+v", name, result.Plan())
+		}
+	}
+
+	joinPlan := joined.Plan()
+	if len(joinPlan.Children) != 2 || joinPlan.Children[0].Details != "left metadata" ||
+		joinPlan.Children[1].Details != "right metadata" {
+		t.Fatalf("NestedJoin input plans not preserved in order: %+v", joinPlan.Children)
+	}
+	groupPlan := grouped.Plan()
+	if len(groupPlan.Children) != 1 || groupPlan.Children[0].Details != "left metadata" {
+		t.Fatalf("Group input plan not preserved: %+v", groupPlan.Children)
+	}
+}
