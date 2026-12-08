@@ -1,3 +1,4 @@
+- [P10-1298 — Incremental Pareto frontier pruning](docs/P10-1298.md)
 - [P10-1297 — Branch-free Pareto dominance fast path](docs/P10-1297.md)
 - [P10-1296 — Dominance-stage benchmark matrix](docs/P10-1296.md)
 - [P10-1295 — Pareto dominance stage diagnostics](docs/P10-1295.md)
