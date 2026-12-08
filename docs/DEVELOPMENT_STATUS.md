@@ -1,3 +1,9 @@
+## P10-1101 — Multi-stage exact Join key-distribution propagation
+
+Extended DP states to retain complete exact value-frequency distributions for join-key vectors. Exact distributions now flow through eligible single-key, no-residual Join stages, allowing later joins to calculate exact overlap and output cardinality. DP signatures include the distributions to avoid merging statistically different paths. Incomplete, multi-predicate, and residual-filter cases conservatively fall back to heuristic estimates. Details: `docs/P10-1101.md`.
+
+Implementation and regression tests are committed. Hosted Actions runner allocation failures have prevented job execution; no passing test result is claimed.
+
 ## P10-1100 — Exact value-frequency overlap for base-table joins
 
 Added optional complete value-to-frequency maps and exact first-stage base-table equi-join cardinality based on shared key values. Incomplete maps safely fall back to NDV estimation; disjoint complete maps correctly estimate zero matches. Later stages remain heuristic until intermediate value distributions can be propagated. Details: `docs/P10-1100.md`.
