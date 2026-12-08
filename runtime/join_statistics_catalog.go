@@ -281,3 +281,35 @@ func (catalog *JoinStatisticsCatalog) SortedNames() []string {
 	sort.Strings(names)
 	return names
 }
+
+// CollectAndPublishTableJoinStatistics scans table and publishes the resulting
+// statistics as one versioned catalog snapshot. A failed scan never replaces
+// an existing snapshot.
+func CollectAndPublishTableJoinStatistics(
+	catalog *JoinStatisticsCatalog,
+	snapshotName string,
+	sourceVersion uint64,
+	table *Table,
+	relationName string,
+	keyVectors [][]string,
+	context *EvaluationContext,
+) (uint64, error) {
+	if catalog == nil {
+		return 0, fmt.Errorf("nil JoinStatisticsCatalog")
+	}
+	statistics, err := CollectTableJoinStatistics(table, relationName, keyVectors, context)
+	if err != nil {
+		return 0, err
+	}
+	return catalog.Publish(snapshotName, sourceVersion, statistics)
+}
+
+// GetRelation returns a detached optimizer relation for the requested source
+// version. It can be passed directly to OptimizeInnerJoinOrder.
+func (catalog *JoinStatisticsCatalog) GetRelation(snapshotName string, sourceVersion uint64) (JoinOrderRelation, bool) {
+	snapshot, ok := catalog.Get(snapshotName, sourceVersion)
+	if !ok {
+		return JoinOrderRelation{}, false
+	}
+	return snapshot.Statistics.Relation, true
+}
