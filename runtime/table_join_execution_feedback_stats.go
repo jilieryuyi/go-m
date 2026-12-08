@@ -59,3 +59,50 @@ func JoinExecutionFeedbackFromStats(planID string, snapshot TableExecutionStatsS
 	}
 	return feedback, operators, nil
 }
+
+
+// JoinExecutionFeedbackFromStatsInPlanOrder builds optimizer-stage cardinality
+// observations from an explicit node-ID sequence. The caller must provide the
+// logical Join node IDs in exactly the same order as plan.EstimatedRowsAfterStep;
+// this function never guesses an order from sorted node identifiers.
+func JoinExecutionFeedbackFromStatsInPlanOrder(planID string, plan JoinOrderPlan, snapshot TableExecutionStatsSnapshot, nodeIDsInPlanOrder []string) (JoinExecutionFeedback, error) {
+	if planID == "" {
+		return JoinExecutionFeedback{}, fmt.Errorf("join execution feedback requires a non-empty plan ID")
+	}
+	if !snapshot.Closed {
+		return JoinExecutionFeedback{}, fmt.Errorf("join execution feedback requires a completed execution snapshot")
+	}
+	if len(nodeIDsInPlanOrder) != len(plan.EstimatedRowsAfterStep) {
+		return JoinExecutionFeedback{}, fmt.Errorf("join node mapping length %d does not match plan steps %d", len(nodeIDsInPlanOrder), len(plan.EstimatedRowsAfterStep))
+	}
+	actual := make([]uint64, len(nodeIDsInPlanOrder))
+	seen := make(map[string]struct{}, len(nodeIDsInPlanOrder))
+	for i, id := range nodeIDsInPlanOrder {
+		if id == "" {
+			return JoinExecutionFeedback{}, fmt.Errorf("join node ID at step %d is empty", i)
+		}
+		if _, exists := seen[id]; exists {
+			return JoinExecutionFeedback{}, fmt.Errorf("join node ID %q is repeated", id)
+		}
+		seen[id] = struct{}{}
+		if snapshot.NodeOperations[id] != "Join" {
+			return JoinExecutionFeedback{}, fmt.Errorf("node %q at step %d is not an attributed Join node", id, i)
+		}
+		stats, exists := snapshot.Nodes[id]
+		if !exists || !stats.RowsOutObserved {
+			return JoinExecutionFeedback{}, fmt.Errorf("Join node %q at step %d has no completed output cardinality observation", id, i)
+		}
+		actual[i] = stats.RowsOut
+	}
+	return NewJoinExecutionFeedback(planID, actual)
+}
+
+// AnalyzeJoinExecutionFeedbackFromStats performs the explicit node mapping and
+// cardinality comparison as one validated operation.
+func AnalyzeJoinExecutionFeedbackFromStats(planID string, plan JoinOrderPlan, snapshot TableExecutionStatsSnapshot, nodeIDsInPlanOrder []string) ([]JoinCardinalityError, JoinCardinalitySummary, error) {
+	feedback, err := JoinExecutionFeedbackFromStatsInPlanOrder(planID, plan, snapshot, nodeIDsInPlanOrder)
+	if err != nil {
+		return nil, JoinCardinalitySummary{}, err
+	}
+	return AnalyzeJoinExecutionFeedback(planID, plan, feedback)
+}
