@@ -340,17 +340,6 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	result.planOperation = "ExpandTableColumn"
 	result.planDetails = fmt.Sprintf("column=%s fields=%v", columnName, fields)
 	result.planSources = []*Table{table}
-	for _, sourceColumn := range table.columns {
-		if sourceColumn.Name == columnName { continue }
-		result.columnLineage = append(result.columnLineage, ColumnLineage{
-			OutputName: sourceColumn.Name, SourceName: sourceColumn.Name, SourceOperation: "ExpandTableColumn",
-		})
-	}
-	for i, outputName := range newNames {
-		result.columnLineage = append(result.columnLineage, ColumnLineage{
-			OutputName: outputName, SourceName: columnName,
-			SourceOperation: "ExpandTableColumn", SourcePath: []string{fields[i]},
-		})
-	}
+	result.columnLineage = buildExpandColumnLineage(table.columns, columnName, newNames, fields, result.planOperation)
 	return TableValue(result), nil
 }
