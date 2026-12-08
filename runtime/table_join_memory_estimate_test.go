@@ -354,3 +354,49 @@ func TestJoinBuildMemoryEstimateMatchesRuntimeAcrossSliceGrowthBoundaries(t *tes
 		}
 	}
 }
+
+
+func TestJoinBuildEstimateReportsHashCardinalityAcrossDistributions(t *testing.T) {
+	for _, scenario := range []struct {
+		name string
+		rows int
+		key func(int) Value
+		wantDistinct int
+		wantFallback int
+	}{
+		{name: "high-cardinality", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i)) }, wantDistinct: 257},
+		{name: "high-duplication", rows: 257, key: func(i int) Value { return NumberFromInt64(int64(i % 8)) }, wantDistinct: 8},
+		{name: "mixed-hash-and-composite-fallback", rows: 257, key: func(i int) Value {
+			if i%4 == 0 { return ListValue(NumberFromInt64(int64(i % 8))) }
+			return NumberFromInt64(int64(i % 64))
+		}, wantDistinct: 48, wantFallback: 65},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			rightRows := make([]Value, scenario.rows)
+			for i := range rightRows {
+				rightRows[i] = joinTestNumberRow(t, RecordField{Name: "key", Value: scenario.key(i)})
+			}
+			right := joinTestTable(t, []TableColumn{{Name: "key"}}, rightRows...)
+			estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindFullOuter)
+			if err != nil { t.Fatal(err) }
+			if estimate.HashDistinctKeys != scenario.wantDistinct {
+				t.Fatalf("distinct hash keys=%d, want %d (estimate=%+v)", estimate.HashDistinctKeys, scenario.wantDistinct, estimate)
+			}
+			if estimate.CompositeFallbackRows != int64(scenario.wantFallback)*tableHashIndexRowSlotBytes {
+				t.Fatalf("fallback row bytes=%d, want %d", estimate.CompositeFallbackRows, int64(scenario.wantFallback)*tableHashIndexRowSlotBytes)
+			}
+
+			iterator := &streamJoinIterator{right: right, rightKeys: []string{"key"}, kind: JoinKindFullOuter}
+			ctx := NewEvaluationContext()
+			if err := iterator.initialize(ctx); err != nil { t.Fatalf("initialize: %v", err) }
+			var runtimeIndexBytes int64
+			if iterator.indexReservation != nil { runtimeIndexBytes += iterator.indexReservation.Bytes() }
+			if iterator.matchTrackingReservation != nil { runtimeIndexBytes += iterator.matchTrackingReservation.Bytes() }
+			if runtimeIndexBytes != estimate.BudgetBytes() {
+				t.Fatalf("runtime index/tracking charge=%d, estimate=%d (estimate=%+v)", runtimeIndexBytes, estimate.BudgetBytes(), estimate)
+			}
+			if err := iterator.Close(); err != nil { t.Fatal(err) }
+			if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after Close=%d, want 0", got) }
+		})
+	}
+}
