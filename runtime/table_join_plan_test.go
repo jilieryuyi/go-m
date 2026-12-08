@@ -1,6 +1,6 @@
 package runtime
 
-import ("testing"; "strings"; "fmt")
+import ("testing"; "strings"; "fmt"; "reflect")
 
 func TestPlanJoinPhysicalSupportsEveryJoinKindWithoutReversingInputs(t *testing.T) {
 	stats := TableOperatorStats{
@@ -507,5 +507,31 @@ func TestJoinOrderStateSignatureDistinguishesPathDependentStatistics(t *testing.
 	}
 	if joinOrderStateSignature(left) == joinOrderStateSignature(differentRows) {
 		t.Fatal("state signature must include intermediate row count")
+	}
+}
+
+
+func TestOptimizeInnerJoinOrderIsIndependentOfPredicateInputOrder(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "orders", Rows: 10000, DistinctKeys: map[string]uint64{
+			"tenant": 1000, "region": 20, "status": 4,
+		}},
+		{Name: "tenants", Rows: 1000, DistinctKeys: map[string]uint64{
+			"id": 1000, "region_code": 20, "state": 4,
+		}},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "tenant", RightKey: "id"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "region", RightKey: "region_code",
+			ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "status", RightKey: "state"},
+	}
+	forward, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	reversedPredicates := []JoinOrderPredicate{predicates[2], predicates[1], predicates[0]}
+	reversed, err := OptimizeInnerJoinOrder(relations, reversedPredicates)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(forward, reversed) {
+		t.Fatalf("predicate slice order changed the plan:\nforward:  %+v\nreversed: %+v", forward, reversed)
 	}
 }
