@@ -2,6 +2,25 @@ package runtime
 
 import "testing"
 
+type compositionCloseIterator struct {
+	inner TableRowIterator
+	onClose func()
+}
+
+func (it *compositionCloseIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.inner.Next(context)
+}
+
+func (it *compositionCloseIterator) Close() error {
+	err := it.inner.Close()
+	if it.onClose != nil {
+		it.onClose()
+		it.onClose = nil
+	}
+	return err
+}
+
+
 func TestStandardLibraryReverseRowsThenRemoveRowsComposition(t *testing.T) {
 	source := `Table.ToRecords(Table.RemoveRows(Table.ReverseRows(Table.FromRecords({[id = 1], [id = 2], [id = 3], [id = 4], [id = 5]})), 1, 2))`
 	want := `{[id = 5], [id = 2], [id = 1]}`
@@ -24,7 +43,7 @@ func TestReverseRemoveLazyCompositionIsRepeatableAndClosesSources(t *testing.T) 
 	closes := 0
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		opens++
-		return &countingCloseRowsIterator{inner: &sliceTableIterator{rows: rows}, onClose: func() { closes++ }}, nil
+		return &compositionCloseIterator{inner: &sliceTableIterator{rows: rows}, onClose: func() { closes++ }}, nil
 	})
 	if err != nil { t.Fatal(err) }
 
