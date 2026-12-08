@@ -100,3 +100,27 @@ func TestGroupIncrementalCompositeFallbackAccountsSliceGrowth(t *testing.T) {
 		t.Fatalf("fallback index bytes=%d want %d", stats.GroupHashIndexBytes, wantIndexBytes)
 	}
 }
+
+
+func TestGroupIncrementalReusesCandidateKeyVectorBudgetForRepeatedGroup(t *testing.T) {
+	rows := make([]Value, 1024)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: TextValue("same")})
+	}
+	source, err := TableFromRecords(rows)
+	if err != nil { t.Fatal(err) }
+
+	// One retained group and its index fit comfortably; charging a fresh
+	// candidate key vector cumulatively for every source row would not.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1024)
+	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, nil, GroupKindGlobal)
+	if err != nil {
+		t.Fatalf("GroupIncremental repeated-key budget: %v", err)
+	}
+	if got := result.RowCount(); got != 1 {
+		t.Fatalf("group rows = %d, want 1", got)
+	}
+	if stats.Groups != 1 || stats.RowsIn != 1024 {
+		t.Fatalf("unexpected GroupIncremental counters: %#v", stats)
+	}
+}
