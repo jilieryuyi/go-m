@@ -5367,3 +5367,8 @@ Added a metamorphic regression that permutes the eight-relation dense graph's Re
 ## P10-1212 — Stable-rank Top-K frontier verification
 
 Added focused regression coverage for stable-rank Top-K retention. A 96-candidate equal-cost fixture deliberately places caller-local indexes out of stable-name order and checks the retained frontier against a complete sorted reference, including signature membership and heuristic lineage. A second test verifies equivalent logical relation sequences compare identically across index namespaces. No production code changed. Tests have not been executed in this environment; exact-HEAD Go validation remains required. Details: `docs/P10-1212.md`.
+
+
+## P10-1213 — Cardinality-aware frontier reservation
+
+The optimizer's bounded frontier previously ranked candidates by accumulated work alone. This can discard a prefix with fewer intermediate rows even when that prefix would be substantially cheaper to extend. Added a cardinality-aware retention wrapper that reserves the minimum-row candidate while preserving the existing work-ranked Top-K; feedback mode also protects the cheapest non-feedback baseline. Added two focused regression tests. No public API or dependency change. Validation remains pending because Go execution is unavailable in this environment. Details: `docs/P10-1213.md`.
