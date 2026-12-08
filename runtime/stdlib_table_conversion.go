@@ -55,10 +55,14 @@ func tableToListTextSizes(values []Value, delimiter string, quoteStyle int64) (s
 				return 0, 0, fmt.Errorf("Table.ToList text combiner output size overflow")
 			}
 			quotedLength = escapedLength + 2
-			if scratchBytes > maxInt64-escapedLength {
-				return 0, 0, fmt.Errorf("Table.ToList text combiner scratch size overflow")
+			// ReplaceAll returns the original string when there are no
+			// embedded quotes, so only charge the escaped copy when it exists.
+			if quoteCount > 0 {
+				if scratchBytes > maxInt64-escapedLength {
+					return 0, 0, fmt.Errorf("Table.ToList text combiner scratch size overflow")
+				}
+				scratchBytes += escapedLength
 			}
-			scratchBytes += escapedLength
 			if scratchBytes > maxInt64-quotedLength {
 				return 0, 0, fmt.Errorf("Table.ToList text combiner scratch size overflow")
 			}
