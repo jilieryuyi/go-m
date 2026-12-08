@@ -163,8 +163,8 @@ func TestNestedListGeneratorPendingHandoffWithMixedCanceledWaiters(t *testing.T)
 	if got := middleCalls.Load(); got != 1 {
 		t.Fatalf("middle producer calls=%d, want 1", got)
 	}
-	if got := outerCalls.Load(); got != 1 {
-		t.Fatalf("outer producer calls=%d, want 1", got)
+	if got := outerCalls.Load(); got != 2 {
+		t.Fatalf("outer producer calls=%d, want 2 (one budget-limited attempt and one successful handoff)", got)
 	}
 	if got := owner.BytesConsumed(); got != valueBytes {
 		t.Fatalf("owner charged %d bytes, want only middle cache allocation %d", got, valueBytes)
