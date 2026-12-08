@@ -68,9 +68,9 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 						capacity, plan.EstimatedWork, oracle.work)
 				}
 				regret := plan.EstimatedWork - oracle.work
-				regretPermille := uint64(0)
+				regretPermille := float64(0)
 				if oracle.work > 0 {
-					regretPermille = regret * 1000 / oracle.work
+					regretPermille = float64(regret) / float64(oracle.work) * 1000
 				}
 				stageEvents := make(map[int]int)
 				for _, event := range diagnostics.RetentionEvents {
