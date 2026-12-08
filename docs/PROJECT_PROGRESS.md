@@ -1,3 +1,7 @@
+## P10-1237 — Exhaustive Join frontier signal-allocation oracle
+
+Added an independent test-only exhaustive subset selector for the six reservation signals: baseline, minimum rows, per-key maximum NDV, and per-key minimum normalized skew. For K=2..8 it enumerates all subsets that preserve baseline, maximizes distinct signal coverage, then minimizes total estimated work. Tests compare production retention against the oracle and log coverage/work regret; an independent exact-ratio implementation and candidate-order permutation test guard oracle determinism. This is a bounded synthetic signal objective, not an end-to-end Join-plan oracle; no production policy changed. Go tests/race/vet/benchmarks remain unexecuted locally. Details: `docs/P10-1237.md`.
+
 ## P10-1236 — Join frontier reservation capacity allocation matrix
 
 Added a nine-candidate capacity matrix for K=2..8 covering baseline, minimum rows, per-key maximum NDV, and per-key minimum normalized skew. Added candidate-order permutation invariance and K=2/4/8 allocation benchmarks. No production policy changed: the matrix documents the current priority order and exposes signal starvation under tight budgets. Corrected prior fixtures to model one non-feedback baseline and feedback-applied alternatives, matching the production helper's baseline-protection semantics; also fixed the missing seeded-random import. Tests/race/vet/benchmarks remain unexecuted locally; Actions diagnostics unavailable. Details: `docs/P10-1236.md`.
