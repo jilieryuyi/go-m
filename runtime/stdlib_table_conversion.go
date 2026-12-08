@@ -27,7 +27,7 @@ func reserveTableConversionBytesWithReservation(reservation *retainedByteReserva
 // tableToListTextSizes estimates the transient parts buffer and retained
 // joined string before combineTextValues allocates either one.
 func tableToListTextSizes(values []Value, delimiter string, quoteStyle int64) (scratchBytes, outputBytes int64, err error) {
-	const fixedScratch int64 = 64
+	const fixedScratch int64 = 0
 	const stringHeaderBytes int64 = 16
 	maxInt64 := int64(^uint64(0) >> 1)
 	count := int64(len(values))
@@ -298,7 +298,22 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		row, ok, nextErr := iterator.Next(ctx)
 		if nextErr != nil { return Value{}, nextErr }
 		if !ok { break }
-		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToList"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
+		var rowScratchReservation *retainedByteReservation
+		if combiner.Kind() == KindFunction {
+			// A callback may retain its argument, so account for this row's
+			// values as part of the published evaluation result.
+			if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToList"); err != nil {
+				return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+			}
+		} else {
+			// The default text combiner consumes this Value slice only for
+			// the duration of the current row.
+			rowScratchReservation = newRetainedByteReservation(ctx)
+			if err := rowScratchReservation.Reserve(64 + int64(len(columns))*24); err != nil {
+				rowScratchReservation.Release()
+				return Value{}, fmt.Errorf("Table.ToList row %d values scratch: %w", rowIndex, err)
+			}
+		}
 		// Resolve only schema-selected fields. Building FieldsWithContext plus
 		// a name map duplicated the row's field storage and allocated an
 		// unbudgeted hash table for every converted row.
@@ -306,12 +321,14 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		for i, column := range columns {
 			value, exists, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil {
+				if rowScratchReservation != nil { rowScratchReservation.Release() }
 				return Value{}, fmt.Errorf("Table.ToList row %d column %q: %w", rowIndex, column.Name, fieldErr)
 			}
 			if !exists {
 				if column.Optional {
 					value = NullValue()
 				} else {
+					if rowScratchReservation != nil { rowScratchReservation.Release() }
 					return Value{}, fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name)
 				}
 			}
@@ -331,17 +348,20 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			// the joined string is retained in the result list. Keep their
 			// budget ownership separate.
 			scratchBytes, outputBytes, sizeErr := tableToListTextSizes(values, ",", 1)
-			if sizeErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, sizeErr) }
+			if sizeErr != nil {
+				rowScratchReservation.Release()
+				return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, sizeErr)
+			}
 			if err := reservation.Reserve(outputBytes); err != nil {
+				rowScratchReservation.Release()
 				return Value{}, fmt.Errorf("Table.ToList default combiner row %d output: %w", rowIndex, err)
 			}
-			scratchReservation := newRetainedByteReservation(ctx)
-			if err := scratchReservation.Reserve(scratchBytes); err != nil {
-				scratchReservation.Release()
+			if err := rowScratchReservation.Reserve(scratchBytes); err != nil {
+				rowScratchReservation.Release()
 				return Value{}, fmt.Errorf("Table.ToList default combiner row %d scratch: %w", rowIndex, err)
 			}
 			combined, combineErr := combineTextValues(values, ",", 1)
-			scratchReservation.Release()
+			rowScratchReservation.Release()
 			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
 			output = TextValue(combined)
 		}
