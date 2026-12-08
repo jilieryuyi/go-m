@@ -23,6 +23,7 @@ func TestRightAntiReleasesBuildRowsAsTailEntriesCommit(t *testing.T) {
 	iterator := &streamJoinIterator{
 		kind: JoinKindRightAnti,
 		initialized: true,
+		leftDone: true,
 		rightRows: snapshot,
 		materializedRight: snapshot,
 		materializedRightReservation: buildReservation,
@@ -55,6 +56,9 @@ func TestRightAntiReleasesBuildRowsAsTailEntriesCommit(t *testing.T) {
 	}
 	if snapshot.rows != nil {
 		t.Fatalf("build snapshot row slice remains after final tail commit: len=%d", len(snapshot.rows))
+	}
+	if iterator.rightRows != nil {
+		t.Fatal("right-side schema snapshot remains after final tail commit")
 	}
 	if iterator.materializedRight != nil {
 		t.Fatal("materialized build snapshot remains after final tail commit")
