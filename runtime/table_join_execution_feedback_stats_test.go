@@ -97,3 +97,20 @@ func TestJoinExecutionFeedbackFromStatsInPlanOrderRejectsIncompleteOrUnobserved(
 		t.Fatal("expected mismatched mapping length to be rejected")
 	}
 }
+
+
+func TestJoinExecutionFeedbackFromStatsCarriesExecutionID(t *testing.T) {
+	plan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{2}}
+	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "exec-2026-001",
+		Closed: true,
+		Completed: true,
+		Nodes: map[string]TableOperatorStats{"join-0": {RowsOut: 2, RowsOutObserved: true}},
+		NodeOperations: map[string]string{"join-0": "Join"},
+	}
+	feedback, err := JoinExecutionFeedbackFromStatsInPlanOrder("plan-1", plan, snapshot, []string{"join-0"})
+	if err != nil { t.Fatal(err) }
+	if feedback.ExecutionID != snapshot.ExecutionID {
+		t.Fatalf("feedback execution ID = %q, want %q", feedback.ExecutionID, snapshot.ExecutionID)
+	}
+}
