@@ -1,7 +1,7 @@
 ## P10-975 — Commit rejected Filter predicates across cancellation
 
 Added a fused-versus-nested regression where a predicate rejects a row while canceling the active context. A fresh-context retry must advance to the next row without replaying the rejected row or invoking later predicates under cancellation. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-975.md`.
-- Validation pending: gofmt and Go tests have not been run in this environment.
+- Validation blocked: exact-HEAD Actions run `48019378699` failed all five jobs before runner allocation; every job has zero steps and no Go compiler/test output. Local gofmt and Go tests have not been run.
 
 ## P10-974 — Filter fusion cancellation commit boundary
 
