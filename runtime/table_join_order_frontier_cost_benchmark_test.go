@@ -52,7 +52,7 @@ func makeJoinOrderRetentionBenchmarkCandidates(count int) []joinOrderDPRankedSta
 	return candidates
 }
 
-func TestJoinOrderFrontierDiversityDocumentsSkewContinuationGap(t *testing.T) {
+func TestJoinOrderFrontierDiversityReservesLeastSkewContinuation(t *testing.T) {
 	candidates := []joinOrderDPRankedState{
 		{signature: "baseline", state: joinOrderDPState{work: 1, rows: 100, order: []int{0, 1}, distinct: map[string]uint64{"customer_id": 10}, maxFrequency: map[string]uint64{"customer_id": 50}}},
 		{signature: "cheap-2", state: joinOrderDPState{work: 2, rows: 100, order: []int{1, 2}, distinct: map[string]uint64{"customer_id": 20}, maxFrequency: map[string]uint64{"customer_id": 40}}},
@@ -63,10 +63,13 @@ func TestJoinOrderFrontierDiversityDocumentsSkewContinuationGap(t *testing.T) {
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		joinOrderFrontierCandidateSource{ranked: candidates}, 4, true, nil,
 	)
-	if _, exists := got["least-skew"]; exists {
-		t.Fatalf("fixture no longer demonstrates skew-reservation gap: %v", frontierSignatures(got))
+	if _, exists := got["least-skew"]; !exists {
+		t.Fatalf("frontier omitted normalized least-skew continuation: %v", frontierSignatures(got))
 	}
-	t.Logf("existing reservations retain %v; least-skew candidate is omitted despite maxFrequency=1", frontierSignatures(got))
+	if len(got) != 4 {
+		t.Fatalf("skew reservation changed frontier capacity: got %d want 4", len(got))
+	}
+	t.Logf("skew-aware frontier retained %v", frontierSignatures(got))
 }
 
 func BenchmarkJoinOrderParetoPruning(b *testing.B) {
