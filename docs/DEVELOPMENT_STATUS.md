@@ -1,3 +1,7 @@
+## P10-1052 — Lazy thunk memoization across evaluation contexts
+
+Added a regression proving a successfully evaluated thunk is shared across independent EvaluationContexts: a cache reader with an insufficient re-execution budget receives the memoized value without spending bytes or rerunning the evaluator. A canceled cache reader still receives `context.Canceled`, and that caller-local cancellation does not poison the completed thunk. Validation pending. Details: `docs/P10-1052.md`.
+
 ## CI execution note — latest retry
 
 The five required checks for commit `6edb504` again completed as failures. As in the earlier runs, no Go test result can be inferred from the check conclusion alone; job logs and step-level diagnostics remain unavailable. The test and validation state therefore remains pending until the workflow reaches executable steps.
