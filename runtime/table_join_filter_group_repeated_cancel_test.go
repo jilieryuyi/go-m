@@ -120,3 +120,90 @@ func TestJoinFilterGroupResumesAcrossRepeatedHostCancellations(t *testing.T) {
 		t.Fatalf("final source close counts: left=%d right=%d, want one each", leftCloses, rightCloses)
 	}
 }
+
+
+type p101001FailingCloseSource struct {
+	row Value
+	nextCalls int
+	closeCalls int
+	closeErr error
+}
+
+func (it *p101001FailingCloseSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *p101001FailingCloseSource) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures(t *testing.T) {
+	predicateFailure := errors.New("pipeline predicate failed")
+	closeFailure := errors.New("pipeline source close failed")
+	source := &p101001FailingCloseSource{
+		row: mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(7)},
+			RecordField{Name: "department", Value: TextValue("Research")},
+		),
+		closeErr: closeFailure,
+	}
+	left, err := NewLazyTable(
+		[]TableColumn{{Name: "id"}, {Name: "department"}},
+		func() (TableRowIterator, error) { return source, nil },
+	)
+	if err != nil {
+		t.Fatalf("NewLazyTable: %v", err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+	})
+	if err != nil {
+		t.Fatalf("TableFromRecords: %v", err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P101001FailPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			return Value{}, predicateFailure
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatalf("SelectRowsLazy: %v", err)
+	}
+	grouped, err := filtered.GroupLocalStreaming([]string{"department"}, nil)
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, predicateFailure) || !errors.Is(nextErr, closeFailure) {
+		t.Fatalf("Next=(ok=%t, err=%v), want predicate and close failures", ok, nextErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+	_, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(retryErr, predicateFailure) || !errors.Is(retryErr, closeFailure) {
+		t.Fatalf("terminal retry=(ok=%t, err=%v), want both cached failures", ok, retryErr)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("Close=%v, want cached source close failure", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after repeated terminal operations=%d, want exactly one", source.closeCalls)
+	}
+}
