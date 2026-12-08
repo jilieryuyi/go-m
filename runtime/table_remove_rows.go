@@ -11,6 +11,9 @@ import (
 func (t *Table) RemoveRows(context *EvaluationContext, offset, count int) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("Table.RemoveRows requires a table") }
 	if context == nil { context = NewEvaluationContext() }
+	baseVersion := t.Version()
+	sourceSnapshot, err := t.Materialize(context, 0)
+	if err != nil { return nil, err }
 	lazy, err := t.RemoveRowsLazyWithContext(context, offset, count)
 	if err != nil { return nil, err }
 	result, err := lazy.Materialize(context, 0)
@@ -18,6 +21,12 @@ func (t *Table) RemoveRows(context *EvaluationContext, offset, count int) (*Tabl
 	result.planOperation = "RemoveRows"
 	result.planDetails = fmt.Sprintf("offset=%d, count=%d", offset, count)
 	result.planSources = []*Table{t}
+	start := offset
+	if start > len(sourceSnapshot.rows) { start = len(sourceSnapshot.rows) }
+	end := start
+	if count > len(sourceSnapshot.rows)-start { end = len(sourceSnapshot.rows) } else { end = start + count }
+	removedRows := append([]Value(nil), sourceSnapshot.rows[start:end]...)
+	result.setChangeSet(baseVersion, "RemoveRows", nil, removedRows)
 	return result, nil
 }
 
