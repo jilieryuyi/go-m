@@ -5402,3 +5402,7 @@ Found a second continuation blind spot in work-ranked Join frontiers: a candidat
 ## P10-1219 — Independent continuation reservations
 
 A review of the new high-NDV reserve found an early-return interaction: if the minimum-row candidate was already in Top-K, the NDV reserve never ran. The helper now applies row and NDV reservations independently and protects the feedback baseline during either replacement. The regression explicitly verifies the early-return case. A full optimizer-graph counterexample and executable validation remain pending. Details: docs/P10-1219.md.
+
+## P10-1220 — Per-key Join frontier continuation reservations
+
+Join DP frontier retention now reserves the highest-NDV continuation independently for each future join-key identity instead of selecting one global maximum that may belong to an unrelated key. The minimum-row candidate and previously selected per-key candidates are protected from later replacements, while the feedback baseline and fixed frontier bound remain intact. Added a regression covering two distinct future keys, an unrelated high-NDV key, and an already-retained minimum-row candidate. Source and tests are committed; Go tests, race, vet, and end-to-end graph validation remain pending. Details: `docs/P10-1220.md`.
