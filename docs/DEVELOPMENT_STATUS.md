@@ -1,3 +1,9 @@
+## P10-1107 — Immutable Table ChangeSet ownership regressions
+
+Added test coverage proving ChangeSet reads return detached row slices, caller mutation cannot alter the retained record, and Table clones preserve snapshot version identity while owning independent ChangeSet storage. Test-only; no runtime/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1107.md`.
+
+Validation: committed as `9d5754f` and documented as `e6af21a`. Exact-HEAD hosted CI has not yet produced a Go test result; recent Actions runs have failed before runner steps start. No passing test result is claimed.
+
 ## P10-1106 — Table versions and mutation ChangeSets
 
 Added process-local immutable Table snapshot versions and detached row-level ChangeSets for eager InsertRows, ReplaceRows, and RemoveRows. Clones and materialized representations preserve snapshot identity and attached ChangeSets. Added ApplyTableMutationAndPublish to validate source-version lineage, collect exact row deltas, and publish through catalog revision CAS. Tests cover change metadata, materialization preservation, and incremental/full-rescan parity. Lazy RemoveRows remains deferred and does not claim an exact delta. See `docs/P10-1106.md`.
