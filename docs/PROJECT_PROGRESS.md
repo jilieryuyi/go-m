@@ -1,3 +1,7 @@
+## P10-1249 — Frontier candidate cost distribution diagnostics
+
+Added opt-in internal diagnostics for maximum candidate EstimatedWork spread, maximum Top-K retention boundary gap (cheapest excluded minus most expensive retained), and boundary-event count. The helper sorts a temporary cost slice only when diagnostics are requested; optimizer selection behavior and public API are unchanged. Added tests for distribution, boundary arithmetic, aggregation, ties, and boundary conditions. These metrics are observational only and are not yet used to adjust budgets; correlate them with exhaustive-oracle regret first. Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1249.md`.
+
 ## P10-1248 — Frontier budget coverage endpoints and CI runner diagnosis
 
 Added endpoint property tests across confidence values 0/1/25/50/75/99/100 and subset candidate counts 1/2/3/7/40/257/1024. Zero coverage must preserve legacy 128, full coverage must reach the global confidence target, and overfull matched counts must clamp to full coverage. Test-only change. CI run 48153047073 shows all five jobs failing within ~2 seconds, each with runner_id 0 and no steps; no artifacts, logs unavailable (BlobNotFound). This strongly suggests failure before job execution/runner startup, but does not prove source correctness. Go tests/race/vet/benchmarks not executed. Details: `docs/P10-1248.md`.
