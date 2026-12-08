@@ -1,3 +1,7 @@
+## P10-1045 — Shape-bucket Distinct fallback comparisons
+
+Eager `Table.Distinct` now narrows semantic fallback comparisons using an order-independent fingerprint of record field names and equality-compatible value-kind classes. Record-like values share one class to respect cross-representation structural equality. The fingerprint is only a candidate prefilter; `valuesEqualWithContext` remains authoritative, so collisions can only add comparisons. Fingerprinting does not traverse nested lazy values or tables. Added fingerprint, structural-deduplication, and heterogeneous fallback benchmark coverage. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session; no performance gain is yet measured. Details: `docs/P10-1045.md`.
+
 ## P10-1044 — Verify composite Group key framing
 
 Added a regression proving that distinct multi-component text tuples with ambiguous concatenations (`["a", "bc"]` versus `["ab", "c"]`) receive different encoded keys, and that type tags distinguish text from numeric values. This protects the injective-key assumption used by P10-1043's direct Group index. Removed stale comments from the deleted helper's former location. Go formatting, compilation, tests, benchmark, race, and vet have not been run in this session. Details: `docs/P10-1044.md`.
