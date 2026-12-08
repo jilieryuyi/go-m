@@ -699,3 +699,66 @@ func TestDelayedBufferCanceledWaitersDoNotConsumeSharedGate(t *testing.T) {
 		t.Fatalf("fresh reader rows=%d, want 2", count)
 	}
 }
+
+
+func TestDelayedBufferConcurrentReadersSharePermanentMaterializationFailure(t *testing.T) {
+	readErr := errors.New("concurrent permanent delayed buffer read failure")
+	closeErr := errors.New("concurrent permanent delayed buffer close failure")
+	var opens int
+	var sourceIterator *delayedBufferTerminalFailureIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		sourceIterator = &delayedBufferTerminalFailureIterator{readErr: readErr, closeErr: closeErr}
+		return sourceIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+
+	const readers = 24
+	iterators := make([]TableRowIterator, readers)
+	for i := range iterators {
+		iterators[i], err = buffered.Iterate()
+		if err != nil {
+			t.Fatalf("create reader %d: %v", i, err)
+		}
+	}
+	start := make(chan struct{})
+	errs := make(chan error, readers)
+	var wg sync.WaitGroup
+	for i, iterator := range iterators {
+		wg.Add(1)
+		go func(index int, current TableRowIterator) {
+			defer wg.Done()
+			<-start
+			_, ok, nextErr := current.Next(NewEvaluationContext())
+			if ok || !errors.Is(nextErr, readErr) || !errors.Is(nextErr, closeErr) {
+				errs <- fmt.Errorf("reader %d: Next=(ok=%t, err=%v), want cached read and close errors", index, ok, nextErr)
+			}
+			if closeErr := current.Close(); closeErr != nil {
+				errs <- fmt.Errorf("reader %d Close: %w", index, closeErr)
+			}
+		}(i, iterator)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for readerErr := range errs {
+		t.Error(readerErr)
+	}
+	if opens != 1 {
+		t.Fatalf("source factory calls=%d, want exactly one", opens)
+	}
+	if sourceIterator == nil || sourceIterator.closed != 1 {
+		closed := 0
+		if sourceIterator != nil {
+			closed = sourceIterator.closed
+		}
+		t.Fatalf("source iterator close count=%d, want exactly one", closed)
+	}
+}
