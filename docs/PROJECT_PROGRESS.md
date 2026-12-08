@@ -1,3 +1,7 @@
+## P10-1032 — Stop Table.Sort output materialization at cancellation boundaries
+
+Added a cancellation check at the start of every sorted output-row materialization iteration. A lazy non-key field that cancels while returning a value can no longer allow subsequent rows' lazy fields to run. Added a two-lazy-row regression asserting the later payload thunk is never invoked and all temporary sort working-set bytes are released. CI continues to fail before workflow steps start (runner_id 0, empty steps, no artifacts); local Go tests/race checks are not verified.
+
 ## P10-1031 — Table.Sort output materialization accounting and retry
 
 Removed an unnecessary copied-field snapshot used only to distinguish materialized rows from lazy rows. Added same-context retry coverage for transient budget failure while materializing a non-key lazy field, asserting complete temporary working-set rollback and memoized sort-key reuse. Investigated GitHub Actions: all five jobs fail in 2–3 seconds with runner_id 0, empty steps, and no artifacts, indicating failure before workflow execution; exact platform-side cause remains unavailable. Local Go tests and race checks are not verified.
