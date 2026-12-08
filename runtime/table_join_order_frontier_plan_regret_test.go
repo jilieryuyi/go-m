@@ -192,3 +192,110 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 		t.Fatal("no generated fixture demonstrated an effective frontier capacity limit")
 	}
 }
+
+
+// TestJoinOrderFrontierCapacityStatisticsProfileRegret measures the same
+// connected dense graph under different cardinality and skew evidence. The
+// exhaustive oracle remains independent of max-frequency ranking signals;
+// this isolates whether those signals change bounded-search plan quality.
+func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
+	const relationCount = 8
+	profiles := []struct {
+		name string
+		rowsBase uint64
+		rowsStep uint64
+		ndvBase uint64
+		ndvStep uint64
+		skewNumerator uint64
+	}{
+		{name: "low_ndv_uniform", rowsBase: 700, rowsStep: 90, ndvBase: 8, ndvStep: 3, skewNumerator: 1},
+		{name: "high_ndv_uniform", rowsBase: 700, rowsStep: 90, ndvBase: 180, ndvStep: 17, skewNumerator: 1},
+		{name: "high_skew", rowsBase: 700, rowsStep: 90, ndvBase: 80, ndvStep: 11, skewNumerator: 24},
+	}
+	capacities := []int{0, 1, 4, 16, 32, 64, 128}
+	for profileIndex, profile := range profiles {
+		t.Run(profile.name, func(t *testing.T) {
+			relations := make([]JoinOrderRelation, relationCount)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name: fmt.Sprintf("profile_%d_r%d", profileIndex, i),
+					Rows: profile.rowsBase + uint64(i)*profile.rowsStep,
+					DistinctKeys: make(map[string]uint64),
+					MaxKeyFrequency: make(map[string]uint64),
+				}
+			}
+			predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+			for left := 0; left < relationCount; left++ {
+				for right := left + 1; right < relationCount; right++ {
+					key := fmt.Sprintf("p%d_e%d_%d", profileIndex, left, right)
+					leftNDV := profile.ndvBase + uint64((left*13+right*7)%int(profile.ndvStep+1))
+					rightNDV := profile.ndvBase + uint64((right*11+left*5)%int(profile.ndvStep+1))
+					relations[left].DistinctKeys[key] = minUint64(leftNDV, relations[left].Rows)
+					relations[right].DistinctKeys[key] = minUint64(rightNDV, relations[right].Rows)
+					leftFrequency := uint64(1)
+					rightFrequency := uint64(1)
+					if profile.skewNumerator > 1 {
+						leftFrequency = minUint64(relations[left].Rows, relations[left].Rows*profile.skewNumerator/100)
+						rightFrequency = minUint64(relations[right].Rows, relations[right].Rows*(profile.skewNumerator+uint64((left+right)%9))/100)
+					}
+					relations[left].MaxKeyFrequency[key] = leftFrequency
+					relations[right].MaxKeyFrequency[key] = rightFrequency
+					predicates = append(predicates, JoinOrderPredicate{
+						LeftRelation: left, RightRelation: right, LeftKey: key, RightKey: key,
+					})
+				}
+			}
+			oracle, completeOrders, _, _ := exhaustiveJoinOrderOracle(relations, predicates)
+			if len(oracle.order) != relationCount {
+				t.Fatalf("oracle returned incomplete plan: %v", oracle.order)
+			}
+			type capacitySummary struct {
+				zeroRegret int
+				totalRegret uint64
+				maxRegret uint64
+				capacityLimited int
+			}
+			summaries := make(map[int]capacitySummary, len(capacities))
+			for _, capacity := range capacities {
+				diagnostics := new(joinOrderFrontierDiagnostics)
+				plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(
+					relations, predicates, nil, capacity, diagnostics)
+				if err != nil {
+					t.Fatalf("capacity %d: %v", capacity, err)
+				}
+				if len(plan.RelationOrder) != relationCount {
+					t.Fatalf("capacity %d incomplete order %v", capacity, plan.RelationOrder)
+				}
+				if plan.EstimatedWork < oracle.work {
+					t.Fatalf("capacity %d work %d below oracle %d", capacity, plan.EstimatedWork, oracle.work)
+				}
+				regret := plan.EstimatedWork - oracle.work
+				summary := summaries[capacity]
+				if regret == 0 {
+					summary.zeroRegret++
+				}
+				summary.totalRegret = saturatingAdd(summary.totalRegret, regret)
+				if regret > summary.maxRegret {
+					summary.maxRegret = regret
+				}
+				summary.capacityLimited += diagnostics.CapacityLimitedEvents
+				summaries[capacity] = summary
+				if diagnostics.PeakCandidates <= 32 {
+					t.Fatalf("capacity %d failed to exercise the production pruning threshold: %+v", capacity, diagnostics)
+				}
+				if capacity == 0 && diagnostics.CapacityLimitedEvents != 0 {
+					t.Fatalf("adaptive budget unexpectedly reports explicit capacity clamps: %+v", diagnostics)
+				}
+				t.Logf("profile=%s capacity=%d work=%d oracle=%d regret=%d heuristic=%t peak_candidates=%d capacity_limited=%d",
+					profile.name, capacity, plan.EstimatedWork, oracle.work, regret,
+					plan.UsedHeuristic, diagnostics.PeakCandidates, diagnostics.CapacityLimitedEvents)
+			}
+			for _, capacity := range capacities {
+				summary := summaries[capacity]
+				t.Logf("profile=%s capacity_summary=%d complete_orders=%d zero_regret=%d/%d total_regret=%d max_regret=%d capacity_limited_events=%d",
+					profile.name, capacity, completeOrders, summary.zeroRegret, 1,
+					summary.totalRegret, summary.maxRegret, summary.capacityLimited)
+			}
+		})
+	}
+}
