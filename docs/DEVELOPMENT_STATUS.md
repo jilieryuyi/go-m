@@ -1,3 +1,7 @@
+## P10-1059 — Incremental eager Distinct index budgeting
+
+Removed eager pre-reservation proportional to total input rows. Distinct now charges scalar hash entries and composite fallback/output entries only when a genuinely new key is retained; per-row field-vector charges and overflow guards remain. Added a 128-row all-duplicate budget regression and a 4,096-row/eight-key benchmark. Go validation and benchmark measurements remain pending. Details: `docs/P10-1059.md`.
+
 ## CI execution note — P10-1058
 
 The workflow for runtime commit `155f747` (run `48048866925`) completed with all five jobs failed before runner allocation. Each job reports `runner_id: 0` and an empty `steps` array. No formatter, compiler, test, benchmark, race, vet, fuzz, or Unicode validation result was produced. Source validation remains pending; do not interpret the workflow conclusion as a Go source failure or a pass.
