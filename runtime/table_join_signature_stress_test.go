@@ -182,6 +182,41 @@ func TestJoinOrderSignatureWorkspaceClearsRetainedStringReferences(t *testing.T)
 	assertBackingCleared("values", workspace.values[:cap(workspace.values)])
 }
 
+func TestJoinOrderSignatureWorkspaceClearsOnlyUsedPrefixesAndPreservesTailInvariant(t *testing.T) {
+	workspace := &joinOrderSignatureWorkspace{
+		keys: make([]string, 0, 64),
+		valueKeys: make([]string, 0, 64),
+		values: make([]string, 0, 64),
+	}
+	state := joinOrderDPState{
+		rows: 12,
+		distinct: map[string]uint64{"k1": 1, "k2": 2},
+		valueFrequency: map[string]map[string]uint64{
+			"distribution-large": {"v1": 1, "v2": 2, "v3": 3, "v4": 4},
+			"distribution-small": {"only": 5},
+		},
+	}
+	want := joinOrderStateSignature(state)
+	if got := workspace.signature(state); got != want {
+		t.Fatalf("signature differs: got %q want %q", got, want)
+	}
+	for name, values := range map[string][]string{
+		"keys": workspace.keys[:cap(workspace.keys)],
+		"valueKeys": workspace.valueKeys[:cap(workspace.valueKeys)],
+		"values": workspace.values[:cap(workspace.values)],
+	} {
+		for index, value := range values {
+			if value != "" {
+				t.Fatalf("%s backing slot %d retains %q", name, index, value)
+			}
+		}
+	}
+	if cap(workspace.keys) != 64 || cap(workspace.valueKeys) != 64 || cap(workspace.values) != 64 {
+		t.Fatalf("cleanup unexpectedly discarded reusable capacity: keys=%d valueKeys=%d values=%d",
+			cap(workspace.keys), cap(workspace.valueKeys), cap(workspace.values))
+	}
+}
+
 func TestJoinOrderStateSignatureTreatsNilAndEmptyMapsEqually(t *testing.T) {
 	nilMaps := joinOrderDPState{rows: 42}
 	emptyMaps := joinOrderDPState{

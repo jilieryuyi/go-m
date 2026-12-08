@@ -483,9 +483,14 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	// Clear their full backing arrays before retaining them: clearing only the
 	// current lengths would leave stale tail entries after a large-to-small
 	// workspace reuse and could keep obsolete key/value strings alive.
-	clear(keys[:cap(keys)])
-	clear(valueKeys[:cap(valueKeys)])
-	clear(values[:cap(values)])
+	// Every call leaves the entire backing arrays clear. During this call,
+	// only the current prefixes are populated, so clearing those prefixes is
+	// sufficient and avoids scanning unused capacity on every DP candidate.
+	clear(keys)
+	clear(valueKeys)
+	// A later, smaller distribution may have shortened values after a larger
+	// one was sorted. Clear the largest prefix used during this invocation.
+	clear(values[:maxValueCount])
 	workspace.keys = keys[:0]
 	workspace.valueKeys = valueKeys[:0]
 	workspace.values = values[:0]
