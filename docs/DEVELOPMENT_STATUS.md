@@ -1380,3 +1380,11 @@ After successful right-side materialization, streaming Join drops the original b
 - When feedback is active, the minimum-row candidate is selected across all lineages while the existing cheapest non-feedback baseline is protected from replacement.
 - Added `runtime/table_join_order_frontier_cardinality_reserve_test.go` covering a case where the retained low-row prefix has a cheaper next-stage continuation, and a case preserving both feedback cardinality path and baseline.
 - Details: `docs/P10-1213.md`. Tests and gofmt have not been executed in this environment.
+
+
+## P10-1214 — Conservative Pareto pruning
+
+- Added `joinOrderDPStateDominates` and `pruneJoinOrderDominatedStates` in `runtime/table_join_plan.go`; invoked before bounded Top-K retention once a subset exceeds the frontier threshold.
+- Dominance is intentionally conservative: no worse work/rows, no smaller per-key NDV, no larger maximum frequency, identical exact distributions, same feedback lineage, and no heuristic-to-exact elimination; at least one dimension must be strictly better.
+- Added `runtime/table_join_order_pareto_frontier_test.go` for dominated states, incomparable trade-offs, evidence lineage, and exact-vs-heuristic preservation. Details: `docs/P10-1214.md`.
+- Validation not executed in this environment; gofmt, focused/full Go tests, race, vet, and exact-HEAD CI remain pending.
