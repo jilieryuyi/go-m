@@ -1,3 +1,11 @@
+# P10-1148 — Recovery of locks interrupted before owner initialization
+
+- [x] Add explicit operator-confirmed recovery for empty lifecycle lock directories left before owner-token creation.
+- [x] Add equivalent recovery for snapshot I/O locks.
+- [x] Quarantine atomically and re-check emptiness before removal; restore evidence if the directory is no longer empty.
+- [x] Add refusal, evidence-preservation, and reacquisition tests.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and platform-specific filesystem validation on exact HEAD.
+
 # P10-1147 — Cross-process snapshot I/O serialization
 
 - [x] Introduce a dedicated `.io.lock` separate from the tracker lifecycle lock.
