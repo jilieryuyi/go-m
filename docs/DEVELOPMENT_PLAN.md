@@ -1,3 +1,7 @@
+## P10-794 — Repeated row-level predicate dependency cancellation
+
+Added a two-row cancellation/recovery regression at the nested predicate dependency boundary. Each completed dependency cancels its consumer context; fresh contexts resume without replaying the committed row. Next combine this with a transient budget failure on a later row and verify retained state and reservations transfer only once.
+
 ## P10-793 — Completed predicate dependency before budget failure
 
 Added coverage for a budget failure after a nested projected thunk completes but before Filter publishes its predicate result. The outer predicate retries in a fresh EvaluationContext while the nested thunk remains memoized and the Join row remains pending. Next exercise repeated context handoffs at this boundary, including reservation transfer ownership and failed-transfer rollback.
