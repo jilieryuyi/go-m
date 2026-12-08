@@ -1,3 +1,12 @@
+## P10-933 — Release delayed Buffer source graph after publication
+
+- [x] Detach the private materialized snapshot from its source provenance graph after successful publication.
+- [x] Drop each reader's source-table pointer after it observes the shared snapshot.
+- [x] Release the source pointer on Close before first read.
+- [x] Preserve source references across cancellation/transient materialization failure.
+- [x] Add source-graph detachment, original-lineage isolation, retry, and early-Close regressions.
+- [ ] Run focused tests, full Go tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-931 — Release consumed right-tail build rows
 
 - [x] Clear a build-snapshot row only after its right-tail output/skip commits.
