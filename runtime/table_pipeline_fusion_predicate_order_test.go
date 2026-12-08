@@ -120,7 +120,11 @@ func TestFusedFilterMatchesNestedFilterPredicateErrors(t *testing.T) {
 					retryTestRowWithKeep(3, true),
 				}
 				first := retryTestFunction("first-stage", func(args []Value) (Value, error) {
-					return args[0].Field("keep")
+					keep, ok := args[0].Field("keep")
+					if !ok {
+						return Value{}, ErrTypeMismatch
+					}
+					return keep, nil
 				})
 				second := retryTestFunction("second-stage", test.second)
 				fused := &fusedFilterTableIterator{
