@@ -212,6 +212,7 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 	// hash-index build. Infer fallback rows only when index telemetry proves
 	// that the build distribution was actually observed.
 	distributionObserved := stats.BuildRows == 0 ||
+		stats.JoinHashDistinctKeysObserved || stats.JoinHashDuplicateRowsObserved || stats.JoinMaxHashBucketRowsObserved ||
 		stats.JoinHashDistinctKeys > 0 ||
 		stats.JoinHashDuplicateRows > 0 ||
 		stats.JoinHashIndexBytes > 0 ||
