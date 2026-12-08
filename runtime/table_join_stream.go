@@ -586,6 +586,7 @@ func (it *streamJoinIterator) commitRightTailRow(index int) {
 			it.materializedRightReservation = nil
 		}
 		it.rightMatched = nil
+		it.rightRows = nil
 		if it.matchTrackingReservation != nil {
 			it.matchTrackingReservation.Release()
 			it.matchTrackingReservation = nil
@@ -740,7 +741,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			}
 			return Value{}, false, nil
 		}
-		for it.rightTailIndex<len(it.rightRows.rows) {
+		for it.rightRows != nil && it.rightTailIndex<len(it.rightRows.rows) {
 			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 			i:=it.rightTailIndex
 			if it.kind == JoinKindRightSemi {
