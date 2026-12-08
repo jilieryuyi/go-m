@@ -1,3 +1,8 @@
+## P10-913 — known-length list materialization
+
+Optimized `Value.ListWithContext`: known-length lists now reserve and allocate the exact final output capacity once, while dynamic generators retain incremental budgeted growth. Added a regression covering exact capacity and rejection before allocation when the byte budget is one byte short. Details: `docs/P10-913.md`.
+- Local Go tests were not run; verify CI on exact final HEAD.
+
 ## P10-912 — exact-capacity table construction
 
 Fixed `Table.FromList` result storage: reserve the complete known row-slot count before allocating and use exact capacity instead of geometric append growth. Confirmed `Table.FromRows` and `Table.FromColumns` already allocate exact-capacity row slices. Added capacity regression tests for FromList and FromRows. Details: `docs/P10-912.md`.
