@@ -131,6 +131,7 @@ type TableExecutionStatsSnapshot struct {
 	JoinOrderExecutionFingerprint string `json:"joinOrderExecutionFingerprint,omitempty"`
 	JoinOrderRelationOrder []int `json:"joinOrderRelationOrder,omitempty"`
 	JoinOrderExecutionSteps []JoinOrderExecutionStep `json:"joinOrderExecutionSteps,omitempty"`
+	JoinOrderJoinNodeIDsInExecutionOrder []string `json:"joinOrderJoinNodeIdsInExecutionOrder,omitempty"`
 	ExecutionID string `json:"executionId,omitempty"`
 	NextCalls uint64 `json:"nextCalls"`
 	RowsReturned uint64 `json:"rowsReturned"`
@@ -155,6 +156,8 @@ type TableExecutionStats struct {
 	planFingerprint string
 	joinOrderPlanFingerprint string
 	joinOrderExecution *JoinOrderExecutionDescriptor
+	joinNodeIDsInPhysicalOrder []string
+	joinNodeInstrumentationIndex int
 	executionID string
 	closedAt     time.Time
 	nextCalls    uint64
@@ -280,6 +283,7 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 		JoinOrderExecutionFingerprint: func() string { if s.joinOrderExecution != nil { return s.joinOrderExecution.Fingerprint }; return "" }(),
 		JoinOrderRelationOrder: func() []int { if s.joinOrderExecution != nil { return append([]int(nil), s.joinOrderExecution.RelationOrder...) }; return nil }(),
 		JoinOrderExecutionSteps: func() []JoinOrderExecutionStep { if s.joinOrderExecution == nil { return nil }; return cloneJoinOrderExecutionDescriptor(s.joinOrderExecution).Steps }(),
+		JoinOrderJoinNodeIDsInExecutionOrder: func() []string { if s.joinOrderExecution == nil { return nil }; return append([]string(nil), s.joinOrderExecution.JoinNodeIDsInExecutionOrder...) }(),
 		ExecutionID: s.executionID,
 		NextErrors: s.nextErrors, Closed: s.closed, Completed: s.completed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
@@ -481,7 +485,12 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		instrumentTableIterator(it.inner, stats)
 	case *streamJoinIterator:
 		it.stats = stats
-		it.nodeID = stats.operatorNodeIDs("Join")["Join"]
+		if stats.joinNodeInstrumentationIndex < len(stats.joinNodeIDsInPhysicalOrder) {
+			it.nodeID = stats.joinNodeIDsInPhysicalOrder[stats.joinNodeInstrumentationIndex]
+			stats.joinNodeInstrumentationIndex++
+		} else {
+			it.nodeID = stats.operatorNodeIDs("Join")["Join"]
+		}
 		instrumentTableIterator(it.left, stats)
 	case *localGroupStreamingIterator:
 		it.stats = stats
@@ -574,6 +583,11 @@ func (t *Table) iterateWithStats(joinPlan *JoinOrderPlan) (TableRowIterator, *Ta
 	plan := t.Plan()
 	stats := newTableExecutionStats(plan)
 	stats.joinOrderExecution = cloneJoinOrderExecutionDescriptor(t.joinOrderExecution)
+	if stats.joinOrderExecution != nil {
+		ids := stats.joinOrderExecution.JoinNodeIDsInExecutionOrder
+		stats.joinNodeIDsInPhysicalOrder = make([]string, len(ids))
+		for i := range ids { stats.joinNodeIDsInPhysicalOrder[i] = ids[len(ids)-1-i] }
+	}
 	if joinPlan != nil {
 		if stats.joinOrderExecution != nil && !equalJoinOrderRelationIndexes(stats.joinOrderExecution.RelationOrder, joinPlan.RelationOrder) {
 			_ = inner.Close()
