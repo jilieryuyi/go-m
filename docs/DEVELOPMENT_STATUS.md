@@ -1421,3 +1421,11 @@ After successful right-side materialization, streaming Join drops the original b
 - Extended frontier retention to reserve both the smallest-row state and the highest per-key NDV state, in addition to the existing feedback-baseline protection. Newly reserved states are marked heuristic.
 - This isolates a frontier-policy counterexample; it is not yet an end-to-end optimizer graph proving a globally suboptimal returned plan. Details: docs/P10-1218.md.
 - Validation remains pending: gofmt, focused/full tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1219 — Independent continuation reservations
+
+- Code review found that P10-1218's low-row reservation returned early when its candidate was already in Top-K, preventing the high-NDV reserve from running. Refactored the helper so low-row and high-NDV reservations are independent while both protect the existing feedback baseline.
+- Strengthened the 129-state regression to assert that the minimum-row candidate is already retained by work-only Top-K while the high-NDV candidate is not. This specifically covers the previously missed early-return branch.
+- This fixes reserve composition but is not yet an end-to-end optimizer graph proof. Details: docs/P10-1219.md.
+- Validation remains pending: gofmt, focused/full Go tests, race, vet, and exact-HEAD CI.
