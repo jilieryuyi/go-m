@@ -1,3 +1,8 @@
+## P10-827 — Delayed Table.Buffer terminal iterator cleanup
+
+Fixed a lifecycle defect in `delayedBufferIterator`: a permanent error from the buffered snapshot iterator previously marked the wrapper closed without closing or releasing its inner iterator, and subsequent `Next` calls incorrectly appeared as normal EOF. The wrapper now closes and drops the inner iterator on terminal failure, preserves the original error, joins any close failure, and replays the terminal/close result on later calls. Added a regression test proving one-time cleanup, reference release, and stable error replay when both reading and closing fail.
+
+Validation is pending. The regression test has been committed but has not been executed in this environment. CI runner allocation failures must not be interpreted as a passing test run.
 ## P10-826 — Join tail output ownership across EvaluationContexts
 
 Extended the RightSemi/RightAnti ownership regression coverage to multiple emitted build-side rows and multiple EvaluationContexts. Each emitted row must detach exactly one output charge in the context that receives it; subsequent iterator calls may use a different context without moving or refunding previously detached output charges. The test also verifies that iterator Close releases iterator-owned build state while all emitted-row charges remain with their respective consumers. Test file: `runtime/table_join_right_semi_anti_multi_context_test.go`.
