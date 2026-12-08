@@ -1,3 +1,4 @@
+- [P10-800 — Next after explicit Close](docs/P10-800.md)
 - [P10-799 — Stable repeated EOF and Close lifecycle](docs/P10-799.md)
 - [P10-798 — Close after three EvaluationContext handoffs](docs/P10-798.md)
 - [P10-797 — Close refunds retained budget after Distinct comparer failure](docs/P10-797.md)
