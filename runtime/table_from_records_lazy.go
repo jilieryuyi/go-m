@@ -119,9 +119,6 @@ func TableFromRecordsValue(records Value, context *EvaluationContext) (*Table, e
 // MissingField.UseNull synthesizes nulls; MissingField.Ignore is unsupported.
 func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if err := reserveTableSchemaBytes(context, int64(len(columnNames)), "Table.FromRecords explicit schema"); err != nil {
-		return nil, err
-	}
 	columns := make([]TableColumn, len(columnNames))
 	for i, name := range columnNames {
 		columns[i] = TableColumn{Name: name, TypeName: "any", Optional: missingField == missingFieldUseNull}
@@ -135,7 +132,7 @@ func TableFromRecordsValueWithSchema(records Value, columns []TableColumn, expli
 	return tableFromRecordsValueWithSchema(records, columns, explicitColumns, missingField, context)
 }
 
-func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []TableColumn, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
+func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []TableColumn, explicitColumns bool, missingField int64, context *EvaluationContext) (_ *Table, resultErr error) {
 	if records.Kind() != KindList { return nil, fmt.Errorf("Table.FromRecords expects a list: %w", ErrTypeMismatch) }
 	if missingField != missingFieldError && missingField != missingFieldUseNull {
 		if missingField == missingFieldIgnore {
@@ -144,6 +141,9 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 		return nil, fmt.Errorf("Table.FromRecords invalid missingField value %d", missingField)
 	}
 	if context == nil { context = NewEvaluationContext() }
+	reservation := newRetainedByteReservation(context)
+	published := false
+	defer func() { if !published { reservation.Release() } }()
 
 	columns := explicitColumnsSchema
 	if !explicitColumns {
@@ -157,7 +157,7 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 		if first.Kind() != KindRecord { return nil, fmt.Errorf("Table.FromRecords item 0: %w: expected record", ErrTypeMismatch) }
 		fieldCount := len(first.record)
 		if first.lazyFields != nil { fieldCount = len(first.lazyFields) }
-		if err := reserveTableSchemaBytes(context, int64(fieldCount), "Table.FromRecords inferred schema"); err != nil {
+		if err := reservation.ReserveSchema(int64(fieldCount), "Table.FromRecords inferred schema"); err != nil {
 			return nil, err
 		}
 		columns = make([]TableColumn, fieldCount)
@@ -173,15 +173,19 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 	}
 	// Reserve all three retained schema snapshots atomically: the iterator
 	// factory's detached schema plus NewLazyTable's validation and table copies.
-	if err := reserveTableSchemaBytes(context, 3*int64(len(columns)), "Table.FromRecords retained schema"); err != nil {
+	if err := reservation.ReserveSchema(3*int64(len(columns)), "Table.FromRecords retained schema"); err != nil {
 		return nil, err
 	}
 	columnCopy := cloneTableColumns(columns)
-	return NewLazyTable(columnCopy, func() (TableRowIterator, error) {
+	table, err := NewLazyTable(columnCopy, func() (TableRowIterator, error) {
 		// columnCopy is immutable after construction and safely shared by
 		// independent iterators; avoid cloning it on every traversal.
 		return &recordsTableIterator{records: records, columns: columnCopy, missingField: missingField}, nil
 	})
+	if err != nil { return nil, err }
+	reservation.Detach()
+	published = true
+	return table, nil
 }
 
 // tableColumnsFromTypeValue converts type table[record[...]] into the stable
