@@ -1,3 +1,9 @@
+## P10-1155 — Persistent tracker shutdown and recovery retries
+
+Added lifecycle regression coverage for failed final flush, lock-release failure, retry, idempotent Close, and startup load failure. Tests assert pending observations survive failed flushes, the lifecycle lock is not released before persistence succeeds, a release retry does not repeat a successful Save, and startup failures release acquired locks. The implementation's existing retry semantics are now explicitly guarded. Details: `docs/P10-1155.md`.
+
+Validation remains pending; no local Go test, race, vet, or fuzz pass is claimed.
+
 ## P10-1154 — Snapshot path identity and filesystem boundaries
 
 Hardened snapshot loading against symlink and non-regular path slots. The reader now Lstats before opening, validates the opened handle is regular, and compares file identity with `os.SameFile` to detect path replacement between checks. Added tests for symlink rejection without modifying its target and explicit directory rejection. Details: `docs/P10-1154.md`.
