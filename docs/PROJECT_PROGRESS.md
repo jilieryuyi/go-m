@@ -1,3 +1,7 @@
+## P10-891 — nested transform cancellation and committed-cell retry
+
+Added M-source regression coverage for cancellation after an inner TransformColumns callback commits a cell but before outer TransformRows publishes its list item. A fresh-context retry must publish the committed value without replaying the callback, and subsequent rows must continue. Regression-only; no runtime/API/dependency changes.
+
 ## P10-890 — nested TransformColumns / TransformRows context handoff
 
 Added an M-source integration regression for `Table.FromRows -> Table.TransformColumns -> Table.TransformRows`. Successive generated list items are requested using distinct EvaluationContexts, then validated for transformed values and EOF behavior. Covers parser/stdlib integration, nested lazy iterator ownership, memoization, and context handoff. Runtime behavior and public APIs unchanged.

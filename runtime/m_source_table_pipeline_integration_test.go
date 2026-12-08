@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -198,5 +199,92 @@ func TestMSourceNestedTransformColumnsAndRowsAcrossContexts(t *testing.T) {
 	}
 	if _, err := value.ListItem(NewEvaluationContext(), 3); !errors.Is(err, ErrListIndexOutOfRange) {
 		t.Fatalf("nested list EOF error=%v, want ErrListIndexOutOfRange", err)
+	}
+}
+
+
+// P10-891 exercises cancellation between an inner TransformColumns cell
+// commit and the outer TransformRows list-item publication.
+func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	gateCalls := 0
+	gate := FunctionValue(&NativeFunction{
+		Name: "GateAndCancelOnce",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			gateCalls++
+			if len(args) != 1 {
+				return Value{}, ErrTypeMismatch
+			}
+			n, ok := args[0].Number()
+			if !ok {
+				return Value{}, ErrTypeMismatch
+			}
+			if gateCalls == 1 {
+				cancel()
+			}
+			return NumberFromInt64(n.Num().Int64() * 2), nil
+		},
+	})
+
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("GateAndCancelOnce", gate); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`let
+		input = Table.FromRows(
+			{{1, 10}, {2, 20}},
+			{"id", "amount"}
+		),
+		columns = Table.TransformColumns(
+			input,
+			{{"amount", each GateAndCancelOnce(_), type number}}
+		),
+		rows = Table.TransformRows(columns, each _)
+	in
+		rows`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse nested cancellation query: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil {
+		t.Fatalf("evaluate nested cancellation query: %v", err)
+	}
+	if value.Kind() != KindList {
+		t.Fatalf("nested query returned %v, want list", value.Kind())
+	}
+
+	if _, err := value.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first demand error=%v, want context.Canceled", err)
+	}
+	if gateCalls != 1 {
+		t.Fatalf("inner callback calls after cancellation=%d, want 1", gateCalls)
+	}
+
+	row, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("retry first item: %v", err)
+	}
+	amount, found, err := row.FieldWithContext("amount", NewEvaluationContext())
+	if err != nil || !found || amount.String() != "20" {
+		t.Fatalf("resumed amount=(%v,%t,%v), want 20", amount, found, err)
+	}
+	if gateCalls != 1 {
+		t.Fatalf("committed inner callback replayed on retry: calls=%d, want 1", gateCalls)
+	}
+
+	second, err := value.ListItem(NewEvaluationContext(), 1)
+	if err != nil {
+		t.Fatalf("second item: %v", err)
+	}
+	amount, found, err = second.FieldWithContext("amount", NewEvaluationContext())
+	if err != nil || !found || amount.String() != "40" {
+		t.Fatalf("second amount=(%v,%t,%v), want 40", amount, found, err)
+	}
+	if gateCalls != 2 {
+		t.Fatalf("callback calls after second item=%d, want 2", gateCalls)
 	}
 }
