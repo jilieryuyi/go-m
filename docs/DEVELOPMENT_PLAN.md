@@ -1,3 +1,7 @@
+## P10-815 — Audit adjacent table/list adapter ownership
+
+Continue auditing adapters that retain a Table or iterator inside lazy list generators. For each adapter, distinguish retryable transient failure from terminal failure and clean EOF; release the owning source only on terminal transitions, preserve it for retry, and pin behavior with source-close and retained-reference tests.
+
 ## P10-813 — ExpandListColumn transient item retry retention
 
 Added a regression for a generated list whose first item request fails transiently and succeeds under a fresh EvaluationContext. Verify that the active list cursor and pending row survive the retry boundary and are released exactly once on explicit Close. Next audit other lazy list-owning table adapters for the same cancellation/retry/early-close lifecycle.
