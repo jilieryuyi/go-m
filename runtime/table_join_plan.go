@@ -1195,8 +1195,17 @@ func joinOrderMapKeyFingerprint[T any](values map[string]T) (uint64, uint64) {
 }
 
 func joinOrderNestedMapKeyFingerprint(values map[string]map[string]uint64) (uint64, uint64) {
-	var sum, xor uint64
+	sum, xor, _, _ := joinOrderNestedMapKeyFingerprintWithCounts(values)
+	return sum, xor
+}
+
+// joinOrderNestedMapKeyFingerprintWithCounts computes the same compatibility
+// fingerprint while also returning the outer-map and nested-bucket counts.
+// Callers that need these counts avoid a second traversal of the outer map.
+func joinOrderNestedMapKeyFingerprintWithCounts(values map[string]map[string]uint64) (sum, xor uint64, outerMaps, bucketCount int) {
 	for outerKey, buckets := range values {
+		outerMaps++
+		bucketCount += len(buckets)
 		innerSum, innerXOR := joinOrderMapKeyFingerprint(buckets)
 		hash := uint64(14695981039346656037)
 		for i := 0; i < len(outerKey); i++ {
@@ -1214,7 +1223,7 @@ func joinOrderNestedMapKeyFingerprint(values map[string]map[string]uint64) (uint
 		sum += hash
 		xor ^= hash
 	}
-	return sum, xor
+	return sum, xor, outerMaps, bucketCount
 }
 
 type joinOrderParetoPruneStats struct {
@@ -1561,14 +1570,11 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 	for _, state := range states {
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
-		vs, vx := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+		vs, vx, histogramMaps, histogramBuckets := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
 		group := groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
 		groups[group]++
-		estimate.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
-		for _, buckets := range state.valueFrequency {
-			estimate.FingerprintEntries += len(buckets)
-			estimate.FingerprintBuckets += len(buckets)
-		}
+		estimate.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
+		estimate.FingerprintBuckets += histogramBuckets
 	}
 	estimate.CompatibilityGroups = len(groups)
 	n := uint64(len(states))
@@ -1722,15 +1728,13 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	groups := make(map[groupKey][]string)
 	groupOrder := make([]groupKey, 0, len(states))
 	for key, state := range states {
-		if stats != nil {
-			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency)
-			for _, buckets := range state.valueFrequency {
-					stats.FingerprintBuckets += len(buckets)
-				}
-		}
 		distinctSum, distinctXOR := joinOrderMapKeyFingerprint(state.distinct)
 		maxSum, maxXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
-		valueSum, valueXOR := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+		valueSum, valueXOR, histogramMaps, histogramBuckets := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
+		if stats != nil {
+			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
+			stats.FingerprintBuckets += histogramBuckets
+		}
 		group := groupKey{
 			feedbackApplied: state.feedbackApplied,
 			distinctKeys: len(state.distinct),
