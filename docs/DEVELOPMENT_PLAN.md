@@ -1,3 +1,10 @@
+## P10-1047 — Verify Distinct reserves working memory before forcing rows
+
+- [x] Add a one-byte-below-boundary working-set reservation regression.
+- [x] Assert lazy row fields are not forced before reservation succeeds.
+- [x] Assert failed reservation refunds all temporary bytes.
+- [ ] Run gofmt, focused tests, full suite, race, and vet on exact HEAD.
+
 ## P10-1046 — Prove Distinct fingerprint collisions cannot change results
 
 - [x] Add many unequal fallback candidates sharing one shape fingerprint.
