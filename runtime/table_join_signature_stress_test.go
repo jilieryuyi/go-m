@@ -805,3 +805,42 @@ func TestJoinOrderStateSignatureIgnoresZeroOrphanMaximumFrequency(t *testing.T) 
 		t.Fatalf("zero orphan frequency changed semantic signature: got %q want %q", got, want)
 	}
 }
+
+func TestJoinOrderDPDominanceRequiresZeroFrequencyValueKeyMembership(t *testing.T) {
+	left := joinOrderDPState{
+		rows: 20,
+		work: 10,
+		distinct: map[string]uint64{"k": 2},
+		maxFrequency: map[string]uint64{"k": 10},
+		valueFrequency: map[string]map[string]uint64{"k": {"left-only": 0}},
+	}
+	right := joinOrderDPState{
+		rows: 20,
+		work: 20,
+		distinct: map[string]uint64{"k": 2},
+		maxFrequency: map[string]uint64{"k": 10},
+		valueFrequency: map[string]map[string]uint64{"k": {"right-only": 0}},
+	}
+
+	if joinOrderDPStateDominates(left, right) {
+		t.Fatal("left state must not dominate a different zero-frequency value domain")
+	}
+	if joinOrderDPStateDominates(right, left) {
+		t.Fatal("right state must not dominate a different zero-frequency value domain")
+	}
+}
+
+func TestJoinOrderDPDominanceAcceptsMatchingZeroFrequencyValueKeys(t *testing.T) {
+	left := joinOrderDPState{
+		rows: 20,
+		work: 10,
+		distinct: map[string]uint64{"k": 2},
+		maxFrequency: map[string]uint64{"k": 10},
+		valueFrequency: map[string]map[string]uint64{"k": {"shared": 0}},
+	}
+	right := left
+	right.work = 20
+	if !joinOrderDPStateDominates(left, right) {
+		t.Fatal("matching zero-frequency value keys should remain comparable")
+	}
+}
