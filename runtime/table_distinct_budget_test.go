@@ -327,7 +327,7 @@ func TestTableDistinctFallbackFingerprintIsOrderIndependentAndShapeAware(t *test
 	}
 
 	differentShape, err := RecordValue(
-		RecordField{Name: "items", Value: RecordValueMustForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
+		RecordField{Name: "items", Value: mustRecordValueForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
 		RecordField{Name: "meta", Value: TextValue("x")},
 	)
 	if err != nil { t.Fatal(err) }
@@ -338,7 +338,7 @@ func TestTableDistinctFallbackFingerprintIsOrderIndependentAndShapeAware(t *test
 	}
 }
 
-func RecordValueMustForDistinctTest(t *testing.T, fields ...RecordField) Value {
+func mustRecordValueForDistinctTest(t *testing.T, fields ...RecordField) Value {
 	t.Helper()
 	value, err := RecordValue(fields...)
 	if err != nil { t.Fatal(err) }
@@ -348,15 +348,15 @@ func RecordValueMustForDistinctTest(t *testing.T, fields ...RecordField) Value {
 func TestTableDistinctFallbackShapeBucketsPreserveStructuralEquality(t *testing.T) {
 	listOne := ListValue(NumberFromInt64(1))
 	listTwo := ListValue(NumberFromInt64(2))
-	recordOne := RecordValueMustForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
-	recordTwo := RecordValueMustForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
+	recordOne := mustRecordValueForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	recordTwo := mustRecordValueForDistinctTest(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
 	rows := []Value{
-		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: listOne}),
-		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: listOne}),
-		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: recordOne}),
-		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: recordOne}),
-		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: listTwo}),
-		RecordValueMustForDistinctTest(t, RecordField{Name: "payload", Value: recordTwo}),
+		mustRecordValueForDistinctTest(t, RecordField{Name: "payload", Value: listOne}),
+		mustRecordValueForDistinctTest(t, RecordField{Name: "payload", Value: listOne}),
+		mustRecordValueForDistinctTest(t, RecordField{Name: "payload", Value: recordOne}),
+		mustRecordValueForDistinctTest(t, RecordField{Name: "payload", Value: recordOne}),
+		mustRecordValueForDistinctTest(t, RecordField{Name: "payload", Value: listTwo}),
+		mustRecordValueForDistinctTest(t, RecordField{Name: "payload", Value: recordTwo}),
 	}
 	table, err := NewTable([]TableColumn{{Name: "payload"}}, rows)
 	if err != nil { t.Fatal(err) }
