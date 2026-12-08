@@ -230,7 +230,15 @@ func tableFillUp(args []Value, ctx *EvaluationContext) (Value, error) {
 	for name := range selected {
 		if _, ok := available[name]; !ok { return Value{}, fmt.Errorf("Table.FillUp: column %q not found", name) }
 	}
-	result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	staging := newRetainedByteReservation(ctx)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, table.columns, "Table.FillUp input schema snapshot"); err != nil { return Value{}, err }
+	columns := table.Columns()
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.FillUp"); err != nil { return Value{}, err }
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &fillUpTableIterator{source:table, selected:selected}, nil
 	})
 	if err != nil { return Value{}, err }
