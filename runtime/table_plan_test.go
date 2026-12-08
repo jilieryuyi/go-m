@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -573,9 +574,44 @@ func TestTablePlanNodeIDsPreserveWideAndNestedPaths(t *testing.T) {
 }
 
 func BenchmarkTablePlanNodeIDFormatting(b *testing.B) {
+	parent := "n0.12.345.6789"
+	b.Run("BuilderAppendInt", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = tablePlanChildNodeID(parent, i%1000)
+		}
+	})
+	b.Run("FmtSprintfBaseline", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = fmt.Sprintf("%s.%d", parent, i%1000)
+		}
+	})
+}
+
+func BenchmarkCloneTablePlanNodeWide(b *testing.B) {
+	const width = 128
+	root := TablePlanNode{
+		Operation: "Root",
+		Children:  make([]TablePlanNode, width),
+	}
+	for i := range root.Children {
+		root.Children[i] = TablePlanNode{
+			ID:            "n0." + strconv.Itoa(i),
+			Operation:     "Branch",
+			OutputColumns: []string{"id", "name", "value"},
+			ColumnLineage: []ColumnLineage{{
+				OutputName:   "value",
+				SourceName:   "source",
+				SourcePath:   []string{"nested", "value"},
+				SourceColumns: []string{"a", "b"},
+			}},
+		}
+	}
 	b.ReportAllocs()
+	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = tablePlanChildNodeID("n0.12.345.6789", i%1000)
+		_ = cloneTablePlanNode(root)
 	}
 }
 
