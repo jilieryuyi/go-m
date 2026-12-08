@@ -498,6 +498,16 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// continue with the right-side tail rather than polling the left source
 		// again or publishing unmatched build rows in the canceled turn.
 		it.leftDone = true
+		// Probe EOF is durable. Release the exhausted source immediately,
+		// even when a right-side tail remains to be emitted. A retry after
+		// cancellation resumes from leftDone and never needs this iterator.
+		left := it.left
+		it.left = nil
+		if left != nil {
+			if closeErr := invokeTableIteratorClose(left); closeErr != nil {
+				return false, fmt.Errorf("join probe iterator close: %w", closeErr)
+			}
+		}
 		if err := ctx.HostContext().Err(); err != nil { return false, err }
 		return false, nil
 	}
