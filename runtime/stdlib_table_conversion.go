@@ -176,13 +176,16 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	if itemCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
 	rows := make([]Value, 0)
-	var activeSplitReservation *retainedByteReservation
-	var activeSplitScratchBytes int64
+	// All output-owned charges are transactional: if any later row, splitter,
+	// or table materialization fails, no partial constructor result is published.
+	outputReservation := newRetainedByteReservation(ctx)
+	published := false
 	defer func() {
-		if activeSplitReservation != nil {
-			activeSplitReservation.Release()
+		if !published {
+			outputReservation.Release()
 		}
 	}()
+	var activeSplitScratchBytes int64
 	for index := int64(0); index < itemCount; index++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err) }
@@ -201,12 +204,9 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 			// one Value per part. A comma-count upper bound is safe even when
 			// quoted commas are present, and lets us reserve before either
 			// temporary allocation is created.
-			activeSplitReservation = newRetainedByteReservation(ctx)
 			var reserveErr error
-			activeSplitScratchBytes, reserveErr = reserveTableFromListSplitScratch(activeSplitReservation, text)
+			activeSplitScratchBytes, reserveErr = reserveTableFromListSplitScratch(outputReservation, text)
 			if reserveErr != nil {
-				activeSplitReservation.Release()
-				activeSplitReservation = nil
 				return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, reserveErr)
 			}
 			parts, splitErr := splitDelimitedCSV(text, ",")
@@ -249,10 +249,10 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 				// The final output field contains a list of all remaining values.
 			}
 		}
-		if err := reserveTableConversionBytes(ctx, 1, int64(columnCount), "Table.FromList"); err != nil {
+		if err := reserveTableConversionBytesWithReservation(outputReservation, 1, int64(columnCount), "Table.FromList"); err != nil {
 			return Value{}, fmt.Errorf("item %d: %w", index, err)
 		}
-		if err := ctx.consumeBytes(24); err != nil {
+		if err := outputReservation.Reserve(24); err != nil {
 			return Value{}, fmt.Errorf("Table.FromList item %d result slot: %w", index, err)
 		}
 		fields := make([]RecordField, columnCount)
@@ -265,7 +265,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 					// and build the Value directly to avoid ListValue's defensive
 					// second slice copy.
 					remainingCount := splitLength - int64(columnIndex)
-					if err := reserveTableConversionBytes(ctx, 1, remainingCount, "Table.FromList ExtraValues.List"); err != nil {
+					if err := reserveTableConversionBytesWithReservation(outputReservation, 1, remainingCount, "Table.FromList ExtraValues.List"); err != nil {
 						return Value{}, fmt.Errorf("item %d: %w", index, err)
 					}
 					remaining := make([]Value, int(remainingCount))
@@ -290,14 +290,12 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		row, rowErr := RecordValue(fields...)
 		if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr) }
 		rows = append(rows, row)
-		if activeSplitReservation != nil {
-			// The split parts/Value staging arrays are row-local. The source
-			// text bytes are now represented by strings retained in the row.
-			if err := activeSplitReservation.ReleaseBytes(activeSplitScratchBytes); err != nil {
+		if activeSplitScratchBytes > 0 {
+			// Split staging arrays are row-local; keep only the source text
+			// bytes in the transaction because the output row retains them.
+			if err := outputReservation.ReleaseBytes(activeSplitScratchBytes); err != nil {
 				return Value{}, fmt.Errorf("Table.FromList item %d splitter scratch release: %w", index, err)
 			}
-			activeSplitReservation.Detach()
-			activeSplitReservation = nil
 			activeSplitScratchBytes = 0
 		}
 	}
@@ -306,6 +304,8 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	for i, name := range columnNames { columns[i] = TableColumn{Name: name, TypeName: "any"} }
 	table, err := newTableFromNormalizedRowsWithContext(columns, rows, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
+	outputReservation.Detach()
+	published = true
 	return TableValue(table), nil
 }
 
