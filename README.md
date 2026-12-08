@@ -1,3 +1,4 @@
+- [P10-793 — Completed predicate dependency before budget failure](docs/P10-793.md)
 - [P10-792 — Join → Project → Filter predicate dependency byte-budget recovery](docs/P10-792.md)
 - [P10-791 — Join → Project → Filter predicate cancellation recovery](docs/P10-791.md)
 - [P10-790 — Join → Project → Filter dependency and lazy-field semantics](docs/P10-790.md)
