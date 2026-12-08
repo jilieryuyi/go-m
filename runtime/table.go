@@ -207,18 +207,12 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 	type cloneFrame struct {
 		source      *TablePlanNode
 		targetIndex int
-		childStart  int
-		childCount  int
 	}
-	pairs := make([]cloneFrame, 1, 8)
+	pairs := make([]cloneFrame, 1, len(node.Children)+1)
 	pairs[0] = cloneFrame{source: &node, targetIndex: -1}
-	nodeStorage := make([]TablePlanNode, 0)
+	nodeStorage := make([]TablePlanNode, 0, len(node.Children))
 	for cursor := 0; cursor < len(pairs); cursor++ {
 		source := pairs[cursor].source
-		childStart := len(nodeStorage)
-		childCount := len(source.Children)
-		pairs[cursor].childStart = childStart
-		pairs[cursor].childCount = childCount
 		for i := range source.Children {
 			sourceChild := &source.Children[i]
 			targetChild := *sourceChild
@@ -231,20 +225,25 @@ func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
 		}
 	}
 
+	// Frames and nodeStorage are both populated breadth-first. Child ranges
+	// can be reconstructed from source child counts without storing offsets.
 	targetFor := func(frame *cloneFrame) *TablePlanNode {
 		if frame.targetIndex < 0 {
 			return &clone
 		}
 		return &nodeStorage[frame.targetIndex]
 	}
+	childOffset := 0
 	for i := range pairs {
 		frame := &pairs[i]
-		if frame.childCount == 0 {
+		childCount := len(frame.source.Children)
+		if childCount == 0 {
 			targetFor(frame).Children = nil
 			continue
 		}
-		end := frame.childStart + frame.childCount
-		targetFor(frame).Children = nodeStorage[frame.childStart:end:end]
+		end := childOffset + childCount
+		targetFor(frame).Children = nodeStorage[childOffset:end:end]
+		childOffset = end
 	}
 
 	// Batch the mutable OutputColumns slice containers across the full tree.
