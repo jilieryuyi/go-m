@@ -1,3 +1,4 @@
+- [P10-1305 — Pareto strategy calibration metrics and CI triage](docs/P10-1305.md)
 - [P10-1304 — Pareto strategy calibration matrix](docs/P10-1304.md)
 - [P10-1303 — Sampled Pareto frontier diagnostics](docs/P10-1303.md)
 - [P10-1302 — Pareto pruning structural cost model](docs/P10-1302.md)
