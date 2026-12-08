@@ -52,20 +52,21 @@ func PlanJoinPhysical(kind JoinKind, stats TableOperatorStats, memoryBudgetBytes
 		Kind: kind,
 		BuildSide: JoinBuildSideRight,
 		PreferredStrategy: decision.Strategy,
-		ExecutableStrategy: JoinStrategyHash,
+		ExecutableStrategy: decision.Strategy,
 		Cost: decision.Hash,
 		NestedLoopCost: decision.NestedLoopCost,
 		MemoryBudgetBytes: memoryBudgetBytes,
-		Executable: decision.Strategy == JoinStrategyHash,
+		Executable: decision.Strategy == JoinStrategyHash || decision.Strategy == JoinStrategyNestedLoop,
 		Reason: decision.Reason,
 	}
 	if !plan.Executable {
-		if decision.Strategy == JoinStrategyNestedLoop {
-			plan.Reason = "cost model prefers nested loop, but nested loop execution is not implemented"
-		}
 		return plan, nil
 	}
-	plan.Reason = "hash join is executable with the current right-build iterator"
+	if decision.Strategy == JoinStrategyNestedLoop {
+		plan.Reason = "nested-loop join is executable with the current right-side materialization"
+	} else {
+		plan.Reason = "hash join is executable with the current right-build iterator"
+	}
 	return plan, nil
 }
 
@@ -87,10 +88,10 @@ func (t *Table) JoinLazyWithPhysicalPlan(right *Table, leftKeys, rightKeys []str
 	if plan.BuildSide != JoinBuildSideRight {
 		return nil, fmt.Errorf("physical join build side %s is not supported by the streaming iterator", plan.BuildSide)
 	}
-	joined, err := t.JoinLazy(right, leftKeys, rightKeys, plan.Kind)
+	joined, err := t.joinLazyWithStrategy(right, leftKeys, rightKeys, plan.Kind, plan.ExecutableStrategy)
 	if err != nil {
 		return nil, err
 	}
-	joined.planDetails = fmt.Sprintf("%s, physical=hash, build=%s", joined.planDetails, plan.BuildSide)
+	joined.planDetails = fmt.Sprintf("%s, physical=%s, build=%s", joined.planDetails, plan.ExecutableStrategy, plan.BuildSide)
 	return joined, nil
 }
