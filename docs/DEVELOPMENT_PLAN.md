@@ -524,3 +524,4 @@ Added lazy RightOuter and LeftAnti/RightAnti Join → Filter regressions. This c
 ## P10-774 — Distinct comparer cancellation and retry state
 
 Added coverage for custom comparer success followed by cancellation and transient comparer failure. Audited retained-byte reservation transfer and Project+Distinct nested cleanup. Next verify structural `valueEqualityState` retry cursor semantics and fused projection cleanup under cancellation and budget-transfer failure.
+- [x] Drop the right-side schema snapshot reference after the final tail entry commits.
