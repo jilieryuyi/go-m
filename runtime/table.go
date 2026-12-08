@@ -2280,7 +2280,14 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		if !hashable {
 			fallbackFingerprint = tableDistinctFallbackFingerprint(fields)
 		}
-		rowFieldBytes := fieldCount * 24
+		// The reservation covers at least the declared schema width, even
+		// when this particular record has fewer materialized fields. Refund
+		// the full amount charged, not merely the observed field count.
+		scratchFieldCount := reservedFields
+		if fieldCount > scratchFieldCount {
+			scratchFieldCount = fieldCount
+		}
+		rowFieldBytes := scratchFieldCount * 24
 		if err := workingSet.ReleaseBytes(rowFieldBytes); err != nil {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector release: %w", rowIndex, err)
 		}
