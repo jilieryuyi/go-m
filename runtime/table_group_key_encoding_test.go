@@ -112,3 +112,26 @@ func TestTableScalarKeyEncodingMatchesSemanticEquality(t *testing.T) {
 		}
 	}
 }
+
+
+// P10-1058: fixed key framing overhead is reserved before scalar encoding.
+func TestTableKeyBuilderInitialCapacity(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	for _, test := range []struct {
+		name string
+		count int
+		want int
+	}{
+		{name: "negative", count: -1, want: 0},
+		{name: "zero", count: 0, want: 0},
+		{name: "one", count: 1, want: 8},
+		{name: "many", count: 17, want: 136},
+		{name: "overflow", count: maxInt/8 + 1, want: maxInt},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := tableKeyBuilderInitialCapacity(test.count); got != test.want {
+				t.Fatalf("initial capacity = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
