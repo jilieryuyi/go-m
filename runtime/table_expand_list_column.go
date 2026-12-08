@@ -83,6 +83,10 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 					continue
 				}
 				it.clearPending()
+				// Empty lists do not emit a row. Their detached source fields and
+				// per-row bookkeeping are no longer live, so return that temporary
+				// reservation before scanning the next source row in this Next call.
+				workingSet.Release()
 				continue
 			}
 			it.clearPending()
