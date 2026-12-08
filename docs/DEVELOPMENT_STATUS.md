@@ -1,3 +1,8 @@
+## P10-917 — failed reservation transfer rollback guarantees
+
+Added regression coverage for failed retained-byte reservation transfers. Both failed initial transfer and failed subsequent transfer must preserve the current owner, token balance, unrelated charges, and destination balance; the token remains releasable and reusable after a failed attempt. Existing production logic already implements destination-first transactional transfer, so this step is test-only. Details: `docs/P10-917.md`.
+- Validation remains pending; CI runner execution is unreliable and local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-916 — materialized Table.ToColumns capacity contract
 
 Audited and regression-tested the existing exact-capacity materialized `Table.ToColumns` implementation. Added populated-table checks for exact per-column capacities and atomic reservation accounting, plus an empty-table check for schema preservation and zero-capacity inner slices. Details: `docs/P10-916.md`.
