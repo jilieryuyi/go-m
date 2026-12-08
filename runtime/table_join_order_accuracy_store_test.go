@@ -489,6 +489,7 @@ func TestPersistentJoinAccuracyTrackerConcurrentObservations(t *testing.T) {
 type testLifecycleJoinAccuracyStore struct {
 	testJoinAccuracyStore
 	releaseCalls int
+	saveCalls int
 	releaseFailures int
 	loadErr error
 }
@@ -501,6 +502,7 @@ func (store *testLifecycleJoinAccuracyStore) Load() (JoinOrderAccuracySnapshot, 
 }
 
 func (store *testLifecycleJoinAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot) error {
+	store.saveCalls++
 	return store.testJoinAccuracyStore.Save(snapshot)
 }
 
@@ -556,7 +558,7 @@ func TestPersistentJoinAccuracyTrackerCloseRetriesFlushAndLockRelease(t *testing
 
 	// A failed release must leave Close retryable and must not discard the
 	// release callback. The next Close retries only release, not Save.
-	savesBeforeRetry := store.hasSnapshot
+	savesBeforeRetry := store.saveCalls
 	if err := persistent.Close(); err != nil {
 		t.Fatalf("close retry should release lock: %v", err)
 	}
@@ -569,8 +571,8 @@ func TestPersistentJoinAccuracyTrackerCloseRetriesFlushAndLockRelease(t *testing
 	if store.releaseCalls != 2 {
 		t.Fatalf("idempotent Close repeated release: calls=%d", store.releaseCalls)
 	}
-	if !savesBeforeRetry {
-		t.Fatal("final flush did not persist snapshot")
+	if savesBeforeRetry != 1 || store.saveCalls != savesBeforeRetry {
+		t.Fatalf("release retry should not repeat successful flush: saves before=%d after=%d", savesBeforeRetry, store.saveCalls)
 	}
 }
 
