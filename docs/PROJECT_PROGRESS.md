@@ -5272,3 +5272,8 @@ Added 100-round deterministic randomized map-insertion-order coverage for canoni
 ## P10-1191 — Reuse Join DP transition scratch buffers
 
 Reused candidate predicate-index and residual-selectivity-factor scratch slices across sequential Join DP transitions, eliminating two recurring temporary-slice allocations per candidate expansion without retaining scratch storage in DP states or public plans. Existing chain/topology benchmarks cover 8, 10, and 12 relations, but no performance claim is made until they execute. CI investigation: five push jobs fail before exposing any steps; the Jobs API has no step records and log download returns 404 BlobNotFound, so the cause remains unresolved. Local Go tests and benchmarks were not run. Details: `docs/P10-1191.md`.
+
+
+## P10-1192 — Precompute Join predicate ranking keys
+
+Changed connecting-predicate ordering to compute each predicate's estimated denominator and formatted tie-break identity once, then sort the prepared records. This preserves the prior ascending denominator/identity order while removing repeated string construction from the O(N log N) sort comparator. The rank records use a per-optimization reusable scratch slice. Existing 8/10/12-relation star and sparse topology benchmarks cover the intended workload. Tests/benchmarks have not been run locally; no measured speedup is claimed. Details: `docs/P10-1192.md`.
