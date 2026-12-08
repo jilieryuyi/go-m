@@ -22,6 +22,13 @@ type JoinCostInput struct {
 	DistinctKeysObserved bool
 	DuplicateRowsObserved bool
 	MaxBucketRowsObserved bool
+	// StatisticsDataVersion identifies the table-data generation used to collect
+	// the distribution counters. It is comparable only when both version flags are set.
+	StatisticsDataVersion uint64
+	CurrentDataVersion uint64
+	HasStatisticsDataVersion bool
+	HasCurrentDataVersion bool
+	StatisticsVersionConflict bool
 }
 
 // JoinStatisticsQuality describes how much trust the cost model can place
@@ -53,6 +60,34 @@ func (quality JoinStatisticsQuality) String() string {
 	}
 }
 
+// JoinStatisticsFreshness describes whether the counters refer to the current
+// table-data generation. Unknown is deliberately not treated as current.
+type JoinStatisticsFreshness uint8
+
+const (
+	JoinStatisticsFreshnessUnknown JoinStatisticsFreshness = iota
+	JoinStatisticsFreshnessCurrent
+	JoinStatisticsFreshnessStale
+	JoinStatisticsFreshnessConflict
+)
+
+func (freshness JoinStatisticsFreshness) String() string {
+	switch freshness {
+	case JoinStatisticsFreshnessUnknown: return "unknown"
+	case JoinStatisticsFreshnessCurrent: return "current"
+	case JoinStatisticsFreshnessStale: return "stale"
+	case JoinStatisticsFreshnessConflict: return "conflict"
+	default: return "invalid"
+	}
+}
+
+func classifyJoinStatisticsFreshness(statsVersion, currentVersion uint64, hasStatsVersion, hasCurrentVersion, conflict bool) JoinStatisticsFreshness {
+	if conflict { return JoinStatisticsFreshnessConflict }
+	if !hasStatsVersion || !hasCurrentVersion { return JoinStatisticsFreshnessUnknown }
+	if statsVersion != currentVersion { return JoinStatisticsFreshnessStale }
+	return JoinStatisticsFreshnessCurrent
+}
+
 // JoinCostEstimate is a deterministic, unit-less relative cost estimate.
 // It is intended for comparing alternative physical plans, not predicting
 // wall-clock duration.
@@ -71,6 +106,7 @@ type JoinCostEstimate struct {
 	HasObservedCandidates bool
 	HasObservedBuildDistribution bool
 	StatisticsQuality JoinStatisticsQuality
+	StatisticsFreshness JoinStatisticsFreshness
 	UsedHeuristicCardinality bool
 	EstimatedMemoryBytes uint64
 	AverageBucket   float64
@@ -109,10 +145,21 @@ func classifyJoinStatistics(rows, distinct, duplicates, maxBucket uint64, distin
 // counts. A unit of work represents one basic row/key operation. Candidate
 // comparisons receive a higher weight because they dominate under skew.
 func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
+	freshness := classifyJoinStatisticsFreshness(in.StatisticsDataVersion, in.CurrentDataVersion,
+		in.HasStatisticsDataVersion, in.HasCurrentDataVersion, in.StatisticsVersionConflict)
+	if freshness == JoinStatisticsFreshnessStale || freshness == JoinStatisticsFreshnessConflict {
+		// Stale or conflicting generations are not evidence about the current
+		// build distribution. Preserve row/candidate counters, but discard NDV
+		// and bucket telemetry before estimating hash work.
+		in.DistinctKeys, in.DuplicateRows, in.MaxBucketRows = 0, 0, 0
+		in.DistinctKeysObserved, in.DuplicateRowsObserved, in.MaxBucketRowsObserved = false, false, false
+		in.HasObservedBuildDistribution = false
+	}
 	const candidateWeight uint64 = 4
 	out := JoinCostEstimate{
 		BuildCost:     in.BuildRows,
 		ProbeCost:     in.ProbeRows,
+		StatisticsFreshness: freshness,
 		FallbackCost: saturatingMul(saturatingMul(in.FallbackRows, in.ProbeRows), 4),
 	}
 	if in.TracksBuildRows {
@@ -229,6 +276,11 @@ func EstimateJoinCostFromOperatorStats(stats TableOperatorStats) JoinCostEstimat
 		DuplicateRowsObserved: stats.JoinHashDuplicateRowsObserved,
 		MaxBucketRows: stats.JoinMaxHashBucketRows,
 		MaxBucketRowsObserved: stats.JoinMaxHashBucketRowsObserved,
+		StatisticsDataVersion: stats.JoinStatisticsDataVersion,
+		CurrentDataVersion: stats.JoinCurrentDataVersion,
+		HasStatisticsDataVersion: stats.JoinStatisticsVersionObserved,
+		HasCurrentDataVersion: stats.JoinCurrentDataVersionObserved,
+		StatisticsVersionConflict: stats.JoinStatisticsVersionConflict,
 		FallbackRows: fallbackRows,
 		TracksBuildRows: stats.JoinMatchTrackingBytes > 0,
 		CandidatePairs: stats.CandidatePairs,
