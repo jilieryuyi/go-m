@@ -1357,3 +1357,11 @@ After successful right-side materialization, streaming Join drops the original b
 - The test intentionally excludes `StatisticsEvidence.PredicateIndex` from cross-input comparisons because it is defined against the caller's predicate slice.
 - Test-only change; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1210.md`.
 - Validation: Go commands were not run in this environment. The exact-HEAD Actions run must be inspected; recent runs have failed before useful test logs, so this change is not reported as passing.
+
+
+## P10-1211 — Join optimizer relation-index permutation invariance
+
+- Added `runtime/table_join_order_relation_permutation_test.go`: permutes the eight-relation dense graph, remaps predicate endpoints, and verifies the logical plan and estimates remain invariant after mapping indexes back.
+- Compares logical order, row/NDV/skew estimates, work, and heuristic marker across four deterministic permutations. Complements P10-1210 predicate-order coverage.
+- Test-only change; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-1211.md`.
+- Validation: Go commands were not run in this environment. Exact-HEAD CI remains required; recent runner failures had no executed steps and are not test evidence.
