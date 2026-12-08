@@ -1,3 +1,7 @@
+## P10-860 — Indexed schema-name parsing and transactional staging
+
+Replaced the FromRows/FromColumns schema-name `textList` materialization with indexed traversal. The old path created a temporary `[]Value` and `[]string` outside the constructor reservation; the new path reserves the owned TableColumn staging before allocation and reads each name with ListItem while checking cancellation and row-work budget. Added malformed-name rollback coverage for both constructors. Go test, gofmt, race, and vet remain pending.
+
 ## P10-859 — Transactional schema argument staging
 
 FromRows and FromColumns now build typed or name-list schemas under their constructor reservation, charge the TableColumn staging slice before allocation, and refund that staging charge after the normalized Table has published its own schema snapshots. The standalone type-schema helper retains its detached reservation contract. Table.FromRecords explicit-name construction now refunds its wrapper's temporary schema slice after the inner lazy table publishes retained copies. Added rollback tests for typed schema mismatches, exact retained-budget checks for successful FromRows/FromColumns staging release, and a FromRecords staging release test. Go test, gofmt, race, and vet remain pending.
