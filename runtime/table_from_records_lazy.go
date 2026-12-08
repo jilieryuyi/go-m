@@ -117,13 +117,23 @@ func TableFromRecordsValue(records Value, context *EvaluationContext) (*Table, e
 // explicitColumns is false, the first record supplies the ordered schema.
 // With explicit columns, schema creation does not evaluate the records list.
 // MissingField.UseNull synthesizes nulls; MissingField.Ignore is unsupported.
-func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
+func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (_ *Table, resultErr error) {
 	if context == nil { context = NewEvaluationContext() }
+	reservation := newRetainedByteReservation(context)
+	published := false
+	defer func() { if !published { reservation.Release() } }()
+	if err := reservation.ReserveSchema(int64(len(columnNames)), "Table.FromRecords explicit schema"); err != nil {
+		return nil, err
+	}
 	columns := make([]TableColumn, len(columnNames))
 	for i, name := range columnNames {
 		columns[i] = TableColumn{Name: name, TypeName: "any", Optional: missingField == missingFieldUseNull}
 	}
-	return tableFromRecordsValueWithSchema(records, columns, explicitColumns, missingField, context)
+	table, err := tableFromRecordsValueWithSchema(records, columns, explicitColumns, missingField, context)
+	if err != nil { return nil, err }
+	reservation.Detach()
+	published = true
+	return table, nil
 }
 
 // TableFromRecordsValueWithSchema accepts an explicit runtime schema. It is
