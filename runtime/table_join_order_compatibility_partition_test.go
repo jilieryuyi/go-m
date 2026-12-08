@@ -504,15 +504,19 @@ func BenchmarkJoinOrderParetoStrategyCalibration(b *testing.B) {
 				b.Run(fmt.Sprintf("%s/states_%d/%s", workload.name, count, strategy.name), func(b *testing.B) {
 					b.ReportAllocs()
 					var stats joinOrderParetoPruneStats
+					frontierWidth := 0
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
 						b.StopTimer()
 						states := cloneJoinOrderDPStateMap(base)
 						b.StartTimer()
 						strategy.run(states, &stats)
+						frontierWidth = len(states)
 					}
 					b.ReportMetric(float64(stats.DominanceComparisons)/float64(b.N), "comparisons/op")
-					b.ReportMetric(float64(stats.Groups)/float64(b.N), "groups/op")
+					b.ReportMetric(float64(stats.Groups), "groups/op")
+					b.ReportMetric(float64(frontierWidth), "frontier-width/op")
+					b.ReportMetric(float64(len(base)-frontierWidth)/float64(len(base)), "pruned-ratio/op")
 				})
 			}
 		}
