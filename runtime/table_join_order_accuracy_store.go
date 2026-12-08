@@ -64,6 +64,7 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 		if err == nil {
 			ownerPath := filepath.Join(lockPath, "owner")
 			if writeErr := os.WriteFile(ownerPath, []byte(token), 0600); writeErr != nil {
+				_ = os.Remove(ownerPath)
 				_ = os.Remove(lockPath)
 				return nil, fmt.Errorf("write Join accuracy lock owner: %w", writeErr)
 			}
@@ -86,6 +87,12 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 					return fmt.Errorf("remove Join accuracy lock owner: %w", removeErr)
 				}
 				if removeErr := os.Remove(lockPath); removeErr != nil {
+					if restoreErr := os.WriteFile(ownerPath, []byte(token), 0600); restoreErr != nil {
+						return errors.Join(
+							fmt.Errorf("remove Join accuracy lifecycle lock: %w", removeErr),
+							fmt.Errorf("restore Join accuracy lock owner for retry: %w", restoreErr),
+						)
+					}
 					return fmt.Errorf("remove Join accuracy lifecycle lock: %w", removeErr)
 				}
 				released = true
