@@ -1,3 +1,11 @@
+## P10-941 — Make live plan construction and rendering iterative
+
+- [x] Build live Table plan trees with an explicit work stack.
+- [x] Preserve live-source then detached-snapshot child ordering with stable preallocated child storage.
+- [x] Convert Explain and ExplainAnalyze text rendering to iterative preorder traversal.
+- [x] Add a 1,200-edge end-to-end plan/build/render regression.
+- [ ] Evaluate standard-library JSON encoding behavior for deep plan trees and run focused/full validation.
+
 ## P10-940 — Make plan cloning and node ID assignment iterative
 
 - [x] Replace recursive detached plan-node cloning with an explicit stack.
