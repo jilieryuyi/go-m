@@ -1,5 +1,9 @@
 package runtime
 
+import (
+	"errors"
+	"testing"
+)
 import "testing"
 
 // A retained snapshot can cross multiple evaluation boundaries, shrink, and
@@ -78,5 +82,35 @@ func TestRetainedByteReservationMultiHopPartialRefundThenDetachKeepsLatestOwner(
 	}
 	if got := middle.BytesConsumed(); got != unrelatedMiddle {
 		t.Fatalf("middle unrelated bytes changed: got %d, want %d", got, unrelatedMiddle)
+	}
+}
+
+
+// A successful source scan is not a successful materialization when iterator
+// cleanup fails. The schema reservation must be rolled back with the result.
+func TestMaterializeCloseFailureRollsBackSnapshotReservation(t *testing.T) {
+	closeErr := errors.New("materialize close failure")
+	var source *countingTableIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source = &countingTableIterator{closeErr: closeErr}
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	snapshot, err := table.Materialize(ctx, 0)
+	if snapshot != nil {
+		t.Fatalf("Materialize returned snapshot %v after close failure", snapshot)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("Materialize error = %v, want close failure", err)
+	}
+	if source == nil || source.closeCalls != 1 || !source.closed {
+		t.Fatalf("source cleanup = %#v, want exactly one Close call", source)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes after failed publication, want reservation rollback to 0", got)
 	}
 }
