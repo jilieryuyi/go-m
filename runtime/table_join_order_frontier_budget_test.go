@@ -339,3 +339,75 @@ func BenchmarkRetainJoinOrderDPFrontier(b *testing.B) {
 		})
 	}
 }
+
+
+func TestRetainJoinOrderDPFrontierTopKDeduplicatesBeforeApplyingLimit(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 10,
+		work: 50,
+		order: []int{4, 5},
+		distinct: map[string]uint64{"key": 3},
+	}
+	duplicateBetter := base
+	duplicateBetter.work = 1
+	duplicateBetter.order = []int{0, 1}
+	candidates := []joinOrderDPState{
+		base,
+		{rows: 20, work: 2, order: []int{1, 0}, distinct: map[string]uint64{"key": 4}},
+		{rows: 30, work: 3, order: []int{2, 0}, distinct: map[string]uint64{"key": 5}},
+		duplicateBetter, // Same signature, but a better representative appears later.
+		{rows: 40, work: 4, order: []int{3, 0}, distinct: map[string]uint64{"key": 6}},
+	}
+	for _, reserve := range []bool{false, true} {
+		for _, limit := range []int{1, 2, 3, 4} {
+			got := retainJoinOrderDPFrontier(candidates, limit, reserve)
+
+			type ranked struct {
+				state joinOrderDPState
+				signature string
+			}
+			items := make([]ranked, 0, len(candidates))
+			for _, candidate := range candidates {
+				items = append(items, ranked{state: candidate, signature: joinOrderStateSignature(candidate)})
+			}
+			less := func(a, b ranked) bool {
+				if a.state.work != b.state.work {
+					return a.state.work < b.state.work
+				}
+				if joinOrderLexicographicallyLess(a.state.order, b.state.order) {
+					return true
+				}
+				if joinOrderLexicographicallyLess(b.state.order, a.state.order) {
+					return false
+				}
+				return a.signature < b.signature
+			}
+			sort.Slice(items, func(i, j int) bool { return less(items[i], items[j]) })
+			want := make(map[string]joinOrderDPState, limit)
+			if reserve {
+				for _, item := range items {
+					if !item.state.feedbackApplied {
+						state := item.state
+						state.heuristic = true
+						want[item.signature] = state
+						break
+					}
+				}
+			}
+			for _, item := range items {
+				if len(want) >= limit {
+					break
+				}
+				if _, exists := want[item.signature]; exists {
+					continue
+				}
+				state := item.state
+				state.heuristic = true
+				want[item.signature] = state
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("reserve=%v limit=%d: deduplicated Top-K differs from sorted reference\ngot=%v\nwant=%v", reserve, limit, got, want)
+			}
+		}
+	}
+}
