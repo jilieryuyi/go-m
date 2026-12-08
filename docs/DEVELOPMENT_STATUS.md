@@ -1,3 +1,11 @@
+## P10-1111 — 增量发布安全回退与完整重算
+
+Added `ApplyTableMutationChainOrRecomputeAndPublish`: try strict endpoint-validated incremental publication first; on validation/application error, rescan the final Table using the current snapshot's relation name and complete key vectors, then publish via the same expected-revision CAS. A revision miss does not trigger a scan or retry; scan failure leaves the old snapshot intact and reports both causes. Added fallback parity and stale-revision tests. Details: `docs/P10-1111.md`.
+
+Implementation commits: `2794b43`, `d98e8f6`; tests: `b843cb7`.
+
+Validation: latest hosted Actions failures occurred before runner allocation (`runner_id=0`, zero steps); no passing Go test result is claimed.
+
 ## P10-1110 — ChangeSet 与 Table 快照一致性校验
 
 Added `ValidateTableChangeSetAgainstTables` to verify endpoint versions, compatible schemas, removed-row availability, and final row multiset equality (including duplicate multiplicity) using runtime structural equality. Added `ApplyTableMutationChainAndPublishValidated`, which validates the composed delta against retained base/final snapshots before incremental publication. The non-validated endpoint variant remains for callers without the base snapshot and cannot prove row-content correspondence. Tests cover valid/invalid contents, duplicate rows, missing removals, version/schema mismatch, and composed chains. Details: `docs/P10-1110.md`.
