@@ -70,3 +70,30 @@ func TestFileJoinOrderAccuracyLifecycleLockReleaseIsIdempotent(t *testing.T) {
 		t.Fatalf("repeated release should be harmless: %v", err)
 	}
 }
+
+func TestFileJoinOrderAccuracyLifecycleLockReleaseCanRetry(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{
+		Path: filepath.Join(t.TempDir(), "accuracy.json"),
+		LockTimeout: 50 * time.Millisecond,
+	}
+	release, err := store.AcquireLifecycleLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := store.Path + ".lock"
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); err == nil {
+		t.Fatal("release should report an externally removed lock directory")
+	}
+	if err := os.Mkdir(lockPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); err != nil {
+		t.Fatalf("release should be retryable after a transient error: %v", err)
+	}
+	if err := release(); err != nil {
+		t.Fatalf("successful release should remain idempotent: %v", err)
+	}
+}
