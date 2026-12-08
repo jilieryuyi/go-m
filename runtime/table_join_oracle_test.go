@@ -284,3 +284,69 @@ func TestMultiStageTableJoinMatchesFrequencyOracleAtEveryStage(t *testing.T) {
 		})
 	}
 }
+
+
+func TestMultiStageJoinFinalCardinalityIsInvariantAcrossAllOrders(t *testing.T) {
+	relations := [][]int64{
+		{1, 1, 1, 2, 3, 4},
+		{1, 1, 2, 2, 2, 5},
+		{1, 1, 1, 2, 6},
+		{1, 2, 2, 2, 4, 7},
+	}
+	tables := make([]*Table, len(relations))
+	frequencies := make([]map[int64]uint64, len(relations))
+	for i, keys := range relations {
+		column := string(rune('a'+i)) + "_key"
+		tables[i] = tableForJoinOracle(t, column, keys)
+		frequencies[i] = frequencyMapForJoinOracle(keys)
+	}
+
+	var orders [][]int
+	var generate func([]int, []bool)
+	generate = func(prefix []int, used []bool) {
+		if len(prefix) == len(relations) {
+			orders = append(orders, append([]int(nil), prefix...))
+			return
+		}
+		for relation := range relations {
+			if used[relation] {
+				continue
+			}
+			used[relation] = true
+			generate(append(prefix, relation), used)
+			used[relation] = false
+		}
+	}
+	generate(nil, make([]bool, len(relations)))
+
+	var expectedFinal uint64
+	for orderIndex, order := range orders {
+		current := tables[order[0]]
+		currentFrequencies := frequencies[order[0]]
+		currentKeyColumn := string(rune('a'+order[0])) + "_key"
+		for stage, relation := range order[1:] {
+			nextKeyColumn := string(rune('a'+relation)) + "_key"
+			wantRows := exactJoinCardinalityFromFrequencies(currentFrequencies, frequencies[relation])
+			joined, err := current.Join(NewEvaluationContext(), tables[relation],
+				[]string{currentKeyColumn}, []string{nextKeyColumn}, JoinKindInner)
+			if err != nil {
+				t.Fatalf("order %v stage %d: %v", order, stage, err)
+			}
+			if got := uint64(joined.RowCount()); got != wantRows {
+				t.Fatalf("order %v stage %d rows=%d, oracle=%d", order, stage, got, wantRows)
+			}
+			outputKeys := joinOracleKeysFromTable(t, joined, currentKeyColumn)
+			currentFrequencies = frequencyMapForJoinOracle(outputKeys)
+			current = joined
+		}
+		finalRows := uint64(current.RowCount())
+		if orderIndex == 0 {
+			expectedFinal = finalRows
+		} else if finalRows != expectedFinal {
+			t.Fatalf("order %v final rows=%d, first order final rows=%d", order, finalRows, expectedFinal)
+		}
+	}
+	if len(orders) != 24 {
+		t.Fatalf("generated %d relation orders, want 24", len(orders))
+	}
+}
