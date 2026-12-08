@@ -140,6 +140,39 @@ func TestTableFromRowsAndColumnsRollbackTypedSchemaSnapshots(t *testing.T) {
 	}
 }
 
+func TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging(t *testing.T) {
+	rows := ListValue(ListValue(NumberFromInt64(1), NumberFromInt64(2)))
+	names := ListValue(TextValue("id"), TextValue("value"))
+	tests := []struct {
+		name string
+		call func(*EvaluationContext) (Value, error)
+	}{
+		{
+			name: "FromRows",
+			call: func(ctx *EvaluationContext) (Value, error) {
+				return tableFromRows([]Value{rows, names}, ctx)
+			},
+		},
+		{
+			name: "FromColumns",
+			call: func(ctx *EvaluationContext) (Value, error) {
+				return tableFromColumns([]Value{ListValue(ListValue(NumberFromInt64(1)), ListValue(NumberFromInt64(2))), names}, ctx)
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+			value, err := test.call(ctx)
+			if err != nil { t.Fatal(err) }
+			if _, ok := value.Table(); !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+			if got := ctx.BytesConsumed(); got != 532 {
+				t.Fatalf("retained bytes = %d, want 532 after schema staging release", got)
+			}
+		})
+	}
+}
+
 func TestStandardLibraryTableConstructorsRejectTypedSchemaViolations(t *testing.T) {
 	for _, source := range []string{
 		`Table.FromRows({{"not-number"}}, type table [id = number])`,
