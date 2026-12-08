@@ -364,3 +364,113 @@ func TestTableBufferDelayedTransientFailureCanRetryAndPublishSnapshot(t *testing
 		t.Fatalf("source reopened after snapshot publication: opens=%d, want 2", opens)
 	}
 }
+
+type delayedBufferGateCancelIterator struct {
+	row Value
+	entered chan struct{}
+	release chan struct{}
+	cancel context.CancelFunc
+	once sync.Once
+	closed int
+}
+
+func (it *delayedBufferGateCancelIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.once.Do(func() { close(it.entered) })
+	<-it.release
+	it.cancel()
+	return it.row, true, nil
+}
+
+func (it *delayedBufferGateCancelIterator) Close() error {
+	it.closed++
+	return nil
+}
+
+func TestTableBufferDelayedConcurrentReaderTakesOverAfterTransientFailure(t *testing.T) {
+	hostA, cancelA := context.WithCancel(context.Background())
+	first := &delayedBufferGateCancelIterator{
+		row: retryTestRow(1),
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+		cancel: cancelA,
+	}
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	var opens int
+	var retryIterator *trackedBufferTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		if opens == 1 {
+			return first, nil
+		}
+		retryIterator = &trackedBufferTableIterator{rows: rows}
+		return retryIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := result.Table()
+
+	type outcome struct {
+		count int64
+		err error
+		bytes int64
+	}
+	aDone := make(chan outcome, 1)
+	bDone := make(chan outcome, 1)
+	go func() {
+		evaluation := NewEvaluationContextWithContext(hostA)
+		count, countErr := buffered.CountRows(evaluation)
+		aDone <- outcome{count: count, err: countErr, bytes: evaluation.BytesConsumed()}
+	}()
+
+	// Wait until A owns the delayed materialization lock and is blocked inside
+	// its source iterator. B then queues behind A before A is allowed to fail.
+	<-first.entered
+	go func() {
+		evaluation := NewEvaluationContext()
+		count, countErr := buffered.CountRows(evaluation)
+		bDone <- outcome{count: count, err: countErr, bytes: evaluation.BytesConsumed()}
+	}()
+	close(first.release)
+
+	a := <-aDone
+	if !errors.Is(a.err, context.Canceled) {
+		t.Fatalf("reader A error=%v, want context.Canceled", a.err)
+	}
+	if a.bytes != 0 {
+		t.Fatalf("reader A retained %d bytes after failed attempt, want zero", a.bytes)
+	}
+	if first.closed != 1 {
+		t.Fatalf("reader A source iterator close count=%d, want exactly once", first.closed)
+	}
+
+	b := <-bDone
+	if b.err != nil || b.count != int64(len(rows)) {
+		t.Fatalf("reader B CountRows=%d err=%v, want %d rows", b.count, b.err, len(rows))
+	}
+	if b.bytes == 0 {
+		t.Fatal("reader B successfully published snapshot without retaining its snapshot budget")
+	}
+	if opens != 2 {
+		t.Fatalf("source factory opened %d times, want failed A plus successful B", opens)
+	}
+	if retryIterator == nil || retryIterator.closed != 1 {
+		t.Fatalf("reader B retry iterator=%v, want one iterator closed exactly once", retryIterator)
+	}
+
+	// Reader C must observe B's published snapshot, not start a third attempt.
+	readerC := NewEvaluationContext()
+	if count, countErr := buffered.CountRows(readerC); countErr != nil || count != int64(len(rows)) {
+		t.Fatalf("reader C CountRows=%d err=%v, want %d rows", count, countErr, len(rows))
+	}
+	if readerC.BytesConsumed() != 0 {
+		t.Fatalf("reader C charged %d bytes for B's retained snapshot, want zero", readerC.BytesConsumed())
+	}
+	if opens != 2 {
+		t.Fatalf("reader C reopened source; opens=%d, want 2", opens)
+	}
+}
