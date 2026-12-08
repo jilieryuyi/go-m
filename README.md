@@ -1,3 +1,4 @@
+- [P10-1265 — Measure marginal value of adaptive Join frontier budgets](docs/P10-1265.md)
 - [P10-1264 — Classify adaptive Join frontier boundary movement](docs/P10-1264.md)
 - [P10-1263 — Compare Join frontier cutoff gaps before and after adaptation](docs/P10-1263.md)
 - [P10-1262 — Measure adaptive Join frontier budget deltas](docs/P10-1262.md)
