@@ -33,6 +33,11 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 	if !it.hasPendingRow {
 		row, ok, err := it.inner.Next(context)
 		if err != nil {
+			// Match callback error handling: cancellation that races with an
+			// ordinary source error must remain retryable, not close the pipeline.
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
 			if isTransientEvaluationError(err) { return Value{}, false, err }
 			return Value{}, false, it.finish(err)
 		}
@@ -57,6 +62,9 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 	if !it.fieldsReady {
 		fields, err := it.pendingRow.FieldsWithContext(context)
 		if err != nil {
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
 			wrapped := fmt.Errorf("Table.TransformColumns row %d fields: %w", it.index, err)
 			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
 			return Value{}, false, it.finish(wrapped)

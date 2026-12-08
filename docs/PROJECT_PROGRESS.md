@@ -1,3 +1,7 @@
+## P10-887 — TransformColumns source cancellation retry
+
+Fixed two remaining cancellation/error classification gaps in TransformColumns: wrapped source iterator Next errors and lazy record field materialization errors now check the active host context before deciding an error is terminal. When cancellation wins, the pending row and source iterator remain available for fresh-context retry. Added source iterator cancellation/error precedence regression with retry and exactly-once EOF close assertions. No public API/dependency/StandardLibraryVersion change. Local Go execution unavailable; CI result is checked separately.
+
 ## P10-886 — TransformRows cancellation precedence and retry
 
 Fixed a cancellation/error precedence gap in the lazy Table.TransformRows generator. Source iterator opening, source advancement, and transform callback errors now check the active host context before classifying an error as transient or terminal. If cancellation occurred concurrently, the context error wins and the pending row remains available for a fresh-context retry. Added a regression test proving no source reopen/reread, callback retry, and exactly-once close at EOF. No public API/dependency/StandardLibraryVersion change. Local Go execution was unavailable; CI must be checked separately.
