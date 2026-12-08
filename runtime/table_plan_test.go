@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -542,6 +543,41 @@ func TestTablePlanBuildAndExplainHandleDeepLiveSourceChains(t *testing.T) {
 	}
 }
 
+
+
+func TestTablePlanNodeIDsPreserveWideAndNestedPaths(t *testing.T) {
+	root := TablePlanNode{Operation: "Root", Children: make([]TablePlanNode, 12)}
+	for i := range root.Children {
+		root.Children[i] = TablePlanNode{
+			Operation: "Branch",
+			Children: []TablePlanNode{{Operation: "Leaf"}},
+		}
+	}
+	assignTablePlanNodeIDs(&root, "custom")
+	if root.ID != "custom" {
+		t.Fatalf("root ID = %q", root.ID)
+	}
+	for i := range root.Children {
+		want := "custom." + strconv.Itoa(i)
+		branch := &root.Children[i]
+		if branch.ID != want {
+			t.Errorf("branch %d ID = %q, want %q", i, branch.ID, want)
+		}
+		if len(branch.Children) != 1 || branch.Children[0].ID != want+".0" {
+			t.Errorf("branch %d leaf = %#v, want ID %q", i, branch.Children, want+".0")
+		}
+	}
+	if got := tablePlanChildNodeID("n0.10", 11); got != "n0.10.11" {
+		t.Fatalf("child ID = %q, want n0.10.11", got)
+	}
+}
+
+func BenchmarkTablePlanNodeIDFormatting(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = tablePlanChildNodeID("n0.12.345.6789", i%1000)
+	}
+}
 
 func TestTablePlanDeepJSONRoundTrip(t *testing.T) {
 	const depth = 1200
