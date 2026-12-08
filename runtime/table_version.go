@@ -85,11 +85,11 @@ func ApplyTableMutationAndPublish(
 	if mutatedTable == nil { return 0, false, fmt.Errorf("nil mutated Table") }
 	change := mutatedTable.ChangeSet()
 	if change == nil { return 0, false, fmt.Errorf("Table snapshot has no row mutation ChangeSet") }
+	if err := change.Validate(); err != nil {
+		return 0, false, fmt.Errorf("invalid Table mutation ChangeSet: %w", err)
+	}
 	if change.TargetVersion != mutatedTable.Version() {
 		return 0, false, fmt.Errorf("Table mutation target version does not match snapshot version")
-	}
-	if change.TargetVersion <= change.BaseVersion {
-		return 0, false, fmt.Errorf("Table mutation target version must be newer than base version")
 	}
 	snapshot, ok := catalog.GetByRevision(snapshotName, expectedRevision)
 	if !ok { return 0, false, nil }
