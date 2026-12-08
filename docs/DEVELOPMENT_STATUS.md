@@ -1,6 +1,7 @@
 ## P10-808 — View and Combine cleanup lifecycle regressions
 
 Added regression coverage proving Table.View and Table.Combine convert upstream Close panics into stable terminal errors, release source references, replay terminal cleanup errors, and close each source once. Audited paths already use `invokeTableIteratorClose`, so this batch changes tests/docs only. Details: `docs/P10-808.md`.
+- Exact P10-808 regression-test commit Actions run `47959697658` failed all five jobs with zero steps recorded. No Go compile/test output was produced; validation remains blocked by runner startup.
 
 ## P10-807 — Panic-safe nested iterator cleanup
 
