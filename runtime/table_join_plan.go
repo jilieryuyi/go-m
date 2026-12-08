@@ -189,6 +189,7 @@ type joinOrderDPHistory struct {
 	ndv uint64
 	skewRatio float64
 	skewExact bool
+	stepHeuristic bool
 	depth int
 }
 
@@ -196,6 +197,9 @@ type joinOrderDPState struct {
 	rows uint64
 	work uint64
 	heuristic bool
+	// confidenceLineage records per-step cardinality confidence in execution
+	// order. A set bit means that step used a heuristic estimate.
+	confidenceLineage uint16
 	feedbackApplied bool
 	order []int
 	distinct map[string]uint64
@@ -208,28 +212,29 @@ type joinOrderDPState struct {
 
 // appendJoinOrderDPHistory adds one immutable step without copying the
 // accumulated metric slices. A candidate state owns only this small node.
-func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact bool) *joinOrderDPHistory {
+func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool) *joinOrderDPHistory {
 	depth := 1
 	if parent != nil {
 		depth = parent.depth + 1
 	}
-	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, depth: depth}
+	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, stepHeuristic: stepHeuristic, depth: depth}
 }
 
 // materializeJoinOrderDPHistory restores the public plan slices in forward
 // execution order after the winning DP state has been selected.
-func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uint64, skewRatio []float64, skewExact []bool) {
+func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uint64, skewRatio []float64, skewExact, stepHeuristic []bool) {
 	if history == nil {
-		return nil, nil, nil, nil
+		return nil, nil, nil, nil, nil
 	}
 	rows = make([]uint64, history.depth)
 	ndv = make([]uint64, history.depth)
 	skewRatio = make([]float64, history.depth)
 	skewExact = make([]bool, history.depth)
+	stepHeuristic = make([]bool, history.depth)
 	for node, index := history, history.depth-1; node != nil; node, index = node.parent, index-1 {
-				rows[index], ndv[index], skewRatio[index], skewExact[index] = node.rows, node.ndv, node.skewRatio, node.skewExact
+		rows[index], ndv[index], skewRatio[index], skewExact[index], stepHeuristic[index] = node.rows, node.ndv, node.skewRatio, node.skewExact, node.stepHeuristic
 	}
-	return rows, ndv, skewRatio, skewExact
+	return rows, ndv, skewRatio, skewExact, stepHeuristic
 }
 
 // joinOrderStatsValue reads a branch-local statistics map, falling back to
@@ -462,6 +467,9 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	// Pareto pruning gets a chance to prefer the exact state.
 	_ = encoded.WriteByte('H')
 	if state.heuristic { _ = encoded.WriteString("1|") } else { _ = encoded.WriteString("0|") }
+	_ = encoded.WriteByte('C')
+	writeJoinOrderSignatureUint(&encoded, uint64(state.confidenceLineage))
+	_ = encoded.WriteByte('|')
 	appendDistinct := func(key string) {
 		writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
 		_ = encoded.WriteByte(':')
@@ -1054,6 +1062,7 @@ func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderP
 
 func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSummary, rightSummary joinOrderDPStateSummary) bool {
 	if left.feedbackApplied != right.feedbackApplied ||
+		left.confidenceLineage != right.confidenceLineage ||
 		(left.heuristic && !right.heuristic) ||
 		left.work > right.work || left.rows > right.rows {
 		return false
@@ -2626,18 +2635,22 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			skewRatio := stepSkewRatio
 			if nextDistinct == nil { nextDistinct = state.distinct }
 			if nextMaxFrequency == nil { nextMaxFrequency = state.maxFrequency }
+			stepHeuristic := estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
+				feedbackApplied || (exactFrequencyAttempted && !exactDistributionAvailable) ||
+				(residualDistributionRequested && !residualDistributionApplied)
+			confidenceLineage := (state.confidenceLineage << 1)
+			if stepHeuristic { confidenceLineage |= 1 }
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
-				heuristic: state.heuristic || estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
-					feedbackApplied || (exactFrequencyAttempted && !exactDistributionAvailable) ||
-					(residualDistributionRequested && !residualDistributionApplied),
+				heuristic: state.heuristic || stepHeuristic,
+				confidenceLineage: confidenceLineage,
 				feedbackApplied: state.feedbackApplied || feedbackApplied,
 				order: nextOrder,
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
-				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio, stepSkewExact),
+				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic),
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
@@ -2740,7 +2753,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			best, firstBest = candidate, false
 		}
 	}
-	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter := materializeJoinOrderDPHistory(best.history)
+	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter, _ := materializeJoinOrderDPHistory(best.history)
 	return JoinOrderPlan{
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: rowsAfter,
