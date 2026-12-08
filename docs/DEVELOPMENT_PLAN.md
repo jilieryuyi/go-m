@@ -1,3 +1,7 @@
+## P10-802 — Align explicit Close regression with terminal error replay
+
+Updated the fused Project/Filter/Distinct cleanup regression: after an explicit upstream Close failure, repeated Next calls must replay that failure rather than report clean EOF. Existing assertions still verify exactly-once cleanup and release of pending state. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-802.md`.
+
 ## P10-801 — Pre-start Close and cached close failures
 
 Fixed fused Project/Filter/Distinct terminal error retention and added composed Join → Filter → Project → Distinct tests for pre-start Close and cached upstream Close failures. Next audit sibling fused operators for lost close errors and build a cross-operator lifecycle matrix; keep CI diagnosis as a validation blocker.
