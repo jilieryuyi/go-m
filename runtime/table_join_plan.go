@@ -242,7 +242,13 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		for key, ndv := range relation.DistinctKeys {
 			id := joinKeyID(relationIndex, key)
 			initialDistinct[id] = minUint64(ndv, relation.Rows)
-			if frequency := relation.MaxKeyFrequency[key]; frequency > 0 {
+		}
+		for key, frequency := range relation.MaxKeyFrequency {
+			id := joinKeyID(relationIndex, key)
+			if _, exists := initialDistinct[id]; !exists {
+				initialDistinct[id] = 0
+			}
+			if frequency > 0 {
 				initialMaxFrequency[id] = minUint64(frequency, relation.Rows)
 			}
 		}
@@ -335,7 +341,11 @@ func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			}
 			nextMaxFrequency := cloneJoinDistinct(state.maxFrequency)
 			for key, frequency := range relations[candidate].MaxKeyFrequency {
-				nextMaxFrequency[joinKeyID(candidate, key)] = minUint64(frequency, relations[candidate].Rows)
+				id := joinKeyID(candidate, key)
+				if _, exists := nextDistinct[id]; !exists {
+					nextDistinct[id] = 0
+				}
+				nextMaxFrequency[id] = minUint64(frequency, relations[candidate].Rows)
 			}
 			stepMaxFrequency := uint64(0)
 			for _, predicateIndex := range connecting {
