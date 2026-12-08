@@ -669,3 +669,41 @@ func TestProjectDistinctResumesProjectionFieldsAfterCancellation(t *testing.T) {
 		t.Fatalf("distinct commit state: index=%d seen=%d, want 1 and 1", iterator.distinct.index, len(iterator.distinct.seen))
 	}
 }
+
+func TestReverseThenRemoveRowsResumesAcrossContextsWithoutSkippingRows(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4)}
+	var sourceIterator *retryOnceTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		sourceIterator = &retryOnceTableIterator{rows: rows}
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	reversed, err := source.ReverseRowsLazy()
+	if err != nil { t.Fatal(err) }
+	window, err := reversed.RemoveRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := window.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	canceled := NewEvaluationContext()
+	if _, ok, err := iterator.Next(canceled); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first composed Next = (ok=%v, err=%v), want transient cancellation", ok, err)
+	}
+	healthy := NewEvaluationContext()
+	for index, want := range []int64{3, 2} {
+		row, ok, err := iterator.Next(healthy)
+		if err != nil || !ok { t.Fatalf("composed row %d: ok=%v err=%v", index, ok, err) }
+		value, found, err := row.FieldWithContext("id", NewEvaluationContext())
+		if err != nil || !found { t.Fatalf("row %d id: found=%v err=%v", index, found, err) }
+		number, valid := value.Number()
+		if !valid || number.Num().Int64() != want {
+			t.Fatalf("composed row %d id = %v, want %d", index, value, want)
+		}
+	}
+	if sourceIterator.index != len(rows) {
+		t.Fatalf("source consumed %d rows, want %d", sourceIterator.index, len(rows))
+	}
+	if !sourceIterator.closed { t.Fatal("composed pipeline did not close source after exhaustion") }
+}
