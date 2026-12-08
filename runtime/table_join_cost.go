@@ -23,6 +23,8 @@ type JoinCostEstimate struct {
 	TrackingCost    uint64
 	FallbackCost    uint64
 	TotalCost       uint64
+	WorstCaseCandidateCost uint64
+	EstimatedMemoryBytes uint64
 	AverageBucket   float64
 	SkewRatio       float64
 	Skewed          bool
@@ -55,22 +57,83 @@ func EstimateJoinCost(in JoinCostInput) JoinCostEstimate {
 	}
 	out.Skewed = in.MaxBucketRows > 0 && (out.SkewRatio >= 4 || in.MaxBucketRows >= 1024)
 
-	// For a uniform distribution, a probe is expected to inspect one bucket
-	// with the average bucket cardinality. Under observed skew, use the larger
-	// of that baseline and the maximum bucket to avoid understating hot keys.
-	bucketWork := uint64(1)
+	// Expected work uses the average bucket size. The largest bucket is
+	// reported separately as a skew-risk bound; applying it to every probe
+	// would systematically overestimate joins with one isolated hot key.
+	averageBucket := uint64(1)
 	if distinctKeys > 0 && in.BuildRows > 0 {
-		bucketWork = ceilDiv(in.BuildRows, distinctKeys)
+		averageBucket = ceilDiv(in.BuildRows, distinctKeys)
 	}
-	if in.MaxBucketRows > bucketWork {
-		bucketWork = in.MaxBucketRows
-	}
-	out.CandidateCost = saturatingMul(saturatingMul(in.ProbeRows, bucketWork), candidateWeight)
+	out.CandidateCost = saturatingMul(saturatingMul(in.ProbeRows, averageBucket), candidateWeight)
+	out.WorstCaseCandidateCost = saturatingMul(saturatingMul(in.ProbeRows, maxUint64(averageBucket, in.MaxBucketRows)), candidateWeight)
 	out.TotalCost = saturatingAdd(out.BuildCost, out.ProbeCost)
 	out.TotalCost = saturatingAdd(out.TotalCost, out.CandidateCost)
 	out.TotalCost = saturatingAdd(out.TotalCost, out.TrackingCost)
 	out.TotalCost = saturatingAdd(out.TotalCost, out.FallbackCost)
 	return out
+}
+
+// EstimateJoinCostFromBuildMemory reuses the exact build-side distribution
+// observed by EstimateJoinBuildMemory instead of reconstructing key statistics.
+func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows uint64) JoinCostEstimate {
+	fallbackRows := uint64(0)
+	if estimate.CompositeFallbackRows > 0 {
+		fallbackRows = uint64(estimate.CompositeFallbackRows / tableHashIndexRowSlotBytes)
+	}
+	return EstimateJoinCost(JoinCostInput{
+		BuildRows: uint64(maxInt(estimate.BuildRows, 0)),
+		ProbeRows: probeRows,
+		DistinctKeys: uint64(maxInt(estimate.HashDistinctKeys, 0)),
+		DuplicateRows: uint64(maxInt(estimate.HashDuplicateRows, 0)),
+		MaxBucketRows: uint64(maxInt(estimate.MaxHashBucketRows, 0)),
+		FallbackRows: fallbackRows,
+		TracksBuildRows: estimate.RightMatchTracking > 0,
+	})
+}
+
+// JoinStrategy identifies a physical join algorithm candidate.
+type JoinStrategy uint8
+
+const (
+	JoinStrategyHash JoinStrategy = iota
+	JoinStrategyNestedLoop
+)
+
+// JoinStrategyDecision compares a hash join against a simple nested-loop
+// implementation using the same relative cost units.
+type JoinStrategyDecision struct {
+	Strategy JoinStrategy
+	Hash JoinCostEstimate
+	NestedLoopCost uint64
+	Reason string
+}
+
+// ChooseJoinStrategy selects the lower estimated-cost algorithm. A positive
+// memory budget can rule out the hash plan when its retained build state does
+// not fit; zero means that no memory limit was supplied.
+func ChooseJoinStrategy(hash JoinCostEstimate, buildRows, probeRows, hashMemoryBytes, memoryBudgetBytes uint64) JoinStrategyDecision {
+	nested := saturatingMul(buildRows, probeRows)
+	decision := JoinStrategyDecision{Strategy: JoinStrategyHash, Hash: hash, NestedLoopCost: nested, Reason: "hash join has lower estimated work"}
+	if memoryBudgetBytes > 0 && hashMemoryBytes > memoryBudgetBytes {
+		decision.Strategy = JoinStrategyNestedLoop
+		decision.Reason = "hash build state exceeds the memory budget"
+		return decision
+	}
+	if nested < hash.TotalCost {
+		decision.Strategy = JoinStrategyNestedLoop
+		decision.Reason = "nested loop has lower estimated work"
+	}
+	return decision
+}
+
+func maxUint64(a, b uint64) uint64 {
+	if a > b { return a }
+	return b
+}
+
+func maxInt(a, b int) int {
+	if a > b { return a }
+	return b
 }
 
 func ceilDiv(n, d uint64) uint64 {
