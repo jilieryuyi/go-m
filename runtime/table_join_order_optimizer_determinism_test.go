@@ -18,9 +18,7 @@ func TestOptimizeInnerJoinOrderIsDeterministicAcrossRepeatedRuns(t *testing.T) {
 			continue
 		}
 		if !reflect.DeepEqual(plan, first) {
-			t.Fatalf("iteration %d produced a different plan:
- got: %#v
-want: %#v", iteration, plan, first)
+			t.Fatalf("iteration %d produced a different plan: got %#v, want %#v", iteration, plan, first)
 		}
 	}
 }
