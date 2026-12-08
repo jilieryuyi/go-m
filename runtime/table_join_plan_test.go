@@ -297,3 +297,55 @@ func TestHashAndNestedLoopJoinProduceIdenticalRows(t *testing.T) {
 		})
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderReducesIntermediateWork(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "large", Rows: 1000, DistinctKeys: map[string]uint64{"k": 1000}},
+		{Name: "medium", Rows: 100, DistinctKeys: map[string]uint64{"k": 100}},
+		{Name: "small", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	}
+	got, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	if len(got.RelationOrder) != 3 || got.RelationOrder[0] != 2 || got.RelationOrder[1] != 1 || got.RelationOrder[2] != 0 {
+		t.Fatalf("optimizer order=%v, want [2 1 0]", got.RelationOrder)
+	}
+	if len(got.EstimatedRowsAfterStep) != 2 || got.EstimatedRowsAfterStep[0] != 10 || got.EstimatedRowsAfterStep[1] != 10 {
+		t.Fatalf("unexpected intermediate cardinalities: %+v", got)
+	}
+	if got.EstimatedWork == 0 || !got.UsedHeuristic {
+		t.Fatalf("plan omitted estimated work/heuristic marker: %+v", got)
+	}
+}
+
+func TestOptimizeInnerJoinOrderRejectsUnsafeOrInvalidGraphs(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}},
+		{Name: "b", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}},
+		{Name: "c", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}},
+	}
+	if _, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+	}); err == nil {
+		t.Fatal("expected disconnected graph to be rejected")
+	}
+	if _, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 2, RightRelation: 0, LeftKey: "k", RightKey: "k"},
+	}); err == nil {
+		t.Fatal("expected cyclic predicate graph to be rejected")
+	}
+	if _, err := OptimizeInnerJoinOrder(relations[:2], []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 0, LeftKey: "k", RightKey: "k"},
+	}); err == nil {
+		t.Fatal("expected self-join predicate to be rejected")
+	}
+	if _, err := OptimizeInnerJoinOrder(make([]JoinOrderRelation, 9), nil); err == nil {
+		t.Fatal("expected components larger than eight relations to be rejected")
+	}
+}
