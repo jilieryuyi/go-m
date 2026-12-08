@@ -1,0 +1,153 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+	"sync"
+)
+
+// JoinOrderAccuracyTracker retains a bounded rolling window of per-stage
+// cardinality-estimation errors. It is process-local and dependency-free;
+// callers may snapshot its detached summaries for diagnostics or persistence.
+type JoinOrderAccuracyTracker struct {
+	mu sync.RWMutex
+	maxSamples int
+	stages map[string][]uint64
+	executionIDs map[string]struct{}
+	executionOrder []string
+}
+
+// NewJoinOrderAccuracyTracker creates a tracker with a bounded number of
+// distinct executions. A positive bound is required to cap retained memory.
+func NewJoinOrderAccuracyTracker(maxSamples int) (*JoinOrderAccuracyTracker, error) {
+	if maxSamples <= 0 {
+		return nil, fmt.Errorf("Join accuracy tracker requires a positive sample capacity")
+	}
+	return &JoinOrderAccuracyTracker{
+		maxSamples: maxSamples,
+		stages: make(map[string][]uint64),
+		executionIDs: make(map[string]struct{}),
+	}, nil
+}
+
+// Observe records one clean execution against the exact plan that produced it.
+// The caller supplies the plan identity; execution IDs are deduplicated within
+// the bounded rolling window. Each stage is keyed by the full statistics-aware
+// stage fingerprint, so statistics drift naturally starts a new history.
+func (tracker *JoinOrderAccuracyTracker) Observe(
+	expectedPlanID string,
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	plan JoinOrderPlan,
+	feedback JoinExecutionFeedback,
+) error {
+	if tracker == nil {
+		return fmt.Errorf("Join accuracy tracker is nil")
+	}
+	if expectedPlanID == "" || feedback.PlanID != expectedPlanID {
+		return fmt.Errorf("Join accuracy observation plan identity mismatch")
+	}
+	if feedback.ExecutionID == "" {
+		return fmt.Errorf("Join accuracy observation requires a distinct execution ID")
+	}
+	if len(plan.RelationOrder) != len(plan.EstimatedRowsAfterStep) ||
+		len(feedback.ActualRowsAfterStep) != len(plan.EstimatedRowsAfterStep) {
+		return fmt.Errorf("Join accuracy observation stage shape does not match the optimizer plan")
+	}
+	fingerprints := make([]string, len(plan.RelationOrder))
+	for stage := range plan.RelationOrder {
+		fingerprint, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:stage+1])
+		if err != nil {
+			return fmt.Errorf("Join accuracy stage %d fingerprint: %w", stage+1, err)
+		}
+		fingerprints[stage] = fingerprint
+	}
+	errors := make([]uint64, len(fingerprints))
+	for stage, estimated := range plan.EstimatedRowsAfterStep {
+		actual := feedback.ActualRowsAfterStep[stage]
+		if actual == 0 {
+			if estimated != 0 {
+				errors[stage] = ^uint64(0)
+			}
+			continue
+		}
+		difference := estimated
+		if actual > estimated {
+			difference = actual - estimated
+		} else {
+			difference = estimated - actual
+		}
+		value := new(big.Int).Mul(new(big.Int).SetUint64(difference), big.NewInt(100))
+		value.Quo(value, new(big.Int).SetUint64(actual))
+		if !value.IsUint64() {
+			errors[stage] = ^uint64(0)
+		} else {
+			errors[stage] = value.Uint64()
+		}
+	}
+
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	if _, exists := tracker.executionIDs[feedback.ExecutionID]; exists {
+		return fmt.Errorf("Join accuracy tracker repeats execution ID %q", feedback.ExecutionID)
+	}
+	tracker.executionIDs[feedback.ExecutionID] = struct{}{}
+	tracker.executionOrder = append(tracker.executionOrder, feedback.ExecutionID)
+	if len(tracker.executionOrder) > tracker.maxSamples {
+		expired := tracker.executionOrder[0]
+		tracker.executionOrder = tracker.executionOrder[1:]
+		delete(tracker.executionIDs, expired)
+	}
+	for stage, fingerprint := range fingerprints {
+		samples := append(tracker.stages[fingerprint], errors[stage])
+		if len(samples) > tracker.maxSamples {
+			samples = append([]uint64(nil), samples[len(samples)-tracker.maxSamples:]...)
+		}
+		tracker.stages[fingerprint] = samples
+	}
+	return nil
+}
+
+// Snapshot returns detached mean-error summaries for all retained stage
+// fingerprints. MeanAbsoluteErrorPercent is an integer percentage rounded down;
+// a zero/non-zero estimate pair is represented by MaxUint64 and is therefore
+// always rejected by ordinary finite error thresholds.
+func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAccuracy {
+	if tracker == nil {
+		return nil
+	}
+	tracker.mu.RLock()
+	defer tracker.mu.RUnlock()
+	out := make(map[string]JoinOrderStageAccuracy, len(tracker.stages))
+	for fingerprint, samples := range tracker.stages {
+		total := new(big.Int)
+		for _, sample := range samples {
+			total.Add(total, new(big.Int).SetUint64(sample))
+		}
+		total.Quo(total, big.NewInt(int64(len(samples))))
+		out[fingerprint] = JoinOrderStageAccuracy{
+			SampleCount: len(samples),
+			MeanAbsoluteErrorPercent: total.Uint64(),
+		}
+	}
+	return out
+}
+
+// OptimizeInnerJoinOrderWithAccuracyTracker uses automatically accumulated
+// stage accuracy evidence while retaining the adaptive optimizer's freshness
+// and baseline-regression safeguards.
+func OptimizeInnerJoinOrderWithAccuracyTracker(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedback []JoinOrderStageFeedback,
+	tracker *JoinOrderAccuracyTracker,
+	freshness JoinOrderStageFeedbackPolicy,
+	policy JoinOrderAdaptiveFeedbackPolicy,
+) (JoinOrderPlan, error) {
+	if tracker == nil {
+		return JoinOrderPlan{}, fmt.Errorf("adaptive Join optimization requires an accuracy tracker")
+	}
+	return OptimizeInnerJoinOrderWithAdaptiveFeedback(
+		relations, predicates, feedback, tracker.Snapshot(), freshness, policy,
+	)
+}
