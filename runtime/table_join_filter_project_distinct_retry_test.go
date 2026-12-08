@@ -176,3 +176,121 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		t.Fatalf("source calls/closes=%d/%d, want 3/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+// P10-796 verifies that a transient Distinct comparer failure in a composed
+// Join -> Filter -> Project -> Distinct pipeline retains the pending duplicate
+// row. Retrying must compare the same candidate again, suppress it, and reach
+// EOF without pulling or emitting an extra source row.
+func TestJoinFilterProjectDistinctRetriesTransientComparerFailure(t *testing.T) {
+	comparerFailure := errors.New("transient distinct comparer failure")
+	predicateCalls, comparerCalls := 0, 0
+	makeRow := func() Value {
+		return lazyRecordValue([]LazyRecordField{
+			{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(796), nil
+			})},
+			{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return TextValue("duplicate"), nil
+			})},
+		})
+	}
+	source := &p8200JoinDistinctSource{rows: []Value{makeRow(), makeRow()}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(796)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10796KeepJoinedRow",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			predicateCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id", "payload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	comparer := FunctionValue(&NativeFunction{
+		Name: "P10796TransientDuplicateComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			comparerCalls++
+			leftID, leftOK := args[0].Field("id")
+			rightID, rightOK := args[1].Field("id")
+			leftPayload, leftPayloadOK := args[0].Field("payload")
+			rightPayload, rightPayloadOK := args[1].Field("payload")
+			if !leftOK || !rightOK || !leftPayloadOK || !rightPayloadOK {
+				return Value{}, ErrTypeMismatch
+			}
+			equal := leftID.String() == rightID.String() && leftPayload.String() == rightPayload.String()
+			if comparerCalls == 1 {
+				return Value{}, comparerFailure
+			}
+			return LogicalValue(equal), nil
+		},
+	})
+	distinct, err := projected.DistinctLazyWithComparer(comparer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := distinct.Plan()
+	if plan.Operation != "Distinct" || len(plan.Children) != 1 ||
+		plan.Children[0].Operation != "Project" ||
+		len(plan.Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Operation != "Filter" ||
+		len(plan.Children[0].Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Children[0].Operation != "Join" {
+		t.Fatalf("unexpected Join -> Filter -> Project -> Distinct plan: %#v", plan)
+	}
+
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v, want first unique row", ok, err)
+	}
+	firstID, found, fieldErr := first.FieldWithContext("id", NewEvaluationContext())
+	if fieldErr != nil || !found || firstID.String() != "796" {
+		t.Fatalf("first row id=(%v,%t,%v), want 796", firstID, found, fieldErr)
+	}
+	if predicateCalls != 1 || comparerCalls != 0 || source.nextCalls != 1 {
+		t.Fatalf("after first output predicate=%d comparer=%d sourceNext=%d, want 1,0,1",
+			predicateCalls, comparerCalls, source.nextCalls)
+	}
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, comparerFailure) {
+		t.Fatalf("duplicate comparer failure: ok=%t err=%v, want transient comparer error", ok, nextErr)
+	}
+	if predicateCalls != 2 || comparerCalls != 1 || source.nextCalls != 2 {
+		t.Fatalf("after comparer failure predicate=%d comparer=%d sourceNext=%d, want 2,1,2",
+			predicateCalls, comparerCalls, source.nextCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("retry duplicate: ok=%t err=%v, want duplicate suppression followed by EOF", ok, err)
+	}
+	if predicateCalls != 2 || comparerCalls != 2 || source.nextCalls != 3 || source.closeCalls != 1 {
+		t.Fatalf("after retry predicate=%d comparer=%d sourceNext=%d sourceClose=%d, want 2,2,3,1",
+			predicateCalls, comparerCalls, source.nextCalls, source.closeCalls)
+	}
+}
