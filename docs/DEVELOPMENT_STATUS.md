@@ -1,3 +1,8 @@
+## P10-911 — Table.ToList retained-capacity accounting
+
+Fixed `Table.ToList` to explicitly grow and budget the result-list backing capacity, reserving before allocation and releasing superseded capacity after copying. Added a lazy three-row regression that checks capacity-four accounting, output values, and iterator cleanup. Details: `docs/P10-911.md`.
+- Local Go tests were not run; verify CI on exact final HEAD.
+
 ## P10-910 — Table.ToRows retained-capacity accounting
 
 Fixed `Table.ToRows` to reserve its actual outer result-slice capacity before allocation and release superseded capacity reservations after growth. Added a lazy three-row regression that verifies capacity-four accounting and iterator cleanup. Details: `docs/P10-910.md`.
