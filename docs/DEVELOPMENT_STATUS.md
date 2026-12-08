@@ -1,3 +1,8 @@
+## P10-828 — Concurrent first readers of Delayed Table.Buffer
+
+Added concurrent first-reader coverage for Delayed Table.Buffer. Twelve independent CountRows traversals race to trigger the first materialization; the test asserts that the shared factory opens the source exactly once, the single source iterator is closed once, and every reader observes the complete snapshot. This exercises the shared snapshot publication lock while preserving the documented single-consumer rule for each individual row iterator.
+
+Validation is pending; the new concurrent test has not been executed in this environment. Run the focused test under the race detector and then the full suite.
 ## P10-827 — Delayed Table.Buffer terminal iterator cleanup
 
 Fixed a lifecycle defect in `delayedBufferIterator`: a permanent error from the buffered snapshot iterator previously marked the wrapper closed without closing or releasing its inner iterator, and subsequent `Next` calls incorrectly appeared as normal EOF. The wrapper now closes and drops the inner iterator on terminal failure, preserves the original error, joins any close failure, and replays the terminal/close result on later calls. Added a regression test proving one-time cleanup, reference release, and stable error replay when both reading and closing fail.
