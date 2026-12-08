@@ -991,6 +991,12 @@ func TestOptimizeInnerJoinOrderPropagatesExactKeyDistributionAcrossStages(t *tes
 	if len(plan.EstimatedRowsAfterStep) != 2 || plan.EstimatedRowsAfterStep[1] != 14 {
 		t.Fatalf("three-way exact frequency join should produce 2*3*1 + 1*2*4 = 14 rows: %+v", plan)
 	}
+	if plan.EstimatedJoinKeyDistinctAfterStep[1] != 2 {
+		t.Fatalf("propagated exact distribution should retain two distinct values: %+v", plan)
+	}
+	if got, want := plan.EstimatedJoinSkewRatioAfterStep[1], 8.0/7.0; got < want-0.000001 || got > want+0.000001 {
+		t.Fatalf("propagated exact skew ratio=%v, want %v", got, want)
+	}
 	if plan.UsedHeuristic {
 		t.Fatalf("complete single-key distributions should remain exact through the chain: %+v", plan)
 	}
@@ -1013,5 +1019,25 @@ func TestJoinOrderStateSignatureIncludesExactValueDistribution(t *testing.T) {
 		valueFrequency: map[string]map[string]uint64{"0:k": {"A": 2, "B": 2}}}
 	if joinOrderStateSignature(base) == joinOrderStateSignature(changed) {
 		t.Fatal("DP signatures must distinguish different exact value distributions")
+	}
+}
+
+
+func TestOptimizeInnerJoinOrderPropagatesExactDistributionWithReversedPredicate(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 3, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2, "B": 1}}},
+		{Name: "right", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "B": 2}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 1, RightRelation: 0, LeftKey: "k", RightKey: "k",
+	}})
+	if err != nil { t.Fatal(err) }
+	if plan.EstimatedRowsAfterStep[0] != 8 || plan.EstimatedJoinKeyDistinctAfterStep[0] != 2 {
+		t.Fatalf("reversed predicate orientation lost exact rows/NDV: %+v", plan)
+	}
+	if got, want := plan.EstimatedJoinSkewRatioAfterStep[0], 6.0/4.0; got < want-0.000001 || got > want+0.000001 {
+		t.Fatalf("exact bucket skew ratio=%v, want %v", got, want)
 	}
 }
