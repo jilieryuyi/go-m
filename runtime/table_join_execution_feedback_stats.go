@@ -54,6 +54,9 @@ func JoinExecutionFeedbackFromStats(planID string, snapshot TableExecutionStatsS
 		})
 	}
 	feedback, err := NewJoinExecutionFeedback(planID, nil)
+	if err == nil && snapshot.ExecutionID != "" {
+		feedback.ExecutionID = snapshot.ExecutionID
+	}
 	if err != nil {
 		return JoinExecutionFeedback{}, nil, err
 	}
@@ -93,6 +96,9 @@ func JoinExecutionFeedbackFromStatsInPlanOrder(planID string, plan JoinOrderPlan
 			return JoinExecutionFeedback{}, fmt.Errorf("Join node %q at step %d has no completed output cardinality observation", id, i)
 		}
 		actual[i] = stats.RowsOut
+	}
+	if snapshot.ExecutionID != "" {
+		return NewJoinExecutionFeedbackForExecution(planID, snapshot.ExecutionID, actual)
 	}
 	return NewJoinExecutionFeedback(planID, actual)
 }
