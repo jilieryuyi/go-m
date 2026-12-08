@@ -225,3 +225,42 @@ func TestNestedListPrefixPredicateResumesAfterSourceCancellation(t *testing.T) {
 		})
 	}
 }
+
+func TestListCountSkipClosesSourceAtEarlyEOF(t *testing.T) {
+	for _, operation := range []string{"List.Skip", "List.RemoveFirstN"} {
+		t.Run(operation, func(t *testing.T) {
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index == 0 { return NumberFromInt64(11), true, nil }
+				return Value{}, false, nil
+			}
+			result, err := listSkipCountView(Value{kind: KindList, listGenerator: source}, 3, NewEvaluationContext(), operation)
+			if err != nil { t.Fatal(err) }
+			if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrListIndexOutOfRange) {
+				t.Fatalf("first output = %v, want EOF after source exhausted during skip", err)
+			}
+			if source.next != nil { t.Fatal("skip adapter retained source producer after early EOF") }
+			if result.listGenerator.next != nil { t.Fatal("skip adapter retained producer after early EOF") }
+		})
+	}
+}
+
+func TestListCountSkipReleasesSourceAfterPermanentFailure(t *testing.T) {
+	for _, operation := range []string{"List.Skip", "List.RemoveFirstN"} {
+		t.Run(operation, func(t *testing.T) {
+			permanent := errors.New("permanent skip source failure")
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+				return Value{}, false, permanent
+			}
+			result, err := listSkipCountView(Value{kind: KindList, listGenerator: source}, 2, NewEvaluationContext(), operation)
+			if err != nil { t.Fatal(err) }
+			for attempt := 0; attempt < 2; attempt++ {
+				_, readErr := result.ListItem(NewEvaluationContext(), 0)
+				if !errors.Is(readErr, permanent) { t.Fatalf("attempt %d error = %v, want permanent source failure", attempt+1, readErr) }
+			}
+			if source.next != nil { t.Fatal("skip adapter retained source producer after permanent failure") }
+			if result.listGenerator.next != nil { t.Fatal("skip adapter retained producer after permanent failure") }
+		})
+	}
+}
