@@ -1,3 +1,9 @@
+## P10-1153 — Dual-generation snapshot consistency boundaries
+
+Added regression tests for Save rejecting divergent snapshots that claim the same generation, with byte-for-byte assertions that neither primary nor previous file is modified. Added LoadWithReport coverage proving a newer valid previous generation is selected with accurate source, generation, and recovery reason. Details: `docs/P10-1153.md`.
+
+Validation remains pending; no local Go test, race, or CI pass is claimed.
+
 ## P10-1152 — Atomic snapshot temporary-file cleanup error propagation
 
 Fixed a silent error-loss path in the atomic snapshot writer: pre-commit temporary-file cleanup errors are now joined with the original failure, and Close errors during failure unwinding are retained. Cleanup is skipped after successful rename commit. Added regression coverage proving the previous destination remains intact and an unremovable orphan is reported for inspection. Details: `docs/P10-1152.md`.
