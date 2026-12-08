@@ -414,7 +414,7 @@ func TestOptimizeInnerJoinOrderDenseGraphReportsExhaustiveRegret(t *testing.T) {
 	t.Logf("dense-graph oracle complete_orders=%d visited_prefixes=%d legal_transitions=%d optimal_work=%d bounded_work=%d absolute_regret=%d regret_basis_points=%d bounded_order=%v oracle_order=%v",
 		completeOrders, visitedPrefixes, legalTransitions, oracle.work, bounded.EstimatedWork,
 		absoluteRegret, regretBasisPoints, bounded.RelationOrder, oracle.order)
-	if completeOrders != 5040 {
-		t.Fatalf("oracle complete orders=%d, want 5040", completeOrders)
+	if completeOrders != 40320 {
+		t.Fatalf("oracle complete orders=%d, want 40320 for the eight-relation complete graph", completeOrders)
 	}
 }
