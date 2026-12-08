@@ -66,3 +66,42 @@ func TestBuildInnerJoinPipelineRejectsKeysOwnedByWrongRelation(t *testing.T) {
 		t.Fatal("expected mismatched key ownership to be rejected")
 	}
 }
+
+func TestBuildInnerJoinPipelineBindsExecutionDescriptorToStats(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"left_id"}}, []Value{mustRecord(t, RecordField{Name:"left_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"}}, []Value{mustRecord(t, RecordField{Name:"right_id",Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	relations := []JoinOrderRelation{{Name:"left"},{Name:"right"}}
+	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"left_id",RightKey:"right_id"}}
+	plan := JoinOrderPlan{RelationOrder:[]int{0,1}}
+	pipeline, err := BuildInnerJoinPipeline([]*Table{left,right}, relations, predicates, plan)
+	if err != nil { t.Fatal(err) }
+
+	iterator, stats, err := pipeline.IterateWithJoinPlanStats(plan)
+	if err != nil { t.Fatal(err) }
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	snapshot := stats.Snapshot()
+	if snapshot.JoinOrderExecutionFingerprint == "" {
+		t.Fatal("expected builder-produced execution descriptor fingerprint")
+	}
+	if !equalJoinOrderRelationIndexes(snapshot.JoinOrderRelationOrder, plan.RelationOrder) {
+		t.Fatalf("snapshot relation order = %v, want %v", snapshot.JoinOrderRelationOrder, plan.RelationOrder)
+	}
+	if err := ValidateJoinOrderExecutionSnapshot(plan, snapshot); err != nil {
+		t.Fatalf("validate builder descriptor: %v", err)
+	}
+	if _, _, err := AnalyzeJoinExecutionFeedbackFromBuiltPlan("built-plan", plan, pipeline.Plan(), snapshot); err != nil {
+		t.Fatalf("strict feedback analysis: %v", err)
+	}
+
+	wrongPlan := JoinOrderPlan{RelationOrder:[]int{1,0}}
+	if _, _, err := pipeline.IterateWithJoinPlanStats(wrongPlan); err == nil {
+		t.Fatal("expected mismatched optimizer order to be rejected")
+	}
+}
