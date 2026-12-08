@@ -450,6 +450,8 @@ func TestJoinOrderAdaptiveFrontierBudgetByBoundaryGap(t *testing.T) {
 	}{
 		{name: "ambiguous boundary expands", works: []uint64{1, 2, 3, 4, 5, 6, 7, 8}, base: 4, want: 6},
 		{name: "sharp boundary contracts", works: []uint64{1, 2, 3, 4, 100, 101, 102, 103}, base: 4, want: 3},
+		{name: "sharp boundary respects minimum budget", works: []uint64{1, 100, 101, 102}, base: 1, want: 1},
+		{name: "larger sharp boundary contracts by bounded quarter", works: []uint64{1, 2, 3, 4, 5, 100, 101, 102, 103, 104}, base: 5, want: 4},
 		{name: "flat work keeps bounded expansion", works: []uint64{9, 9, 9, 9, 9, 9, 9, 9}, base: 4, want: 6},
 		{name: "cannot exceed candidates", works: []uint64{1, 2, 3, 4, 5}, base: 4, want: 4},
 		{name: "invalid base is unchanged", works: []uint64{1, 2, 3}, base: 0, want: 0},
