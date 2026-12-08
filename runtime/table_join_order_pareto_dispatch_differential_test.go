@@ -270,3 +270,34 @@ func TestJoinOrderDominanceStatisticsShapeBenchmarksExerciseDeepChecks(t *testin
 		}
 	}
 }
+
+func TestJoinOrderSummarizedDominanceMatchesMeasuredReference(t *testing.T) {
+	states := makeJoinOrderParetoBenchmarkStates(256)
+	keys := make([]string, 0, len(states))
+	for key := range states { keys = append(keys, key) }
+	sort.Strings(keys)
+	summaries := make([]joinOrderDPStateSummary, len(keys))
+	for i, key := range keys { summaries[i] = summarizeJoinOrderDPState(states[key]) }
+	for i, leftKey := range keys {
+		for j, rightKey := range keys {
+			got := joinOrderDPStateDominatesSummarized(states[leftKey], states[rightKey], summaries[i], summaries[j])
+			want := joinOrderDPStateDominatesMeasured(states[leftKey], states[rightKey], nil)
+			if got != want { t.Fatalf("summary dominance mismatch for %s -> %s: got %t want %t", leftKey, rightKey, got, want) }
+		}
+	}
+}
+
+func TestJoinOrderStateSummaryCountsNestedHistogramBuckets(t *testing.T) {
+	state := joinOrderDPState{
+		distinct: map[string]uint64{"a": 1, "b": 2},
+		maxFrequency: map[string]uint64{"a": 3},
+		valueFrequency: map[string]map[string]uint64{
+			"a": {"x": 1, "y": 2},
+			"b": {"z": 3},
+		},
+	}
+	summary := summarizeJoinOrderDPState(state)
+	if summary.distinctEntries != 2 || summary.maxFrequencyEntries != 1 || summary.histogramMaps != 2 || summary.histogramBuckets != 3 {
+		t.Fatalf("unexpected state summary: %+v", summary)
+	}
+}
