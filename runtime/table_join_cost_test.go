@@ -547,6 +547,24 @@ func TestEstimateJoinCostDiscardsStaleDistribution(t *testing.T) {
 	}
 }
 
+func TestEstimateJoinCostFromOperatorStatsDoesNotInferFallbackFromStaleStats(t *testing.T) {
+	stats := TableOperatorStats{
+		BuildRows: 10000, ProbeRows: 100,
+		JoinHashDistinctKeys: 100, JoinHashDuplicateRows: 9900,
+		JoinHashDistinctKeysObserved: true, JoinHashDuplicateRowsObserved: true,
+		JoinMaxHashBucketRows: 9000, JoinMaxHashBucketRowsObserved: true,
+		JoinStatisticsDataVersion: 4, JoinStatisticsVersionObserved: true,
+		JoinCurrentDataVersion: 5, JoinCurrentDataVersionObserved: true,
+	}
+	got := EstimateJoinCostFromOperatorStats(stats)
+	if got.StatisticsFreshness != JoinStatisticsFreshnessStale || got.StatisticsQuality != JoinStatisticsHeuristic {
+		t.Fatalf("stale distribution was not downgraded: %+v", got)
+	}
+	if got.FallbackCost != 0 || got.Skewed || got.HasObservedBuildDistribution {
+		t.Fatalf("stale counters leaked into fallback/skew cost: %+v", got)
+	}
+}
+
 func TestMergeTableOperatorStatsMarksVersionConflict(t *testing.T) {
 	merged := mergeTableOperatorStats(
 		TableOperatorStats{JoinStatisticsDataVersion: 10, JoinStatisticsVersionObserved: true},
