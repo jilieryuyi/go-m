@@ -1097,3 +1097,39 @@ func TestCloneTablePlanNodePreservesBreadthFirstChildRanges(t *testing.T) {
 		t.Fatal("mutating one parent's child range corrupted another parent's range")
 	}
 }
+
+func TestCloneTablePlanNodePreservesMixedBranchingTree(t *testing.T) {
+	source := TablePlanNode{Operation: "Root", Children: []TablePlanNode{
+		{Operation: "A", Children: []TablePlanNode{
+			{Operation: "A1", Children: []TablePlanNode{{Operation: "A1a"}, {Operation: "A1b"}}},
+			{Operation: "A2"},
+		}},
+		{Operation: "B", Children: []TablePlanNode{
+			{Operation: "B1", Children: []TablePlanNode{{Operation: "B1a"}}},
+			{Operation: "B2"},
+		}},
+		{Operation: "C"},
+	}}
+	clone := cloneTablePlanNode(source)
+	if len(clone.Children) != 3 || len(clone.Children[0].Children) != 2 ||
+		len(clone.Children[1].Children) != 2 || len(clone.Children[2].Children) != 0 {
+		t.Fatalf("root/branch shape was not preserved: %#v", clone)
+	}
+	if got := clone.Children[0].Children[0].Children; len(got) != 2 ||
+		got[0].Operation != "A1a" || got[1].Operation != "A1b" {
+		t.Fatalf("A1 descendants = %#v", got)
+	}
+	if got := clone.Children[1].Children[0].Children; len(got) != 1 || got[0].Operation != "B1a" {
+		t.Fatalf("B1 descendants = %#v", got)
+	}
+	clone.Children[0].Children[0].Children[0].Operation = "changed-A"
+	clone.Children[1].Children[0].Children[0].Operation = "changed-B"
+	if source.Children[0].Children[0].Children[0].Operation != "A1a" ||
+		source.Children[1].Children[0].Children[0].Operation != "B1a" {
+		t.Fatal("mixed-branch clone aliases source descendants")
+	}
+	if clone.Children[0].Children[0].Children[0].Operation != "changed-A" ||
+		clone.Children[1].Children[0].Children[0].Operation != "changed-B" {
+		t.Fatal("mutating one branch corrupted another branch")
+	}
+}
