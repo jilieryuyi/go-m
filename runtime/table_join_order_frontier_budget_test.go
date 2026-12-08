@@ -275,7 +275,7 @@ func TestRetainJoinOrderDPFrontierTopKMatchesSortedReference(t *testing.T) {
 	candidates := make([]joinOrderDPState, 40)
 	for i := range candidates {
 		candidates[i] = joinOrderDPState{
-			rows: uint64(i+1), work: float64((i*17)%43),
+			rows: uint64(i+1), work: uint64((i*17)%43),
 			order: []int{i%5, i/5},
 			distinct: map[string]uint64{"key": uint64(i+1)},
 			feedbackApplied: i%7 == 0,
