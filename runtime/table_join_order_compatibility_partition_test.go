@@ -517,3 +517,74 @@ func TestJoinOrderParetoDominanceStageDiagnostics(t *testing.T) {
 		t.Fatalf("expected one nondominated state, got %d", len(states))
 	}
 }
+
+
+func makeJoinOrderParetoDominanceBenchmarkPairs() map[string][2]joinOrderDPState {
+	base := func(leftWork, rightWork uint64) [2]joinOrderDPState {
+		return [2]joinOrderDPState{
+			{work: leftWork, rows: leftWork, distinct: map[string]uint64{}, maxFrequency: map[string]uint64{}, valueFrequency: map[string]map[string]uint64{}},
+			{work: rightWork, rows: rightWork, distinct: map[string]uint64{}, maxFrequency: map[string]uint64{}, valueFrequency: map[string]map[string]uint64{}},
+		}
+	}
+	scalarReject := base(20, 10)
+	distinctReject := base(10, 20)
+	distinctReject[0].distinct["customer"] = 1
+	distinctReject[1].distinct["customer"] = 2
+	histogramReject := base(10, 20)
+	histogramReject[0].valueFrequency["customer"] = map[string]uint64{"c1": 2, "c2": 3}
+	histogramReject[1].valueFrequency["customer"] = map[string]uint64{"c1": 2, "c3": 3}
+	histogramMatch := base(10, 20)
+	histogramMatch[0].valueFrequency["customer"] = map[string]uint64{"c1": 2, "c2": 3}
+	histogramMatch[1].valueFrequency["customer"] = map[string]uint64{"c1": 2, "c2": 3}
+	return map[string][2]joinOrderDPState{
+		"scalar_reject": scalarReject,
+		"distinct_reject": distinctReject,
+		"histogram_reject": histogramReject,
+		"histogram_full_match": histogramMatch,
+	}
+}
+
+func TestJoinOrderParetoMeasuredDominanceMatchesUnmeasured(t *testing.T) {
+	for name, pair := range makeJoinOrderParetoDominanceBenchmarkPairs() {
+		want := joinOrderDPStateDominates(pair[0], pair[1])
+		stats := joinOrderParetoPruneStats{}
+		got := joinOrderDPStateDominatesMeasured(pair[0], pair[1], &stats)
+		if got != want {
+			t.Fatalf("%s: measured result=%t, unmeasured result=%t", name, got, want)
+		}
+		if stats.ScalarChecks != 1 {
+			t.Fatalf("%s: scalar checks=%d, want 1", name, stats.ScalarChecks)
+		}
+	}
+}
+
+var joinOrderParetoDominanceBenchmarkSink bool
+
+func BenchmarkJoinOrderParetoDominanceStages(b *testing.B) {
+	pairs := makeJoinOrderParetoDominanceBenchmarkPairs()
+	for name, pair := range pairs {
+		for _, measured := range []bool{false, true} {
+			mode := "unmeasured"
+			if measured { mode = "measured" }
+			b.Run(name+"/"+mode, func(b *testing.B) {
+				b.ReportAllocs()
+				var stats joinOrderParetoPruneStats
+				result := false
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					if measured {
+						result = joinOrderDPStateDominatesMeasured(pair[0], pair[1], &stats)
+					} else {
+						result = joinOrderDPStateDominates(pair[0], pair[1])
+					}
+				}
+				joinOrderParetoDominanceBenchmarkSink = result
+				if measured {
+					b.ReportMetric(float64(stats.ScalarRejects), "scalar-rejects/op")
+					b.ReportMetric(float64(stats.DistinctEntriesChecked), "distinct-entries/op")
+					b.ReportMetric(float64(stats.HistogramBucketsChecked), "histogram-buckets/op")
+				}
+			})
+		}
+	}
+}
