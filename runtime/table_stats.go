@@ -36,6 +36,10 @@ type TableOperatorStats struct {
 	JoinHashIndexBytes uint64 `json:"joinHashIndexBytes,omitempty"`
 	// JoinHashDistinctKeys counts unique hashable build-side keys retained by the join index.
 	JoinHashDistinctKeys uint64 `json:"joinHashDistinctKeys,omitempty"`
+	// JoinHashDuplicateRows counts hashable build rows beyond the first row per key.
+	JoinHashDuplicateRows uint64 `json:"joinHashDuplicateRows,omitempty"`
+	// JoinMaxHashBucketRows records the largest build-side hash bucket observed.
+	JoinMaxHashBucketRows uint64 `json:"joinMaxHashBucketRows,omitempty"`
 	// JoinMatchTrackingBytes accounts for right-side match flags and their fixed descriptor estimate.
 	JoinMatchTrackingBytes uint64 `json:"joinMatchTrackingBytes,omitempty"`
 	// JoinFallbackIndexBytes accounts for retained row indexes with non-hashable composite keys.
@@ -197,6 +201,8 @@ func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorSta
 	current.DistinctFallbackComparisons = saturatingAddUint64(current.DistinctFallbackComparisons, delta.DistinctFallbackComparisons)
 	current.JoinHashIndexBytes = saturatingAddUint64(current.JoinHashIndexBytes, delta.JoinHashIndexBytes)
 	current.JoinHashDistinctKeys = saturatingAddUint64(current.JoinHashDistinctKeys, delta.JoinHashDistinctKeys)
+	current.JoinHashDuplicateRows = saturatingAddUint64(current.JoinHashDuplicateRows, delta.JoinHashDuplicateRows)
+	if delta.JoinMaxHashBucketRows > current.JoinMaxHashBucketRows { current.JoinMaxHashBucketRows = delta.JoinMaxHashBucketRows }
 	current.JoinMatchTrackingBytes = saturatingAddUint64(current.JoinMatchTrackingBytes, delta.JoinMatchTrackingBytes)
 	current.JoinFallbackIndexBytes = saturatingAddUint64(current.JoinFallbackIndexBytes, delta.JoinFallbackIndexBytes)
 	current.ElapsedNanoseconds = saturatingAddUint64(current.ElapsedNanoseconds, delta.ElapsedNanoseconds)
