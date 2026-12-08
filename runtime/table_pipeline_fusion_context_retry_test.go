@@ -22,6 +22,7 @@ func TestFusedProjectionRetriesWithReplacementEvaluationContext(t *testing.T) {
 		},
 	})
 	consumed := 0
+	predicateCalls := 0
 	iterator := &filterProjectDistinctTableIterator{
 		inner: &countingDistinctIterator{
 			rows: []Value{row},
@@ -66,5 +67,8 @@ func TestFusedProjectionRetriesWithReplacementEvaluationContext(t *testing.T) {
 	}
 	if fieldCalls != 2 {
 		t.Fatalf("field evaluations after retry = %d, want 2", fieldCalls)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("predicate evaluations after retry = %d, want 1", predicateCalls)
 	}
 }
