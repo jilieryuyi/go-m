@@ -60,6 +60,12 @@ func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
 	if iterator.closeCalls != 1 {
 		t.Fatalf("terminal adapter source close calls = %d, want exactly one", iterator.closeCalls)
 	}
+	canceled, cancelAgain := context.WithCancel(context.Background())
+	cancelAgain()
+	_, ok, err = state.next(NewEvaluationContextWithContext(canceled), 0)
+	if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
+		t.Fatalf("terminal read with canceled caller = (ok=%t, err=%v), want stable terminal cause", ok, err)
+	}
 }
 
 func TestTableColumnListSurfacesCloseFailureAtEOF(t *testing.T) {
@@ -163,4 +169,25 @@ func (it *cancelDuringColumnReadIterator) Next(*EvaluationContext) (Value, bool,
 func (it *cancelDuringColumnReadIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
+}
+
+
+func TestTableColumnListCleanEOFRemainsEOFForCanceledCaller(t *testing.T) {
+	iterator := &lifecycleTestIterator{}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	state := &tableColumnListState{table: table, column: "id"}
+	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || err != nil {
+		t.Fatalf("initial EOF = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, err := state.next(NewEvaluationContextWithContext(canceled), 0); ok || err != nil {
+		t.Fatalf("EOF with canceled caller = (ok=%t, err=%v), want stable clean EOF", ok, err)
+	}
+	if iterator.closeCalls != 1 {
+		t.Fatalf("source close calls = %d, want exactly one", iterator.closeCalls)
+	}
 }
