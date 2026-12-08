@@ -1180,6 +1180,11 @@ type joinOrderFrontierRetentionEvent struct {
 	// Budget is the final budget after adaptive adjustment and hard ceilings.
 	Budget int
 	WorkSpread uint64
+	// BaselineBoundaryGap is the cost discontinuity at the pre-adaptation
+	// Top-K cutoff. FinalBoundaryGap records the post-adaptation cutoff.
+	BaselineBoundaryGap uint64
+	FinalBoundaryGap uint64
+	// BoundaryGap remains the final cutoff gap for existing diagnostics.
 	BoundaryGap uint64
 }
 
@@ -1267,6 +1272,10 @@ func recordJoinOrderFrontierCostDiagnostics(
 	if spread > diagnostics.LargestCandidateWorkSpread {
 		diagnostics.LargestCandidateWorkSpread = spread
 	}
+	var baselineGap uint64
+	if baselineBudget > 0 && baselineBudget < len(works) {
+		baselineGap = works[baselineBudget] - works[baselineBudget-1]
+	}
 	if budget <= 0 || budget >= len(works) {
 		return
 	}
@@ -1278,7 +1287,8 @@ func recordJoinOrderFrontierCostDiagnostics(
 	diagnostics.RetentionEvents = append(diagnostics.RetentionEvents, joinOrderFrontierRetentionEvent{
 		SubsetMask: subsetMask,
 		CandidateCount: len(works), BaselineBudget: baselineBudget, Budget: budget,
-		WorkSpread: spread, BoundaryGap: gap,
+		WorkSpread: spread, BaselineBoundaryGap: baselineGap,
+		FinalBoundaryGap: gap, BoundaryGap: gap,
 	})
 }
 
