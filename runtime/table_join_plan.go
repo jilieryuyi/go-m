@@ -346,7 +346,13 @@ func retainJoinOrderDPFrontier(
 		if candidates[i].work != candidates[j].work {
 			return candidates[i].work < candidates[j].work
 		}
-		return joinOrderLexicographicallyLess(candidates[i].order, candidates[j].order)
+		if joinOrderLexicographicallyLess(candidates[i].order, candidates[j].order) {
+			return true
+		}
+		if joinOrderLexicographicallyLess(candidates[j].order, candidates[i].order) {
+			return false
+		}
+		return joinOrderStateSignature(candidates[i]) < joinOrderStateSignature(candidates[j])
 	})
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
