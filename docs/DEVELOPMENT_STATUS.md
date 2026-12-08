@@ -1,3 +1,7 @@
+## P10-852 — Scoped output-budget ownership for eager table conversions
+
+`Table.ToRows`, `Table.ToColumns`, and `Table.ToList` now account for conversion-owned output storage through a dedicated retained-byte reservation. Failed conversions release only that reservation; successful conversions detach it so the returned value remains charged. Callback-produced values and temporary/source-side charges are not refunded. Added regression tests for both failure rollback and successful ownership transfer across all three APIs. Local tests have not been executed.
+
 ## P10-851 — Complete eager conversion cleanup contract
 
 A follow-up audit found that `Table.ToColumns` had not received the result-clearing branch applied to `Table.ToRows` and `Table.ToList` in P10-850. Added the missing cleanup guard: when iterator Close fails (alone or joined with a read error), the named result is cleared. The shared regression test already exercises all three conversions and asserts invalid result values on close failure. Local Go tests have not been executed.
