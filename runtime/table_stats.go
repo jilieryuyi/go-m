@@ -20,6 +20,8 @@ type TableOperatorStats struct {
 	BuildRows uint64 `json:"buildRows,omitempty"`
 	ProbeRows uint64 `json:"probeRows,omitempty"`
 	CandidatePairs uint64 `json:"candidatePairs,omitempty"`
+	// CandidatePairsObserved distinguishes a measured zero from absent planning telemetry.
+	CandidatePairsObserved bool `json:"candidatePairsObserved,omitempty"`
 	Matches uint64 `json:"matches,omitempty"`
 	UnmatchedLeft uint64 `json:"unmatchedLeft,omitempty"`
 	UnmatchedRight uint64 `json:"unmatchedRight,omitempty"`
@@ -185,6 +187,7 @@ func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorSta
 	current.BuildRows = saturatingAddUint64(current.BuildRows, delta.BuildRows)
 	current.ProbeRows = saturatingAddUint64(current.ProbeRows, delta.ProbeRows)
 	current.CandidatePairs = saturatingAddUint64(current.CandidatePairs, delta.CandidatePairs)
+	current.CandidatePairsObserved = current.CandidatePairsObserved || delta.CandidatePairsObserved
 	current.Matches = saturatingAddUint64(current.Matches, delta.Matches)
 	current.UnmatchedLeft = saturatingAddUint64(current.UnmatchedLeft, delta.UnmatchedLeft)
 	current.UnmatchedRight = saturatingAddUint64(current.UnmatchedRight, delta.UnmatchedRight)
