@@ -851,3 +851,39 @@ func TestOptimizeInnerJoinOrderBoundsPropagatedFrequencyByFilteredRows(t *testin
 		t.Fatalf("empty intermediate result must not report a nonzero skew ratio: %+v", plan)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderUsesKeyFrequencyHistogram(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 100, DistinctKeys: map[string]uint64{"k": 10},
+			KeyFrequencyHistogram: map[string][]uint64{"k": {70, 20, 10}}},
+		{Name: "right", Rows: 100, DistinctKeys: map[string]uint64{"k": 10},
+			KeyFrequencyHistogram: map[string][]uint64{"k": {70, 20, 10}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 {
+		t.Fatalf("missing histogram-derived skew diagnostic: %+v", plan)
+	}
+	// The largest observed input bucket is 70 on each side. The propagated
+	// proxy is bounded by the 1,000-row output and compared with 100-row mean.
+	if got := plan.EstimatedJoinSkewRatioAfterStep[0]; got != 10 {
+		t.Fatalf("histogram maximum bucket was not used and bounded: got %v, want 10", got)
+	}
+	if !plan.UsedHeuristic {
+		t.Fatal("histogram-based cardinality remains heuristic")
+	}
+}
+
+func TestJoinOrderObservedMaxFrequencyPrefersExplicitMaximum(t *testing.T) {
+	relation := JoinOrderRelation{
+		Rows: 100,
+		MaxKeyFrequency: map[string]uint64{"k": 25},
+		KeyFrequencyHistogram: map[string][]uint64{"k": {90, 80}},
+	}
+	if got := joinOrderObservedMaxFrequency(relation, "k"); got != 25 {
+		t.Fatalf("explicit maximum should take precedence: got %d, want 25", got)
+	}
+}
