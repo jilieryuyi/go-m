@@ -541,3 +541,67 @@ func TestTablePlanBuildAndExplainHandleDeepLiveSourceChains(t *testing.T) {
 		t.Fatal("ExplainAnalyze did not render the complete deep plan")
 	}
 }
+
+
+func TestTablePlanDeepJSONRoundTrip(t *testing.T) {
+	const depth = 1200
+	root := &Table{planOperation: "JSONRoot"}
+	current := root
+	for i := 0; i < depth; i++ {
+		child := &Table{planOperation: "JSONNode"}
+		current.planSources = []*Table{child}
+		current = child
+	}
+
+	plan := root.Plan()
+	encoded, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatalf("Marshal deep plan: %v", err)
+	}
+	var decoded TablePlanNode
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("Unmarshal deep plan: %v", err)
+	}
+	if decoded.Operation != "JSONRoot" || len(decoded.Children) != 1 {
+		t.Fatalf("decoded root = operation %q children %d", decoded.Operation, len(decoded.Children))
+	}
+	node := decoded
+	wantID := "n0"
+	for i := 0; i < depth; i++ {
+		if len(node.Children) != 1 {
+			t.Fatalf("decoded plan ended at depth %d", i)
+		}
+		node = node.Children[0]
+		wantID += ".0"
+	}
+	if node.Operation != "JSONNode" || node.ID != wantID {
+		t.Fatalf("decoded leaf = operation %q ID %q, want JSONNode %q", node.Operation, node.ID, wantID)
+	}
+}
+
+func BenchmarkTablePlanDeepOperations(b *testing.B) {
+	const depth = 256
+	root := &Table{planOperation: "BenchmarkRoot"}
+	current := root
+	for i := 0; i < depth; i++ {
+		child := &Table{planOperation: "BenchmarkNode"}
+		current.planSources = []*Table{child}
+		current = child
+	}
+	b.Run("Plan", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ { _ = root.Plan() }
+	})
+	b.Run("Explain", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ { _ = root.Explain() }
+	})
+	b.Run("JSON", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			encoded, err := json.Marshal(root.Plan())
+			if err != nil { b.Fatal(err) }
+			_ = encoded
+		}
+	})
+}
