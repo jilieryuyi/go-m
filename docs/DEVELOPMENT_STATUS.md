@@ -1,3 +1,8 @@
+## P10-971 — Align callback argument budgets in Distinct fusion
+
+Corrected the two Distinct-fused filter stages to invoke predicates through `invokeHostFunctionWithBudgetedArg`, matching ordinary and non-Distinct fused SelectRows behavior. Added retry coverage proving that insufficient byte budget prevents callback invocation, while a later retry with a sufficient budget processes the retained row exactly once. Details: `docs/P10-971.md`.
+- Validation pending: gofmt, focused runtime tests, race tests, and full suite have not been run in this environment.
+
 ## P10-970 — Unify lazy projection across ordinary and fused paths
 
 Added shared `projectLazyRecord` logic and applied it to ordinary SelectColumns plus fused Project → Filter and Filter → Project iterators. LazyRecord projections now retain selected field thunks; predicates force only fields they read, and Filter → Project still evaluates predicates against the full source row. Updated fused regression coverage for deferred field evaluation and retry after a field-budget failure. Extended the same helper to Project → Filter → Distinct and Filter → Project → Distinct; added coverage that distinct keys can be forced without evaluating unrelated output fields. Details: `docs/P10-970.md`.
