@@ -103,3 +103,42 @@ func TestTableBufferDelayedIsAvailableThroughMStandardLibrary(t *testing.T) {
 		t.Fatalf("delayed Table.Buffer row count=%s, want 2", value.String())
 	}
 }
+
+
+type delayedBufferTerminalFailureIterator struct {
+	readErr error
+	closeErr error
+	closed int
+}
+
+func (it *delayedBufferTerminalFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.readErr
+}
+
+func (it *delayedBufferTerminalFailureIterator) Close() error {
+	it.closed++
+	return it.closeErr
+}
+
+func TestDelayedBufferClosesAndCachesPermanentIteratorFailure(t *testing.T) {
+	readErr := errors.New("delayed buffer source read failed")
+	closeErr := errors.New("delayed buffer source close failed")
+	inner := &delayedBufferTerminalFailureIterator{readErr: readErr, closeErr: closeErr}
+	iterator := &delayedBufferIterator{inner: inner}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
+			t.Fatalf("Next attempt %d = (ok=%t, err=%v), want read and close failures", attempt, ok, err)
+		}
+		if inner.closed != 1 {
+			t.Fatalf("source Close calls after attempt %d = %d, want exactly 1", attempt, inner.closed)
+		}
+		if iterator.inner != nil {
+			t.Fatalf("source iterator retained after terminal failure on attempt %d", attempt)
+		}
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close after terminal failure = %v, want cached close error", err)
+	}
+}
