@@ -877,6 +877,94 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 // prefix can still win after the next build-side multiplication. When feedback
 // is active, the reserved candidate is selected from the unmodified lineage so
 // the existing baseline reservation remains meaningful.
+// joinOrderDPStateDominates reports conservative Pareto dominance for two
+// paths reaching the same relation subset. Lower work and row count are
+// beneficial; larger NDV is beneficial to equality-join selectivity, while a
+// lower maximum bucket frequency is beneficial to skew. Exact distributions
+// and feedback/accuracy lineages must match so this check never discards a
+// path merely because its statistical evidence is different.
+func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
+	if left.feedbackApplied != right.feedbackApplied ||
+		(left.heuristic && !right.heuristic) ||
+		left.work > right.work || left.rows > right.rows {
+		return false
+	}
+	if len(left.distinct) != len(right.distinct) ||
+		len(left.maxFrequency) != len(right.maxFrequency) ||
+		len(left.valueFrequency) != len(right.valueFrequency) {
+		return false
+	}
+	strict := left.work < right.work || left.rows < right.rows
+	for key, rightNDV := range right.distinct {
+		leftNDV, exists := left.distinct[key]
+		if !exists || leftNDV < rightNDV {
+			return false
+		}
+		if leftNDV > rightNDV {
+			strict = true
+		}
+	}
+	for key, rightFrequency := range right.maxFrequency {
+		leftFrequency, exists := left.maxFrequency[key]
+		if !exists || leftFrequency > rightFrequency {
+			return false
+		}
+		if leftFrequency < rightFrequency {
+			strict = true
+		}
+	}
+	for key, rightBuckets := range right.valueFrequency {
+		leftBuckets, exists := left.valueFrequency[key]
+		if !exists || len(leftBuckets) != len(rightBuckets) {
+			return false
+		}
+		for value, frequency := range rightBuckets {
+			if leftBuckets[value] != frequency {
+				return false
+			}
+		}
+	}
+	return strict
+}
+
+// pruneJoinOrderDominatedStates removes only candidates for which another
+// candidate in the same feedback and accuracy lineage is no worse in every
+// modeled dimension and strictly better in at least one. Signature ordering
+// makes pair traversal deterministic despite Go map iteration order.
+func pruneJoinOrderDominatedStates(states map[string]joinOrderDPState) {
+	if len(states) < 2 {
+		return
+	}
+	keys := make([]string, 0, len(states))
+	for key := range states {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	dominated := make(map[string]struct{})
+	for i, candidateKey := range keys {
+		candidate, exists := states[candidateKey]
+		if !exists {
+			continue
+		}
+		for j, otherKey := range keys {
+			if i == j {
+				continue
+			}
+			other, exists := states[otherKey]
+			if !exists {
+				continue
+			}
+			if joinOrderDPStateDominates(other, candidate) {
+				dominated[candidateKey] = struct{}{}
+				break
+			}
+		}
+	}
+	for key := range dominated {
+		delete(states, key)
+	}
+}
+
 func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	source joinOrderFrontierCandidateSource,
 	limit int,
@@ -1392,6 +1480,7 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
 			if len(states[nextMask]) > 32 {
+				pruneJoinOrderDominatedStates(states[nextMask])
 				frontierCandidates = frontierCandidates[:0]
 				matchedFeedback := 0
 				for signature, candidateState := range states[nextMask] {
