@@ -1473,20 +1473,25 @@ func buildJoinOrderParetoCompatibilityGroupsMeasured(states map[string]joinOrder
 			result.byKey[group] = keys
 		}
 	}
-	sort.Slice(result.ordered, func(i, j int) bool {
-		if stats != nil { stats.SortComparisons++ }
-		a, b := result.ordered[i], result.ordered[j]
-		if a.feedbackApplied != b.feedbackApplied { return !a.feedbackApplied }
-		if a.distinctKeys != b.distinctKeys { return a.distinctKeys < b.distinctKeys }
-		if a.maxFrequencyKeys != b.maxFrequencyKeys { return a.maxFrequencyKeys < b.maxFrequencyKeys }
-		if a.valueFrequencyKeys != b.valueFrequencyKeys { return a.valueFrequencyKeys < b.valueFrequencyKeys }
-		if a.distinctSum != b.distinctSum { return a.distinctSum < b.distinctSum }
-		if a.distinctXOR != b.distinctXOR { return a.distinctXOR < b.distinctXOR }
-		if a.maxSum != b.maxSum { return a.maxSum < b.maxSum }
-		if a.maxXOR != b.maxXOR { return a.maxXOR < b.maxXOR }
-		if a.valueSum != b.valueSum { return a.valueSum < b.valueSum }
-		return a.valueXOR < b.valueXOR
-	})
+	// Avoid the generic sort path when there are fewer than two groups.
+	// This is common for empty/singleton frontiers and requires no comparator
+	// invocation or reflection-backed sort setup.
+	if len(result.ordered) > 1 {
+		sort.Slice(result.ordered, func(i, j int) bool {
+			if stats != nil { stats.SortComparisons++ }
+			a, b := result.ordered[i], result.ordered[j]
+			if a.feedbackApplied != b.feedbackApplied { return !a.feedbackApplied }
+			if a.distinctKeys != b.distinctKeys { return a.distinctKeys < b.distinctKeys }
+			if a.maxFrequencyKeys != b.maxFrequencyKeys { return a.maxFrequencyKeys < b.maxFrequencyKeys }
+			if a.valueFrequencyKeys != b.valueFrequencyKeys { return a.valueFrequencyKeys < b.valueFrequencyKeys }
+			if a.distinctSum != b.distinctSum { return a.distinctSum < b.distinctSum }
+			if a.distinctXOR != b.distinctXOR { return a.distinctXOR < b.distinctXOR }
+			if a.maxSum != b.maxSum { return a.maxSum < b.maxSum }
+			if a.maxXOR != b.maxXOR { return a.maxXOR < b.maxXOR }
+			if a.valueSum != b.valueSum { return a.valueSum < b.valueSum }
+			return a.valueXOR < b.valueXOR
+		})
+	}
 	return result
 }
 
