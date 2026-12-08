@@ -1,3 +1,7 @@
+## CI execution note — P10-1052
+
+The push workflow for commit `99b1eb6` again ended with all five required jobs marked failed. GitHub's job response contains no step details (`steps: null`), so this run does not establish whether formatting or Go tests started. Keep P10-1052 validation pending; do not infer a source-level test failure or a pass from these job conclusions.
+
 ## P10-1052 — Lazy thunk memoization across evaluation contexts
 
 Added a regression proving a successfully evaluated thunk is shared across independent EvaluationContexts: a cache reader with an insufficient re-execution budget receives the memoized value without spending bytes or rerunning the evaluator. A canceled cache reader still receives `context.Canceled`, and that caller-local cancellation does not poison the completed thunk. Validation pending. Details: `docs/P10-1052.md`.
