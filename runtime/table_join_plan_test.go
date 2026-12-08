@@ -689,3 +689,63 @@ func TestOptimizeInnerJoinOrderReportsUniformEstimateUnderHotKeySkew(t *testing.
 		t.Fatal("fixture must expose the error caused by ignoring hot-key frequency")
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderPropagatesHotKeySkewRisk(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 100,
+			DistinctKeys: map[string]uint64{"k": 10},
+			MaxKeyFrequency: map[string]uint64{"k": 91}},
+		{Name: "right", Rows: 100,
+			DistinctKeys: map[string]uint64{"k": 10},
+			MaxKeyFrequency: map[string]uint64{"k": 91}},
+	}
+	predicates := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+	}}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 1000 {
+		t.Fatalf("expected cardinality estimate to remain the uniform NDV estimate: %+v", plan)
+	}
+	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 {
+		t.Fatalf("missing per-step skew diagnostic: %+v", plan)
+	}
+	if got := plan.EstimatedJoinSkewRatioAfterStep[0]; got < 82.8 || got > 82.82 {
+		t.Fatalf("hot-key skew risk ratio=%v, want approximately 82.81", got)
+	}
+	if !plan.UsedHeuristic {
+		t.Fatal("frequency-aware risk must retain heuristic cardinality status")
+	}
+}
+
+func TestOptimizeInnerJoinOrderUsesUniformFrequencyFallbackWhenSkewIsUnknown(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}},
+		{Name: "right", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+	}})
+	if err != nil { t.Fatal(err) }
+	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 ||
+		plan.EstimatedJoinSkewRatioAfterStep[0] != 1 {
+		t.Fatalf("unknown distribution should use a neutral uniform risk prior: %+v", plan)
+	}
+}
+
+func TestJoinOrderStateSignatureIncludesMaximumKeyFrequency(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 100,
+		distinct: map[string]uint64{"0:k": 10},
+		maxFrequency: map[string]uint64{"0:k": 10},
+	}
+	skewed := joinOrderDPState{
+		rows: 100,
+		distinct: map[string]uint64{"0:k": 10},
+		maxFrequency: map[string]uint64{"0:k": 91},
+	}
+	if joinOrderStateSignature(base) == joinOrderStateSignature(skewed) {
+		t.Fatal("DP signature must distinguish states with different maximum key frequencies")
+	}
+}
