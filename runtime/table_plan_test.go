@@ -323,6 +323,10 @@ func TestMaterializeDetachesSourceTableWhilePreservingPlan(t *testing.T) {
 	if len(materialized.planSourceNodes) != 1 {
 		t.Fatalf("detached plan children=%d, want one", len(materialized.planSourceNodes))
 	}
+	// The materialized plan is a point-in-time snapshot, not a live view of
+	// subsequent source metadata changes.
+	source.planOperation = "MutatedSource"
+	source.planDetails = "changed after materialization"
 	plan := materialized.Plan()
 	if plan.Operation != "Materialize" || len(plan.Children) != 1 ||
 		plan.Children[0].Operation != "Filter" || plan.Children[0].Details != "predicates=1" {
