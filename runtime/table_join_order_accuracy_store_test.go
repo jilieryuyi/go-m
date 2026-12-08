@@ -215,3 +215,26 @@ func TestJoinOrderAccuracyTrackerObserveStatsRejectsPlanOrderMismatch(t *testing
 		t.Fatal("rejected snapshot must not mutate tracker")
 	}
 }
+
+func TestJoinOrderAccuracyTrackerObserveStatsRequiresObservationTime(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, _ := NewJoinOrderAccuracyTracker(2)
+	snapshot := TableExecutionStatsSnapshot{
+		ExecutionID: "missing-time",
+		JoinOrderRelationOrder: append([]int(nil), plan.RelationOrder...),
+		JoinOrderJoinNodeIDsInExecutionOrder: make([]string, len(plan.EstimatedRowsAfterStep)),
+		Closed: true,
+		Completed: true,
+		Nodes: make(map[string]TableOperatorStats, len(plan.EstimatedRowsAfterStep)),
+		NodeOperations: make(map[string]string, len(plan.EstimatedRowsAfterStep)),
+	}
+	for i := range snapshot.JoinOrderJoinNodeIDsInExecutionOrder {
+		id := fmt.Sprintf("join-%d", i)
+		snapshot.JoinOrderJoinNodeIDsInExecutionOrder[i] = id
+		snapshot.Nodes[id] = TableOperatorStats{RowsOutObserved: true}
+		snapshot.NodeOperations[id] = "Join"
+	}
+	if err := tracker.ObserveStats(planID, relations, predicates, plan, snapshot, time.Time{}); err == nil {
+		t.Fatal("zero observation time must be rejected")
+	}
+}
