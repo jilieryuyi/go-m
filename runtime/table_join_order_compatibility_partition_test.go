@@ -412,6 +412,110 @@ func TestJoinOrderParetoAdaptiveSmallFrontierMatchesPairwise(t *testing.T) {
 	}
 }
 
+func makeJoinOrderParetoShapeWorkload(count int, wide bool) map[string]joinOrderDPState {
+	states := make(map[string]joinOrderDPState, count)
+	for i := 0; i < count; i++ {
+		rows := uint64(i + 1)
+		if wide {
+			rows = uint64(count - i)
+		}
+		states[fmt.Sprintf("shape-%05d", i)] = joinOrderDPState{
+			work: uint64(i + 1),
+			rows: rows,
+			distinct: map[string]uint64{"customer": 100},
+			maxFrequency: map[string]uint64{"customer": 2},
+			valueFrequency: map[string]map[string]uint64{
+				"customer": {"small": 2, "large": 3},
+			},
+		}
+	}
+	return states
+}
+
+func TestJoinOrderParetoFrontierWidthShapes(t *testing.T) {
+	for _, count := range []int{17, 64, 128} {
+		for _, shape := range []struct {
+			name string
+			wide bool
+			want int
+		}{
+			{"narrow", false, 1},
+			{"wide", true, count},
+		} {
+			t.Run(fmt.Sprintf("%s/states_%d", shape.name, count), func(t *testing.T) {
+				base := makeJoinOrderParetoShapeWorkload(count, shape.wide)
+				strategies := []struct {
+					name string
+					run func(map[string]joinOrderDPState, *joinOrderParetoPruneStats)
+				}{
+					{"pairwise", pruneJoinOrderDominatedStatesPairwise},
+					{"incremental", pruneJoinOrderDominatedStatesIncremental},
+					{"partitioned_incremental", pruneJoinOrderDominatedStatesIncrementalPartitioned},
+					{"production_batch", pruneJoinOrderDominatedStatesMeasured},
+				}
+				for _, strategy := range strategies {
+					got := cloneJoinOrderDPStateMap(base)
+					stats := joinOrderParetoPruneStats{}
+					strategy.run(got, &stats)
+					if len(got) != shape.want {
+						t.Errorf("%s frontier width=%d, want %d", strategy.name, len(got), shape.want)
+					}
+					if stats.DominanceComparisons < 0 {
+						t.Errorf("%s reported negative comparisons: %+v", strategy.name, stats)
+					}
+				}
+			})
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoFrontierWidthShapes(b *testing.B) {
+	workloads := []struct {
+		name string
+		make func(int) map[string]joinOrderDPState
+	}{
+		{"narrow_frontier", func(n int) map[string]joinOrderDPState {
+			return makeJoinOrderParetoShapeWorkload(n, false)
+		}},
+		{"wide_frontier", func(n int) map[string]joinOrderDPState {
+			return makeJoinOrderParetoShapeWorkload(n, true)
+		}},
+	}
+	strategies := []struct {
+		name string
+		run func(map[string]joinOrderDPState, *joinOrderParetoPruneStats)
+	}{
+		{"pairwise", pruneJoinOrderDominatedStatesPairwise},
+		{"incremental", pruneJoinOrderDominatedStatesIncremental},
+		{"partitioned_incremental", pruneJoinOrderDominatedStatesIncrementalPartitioned},
+		{"production_batch", pruneJoinOrderDominatedStatesMeasured},
+	}
+	for _, workload := range workloads {
+		for _, count := range []int{32, 64, 128, 256} {
+			base := workload.make(count)
+			for _, strategy := range strategies {
+				b.Run(fmt.Sprintf("%s/states_%d/%s", workload.name, count, strategy.name), func(b *testing.B) {
+					b.ReportAllocs()
+					stats := joinOrderParetoPruneStats{}
+					frontierWidth := 0
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						b.StopTimer()
+						states := cloneJoinOrderDPStateMap(base)
+						stats = joinOrderParetoPruneStats{}
+						b.StartTimer()
+						strategy.run(states, &stats)
+						frontierWidth = len(states)
+					}
+					b.ReportMetric(float64(stats.DominanceComparisons), "comparisons/op")
+					b.ReportMetric(float64(frontierWidth), "frontier-width/op")
+					b.ReportMetric(float64(len(base)-frontierWidth)/float64(len(base)), "pruned-ratio/op")
+				})
+			}
+		}
+	}
+}
+
 func TestJoinOrderParetoStrategiesRandomizedDifferential(t *testing.T) {
 	for seed := int64(1); seed <= 128; seed++ {
 		for _, count := range []int{2, 8, 16, 17, 32, 64, 96} {
