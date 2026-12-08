@@ -1,3 +1,4 @@
+- [P10-1104 — Versioned Join statistics catalog](docs/P10-1104.md)
 - [P10-1103 — Runtime collection of exact Join statistics](docs/P10-1103.md)
 - [P10-1102 — Composite-key and exact residual Join distributions](docs/P10-1102.md)
 - [P10-1101 — Multi-stage exact Join key-distribution propagation](docs/P10-1101.md)
