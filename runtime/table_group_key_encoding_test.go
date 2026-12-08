@@ -60,3 +60,56 @@ func TestTableGroupAndDistinctAgreeOnCompositeFallback(t *testing.T) {
 		t.Fatalf("Group scalar key = (%v, %v), want unsupported composite", ok, err)
 	}
 }
+
+package runtime
+
+import "testing"
+
+// P10-1050: canonical scalar key encoding must preserve semantic equality:
+// equal numeric representations share a key, while unequal scalar values do not.
+func TestTableScalarKeyEncodingMatchesSemanticEquality(t *testing.T) {
+	oneDecimal, err := NumberFromString("1.0")
+	if err != nil { t.Fatal(err) }
+	oneHalf, err := NumberFromString("1/2")
+	if err != nil { t.Fatal(err) }
+	values := []Value{
+		NullValue(),
+		LogicalValue(false),
+		LogicalValue(true),
+		NumberFromInt64(0),
+		NumberFromInt64(1),
+		oneDecimal,
+		oneHalf,
+		NumberFromInt64(-1),
+		TextValue(""),
+		TextValue("0"),
+		TextValue("1"),
+		TextValue("1/2"),
+		TextValue("a:b"),
+		TextValue("a"),
+		TextValue("b"),
+		TextValue("\x00"),
+		TextValue("中文"),
+	}
+	keys := make([]string, len(values))
+	for i, value := range values {
+		var builder strings.Builder
+		ok, err := writeTableValueKey(&builder, value)
+		if err != nil { t.Fatalf("value %d: %v", i, err) }
+		if !ok { t.Fatalf("scalar value %d unexpectedly unsupported", i) }
+		keys[i] = builder.String()
+	}
+	ctx := NewEvaluationContext()
+	for i := range values {
+		for j := i + 1; j < len(values); j++ {
+			equal, err := valuesEqualWithContext(values[i], values[j], ctx)
+			if err != nil { t.Fatalf("compare values %d and %d: %v", i, j, err) }
+			if equal && keys[i] != keys[j] {
+				t.Fatalf("semantically equal values %d and %d have different keys %q and %q", i, j, keys[i], keys[j])
+			}
+			if !equal && keys[i] == keys[j] {
+				t.Fatalf("unequal values %d and %d share key %q", i, j, keys[i])
+			}
+		}
+	}
+}
