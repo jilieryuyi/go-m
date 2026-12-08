@@ -819,3 +819,62 @@ func TestListGenerateRunsCallbacksInMStateMachineOrder(t *testing.T) {
 		}
 	}
 }
+
+
+func TestListGeneratePermanentCallbackErrorsReleaseProducer(t *testing.T) {
+	for _, stage := range []string{"initial", "next", "selector"} {
+		t.Run(stage, func(t *testing.T) {
+			initial := FunctionValue(stdlibFunction("terminal.initial", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+				if stage == "initial" {
+					return Value{}, ErrTypeMismatch
+				}
+				return NumberFromInt64(1), nil
+			}))
+			condition := FunctionValue(stdlibFunction("terminal.condition", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+				return LogicalValue(true), nil
+			}))
+			next := FunctionValue(stdlibFunction("terminal.next", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+				if stage == "next" {
+					return Value{}, ErrTypeMismatch
+				}
+				return NumberFromInt64(2), nil
+			}))
+			args := []Value{initial, condition, next}
+			if stage == "selector" {
+				selector := FunctionValue(stdlibFunction("terminal.selector", []string{"state"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+					return Value{}, ErrTypeMismatch
+				}))
+				args = append(args, selector)
+			}
+			generated, err := listGenerateValue(args, NewEvaluationContext())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stage == "next" {
+				if item, itemErr := generated.ListItem(NewEvaluationContext(), 0); itemErr != nil || item.String() != "1" {
+					t.Fatalf("first item = %v, %v; want 1", item, itemErr)
+				}
+			}
+			_, firstErr := generated.ListItem(NewEvaluationContext(), map[string]int64{"initial": 0, "next": 1, "selector": 0}[stage])
+			if !errors.Is(firstErr, ErrTypeMismatch) {
+				t.Fatalf("terminal callback error = %v, want ErrTypeMismatch", firstErr)
+			}
+			generator := generated.listGenerator
+			generator.mu.Lock()
+			if generator.next != nil {
+				generator.mu.Unlock()
+				t.Fatal("terminal generator retained producer callback")
+			}
+			if !errors.Is(generator.err, ErrTypeMismatch) {
+				gotErr := generator.err
+				generator.mu.Unlock()
+				t.Fatalf("terminal generator error = %v, want ErrTypeMismatch", gotErr)
+			}
+			generator.mu.Unlock()
+			_, retryErr := generated.ListItem(NewEvaluationContext(), map[string]int64{"initial": 0, "next": 1, "selector": 0}[stage])
+			if !errors.Is(retryErr, ErrTypeMismatch) {
+				t.Fatalf("repeated terminal error = %v, want ErrTypeMismatch", retryErr)
+			}
+		})
+	}
+}
