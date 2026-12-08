@@ -1,3 +1,8 @@
+## P10-797 — Close refunds retained budget after Distinct comparer failure
+
+- Added Join → Filter → Project → Distinct coverage where the first row is committed and the next Distinct comparer returns a transient error. Explicit Close must refund retained iterator budget, repeated Close must be harmless, and the lazy source must close exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-797.md`.
+- Exact-HEAD CI and local execution have not yet been verified.
+
 ## P10-796 — Retry a transient Distinct comparer failure in a joined pipeline
 
 - Added Join → Filter → Project → Distinct coverage with two identical projected rows. The first unique row is emitted; the comparer fails transiently on the duplicate and succeeds on retry.
