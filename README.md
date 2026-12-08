@@ -1,4 +1,5 @@
 - [P10-1270 — Stratify adaptive Join budgets by topology](docs/P10-1270.md)
+- [P10-1275 — Exact composite-key Join frequency coverage](docs/P10-1275.md)
 - [P10-1274 — Exact Join hot-key frequency regression coverage](docs/P10-1274.md)
 - [P10-1273 — Validate adaptive Join frontier behavior under frequency skew](docs/P10-1273.md)
 - [P10-1272 — Stratify adaptive Join regret by structural graph profile](docs/P10-1272.md)
