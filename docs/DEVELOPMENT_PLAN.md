@@ -1,3 +1,12 @@
+## P10-863 — Nested semantic type graph budgeting
+
+- [x] Add iterative semantic type graph size estimation with shared-subgraph and recursive-pointer handling.
+- [x] Check cancellation and overflow while estimating nested type graphs.
+- [x] Reserve typed-schema staging before allocating or cloning TableColumn types.
+- [x] Include nested type graph estimates in all three retained Table.FromRecords schema snapshots.
+- [x] Add insufficient-budget and rollback tests.
+- [ ] Run gofmt, focused tests, full tests, race, and vet on exact HEAD.
+
 ## P10-862 — Deep schema type isolation and single-pass snapshot cloning
 
 - [x] Avoid cloning the entire TypeValue graph before cloning its per-column field types.
