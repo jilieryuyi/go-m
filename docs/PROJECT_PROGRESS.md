@@ -1,3 +1,7 @@
+## P10-897 — validate generator lifecycle before pending publication
+
+Fixed an execution-path gap in P10-896: ListItem previously attempted pending-value publication before invoking the lifecycle validator, allowing malformed pending+running/EOF/failure states to bypass the new invariant. Lifecycle validation now precedes pending cache admission. Added regression coverage proving those invalid states are rejected without publishing or clearing the pending payload. Internal runtime correction only; no API/M semantics/dependency changes. Tests and race detector remain unverified.
+
 ## P10-896 — validate pending-value generator lifecycle
 
 Hardened the internal List generator lifecycle validator around the deferred cache-admission state: a retained pending value must have a valid payload and a live producer, and cannot coexist with active production or terminal state. The validator now rejects orphaned payloads, missing payloads, and pending values combined with running/EOF/failure states. Added lifecycle matrix regression cases. Internal runtime validation only; no public API, M semantics, standard-library behavior, or dependencies changed. Tests and race detector remain unverified.
