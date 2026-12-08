@@ -1,3 +1,4 @@
+- [P10-868 — Header and row lazy schema snapshot budgeting](docs/P10-868.md)
 - [P10-867 — Extended lazy Table schema snapshot budgeting](docs/P10-867.md)
 - [P10-866 — Additional Table schema snapshot budgeting](docs/P10-866.md)
 - [P10-865 — Table.ToRows/ToColumns schema snapshot budgeting](docs/P10-865.md)
