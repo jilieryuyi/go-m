@@ -422,25 +422,33 @@ func writeJoinAccuracySnapshotAtomically(path string, data []byte) error {
 
 // writeJoinAccuracySnapshotAtomicallyWithOps keeps fault injection scoped to a
 // single store instance; production callers always use the OS implementation.
-func writeJoinAccuracySnapshotAtomicallyWithOps(path string, data []byte, ops joinAccuracyAtomicFileOps) error {
+func writeJoinAccuracySnapshotAtomicallyWithOps(path string, data []byte, ops joinAccuracyAtomicFileOps) (retErr error) {
 	dir := filepath.Dir(path)
 	file, err := ops.CreateTemp(dir, joinAccuracyTempPattern(path))
 	if err != nil {
 		return fmt.Errorf("create temporary snapshot: %w", err)
 	}
 	tempPath := file.Name()
-	defer ops.Remove(tempPath)
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		if removeErr := ops.Remove(tempPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			retErr = errors.Join(retErr, fmt.Errorf("remove temporary snapshot %q: %w", tempPath, removeErr))
+		}
+	}()
 	if err := file.Chmod(0600); err != nil {
-		_ = file.Close()
-		return fmt.Errorf("set snapshot permissions: %w", err)
+		closeErr := file.Close()
+		return errors.Join(fmt.Errorf("set snapshot permissions: %w", err), wrapJoinAccuracyCloseError(closeErr))
 	}
 	if _, err := file.Write(data); err != nil {
-		_ = file.Close()
-		return fmt.Errorf("write snapshot: %w", err)
+		closeErr := file.Close()
+		return errors.Join(fmt.Errorf("write snapshot: %w", err), wrapJoinAccuracyCloseError(closeErr))
 	}
 	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return fmt.Errorf("sync snapshot: %w", err)
+		closeErr := file.Close()
+		return errors.Join(fmt.Errorf("sync snapshot: %w", err), wrapJoinAccuracyCloseError(closeErr))
 	}
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("close snapshot: %w", err)
@@ -448,6 +456,7 @@ func writeJoinAccuracySnapshotAtomicallyWithOps(path string, data []byte, ops jo
 	if err := ops.Rename(tempPath, path); err != nil {
 		return fmt.Errorf("rename snapshot: %w", err)
 	}
+	committed = true
 	// Directory sync is best-effort: some supported filesystems/platforms do
 	// not permit syncing directories. Rename has already committed the file.
 	if directory, err := ops.OpenDir(dir); err == nil {
@@ -455,6 +464,13 @@ func writeJoinAccuracySnapshotAtomicallyWithOps(path string, data []byte, ops jo
 		_ = directory.Close()
 	}
 	return nil
+}
+
+func wrapJoinAccuracyCloseError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("close temporary snapshot after failure: %w", err)
 }
 
 func joinAccuracySnapshotDigest(snapshot JoinOrderAccuracySnapshot) (string, error) {
