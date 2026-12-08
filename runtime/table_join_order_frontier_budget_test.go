@@ -1,6 +1,9 @@
 package runtime
 
-import ("testing"; "fmt")
+import (
+	"fmt"
+	"testing"
+)
 
 func TestJoinOrderDPFrontierBudgetScalesWithFeedbackConfidence(t *testing.T) {
 	tests := []struct {

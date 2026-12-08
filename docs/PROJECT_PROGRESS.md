@@ -1,3 +1,7 @@
+## P10-1171 — Reuse immutable singleton statistics
+
+Removed redundant per-start clones of the initial NDV and max-frequency maps. These maps are shared only while immutable; transitions clone before mutation, preserving branch isolation. Validation pending.
+
 ## P10-1170 — Share immutable exact Join distributions
 
 The Join DP now copies an exact propagated value-frequency distribution once per transition and shares the immutable bucket map between its left/right key identities. Initial caller-provided statistics remain copied to preserve ownership. Added a clone-isolation regression and allocation benchmark; performance claims await measurement.

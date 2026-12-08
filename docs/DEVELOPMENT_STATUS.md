@@ -1,3 +1,7 @@
+## P10-1171 — Share immutable singleton Join DP statistics
+
+Singleton starting states now share the common initial distinct-count and max-frequency maps. DP transitions retain copy-before-write semantics, so each branch still owns mutable updates. This removes redundant initial map copies per relation. Validation pending. Details: docs/P10-1171.md.
+
 ## P10-1170 — Reduce exact Join frequency-map copying
 
 Removed temporary nested-map wrapper clones and now clone an exact propagated frequency distribution once before sharing it between equivalent key identities. Initial input distributions remain independently copied. Added clone-isolation coverage and an allocation benchmark. Validation pending. Details: docs/P10-1170.md.

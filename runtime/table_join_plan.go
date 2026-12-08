@@ -644,8 +644,12 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 		}
 		state := joinOrderDPState{
 			rows: relation.Rows, order: []int{start},
-			distinct: cloneJoinDistinct(initialDistinct),
-			maxFrequency: cloneJoinDistinct(initialMaxFrequency),
+			// Singleton states share the immutable initial statistics maps.
+			// Every transition clones before writing, so this avoids one pair
+			// of full-map allocations per starting relation without aliasing
+			// mutable state across DP branches.
+			distinct: initialDistinct,
+			maxFrequency: initialMaxFrequency,
 			valueFrequency: initialValueFrequency,
 		}
 		states[mask] = map[string]joinOrderDPState{joinOrderStateSignature(state): state}
