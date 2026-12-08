@@ -1,3 +1,10 @@
+## P10-919 — combined iterator-error rollback for eager conversions
+
+- [x] Audit eager conversion read/close error handling and reservation cleanup.
+- [x] Cover simultaneous iterator read and close errors for ToRows, ToColumns, and ToList.
+- [x] Assert no partial result, exactly one Close, and complete budget rollback.
+- [ ] Execute focused tests and full Go validation on exact HEAD.
+
 ## P10-918 — concurrent reservation ownership transitions
 
 - [x] Add Transfer/Release concurrent linearization coverage.
