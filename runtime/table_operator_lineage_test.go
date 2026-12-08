@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -208,4 +209,126 @@ func TestColumnLineageComposesAcrossRenameSelectReorderChain(t *testing.T) {
 		!reflect.DeepEqual(matrix[1].SourceColumns, []string{"id"}) {
 		t.Fatalf("composed dependency matrix = %#v", matrix)
 	}
+}
+
+
+func TestSchemaProjectionClonesLineageOnceWithoutAliasing(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "first"}, {Name: "second"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.columnLineage = []ColumnLineage{
+		{
+			OutputName: "first",
+			SourcePath: []string{"record", "first"},
+			SourceColumns: []string{"source_first"},
+			References: []ColumnDependencyReference{{Column: "source_first", AccessKind: "direct_row"}},
+			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: "source_first", Path: []string{"nested", "first"}}},
+		},
+		{
+			OutputName: "second",
+			SourcePath: []string{"record", "second"},
+			SourceColumns: []string{"source_second"},
+			References: []ColumnDependencyReference{{Column: "source_second", AccessKind: "row_alias"}},
+			Sources: []ColumnLineageSource{{InputIndex: 1, ColumnName: "source_second", Path: []string{"nested", "second"}}},
+		},
+	}
+
+	selected, err := source.SelectColumns([]string{"second", "first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSelected := []ColumnLineage{source.columnLineage[1], source.columnLineage[0]}
+	if !reflect.DeepEqual(selected.columnLineage, wantSelected) {
+		t.Fatalf("selected lineage = %#v, want %#v", selected.columnLineage, wantSelected)
+	}
+	selected.columnLineage[0].SourcePath[0] = "changed"
+	selected.columnLineage[0].SourceColumns[0] = "changed"
+	selected.columnLineage[0].References[0].Column = "changed"
+	selected.columnLineage[0].Sources[0].Path[0] = "changed"
+	if source.columnLineage[1].SourcePath[0] != "record" ||
+		source.columnLineage[1].SourceColumns[0] != "source_second" ||
+		source.columnLineage[1].References[0].Column != "source_second" ||
+		source.columnLineage[1].Sources[0].Path[0] != "nested" {
+		t.Fatal("SelectColumns result aliases source lineage")
+	}
+
+	renamed, err := source.RenameColumns([][2]string{{"first", "renamed_first"}, {"second", "renamed_second"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed.columnLineage[0].OutputName != "renamed_first" ||
+		renamed.columnLineage[1].OutputName != "renamed_second" {
+		t.Fatalf("renamed lineage output names = %#v", renamed.columnLineage)
+	}
+	renamed.columnLineage[0].Sources[0].Path[0] = "changed"
+	if source.columnLineage[0].Sources[0].Path[0] != "nested" {
+		t.Fatal("RenameColumns result aliases source lineage")
+	}
+}
+
+func BenchmarkSchemaProjectionLineageWide(b *testing.B) {
+	const width = 128
+	columns := make([]TableColumn, width)
+	names := make([]string, width)
+	renames := make([][2]string, width)
+	source, err := NewTable(columns, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	source.columnLineage = make([]ColumnLineage, width)
+	for i := 0; i < width; i++ {
+		name := fmt.Sprintf("column_%d", i)
+		columns[i] = TableColumn{Name: name}
+		names[i] = name
+		renames[i] = [2]string{name, fmt.Sprintf("renamed_%d", i)}
+		source.columnLineage[i] = ColumnLineage{
+			OutputName: name,
+			SourcePath: []string{"record", name},
+			SourceColumns: []string{"source_" + name},
+			References: []ColumnDependencyReference{{Column: name, AccessKind: "direct_row"}},
+			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: name, Path: []string{"nested", name}}},
+		}
+	}
+	source, err = NewTable(columns, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	source.columnLineage = make([]ColumnLineage, width)
+	for i := range source.columnLineage {
+		source.columnLineage[i] = ColumnLineage{
+			OutputName: names[i],
+			SourcePath: []string{"record", names[i]},
+			SourceColumns: []string{"source_" + names[i]},
+			References: []ColumnDependencyReference{{Column: names[i], AccessKind: "direct_row"}},
+			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: names[i], Path: []string{"nested", names[i]}}},
+		}
+	}
+
+	b.Run("select", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			result, err := source.SelectColumns(names)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if len(result.columnLineage) != width {
+				b.Fatalf("lineage width = %d, want %d", len(result.columnLineage), width)
+			}
+		}
+	})
+	b.Run("rename", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			result, err := source.RenameColumns(renames)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if len(result.columnLineage) != width {
+				b.Fatalf("lineage width = %d, want %d", len(result.columnLineage), width)
+			}
+		}
+	})
 }
