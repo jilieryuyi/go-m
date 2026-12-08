@@ -1,3 +1,8 @@
+## P10-928 — Release consumed Table.Combine inputs incrementally
+
+Table.Combine now clears each input Table slot immediately after that input iterator reaches EOF and is closed, rather than retaining all earlier input Tables until the combined stream ends. The active/future inputs remain available; final Close still clears the slice. Added a two-input regression proving early input release, active input retention, and final cleanup. Details: `docs/P10-928.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run; check CI for the exact test commit.
+
 ## P10-927 — Release slice-backed table rows after final yield
 
 The materialized slice-backed TableRowIterator now clears its source slice immediately after copying the final row into the returned Value, rather than retaining the entire row graph until an extra EOF probe or Close. Added a regression covering nested final-row values, immediate release, stable returned Value, and clean subsequent EOF. ListIterator already released its source on EOF/Close and was left unchanged. Details: `docs/P10-927.md`.
