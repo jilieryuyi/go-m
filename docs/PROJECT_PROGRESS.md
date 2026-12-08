@@ -5342,3 +5342,8 @@ P10-1203 bounded the discarded-signature memo but still reserved the full config
 ## P10-1205 — Generate Join frontier signatures on demand
 
 The state-based frontier wrapper previously materialized a second slice of ranked candidates, duplicating one struct per candidate while retaining the original candidate slice. The frontier core now accepts an indexed candidate provider. The state-based path computes each signature only when the core consumes that candidate, eliminating the full-size intermediate ranked slice; the already-ranked path remains available and shares the same core algorithm. Added randomized equivalence coverage between both paths and allocation-reporting benchmarks comparing generated and pre-ranked inputs at 256, 1,024, and 4,096 candidates. Go tests and benchmarks have not been run in this environment.
+
+
+## P10-1206 — Remove per-call candidate-provider closures
+
+Refined the P10-1205 on-demand candidate path to use a small source descriptor with direct indexed access instead of passing capturing closures into the frontier core. The descriptor supports both state-backed candidates (signature generated on access) and already-ranked candidates (direct slice access). This avoids introducing a closure allocation as a side effect of eliminating the full intermediate ranked slice. The P10-1205 differential test and generated-vs-ranked allocation benchmark cover both paths. No Go test or benchmark execution is claimed.

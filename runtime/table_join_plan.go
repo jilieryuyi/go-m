@@ -605,16 +605,37 @@ type joinOrderDPRankedState struct {
 	signature string
 }
 
+type joinOrderFrontierCandidateSource struct {
+	states []joinOrderDPState
+	ranked []joinOrderDPRankedState
+	workspace *joinOrderSignatureWorkspace
+}
+
+func (source *joinOrderFrontierCandidateSource) len() int {
+	if source.ranked != nil {
+		return len(source.ranked)
+	}
+	return len(source.states)
+}
+
+func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
+	if source.ranked != nil {
+		return source.ranked[index]
+	}
+	state := source.states[index]
+	return joinOrderDPRankedState{state: state, signature: source.workspace.signature(state)}
+}
+
 func retainJoinOrderDPFrontier(
 	candidates []joinOrderDPState,
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
-	workspace := new(joinOrderSignatureWorkspace)
-	return retainJoinOrderDPFrontierGenerated(len(candidates), func(index int) joinOrderDPRankedState {
-		candidate := candidates[index]
-		return joinOrderDPRankedState{state: candidate, signature: workspace.signature(candidate)}
-	}, limit, reserveBaseline)
+	source := &joinOrderFrontierCandidateSource{
+		states: candidates,
+		workspace: new(joinOrderSignatureWorkspace),
+	}
+	return retainJoinOrderDPFrontierGenerated(source, limit, reserveBaseline)
 }
 
 func retainJoinOrderDPFrontierRanked(
@@ -622,20 +643,19 @@ func retainJoinOrderDPFrontierRanked(
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
-	return retainJoinOrderDPFrontierGenerated(len(candidates), func(index int) joinOrderDPRankedState {
-		return candidates[index]
-	}, limit, reserveBaseline)
+	source := &joinOrderFrontierCandidateSource{ranked: candidates}
+	return retainJoinOrderDPFrontierGenerated(source, limit, reserveBaseline)
 }
 
 // retainJoinOrderDPFrontierGenerated consumes ranked candidates on demand.
 // This lets the state-based path compute one signature at a time rather than
 // materializing a second slice proportional to the full candidate set.
 func retainJoinOrderDPFrontierGenerated(
-	candidateCount int,
-	candidateAt func(int) joinOrderDPRankedState,
+	source *joinOrderFrontierCandidateSource,
 	limit int,
 	reserveBaseline bool,
 ) map[string]joinOrderDPState {
+	candidateCount := source.len()
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
 	}
@@ -654,7 +674,7 @@ func retainJoinOrderDPFrontierGenerated(
 	if candidateCount <= limit {
 		kept := make(map[string]joinOrderDPState, candidateCount)
 		for candidateIndex := 0; candidateIndex < candidateCount; candidateIndex++ {
-			item := candidateAt(candidateIndex)
+			item := source.at(candidateIndex)
 			if current, exists := kept[item.signature]; exists {
 				currentItem := joinOrderDPRankedState{state: current, signature: item.signature}
 				if !less(item, currentItem) {
@@ -763,7 +783,7 @@ func retainJoinOrderDPFrontierGenerated(
 		discarded[item.signature] = item
 	}
 	for candidateIndex := 0; candidateIndex < candidateCount; candidateIndex++ {
-		item := candidateAt(candidateIndex)
+		item := source.at(candidateIndex)
 		candidate := item.state
 		if reserveBaseline && !candidate.feedbackApplied && (!hasBaseline || less(item, baseline)) {
 			baseline, hasBaseline = item, true
