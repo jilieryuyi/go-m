@@ -1,3 +1,8 @@
+## P10-921 — nested immutable values in table constructors
+
+Added a FromRows/FromColumns regression matrix using nested List → Record → Text cells. It verifies nested values survive construction and budgets charge only newly allocated table row/record containers, not pre-existing immutable payloads. FromColumns staging is also covered through successful release before publication. No production change was necessary. Details: `docs/P10-921.md`.
+- Validation pending: local Go tests, gofmt, race, and vet have not been run.
+
 ## P10-920 — nested immutable values in eager table projections
 
 Added regression coverage for nested List/Record/Text values flowing through `Table.ToRows` and `Table.ToColumns`. Tests verify nested values remain intact and that budgets charge newly allocated output containers without recursively double-charging immutable payloads already owned by the input snapshot. Existing shallow-copy behavior is correct; no production change was needed. Details: `docs/P10-920.md`.
