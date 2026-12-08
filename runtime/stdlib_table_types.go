@@ -23,10 +23,22 @@ func (t *Table) TransformColumnTypesLazy(operations []TableColumnTypeTransform) 
 // TransformColumnTypesWithCultureLazy applies the requested culture when parsing
 // textual numeric values. Culture is validated before any source iterator opens.
 func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnTypeTransform, culture string) (*Table, error) {
+	return t.TransformColumnTypesWithCultureLazyWithContext(NewEvaluationContext(), operations, culture)
+}
+
+// TransformColumnTypesWithCultureLazyWithContext preserves the legacy API while
+// allowing callers to account for the detached schema snapshot in their evaluation.
+func (t *Table) TransformColumnTypesWithCultureLazyWithContext(context *EvaluationContext, operations []TableColumnTypeTransform, culture string) (*Table, error) {
 	decimalSeparator, groupingSeparator, err := numberCultureSeparators(culture)
 	if err != nil { return nil, err }
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	staging := newRetainedByteReservation(context)
+	defer staging.Release()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.TransformColumnTypes input schema snapshot"); err != nil { return nil, err }
 	columns := t.Columns()
+	if err := context.HostContext().Err(); err != nil { return nil, err }
 	targets := make(map[string]semantic.Type, len(operations))
 	for _, operation := range operations {
 		if operation.Column == "" { return nil, fmt.Errorf("Table.TransformColumnTypes column name must not be empty") }
