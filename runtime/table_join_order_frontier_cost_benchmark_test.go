@@ -436,3 +436,69 @@ func BenchmarkJoinOrderDominanceCachedSummaries(b *testing.B) {
 		})
 	}
 }
+
+func makeJoinOrderParetoPartitionedBenchmarkStates(count, groupCount int) map[string]joinOrderDPState {
+	states := makeJoinOrderParetoBenchmarkStates(count)
+	if groupCount <= 1 {
+		return states
+	}
+	for i := 0; i < count; i++ {
+		key := fmt.Sprintf("state-%05d", i)
+		state := states[key]
+		group := i % groupCount
+		state.distinct = map[string]uint64{
+			fmt.Sprintf("group-%02d-customer", group): uint64(i + 1),
+			fmt.Sprintf("group-%02d-region", group): uint64(count - i),
+		}
+		states[key] = state
+	}
+	return states
+}
+
+// BenchmarkJoinOrderParetoStrategies compares the experimental pruning
+// strategies on identical input shapes. State cloning is excluded from the
+// timed region so the result focuses on the pruning algorithms themselves.
+func BenchmarkJoinOrderParetoStrategies(b *testing.B) {
+	for _, shape := range []struct {
+		name string
+		groups int
+	}{
+		{name: "homogeneous", groups: 1},
+		{name: "partitioned_4", groups: 4},
+		{name: "partitioned_16", groups: 16},
+	} {
+		for _, count := range []int{32, 64, 128, 256} {
+			base := makeJoinOrderParetoPartitionedBenchmarkStates(count, shape.groups)
+			b.Run(fmt.Sprintf("%s/states_%d", shape.name, count), func(b *testing.B) {
+				for _, strategy := range []struct {
+					name string
+					prune func(map[string]joinOrderDPState)
+				}{
+					{name: "pairwise", prune: func(states map[string]joinOrderDPState) {
+						pruneJoinOrderDominatedStatesPairwise(states, nil)
+					}},
+					{name: "incremental", prune: func(states map[string]joinOrderDPState) {
+						pruneJoinOrderDominatedStatesIncremental(states, nil)
+					}},
+					{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState) {
+						pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+					}},
+					{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
+						pruneJoinOrderDominatedStatesAdaptive(states, nil)
+					}},
+				} {
+					b.Run(strategy.name, func(b *testing.B) {
+						b.ReportAllocs()
+						b.ResetTimer()
+						for i := 0; i < b.N; i++ {
+							b.StopTimer()
+							states := cloneJoinOrderDPStateMap(base)
+							b.StartTimer()
+							strategy.prune(states)
+						}
+					})
+				}
+			})
+		}
+	}
+}
