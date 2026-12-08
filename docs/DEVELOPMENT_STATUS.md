@@ -1,6 +1,7 @@
 ## P10-812 — ExpandListColumn permanent item-failure cleanup
 
 Added `TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow` to exercise the real terminal-error cleanup path. It checks active list cursor and pending-state release, upstream exactly-once Close, and stable terminal-error replay. Production cleanup is from P10-811. Details: `docs/P10-812.md`.
+- Exact regression-test commit Actions run `47960973002` failed all five jobs with zero steps recorded. No Go compiler/test output was produced; test execution remains blocked before runner startup.
 
 ## P10-811 — ExpandListColumn active list cursor release
 
