@@ -20,6 +20,12 @@ func (t *Table) TransformColumnTypesLazy(operations []TableColumnTypeTransform) 
 	return t.TransformColumnTypesWithCultureLazy(operations, "")
 }
 
+// TransformColumnTypesLazyWithContext is the context-aware counterpart of
+// TransformColumnTypesLazy. The legacy method remains source-compatible.
+func (t *Table) TransformColumnTypesLazyWithContext(context *EvaluationContext, operations []TableColumnTypeTransform) (*Table, error) {
+	return t.TransformColumnTypesWithCultureLazyWithContext(context, operations, "")
+}
+
 // TransformColumnTypesWithCultureLazy applies the requested culture when parsing
 // textual numeric values. Culture is validated before any source iterator opens.
 func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnTypeTransform, culture string) (*Table, error) {
