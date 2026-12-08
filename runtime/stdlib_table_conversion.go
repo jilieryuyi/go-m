@@ -322,6 +322,8 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		if resultErr != nil { result = Value{} }
 	}()
 	out := make([]Value, 0)
+	outCapacity := 0
+	const outputSlotBytes int64 = 24
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
@@ -396,10 +398,34 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
 			output = TextValue(combined)
 		}
-		// Account for the retained result-list slot before growing its backing
-		// storage. A rejected reservation leaves the output prefix unchanged.
-		if err := reservation.Reserve(24); err != nil {
-			return Value{}, fmt.Errorf("Table.ToList result row %d: %w", rowIndex, err)
+		// Account for the retained result-list backing capacity, not only
+		// the next logical slot. Explicit growth makes the budget match the
+		// storage retained by Go's geometrically expanded slice.
+		if len(out) == outCapacity {
+			newCapacity := 1
+			if outCapacity > 0 {
+				if outCapacity > int(^uint(0)>>1)/2 {
+					return Value{}, fmt.Errorf("Table.ToList row %d output capacity overflow", rowIndex)
+				}
+				newCapacity = outCapacity * 2
+			}
+			if int64(newCapacity) > int64(^uint64(0)>>1)/outputSlotBytes {
+				return Value{}, fmt.Errorf("Table.ToList row %d output capacity size overflow", rowIndex)
+			}
+			newBytes := int64(newCapacity) * outputSlotBytes
+			if err := reservation.Reserve(newBytes); err != nil {
+				return Value{}, fmt.Errorf("Table.ToList row %d output capacity: %w", rowIndex, err)
+			}
+			grown := make([]Value, len(out), newCapacity)
+			copy(grown, out)
+			out = grown
+			oldBytes := int64(outCapacity) * outputSlotBytes
+			if oldBytes > 0 {
+				if err := reservation.ReleaseBytes(oldBytes); err != nil {
+					return Value{}, fmt.Errorf("Table.ToList row %d release prior capacity: %w", rowIndex, err)
+				}
+			}
+			outCapacity = newCapacity
 		}
 		out = append(out, output)
 	}
