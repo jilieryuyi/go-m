@@ -80,7 +80,7 @@ func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows
 	if estimate.CompositeFallbackRows > 0 {
 		fallbackRows = uint64(estimate.CompositeFallbackRows / tableHashIndexRowSlotBytes)
 	}
-	return EstimateJoinCost(JoinCostInput{
+	cost := EstimateJoinCost(JoinCostInput{
 		BuildRows: uint64(maxInt(estimate.BuildRows, 0)),
 		ProbeRows: probeRows,
 		DistinctKeys: uint64(maxInt(estimate.HashDistinctKeys, 0)),
@@ -89,6 +89,10 @@ func EstimateJoinCostFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows
 		FallbackRows: fallbackRows,
 		TracksBuildRows: estimate.RightMatchTracking > 0,
 	})
+	if bytes := estimate.TotalBytes(); bytes > 0 {
+		cost.EstimatedMemoryBytes = uint64(bytes)
+	}
+	return cost
 }
 
 // JoinStrategy identifies a physical join algorithm candidate.
@@ -129,6 +133,13 @@ func ChooseJoinStrategy(hash JoinCostEstimate, buildRows, probeRows, hashMemoryB
 func maxUint64(a, b uint64) uint64 {
 	if a > b { return a }
 	return b
+}
+
+// ChooseJoinStrategyFromBuildMemory carries both measured key distribution and
+// retained-state size into the physical strategy comparison.
+func ChooseJoinStrategyFromBuildMemory(estimate JoinBuildMemoryEstimate, probeRows, memoryBudgetBytes uint64) JoinStrategyDecision {
+	cost := EstimateJoinCostFromBuildMemory(estimate, probeRows)
+	return ChooseJoinStrategy(cost, uint64(maxInt(estimate.BuildRows, 0)), probeRows, cost.EstimatedMemoryBytes, memoryBudgetBytes)
 }
 
 func maxInt(a, b int) int {
