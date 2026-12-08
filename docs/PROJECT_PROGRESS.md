@@ -1,3 +1,7 @@
+## P10-1033 — Transfer detached fields into sorted output records
+
+Removed a redundant full-field-slice copy in Table.Sort's lazy-row output path. FieldsWithContext already returns detached storage owned by the sort operation, so the output record now adopts that slice via recordValueOwned while retaining duplicate-field validation and the existing working-set rollback path. Added coverage for one-time lazy payload evaluation and fully materialized output storage. Local Go tests/race checks are not verified; recent Actions failures occur before workflow steps start.
+
 ## P10-1032 — Stop Table.Sort output materialization at cancellation boundaries
 
 Added a cancellation check at the start of every sorted output-row materialization iteration. A lazy non-key field that cancels while returning a value can no longer allow subsequent rows' lazy fields to run. Added a two-lazy-row regression asserting the later payload thunk is never invoked and all temporary sort working-set bytes are released. CI continues to fail before workflow steps start (runner_id 0, empty steps, no artifacts); local Go tests/race checks are not verified.
