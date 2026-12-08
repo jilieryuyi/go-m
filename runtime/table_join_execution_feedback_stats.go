@@ -13,6 +13,7 @@ type JoinOperatorFeedback struct {
 	NodeID string
 	BuildRows uint64
 	RowsOut uint64
+	RowsOutObserved bool
 	ProbeRows uint64
 	CandidatePairs uint64
 	CandidatePairsObserved bool
@@ -43,6 +44,7 @@ func JoinExecutionFeedbackFromStats(planID string, snapshot TableExecutionStatsS
 			NodeID: id,
 			BuildRows: stats.BuildRows,
 			RowsOut: stats.RowsOut,
+			RowsOutObserved: stats.RowsOutObserved,
 			ProbeRows: stats.ProbeRows,
 			CandidatePairs: stats.CandidatePairs,
 			CandidatePairsObserved: stats.CandidatePairsObserved,
