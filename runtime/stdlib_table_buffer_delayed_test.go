@@ -1037,3 +1037,99 @@ func TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers(t *test
 		t.Fatalf("source factory calls=%d, want one successful peer materialization", opens)
 	}
 }
+
+
+func TestDelayedBufferGateCancellationContentionPreservesSharedToken(t *testing.T) {
+	rows := []Value{retryTestRow(201), retryTestRow(202), retryTestRow(203)}
+	var opens int
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &trackedBufferTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := value.Table()
+
+	const readers = 32
+	const canceledReaders = readers / 2
+	iterators := make([]TableRowIterator, readers)
+	contexts := make([]*delayedBufferObservedContext, readers)
+	cancels := make([]context.CancelFunc, readers)
+	for i := 0; i < readers; i++ {
+		iterators[i], err = buffered.Iterate()
+		if err != nil {
+			t.Fatalf("create reader %d: %v", i, err)
+		}
+		host, cancel := context.WithCancel(context.Background())
+		contexts[i] = &delayedBufferObservedContext{Context: host, doneCalled: make(chan struct{})}
+		cancels[i] = cancel
+	}
+	gate := iterators[0].(*delayedBufferIterator).gate
+	<-gate // Hold the gate until every reader has entered the wait path.
+
+	results := make(chan error, readers)
+	var wg sync.WaitGroup
+	for i, iterator := range iterators {
+		wg.Add(1)
+		go func(index int, current TableRowIterator) {
+			defer wg.Done()
+			count := 0
+			for {
+				_, ok, nextErr := current.Next(NewEvaluationContextWithContext(contexts[index]))
+				if nextErr != nil {
+					if index < canceledReaders && errors.Is(nextErr, context.Canceled) {
+						results <- nil
+						return
+					}
+					results <- fmt.Errorf("reader %d Next: %w", index, nextErr)
+					return
+				}
+				if !ok {
+					break
+				}
+				count++
+			}
+			if index < canceledReaders {
+				results <- fmt.Errorf("reader %d unexpectedly completed after cancellation", index)
+				return
+			}
+			if count != len(rows) {
+				results <- fmt.Errorf("reader %d rows=%d, want %d", index, count, len(rows))
+				return
+			}
+			results <- nil
+		}(i, iterator)
+	}
+	for i := range contexts {
+		<-contexts[i].doneCalled
+	}
+	for i := 0; i < canceledReaders; i++ {
+		cancels[i]()
+	}
+	for i := 0; i < canceledReaders; i++ {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	gate <- struct{}{}
+	for i := canceledReaders; i < readers; i++ {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	wg.Wait()
+	for _, cancel := range cancels {
+		cancel()
+	}
+	if opens != 1 {
+		t.Fatalf("source factory calls=%d, want one shared materialization", opens)
+	}
+	if len(gate) != 1 {
+		t.Fatalf("shared gate token count=%d, want exactly one", len(gate))
+	}
+}
