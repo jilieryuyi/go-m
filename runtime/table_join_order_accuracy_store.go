@@ -198,10 +198,11 @@ func (store *FileJoinOrderAccuracyStore) Save(snapshot JoinOrderAccuracySnapshot
 	}
 	snapshot.Generation = highest + 1
 	snapshot.IntegritySHA256 = ""
-	snapshot.IntegritySHA256, err = joinAccuracySnapshotDigest(snapshot)
-	if err != nil {
-		return fmt.Errorf("calculate Join accuracy snapshot digest: %w", err)
+	digest, digestErr := joinAccuracySnapshotDigest(snapshot)
+	if digestErr != nil {
+		return fmt.Errorf("calculate Join accuracy snapshot digest: %w", digestErr)
 	}
+	snapshot.IntegritySHA256 = digest
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		return fmt.Errorf("encode Join accuracy snapshot: %w", err)
