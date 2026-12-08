@@ -1,7 +1,7 @@
 ## P10-797 — Close refunds retained budget after Distinct comparer failure
 
 - Added Join → Filter → Project → Distinct coverage where the first row is committed and the next Distinct comparer returns a transient error. Explicit Close must refund retained iterator budget, repeated Close must be harmless, and the lazy source must close exactly once. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-797.md`.
-- Exact-HEAD CI and local execution have not yet been verified.
+- Exact-HEAD workflow `47956837922` completed with failure; jobs: Lexer and parser fuzz campaigns: failure; Runner and artifact smoke test: failure; Unit tests: failure; Pinned Unicode table validation: failure; Static analysis and race detector: failure. No conclusion about the regression's correctness can be drawn from the summary alone. Local execution remains unavailable because this environment cannot resolve github.com; prior job-log downloads returned BlobNotFound.
 
 ## P10-796 — Retry a transient Distinct comparer failure in a joined pipeline
 
