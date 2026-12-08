@@ -1,3 +1,7 @@
+## P10-795 — Budget retry after a previously committed output row
+
+Added a two-row regression proving that a later Filter budget failure does not roll back an earlier emitted row, and that a completed nested dependency in the failing row is reused on retry. Next combine repeated EvaluationContext handoffs with explicit reservation ownership and cleanup accounting.
+
 ## P10-794 — Repeated row-level predicate dependency cancellation
 
 Added a two-row cancellation/recovery regression at the nested predicate dependency boundary. Each completed dependency cancels its consumer context; fresh contexts resume without replaying the committed row. Next combine this with a transient budget failure on a later row and verify retained state and reservations transfer only once.
