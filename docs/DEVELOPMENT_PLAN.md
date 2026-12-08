@@ -1,3 +1,11 @@
+## P10-917 — failed reservation transfer rollback guarantees
+
+- [x] Audit existing reservation lifecycle and concurrent ownership tests.
+- [x] Cover failed first Transfer without changing origin ownership or unrelated charges.
+- [x] Cover failed subsequent Transfer without displacing the current destination owner.
+- [x] Verify token remains usable/releasable after a failed transfer.
+- [ ] Run focused reservation tests, full tests, gofmt, race, and vet on exact HEAD.
+
 ## P10-916 — materialized Table.ToColumns capacity contract
 
 - [x] Verify populated materialized columns use exact row-count capacities.
