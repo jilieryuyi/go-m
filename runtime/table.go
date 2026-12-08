@@ -1710,7 +1710,12 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		if _, exists := targets[oldName]; !exists { return nil, fmt.Errorf("unknown rename source %q", oldName) }
 	}
 	renameMap := make(map[string]string, len(renames))
-	for _, rename := range renames { delete(targets, rename[0]); renameMap[rename[0]] = rename[1] }
+	sourceByTarget := make(map[string]string, len(renames))
+	for _, rename := range renames {
+		delete(targets, rename[0])
+		renameMap[rename[0]] = rename[1]
+		sourceByTarget[rename[1]] = rename[0]
+	}
 	for _, rename := range renames {
 		if _, exists := targets[rename[1]]; exists { return nil, fmt.Errorf("rename target %q already exists", rename[1]) }
 		targets[rename[1]] = struct{}{}
@@ -1744,7 +1749,9 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		sourceOperationKnown := false
 		for _, column := range columns {
 			oldName := column.Name
-			for source, target := range renameMap { if target == column.Name { oldName = source; break } }
+			if source, exists := sourceByTarget[column.Name]; exists {
+				oldName = source
+			}
 			if item, exists := lineageByOutput[oldName]; exists {
 				item.OutputName = column.Name
 				result.columnLineage = append(result.columnLineage, item)
@@ -1781,11 +1788,8 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	sourceOperationKnown := false
 	for _, column := range columns {
 		oldName := column.Name
-		for source, target := range renameMap {
-			if target == column.Name {
-				oldName = source
-				break
-			}
+		if source, exists := sourceByTarget[column.Name]; exists {
+			oldName = source
 		}
 		if item, exists := lineageByOutput[oldName]; exists {
 			item.OutputName = column.Name
