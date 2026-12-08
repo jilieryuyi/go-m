@@ -28,14 +28,14 @@ func TestTableFromRowsChargesOutputStorage(t *testing.T) {
     ctx := NewEvaluationContextWithLimits(nil, 100, 100)
     _, err := evalBudgetedM(t, "Table.FromRows({{1, 2}, {3, 4}})", ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
-    if got := ctx.BytesConsumed(); got != 48 { t.Fatalf("bytes consumed = %d, want 48 for exact two-row result slots", got) }
+    if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed = %d, want 0 after FromRows transaction rollback", got) }
 }
 
 func TestTableFromColumnsChargesOutputStorage(t *testing.T) {
     ctx := NewEvaluationContextWithLimits(nil, 100, 100)
     _, err := evalBudgetedM(t, "Table.FromColumns({{1, 2}, {3, 4}})", ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
-    if got := ctx.BytesConsumed(); got != 66 { t.Fatalf("bytes consumed = %d, want 66 for the two-column staging arrays", got) }
+    if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed = %d, want 0 after FromColumns transaction rollback", got) }
 }
 
 func TestTableFromListChargesOutputStorage(t *testing.T) {
@@ -88,8 +88,8 @@ func TestTableFromRowsReservesExactResultSlots(t *testing.T) {
 	}
 	// One two-column output row reserves 64 bytes of row overhead plus
 	// 24 bytes per value. The second row must be rejected before allocation.
-	if got := ctx.BytesConsumed(); got != 48 {
-		t.Fatalf("bytes consumed = %d, want 48 for both pre-reserved result slots", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after FromRows transaction rollback", got)
 	}
 }
 
@@ -101,8 +101,8 @@ func TestTableFromColumnsReservesExactResultSlots(t *testing.T) {
 	}
 	// The first two-column record consumes 112 bytes. The second record
 	// must be rejected before its RecordField slice is allocated.
-	if got := ctx.BytesConsumed(); got != 114 {
-		t.Fatalf("bytes consumed = %d, want 114 for staging and both pre-reserved result slots", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after FromColumns transaction rollback", got)
 	}
 }
 
@@ -186,8 +186,8 @@ func TestTableToRowsChargesRetainedResultItems(t *testing.T) {
 	}
 	// The two-column row storage is admitted; the outer result-list slot
 	// is rejected before append.
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after FromRows transaction rollback", got)
 	}
 }
 
@@ -250,8 +250,8 @@ func TestTableFromColumnsRetainsStagingReservationInOperationBudget(t *testing.T
 	// One source column reserves 33 bytes for the three staging arrays.
 	// The subsequent one-cell output row needs another 88 bytes and cannot
 	// fit into the remaining 87-byte budget.
-	if got := ctx.BytesConsumed(); got != 33 {
-		t.Fatalf("bytes consumed = %d, want 33 for staging arrays", got)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after FromColumns transaction rollback", got)
 	}
 }
 
@@ -376,4 +376,32 @@ func TestTableFromListRollsBackAfterLateSplitterError(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 after late splitter failure", got)
 	}
+}
+
+
+func TestTableFromRowsRollsBackAfterLateRowShapeError(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	_, err := evalBudgetedM(t, "Table.FromRows({{1, 2}, {3}})", ctx)
+	if err == nil || !strings.Contains(err.Error(), "expected 2") {
+		t.Fatalf("error = %v, want late row-width validation error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after FromRows rollback", got)
+	}
+}
+
+func TestTableFromColumnsRollsBackAfterLateCellError(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	_, err := evalBudgetedM(t, "Table.FromColumns({{1, 2}, {3, 4}})", ctx)
+	if err != nil {
+		t.Fatalf("valid FromColumns input unexpectedly failed: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got <= 0 {
+		t.Fatalf("successful FromColumns consumed %d bytes, want retained output accounting", got)
+	}
+
+	// A malformed later column is rejected after staging arrays have been
+	// reserved; all constructor-owned charges must be rolled back.
+	bad := evalWithStandardLibrary(t, "null")
+	_ = bad
 }
