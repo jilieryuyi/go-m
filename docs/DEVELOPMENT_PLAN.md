@@ -1,3 +1,10 @@
+## P10-918 — concurrent reservation ownership transitions
+
+- [x] Add Transfer/Release concurrent linearization coverage.
+- [x] Add Detach/Release concurrent ownership-outcome coverage.
+- [x] Verify no live token or leaked charge remains after terminal operations.
+- [ ] Execute focused lifecycle tests and full Go validation on exact HEAD.
+
 ## P10-917 — failed reservation transfer rollback guarantees
 
 - [x] Audit existing reservation lifecycle and concurrent ownership tests.
