@@ -1,3 +1,13 @@
+# P10-1141 — Previous-generation Join accuracy snapshot recovery
+
+- [x] Preserve the previous primary generation before replacing it, but only after full validation.
+- [x] Keep a known-good backup intact when the primary is corrupt or missing.
+- [x] Fall back to the previous generation when the primary is missing or invalid.
+- [x] Preserve not-found semantics when neither generation exists; report both failures otherwise.
+- [x] Add corruption, missing-primary, and backup-preservation regression tests.
+- [ ] Add crash-point fault injection around temp write, sync, rename, and directory sync.
+- [ ] Run gofmt, focused/full tests, race, vet, fuzz, and benchmarks on exact HEAD.
+
 # P10-1140 — Explicit operator-confirmed stale Join accuracy lock recovery
 
 - [x] Add an explicit recovery API requiring no-active-writer confirmation.
