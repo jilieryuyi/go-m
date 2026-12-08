@@ -104,10 +104,11 @@ func TestTableFromRecordsNestedSchemaBudgetFailureRollsBack(t *testing.T) {
 		},
 	}
 	record := mustRecord(t, RecordField{Name: "payload", Value: NullValue()})
+	fieldType := semantic.CloneType(*typ.Row.Fields[0].Type)
 	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
 	_, err := TableFromRecordsValueWithSchema(ListValue(record), []TableColumn{{
 		Name: "payload",
-		Type: func() *semantic.Type { copy := semantic.CloneType(*typ.Row.Fields[0].Type); return &copy }(),
+		Type: &fieldType,
 	}}, true, missingFieldError, ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("Table.FromRecords nested schema error = %v, want byte limit", err)
