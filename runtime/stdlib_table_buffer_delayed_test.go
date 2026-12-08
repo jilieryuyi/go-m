@@ -204,3 +204,43 @@ func TestTableBufferDelayedConcurrentFirstReadersShareOneSnapshot(t *testing.T) 
 		}())
 	}
 }
+
+func TestTableBufferDelayedSnapshotBytesChargedOnlyToMaterializingContext(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tableBuffer([]Value{TableValue(source), delayedBufferOptions(t, 1)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buffered, _ := result.Table()
+
+	first := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if count, countErr := buffered.CountRows(first); countErr != nil || count != int64(len(rows)) {
+		t.Fatalf("first CountRows=%d err=%v, want %d", count, countErr, len(rows))
+	}
+	firstBytes := first.BytesConsumed()
+	if firstBytes == 0 {
+		t.Fatal("first materializing context was not charged for the retained snapshot")
+	}
+
+	second := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if count, countErr := buffered.CountRows(second); countErr != nil || count != int64(len(rows)) {
+		t.Fatalf("second CountRows=%d err=%v, want %d", count, countErr, len(rows))
+	}
+	if got := second.BytesConsumed(); got != 0 {
+		t.Fatalf("second reader charged %d snapshot bytes, want 0", got)
+	}
+	if got := first.BytesConsumed(); got != firstBytes {
+		t.Fatalf("first context charge changed from %d to %d after another reader", firstBytes, got)
+	}
+	if opens != 1 {
+		t.Fatalf("source opened %d times, want one shared materialization", opens)
+	}
+}
