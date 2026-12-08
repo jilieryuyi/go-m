@@ -522,3 +522,96 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+// P10-799 pins the terminal contract after natural EOF: repeated Next calls
+// remain EOF, Close remains idempotent, and no terminal operation reopens or
+// advances the upstream source or refunds retained budget more than once.
+func TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable(t *testing.T) {
+	predicateCalls := 0
+	source := &p8200JoinDistinctSource{rows: []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(799)}, RecordField{Name: "payload", Value: TextValue("terminal")}),
+	}}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(799)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P10799TerminalPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			predicateCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id", "payload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := projected.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := distinct.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContext()
+	if row, ok, nextErr := iterator.Next(ctx); nextErr != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v, want one output row", ok, nextErr)
+	} else {
+		id, found := row.Field("id")
+		payload, payloadFound := row.Field("payload")
+		if !found || id.String() != "799" || !payloadFound || payload.String() != `"terminal"` {
+			t.Fatalf("output id=%v/%t payload=%v/%t", id, found, payload, payloadFound)
+		}
+	}
+	if _, ok, nextErr := iterator.Next(ctx); nextErr != nil || ok {
+		t.Fatalf("first EOF: ok=%t err=%v, want clean EOF", ok, nextErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context retained %d bytes at EOF, want 0", got)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 1 || predicateCalls != 1 {
+		t.Fatalf("at EOF: sourceNext=%d sourceClose=%d predicate=%d, want 2,1,1",
+			source.nextCalls, source.closeCalls, predicateCalls)
+	}
+
+	for attempt := 1; attempt <= 3; attempt++ {
+		if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+			t.Fatalf("post-EOF Next %d: ok=%t err=%v, want stable EOF", attempt, ok, nextErr)
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after EOF: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close after EOF: %v", err)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("Next after Close following EOF: ok=%t err=%v, want stable EOF", ok, nextErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("original context retained %d bytes after terminal operations, want 0", got)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 1 || predicateCalls != 1 {
+		t.Fatalf("after terminal operations: sourceNext=%d sourceClose=%d predicate=%d, want unchanged 2,1,1",
+			source.nextCalls, source.closeCalls, predicateCalls)
+	}
+}
