@@ -173,6 +173,43 @@ func TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging(t *testing.T) {
 	}
 }
 
+func TestTableRowsAndColumnsRollbackMalformedNameListStaging(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(*EvaluationContext) (Value, error)
+	}{
+		{
+			name: "FromRows",
+			call: func(ctx *EvaluationContext) (Value, error) {
+				return tableFromRows([]Value{
+					ListValue(ListValue(NumberFromInt64(1))),
+					ListValue(TextValue("id"), NumberFromInt64(2)),
+				}, ctx)
+			},
+		},
+		{
+			name: "FromColumns",
+			call: func(ctx *EvaluationContext) (Value, error) {
+				return tableFromColumns([]Value{
+					ListValue(ListValue(NumberFromInt64(1))),
+					ListValue(TextValue("id"), NumberFromInt64(2)),
+				}, ctx)
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+			if _, err := test.call(ctx); err == nil {
+				t.Fatal("constructor unexpectedly accepted a non-text schema name")
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("constructor retained %d bytes after malformed schema rollback, want 0", got)
+			}
+		})
+	}
+}
+
 func TestStandardLibraryTableConstructorsRejectTypedSchemaViolations(t *testing.T) {
 	for _, source := range []string{
 		`Table.FromRows({{"not-number"}}, type table [id = number])`,
