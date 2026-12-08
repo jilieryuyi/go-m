@@ -1,3 +1,8 @@
+## P10-800 — Next after explicit Close
+
+- Added a composed Join → Filter → Project → Distinct lifecycle regression: after one output row, explicit Close must refund retained budget, close the source once, and make subsequent Next calls return stable clean EOF without reading another source row or replaying the predicate. The existing fused iterator's closed-state guard already provides this behavior; test-only, no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-800.md`.
+- Test committed; local execution and exact-HEAD CI remain unverified.
+
 ## P10-799 — Stable repeated EOF and Close lifecycle
 
 - Added a one-row Join → Filter → Project → Distinct terminal-state regression. It checks repeated EOF, Close after EOF, repeated Close, and Next after Close following EOF without extra source advancement, predicate replay, or retained budget. Test-only; no production/API/dependency/StandardLibraryVersion change. Details: `docs/P10-799.md`.
