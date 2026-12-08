@@ -1468,10 +1468,10 @@ func TestOptimizeInnerJoinOrderReportsSkewEvidenceConfidence(t *testing.T) {
 }
 
 func TestJoinOrderDPHistoryMaterializesSkewExactness(t *testing.T) {
-	history := appendJoinOrderDPHistory(nil, 10, 4, 1.5, true)
-	history = appendJoinOrderDPHistory(history, 8, 3, 2.0, false)
-	_, _, ratios, exact := materializeJoinOrderDPHistory(history)
-	if !reflect.DeepEqual(ratios, []float64{1.5, 2.0}) || !reflect.DeepEqual(exact, []bool{true, false}) {
-		t.Fatalf("history metrics mismatch: ratios=%v exact=%v", ratios, exact)
+	history := appendJoinOrderDPHistory(nil, 10, 4, 1.5, true, false)
+	history = appendJoinOrderDPHistory(history, 8, 3, 2.0, false, true)
+	_, _, ratios, exact, heuristic := materializeJoinOrderDPHistory(history)
+	if !reflect.DeepEqual(ratios, []float64{1.5, 2.0}) || !reflect.DeepEqual(exact, []bool{true, false}) || !reflect.DeepEqual(heuristic, []bool{false, true}) {
+		t.Fatalf("history metrics mismatch: ratios=%v exact=%v heuristic=%v", ratios, exact, heuristic)
 	}
 }
