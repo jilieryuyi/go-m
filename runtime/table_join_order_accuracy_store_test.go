@@ -13,6 +13,21 @@ import (
 	"time"
 )
 
+
+func marshalSealedJoinAccuracySnapshotForTest(t *testing.T, snapshot JoinOrderAccuracySnapshot) []byte {
+	t.Helper()
+	digest, err := joinAccuracySnapshotDigest(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.IntegritySHA256 = digest
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 func TestJoinOrderAccuracyTrackerExportRestore(t *testing.T) {
 	relations, predicates, plan, planID := accuracyFixture(t)
 	tracker, err := NewJoinOrderAccuracyTracker(3)
@@ -708,8 +723,8 @@ func TestFileJoinOrderAccuracyStoreLoadsHighestValidGeneration(t *testing.T) {
 	older.Generation = 4
 	newer := snapshot
 	newer.Generation = 7
-	olderData, _ := json.Marshal(older)
-	newerData, _ := json.Marshal(newer)
+	olderData := marshalSealedJoinAccuracySnapshotForTest(t, older)
+	newerData := marshalSealedJoinAccuracySnapshotForTest(t, newer)
 	if err := os.WriteFile(store.Path, olderData, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -736,10 +751,7 @@ func TestFileJoinOrderAccuracyStoreGenerationOverflowIsRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot.Generation = ^uint64(0)
-	data, err := json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := marshalSealedJoinAccuracySnapshotForTest(t, snapshot)
 	if err := os.WriteFile(store.Path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -781,5 +793,60 @@ func TestFileJoinOrderAccuracyStoreRejectsFuturePreviousWithoutUsingPrimary(t *t
 	}
 	if err := store.Save(current); !errors.Is(err, ErrUnsupportedJoinOrderAccuracySnapshotVersion) {
 		t.Fatalf("save must not overwrite future previous snapshot, got %v", err)
+	}
+}
+
+
+func TestFileJoinOrderAccuracyStoreDetectsDigestTampering(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := marshalSealedJoinAccuracySnapshotForTest(t, snapshot)
+	tampered := bytes.Replace(data, []byte(`"MaxSamples":3`), []byte(`"MaxSamples":4`), 1)
+	if bytes.Equal(data, tampered) {
+		t.Fatal("test fixture did not contain expected MaxSamples field")
+	}
+	if err := os.WriteFile(store.Path, tampered, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readJoinAccuracySnapshotFile(store.Path); err == nil {
+		t.Fatal("tampered snapshot must fail integrity validation")
+	}
+}
+
+func TestFileJoinOrderAccuracyStoreLoadReportIdentifiesPreviousGeneration(t *testing.T) {
+	store := &FileJoinOrderAccuracyStore{Path: filepath.Join(t.TempDir(), "accuracy.json")}
+	tracker, err := NewJoinOrderAccuracyTracker(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, []byte("{corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := store.LoadWithReport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Report.UsedPrevious || result.Report.Source != store.Path+".previous" {
+		t.Fatalf("unexpected recovery source report: %+v", result.Report)
+	}
+	if result.Report.Generation != 1 || !result.Report.IntegrityVerified {
+		t.Fatalf("unexpected recovery generation/integrity report: %+v", result.Report)
 	}
 }
