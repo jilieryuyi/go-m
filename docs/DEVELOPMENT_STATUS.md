@@ -1,3 +1,13 @@
+## CI execution note — P10-1067
+
+The exact-HEAD workflow for the prior main commit reported all five jobs failed before runner allocation: each job had `runner_id: 0` and an empty step list. No Go command ran. This remains an infrastructure/validation blocker; no test result is inferred.
+
+## P10-1067 — Mixed hashable and composite-fallback Join differential coverage
+
+Added an all-Join-kind differential regression comparing hash and nested-loop execution on a single dataset containing scalar hash keys, list-valued fallback keys, duplicates, unmatched keys, and null scalar components. It compares full serialized rows in order, covering multiplicity and left/right projection as well as row counts. Test-only; no runtime/API/dependency changes. Details: `docs/P10-1067.md`.
+
+Validation is pending an Actions runner. Local Go execution is unavailable in this environment. Formatting, compilation, unit, race, vet, fuzz, and Unicode checks are not claimed as passing.
+
 ## CI execution note — P10-1066
 
 The workflow for Join key-skew telemetry commit `f2363e9` (run `48052726990`) failed all five jobs before runner allocation. Every job reports `runner_id: 0` and zero executed steps. No formatting, compilation, unit tests, race, vet, fuzz, or Unicode validation ran. P10-1066 remains unverified pending runner availability.
