@@ -1405,3 +1405,11 @@ After successful right-side materialization, streaming Join drops the original b
 - Added cyclic multi-predicate and composite-key/residual-selectivity fixtures. The nine-relation star still asserts exactly 80,640 complete orders.
 - Execution feedback and exact value-frequency maps remain outside the oracle's declared model. Details: `docs/P10-1216.md`.
 - Validation remains pending; formatting, focused/full tests, race, vet, and exact-HEAD CI must be confirmed.
+
+
+## P10-1217 — Join-order oracle quality metrics
+
+- Extended `runtime/table_join_order_oracle_test.go` to report exhaustive complete-order count, visited prefix count, legal transition count, bounded-plan estimated work, absolute gap, and relative gap in basis points.
+- Relative-gap arithmetic uses `math/big` to avoid overflow in the intermediate multiplication. Existing oracle fixtures still require exact estimated-work agreement; these metrics establish the reporting baseline for future adversarial Frontier-loss tests.
+- Counts are test diagnostics, not production DP-state counters: exhaustive prefixes are deliberately not merged. Details: `docs/P10-1217.md`.
+- Validation remains pending; formatting, focused/full tests, race, vet, and exact-HEAD CI must be confirmed.
