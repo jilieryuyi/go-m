@@ -248,3 +248,52 @@ func TestListGeneratorProductionTransitionSequence(t *testing.T) {
 		generator.mu.Unlock()
 	})
 }
+
+
+func TestListGeneratorRejectsInvalidPendingLifecycleBeforePublishing(t *testing.T) {
+	permanentErr := errors.New("terminal generator failure")
+	producer := func(*EvaluationContext, int64) (Value, bool, error) {
+		return NumberFromInt64(99), true, nil
+	}
+	tests := []struct {
+		name      string
+		generator *listGeneratorData
+	}{
+		{
+			name: "pending while generating",
+			generator: &listGeneratorData{
+				generating: true, next: producer,
+				hasPendingValue: true, pendingValue: NumberFromInt64(7),
+			},
+		},
+		{
+			name: "pending after EOF",
+			generator: &listGeneratorData{
+				done: true, hasPendingValue: true, pendingValue: NumberFromInt64(7),
+			},
+		},
+		{
+			name: "pending after permanent failure",
+			generator: &listGeneratorData{
+				err: permanentErr, hasPendingValue: true, pendingValue: NumberFromInt64(7),
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			list := Value{kind: KindList, listGenerator: test.generator}
+			_, err := list.ListItem(NewEvaluationContext(), 0)
+			if err == nil || !strings.Contains(err.Error(), "invalid list generator lifecycle state") {
+				t.Fatalf("ListItem error = %v, want invalid lifecycle state", err)
+			}
+			test.generator.mu.Lock()
+			defer test.generator.mu.Unlock()
+			if len(test.generator.items) != 0 {
+				t.Fatalf("invalid pending state published %d items, want none", len(test.generator.items))
+			}
+			if !test.generator.hasPendingValue || test.generator.pendingValue.String() != "7" {
+				t.Fatalf("invalid pending state was mutated: hasPending=%t pending=%v", test.generator.hasPendingValue, test.generator.pendingValue)
+			}
+		})
+	}
+}
