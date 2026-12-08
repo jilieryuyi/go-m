@@ -300,6 +300,14 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			if chargeErr != nil { return nil, chargeErr }
 			groupChargeBytes, chargeErr = addIncrementalGroupReservationBytes(groupChargeBytes, groupSlackBytes)
 			if chargeErr != nil { return nil, chargeErr }
+			// Ownership identity maps/ranges and the cleanup-owner slice retain
+			// one entry per accumulator for the lifetime of this invocation.
+			// Reserve their deterministic metadata estimate before any factory
+			// runs, alongside the group descriptor and accumulator state.
+			ownershipBytes, ownershipErr := incrementalAccumulatorOwnershipBytes(len(aggregations))
+			if ownershipErr != nil { return nil, ownershipErr }
+			groupChargeBytes, chargeErr = addIncrementalGroupReservationBytes(groupChargeBytes, ownershipBytes)
+			if chargeErr != nil { return nil, chargeErr }
 
 			// Pre-compute every slice reservation needed by this group. The
 			// group descriptor and its hash-index entry are admitted as one
@@ -514,6 +522,22 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	return result, nil
 }
 
+
+// incrementalAccumulatorOwnershipBytes estimates the retained bookkeeping
+// for one accepted accumulator: identity-index storage plus its cleanup slot.
+// The estimate is deliberately conservative and deterministic; it is charged
+// before factories run so a tight working-set limit cannot be bypassed by
+// creating ownership metadata after admission.
+func incrementalAccumulatorOwnershipBytes(accumulatorCount int) (int64, error) {
+	if accumulatorCount < 0 {
+		return 0, fmt.Errorf("negative accumulator ownership count")
+	}
+	const bytesPerAccumulator = int64(64)
+	if int64(accumulatorCount) > int64(^uint64(0)>>1)/bytesPerAccumulator {
+		return 0, fmt.Errorf("incremental accumulator ownership size overflow")
+	}
+	return int64(accumulatorCount) * bytesPerAccumulator, nil
+}
 
 func incrementalGroupDescriptorBytes(keyCount, aggregationCount int) (int64, error) {
 	if keyCount < 0 || aggregationCount < 0 {
