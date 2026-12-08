@@ -5257,3 +5257,8 @@ The Join-order DP frontier's all-fit fast path now preserves each selected candi
 ## P10-1188 — Align randomized frontier oracle with all-fit accuracy lineage
 
 Updated the randomized sorted-reference oracle to preserve candidate accuracy lineage when the raw candidate slice fits within the frontier limit. Baseline reservation and heuristic marking remain part of the bounded/pruning case only. The production implementation is unchanged; this corrects stale test expectations and ensures randomized coverage includes the all-fit boundary. Tests have not been executed in this environment.
+
+
+## P10-1189 — Expand randomized Frontier lineage coverage
+
+Expanded randomized sorted-reference differential coverage to include both pre-existing exact and heuristic candidates, plus bounded, exact-fit, and over-capacity frontier limits. The generated states continue to include duplicate signatures and differing feedback/path lineage. The oracle checks preservation of the selected representative's accuracy flag when all candidates fit, and heuristic marking plus baseline reservation when pruning is required. Production code unchanged. Tests have not been run in this environment. Details: `docs/P10-1189.md`.
