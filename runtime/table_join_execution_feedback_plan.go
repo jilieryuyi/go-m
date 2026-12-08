@@ -81,6 +81,13 @@ func AnalyzeJoinExecutionFeedbackFromPlan(planID string, joinPlan JoinOrderPlan,
 	if snapshot.PlanFingerprint == "" || snapshot.PlanFingerprint != fingerprint {
 		return nil, JoinCardinalitySummary{}, fmt.Errorf("execution snapshot plan fingerprint does not match the supplied table plan")
 	}
+	joinFingerprint, err := JoinExecutionPlanFingerprint(tablePlan, joinPlan)
+	if err != nil {
+		return nil, JoinCardinalitySummary{}, err
+	}
+	if snapshot.JoinOrderPlanFingerprint == "" || snapshot.JoinOrderPlanFingerprint != joinFingerprint {
+		return nil, JoinCardinalitySummary{}, fmt.Errorf("execution snapshot Join optimizer plan fingerprint does not match the supplied JoinOrderPlan")
+	}
 	nodeIDs, err := JoinNodeIDsInExecutionOrder(tablePlan)
 	if err != nil {
 		return nil, JoinCardinalitySummary{}, err
