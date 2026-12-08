@@ -47,7 +47,7 @@ func TestTableToConversionsReleaseTemporarySchemaSnapshot(t *testing.T) {
 		wantBytes int64
 	}{
 		{name: "ToRows", call: tableToRows, wantBytes: 0},
-		{name: "ToColumns", call: tableToColumns, wantBytes: 176},
+		{name: "ToColumns", call: tableToColumns, wantBytes: 88},
 	} {
 		t.Run(operation.name, func(t *testing.T) {
 			typ := nestedBudgetTestType()
