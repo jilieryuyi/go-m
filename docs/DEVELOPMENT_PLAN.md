@@ -1145,3 +1145,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add cyclic multi-predicate and composite-key/residual-selectivity comparisons against the exhaustive optimum.
 - [ ] Add exact-frequency-distribution and feedback-aware oracle semantics only with separately specified transition models.
 - [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
+
+
+## P10-1217 — Join-order oracle quality metrics
+
+- [x] Count exhaustive complete orders, visited prefixes, and legal transitions.
+- [x] Report bounded-plan absolute cost gap and relative regret in basis points against the exhaustive optimum.
+- [x] Use overflow-safe arithmetic for relative-gap reporting.
+- [ ] Add deliberately adversarial fixtures that exercise bounded Frontier truncation and quantify any optimal-plan loss.
+- [ ] Run gofmt, focused/full tests, race, vet, and exact-HEAD CI.
