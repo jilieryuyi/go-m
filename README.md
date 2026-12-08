@@ -1,4 +1,5 @@
 - [P10-1270 — Stratify adaptive Join budgets by topology](docs/P10-1270.md)
+- [P10-1272 — Stratify adaptive Join regret by structural graph profile](docs/P10-1272.md)
 - [P10-1271 — Validate topology metrics in adaptive Join budget experiments](docs/P10-1271.md)
 - [P10-1269 — Compare adaptive Join budgets across graph densities](docs/P10-1269.md)
 - [P10-1268 — Quantify stage-level adaptive budget efficiency](docs/P10-1268.md)
