@@ -161,3 +161,34 @@ func BenchmarkJoinOrderStateSignatureWorkspace(b *testing.B) {
 		_ = workspace.signature(state)
 	}
 }
+
+var benchmarkJoinOrderStatsMapSink map[string]uint64
+
+func BenchmarkJoinOrderStatsMapCopyOnWrite(b *testing.B) {
+	parent := make(map[string]uint64, 32)
+	for i := 0; i < 32; i++ {
+		parent[fmt.Sprintf("key-%02d", i)] = uint64(i + 1)
+	}
+	b.Run("eager_clone", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			benchmarkJoinOrderStatsMapSink = cloneJoinDistinct(parent)
+		}
+	})
+	b.Run("cow_unchanged", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			var current map[string]uint64
+			setJoinOrderStatsValue(&current, parent, "key-00", 1)
+			benchmarkJoinOrderStatsMapSink = current
+		}
+	})
+	b.Run("cow_first_mutation", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			var current map[string]uint64
+			setJoinOrderStatsValue(&current, parent, "key-00", 99)
+			benchmarkJoinOrderStatsMapSink = current
+		}
+	})
+}
