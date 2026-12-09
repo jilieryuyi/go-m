@@ -164,3 +164,82 @@ func TestAssessJoinExecutionCalibrationPreservesDetachedPolicyAndProvenance(t *t
 		t.Fatal("assessment provenance aliases calibration execution IDs")
 	}
 }
+
+
+func TestAssessJoinExecutionCalibrationRejectsInconsistentTimestampProvenance(t *testing.T) {
+	base := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		mutate func(*JoinExecutionCalibration)
+	}{
+		{
+			name: "oldest without latest",
+			mutate: func(c *JoinExecutionCalibration) {
+				c.TimestampedSampleCount = 1
+				c.OldestObservedAt = base
+			},
+		},
+		{
+			name: "latest without oldest",
+			mutate: func(c *JoinExecutionCalibration) {
+				c.TimestampedSampleCount = 1
+				c.LatestObservedAt = base
+			},
+		},
+		{
+			name: "bounds without timestamped samples",
+			mutate: func(c *JoinExecutionCalibration) {
+				c.OldestObservedAt = base
+				c.LatestObservedAt = base.Add(time.Minute)
+			},
+		},
+		{
+			name: "fully timestamped samples without bounds",
+			mutate: func(c *JoinExecutionCalibration) {
+				c.TimestampedSampleCount = c.SampleCount
+			},
+		},
+		{
+			name: "latest precedes oldest",
+			mutate: func(c *JoinExecutionCalibration) {
+				c.TimestampedSampleCount = 2
+				c.OldestObservedAt = base.Add(time.Hour)
+				c.LatestObservedAt = base
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			calibration := calibrationFixture()
+			test.mutate(&calibration)
+			_, err := AssessJoinExecutionCalibration(
+				JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}},
+				calibration,
+				JoinExecutionCalibrationPolicy{MinSamples: 2, MaxRelativeSpreadPercent: 10},
+			)
+			if err == nil {
+				t.Fatal("expected inconsistent timestamp provenance to be rejected")
+			}
+		})
+	}
+}
+
+func TestAssessJoinExecutionCalibrationAcceptsPartialTimestampBounds(t *testing.T) {
+	calibration := calibrationFixture()
+	base := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	calibration.TimestampedSampleCount = 2
+	calibration.OldestObservedAt = base
+	calibration.LatestObservedAt = base.Add(time.Minute)
+
+	got, err := AssessJoinExecutionCalibration(
+		JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}},
+		calibration,
+		JoinExecutionCalibrationPolicy{MinSamples: 2, MaxRelativeSpreadPercent: 10},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Accepted {
+		t.Fatalf("partial but internally consistent timestamp provenance should be accepted: %+v", got)
+	}
+}
