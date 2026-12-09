@@ -560,3 +560,48 @@ func TestFinalizeJoinStatisticsDeltaWorkspaceSkipsEmptyHistogramEvents(t *testin
 		t.Fatalf("statistics became invalid: %v", err)
 	}
 }
+
+
+func TestApplyTableJoinStatisticsDeltaNoopReturnsDetachedSnapshot(t *testing.T) {
+	current := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	delta := TableJoinStatisticsDelta{
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {}, composite: {},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {}, composite: {},
+		},
+	}
+	updated, err := ApplyTableJoinStatisticsDelta(current, delta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(updated, current) {
+		t.Fatal("no-op result differs from current statistics")
+	}
+	updated.Relation.KeyFrequencyByValue[key]["A"]++
+	updated.Relation.KeyFrequencyHistogram[key][0]++
+	updated.CompleteKeyVectors[0][0] = "mutated"
+	if current.Relation.KeyFrequencyByValue[key]["A"] == updated.Relation.KeyFrequencyByValue[key]["A"] {
+		t.Fatal("no-op result shares mutable frequency distribution")
+	}
+	if current.Relation.KeyFrequencyHistogram[key][0] == updated.Relation.KeyFrequencyHistogram[key][0] {
+		t.Fatal("no-op result shares mutable histogram backing array")
+	}
+	if current.CompleteKeyVectors[0][0] == updated.CompleteKeyVectors[0][0] {
+		t.Fatal("no-op result shares mutable complete-key-vector slice")
+	}
+}
+
+func TestApplyTableJoinStatisticsDeltaNoopRejectsUnknownVector(t *testing.T) {
+	key := joinOrderKeyName([]string{"key"})
+	delta := TableJoinStatisticsDelta{
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {}, "unknown": {}},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}, "unknown": {}},
+	}
+	if _, err := ApplyTableJoinStatisticsDelta(deltaFixture(), delta); err == nil {
+		t.Fatal("no-op delta with an unknown vector was accepted")
+	}
+}
