@@ -148,6 +148,18 @@ func validateSameJoinWorkload(left, right JoinExecutionReport) error {
 	}
 	leftRelations := append([]int(nil), left.RelationOrder...)
 	rightRelations := append([]int(nil), right.RelationOrder...)
+	for _, order := range [][]int{leftRelations, rightRelations} {
+		seen := make(map[int]struct{}, len(order))
+		for _, relation := range order {
+			if relation < 0 {
+				return fmt.Errorf("Join outcome report contains a negative relation index")
+			}
+			if _, exists := seen[relation]; exists {
+				return fmt.Errorf("Join outcome report repeats relation index %d", relation)
+			}
+			seen[relation] = struct{}{}
+		}
+	}
 	sort.Ints(leftRelations)
 	sort.Ints(rightRelations)
 	for i := range leftRelations {
