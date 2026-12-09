@@ -368,3 +368,28 @@ func TestJoinOrderReservationPartialHistogramWinnersArePermutationStable(t *test
 		checkPermutation(fmt.Sprintf("shuffle_%02d", iteration), permuted)
 	}
 }
+
+
+func TestJoinOrderReservationDisjointKeyFixtureExpandsAcrossCandidates(t *testing.T) {
+	const candidates = 19
+	const keysPerCandidate = 3
+	states := joinOrderFrontierReservationDisjointKeyStates(candidates, keysPerCandidate)
+	seen := make(map[string]struct{}, candidates*keysPerCandidate)
+	for index, state := range states {
+		if len(state.distinct) != keysPerCandidate {
+			t.Fatalf("candidate %d has %d keys, want %d", index, len(state.distinct), keysPerCandidate)
+		}
+		for key, ndv := range state.distinct {
+			if _, exists := seen[key]; exists {
+				t.Fatalf("key %q unexpectedly overlaps candidate namespaces", key)
+			}
+			seen[key] = struct{}{}
+			if ndv != state.rows {
+				t.Fatalf("candidate %d key %q has NDV %d, want rows %d", index, key, ndv, state.rows)
+			}
+		}
+	}
+	if got, want := len(seen), candidates*keysPerCandidate; got != want {
+		t.Fatalf("union key count = %d, want %d", got, want)
+	}
+}
