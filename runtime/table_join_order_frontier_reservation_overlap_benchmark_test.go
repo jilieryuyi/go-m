@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -154,6 +155,40 @@ func TestJoinOrderFrontierReservationOverlapFixtureCoversBenchmarkMatrix(t *test
 			if len(uniqueWinners) != winnerCount {
 				t.Fatalf("keys=%d requestedWinners=%d: got %d distinct winners, want %d",
 					keyCount, requestedWinners, len(uniqueWinners), winnerCount)
+			}
+		}
+	}
+}
+
+func TestJoinOrderFrontierReservationOverlapMatchesReference(t *testing.T) {
+	const candidateCount = 128
+	for _, keyCount := range []int{4, 32, 128} {
+		for _, requestedWinners := range []int{1, 4, 16, 64} {
+			states := joinOrderFrontierReservationOverlapStates(candidateCount, keyCount, requestedWinners)
+			ranked := make([]joinOrderDPRankedState, len(states))
+			for index, state := range states {
+				ranked[index] = joinOrderDPRankedState{
+					signature: joinOrderStateSignature(state),
+					state:     state,
+				}
+			}
+			for _, capacity := range []int{8, 64} {
+				for _, reserveBaseline := range []bool{false, true} {
+					want := referenceJoinOrderReservation(ranked, capacity, reserveBaseline, nil)
+					for _, workspaceMode := range []string{"reused", "none"} {
+						source := joinOrderFrontierCandidateSource{states: states}
+						if workspaceMode == "reused" {
+							source.workspace = new(joinOrderSignatureWorkspace)
+						}
+						got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, capacity, reserveBaseline, nil,
+						)
+						if !reflect.DeepEqual(got, want) {
+							t.Fatalf("keys=%d requestedWinners=%d capacity=%d baseline=%t workspace=%s: optimized reservation differs from reference",
+								keyCount, requestedWinners, capacity, reserveBaseline, workspaceMode)
+						}
+					}
+				}
 			}
 		}
 	}
