@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/big"
 	"math/rand"
 	"reflect"
 	"sort"
@@ -145,6 +146,79 @@ func BenchmarkJoinOrderStateSignatureOrphanFrequencyKeys(b *testing.B) {
 }
 
 
+
+
+func TestCompareJoinOrderSkewRatioMatchesBigIntOracle(t *testing.T) {
+	rng := rand.New(rand.NewSource(1539))
+	values := []uint64{0, 1, 2, 1<<32 - 1, 1 << 32, 1<<63 - 1, 1 << 63, ^uint64(0)}
+	for i := 0; i < 20000; i++ {
+		var leftFrequency, leftNDV, leftRows uint64
+		var rightFrequency, rightNDV, rightRows uint64
+		if i < len(values)*len(values) {
+			leftFrequency = values[i%len(values)]
+			leftNDV = values[(i/len(values))%len(values)]
+			leftRows = values[(i/3)%len(values)]
+			rightFrequency = values[(i/5)%len(values)]
+			rightNDV = values[(i/7)%len(values)]
+			rightRows = values[(i/11)%len(values)]
+		} else {
+			leftFrequency, leftNDV, leftRows = rng.Uint64(), rng.Uint64(), rng.Uint64()
+			rightFrequency, rightNDV, rightRows = rng.Uint64(), rng.Uint64(), rng.Uint64()
+		}
+		left := new(big.Int).SetUint64(leftFrequency)
+		left.Mul(left, new(big.Int).SetUint64(leftNDV))
+		left.Mul(left, new(big.Int).SetUint64(rightRows))
+		right := new(big.Int).SetUint64(rightFrequency)
+		right.Mul(right, new(big.Int).SetUint64(rightNDV))
+		right.Mul(right, new(big.Int).SetUint64(leftRows))
+		want := left.Cmp(right)
+		got := compareJoinOrderSkewRatio(
+			leftFrequency, leftNDV, leftRows,
+			rightFrequency, rightNDV, rightRows,
+		)
+		if got != want {
+			t.Fatalf("case %d compare(%d*%d*%d, %d*%d*%d) = %d, want %d",
+				i, leftFrequency, leftNDV, rightRows,
+				rightFrequency, rightNDV, leftRows, got, want)
+		}
+	}
+}
+
+func BenchmarkJoinOrderSkewRatioComparison(b *testing.B) {
+	const (
+		leftFrequency = uint64(0xfedcba9876543210)
+		leftNDV = uint64(0xabcdef0123456789)
+		leftRows = uint64(0xfffffffffffffff1)
+		rightFrequency = uint64(0x123456789abcdef0)
+		rightNDV = uint64(0xfedcba9876543211)
+		rightRows = uint64(0xffffffffffffffe3)
+	)
+	b.Run("fixed_192_bit", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			benchmarkJoinSkewComparisonSink = compareJoinOrderSkewRatio(
+				leftFrequency, leftNDV, leftRows,
+				rightFrequency, rightNDV, rightRows,
+			)
+		}
+	})
+	b.Run("big_int_oracle", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			left := new(big.Int).SetUint64(leftFrequency)
+			left.Mul(left, new(big.Int).SetUint64(leftNDV))
+			left.Mul(left, new(big.Int).SetUint64(rightRows))
+			right := new(big.Int).SetUint64(rightFrequency)
+			right.Mul(right, new(big.Int).SetUint64(rightNDV))
+			right.Mul(right, new(big.Int).SetUint64(leftRows))
+			benchmarkJoinSkewComparisonSink = left.Cmp(right)
+		}
+	})
+}
+
+var benchmarkJoinSkewComparisonSink int
 
 func TestJoinFrontierCombinedReservationScanMatchesRankedSource(t *testing.T) {
 	const count = 160
