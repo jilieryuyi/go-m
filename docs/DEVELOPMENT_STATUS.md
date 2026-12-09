@@ -1,3 +1,11 @@
+## P10-1775 — Append sync and close failure semantics
+
+Added fault-injection tests for append-time file Sync failure and post-sync Close failure. The sync test verifies successful rollback restores the exact journal bytes and preserves committed history. The close test verifies the ambiguous-but-possibly-durable result is surfaced and an exact retry refreshes disk state without duplicating the record. Details: `docs/P10-1775.md`.
+
+The P10-1774 interrupted-tail fixture was also corrected to use a valid unterminated JSON object prefix rather than an invalid escaped prefix.
+
+Validation remains pending; these tests have not been run locally. Previous CI logs remain unavailable, so a failing Actions conclusion alone cannot establish a source defect.
+
 CI follow-up for P10-1774: Actions run 48399077914 also reports all five jobs failed, but job step data is empty and log retrieval returns 404 BlobNotFound. The failure cause remains unobservable from the available run artifacts; this is not evidence of a source-level test failure. Local execution is still required.
 
 ## P10-1774 — Recovery durability failure and retry semantics
