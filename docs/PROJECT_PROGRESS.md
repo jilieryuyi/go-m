@@ -1,3 +1,13 @@
+## P10-1361 — Unified Join optimizer Explain (schema v2)
+
+Added `BuildJoinOrderExplainReportWithFrontier` and
+`ExplainJoinOrderWithFrontierJSON`. The new schema-v2 report combines the
+selected optimizer plan, stage cardinality/evidence, feedback diagnostics,
+frontier budget decisions, and bounded candidate rejection records. Existing
+schema-v1 APIs remain compatible. Added integration, stable JSON, round-trip,
+and invalid-feedback tests. Full Go execution validation is pending runner
+availability. See `docs/P10-1361.md`.
+
 ## P10-1360 — Bounded candidate-level Frontier explanations
 
 Added individual candidate-level removal records at the real DP Pareto and
