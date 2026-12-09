@@ -1,3 +1,7 @@
+## P10-1450 — Mutually exclusive Join predicate indexes
+
+Removed duplicate index construction from dense Join graphs. Predicate validation now counts relation degrees in a fixed-size stack array. After density dispatch, dense graphs build only the CSR pair index; sparse graphs build only adjacency lists. Connectivity validation reuses the selected representation rather than requiring adjacency lists on every path. Added AdjacencyIndexBuilds diagnostics and strengthened the collection diagnostics test to assert exactly one index family is constructed. Focused/full execution and benchmarks remain pending on a functioning Go runner; no performance gain is claimed without measurements. Details: docs/P10-1450.md.
+
 ## P10-1449 — Dense CSR topology plan stability
 
 Added end-to-end stability coverage for dense chain, star, and branched Join graphs. Each fixture explicitly verifies CSR dispatch and records CSR collection transitions with no adjacency fallback transitions. Predicate rotations and endpoint/key reversals must preserve the selected relation order, estimated work, per-step row estimates, and per-step Join-key NDV estimates. The test and plan entry are committed; Go execution is still pending because the hosted runner has previously failed before startup. No test pass or performance gain is claimed until a functioning runner executes the focused/full suite and benchmarks. Details: docs/P10-1449.md.
