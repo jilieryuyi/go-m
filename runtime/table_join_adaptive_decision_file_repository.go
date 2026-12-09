@@ -495,45 +495,88 @@ func appendJoinAdaptiveDecisionBytesWithInfo(file joinAdaptiveDecisionAppendFile
 	return info, nil
 }
 
-// Append validates against a detached index, appends and fsyncs the JSONL
-// record, then publishes the new index. A failed write attempts to truncate
-// back to the original file length so a partial record is not replayed.
-func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptiveDecisionRecord) (retErr error) {
+// Append is the single-record convenience form of AppendBatch.
+func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptiveDecisionRecord) error {
+	return repository.AppendBatch([]JoinAdaptiveDecisionRecord{record})
+}
+
+// AppendBatch validates an ordered batch before touching the journal, writes
+// all new records with one file sync, and publishes them to the in-memory
+// index only after the durable write succeeds. Exact retries are omitted from
+// the write while conflicting or out-of-order records reject the whole batch.
+func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []JoinAdaptiveDecisionRecord) (retErr error) {
 	if repository == nil {
 		return fmt.Errorf("Join adaptive decision file repository is nil")
+	}
+	if len(records) == 0 {
+		return nil
 	}
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
 	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
-	if err != nil { return err }
-	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
-	duplicate, err := repository.store.validateAppend(record)
 	if err != nil {
 		return err
 	}
-	if duplicate {
+	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
+
+	// Stage only workloads touched by this batch. Existing histories are
+	// detached so validation cannot mutate the published store before commit.
+	staged := &JoinAdaptiveDecisionStore{
+		byWorkload: make(map[string][]JoinAdaptiveDecisionRecord),
+		workloadIndexes: make(map[string]*joinAdaptiveDecisionWorkloadIndex),
+	}
+	repository.store.mu.RLock()
+	for _, record := range records {
+		if _, exists := staged.byWorkload[record.WorkloadID]; exists {
+			continue
+		}
+		history := repository.store.byWorkload[record.WorkloadID]
+		if len(history) > 0 {
+			detached := append([]JoinAdaptiveDecisionRecord(nil), history...)
+			staged.byWorkload[record.WorkloadID] = detached
+			staged.workloadIndexes[record.WorkloadID] = newJoinAdaptiveDecisionWorkloadIndex(detached)
+		} else {
+			staged.byWorkload[record.WorkloadID] = nil
+		}
+	}
+	repository.store.mu.RUnlock()
+
+	newRecords := make([]JoinAdaptiveDecisionRecord, 0, len(records))
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	for _, record := range records {
+		before := len(staged.byWorkload[record.WorkloadID])
+		if err := staged.Append(record); err != nil {
+			return fmt.Errorf("validate Join adaptive decision batch: %w", err)
+		}
+		if len(staged.byWorkload[record.WorkloadID]) == before {
+			continue // Exact retry: already durable.
+		}
+		newRecords = append(newRecords, record)
+		if err := encoder.Encode(record); err != nil {
+			return fmt.Errorf("encode Join adaptive decision batch: %w", err)
+		}
+	}
+	if len(newRecords) == 0 {
 		return nil
 	}
-	encoded, err := json.Marshal(record)
-	if err != nil {
-		return fmt.Errorf("encode Join adaptive decision: %w", err)
-	}
-	encoded = append(encoded, '\n')
 
 	file, err := os.OpenFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
-		return fmt.Errorf("open Join adaptive decision file for append: %w", err)
+		return fmt.Errorf("open Join adaptive decision file for batch append: %w", err)
 	}
 	if _, err := verifyJoinAdaptiveDecisionJournalFile(repository.path, file); err != nil {
 		return errors.Join(err, file.Close())
 	}
-	info, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded)
+	info, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded.Bytes())
 	if err != nil {
 		return err
 	}
-	if err := repository.store.Append(record); err != nil {
-		repository.invalidateLoadedMetadataLocked()
-		return fmt.Errorf("Join adaptive decision was durably appended but in-memory index update failed: %w", err)
+	for _, record := range newRecords {
+		if err := repository.store.Append(record); err != nil {
+			repository.invalidateLoadedMetadataLocked()
+			return fmt.Errorf("Join adaptive decision batch was durably appended but in-memory index update failed: %w", err)
+		}
 	}
 	repository.markLoadedFileCurrentFromInfoLocked(info)
 	return nil
