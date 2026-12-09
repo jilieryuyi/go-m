@@ -489,6 +489,64 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 }
 
 
+
+func TestRecordFieldOrDefaultAcceptsNullAndKeepsArgumentsLazy(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`Record.FieldOrDefault(null, "missing", 42)`, "42"},
+		{`Record.FieldOrDefault(null, "missing")`, "null"},
+		{`Record.FieldOrDefault([a = 1], "a", 99)`, "1"},
+		{`Record.FieldOrDefault([a = 1], "missing", 99)`, "99"},
+		{`Record.FieldOrDefault([a = 1], "missing")`, "null"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+
+	// A null record has no possible field match. The field-name expression is
+	// therefore irrelevant and must not be forced by the lazy implementation.
+	if got := evalWithStandardLibrary(t, `Record.FieldOrDefault(null, error "field must stay lazy", 7)`).String(); got != "7" {
+		t.Fatalf("null-record default = %s, want 7", got)
+	}
+	// Conversely, the default is demanded for a null or missing field and its
+	// error must propagate instead of being swallowed by the lookup.
+	for _, source := range []string{
+		`Record.FieldOrDefault(null, "a", error "default demanded")`,
+		`Record.FieldOrDefault([a = 1], "missing", error "default demanded")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected demanded default error", source)
+		}
+	}
+}
+
+func TestRecordFieldOrDefaultRejectsNonNullableNonRecord(t *testing.T) {
+	program, diagnostics := parser.Parse(`Record.FieldOrDefault("not a record", "a", 0)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected non-record argument error")
+	}
+}
+
+
 func TestRecordHasFieldsChargesIndexAndRequestedNameBuffers(t *testing.T) {
 	record, err := RecordValue(RecordField{Name:"a", Value:NumberFromInt64(1)})
 	if err != nil { t.Fatal(err) }
