@@ -41,6 +41,10 @@ func TestJoinOrderParetoFingerprintGroupsDoNotAssumeEqualStatisticsValues(t *tes
 	if len(groups.byKey) != 1 {
 		t.Fatalf("same-key-set candidates formed %d groups, want 1", len(groups.byKey))
 	}
+	flatGroups := buildJoinOrderParetoFlatCompatibilityGroups(states, nil)
+	if len(flatGroups.groups) != 1 || flatGroups.groups[0].end-flatGroups.groups[0].start != len(states) {
+		t.Fatalf("flat fingerprint grouping produced %d groups for %d candidates", len(flatGroups.groups), len(states))
+	}
 	for leftKey, left := range states {
 		for rightKey, right := range states {
 			if leftKey == rightKey {
@@ -68,6 +72,9 @@ func TestJoinOrderParetoFingerprintGroupsDoNotAssumeEqualStatisticsValues(t *tes
 		}},
 		{name: "partitioned_incremental", prune: func(s map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesIncrementalPartitioned(s, nil)
+		}},
+		{name: "flat_partitioned", prune: func(s map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesFlatPartitioned(s, nil)
 		}},
 		{name: "adaptive", prune: func(s map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesAdaptive(s, nil)
