@@ -2096,6 +2096,61 @@ func pruneJoinOrderDominatedStatesAdaptive(states map[string]joinOrderDPState, s
 	}
 	return strategy
 }
+// pruneJoinOrderDominatedStatesSummarizedBatch is an experimental batch
+// variant. It preserves the production algorithm's compare-against-the-original
+// candidate set semantics while building immutable map-shape summaries once
+// per candidate instead of rediscovering those shapes on every comparison.
+// It remains outside the production entry point until end-to-end benchmarks
+// show that summary construction amortizes for real frontier distributions.
+func pruneJoinOrderDominatedStatesSummarizedBatch(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+	if len(states) < 2 {
+		if stats != nil { stats.Candidates = len(states) }
+		return
+	}
+	if len(states) <= joinOrderParetoPartitionThreshold {
+		pruneJoinOrderDominatedStatesPairwise(states, stats)
+		return
+	}
+
+	groups := buildJoinOrderParetoCompatibilityGroupsMeasured(states, stats)
+	if stats != nil {
+		stats.Candidates = len(states)
+		stats.Groups = len(groups.byKey)
+		stats.GroupedCandidates += len(states)
+		for _, keys := range groups.byKey {
+			width := len(keys)
+			if width > stats.MaxGroupWidth { stats.MaxGroupWidth = width }
+			if width == 1 { stats.SingletonGroups++ }
+			stats.GroupSizeSquares += uint64(width * width)
+			stats.WithinGroupPairUpperBound += uint64(width * (width - 1))
+		}
+	}
+
+	summaries := make(map[string]joinOrderDPStateSummary, len(states))
+	for key, state := range states {
+		summaries[key] = summarizeJoinOrderDPStateMeasured(state, stats)
+	}
+	dominated := make([]string, 0, len(states)/2)
+	for _, group := range groups.ordered {
+		keys := groups.byKey[group]
+		if len(keys) < 2 { continue }
+		for _, candidateKey := range keys {
+			candidate := states[candidateKey]
+			for _, otherKey := range keys {
+				if candidateKey == otherKey { continue }
+				if stats != nil { stats.DominanceComparisons++ }
+				if joinOrderDPStateDominatesSummarized(
+					states[otherKey], candidate, summaries[otherKey], summaries[candidateKey],
+				) {
+					dominated = append(dominated, candidateKey)
+					break
+				}
+			}
+		}
+	}
+	for _, key := range dominated { delete(states, key) }
+}
+
 func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	if len(states) < 2 {
 		if stats != nil { stats.Candidates = len(states) }
