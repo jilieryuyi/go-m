@@ -1,3 +1,7 @@
+## P10-1727 follow-up — decision evidence validation
+
+Hardened the measured-outcome decision boundary to reject classification/sign mismatches, non-zero numeric values for undefined percentages, and unrepresentable negative percentages. Added regression tests for malformed caller-constructed comparisons. Journal workload validation also checks exact stage-to-introduced-relation mapping, monotonic timestamps, and duplicate candidate execution evidence within retained history. Details: `docs/P10-1727.md`.
+
 ## P10-1727 — Adaptive Join decision journal and anti-oscillation
 
 Added a thread-safe, workload-scoped in-memory decision journal with canonical relation/predicate workload identity, incumbent-plan tracking, measured outcome records, consecutive-improvement hysteresis, post-switch cooldown, monotonic observation timestamps, duplicate execution replay rejection, bounded audit history, detached snapshots, and incumbent lookup. Candidate promotion requires repeated measured wins; neutral/rejected outcomes reset the streak; stale incumbent comparisons fail closed. Tests cover promotion, reset, cooldown, stale plan/workload, duplicate/out-of-order evidence, invalid stage mapping, bounded history, snapshot isolation, and concurrent readers. The journal is currently in-memory and does not yet persist across restarts or orchestrate paired physical executions. Local Go test/race remain unverified. Details: `docs/P10-1727.md`.
