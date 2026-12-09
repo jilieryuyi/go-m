@@ -1945,3 +1945,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Reuse the existing no-Workspace independent-reference matrix at capacities that exercise both bounded-cache and sparse-cache thresholds.
 - [ ] Execute focused reservation differential/cache tests, full runtime suite, race detector, vet, and bounded-vs-sparse allocation benchmarks on a functioning Go runner.
 - [ ] Confirm benchmark deltas before claiming measured performance gains.
+
+# P10-1574 — Large-source reservation stress coverage
+
+- [x] Add no-Workspace state-backed reservation scenarios at 128, 256, 512, and 1024 candidates.
+- [x] Exercise 12 future equality keys, overlapping winners, stable-rank tie breaks, and baseline protection modes.
+- [x] Compare each production result against the independent full-scan reference at capacities 16 and 64.
+- [ ] Execute the new stress matrix, focused reservation/cache tests, full runtime suite, race detector, and vet on a functioning Go runner.
+- [ ] Add benchmark conclusions only after collecting repeatable benchmark output.
