@@ -1699,3 +1699,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare every incremental result against an independent full rebuild of all distributions and derived histograms.
 - [x] Validate every intermediate snapshot and include scenario/step/seed in failure diagnostics.
 - [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
+
+
+# P10-1506 — Randomized catalog batch differential against row-level rebuild
+
+- [x] Generate multi-vector source rows and deterministic ordered insert/delete delta batches.
+- [x] Cover single-column, composite, and three-column complete key vectors.
+- [x] Compare catalog batch publication with an independent row-level full rebuild.
+- [x] Triangulate the result against sequential public delta application.
+- [x] Validate the published snapshot and verify base-revision immutability.
+- [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
