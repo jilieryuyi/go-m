@@ -1969,3 +1969,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Keep fixture generation outside the timed region and allocation reporting enabled.
 - [ ] Collect repeated benchmark samples and compare scaling, bytes, and allocation counts before changing map or continuation storage.
 - [ ] Run differential tests, full runtime tests, race, and vet on an available runner.
+
+# P10-1577 — High-key cardinality differential coverage
+
+- [x] Add state-backed no-Workspace differential coverage for 128/512 candidates and 32/128/256 future equality keys.
+- [x] Exercise overlapping per-key winners, deterministic tie handling, stable-rank ordering, and baseline protection.
+- [x] Compare production reservation output with the independent full-scan reference at capacities 16 and 64.
+- [ ] Execute the new matrix and expanded benchmarks on a functioning Go runner before changing continuation representation.
