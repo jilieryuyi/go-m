@@ -1,3 +1,11 @@
+# P10-1492 — High-cardinality batch workspace benchmark
+
+- [x] Build a validated 10,000-value single-column distribution fixture.
+- [x] Include a second complete composite-key distribution and derived histogram metadata.
+- [x] Compare sequential detached updates with a reusable copy-on-write batch workspace.
+- [x] Cover batch sizes 1, 8, and 32 with allocation reporting and result row-count checks.
+- [ ] Execute benchmark samples, focused/full tests, race detector, and vet on a functioning Go runner.
+
 # P10-1491 — Multi-seed differential validation for ordered delta batches
 
 - [x] Expand deterministic batch differential coverage to 32 independent seeds.
