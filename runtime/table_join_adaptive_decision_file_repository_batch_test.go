@@ -343,3 +343,78 @@ func BenchmarkFileJoinAdaptiveDecisionRepositoryAppendBatchSizes(b *testing.B) {
 		})
 	}
 }
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentBatchesRejectOutOfOrderAcrossInstances(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batch-ordering-race.jsonl")
+	earlier, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "batch-ordering-race", 16)
+	gateAcquired := make(chan struct{})
+	allowLaterValidation := make(chan struct{})
+	later.acquireGate = func(dir string) (func() error, error) {
+		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+		if err != nil {
+			return nil, err
+		}
+		close(gateAcquired)
+		<-allowLaterValidation
+		return release, nil
+	}
+
+	laterResult := make(chan error, 1)
+	go func() {
+		laterResult <- later.AppendBatch(records[8:])
+	}()
+	<-gateAcquired
+
+	earlierStarted := make(chan struct{})
+	earlierResult := make(chan error, 1)
+	go func() {
+		close(earlierStarted)
+		earlierResult <- earlier.AppendBatch(records[:8])
+	}()
+	<-earlierStarted
+	close(allowLaterValidation)
+
+	if err := <-laterResult; err == nil {
+		t.Fatal("later sequence batch unexpectedly committed before its predecessor")
+	}
+	if err := <-earlierResult; err != nil {
+		t.Fatalf("earlier sequence batch failed after later batch released gate: %v", err)
+	}
+
+	history, err := later.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 8 || history[0] != records[0] || history[7] != records[7] {
+		t.Fatalf("history after ordered winner=%+v, want first eight records", history)
+	}
+	later.acquireGate = nil
+	if err := later.AppendBatch(records[8:]); err != nil {
+		t.Fatalf("retry later batch after predecessor committed: %v", err)
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err = reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("reopened history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d] differs from expected ordered record", i)
+		}
+	}
+}
+
