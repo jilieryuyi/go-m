@@ -1,3 +1,4 @@
+- [P10-1612 — Mixed-removal scale and ratio benchmark matrix](docs/P10-1612.md)
 - [P10-1611 — Isolate indexed-heap churn benchmark costs](docs/P10-1611.md)
 - [P10-1610 — Release removed Heap backing references](docs/P10-1610.md)
 - [P10-1609 — Right-sized eviction heap storage](docs/P10-1609.md)
