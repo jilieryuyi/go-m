@@ -203,3 +203,57 @@ func TestJoinExecutionFeedbackStoreRetainAndCalibrate(t *testing.T) {
 		t.Fatalf("post-retention store count=%d, want 2", count)
 	}
 }
+
+
+func TestJoinExecutionFeedbackStoreFailedRetentionDoesNotMutateState(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	_, err := store.Add(JoinExecutionFeedback{PlanID: "p", ExecutionID: "e"})
+	if err != nil { t.Fatal(err) }
+	if _, err := store.Retain("p", JoinExecutionFeedbackRetentionPolicy{MaxSamples: 0}); err == nil {
+		t.Fatal("expected invalid retention policy to fail")
+	}
+	snapshot, err := store.Snapshot("p")
+	if err != nil { t.Fatal(err) }
+	if len(snapshot) != 1 || snapshot[0].ExecutionID != "e" {
+		t.Fatalf("failed retention changed store contents: %+v", snapshot)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreConcurrentRetentionAndAdds(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	const writers = 8
+	const perWriter = 25
+	var wg sync.WaitGroup
+	errs := make(chan error, writers+1)
+	for worker := 0; worker < writers; worker++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for n := 0; n < perWriter; n++ {
+				_, err := store.Add(JoinExecutionFeedback{
+					PlanID: "p", ExecutionID: fmt.Sprintf("%d-%d", worker, n),
+					ObservedAt: now.Add(-time.Duration(n) * time.Second),
+					ActualRowsAfterStep: []uint64{uint64(n)},
+				})
+				if err != nil { errs <- err; return }
+			}
+		}(worker)
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 10; i++ {
+			_, err := store.Retain("p", JoinExecutionFeedbackRetentionPolicy{
+				Now: now, MaxAge: time.Hour, MaxSamples: writers * perWriter,
+			})
+			if err != nil { errs <- err; return }
+		}
+	}()
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Errorf("concurrent retention/add: %v", err) }
+	if count, _ := store.Count("p"); count > writers*perWriter {
+		t.Fatalf("store count=%d exceeds inserted unique executions", count)
+	}
+}
