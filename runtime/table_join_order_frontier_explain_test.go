@@ -395,6 +395,34 @@ func TestValidateJoinOrderFrontierExplainReportChecksAggregateCounters(t *testin
 	if err := ValidateJoinOrderFrontierExplainReport(badPeak, relations, predicates); err == nil {
 		t.Fatal("expected peak count below a recorded event to be rejected")
 	}
+
+	badParetoTotal := report
+	badParetoTotal.ParetoPrunedCandidates++
+	if err := ValidateJoinOrderFrontierExplainReport(badParetoTotal, relations, predicates); err == nil {
+		t.Fatal("expected Pareto-pruned aggregate mismatch to be rejected")
+	}
+
+	badBeforeTotal := report
+	badBeforeTotal.CandidatesBeforeRetention++
+	if err := ValidateJoinOrderFrontierExplainReport(badBeforeTotal, relations, predicates); err == nil {
+		t.Fatal("expected pre-retention aggregate mismatch to be rejected")
+	}
+
+	badAfterTotal := report
+	badAfterTotal.CandidatesAfterRetention++
+	if err := ValidateJoinOrderFrontierExplainReport(badAfterTotal, relations, predicates); err == nil {
+		t.Fatal("expected post-retention aggregate mismatch to be rejected")
+	}
+
+	if len(report.Decisions) > 1 {
+		duplicateSubset := report
+		duplicateSubset.Decisions = append([]JoinOrderFrontierDecision(nil), report.Decisions...)
+		duplicateSubset.Decisions[1].SubsetRelationIndexes =
+			append([]int(nil), report.Decisions[0].SubsetRelationIndexes...)
+		if err := ValidateJoinOrderFrontierExplainReport(duplicateSubset, relations, predicates); err == nil {
+			t.Fatal("expected duplicate retention subset to be rejected")
+		}
+	}
 }
 
 func TestValidateJoinOrderFrontierExplainReportAcceptsNoRetentionEvents(t *testing.T) {
