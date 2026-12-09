@@ -642,6 +642,39 @@ func TestJoinOrderContinuationComparatorLawsAcrossGeneratedCandidates(t *testing
 
 // BenchmarkJoinOrderDiagnosticRankRepresentation measures the diagnostic-only
 // ranking path. Production now sorts indexes to avoid copying ranked DP states.
+var joinOrderExactHistogramPlanSink JoinOrderPlan
+
+// BenchmarkJoinOrderExactHistogramInputSharing measures planning with caller-
+// owned exact histograms at increasing bucket cardinalities. The input maps
+// are built outside the timed loop; planning must treat them as immutable.
+func BenchmarkJoinOrderExactHistogramInputSharing(b *testing.B) {
+	for _, bucketCount := range []int{64, 1024, 8192} {
+		relations := make([]JoinOrderRelation, 2)
+		for relationIndex := range relations {
+			buckets := make(map[string]uint64, bucketCount)
+			for keyIndex := 0; keyIndex < bucketCount; keyIndex++ {
+				buckets[fmt.Sprintf("value-%05d", keyIndex)] = 1
+			}
+			relations[relationIndex] = JoinOrderRelation{
+				Name: fmt.Sprintf("relation-%d", relationIndex),
+				Rows: uint64(bucketCount),
+				DistinctKeys: map[string]uint64{"k": uint64(bucketCount)},
+				KeyFrequencyByValue: map[string]map[string]uint64{"k": buckets},
+			}
+		}
+		predicates := []JoinOrderPredicate{{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"}}
+		b.Run(fmt.Sprintf("buckets_%05d", bucketCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				plan, err := OptimizeInnerJoinOrder(relations, predicates)
+				if err != nil { b.Fatal(err) }
+				joinOrderExactHistogramPlanSink = plan
+			}
+		})
+	}
+}
+
 func BenchmarkJoinOrderDiagnosticRankRepresentation(b *testing.B) {
 	for _, candidateCount := range []int{128, 512, 2048, 8192} {
 		ranked := make([]joinOrderDPRankedState, candidateCount)
