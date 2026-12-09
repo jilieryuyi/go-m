@@ -169,7 +169,7 @@ func TestRecordRenameFieldsUseNullBudgetsAppendedField(t *testing.T) {
 	renames := ListValue(ListValue(TextValue("missing"), TextValue("added")))
 	args := []Value{source, renames, TextValue("UseNull")}
 	valueBytes := int64(unsafe.Sizeof(Value{}))
-	baseBytes := 3*valueBytes + 64 + 32
+	baseBytes := 3*valueBytes + 32 + 64 + 32
 	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+95)
 	if _, err := recordRenameFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short missing-field reservation error = %v, want byte limit", err)
