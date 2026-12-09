@@ -2868,6 +2868,9 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// Only candidates selected as reservation winners need a signature in
 	// this phase. Cache those signatures by source index so one state winning
 	// several equality keys is encoded only once, without an O(N) cache.
+	// State-backed sources already memoize signatures in source.at through
+	// the workspace or bounded source-index cache. Keep this sparse fallback
+	// only for ranked inputs that do not carry precomputed signatures.
 	var selectedSignatures map[int]string
 	signatureForIndex := func(index int) string {
 		if signature, exists := selectedSignatures[index]; exists {
@@ -2880,11 +2883,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			} else {
 				item.signature = joinOrderStateSignature(item.state)
 			}
+			if source.ranked != nil {
+				if selectedSignatures == nil {
+					selectedSignatures = make(map[int]string, 4)
+				}
+				selectedSignatures[index] = item.signature
+			}
 		}
-		if selectedSignatures == nil {
-			selectedSignatures = make(map[int]string, 4)
-		}
-		selectedSignatures[index] = item.signature
 		return item.signature
 	}
 	candidateAt := func(index int) joinOrderDPRankedState {
