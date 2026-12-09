@@ -177,6 +177,49 @@ func TestJoinOrderSummarizedDominanceUsesFingerprintAsRejectFilterOnly(t *testin
 	}
 }
 
+func TestJoinOrderStatisticKeyFingerprintsAreRejectFiltersOnly(t *testing.T) {
+	left := joinOrderDPState{
+		work: 1, rows: 1,
+		distinct: map[string]uint64{"a": 5, "b": 8},
+		maxFrequency: map[string]uint64{"x": 2, "y": 3},
+	}
+	differentKeys := joinOrderDPState{
+		work: 2, rows: 2,
+		distinct: map[string]uint64{"a": 4, "c": 7},
+		maxFrequency: map[string]uint64{"x": 3, "z": 4},
+	}
+	leftSummary := summarizeJoinOrderDPState(left)
+	differentSummary := summarizeJoinOrderDPState(differentKeys)
+	if leftSummary.distinctKeySum == differentSummary.distinctKeySum &&
+		leftSummary.distinctKeyXOR == differentSummary.distinctKeyXOR {
+		t.Fatal("fixture requires different distinct-key fingerprints")
+	}
+	if joinOrderDPStateDominatesSummarized(left, differentKeys, leftSummary, differentSummary) {
+		t.Fatal("different statistic key sets must reject dominance")
+	}
+
+	// Force a synthetic fingerprint collision. Exact per-key checks must still
+	// reject the incompatible domains rather than trusting the cached hashes.
+	collidingSummary := differentSummary
+	collidingSummary.distinctKeySum = leftSummary.distinctKeySum
+	collidingSummary.distinctKeyXOR = leftSummary.distinctKeyXOR
+	collidingSummary.maxFrequencyKeySum = leftSummary.maxFrequencyKeySum
+	collidingSummary.maxFrequencyKeyXOR = leftSummary.maxFrequencyKeyXOR
+	if joinOrderDPStateDominatesSummarized(left, differentKeys, leftSummary, collidingSummary) {
+		t.Fatal("matching key fingerprints must not bypass exact map checks")
+	}
+
+	sameKeys := joinOrderDPState{
+		work: 2, rows: 2,
+		distinct: map[string]uint64{"a": 6, "b": 9},
+		maxFrequency: map[string]uint64{"x": 1, "y": 2},
+	}
+	sameSummary := summarizeJoinOrderDPState(sameKeys)
+	if !joinOrderDPStateDominatesSummarized(left, sameKeys, leftSummary, sameSummary) {
+		t.Fatal("same statistic domains with dominating values should be accepted")
+	}
+}
+
 var joinOrderParetoSummaryBenchmarkSink int
 
 // BenchmarkJoinOrderParetoSummaryAmortization compares repeated measured
