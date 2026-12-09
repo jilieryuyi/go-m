@@ -1949,3 +1949,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Each edge includes two key predicates to exercise parallel/composite predicates while rotating input order and endpoint direction.
 - Verifies stable relation order, estimated work, and per-step row estimates. Together with P10-1446, both CSR and Adjacency dispatch paths now have optimizer-level permutation tests.
 - Execution remains pending a functioning CI runner; no pass is claimed.
+
+
+## P10-1500 — No-op histogram merge fast path
+
+- Added a zero-event fast path to compact histogram merging. It returns a detached copy of the existing histogram without allocating compact event lists or entering the merge cursor loop.
+- Added regression coverage for backing-array isolation, input immutability, and empty histograms.
+- Added allocation-reporting benchmarks for 0, 1, 128, and 4096 histogram buckets.
+- Focused/full tests, race detector, vet, and benchmark execution remain pending a functioning Go runner; no pass or performance gain is claimed.
