@@ -8,6 +8,7 @@
 - [P10-1565 — Remove redundant signature-index caching](docs/P10-1565.md)
 - [P10-1566 — Reuse scanned candidates in reservation tie-breaks](docs/P10-1566.md)
 - [P10-1567 — Memoize signatures across reservation tie dimensions](docs/P10-1567.md)
+- [P10-1568 — Compact per-key reservation winner metadata](docs/P10-1568.md)
 - [P10-1521 — Frontier lineage accumulated-work invariants](docs/P10-1521.md)
 - [P10-1517 — Generated signal-retention regret benchmark](docs/P10-1517.md)
 - [P10-1516 — Generated frontier signal-allocation oracle](docs/P10-1516.md)
