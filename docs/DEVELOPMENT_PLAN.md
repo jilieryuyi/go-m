@@ -1839,3 +1839,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare reused-workspace, fresh-workspace, and no-workspace reservation outputs across alternating NDV/Skew modes and frontier capacities.
 - [x] Add a source mutation regression case to detect stale signature entries when the same source index changes between calls.
 - [ ] Run focused tests and full CI; resolve any failures before extending the benchmark matrix.
+
+
+# P10-1562 — Signature identity and lazy-cache contract tests
+
+- [x] Verify signature stability across map insertion orders, nested value-frequency distributions, and reusable-vs-fresh workspaces.
+- [x] Verify nested distribution mutations are reflected by a subsequent fresh signature computation.
+- [x] Verify explicitly prepared source signature caches start empty, populate only the accessed candidate, and return stable cached values.
+- [ ] Run focused tests, full runtime tests, race detector, and vet on a working Go runner.
