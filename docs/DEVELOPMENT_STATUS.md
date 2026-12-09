@@ -1,3 +1,7 @@
+## P10-1702 validation update
+
+Push runs `48333942626`, `48333953958`, and `48334023173` all failed in all five jobs with null step lists and no log URLs, including the runner smoke job. The code and boundary tests therefore remain unexecuted; this is not evidence of a Go compile/test regression. Details: `docs/P10-1702.md`.
+
 ## P10-1702 — Overflow-safe discarded-signature cache sizing
 
 Fixed integer overflow in `joinOrderDiscardedSignatureCacheLimit`: the function now saturates at 1024 before multiplying, keeps the 64-entry minimum for capacities at or below 16, and only multiplies within the safe 17..1023 interval. Added zero, negative, minimum-int, and maximum-int regression cases. Code and tests are committed; execution validation remains pending because the latest Actions rerun still fails before exposing job steps or logs. Details: `docs/P10-1702.md`.
