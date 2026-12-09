@@ -160,3 +160,48 @@ func TestJoinOrderFrontierReservationProtectionLifecycle(t *testing.T) {
 		}
 	}
 }
+
+
+func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
+	for _, size := range []int{128, 512, 2048, 8192} {
+		states := make(map[string]joinOrderDPState, size)
+		for i := 0; i < size; i++ {
+			signature := fmt.Sprintf("candidate-%05d", i)
+			states[signature] = joinOrderDPState{
+				work: uint64((i*7919)%size),
+				rows: uint64(size-i),
+				order: []int{i % 31, (i*7) % 37, (i*13) % 41},
+				feedbackApplied: true,
+			}
+		}
+		less := func(left, right joinOrderDPRankedState) bool {
+			if left.state.work != right.state.work {
+				return left.state.work < right.state.work
+			}
+			if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
+				return order < 0
+			}
+			return left.signature < right.signature
+		}
+		b.Run(fmt.Sprintf("heap-build/%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				heap := newJoinOrderFrontierEvictionHeap(states, false, less)
+				if len(heap.items) != size {
+					b.Fatalf("heap size = %d, want %d", len(heap.items), size)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("heap-build-and-drain/%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				heap := newJoinOrderFrontierEvictionHeap(states, false, less)
+				for range size {
+					if _, ok := heap.popWorst(); !ok {
+						b.Fatal("heap unexpectedly empty")
+					}
+				}
+			}
+		})
+	}
+}
