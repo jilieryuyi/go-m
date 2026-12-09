@@ -292,7 +292,7 @@ func joinOrderFrontierReservationEvidenceModeStates(count, keyCount int, histogr
 			distinct: make(map[string]uint64, keyCount),
 			feedbackApplied: index%13 != 0,
 		}
-		if histogram {
+		if histogram && keyCount > 0 {
 			state.maxFrequency = make(map[string]uint64, keyCount)
 		}
 		for keyIndex, key := range keys {
