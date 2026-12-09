@@ -248,7 +248,7 @@ func BenchmarkJoinOrderPredicateDensityMatrix(b *testing.B) {
 				b.ReportAllocs()
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					var byPair [][][]int
+					var byPair joinOrderPredicatePairIndex
 					if shouldUseJoinOrderPredicatePairIndex(12, predicates) {
 						byPair = buildJoinOrderPredicatePairIndex(12, predicates)
 						result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, byPair)
@@ -261,3 +261,81 @@ func BenchmarkJoinOrderPredicateDensityMatrix(b *testing.B) {
 		}
 	}
 }
+
+func TestJoinOrderPredicatePairIndexCSRLayout(t *testing.T) {
+	_, predicates := makeJoinOrderPredicateDensityInput(6, 50, 3)
+	index := buildJoinOrderPredicatePairIndex(6, predicates)
+	if index.relationCount != 6 {
+		t.Fatalf("relation count=%d, want 6", index.relationCount)
+	}
+	if got, want := len(index.offsets), 6*6+1; got != want {
+		t.Fatalf("offset count=%d, want %d", got, want)
+	}
+	if got, want := len(index.predicateIDs), len(predicates)*2; got != want {
+		t.Fatalf("predicate ID count=%d, want %d", got, want)
+	}
+	if index.offsets[0] != 0 || index.offsets[len(index.offsets)-1] != len(index.predicateIDs) {
+		t.Fatalf("invalid CSR boundaries: first=%d last=%d IDs=%d",
+			index.offsets[0], index.offsets[len(index.offsets)-1], len(index.predicateIDs))
+	}
+	for cell := 0; cell+1 < len(index.offsets); cell++ {
+		if index.offsets[cell] > index.offsets[cell+1] {
+			t.Fatalf("offsets are not monotonic at cell %d", cell)
+		}
+	}
+	for left := 0; left < 6; left++ {
+		for right := 0; right < 6; right++ {
+			got := index.predicateIDs[index.offsets[left*6+right]:index.offsets[left*6+right+1]]
+			reverse := index.predicateIDs[index.offsets[right*6+left]:index.offsets[right*6+left+1]]
+			if len(got) != len(reverse) {
+				t.Fatalf("pair %d-%d has asymmetric bucket sizes %d and %d", left, right, len(got), len(reverse))
+			}
+			for i := range got {
+				if got[i] != reverse[i] {
+					t.Fatalf("pair %d-%d bucket differs from reverse at %d: %d != %d", left, right, i, got[i], reverse[i])
+				}
+				predicate := predicates[got[i]]
+				if !((predicate.LeftRelation == left && predicate.RightRelation == right) ||
+					(predicate.LeftRelation == right && predicate.RightRelation == left)) {
+					t.Fatalf("pair %d-%d contains unrelated predicate %d", left, right, got[i])
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkJoinOrderPredicatePairIndexBuild(b *testing.B) {
+	for _, relationCount := range []int{6, 10, 12} {
+		for _, coverage := range []int{25, 50, 75, 100} {
+			for _, parallel := range []int{1, 4} {
+				name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d", relationCount, coverage, parallel)
+				_, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
+				b.Run(name+"/csr", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						joinOrderPredicatePairIndexBenchmarkSink = buildJoinOrderPredicatePairIndex(relationCount, predicates)
+					}
+				})
+				b.Run(name+"/legacy", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						index := make([][][]int, relationCount)
+						for row := range index { index[row] = make([][]int, relationCount) }
+						for predicateID, predicate := range predicates {
+							index[predicate.LeftRelation][predicate.RightRelation] = append(index[predicate.LeftRelation][predicate.RightRelation], predicateID)
+							index[predicate.RightRelation][predicate.LeftRelation] = append(index[predicate.RightRelation][predicate.LeftRelation], predicateID)
+						}
+						joinOrderLegacyPairIndexBenchmarkSink = index
+					}
+				})
+			}
+		}
+	}
+}
+
+var (
+	joinOrderPredicatePairIndexBenchmarkSink joinOrderPredicatePairIndex
+	joinOrderLegacyPairIndexBenchmarkSink [][][]int
+)
