@@ -2353,7 +2353,7 @@ Added coverage for custom comparer success followed by cancellation and transien
 # P10-1818 — Deterministic randomized Journal state machine
 
 - [x] Generate three independent workload histories with deterministic source records.
-- [x] Run seeded append, exact retry, compaction, and clean recovery operations.
+- [x] Run seeded single append, cross-workload AppendBatch, exact retry, compaction, and clean recovery operations.
 - [x] Inject torn JSONL tails and verify recovery restores the committed prefix.
 - [x] Compare every workload snapshot with an independent retained-suffix model after each operation.
 - [x] Exhaust remaining source records and verify reopened final histories.
