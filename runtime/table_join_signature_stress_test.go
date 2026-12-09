@@ -342,6 +342,46 @@ func TestJoinFrontierCombinedReservationScanMatchesRankedSource(t *testing.T) {
 	}
 }
 
+func TestJoinFrontierReservationScratchReuseMatchesRankedSources(t *testing.T) {
+	const count = 256
+	for _, keyCount := range []int{4, count} {
+		t.Run(fmt.Sprintf("keys_%d", keyCount), func(t *testing.T) {
+			states := make([]joinOrderDPState, count)
+			ranked := make([]joinOrderDPRankedState, count)
+			for i := range states {
+				key := fmt.Sprintf("key-%03d", i%keyCount)
+				states[i] = joinOrderDPState{
+					rows: uint64(1000 + (i*43)%90000),
+					work: uint64((i*7919)%500000),
+					order: []int{i % 19, (i*7 + 2) % 19, (i*11 + 5) % 19},
+					distinct: map[string]uint64{key: uint64(1 + (i*17)%997)},
+					maxFrequency: map[string]uint64{key: uint64(1 + (i*29)%401)},
+					feedbackApplied: i%6 != 0,
+					confidenceLineage: uint16((i*31)%2048),
+				}
+				ranked[i] = joinOrderDPRankedState{
+					state: states[i],
+					signature: joinOrderStateSignature(states[i]),
+				}
+			}
+			generated := joinOrderFrontierCandidateSource{
+				states: states,
+				workspace: new(joinOrderSignatureWorkspace),
+			}
+			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				generated, 48, true, nil)
+			if generated.signatureCache != nil {
+				t.Fatalf("generated source allocated a full signature cache for %d candidates", count)
+			}
+			want := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: ranked}, 48, true, nil)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("generated and ranked reservation results differ: got %d states, want %d", len(got), len(want))
+			}
+		})
+	}
+}
+
 func BenchmarkJoinFrontierCombinedReservationScan(b *testing.B) {
 	for _, count := range []int{512, 1024, 4096} {
 		b.Run(fmt.Sprintf("candidates_%d", count), func(b *testing.B) {
