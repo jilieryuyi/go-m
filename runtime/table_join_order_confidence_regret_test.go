@@ -76,3 +76,70 @@ func TestJoinOrderConfidenceRegretMatrix(t *testing.T) {
 			plan.UsedHeuristic, plan.RelationOrder, plan.EstimatedCardinalityIsHeuristicAfterStep)
 	}
 }
+
+
+func TestJoinOrderConfidenceLineageTracksExactFrequencyEvidence(t *testing.T) {
+	build := func(withExactFrequencies bool) ([]JoinOrderRelation, []JoinOrderPredicate) {
+		relations := make([]JoinOrderRelation, 4)
+		for i := range relations {
+			rows := uint64(600 + i*200)
+			relations[i] = JoinOrderRelation{
+				Name: fmt.Sprintf("evidence_r%d", i),
+				Rows: rows,
+				DistinctKeys: make(map[string]uint64),
+				KeyFrequencyByValue: make(map[string]map[string]uint64),
+			}
+		}
+		predicates := make([]JoinOrderPredicate, 0, 3)
+		for i := 0; i < 3; i++ {
+			key := fmt.Sprintf("evidence_edge_%d", i)
+			relations[i].DistinctKeys[key] = 2
+			relations[i+1].DistinctKeys[key] = 2
+			if withExactFrequencies {
+				for _, relationIndex := range []int{i, i + 1} {
+					rows := relations[relationIndex].Rows
+					relations[relationIndex].KeyFrequencyByValue[key] = map[string]uint64{
+						"a": rows / 2,
+						"b": rows - rows/2,
+					}
+				}
+			}
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i, RightRelation: i + 1,
+				LeftKey: key, RightKey: key,
+			})
+		}
+		return relations, predicates
+	}
+
+	exactRelations, exactPredicates := build(true)
+	exactPlan, err := OptimizeInnerJoinOrder(exactRelations, exactPredicates)
+	if err != nil {
+		t.Fatalf("complete exact-frequency fixture: %v", err)
+	}
+	if len(exactPlan.EstimatedCardinalityIsHeuristicAfterStep) != 3 {
+		t.Fatalf("exact fixture returned malformed lineage: %+v", exactPlan.EstimatedCardinalityIsHeuristicAfterStep)
+	}
+	for step, heuristic := range exactPlan.EstimatedCardinalityIsHeuristicAfterStep {
+		if heuristic {
+			t.Fatalf("step %d marked heuristic despite complete exact frequency evidence: %+v",
+				step, exactPlan.EstimatedCardinalityIsHeuristicAfterStep)
+		}
+	}
+
+	heuristicRelations, heuristicPredicates := build(false)
+	heuristicPlan, err := OptimizeInnerJoinOrder(heuristicRelations, heuristicPredicates)
+	if err != nil {
+		t.Fatalf("missing-frequency fixture: %v", err)
+	}
+	heuristicSteps := 0
+	for _, heuristic := range heuristicPlan.EstimatedCardinalityIsHeuristicAfterStep {
+		if heuristic {
+			heuristicSteps++
+		}
+	}
+	if heuristicSteps == 0 {
+		t.Fatalf("missing exact frequency distributions produced no heuristic confidence markers: %+v",
+			heuristicPlan.EstimatedCardinalityIsHeuristicAfterStep)
+	}
+}
