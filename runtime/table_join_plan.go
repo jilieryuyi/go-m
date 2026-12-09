@@ -897,8 +897,9 @@ func writeJoinOrderSignatureUint(builder *strings.Builder, value uint64) {
 }
 
 type joinOrderSignatureWorkspace struct {
+	// keys is reused sequentially for statistics keys and value-distribution
+	// keys; the two sorted domains are encoded in separate signature sections.
 	keys []string
-	valueKeys []string
 	values []string
 }
 
@@ -915,14 +916,9 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 		if cap(keys) < len(state.distinct) { keys = make([]string, 0, len(state.distinct)) }
 		for key := range state.distinct { keys = append(keys, key) }
 	}
-	valueKeys := workspace.valueKeys[:0]
 	var singleValueKey string
 	if len(state.valueFrequency) == 1 {
 		for key := range state.valueFrequency { singleValueKey = key }
-	} else if len(state.valueFrequency) > 1 {
-		if cap(valueKeys) < len(state.valueFrequency) { valueKeys = make([]string, 0, len(state.valueFrequency)) }
-		for key := range state.valueFrequency { valueKeys = append(valueKeys, key) }
-		sort.Strings(valueKeys)
 	}
 	// Merge the two key domains before sorting. Distinct keys and non-zero
 	// max-frequency-only keys are disjoint, so one sorted workspace can serve
@@ -939,8 +935,8 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	for _, key := range keys { capacity += len(key) + 24 }
 	if len(state.valueFrequency) > 0 {
 		capacity += len(singleValueKey) + 24
-		for _, key := range valueKeys { capacity += len(key) + 24 }
-		for _, buckets := range state.valueFrequency {
+		for key, buckets := range state.valueFrequency {
+			capacity += len(key) + 24
 			for value := range buckets { capacity += len(value) + 24 }
 		}
 	}
@@ -1008,6 +1004,17 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 			_ = encoded.WriteByte(';')
 		}
 	}
+	// The statistics-key section is complete. Reuse its now-dead sorted
+	// key buffer for value-frequency keys instead of retaining a second slice.
+	clear(keys)
+	keys = keys[:0]
+	if len(state.valueFrequency) > 1 {
+		if cap(keys) < len(state.valueFrequency) {
+			keys = make([]string, 0, len(state.valueFrequency))
+		}
+		for key := range state.valueFrequency { keys = append(keys, key) }
+		sort.Strings(keys)
+	}
 	// Singleton buckets are encoded directly below and never use the
 	// sorting scratch slice. Do not allocate that slice unless at least one
 	// distribution actually needs sorting.
@@ -1052,7 +1059,7 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	if len(state.valueFrequency) == 1 {
 		appendValueDistribution(singleValueKey)
 	} else {
-		for _, key := range valueKeys { appendValueDistribution(key) }
+		for _, key := range keys { appendValueDistribution(key) }
 	}
 	// Scratch slices contain references into candidate statistics maps.
 	// Clear their full backing arrays before retaining them: clearing only the
@@ -1062,12 +1069,10 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	// only the current prefixes are populated, so clearing those prefixes is
 	// sufficient and avoids scanning unused capacity on every DP candidate.
 	clear(keys)
-	clear(valueKeys)
 	// A later, smaller distribution may have shortened values after a larger
 	// one was sorted. Clear the largest prefix used during this invocation.
 	clear(values[:maxValueCount])
 	workspace.keys = keys[:0]
-	workspace.valueKeys = valueKeys[:0]
 	workspace.values = values[:0]
 	return encoded.String()
 }
