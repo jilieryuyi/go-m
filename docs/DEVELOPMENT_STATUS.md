@@ -637,3 +637,8 @@ Added defensive arity checks to the direct implementations of `List.First`, `Lis
 ## P10-1860 — Table argument validation consistency
 
 Standardized missing-required-argument handling in eight Table standard-library implementations. Missing arguments now return errors wrapping `ErrInvalidArity`; invalid supplied value types continue to return `ErrTypeMismatch`. Added direct-call regression coverage for all eight implementations. Optional arguments and lazy/table conversion behavior are unchanged. Details: `docs/P10-1860.md`. Tests have not been executed in this session.
+
+
+## P10-1861 — Table arity error consistency follow-up
+
+Extended `ErrInvalidArity` handling to Table.First, Table.Last, Table.StopFolding, Table.View, and Table.Sort. Added direct implementation regression tests. First/Last continue to preserve presence-aware optional default semantics. Details: `docs/P10-1861.md`. CI runner availability remains pending.
