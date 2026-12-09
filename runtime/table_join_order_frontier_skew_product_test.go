@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"math/big"
+	"math/bits"
 	"math/rand"
 	"testing"
 )
@@ -54,4 +55,52 @@ func TestJoinOrderSkewProductComparisonMatchesBigInt(t *testing.T) {
 			t.Fatalf("iteration=%d: comparison=%d, want=%d", iteration, got, want)
 		}
 	}
+}
+
+var joinOrderSkewCompareBenchmarkSink int
+
+// BenchmarkJoinOrderSkewWinnerNumeratorReuse isolates the repeated-winner
+// comparison cost. The legacy path recomputes both 128-bit numerators for
+// every comparison; the cached path computes the candidate numerator once
+// and reuses the winner numerator across the loop.
+func BenchmarkJoinOrderSkewWinnerNumeratorReuse(b *testing.B) {
+	const winnerFrequency = uint64(7919)
+	const winnerNDV = uint64(104729)
+	const winnerRows = uint64(999983)
+	winnerHigh, winnerLow := bits.Mul64(winnerFrequency, winnerNDV)
+	candidateFrequencies := make([]uint64, 1024)
+	candidateNDVs := make([]uint64, 1024)
+	candidateRows := make([]uint64, 1024)
+	for index := range candidateFrequencies {
+		candidateFrequencies[index] = uint64(1 + (index*3571)%100003)
+		candidateNDVs[index] = uint64(1 + (index*7919)%65521)
+		candidateRows[index] = uint64(1 + (index*104729)%999983)
+	}
+	b.Run("recompute_both_numerators", func(b *testing.B) {
+		b.ReportAllocs()
+		var result int
+		b.ResetTimer()
+		for iteration := 0; iteration < b.N; iteration++ {
+			index := iteration & 1023
+			result += compareJoinOrderSkewRatio(
+				candidateFrequencies[index], candidateNDVs[index], candidateRows[index],
+				winnerFrequency, winnerNDV, winnerRows,
+			)
+		}
+		joinOrderSkewCompareBenchmarkSink = result
+	})
+	b.Run("reuse_winner_numerator", func(b *testing.B) {
+		b.ReportAllocs()
+		var result int
+		b.ResetTimer()
+		for iteration := 0; iteration < b.N; iteration++ {
+			index := iteration & 1023
+			candidateHigh, candidateLow := bits.Mul64(candidateFrequencies[index], candidateNDVs[index])
+			result += compareJoinOrderSkewProducts(
+				candidateHigh, candidateLow, candidateRows[index],
+				winnerHigh, winnerLow, winnerRows,
+			)
+		}
+		joinOrderSkewCompareBenchmarkSink = result
+	})
 }
