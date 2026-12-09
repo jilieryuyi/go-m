@@ -216,8 +216,8 @@ func benchmarkJoinOrderFeedbackFixture() ([]JoinOrderRelation, []JoinOrderPredic
 }
 
 // BenchmarkJoinOrderOptimizerTenRelations measures planning cost for a
-// moderately wide Join graph. Keep fixture construction outside the timer.
-func BenchmarkJoinOrderOptimizerHighCardinality(b *testing.B) {
+// ten-relation Join graph. Keep fixture construction outside the timer.
+func BenchmarkJoinOrderOptimizerTenRelations(b *testing.B) {
 	relations, predicates := benchmarkJoinOrderFeedbackFixture()
 	b.ReportAllocs()
 	b.ResetTimer()
