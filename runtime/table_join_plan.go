@@ -2829,7 +2829,19 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		leastSkew   joinOrderDPRankedState
 		hasLeastSkew bool
 	}
-	byKey := make(map[string]keyWinners)
+	// Candidate states at one DP stage usually share the same statistics
+	// key shape. Seed the per-key winner map from the first candidate to avoid
+	// repeated map growth on the common stable-schema path. Later candidates
+	// may introduce additional keys; the map remains free to grow normally.
+	keyCapacity := 0
+	if source.len() > 0 {
+		first := source.stateAt(0).state
+		keyCapacity = len(first.distinct)
+		if len(first.maxFrequency) > keyCapacity {
+			keyCapacity = len(first.maxFrequency)
+		}
+	}
+	byKey := make(map[string]keyWinners, keyCapacity)
 
 	for i := 0; i < source.len(); i++ {
 		item := source.stateAt(i)
