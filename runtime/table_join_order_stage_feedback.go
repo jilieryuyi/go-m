@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"math/big"
 	"sort"
 	"time"
@@ -56,6 +57,44 @@ type joinOrderStagePredicateIdentity struct {
 	ResidualSelectivityNumerator uint64
 	ResidualSelectivityDenominator uint64
 	ResidualKeyFrequencyByValue map[string]uint64
+}
+
+// joinOrderStageHashWriter streams one JSON record into a hash while
+// retaining the final byte. json.Encoder.Encode appends a newline; finishRecord
+// validates and discards that delimiter so the hashed bytes match json.Marshal.
+type joinOrderStageHashWriter struct {
+	target hash.Hash
+	last byte
+	hasLast bool
+	oneByte [1]byte
+}
+
+func (w *joinOrderStageHashWriter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if w.hasLast {
+		w.oneByte[0] = w.last
+		if _, err := w.target.Write(w.oneByte[:]); err != nil {
+			return 0, err
+		}
+	}
+	if len(p) > 1 {
+		if _, err := w.target.Write(p[:len(p)-1]); err != nil {
+			return 0, err
+		}
+	}
+	w.last = p[len(p)-1]
+	w.hasLast = true
+	return len(p), nil
+}
+
+func (w *joinOrderStageHashWriter) finishRecord() error {
+	if !w.hasLast || w.last != '\\n' {
+		return fmt.Errorf("JSON encoder did not terminate the Join stage record with a newline")
+	}
+	w.hasLast = false
+	return nil
 }
 
 // joinOrderStageFingerprint identifies a logical prefix, not merely its
@@ -227,6 +266,9 @@ func joinOrderStageFingerprints(
 	// arrays across stages instead of allocating two new slices per prefix.
 	stagePredicates := make([]joinOrderStagePredicateIdentity, 0, len(predicates))
 	stageRelations := make([]joinOrderStageRelationIdentity, 0, len(order))
+	stageHash := sha256.New()
+	hashWriter := &joinOrderStageHashWriter{target: stageHash}
+	stageEncoder := json.NewEncoder(hashWriter)
 	activePredicateIndexes := append(
 		make([]int, 0, len(predicates)), predicateIndexesByLastPosition[0]...,
 	)
@@ -265,12 +307,16 @@ func joinOrderStageFingerprints(
 			Relations []joinOrderStageRelationIdentity
 			Predicates []joinOrderStagePredicateIdentity
 		}{Relations: stageRelations, Predicates: stagePredicates}
-		encoded, err := json.Marshal(payload)
-		if err != nil {
-			return nil, fmt.Errorf("marshal Join stage identity: %w", err)
+		stageHash.Reset()
+		if err := stageEncoder.Encode(payload); err != nil {
+			return nil, fmt.Errorf("encode Join stage identity: %w", err)
 		}
-		sum := sha256.Sum256(encoded)
-		fingerprints = append(fingerprints, hex.EncodeToString(sum[:]))
+		if err := hashWriter.finishRecord(); err != nil {
+			return nil, err
+		}
+		var sum [sha256.Size]byte
+		digest := stageHash.Sum(sum[:0])
+		fingerprints = append(fingerprints, hex.EncodeToString(digest))
 	}
 	return fingerprints, nil
 }
