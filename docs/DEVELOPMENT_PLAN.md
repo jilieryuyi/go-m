@@ -1,3 +1,10 @@
+# P10-1641 — High-cardinality Join winner coverage
+
+- [x] Add an independent-reference differential test where 128 equality keys select 128 distinct source candidate indexes.
+- [x] Exercise both NDV and skew reservation, promoted index/signature sets, baseline protection, and capacities 8/32/64.
+- [x] Add a benchmark matrix for 8/32/128 distinct winners across 256/1024/4096 candidate states.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and benchmarks on a functioning Go runner.
+
 # P10-1640 — Source-index deduplication before Signature work
 
 - [x] Deduplicate repeated source candidate indexes within each NDV/Skew winner pass before copying candidates or consulting Signature memoization.
