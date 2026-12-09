@@ -369,6 +369,12 @@ type joinHistogramFrequencyCount struct {
 // output slice plus a compact list of distinct added frequencies; it never
 // expands the event multisets into per-event temporary slices.
 func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uint64]uint64) ([]uint64, error) {
+	// A no-op delta must still return an owned slice, but it does not need
+	// compact event lists, a merge cursor, or per-element append work.
+	if len(removed) == 0 && len(added) == 0 {
+		return slices.Clone(existing), nil
+	}
+
 	maxInt := int(^uint(0) >> 1)
 	removedFrequencies := make([]joinHistogramFrequencyCount, 0, len(removed))
 	addedFrequencies := make([]joinHistogramFrequencyCount, 0, len(added))
