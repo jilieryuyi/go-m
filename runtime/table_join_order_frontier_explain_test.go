@@ -317,7 +317,9 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *t
 					ancestorConflict.CandidateDecisions[j].ParentAncestry = append(
 						[]JoinOrderFrontierCandidateAncestryStep(nil), second.ParentAncestry...)
 					ancestorConflict.CandidateDecisions[j].ParentAncestry[b].EstimatedRows++
-					ancestorConflict.CandidateDecisions[j].ParentEstimatedRows++
+					if b == len(second.ParentAncestry)-1 {
+						ancestorConflict.CandidateDecisions[j].ParentEstimatedRows++
+					}
 					foundAncestorConflict = true
 					break
 				}
