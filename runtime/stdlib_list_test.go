@@ -993,3 +993,49 @@ func TestListRangeNegativeOffsetHonorsOutputBudgetBeforePublishing(t *testing.T)
 		t.Fatalf("charged bytes = %d, want 0 after rejected reservation", got)
 	}
 }
+
+func TestListAllTrueAndAnyTrueShortCircuitLazySources(t *testing.T) {
+	tests := []struct {
+		name string
+		expression string
+		first Value
+		want string
+	}{
+		{name: "AllTrue stops at false", expression: "List.AllTrue(source)", first: LogicalValue(false), want: "false"},
+		{name: "AnyTrue stops at true", expression: "List.AnyTrue(source)", first: LogicalValue(true), want: "true"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				calls++
+				if index == 0 {
+					return test.first, true, nil
+				}
+				return Value{}, false, ErrEvaluationRowLimit
+			}
+			environment := NewEnvironment(nil)
+			if err := InstallStandardLibrary(environment); err != nil {
+				t.Fatal(err)
+			}
+			if err := environment.Define("source", Value{kind: KindList, listGenerator: source}); err != nil {
+				t.Fatal(err)
+			}
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			got, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, NewEvaluationContext())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+			if calls != 1 {
+				t.Fatalf("source calls = %d, want 1", calls)
+			}
+		})
+	}
+}
