@@ -28,6 +28,24 @@ func joinOrderFrontierReservationWinnerStates(count, keyCount int) []joinOrderDP
 	return states
 }
 
+// joinOrderFrontierReservationUniformWinnerStates creates a high-overlap
+// workload: one candidate wins every NDV and skew key, so winner collection
+// can avoid signature deduplication and sorting for both stages.
+func joinOrderFrontierReservationUniformWinnerStates(count, keyCount int) []joinOrderDPState {
+	states := joinOrderFrontierReservationWinnerStates(count, keyCount)
+	if count == 0 {
+		return states
+	}
+	winner := &states[count/2]
+	winner.rows = ^uint64(0)
+	for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+		key := fmt.Sprintf("join-key-%03d", keyIndex)
+		winner.distinct[key] = 1 << 40
+		winner.maxFrequency[key] = 1
+	}
+	return states
+}
+
 // BenchmarkJoinOrderFrontierReservationWinnerMemo exercises the multi-pass
 // cardinality reservation path directly. Each candidate carries many shared
 // equality-key dimensions, causing winner comparisons and signature lookups
@@ -52,6 +70,31 @@ func BenchmarkJoinOrderFrontierReservationWinnerMemo(b *testing.B) {
 					}
 				})
 			}
+		}
+	}
+}
+
+
+// BenchmarkJoinOrderFrontierReservationUniformWinners isolates the multi-key
+// high-overlap case where all dimensions select one common candidate.
+func BenchmarkJoinOrderFrontierReservationUniformWinners(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		for _, keyCount := range []int{4, 32, 128} {
+			states := joinOrderFrontierReservationUniformWinnerStates(count, keyCount)
+			b.Run(fmt.Sprintf("states_%04d/keys_%03d", count, keyCount), func(b *testing.B) {
+				source := joinOrderFrontierCandidateSource{
+					states: states,
+					workspace: new(joinOrderSignatureWorkspace),
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					joinOrderFrontierReservationWinnerBenchmarkSink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, 64, true, nil,
+						)
+				}
+			})
 		}
 	}
 }
