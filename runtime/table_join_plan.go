@@ -1768,6 +1768,7 @@ type joinOrderParetoFlatGroup struct {
 }
 
 type joinOrderParetoFlatEntry struct {
+	groupKey joinOrderParetoCompatibilityKey
 	key string
 	state joinOrderDPState
 	summary joinOrderDPStateSummary
@@ -1816,13 +1817,91 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 		}
 		summary := summarizeJoinOrderDPStateWithHistogramBucketCount(state, histogramBuckets, stats)
 		result.entries = append(result.entries, joinOrderParetoFlatEntry{
-			key: key, state: state, summary: summary,
+			groupKey: compatibilityKey, key: key, state: state, summary: summary,
 		})
-		_ = compatibilityKey
 	}
-	// Compute compatibility keys in a parallel array would add another
-	// allocation. Store it directly on each entry instead.
+	sort.Slice(result.entries, func(i, j int) bool {
+		a, b := result.entries[i], result.entries[j]
+		if a.groupKey != b.groupKey { return joinOrderParetoCompatibilityKeyLess(a.groupKey, b.groupKey) }
+		return a.key < b.key
+	})
+	for start := 0; start < len(result.entries); {
+		end := start + 1
+		groupKey := result.entries[start].groupKey
+		for end < len(result.entries) && result.entries[end].groupKey == groupKey { end++ }
+		result.groups = append(result.groups, joinOrderParetoFlatGroup{key: groupKey, start: start, end: end})
+		start = end
+	}
+	if stats != nil {
+		stats.Candidates = len(result.entries)
+		stats.Groups = len(result.groups)
+		stats.GroupedCandidates += len(result.entries)
+		for _, group := range result.groups {
+			width := group.end - group.start
+			if width > stats.MaxGroupWidth { stats.MaxGroupWidth = width }
+			if width == 1 { stats.SingletonGroups++ }
+			stats.GroupSizeSquares += uint64(width) * uint64(width)
+			stats.WithinGroupPairUpperBound += uint64(width) * uint64(width-1)
+		}
+	}
 	return result
+}
+
+func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+	if len(states) < 2 {
+		if stats != nil { stats.Candidates = len(states) }
+		return
+	}
+	if len(states) <= joinOrderParetoPartitionThreshold {
+		pruneJoinOrderDominatedStatesPairwise(states, stats)
+		return
+	}
+	groups := buildJoinOrderParetoFlatCompatibilityGroups(states, stats)
+	var frontier []joinOrderDPFrontierEntry
+	for _, group := range groups.groups {
+		width := group.end - group.start
+		if cap(frontier) < width {
+			frontier = make([]joinOrderDPFrontierEntry, 0, width)
+			if stats != nil { stats.FrontierBufferAllocations++ }
+		} else {
+			frontier = frontier[:0]
+		}
+		for index := group.start; index < group.end; index++ {
+			candidate := groups.entries[index]
+			dominated := false
+			for _, existing := range frontier {
+				if stats != nil { stats.DominanceComparisons++ }
+				if joinOrderDPStateDominatesSummarized(existingState(states, existing.key), candidate.state, existing.summary, candidate.summary) {
+					dominated = true
+					break
+				}
+			}
+			if dominated { continue }
+			kept := frontier[:0]
+			for _, existing := range frontier {
+				if stats != nil { stats.DominanceComparisons++ }
+				if joinOrderDPStateDominatesSummarized(candidate.state, states[existing.key], candidate.summary, existing.summary) {
+					continue
+				}
+				kept = append(kept, existing)
+			}
+			frontier = append(kept, joinOrderDPFrontierEntry{key: candidate.key, summary: candidate.summary})
+		}
+		frontierIndex := 0
+		for index := group.start; index < group.end; index++ {
+			key := groups.entries[index].key
+			if frontierIndex < len(frontier) && frontier[frontierIndex].key == key {
+				frontierIndex++
+				continue
+			}
+			delete(states, key)
+		}
+	}
+}
+
+// existingState is a tiny helper kept inlineable for map-backed state access.
+func existingState(states map[string]joinOrderDPState, key string) joinOrderDPState {
+	return states[key]
 }
 
 // buildJoinOrderParetoCompatibilityGroups fingerprints each candidate once.
