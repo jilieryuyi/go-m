@@ -1,3 +1,4 @@
+- [P10-1610 — Release removed Heap backing references](docs/P10-1610.md)
 - [P10-1609 — Right-sized eviction heap storage](docs/P10-1609.md)
 - [P10-1608 — Indexed heap hole-sift and root eviction](docs/P10-1608.md)
 - [P10-1607 — Direct comparator path for frontier eviction heap](docs/P10-1607.md)
