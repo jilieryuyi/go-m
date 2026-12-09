@@ -2254,3 +2254,100 @@ func TestOptimizeInnerJoinOrderIsStableAcrossSparseGraphTopologies(t *testing.T)
 		})
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderIsStableAcrossDenseCSRGraphTopologies(t *testing.T) {
+	edgesByTopology := map[string][][2]int{
+		"dense-chain": {
+			{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5},
+			{0, 2}, {1, 3}, {2, 4}, {3, 5},
+		},
+		"dense-star": {
+			{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5},
+			{1, 2}, {2, 3}, {3, 4}, {4, 5},
+		},
+		"dense-branched": {
+			{0, 1}, {0, 2}, {1, 3}, {1, 4}, {2, 5},
+			{0, 3}, {1, 2}, {3, 4}, {4, 5},
+		},
+	}
+
+	for topology, edges := range edgesByTopology {
+		t.Run(topology, func(t *testing.T) {
+			const relationCount = 6
+			relations := make([]JoinOrderRelation, relationCount)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name: fmt.Sprintf("%s_%02d", topology, i),
+					Rows: uint64(700 + i*173),
+					DistinctKeys: map[string]uint64{
+						"k": uint64(70 + i*13), "k2": uint64(45 + i*9),
+					},
+					MaxKeyFrequency: map[string]uint64{
+						"k": uint64(5 + i), "k2": uint64(3 + i),
+					},
+				}
+			}
+
+			predicates := make([]JoinOrderPredicate, 0, len(edges)*2)
+			for _, edge := range edges {
+				for _, key := range []string{"k", "k2"} {
+					predicates = append(predicates, JoinOrderPredicate{
+						LeftRelation: edge[0], RightRelation: edge[1],
+						LeftKey: key, RightKey: key,
+					})
+				}
+			}
+			if !shouldUseJoinOrderPredicatePairIndex(relationCount, predicates) {
+				t.Fatal("dense topology fixture must exercise the CSR predicate-pair index")
+			}
+
+			diagnostics := &joinOrderFrontierDiagnostics{}
+			baseline, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+				relations, predicates, nil, 0, nil, false, diagnostics, 0,
+			)
+			if err != nil {
+				t.Fatalf("optimize baseline: %v", err)
+			}
+			if diagnostics.PredicatePairIndexBuilds != 1 ||
+				diagnostics.PairIndexCollectionTransitions == 0 ||
+				diagnostics.AdjacencyCollectionTransitions != 0 {
+				t.Fatalf("dense fixture did not exclusively exercise CSR collection: %+v", diagnostics)
+			}
+
+			for shift := 0; shift < len(predicates); shift++ {
+				permuted := append([]JoinOrderPredicate(nil), predicates[shift:]...)
+				permuted = append(permuted, predicates[:shift]...)
+				for i := range permuted {
+					if (i+shift)%2 == 0 {
+						permuted[i].LeftRelation, permuted[i].RightRelation =
+							permuted[i].RightRelation, permuted[i].LeftRelation
+						permuted[i].LeftKey, permuted[i].RightKey =
+							permuted[i].RightKey, permuted[i].LeftKey
+					}
+				}
+
+				got, err := OptimizeInnerJoinOrder(relations, permuted)
+				if err != nil {
+					t.Fatalf("shift %d: optimize permuted predicates: %v", shift, err)
+				}
+				if !reflect.DeepEqual(got.RelationOrder, baseline.RelationOrder) {
+					t.Fatalf("shift %d changed relation order: got=%v want=%v",
+						shift, got.RelationOrder, baseline.RelationOrder)
+				}
+				if got.EstimatedWork != baseline.EstimatedWork {
+					t.Fatalf("shift %d changed estimated work: got=%d want=%d",
+						shift, got.EstimatedWork, baseline.EstimatedWork)
+				}
+				if !reflect.DeepEqual(got.EstimatedRowsAfterStep, baseline.EstimatedRowsAfterStep) {
+					t.Fatalf("shift %d changed row estimates: got=%v want=%v",
+						shift, got.EstimatedRowsAfterStep, baseline.EstimatedRowsAfterStep)
+				}
+				if !reflect.DeepEqual(got.EstimatedJoinKeyDistinctAfterStep, baseline.EstimatedJoinKeyDistinctAfterStep) {
+					t.Fatalf("shift %d changed join-key NDV estimates: got=%v want=%v",
+						shift, got.EstimatedJoinKeyDistinctAfterStep, baseline.EstimatedJoinKeyDistinctAfterStep)
+				}
+			}
+		})
+	}
+}
