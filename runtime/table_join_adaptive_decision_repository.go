@@ -23,82 +23,107 @@ type JoinAdaptiveDecisionStore struct {
 
 var _ JoinAdaptiveDecisionRepository = (*JoinAdaptiveDecisionStore)(nil)
 
-// Append commits one ordered decision. An exact retry of the latest record is
-// idempotent; sequence gaps, stale writes, and conflicting retries fail.
-func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord) error {
-	if store == nil {
-		return fmt.Errorf("Join adaptive decision store is nil")
-	}
+// validateJoinAdaptiveDecisionAppend checks a record against one immutable
+// workload history. It returns duplicate=true for an exact retry without
+// allocating or modifying the history.
+func validateJoinAdaptiveDecisionAppend(record JoinAdaptiveDecisionRecord, history []JoinAdaptiveDecisionRecord) (duplicate bool, err error) {
 	if record.WorkloadID == "" || record.Sequence == 0 ||
 		record.IncumbentPlanID == "" || record.CandidatePlanID == "" ||
 		record.IncumbentPlanID == record.CandidatePlanID ||
 		record.IncumbentExecutionID == "" || record.CandidateExecutionID == "" ||
 		record.IncumbentExecutionID == record.CandidateExecutionID ||
 		record.ObservedAt.IsZero() || record.LastSwitchAt.After(record.ObservedAt) || record.Reason == "" {
-		return fmt.Errorf("Join adaptive decision record is incomplete")
+		return false, fmt.Errorf("Join adaptive decision record is incomplete")
 	}
 	if record.Comparison.BaselinePlanID != record.IncumbentPlanID ||
 		record.Comparison.CandidatePlanID != record.CandidatePlanID ||
 		record.Comparison.BaselineExecutionID != record.IncumbentExecutionID ||
 		record.Comparison.CandidateExecutionID != record.CandidateExecutionID {
-		return fmt.Errorf("Join adaptive decision comparison identities do not match record")
+		return false, fmt.Errorf("Join adaptive decision comparison identities do not match record")
 	}
 	if record.Accepted != record.Switched ||
 		(record.Switched && (!record.OutcomeDecision.AcceptCandidate || record.Comparison.Classification != "improvement")) {
-		return fmt.Errorf("Join adaptive decision has inconsistent acceptance and switch flags")
+		return false, fmt.Errorf("Join adaptive decision has inconsistent acceptance and switch flags")
 	}
 	if record.Switched && !record.LastSwitchAt.Equal(record.ObservedAt) {
-		return fmt.Errorf("Join adaptive decision switch time must equal its observation time")
+		return false, fmt.Errorf("Join adaptive decision switch time must equal its observation time")
 	}
 	if !record.Switched && record.Sequence == 1 && !record.LastSwitchAt.IsZero() {
-		return fmt.Errorf("initial Join adaptive decision cannot reference a prior switch")
+		return false, fmt.Errorf("initial Join adaptive decision cannot reference a prior switch")
 	}
+	if len(history) == 0 {
+		return false, nil
+	}
+	latest := history[len(history)-1]
+	if record.Sequence <= latest.Sequence {
+		for _, previous := range history {
+			if previous.Sequence == record.Sequence {
+				if record == previous {
+					return true, nil
+				}
+				return false, fmt.Errorf("Join adaptive decision sequence %d conflicts with stored record", record.Sequence)
+			}
+		}
+		return false, fmt.Errorf("Join adaptive decision sequence %d is older than retained repository history", record.Sequence)
+	}
+	if record.Sequence != latest.Sequence+1 {
+		return false, fmt.Errorf("Join adaptive decision sequence %d is not the next sequence after %d", record.Sequence, latest.Sequence)
+	}
+	if record.ObservedAt.Before(latest.ObservedAt) {
+		return false, fmt.Errorf("Join adaptive decision timestamp precedes stored history")
+	}
+	if record.Switched {
+		if !record.LastSwitchAt.Equal(record.ObservedAt) {
+			return false, fmt.Errorf("Join adaptive decision switch time must equal its observation time")
+		}
+	} else if !record.LastSwitchAt.Equal(latest.LastSwitchAt) {
+		return false, fmt.Errorf("Join adaptive decision changed last-switch time without switching")
+	}
+	effectiveIncumbent := latest.IncumbentPlanID
+	if latest.Switched {
+		effectiveIncumbent = latest.CandidatePlanID
+	}
+	if record.IncumbentPlanID != effectiveIncumbent {
+		return false, fmt.Errorf("Join adaptive decision does not use the stored incumbent plan")
+	}
+	for _, previous := range history {
+		if previous.CandidatePlanID == record.CandidatePlanID &&
+			previous.CandidateExecutionID == record.CandidateExecutionID {
+			return false, fmt.Errorf("Join adaptive decision repeats candidate execution evidence")
+		}
+	}
+	return false, nil
+}
 
+// validateAppend checks the record without changing the published index.
+func (store *JoinAdaptiveDecisionStore) validateAppend(record JoinAdaptiveDecisionRecord) (bool, error) {
+	if store == nil {
+		return false, fmt.Errorf("Join adaptive decision store is nil")
+	}
+	store.mu.RLock()
+	duplicate, err := validateJoinAdaptiveDecisionAppend(record, store.byWorkload[record.WorkloadID])
+	store.mu.RUnlock()
+	return duplicate, err
+}
+
+// Append commits one ordered decision. An exact retry is idempotent;
+// sequence gaps, stale writes, and conflicting retries fail.
+func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord) error {
+	if store == nil {
+		return fmt.Errorf("Join adaptive decision store is nil")
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if store.byWorkload == nil {
 		store.byWorkload = make(map[string][]JoinAdaptiveDecisionRecord)
 	}
 	history := store.byWorkload[record.WorkloadID]
-	if len(history) > 0 {
-		latest := history[len(history)-1]
-		if record.Sequence <= latest.Sequence {
-			for _, previous := range history {
-				if previous.Sequence == record.Sequence {
-					if record == previous {
-						return nil
-					}
-					return fmt.Errorf("Join adaptive decision sequence %d conflicts with stored record", record.Sequence)
-				}
-			}
-			return fmt.Errorf("Join adaptive decision sequence %d is older than retained repository history", record.Sequence)
-		}
-		if record.Sequence != latest.Sequence+1 {
-			return fmt.Errorf("Join adaptive decision sequence %d is not the next sequence after %d", record.Sequence, latest.Sequence)
-		}
-		if record.ObservedAt.Before(latest.ObservedAt) {
-			return fmt.Errorf("Join adaptive decision timestamp precedes stored history")
-		}
-		if record.Switched {
-			if !record.LastSwitchAt.Equal(record.ObservedAt) {
-				return fmt.Errorf("Join adaptive decision switch time must equal its observation time")
-			}
-		} else if !record.LastSwitchAt.Equal(latest.LastSwitchAt) {
-			return fmt.Errorf("Join adaptive decision changed last-switch time without switching")
-		}
-		effectiveIncumbent := latest.IncumbentPlanID
-		if latest.Switched {
-			effectiveIncumbent = latest.CandidatePlanID
-		}
-		if record.IncumbentPlanID != effectiveIncumbent {
-			return fmt.Errorf("Join adaptive decision does not use the stored incumbent plan")
-		}
-		for _, previous := range history {
-			if previous.CandidatePlanID == record.CandidatePlanID &&
-				previous.CandidateExecutionID == record.CandidateExecutionID {
-				return fmt.Errorf("Join adaptive decision repeats candidate execution evidence")
-			}
-		}
+	duplicate, err := validateJoinAdaptiveDecisionAppend(record, history)
+	if err != nil {
+		return err
+	}
+	if duplicate {
+		return nil
 	}
 	store.byWorkload[record.WorkloadID] = append(history, record)
 	return nil
