@@ -855,6 +855,14 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 	if err != nil { return 0, err }
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
 
+	sourceInfo, err := os.Lstat(repository.path)
+	if err != nil {
+		return 0, fmt.Errorf("inspect Join adaptive decision journal before compaction: %w", err)
+	}
+	if sourceInfo.Mode()&os.ModeSymlink != 0 || !sourceInfo.Mode().IsRegular() {
+		return 0, fmt.Errorf("Join adaptive decision compaction requires a regular non-symlink journal")
+	}
+
 	workloads := make([]string, 0, len(repository.store.byWorkload))
 	for workloadID := range repository.store.byWorkload {
 		workloads = append(workloads, workloadID)
@@ -891,6 +899,23 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 		return 0, nil
 	}
 
+	hooks := repository.compactionHooks
+	beforeRename := hooks.beforeRename
+	hooks.beforeRename = func() error {
+		if beforeRename != nil {
+			if err := beforeRename(); err != nil {
+				return err
+			}
+		}
+		currentInfo, err := os.Lstat(repository.path)
+		if err != nil {
+			return fmt.Errorf("inspect Join adaptive decision journal before compaction rename: %w", err)
+		}
+		if currentInfo.Mode()&os.ModeSymlink != 0 || !currentInfo.Mode().IsRegular() || !os.SameFile(sourceInfo, currentInfo) {
+			return fmt.Errorf("Join adaptive decision journal path changed during compaction; refusing to replace the new path target")
+		}
+		return nil
+	}
 	replaced, err := replaceJoinAdaptiveDecisionFileWithWriter(repository.path, func(destination io.Writer) error {
 		writer := bufio.NewWriter(destination)
 		encoder := json.NewEncoder(writer)
@@ -905,7 +930,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 			return fmt.Errorf("flush compacted Join adaptive decision history: %w", err)
 		}
 		return nil
-	}, repository.compactionHooks)
+	}, hooks)
 	if replaced {
 		repository.store = compacted
 		repository.markLoadedFileCurrentLocked()
