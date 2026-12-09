@@ -3058,10 +3058,19 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	byKey := make(map[string]keyWinners, keyCapacity)
 
 	lessScannedCandidate := func(index int, candidate *joinOrderDPRankedState, otherIndex int) bool {
+		other := source.stateAt(otherIndex)
+		// Most winner comparisons are decided by the stable state rank. Avoid
+		// encoding either signature unless every ranked field ties; signature
+		// generation scans and sorts key maps and is substantially more costly
+		// than the scalar rank comparison.
+		if order := compareJoinOrderDPStateRank(candidate.state, other.state, stableRank); order != 0 {
+			return order < 0
+		}
 		if candidate.signature == "" {
 			*candidate = candidateForIndex(index, *candidate)
 		}
-		return less(*candidate, candidateAt(otherIndex))
+		other = candidateForIndex(otherIndex, other)
+		return strings.Compare(candidate.signature, other.signature) < 0
 	}
 	for i := 0; i < source.len(); i++ {
 		item := source.stateAt(i)
