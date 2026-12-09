@@ -1793,3 +1793,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added differential result-set validation for all expansion cases across relation count, density, and parallel-edge dimensions.
 - Amortized benchmark now builds CSR once and reuses it across the complete expansion sweep; no performance conclusions are claimed until measured.
 - CI validation remains blocked before runner assignment; no test pass is claimed.
+
+## P10-1444 — CSR storage accounting and allocation benchmark
+
+- Added an exact structural storage-accounting test for CSR offsets and predicate-ID backing arrays across relation counts and parallel-edge multiplicities.
+- Added a build/allocation benchmark across relation count, pair coverage, and parallel predicate count.
+- Documented the payload formula as `(relationCount² + 1 + 2 × predicateCount) × sizeof(int)`; this excludes slice headers and allocator metadata and makes no unsupported comparison with adjacency allocation.
+- Execution remains unverified because GitHub Actions jobs terminate before runner assignment.
