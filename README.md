@@ -1,3 +1,4 @@
+- [P10-1465 — Validate statistics snapshots around delta application](docs/P10-1465.md)
 - [P10-1464 — Reserved composite-key separator validation](docs/P10-1464.md)
 - [P10-1463 — Incomplete frequency evidence fallback](docs/P10-1463.md)
 - [P10-1462 — Exact-distribution cardinality oracle](docs/P10-1462.md)
