@@ -231,3 +231,7 @@ Removed the full serialized `bytes.Buffer` copy from compaction. JSONL output no
 ## P10-1754 — Verify failed streaming compaction preserves repository state
 
 Added an integration regression that injects a pre-rename temp-sync failure after streamed output has been written. It checks byte-for-byte journal preservation, unchanged in-memory history, and equivalent history after reopening. Removed the obsolete `bytes` import from the streaming refactor. Test is committed but not executed; Actions still provides no actionable step logs. Details: `docs/P10-1754.md`.
+
+## P10-1755 — Directory-sync failure after atomic journal replacement
+
+Added a repository-level test for a directory-sync failure after the compaction rename has already made the replacement visible. It verifies the compactor adopts the retained in-memory state while returning the durability error, a stale second instance refreshes before appending the next sequence, and a fresh reopen sees the exact continuous suffix. Test is committed but not executed; Actions still returns failures without actionable step logs. Details: `docs/P10-1755.md`.
