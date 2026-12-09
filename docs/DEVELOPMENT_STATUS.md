@@ -426,3 +426,8 @@ Added a Linux-only process-level regression racing `RecoverInterruptedAppend` ag
 ## P10-1791 — AppendBatch after lifecycle-gate holder process death
 
 Added a Linux-only repository integration test that kills a separate process while it owns the persistent WAL writer-lifecycle gate, then verifies that an already-open Join adaptive decision repository can acquire the gate and commit an ordered multi-record batch. A fresh repository reopen must return the exact batch. This exercises kernel lock release through the actual append path, beyond the existing gate-only process test. The regression has not been executed locally. Latest Actions run: all five jobs failed without step summaries, logs, or artifacts; no validation success is claimed. Details: docs/P10-1791.md.
+
+
+## P10-1792 — Stale repository AppendBatch after lifecycle-gate holder death
+
+Added a Linux-only integration regression that opens a repository observer before a separate writer commits the first decision, then kills a distinct process while it owns the persistent WAL lifecycle gate. The stale observer must reacquire the gate, refresh the committed prefix, append the remaining contiguous batch, and produce exact ordered history after reopen. The regression is committed but has not been executed locally. Latest observed Actions run still reports all five jobs failed without step metadata or retrievable logs/artifacts; the cause remains unverified. No test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1792.md.
