@@ -1644,3 +1644,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - EligibleByPolicy is an explicit conjunction of documented gates, not a weighted quality score. The function does not mutate feedback or change existing optimizer acceptance behavior.
 - Added tests for independent dimensions, partial timestamps, freshness states, policy thresholds, and malformed input.
 - Go execution validation remains outstanding; no passing test result is claimed.
+
+
+## P10-1356 — Deterministic batch Join feedback quality assessment
+
+- Added a batch assessment API that reuses P10-1355 per-stage evaluation and returns entries in stable fingerprint order.
+- Added stable rejection reasons for stale, unknown/future timestamps, insufficient samples, excessive dispersion, configured estimate error, and incomplete provenance.
+- Added aggregate total/eligible/rejected counts and per-reason accounting without a weighted score.
+- Duplicate stage fingerprints and malformed entries fail explicitly; input feedback is not mutated.
+- Added tests for sorting, aggregation, multiple independent rejection reasons, duplicate/malformed entries, and empty batches.
+- Go formatting, focused/full tests, race, vet, and benchmarks remain unexecuted; no passing test result is claimed.
