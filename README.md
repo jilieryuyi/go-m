@@ -1,3 +1,4 @@
+- [P10-1773 — Rollback failure recovery at the repository boundary](docs/P10-1773.md)
 - [P10-1772 — Repository-level batch rollback and ordering guarantees](docs/P10-1772.md)
 - [P10-1771 — Single-lock publication for durable decision batches](docs/P10-1771.md)
 - [P10-1770 — Bounded batch append and delta-index staging](docs/P10-1770.md)
