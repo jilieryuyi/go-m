@@ -1526,6 +1526,10 @@ func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderP
 func summarizeJoinOrderDPStateWithHistogramBucketCount(state joinOrderDPState, bucketCount int, contentSum, contentXOR uint64, stats *joinOrderParetoPruneStats) joinOrderDPStateSummary {
 	distinctKeySum, distinctKeyXOR := joinOrderMapKeyFingerprint(state.distinct)
 	maxFrequencyKeySum, maxFrequencyKeyXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
+	if stats != nil {
+		stats.SummaryDistinctKeysFingerprinted += len(state.distinct)
+		stats.SummaryMaxFrequencyKeysFingerprinted += len(state.maxFrequency)
+	}
 	return summarizeJoinOrderDPStateWithFingerprints(
 		state, bucketCount, contentSum, contentXOR,
 		distinctKeySum, distinctKeyXOR, maxFrequencyKeySum, maxFrequencyKeyXOR, stats,
@@ -1840,6 +1844,8 @@ type joinOrderParetoPruneStats struct {
 	SummaryBuilds int
 	SummaryHistogramMapsVisited int
 	SummaryHistogramBucketsCounted int
+	SummaryDistinctKeysFingerprinted int
+	SummaryMaxFrequencyKeysFingerprinted int
 	FrontierBufferAllocations int
 	Groups int
 	GroupedCandidates int
