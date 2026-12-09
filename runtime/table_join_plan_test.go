@@ -299,6 +299,30 @@ func TestHashAndNestedLoopJoinProduceIdenticalRows(t *testing.T) {
 }
 
 
+
+func TestJoinOrderValueFrequencyForJoinedKeysSharesImmutableBuckets(t *testing.T) {
+	distribution := map[string]uint64{"a": 3, "b": 2}
+	got := joinOrderValueFrequencyForJoinedKeys("left:key", "right:key", distribution)
+	if len(got) != 2 {
+		t.Fatalf("key distribution map size = %d, want 2", len(got))
+	}
+	left, leftOK := got["left:key"]
+	right, rightOK := got["right:key"]
+	if !leftOK || !rightOK {
+		t.Fatalf("missing equivalent key distributions: %#v", got)
+	}
+	// The exact result is immutable after publication; both identities share
+	// the same bucket map rather than cloning every value-frequency entry.
+	left["c"] = 1
+	if right["c"] != 1 {
+		t.Fatalf("equivalent keys do not share the immutable bucket map: %#v", got)
+	}
+	if distribution["c"] != 1 {
+		t.Fatalf("derived distribution unexpectedly copied caller-owned data")
+	}
+}
+
+
 func TestJoinOrderStatsCopyOnWritePreservesParentState(t *testing.T) {
 	parent := map[string]uint64{"unchanged": 7, "changed": 11}
 	var current map[string]uint64
