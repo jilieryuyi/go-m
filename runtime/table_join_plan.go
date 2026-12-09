@@ -1387,6 +1387,7 @@ func retainJoinOrderDPFrontierGenerated(
 // duplicate suppression while preventing the cache from scaling without bound.
 type joinOrderDiscardedSignatureCache struct {
 	limit int
+	initialCapacity int
 	entries map[string]joinOrderDPRankedState
 	order []string
 	next int
@@ -1405,9 +1406,15 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 		return
 	}
 	if cache.entries == nil {
-		initialCapacity := cache.limit
-		if initialCapacity > 8 {
-			initialCapacity = 8
+		initialCapacity := cache.initialCapacity
+		if initialCapacity <= 0 {
+			initialCapacity = cache.limit
+			if initialCapacity > 8 {
+				initialCapacity = 8
+			}
+		}
+		if initialCapacity > cache.limit {
+			initialCapacity = cache.limit
 		}
 		cache.entries = make(map[string]joinOrderDPRankedState, initialCapacity)
 		cache.order = make([]string, 0, initialCapacity)
@@ -1429,6 +1436,28 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 		}
 	}
 	cache.entries[item.signature] = item
+}
+
+// joinOrderDiscardedSignatureCacheInitialCapacity estimates the maximum
+// number of distinct signatures that can be rejected in this scan. Every
+// candidate beyond the first frontier-sized set can contribute at most one
+// new rejected signature, so the estimate is bounded by both the cache limit
+// and candidateCount-frontierCapacity. The cache remains lazily allocated.
+func joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, frontierCapacity, cacheLimit int) int {
+	if cacheLimit <= 0 {
+		return 0
+	}
+	initialCapacity := 8
+	if candidateCount > frontierCapacity {
+		excess := candidateCount - frontierCapacity
+		if excess > initialCapacity {
+			initialCapacity = excess
+		}
+	}
+	if initialCapacity > cacheLimit {
+		initialCapacity = cacheLimit
+	}
+	return initialCapacity
 }
 
 func joinOrderDiscardedSignatureCacheLimit(capacity int) int {
@@ -1536,7 +1565,10 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 	// A small FIFO window still captures adjacent/repeated paths, while the
 	// Top-K heap remains the authoritative set of retained representatives.
 	cacheLimit := joinOrderDiscardedSignatureCacheLimit(capacity)
-	discarded := joinOrderDiscardedSignatureCache{limit: cacheLimit}
+	discarded := joinOrderDiscardedSignatureCache{
+		limit: cacheLimit,
+		initialCapacity: joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, capacity, cacheLimit),
+	}
 	for candidateIndex := 0; candidateIndex < candidateCount; candidateIndex++ {
 		item := source.at(candidateIndex)
 		candidate := item.state
