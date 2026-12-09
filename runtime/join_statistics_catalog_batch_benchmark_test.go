@@ -252,3 +252,39 @@ func BenchmarkJoinHistogramPendingEventCompression(b *testing.B) {
 		}
 	}
 }
+
+
+// BenchmarkJoinHistogramEventExpansion compares geometric append growth with
+// the exact-capacity expansion used by batch finalization.
+func BenchmarkJoinHistogramEventExpansion(b *testing.B) {
+	for _, eventCount := range []int{128, 2048, 16384} {
+		for _, cardinality := range []int{8, 128} {
+			counts := make(map[uint64]uint64, cardinality)
+			for i := 0; i < eventCount; i++ {
+				counts[uint64(i%cardinality+1)]++
+			}
+			b.Run(fmt.Sprintf("events-%d/unique-%d/append-growth", eventCount, cardinality), func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					var values []uint64
+					for frequency, count := range counts {
+						for j := uint64(0); j < count; j++ {
+							values = append(values, frequency)
+						}
+					}
+					if len(values) != eventCount { b.Fatalf("expanded %d events, want %d", len(values), eventCount) }
+				}
+			})
+			b.Run(fmt.Sprintf("events-%d/unique-%d/exact-capacity", eventCount, cardinality), func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					values, err := expandJoinHistogramFrequencyCounts(counts)
+					if err != nil { b.Fatal(err) }
+					if len(values) != eventCount || cap(values) != eventCount {
+						b.Fatalf("expanded len/cap = %d/%d, want %d/%d", len(values), cap(values), eventCount, eventCount)
+					}
+				}
+			})
+		}
+	}
+}
