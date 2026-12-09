@@ -2621,7 +2621,9 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 		if diagnostics != nil {
 			state.lineage = &joinOrderDPLineage{relationIndex: start, rows: relation.Rows}
 		}
-		states[mask] = map[string]joinOrderDPState{signatureWorkspace.signature(state): state}
+		rootSignature := signatureWorkspace.signature(state)
+		if diagnostics != nil && state.lineage != nil { state.lineage.signature = rootSignature }
+		states[mask] = map[string]joinOrderDPState{rootSignature: state}
 	}
 	for mask := uint64(1); mask <= fullMask; mask++ {
 		subsetStates := states[mask]
