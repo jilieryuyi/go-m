@@ -166,3 +166,60 @@ func BenchmarkJoinAdaptiveDecisionValidateAppendLongHistory(b *testing.B) {
 		}
 	}
 }
+
+func TestJoinAdaptiveDecisionStorePublishValidatedBatchUpdatesIndexesOnce(t *testing.T) {
+	first := makeAppendCloneFixture(t, "publish-batch-a", 3)
+	second := makeAppendCloneFixture(t, "publish-batch-b", 2)
+	store := &JoinAdaptiveDecisionStore{}
+	batch := []JoinAdaptiveDecisionRecord{first[0], second[0], first[1], second[1], first[2]}
+	if err := store.publishValidatedBatch(batch); err != nil {
+		t.Fatalf("publish validated batch: %v", err)
+	}
+	for workloadID, want := range map[string]int{
+		first[0].WorkloadID: 3,
+		second[0].WorkloadID: 2,
+	} {
+		history, err := store.Snapshot(workloadID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(history) != want {
+			t.Fatalf("workload %q history length=%d, want %d", workloadID, len(history), want)
+		}
+		index := store.workloadIndexes[workloadID]
+		if index == nil || len(index.bySequence) != want || len(index.candidateExecutions) != want {
+			t.Fatalf("workload %q index=%+v, want %d sequence and candidate entries", workloadID, index, want)
+		}
+		duplicate, err := store.validateAppend(history[len(history)-1])
+		if err != nil || !duplicate {
+			t.Fatalf("workload %q exact retry duplicate=%v err=%v", workloadID, duplicate, err)
+		}
+	}
+}
+
+func TestJoinAdaptiveDecisionStorePublishValidatedBatchPreservesExistingIndex(t *testing.T) {
+	records := makeAppendCloneFixture(t, "publish-batch-existing", 3)
+	store := &JoinAdaptiveDecisionStore{}
+	for _, record := range records[:1] {
+		if err := store.Append(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	baseIndex := store.workloadIndexes[records[0].WorkloadID]
+	if err := store.publishValidatedBatch(records[1:]); err != nil {
+		t.Fatalf("publish continuation: %v", err)
+	}
+	if store.workloadIndexes[records[0].WorkloadID] != baseIndex {
+		t.Fatal("batch publication unexpectedly replaced the existing workload index")
+	}
+	history, err := store.Snapshot(records[0].WorkloadID)
+	if err != nil || len(history) != 3 {
+		t.Fatalf("history length=%d, want 3; err=%v", len(history), err)
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], record)
+		}
+	}
+}
+
