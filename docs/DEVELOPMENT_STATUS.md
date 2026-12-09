@@ -497,3 +497,8 @@ CI follow-up for P10-1803: Actions run 48408512889 completed with all five jobs 
 ## P10-1804 — Idempotent recovery durability-barrier retries
 
 Added table-driven tests for retrying recovery when the journal already has a terminating newline but a prior attempt failed at file Sync or directory Sync. Retries must repeat the required durability barriers in order, leave the journal byte-for-byte unchanged, and expose exactly one committed record. See `docs/P10-1804.md`. Local test/race/vet execution remains pending.
+
+
+## P10-1805 — Cross-process recovery, append, and snapshot lifecycle
+
+Added a Linux process-boundary test that performs recovery, an exact append retry, and a validating Snapshot in three independent processes against one journal. Each process reconstructs state from disk; the parent verifies the final JSONL bytes contain exactly one committed record. See `docs/P10-1805.md`. Local test/race/vet execution remains pending.
