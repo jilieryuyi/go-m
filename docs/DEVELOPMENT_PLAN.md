@@ -2377,3 +2377,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify Snapshot rejects a journal path replaced by a symlink.
 - [x] Verify Recovery and Compaction reject symlink replacement without modifying its target.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Linux Go runner.
+
+
+# P10-1821 — Deterministic journal path-replacement races
+
+- [x] Detect path replacement after Append descriptor write/sync and refuse success.
+- [x] Cover the same post-write identity check for AppendBatch.
+- [x] Recheck source identity immediately before Compaction rename.
+- [x] Recheck opened-file identity immediately before Recovery tail mutation.
+- [x] Verify replacement bytes survive and subsequent snapshots refresh from the replacement.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Linux Go runner.
