@@ -124,3 +124,8 @@ Fixed a retention edge case: a future age cutoff can no longer remove every reco
 ## P10-1733 — Shared file-repository coordination
 
 File-backed decision repository construction, Append, Snapshot, and Compact now acquire the shared WAL writer-lifecycle gate. Each operation refreshes its in-memory index from the journal while holding that gate, preventing stale Repository instances from making sequence/compaction decisions against outdated state. On Linux the existing persistent-inode `flock` gate coordinates cooperating instances and processes; the non-Linux helper remains a no-op, so equivalent cross-process guarantees are not claimed there. Added multi-instance refresh, compaction visibility, and stale-conflicting-append tests. Go compilation/unit/vet/race results remain unverified. Details: `docs/P10-1733.md`.
+
+
+## P10-1734 — Process-level journal coordination and corruption boundaries
+
+Added a Linux subprocess test that starts two independent processes appending distinct workload records to one decision journal, then verifies both records after reopening. Updated the repository contract comment to state the Linux-only cross-process guarantee. Added a corruption-boundary test proving that an invalid interior JSONL record causes fail-closed loading without modifying the file. Tests are committed but execution remains unverified. Details: `docs/P10-1734.md`.
