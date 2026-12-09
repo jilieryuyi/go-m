@@ -198,13 +198,18 @@ func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredi
 // joinOrderRedundantConnectingEqualitiesFromPrefix adds the candidate's first
 // edge to a private copy of the shared prefix closure, then checks which
 // additional candidate equalities are already implied.
-func joinOrderRedundantConnectingEqualitiesFromPrefix(candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
+func joinOrderRedundantConnectingEqualitiesFromPrefixInto(dst []bool, candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
 	if firstIndex < 0 || firstIndex >= len(predicates) || prefixClosure == nil { return nil }
 	first := predicates[firstIndex]
 	if first.LeftRelation != candidate && first.RightRelation != candidate { return nil }
 	closure := prefixClosure.clone()
 	if !closure.addPredicate(first) { return nil }
-	redundant := make([]bool, len(predicates))
+	if cap(dst) < len(predicates) {
+		dst = make([]bool, len(predicates))
+	} else {
+		dst = dst[:len(predicates)]
+		clear(dst)
+	}
 	for _, predicateIndex := range connecting[1:] {
 		if predicateIndex < 0 || predicateIndex >= len(predicates) { continue }
 		predicate := predicates[predicateIndex]
@@ -218,9 +223,13 @@ func joinOrderRedundantConnectingEqualitiesFromPrefix(candidate, firstIndex int,
 				break
 			}
 		}
-		redundant[predicateIndex] = implied
+		dst[predicateIndex] = implied
 	}
-	return redundant
+	return dst
+}
+
+func joinOrderRedundantConnectingEqualitiesFromPrefix(candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
+	return joinOrderRedundantConnectingEqualitiesFromPrefixInto(nil, candidate, firstIndex, connecting, prefixClosure, predicates)
 }
 
 // joinOrderRedundantConnectingEqualities retains the standalone entry point
