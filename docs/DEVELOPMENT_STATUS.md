@@ -1786,3 +1786,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Matrix covers relation counts 6/8/10/12, pair densities 25/50/75/100%, parallel predicate counts 1/4, and 1/4/16 collection expansions.
 - Benchmark setup includes CSR build in the timed invocation and reuses the same index for subsequent expansions; no timing result is claimed before runner execution.
 - Recent Actions failures include the runner smoke job with zero reported steps, so CI startup remains an infrastructure blocker requiring investigation.
+
+## P10-1443 — Realistic candidate expansion matrix
+
+- Replaced the single fixed candidate/prefix benchmark workload with deterministic candidate expansion cases covering every candidate and short/intermediate/full unique prefixes.
+- Added differential result-set validation for all expansion cases across relation count, density, and parallel-edge dimensions.
+- Amortized benchmark now builds CSR once and reuses it across the complete expansion sweep; no performance conclusions are claimed until measured.
+- CI validation remains blocked before runner assignment; no test pass is claimed.
