@@ -1,3 +1,7 @@
+## P10-1720 — Join calibration timestamp provenance validation
+
+Hardened `AssessJoinExecutionCalibration` to reject one-sided timestamp bounds, bounds without timestamped samples, missing bounds for fully timestamped samples, and reversed oldest/latest timestamps. Valid partial timestamp coverage remains supported. Added table-driven rejection tests and a positive partial-coverage test. Production validation and regression tests are committed; Go execution remains unverified pending actionable runner logs. Details: `docs/P10-1720.md`.
+
 ## P10-1719 — Adaptive Join feedback statistics-snapshot invalidation
 
 Added `runtime/table_join_order_feedback_statistics_invalidation_test.go` to verify that historical execution feedback cannot cross a statistics-snapshot boundary. The deterministic matrix independently changes row count, distinct-key count, maximum key frequency, frequency histogram, and per-value frequency distribution; each mutation must change the exact stage fingerprint, and the public adaptive optimizer must reject the old feedback without marking any stage feedback-adjusted. This is regression coverage only; no production policy changed. Test execution remains unverified pending actionable Go runner logs. Details: `docs/P10-1719.md`.
