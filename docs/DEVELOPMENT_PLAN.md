@@ -1386,6 +1386,6 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add Pareto dominator lineage and dominance edges.
 - [x] Add Top-K candidate-parent edges.
 - [x] Attach the graph only to unified Explain schema v2.
-- [x] Enforce 4,096-node and 8,192-edge limits with omitted counters.
+- [x] Enforce 4,096-node and 8,192-edge limits with unique omitted-item and ancestry-depth counters.
 - [x] Add deterministic ordering and graph connectivity/budget tests.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
