@@ -679,3 +679,92 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendCloseFailureCanBeRetried(t *tes
 		t.Fatalf("history after close retry=%+v, err=%v", history, err)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchShortWriteRollsBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batch-short-write.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := makeAppendCloneFixture(t, "batch-short-write", 1)[0]
+	if err := repository.Append(baseline); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Return a positive short count without an accompanying error. The append
+	// helper must convert it to io.ErrShortWrite and roll back the whole batch.
+	repository.appendJournalBytes = func(file joinAdaptiveDecisionAppendFile, payload []byte) (os.FileInfo, error) {
+		fault := &joinAdaptiveDecisionAppendFaultFile{joinAdaptiveDecisionAppendFile: file}
+		return appendJoinAdaptiveDecisionBytesWithInfo(fault, payload)
+	}
+	batch := makeAppendCloneFixture(t, "batch-short-write", 3)[1:]
+	if err := repository.AppendBatch(batch); err == nil || !strings.Contains(err.Error(), "short write") {
+		t.Fatalf("AppendBatch error=%v, want short-write failure", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatalf("short-write rollback changed journal bytes: got %d bytes, want %d", len(after), len(before))
+	}
+	history, err := repository.Snapshot(baseline.WorkloadID)
+	if err != nil || len(history) != 1 || history[0] != baseline {
+		t.Fatalf("history after short-write rollback=%+v, err=%v", history, err)
+	}
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchCloseFailureRetryDoesNotDuplicate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batch-close-failure.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := makeAppendCloneFixture(t, "batch-close-failure", 2)
+	injected := fmt.Errorf("injected batch close failure")
+	repository.appendJournalBytes = func(file joinAdaptiveDecisionAppendFile, payload []byte) (os.FileInfo, error) {
+		fault := &joinAdaptiveDecisionAppendLifecycleFaultFile{
+			joinAdaptiveDecisionAppendFile: file,
+			closeErr: injected,
+		}
+		return appendJoinAdaptiveDecisionBytesWithInfo(fault, payload)
+	}
+	if err := repository.AppendBatch(batch); err == nil || !strings.Contains(err.Error(), injected.Error()) {
+		t.Fatalf("AppendBatch error=%v, want injected close failure", err)
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if countJoinAdaptiveDecisionJSONLLines(contents) != len(batch) {
+		t.Fatalf("persisted line count=%d, want %d", countJoinAdaptiveDecisionJSONLLines(contents), len(batch))
+	}
+
+	// The close error is ambiguous to the caller; an exact batch retry must
+	// refresh the durable prefix and recognize every member as already stored.
+	repository.appendJournalBytes = nil
+	if err := repository.AppendBatch(batch); err != nil {
+		t.Fatalf("retry batch after close failure: %v", err)
+	}
+	contents, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if countJoinAdaptiveDecisionJSONLLines(contents) != len(batch) {
+		t.Fatalf("batch retry duplicated records: line count=%d, want %d", countJoinAdaptiveDecisionJSONLLines(contents), len(batch))
+	}
+	history, err := repository.Snapshot(batch[0].WorkloadID)
+	if err != nil || len(history) != len(batch) {
+		t.Fatalf("history after batch retry=%+v, err=%v", history, err)
+	}
+	for i := range batch {
+		if history[i] != batch[i] {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], batch[i])
+		}
+	}
+}
