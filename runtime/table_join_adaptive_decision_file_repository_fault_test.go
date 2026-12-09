@@ -89,3 +89,21 @@ func TestAppendJoinAdaptiveDecisionBytesReportsRollbackFailure(t *testing.T) {
 	}
 	if !file.closed { t.Fatal("file was not closed after rollback failure") }
 }
+
+func TestAppendJoinAdaptiveDecisionBytesReportsCloseFailureAfterDurableWrite(t *testing.T) {
+	original := []byte("durable-record\n")
+	file := &decisionAppendFaultFile{
+		data: append([]byte(nil), original...),
+		closeErr: errors.New("injected close failure"),
+	}
+	err := appendJoinAdaptiveDecisionBytes(file, []byte("committed-record\n"))
+	if err == nil {
+		t.Fatal("expected close failure to be reported")
+	}
+	if !bytes.Equal(file.data, []byte("durable-record\ncommitted-record\n")) {
+		t.Fatalf("bytes after synced close failure=%q, want committed append", file.data)
+	}
+	if file.syncCalls != 1 || !file.closed {
+		t.Fatalf("sync calls=%d closed=%v, want one sync and closed file", file.syncCalls, file.closed)
+	}
+}
