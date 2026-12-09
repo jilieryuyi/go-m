@@ -70,6 +70,9 @@ func TestJoinAdaptiveDecisionObserveAndPersistDoesNotAdvanceOnRepositoryFailure(
 	if _,err:=journal.ObserveAndPersist(base,candidate,now,JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:2},failingJoinAdaptiveDecisionRepository{err:failure});err==nil {
 		t.Fatal("expected repository failure")
 	}
+	if _,ok,err:=journal.Incumbent(mustJoinWorkloadID(t,base));err!=nil || ok {
+		t.Fatalf("failed persistence initialized journal state: ok=%v err=%v",ok,err)
+	}
 	store:=&JoinAdaptiveDecisionStore{}
 	record,err:=journal.ObserveAndPersist(base,candidate,now,JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:2},store)
 	if err!=nil { t.Fatal(err) }
@@ -176,4 +179,11 @@ func TestJoinAdaptiveDecisionRestorePreservesCooldownCheckpointInBoundedSuffix(t
 	if record.Switched { t.Fatalf("restore bypassed active cooldown: %+v",record) }
 	record=stillCooling(start.Add(61*time.Minute),"base-5","candidate-b-5")
 	if !record.Switched { t.Fatalf("restored cooldown did not expire: %+v",record) }
+}
+
+func mustJoinWorkloadID(t *testing.T, report JoinExecutionReport) string {
+	t.Helper()
+	id,err:=joinExecutionWorkloadFingerprint(report)
+	if err!=nil { t.Fatal(err) }
+	return id
 }
