@@ -77,3 +77,88 @@ func BenchmarkJoinOrderFrontierRankedSourceValueAccess(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderFrontierCandidateSourceSignatureCacheSurvivesWorkspaceReuse(t *testing.T) {
+	states := []joinOrderDPState{
+		{
+			rows: 10,
+			work: 20,
+			distinct: map[string]uint64{"customer|id": 7},
+			maxFrequency: map[string]uint64{"customer|id": 3},
+			valueFrequency: map[string]map[string]uint64{
+				"customer|id": {"north": 4, "south": 6},
+			},
+		},
+		{
+			rows: 99,
+			work: 1,
+			distinct: map[string]uint64{"order:id": 11, "region": 5},
+			maxFrequency: map[string]uint64{"order:id": 17, "orphan": 2},
+		},
+	}
+	workspace := new(joinOrderSignatureWorkspace)
+	source := joinOrderFrontierCandidateSource{states: states, workspace: workspace}
+	source.prepareSignatureCache()
+
+	first := source.at(0)
+	if first.signature == "" {
+		t.Fatal("first candidate signature is empty")
+	}
+	// Force the shared scratch workspace through a different, larger shape.
+	workspace.signature(states[1])
+	repeated := source.at(0)
+	if repeated.signature != first.signature {
+		t.Fatalf("cached signature changed after workspace reuse: got %q want %q", repeated.signature, first.signature)
+	}
+	second := source.at(1)
+	if second.signature == "" || second.signature == first.signature {
+		t.Fatalf("second candidate signature is empty or unexpectedly identical: first=%q second=%q", first.signature, second.signature)
+	}
+	if got := source.at(1).signature; got != second.signature {
+		t.Fatalf("second cached signature changed: got %q want %q", got, second.signature)
+	}
+}
+
+func BenchmarkJoinOrderFrontierCandidateSourceRepeatedAccess(b *testing.B) {
+	states := make([]joinOrderDPState, 64)
+	for i := range states {
+		states[i] = joinOrderDPState{
+			rows: uint64(i + 10),
+			work: uint64(i + 100),
+			distinct: map[string]uint64{
+				"customer_id": uint64(i + 1),
+				"region_id": uint64(i + 2),
+			},
+			maxFrequency: map[string]uint64{
+				"customer_id": uint64(i + 3),
+				"region_id": uint64(i + 4),
+			},
+		}
+	}
+	b.Run("recompute_signature_each_pass", func(b *testing.B) {
+		source := joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for pass := 0; pass < 3; pass++ {
+				for index := range states {
+					joinOrderSignatureBenchmarkSink = source.at(index).signature
+				}
+			}
+		}
+	})
+	b.Run("cache_signature_across_passes", func(b *testing.B) {
+		source := joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}
+		source.prepareSignatureCache()
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for pass := 0; pass < 3; pass++ {
+				for index := range states {
+					joinOrderSignatureBenchmarkSink = source.at(index).signature
+				}
+			}
+		}
+	})
+}
