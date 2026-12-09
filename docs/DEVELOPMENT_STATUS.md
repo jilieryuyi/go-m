@@ -1742,6 +1742,6 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added deterministic graph projection for selected DP lineage, rejected-candidate ancestry, Pareto dominator ancestry, and Top-K generation paths.
 - DP state nodes are deduplicated by stable signature; directed edges identify selected path, candidate ancestry, dominator ancestry, candidate parent, and Pareto dominance.
 - Unified Explain schema v2 exposes `decisionGraph`; legacy schema-v1 APIs remain unchanged.
-- Added 4,096-node and 8,192-edge hard limits, omitted counters, and deterministic sorting.
+- Added 4,096-node and 8,192-edge hard limits, unique omitted-node/edge counters, omitted ancestry-depth accounting, and deterministic sorting.
 - Tests cover graph connectivity, deterministic output, and node-budget enforcement.
 - Latest Actions jobs continue to expose empty step lists; Go execution validation remains unverified.
