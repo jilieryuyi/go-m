@@ -104,3 +104,8 @@ Added the original 512-state deterministic differential with reverse map-inserti
 ## P10-1729 — Bounded file-backed adaptive decision journal
 
 Added explicit `FileJoinAdaptiveDecisionRepository.Compact(maxRecordsPerWorkload)`. Compaction keeps a bounded newest suffix per workload, preserves original sequence/cooldown/lineage data, writes a deterministic JSONL replacement in the same directory, fsyncs it, atomically renames it, and syncs the directory. The in-memory index follows the replaced file even if the final directory sync reports an error. Added tests for suffix retention, restart restoration, sequence continuation, and invalid-limit failure atomicity. Single-instance-per-file remains required; cross-process locking and database persistence are not included. Go test/race execution remains unverified. Details: `docs/P10-1729.md`.
+
+
+## P10-1730 — Multi-workload compaction isolation
+
+Added regression coverage proving that file-backed decision journal compaction applies the configured retention independently to each workload, preserves isolated histories through reopen/restore, and leaves file bytes untouched when compaction is a no-op. No production behavior changed. Single-instance-per-file remains the concurrency contract. Go compilation/unit/race execution remains unverified due to unavailable actionable CI runner logs. Details: `docs/P10-1730.md`.
