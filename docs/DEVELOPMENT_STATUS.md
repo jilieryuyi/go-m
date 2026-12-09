@@ -227,3 +227,7 @@ Added a deterministic three-instance regression that pauses recovery after tail 
 ## P10-1753 — Stream compaction output into the atomic replacement file
 
 Removed the full serialized `bytes.Buffer` copy from compaction. JSONL output now streams through a buffered encoder directly into the same-directory temporary file before the existing sync/rename/directory-sync sequence. The byte-slice replacement helper remains for existing tests. Added injected streaming-writer failure coverage for original-file preservation and temporary cleanup. Test is committed but not executed; CI has not yielded actionable logs. Details: `docs/P10-1753.md`.
+
+## P10-1754 — Verify failed streaming compaction preserves repository state
+
+Added an integration regression that injects a pre-rename temp-sync failure after streamed output has been written. It checks byte-for-byte journal preservation, unchanged in-memory history, and equivalent history after reopening. Removed the obsolete `bytes` import from the streaming refactor. Test is committed but not executed; Actions still provides no actionable step logs. Details: `docs/P10-1754.md`.
