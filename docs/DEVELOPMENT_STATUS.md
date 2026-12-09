@@ -1,3 +1,7 @@
+## P10-1452 — Reuse Pareto compatibility-group frontier storage
+
+The flat partitioned Pareto pruner now determines the maximum compatibility-group width and allocates one summarized frontier buffer for the complete pruning pass. Each group reuses that buffer. Added a regression test with 20 candidates and four groups of increasing widths, asserting one allocation and unchanged one-survivor-per-group behavior. Tests and benchmarks remain unexecuted because hosted Actions runner startup has been failing; no speedup is claimed. Details: docs/P10-1452.md.
+
 ## P10-1451 — Single-growth CSR candidate collection
 
 CSR candidate collection now counts the selected bucket lengths before appending, ensures destination capacity once, and then appends the same bucket ranges in the same order. Added a regression test requiring zero allocations when the scratch buffer is preallocated for the exact result size. Focused/full execution and benchmarks remain pending because hosted Actions jobs fail before runner startup. No measured speedup is claimed. Details: docs/P10-1451.md.
