@@ -1,3 +1,4 @@
+- [P10-1818 — Deterministic randomized Journal state machine](docs/P10-1818.md)
 - [P10-1816 — Recovery and concurrent multi-workload AppendBatch](docs/P10-1816.md)
 - [P10-1817 — Recovery and concurrent compaction](docs/P10-1817.md)
 - [P10-1815 — Multi-workload refresh after recovery directory-sync failure](docs/P10-1815.md)
