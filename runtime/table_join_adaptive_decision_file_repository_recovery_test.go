@@ -3,8 +3,10 @@ package runtime
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -51,5 +53,34 @@ func TestFileJoinAdaptiveDecisionRepositoryReopensVisibleJournalAfterPostRenameF
 	if err != nil { t.Fatal(err) }
 	if len(history) != 1 || history[0] != record {
 		t.Fatalf("recovered history=%+v, want single replacement record %+v", history, record)
+	}
+}
+
+type partialWriteNoRollbackFile struct {
+	*os.File
+}
+
+func (file partialWriteNoRollbackFile) Write(p []byte) (int, error) {
+	n := len(p) / 2
+	if n == 0 { n = len(p) }
+	return file.File.Write(p[:n])
+}
+
+func (file partialWriteNoRollbackFile) Truncate(int64) error {
+	return errors.New("injected truncate failure")
+}
+
+func TestAppendPartialWriteRollbackFailureIsRejectedOnReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "partial-append.jsonl")
+	if err := os.WriteFile(path, []byte("existing-record\n"), 0600); err != nil { t.Fatal(err) }
+	file, err := os.OpenFile(path, os.O_RDWR, 0600)
+	if err != nil { t.Fatal(err) }
+	err = appendJoinAdaptiveDecisionBytes(partialWriteNoRollbackFile{File: file}, []byte("new-record-that-will-be-truncated\n"))
+	if err == nil { t.Fatal("expected append rollback failure") }
+	if !strings.Contains(err.Error(), "rollback failed") {
+		t.Fatalf("error=%v, want rollback failure", err)
+	}
+	if _, err := NewFileJoinAdaptiveDecisionRepository(path); err == nil {
+		t.Fatal("expected repository reopen to reject partial append tail")
 	}
 }
