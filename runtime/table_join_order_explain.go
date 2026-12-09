@@ -34,6 +34,7 @@ type JoinOrderExplainReport struct {
 	Stages []JoinOrderExplainStage `json:"stages"`
 	FeedbackSummary JoinOrderStageFeedbackDiagnosticSummary `json:"feedbackSummary"`
 	Frontier *JoinOrderFrontierExplainReport `json:"frontier,omitempty"`
+	DecisionGraph *JoinOrderFrontierDecisionGraph `json:"decisionGraph,omitempty"`
 }
 
 // BuildJoinOrderExplainReport creates a detached explain projection for one
