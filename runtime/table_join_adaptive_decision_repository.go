@@ -42,8 +42,9 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 		record.Comparison.CandidateExecutionID != record.CandidateExecutionID {
 		return fmt.Errorf("Join adaptive decision comparison identities do not match record")
 	}
-	if record.Switched && (!record.Accepted || !record.OutcomeDecision.AcceptCandidate) {
-		return fmt.Errorf("Join adaptive decision cannot switch a rejected candidate")
+	if record.Accepted != record.Switched ||
+		(record.Switched && (!record.OutcomeDecision.AcceptCandidate || record.Comparison.Classification != "improvement")) {
+		return fmt.Errorf("Join adaptive decision has inconsistent acceptance and switch flags")
 	}
 	if record.Switched && !record.LastSwitchAt.Equal(record.ObservedAt) {
 		return fmt.Errorf("Join adaptive decision switch time must equal its observation time")
