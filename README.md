@@ -1,3 +1,4 @@
+- [P10-1822 — No-follow journal descriptor opens](docs/P10-1822.md)
 - [P10-1821 — Deterministic journal path-replacement races](docs/P10-1821.md)
 - [P10-1820 — Journal path identity and replacement boundaries](docs/P10-1820.md)
 - [P10-1819 — Multi-instance, multi-workload maintenance stress](docs/P10-1819.md)
