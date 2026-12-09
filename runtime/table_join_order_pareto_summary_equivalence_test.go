@@ -270,3 +270,32 @@ func fingerprintTopLevelEntryCount(states map[string]joinOrderDPState) int {
 	for _, state := range states { total += len(state.distinct) + len(state.maxFrequency) }
 	return total
 }
+
+
+// BenchmarkJoinOrderParetoFusedGroupingAndSummary compares the fused
+// candidate-map traversal with the former two-pass composition.
+func BenchmarkJoinOrderParetoFusedGroupingAndSummary(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		states := makeFingerprintDensityBenchmarkStates(size, 16)
+		b.Run(fmt.Sprintf("n=%d/fused", size), func(b *testing.B) {
+			b.ReportAllocs()
+			sink := 0
+			for i := 0; i < b.N; i++ {
+				groups, summaries := buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(states, nil, true)
+				sink += len(groups.byKey) + len(summaries)
+			}
+			joinOrderParetoSummaryBenchmarkSink = sink
+		})
+		b.Run(fmt.Sprintf("n=%d/two_pass", size), func(b *testing.B) {
+			b.ReportAllocs()
+			sink := 0
+			for i := 0; i < b.N; i++ {
+				groups := buildJoinOrderParetoCompatibilityGroups(states)
+				summaries := make(map[string]joinOrderDPStateSummary, len(states))
+				for key, state := range states { summaries[key] = summarizeJoinOrderDPState(state) }
+				sink += len(groups.byKey) + len(summaries)
+			}
+			joinOrderParetoSummaryBenchmarkSink = sink
+		})
+	}
+}
