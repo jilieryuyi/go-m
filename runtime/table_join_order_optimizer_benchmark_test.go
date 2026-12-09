@@ -101,7 +101,8 @@ func BenchmarkJoinOrderEqualityClosureCandidate(b *testing.B) {
 					connecting, prefixClosure, predicates)
 			}
 		})
-		b.Run(fmt.Sprintf("prefix_%02d/rollback", prefixCount), func(b *testing.B) {
+		prepared := prepareJoinOrderPredicateKeys(predicates)
+		b.Run(fmt.Sprintf("prefix_%02d/rollback_reprepare", prefixCount), func(b *testing.B) {
 			workspace := &joinOrderEqualityRollbackWorkspace{
 				changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
 			}
@@ -111,6 +112,19 @@ func BenchmarkJoinOrderEqualityClosureCandidate(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				result = joinOrderRedundantConnectingEqualitiesRollbackInto(
 					result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates)
+			}
+			joinOrderEqualityClosureBenchmarkSink = result
+		})
+		b.Run(fmt.Sprintf("prefix_%02d/rollback_prepared", prefixCount), func(b *testing.B) {
+			workspace := &joinOrderEqualityRollbackWorkspace{
+				changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+			}
+			result := make([]bool, 0, len(predicates))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result = joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
+					result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates, prepared)
 			}
 			joinOrderEqualityClosureBenchmarkSink = result
 		})
@@ -125,16 +139,17 @@ func TestJoinOrderEqualityClosureRollbackReusesPreallocatedWorkspace(t *testing.
 	workspace := &joinOrderEqualityRollbackWorkspace{
 		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
 	}
+	prepared := prepareJoinOrderPredicateKeys(predicates)
 	result := make([]bool, len(predicates))
 	// Warm up map buckets and all reusable slices before measuring steady state.
-	result = joinOrderRedundantConnectingEqualitiesRollbackInto(
-		result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates)
+	result = joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
+		result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates, prepared)
 	if result == nil {
 		t.Fatal("warm-up rollback evaluation returned nil")
 	}
 	allocations := testing.AllocsPerRun(100, func() {
-		result = joinOrderRedundantConnectingEqualitiesRollbackInto(
-			result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates)
+		result = joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
+			result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates, prepared)
 	})
 	if allocations != 0 {
 		t.Fatalf("steady-state rollback allocated %.2f objects/op, want 0", allocations)
@@ -212,7 +227,8 @@ func BenchmarkJoinOrderEqualityClosureCandidateBatch(b *testing.B) {
 				}
 				joinOrderEqualityClosureBenchmarkSink = result
 			})
-			b.Run(name+"/rollback", func(b *testing.B) {
+			prepared := prepareJoinOrderPredicateKeys(predicates)
+			b.Run(name+"/rollback_reprepare", func(b *testing.B) {
 				workspace := &joinOrderEqualityRollbackWorkspace{
 					changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
 				}
@@ -224,6 +240,22 @@ func BenchmarkJoinOrderEqualityClosureCandidateBatch(b *testing.B) {
 						result = joinOrderRedundantConnectingEqualitiesRollbackInto(
 							result[:0], workspace, candidate.relation, candidate.firstIndex,
 							candidate.connecting, prefixClosure, predicates)
+					}
+				}
+				joinOrderEqualityClosureBenchmarkSink = result
+			})
+			b.Run(name+"/rollback_prepared", func(b *testing.B) {
+				workspace := &joinOrderEqualityRollbackWorkspace{
+					changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+				}
+				result := make([]bool, 0, len(predicates))
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					for _, candidate := range candidates {
+						result = joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
+							result[:0], workspace, candidate.relation, candidate.firstIndex,
+							candidate.connecting, prefixClosure, predicates, prepared)
 					}
 				}
 				joinOrderEqualityClosureBenchmarkSink = result
@@ -248,6 +280,7 @@ func TestJoinOrderEqualityCandidateBatchMatchesCloneAcrossCandidates(t *testing.
 	workspace := &joinOrderEqualityRollbackWorkspace{
 		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
 	}
+	prepared := prepareJoinOrderPredicateKeys(predicates)
 	var rollbackResult, cloneResult []bool
 	for round := 0; round < 12; round++ {
 		for offset := range candidates {
@@ -255,9 +288,9 @@ func TestJoinOrderEqualityCandidateBatchMatchesCloneAcrossCandidates(t *testing.
 			cloneResult = joinOrderRedundantConnectingEqualitiesFromPrefixInto(
 				cloneResult[:0], candidate.relation, candidate.firstIndex,
 				candidate.connecting, prefixClosure, predicates)
-			rollbackResult = joinOrderRedundantConnectingEqualitiesRollbackInto(
+			rollbackResult = joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
 				rollbackResult[:0], workspace, candidate.relation, candidate.firstIndex,
-				candidate.connecting, prefixClosure, predicates)
+				candidate.connecting, prefixClosure, predicates, prepared)
 			if len(rollbackResult) != len(cloneResult) {
 				t.Fatalf("round %d candidate %d: rollback result length=%d, clone=%d",
 					round, candidate.relation, len(rollbackResult), len(cloneResult))
