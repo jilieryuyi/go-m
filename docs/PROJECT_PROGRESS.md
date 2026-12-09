@@ -1,3 +1,12 @@
+## P10-1362 — Selected Join DP lineage
+
+Added immutable parent-linked DP lineage for diagnostic optimizer runs. The
+unified Explain report now exposes the final selected path, including each
+added relation, connecting predicate indexes, relation-order prefix, estimated
+rows, and cumulative work. Normal optimizer runs do not allocate lineage
+nodes. Integration assertions validate path/order/predicate consistency.
+See `docs/P10-1362.md`. Go test execution is pending runner availability.
+
 ## P10-1361 — Unified Join optimizer Explain (schema v2)
 
 Added `BuildJoinOrderExplainReportWithFrontier` and
