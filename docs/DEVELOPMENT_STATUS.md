@@ -1,3 +1,7 @@
+## P10-1470 — Zero-allocation no-eviction fast path and planner benchmarks
+
+The Join statistics catalog eviction planner now checks both capacity budgets before building its candidate slice. Publications with sufficient entry-count and byte headroom return immediately without planner allocations or sorting; constrained publications retain deterministic FIFO eviction. Added an allocation regression assertion and benchmarks for no eviction, one eviction, moderate multi-eviction, and 4,096-entry pressure. Tests and benchmarks are committed but not yet executed; hosted Actions runner startup failures remain unresolved. Details: docs/P10-1470.md.
+
 ## P10-1469 — Linear-time Join statistics catalog eviction planning
 
 Both catalog publication paths now share a non-mutating FIFO eviction planner. It sorts eligible snapshots once and selects the oldest entries until entry-count and retained-byte budgets fit, avoiding repeated map scans as the eviction list grows. Replacement entries are excluded, and catalog mutation still occurs only after planning succeeds. Added deterministic tests for replacement exclusion, byte-budget FIFO order, impossible capacity, and planner non-mutation. Go tests were not executed in this session; validation remains pending. Details: docs/P10-1469.md.
