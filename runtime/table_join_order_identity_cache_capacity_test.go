@@ -40,7 +40,7 @@ func TestJoinOrderIdentityCacheCapacityEmptyInput(t *testing.T) {
 
 func BenchmarkJoinOrderIdentityCacheCapacity(b *testing.B) {
 	for _, width := range []int{8, 64, 256, 1024} {
-		b.Run(string(rune('a'+width/8%26)), func(b *testing.B) {
+		b.Run(strconv.Itoa(width)+"_keys", func(b *testing.B) {
 			relation := JoinOrderRelation{
 				DistinctKeys: make(map[string]uint64, width),
 				MaxKeyFrequency: make(map[string]uint64, width/2),
