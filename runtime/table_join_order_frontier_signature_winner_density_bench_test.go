@@ -1,0 +1,64 @@
+package runtime
+
+import (
+	"fmt"
+	"testing"
+)
+
+var joinOrderReservationWinnerDensitySink map[string]joinOrderDPState
+
+// BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity isolates the
+// second-pass signature work at two ends of the winner-density spectrum.
+// Sparse workloads make one candidate win every future key; dense workloads
+// distribute key winners across candidates. Candidate construction is outside
+// the timed region, while signature generation and frontier reservation are
+// included.
+func BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity(b *testing.B) {
+	const candidateCount = 128
+	const frontierLimit = 32
+	for _, keyCount := range []int{4, 16, 64, 256} {
+		for _, density := range []string{"sparse_winner", "many_winners"} {
+			b.Run(fmt.Sprintf("keys_%03d/%s", keyCount, density), func(b *testing.B) {
+				states := make([]joinOrderDPState, candidateCount)
+				for candidateIndex := range states {
+					rows := uint64(10000 + candidateIndex)
+					state := joinOrderDPState{
+						work: uint64(candidateIndex + 1),
+						rows: rows,
+						order: []int{candidateIndex},
+						distinct: make(map[string]uint64, keyCount),
+						maxFrequency: make(map[string]uint64, keyCount),
+					}
+					for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+						winner := candidateCount - 1
+						if density == "many_winners" {
+							winner = keyIndex % candidateCount
+						}
+						key := fmt.Sprintf("future-key-%03d", keyIndex)
+						ndv := uint64(100 + candidateIndex)
+						maxFrequency := uint64(100 + candidateIndex)
+						if candidateIndex == winner {
+							ndv = rows
+							maxFrequency = 1
+						}
+						state.distinct[key] = ndv
+						state.maxFrequency[key] = maxFrequency
+					}
+					states[candidateIndex] = state
+				}
+				source := joinOrderFrontierCandidateSource{
+					states: states,
+					workspace: new(joinOrderSignatureWorkspace),
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					joinOrderReservationWinnerDensitySink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, frontierLimit, false, nil,
+						)
+				}
+			})
+		}
+	}
+}
