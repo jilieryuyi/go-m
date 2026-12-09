@@ -42,7 +42,8 @@ func TestJoinOrderFrontierEvictionHeapMatchesLinearEventOracle(t *testing.T) {
 						scenario, reserveBaseline, event, len(heap.items), len(heap.index))
 				}
 				for index, item := range heap.items {
-					if heap.index[item.signature] != index {
+					mappedIndex, exists := heap.index[item.signature]
+					if !exists || mappedIndex != index {
 						t.Fatalf("scenario=%d baseline=%t event=%s: stale index for %q",
 							scenario, reserveBaseline, event, item.signature)
 					}
