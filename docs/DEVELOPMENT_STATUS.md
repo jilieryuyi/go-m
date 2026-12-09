@@ -1,3 +1,7 @@
+## P10-1454 — Cache candidate states in flat Pareto entries
+
+Flat compatibility-group entries now retain each candidate's `joinOrderDPState` value beside its key and immutable summary. The in-place frontier loop uses those cached values for exact dominance comparisons instead of repeatedly looking up states by key in the map. Struct copies retain nested map references rather than cloning statistic maps; the original map remains authoritative and deletion still uses stable keys. This removes repeated map lookups from the comparison hot loop without changing pruning semantics. Test execution and benchmarks remain pending because hosted Actions fail before runner startup. Details: docs/P10-1454.md.
+
 ## P10-1453 — In-place Pareto frontier compaction
 
 The production flat Pareto pruner now compacts retained candidates directly into the consumed prefix of each sorted compatibility-group range. It no longer allocates a separate frontier slice. Dominated candidates and newly dominated frontier members are deleted from the state map as decisions are made. Exact dominance checks and stable ordering remain unchanged. Updated the multi-group regression test to assert zero frontier-buffer allocations. Differential/property tests and benchmarks remain unexecuted because hosted Actions jobs fail before runner startup; no timing improvement is claimed. Details: docs/P10-1453.md.
