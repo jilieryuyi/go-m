@@ -3131,7 +3131,6 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	redundantConnectingEqualitiesScratch := make([]bool, 0, len(predicates))
 	equalityRollbackWorkspace := &joinOrderEqualityRollbackWorkspace{
 		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
-		addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
 		nodeIDs: make(map[joinOrderEqualityNode]int, 2*len(predicates)),
 	}
 	// Prefix equality closure depends only on the joined relation subset and
