@@ -1,3 +1,7 @@
+## P10-1456 — Statistic key-set fingerprint prefilters
+
+Candidate summaries now cache order-independent key-set fingerprints for NDV and MaxFrequency maps. A mismatch rejects incompatible statistic domains before repeated exact map walks; a match still requires the original exact per-key checks. Regression coverage includes different domains, synthetic collisions, and valid same-domain dominance. CI execution remains pending; no runtime speedup is claimed. Details: docs/P10-1456.md.
+
 ## P10-1455 — Early histogram fingerprint rejection
 
 Summarized dominance now compares histogram content fingerprints before traversing exact statistics maps. A mismatch rejects immediately; a match still requires exact nested-map equality, so fingerprints are only a negative filter and never proof of equality. Added regression coverage for mismatch, simulated collision, and exact equality. Test and benchmark execution remains pending due hosted runner startup failures. Details: docs/P10-1455.md.
