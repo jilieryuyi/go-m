@@ -1,3 +1,13 @@
+# P10-1651 — Share NDV and Skew winner-key traversal
+
+- [x] Traverse the per-key winner map once to classify NDV and Skew stages as uniform or non-uniform.
+- [x] Materialize source-index lists only for a stage that is not uniform; uniform stages retain direct single-candidate reservation.
+- [x] Preserve the independent NDV-then-Skew reservation order.
+- [x] Reuse the bounded local-signature and promoted map collector for each non-uniform stage.
+- [x] Extend randomized permutation differential coverage to ranked, state/workspace, and state/no-workspace sources.
+- [ ] Execute expanded differential tests and full runtime suite on a functioning Go runner.
+- [ ] Benchmark sparse, dense, uniform, and overlapping winner distributions before claiming speedup.
+
 # P10-1650 — Split NDV-only and histogram-backed winner scans
 
 - [x] Branch once per candidate on histogram availability.
