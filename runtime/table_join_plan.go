@@ -1609,66 +1609,6 @@ func joinOrderNestedMapKeyFingerprint(values map[string]map[string]uint64) (uint
 	return sum, xor
 }
 
-// joinOrderNestedMapKeyFingerprintWithCounts computes the same compatibility
-// fingerprint while also returning the outer-map and nested-bucket counts.
-// Callers that need these counts avoid a second traversal of the outer map.
-func joinOrderFrequencyEntryFingerprint(value string, frequency uint64) uint64 {
-	hash := uint64(14695981039346656037)
-	for i := 0; i < len(value); i++ {
-		hash ^= uint64(value[i])
-		hash *= 1099511628211
-	}
-	hash ^= uint64(len(value)) + 0x9e3779b97f4a7c15
-	hash ^= frequency + 0x517cc1b727220a95
-	hash ^= hash >> 30
-	hash *= 0xbf58476d1ce4e5b9
-	hash ^= hash >> 27
-	hash *= 0x94d049bb133111eb
-	hash ^= hash >> 31
-	return hash
-}
-
-// The key-set fingerprint remains a compatibility partition. The content
-// fingerprint includes bucket frequencies and only rejects unequal maps;
-// exact map comparison remains authoritative.
-func joinOrderNestedMapKeyFingerprintWithCounts(values map[string]map[string]uint64) (sum, xor uint64, outerMaps, bucketCount int, contentSum, contentXOR uint64) {
-	for outerKey, buckets := range values {
-		outerMaps++
-		bucketCount += len(buckets)
-		innerSum, innerXOR := joinOrderMapKeyFingerprint(buckets)
-		valueSum, valueXOR := uint64(0), uint64(0)
-		for value, frequency := range buckets {
-			entry := joinOrderFrequencyEntryFingerprint(value, frequency)
-			valueSum += entry
-			valueXOR ^= entry
-		}
-		hash := uint64(14695981039346656037)
-		for i := 0; i < len(outerKey); i++ {
-			hash ^= uint64(outerKey[i])
-			hash *= 1099511628211
-		}
-		hash ^= uint64(len(outerKey)) + 0x9e3779b97f4a7c15
-		hash ^= innerSum + 0x517cc1b727220a95
-		hash ^= innerXOR + uint64(len(buckets))*0x9e3779b97f4a7c15
-		hash ^= hash >> 30
-		hash *= 0xbf58476d1ce4e5b9
-		hash ^= hash >> 27
-		hash *= 0x94d049bb133111eb
-		hash ^= hash >> 31
-		sum += hash
-		xor ^= hash
-		contentHash := hash ^ valueSum ^ (valueXOR + uint64(len(buckets))*0x94d049bb133111eb)
-		contentHash ^= contentHash >> 30
-		contentHash *= 0xbf58476d1ce4e5b9
-		contentHash ^= contentHash >> 27
-		contentHash *= 0x94d049bb133111eb
-		contentHash ^= contentHash >> 31
-		contentSum += contentHash
-		contentXOR ^= contentHash
-	}
-	return sum, xor, outerMaps, bucketCount, contentSum, contentXOR
-}
-
 type joinOrderParetoPruneStats struct {
 	Candidates int
 	SummaryBuilds int
