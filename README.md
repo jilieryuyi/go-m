@@ -1,3 +1,4 @@
+- [P10-1689 — NDV / Skew overlap benchmark matrix](docs/P10-1689.md)
 - [P10-1688 — Shared sparse Winner membership](docs/P10-1688.md)
 - [P10-1687 — Ranked versus state-backed reservation baselines](docs/P10-1687.md)
 - [P10-1686 — Precomputed signature fast path](docs/P10-1686.md)
