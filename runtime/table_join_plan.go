@@ -3048,23 +3048,51 @@ func appendJoinOrderConnectingPredicatesFromAdjacency(
 	return dst
 }
 
-func buildJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOrderPredicate) [][][]int {
-	byPair := make([][][]int, relationCount)
-	for i := range byPair {
-		byPair[i] = make([][]int, relationCount)
-	}
-	for index, predicate := range predicates {
-		byPair[predicate.LeftRelation][predicate.RightRelation] =
-			append(byPair[predicate.LeftRelation][predicate.RightRelation], index)
-		byPair[predicate.RightRelation][predicate.LeftRelation] =
-			append(byPair[predicate.RightRelation][predicate.LeftRelation], index)
-	}
-	return byPair
+// joinOrderPredicatePairIndex stores the directed relation-pair buckets in
+// compressed sparse row form. Offsets address a contiguous predicate-index
+// array, avoiding one slice header and backing allocation per relation pair.
+type joinOrderPredicatePairIndex struct {
+	relationCount int
+	offsets       []int
+	predicateIDs  []int
 }
 
-func appendJoinOrderConnectingPredicates(dst []int, candidate int, prefix []int, byPair [][][]int) []int {
+func buildJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOrderPredicate) joinOrderPredicatePairIndex {
+	cellCount := relationCount * relationCount
+	index := joinOrderPredicatePairIndex{
+		relationCount: relationCount,
+		offsets:       make([]int, cellCount+1),
+		predicateIDs:  make([]int, len(predicates)*2),
+	}
+	for _, predicate := range predicates {
+		index.offsets[predicate.LeftRelation*relationCount+predicate.RightRelation+1]++
+		index.offsets[predicate.RightRelation*relationCount+predicate.LeftRelation+1]++
+	}
+	for cell := 1; cell < len(index.offsets); cell++ {
+		index.offsets[cell] += index.offsets[cell-1]
+	}
+	cursor := append([]int(nil), index.offsets[:cellCount]...)
+	for predicateID, predicate := range predicates {
+		leftCell := predicate.LeftRelation*relationCount + predicate.RightRelation
+		rightCell := predicate.RightRelation*relationCount + predicate.LeftRelation
+		index.predicateIDs[cursor[leftCell]] = predicateID
+		cursor[leftCell]++
+		index.predicateIDs[cursor[rightCell]] = predicateID
+		cursor[rightCell]++
+	}
+	return index
+}
+
+func appendJoinOrderConnectingPredicates(dst []int, candidate int, prefix []int, byPair joinOrderPredicatePairIndex) []int {
+	if candidate < 0 || candidate >= byPair.relationCount {
+		return dst
+	}
 	for _, existing := range prefix {
-		dst = append(dst, byPair[candidate][existing]...)
+		if existing < 0 || existing >= byPair.relationCount {
+			continue
+		}
+		cell := candidate*byPair.relationCount + existing
+		dst = append(dst, byPair.predicateIDs[byPair.offsets[cell]:byPair.offsets[cell+1]]...)
 	}
 	return dst
 }
@@ -3136,7 +3164,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	// Predicate indexes within each bucket retain input order, and the later
 	// priority sort remains the sole ordering decision.
 	usePredicatePairIndex := shouldUseJoinOrderPredicatePairIndex(len(relations), predicates)
-	var predicatesByPair [][][]int
+	var predicatesByPair joinOrderPredicatePairIndex
 	if usePredicatePairIndex {
 		predicatesByPair = buildJoinOrderPredicatePairIndex(len(relations), predicates)
 		if diagnostics != nil {
