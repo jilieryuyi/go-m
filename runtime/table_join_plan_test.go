@@ -1629,3 +1629,71 @@ func TestOptimizeInnerJoinOrderDoesNotReuseSourceJointNDVAfterPrefixJoinReversed
 		t.Fatalf("reversed multi-stage predicates reused stale joint NDV: got %d, want %d (order %v)", got, want, plan.RelationOrder)
 	}
 }
+
+
+// Composite NDV lookup must be invariant under both predicate permutation
+// and swapping the written left/right relation orientation.
+func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicatePermutationAndOrientation(t *testing.T) {
+	makeRelation := func(name string) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name,
+			Rows: 100,
+			DistinctKeys: map[string]uint64{
+				"x": 10, "y": 10, "x\\x1fy": 50,
+			},
+		}
+	}
+	relations := []JoinOrderRelation{makeRelation("a"), makeRelation("b")}
+	type predicateCase struct {
+		name string
+		predicates []JoinOrderPredicate
+	}
+	cases := []predicateCase{
+		{
+			name: "forward",
+			predicates: []JoinOrderPredicate{
+				{LeftRelation: 0, RightRelation: 1, LeftKey: "x", RightKey: "x"},
+				{LeftRelation: 0, RightRelation: 1, LeftKey: "y", RightKey: "y"},
+			},
+		},
+		{
+			name: "forward_reversed_order",
+			predicates: []JoinOrderPredicate{
+				{LeftRelation: 0, RightRelation: 1, LeftKey: "y", RightKey: "y"},
+				{LeftRelation: 0, RightRelation: 1, LeftKey: "x", RightKey: "x"},
+			},
+		},
+		{
+			name: "reverse_orientation",
+			predicates: []JoinOrderPredicate{
+				{LeftRelation: 1, RightRelation: 0, LeftKey: "x", RightKey: "x"},
+				{LeftRelation: 1, RightRelation: 0, LeftKey: "y", RightKey: "y"},
+			},
+		},
+		{
+			name: "reverse_orientation_reversed_order",
+			predicates: []JoinOrderPredicate{
+				{LeftRelation: 1, RightRelation: 0, LeftKey: "y", RightKey: "y"},
+				{LeftRelation: 1, RightRelation: 0, LeftKey: "x", RightKey: "x"},
+			},
+		},
+	}
+	var baseline uint64
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, err := OptimizeInnerJoinOrder(relations, tc.predicates)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(plan.EstimatedRowsAfterStep) != 1 {
+				t.Fatalf("expected one join transition, got %v", plan.EstimatedRowsAfterStep)
+			}
+			got := plan.EstimatedRowsAfterStep[0]
+			if i == 0 {
+				baseline = got
+			} else if got != baseline {
+				t.Fatalf("joint-NDV estimate changed with predicate syntax: got %d, baseline %d; order=%v", got, baseline, plan.RelationOrder)
+			}
+		})
+	}
+}
