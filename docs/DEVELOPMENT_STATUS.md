@@ -502,3 +502,6 @@ Added table-driven tests for retrying recovery when the journal already has a te
 ## P10-1805 — Cross-process recovery, append, and snapshot lifecycle
 
 Added a Linux process-boundary test that performs recovery, an exact append retry, and a validating Snapshot in three independent processes against one journal. Each process reconstructs state from disk; the parent verifies the final JSONL bytes contain exactly one committed record. See `docs/P10-1805.md`. Local test/race/vet execution remains pending.
+
+
+CI follow-up for P10-1805: Actions run 48409284179 completed with all five jobs marked failed. The Jobs API exposed no step summaries or log URLs, and no artifacts were available. This does not identify a source-level failure or establish whether the new process test ran. Local Go test, race detection, and vet remain unexecuted in this session.
