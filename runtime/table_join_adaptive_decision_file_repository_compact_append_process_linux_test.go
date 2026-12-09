@@ -949,3 +949,78 @@ func TestFileJoinAdaptiveDecisionRepositoryCompactsMultipleWorkloadsIndependentl
 		t.Fatalf("final journal lines=%d, want 2 (one checkpoint per workload)", got)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryCrossProcessMultiWorkloadAppendCompactRecovery(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cross-process-multi-workload.jsonl")
+	alpha := makeAppendCloneFixture(t, "alpha-process-workload", 3)
+	beta := makeAppendCloneFixture(t, "beta-process-workload", 3)
+	if alpha[0].WorkloadID == beta[0].WorkloadID {
+		t.Fatal("process fixtures must have distinct workload IDs")
+	}
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range []JoinAdaptiveDecisionRecord{alpha[0], beta[0]} {
+		if err := seed.Append(record); err != nil {
+			t.Fatalf("seed workload checkpoint: %v", err)
+		}
+	}
+
+	runProcess := func(mode string, payload []JoinAdaptiveDecisionRecord) {
+		t.Helper()
+		command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+		env := append(os.Environ(),
+			joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"="+mode,
+			"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		)
+		if payload != nil {
+			encoded, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatalf("marshal %s payload: %v", mode, err)
+			}
+			env = append(env, joinAdaptiveDecisionProcessCompactAppendBatchEnvV1+"="+string(encoded))
+		}
+		command.Env = env
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("%s child process failed: %v; output=%s", mode, err, output)
+		}
+	}
+
+	// Append the remaining records in one child process, deliberately
+	// interleaving two independent workload sequence streams.
+	runProcess("append-batch", []JoinAdaptiveDecisionRecord{
+		alpha[1], beta[1], alpha[2], beta[2],
+	})
+	runProcess("compact", nil)
+	runProcess("recover", nil)
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after child append/compact/recovery: %v", err)
+	}
+	for _, tc := range []struct {
+		name    string
+		records []JoinAdaptiveDecisionRecord
+	}{
+		{name: "alpha", records: alpha},
+		{name: "beta", records: beta},
+	} {
+		history, err := reopened.Snapshot(tc.records[0].WorkloadID)
+		if err != nil {
+			t.Fatalf("snapshot %s: %v", tc.name, err)
+		}
+		if len(history) != 2 || history[0] != tc.records[1] || history[1] != tc.records[2] {
+			t.Fatalf("%s history after cross-process lifecycle=%+v, want own suffix [%d,%d]",
+				tc.name, history, tc.records[1].Sequence, tc.records[2].Sequence)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 4 {
+		t.Fatalf("cross-process compacted journal lines=%d, want 4 (two records per workload)", got)
+	}
+}
