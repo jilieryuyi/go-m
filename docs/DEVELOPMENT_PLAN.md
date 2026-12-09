@@ -1,3 +1,10 @@
+# P10-1632 — Differential-test reservation winner overlap
+
+- [x] Reuse the controlled overlap fixture across all benchmark key and winner dimensions.
+- [x] Compare optimized state-source reservation with the independent full-scan reference.
+- [x] Cover linear and heap frontier capacities, baseline protection on/off, and reused/no-workspace modes.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and overlap benchmark samples on a functioning Go runner.
+
 # P10-1631 — Validate reservation overlap benchmark matrix
 
 - [x] Verify every configured equality-key cardinality (4, 32, 128).
