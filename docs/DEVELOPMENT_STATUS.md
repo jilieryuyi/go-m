@@ -622,3 +622,8 @@ Hardened the internal `reorderRecordFields` entry point against zero- and one-ar
 ## P10-1857 — Record operation argument-boundary hardening
 
 Added minimum-arity guards to TransformFields, FromList, FieldCount, FieldNames, HasFields, and FieldValues. Direct internal calls with missing arguments now return descriptive errors rather than panicking. Added table-driven regression coverage. Valid-call semantics and lazy evaluation are unchanged. Details: `docs/P10-1857.md`. Tests have not been executed locally in this session.
+
+
+## P10-1858 — Text combiner argument-boundary hardening
+
+Guarded both the delimiter constructor and its returned combiner function against missing arguments. Added regression tests for both direct invocation boundaries. Valid CSV quoting and text combination semantics are unchanged. Details: `docs/P10-1858.md`. Tests have not been executed locally in this session.
