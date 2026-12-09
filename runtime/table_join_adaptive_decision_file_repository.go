@@ -33,6 +33,7 @@ type FileJoinAdaptiveDecisionRepository struct {
 	recoverySyncDir func(string) error
 	recoveryWrite func(*os.File, []byte) (int, error)
 	recoveryTruncate func(*os.File, int64) error
+	recoveryBeforeMutation func(*os.File) error
 	compactionHooks joinAdaptiveDecisionCompactionHooks
 	path string
 	loaded bool
@@ -400,6 +401,14 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 			if _, err := file.Seek(0, io.SeekEnd); err != nil {
 				return false, fmt.Errorf("seek recovered Join adaptive decision journal: %w", err)
 			}
+			if repository.recoveryBeforeMutation != nil {
+				if err := repository.recoveryBeforeMutation(file); err != nil {
+					return false, fmt.Errorf("prepare Join adaptive decision recovery mutation: %w", err)
+				}
+			}
+			if err := verifyJoinAdaptiveDecisionPathIdentity(repository.path, openedInfo); err != nil {
+				return false, err
+			}
 			write := repository.recoveryWrite
 			if write == nil {
 				write = func(file *os.File, data []byte) (int, error) { return file.Write(data) }
@@ -428,6 +437,14 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 			return false, fmt.Errorf("validate interrupted Join adaptive decision record: %w", err)
 		}
 	} else {
+		if repository.recoveryBeforeMutation != nil {
+			if err := repository.recoveryBeforeMutation(file); err != nil {
+				return false, fmt.Errorf("prepare Join adaptive decision tail truncation: %w", err)
+			}
+		}
+		if err := verifyJoinAdaptiveDecisionPathIdentity(repository.path, openedInfo); err != nil {
+			return false, err
+		}
 		truncate := repository.recoveryTruncate
 		if truncate == nil {
 			truncate = func(file *os.File, size int64) error { return file.Truncate(size) }
