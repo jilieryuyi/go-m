@@ -2075,3 +2075,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The fixture includes separator-heavy keys/values, exact value-frequency maps, and an orphan maximum-frequency entry; each iteration compares the reusable workspace output with the fresh `joinOrderStateSignature` encoder.
 - Added the P10-1550 acceptance record to `docs/DEVELOPMENT_PLAN.md`.
 - Validation is pending: the latest observed Actions run had five jobs with `runner_id=0` and no steps, and the P10-1550 commit currently has no reported status checks. No test, race, vet, or benchmark pass is claimed.
+
+
+## P10-1551 — Signature workspace shape-transition benchmark
+
+- Added `BenchmarkJoinOrderSignatureWorkspaceShapeTransitions`, comparing fresh workspace creation for each state against one workspace reused through a fixed empty/singleton/medium/dense/sparse/empty sequence.
+- The sequence includes orphan maximum-frequency keys and exact value-frequency distributions; benchmark reports allocations for both paths.
+- This is measurement infrastructure only. No production behavior changed and no performance improvement is claimed until repeated benchmark samples are collected.
+- Go benchmark, focused tests, race detector, and vet remain unverified because a functioning CI runner is not available.
