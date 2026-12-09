@@ -139,3 +139,8 @@ Extracted the append write/short-write/Sync/rollback/close sequence behind a nar
 ## P10-1736 — Atomic compaction failure boundaries
 
 Extracted same-directory temp-file write, permissions, file Sync/Close, Rename, and directory Sync into `replaceJoinAdaptiveDecisionFile`. The helper reports separately whether Rename already replaced the journal, allowing Compact to keep its in-memory state aligned with the visible file even when a post-Rename directory-sync boundary reports an error. Added real-filesystem fault-boundary tests for pre-Sync/pre-Rename failures, post-Rename errors, directory-sync boundary errors, successful replacement, and 0600 permissions. Hooks inject deterministic errors at stage boundaries; they do not emulate power loss. Tests have not been executed locally. Details: `docs/P10-1736.md`.
+
+
+## P10-1737 — JSONL tail integrity and restart recovery
+
+The file-backed decision repository now rejects non-empty JSONL journals whose final byte is not a newline, preventing a truncated final append from being accepted as a complete record. Added tests for fail-closed, non-mutating rejection of valid JSON without its terminator and for reopening/recovering a visible replacement after an injected post-Rename error. The loader retains bounded per-record scanning and semantic validation. Tests have not been executed locally. Details: `docs/P10-1737.md`.
