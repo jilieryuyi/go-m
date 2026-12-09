@@ -555,14 +555,18 @@ func BenchmarkJoinOrderFrontierEvictionStrategies(b *testing.B) {
 			b.ReportAllocs()
 			for n := 0; n < b.N; n++ {
 				remaining := make(map[string]joinOrderDPState, len(states))
-				for key, state := range states { remaining[key] = state }
+				for key, state := range states {
+					remaining[key] = state
+				}
 				for evictions := 0; evictions < 8 && len(remaining) > 0; evictions++ {
 					var worst joinOrderDPRankedState
 					worstKey := ""
 					hasWorst := false
 					for key, state := range remaining {
-						item := joinOrderDPRankedState{signature:key, state:state}
-						if !hasWorst || less(worst, item) { worst, worstKey, hasWorst = item, key, true }
+						item := joinOrderDPRankedState{signature: key, state: state}
+						if !hasWorst || less(worst, item) {
+							worst, worstKey, hasWorst = item, key, true
+						}
 					}
 					delete(remaining, worstKey)
 				}
@@ -572,7 +576,9 @@ func BenchmarkJoinOrderFrontierEvictionStrategies(b *testing.B) {
 			b.ReportAllocs()
 			for n := 0; n < b.N; n++ {
 				heap := newJoinOrderFrontierEvictionHeap(states, false, less)
-				for evictions := 0; evictions < 8; evictions++ { heap.popWorst() }
+				for evictions := 0; evictions < 8; evictions++ {
+					heap.popWorst()
+				}
 			}
 		})
 	}
@@ -584,8 +590,8 @@ func TestJoinFrontierReservationScratchReuseMatchesRankedSources(t *testing.T) {
 		for _, limit := range []int{16, 48} {
 			t.Run(fmt.Sprintf("keys_%d/limit_%d", keyCount, limit), func(t *testing.T) {
 				states := make([]joinOrderDPState, count)
-			ranked := make([]joinOrderDPRankedState, count)
-			for i := range states {
+				ranked := make([]joinOrderDPRankedState, count)
+				for i := range states {
 				key := fmt.Sprintf("key-%03d", i%keyCount)
 				states[i] = joinOrderDPState{
 					rows: uint64(1000 + (i*43)%90000),
