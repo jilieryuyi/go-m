@@ -1606,3 +1606,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Classification distinguishes exact, estimated, unavailable frequency/residual evidence, feedback-adjusted, compound, and compound-with-feedback transitions.
 - Added unit coverage for classification, immutable-history materialization, legacy history defaults, and evidence-sensitive state identity/dominance. The mixed partial-frequency regression now checks public evidence classes.
 - Added end-to-end public-plan assertions for feedback-adjusted and compound evidence classes. Executable Go validation remains outstanding. GitHub Actions continues to fail before runner assignment; no tests are claimed as passing.
+
+
+## P10-1352 — Quantified statistics evidence coverage
+
+- Added CoverageBasisPoints to key-statistics classification and left/right basis-point coverage to public predicate statistics evidence. This is deliberately separate from confidence: a complete distribution that conflicts with aggregate metadata can have 100% row coverage while remaining Estimated.
+- Added EvidenceCoverageBasisPointsAfterStep to public plans. Each step reports the conservative minimum coverage across both sides of every equality predicate used. Intermediate joined inputs count as fully covered only when their exact value-frequency distribution was propagated; stale base-table coverage is not reused.
+- Stored coverage in immutable DP history and a two-byte-per-step lineage. State signatures and all three Pareto dominance implementations preserve the distinction between different coverage paths.
+- Added overflow-safe ratio tests, public partial-coverage tests, history ordering/state identity tests, and a chained exact-distribution propagation test.
+- Go execution validation remains outstanding because GitHub Actions jobs continue to fail before runner assignment; no passing test result is claimed.
