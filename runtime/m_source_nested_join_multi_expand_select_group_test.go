@@ -622,3 +622,59 @@ func TestIteratorWrappersRepeatedCloseReplayTerminalErrors(t *testing.T) {
 		})
 	}
 }
+
+// P10-1880 checks the EOF path, where cleanup itself becomes the terminal
+// result. Every wrapper must replay that same error through both Next and
+// Close, without closing its source more than once.
+func TestIteratorWrappersEOFCloseFailureIsStable(t *testing.T) {
+	closeErr := errors.New("EOF cleanup failure")
+	tests := []struct {
+		name string
+		newIterator func(TableRowIterator) TableRowIterator
+	}{
+		{name: "validating", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &validatingTableIterator{inner: inner}
+		}},
+		{name: "filter", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &filterTableIterator{inner: inner}
+		}},
+		{name: "fused-filter", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &fusedFilterTableIterator{inner: inner}
+		}},
+		{name: "project-filter", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &projectFilterTableIterator{inner: inner}
+		}},
+		{name: "filter-project", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &filterProjectTableIterator{inner: inner}
+		}},
+		{name: "transform", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &transformTableIterator{inner: inner, label: "test"}
+		}},
+		{name: "distinct", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &distinctTableIterator{inner: inner}
+		}},
+		{name: "project-distinct", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &projectDistinctTableIterator{inner: inner}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			closeCalls := 0
+			probe := &p101876CloseProbeIterator{closeCalls: &closeCalls, closeErr: closeErr}
+			iterator := test.newIterator(probe)
+			_, ok, firstErr := iterator.Next(NewEvaluationContext())
+			if ok || firstErr != closeErr {
+				t.Fatalf("first Next=(%t,%v), want EOF cleanup error %v", ok, firstErr, closeErr)
+			}
+			if _, nextOK, nextErr := iterator.Next(NewEvaluationContext()); nextOK || nextErr != firstErr {
+				t.Fatalf("repeated Next=(%t,%v), want stable terminal error %v", nextOK, nextErr, firstErr)
+			}
+			if repeatedErr := iterator.Close(); repeatedErr != firstErr {
+				t.Fatalf("Close after EOF=%v, want stable terminal error %v", repeatedErr, firstErr)
+			}
+			if closeCalls != 1 {
+				t.Fatalf("upstream Close calls=%d, want exactly one", closeCalls)
+			}
+		})
+	}
+}
