@@ -1531,15 +1531,61 @@ func joinOrderDPStateDominatesMeasured(left, right joinOrderDPState, stats *join
 // joinOrderStringMapKeyFingerprint computes an order-independent fingerprint
 // of a string-keyed map's key set. Collisions only admit extra comparisons:
 // joinOrderDPStateDominates still verifies every key and value exactly.
-func joinOrderMapKeyFingerprint[T any](values map[string]T) (uint64, uint64) {
-	var sum, xor uint64
+func joinOrderStringKeyFingerprint(key string) uint64 {
+	hash := uint64(14695981039346656037)
+	for i := 0; i < len(key); i++ {
+		hash ^= uint64(key[i])
+		hash *= 1099511628211
+	}
+	hash ^= uint64(len(key)) + 0x9e3779b97f4a7c15
+	hash ^= hash >> 30
+	hash *= 0xbf58476d1ce4e5b9
+	hash ^= hash >> 27
+	hash *= 0x94d049bb133111eb
+	hash ^= hash >> 31
+	return hash
+}
+
+func joinOrderMapKeyFingerprint[T any](values map[string]T) (sum, xor uint64) {
 	for key := range values {
-		hash := uint64(14695981039346656037)
-		for i := 0; i < len(key); i++ {
-			hash ^= uint64(key[i])
-			hash *= 1099511628211
+		hash := joinOrderStringKeyFingerprint(key)
+		sum += hash
+		xor ^= hash
+	}
+	return sum, xor
+}
+
+func joinOrderFrequencyEntryFingerprint(value string, frequency uint64) uint64 {
+	hash := joinOrderStringKeyFingerprint(value)
+	hash ^= frequency + 0x517cc1b727220a95
+	hash ^= hash >> 30
+	hash *= 0xbf58476d1ce4e5b9
+	hash ^= hash >> 27
+	hash *= 0x94d049bb133111eb
+	hash ^= hash >> 31
+	return hash
+}
+
+// The key-set fingerprint remains a compatibility partition. The content
+// fingerprint includes bucket frequencies and only rejects unequal maps;
+// exact map comparison remains authoritative.
+func joinOrderNestedMapKeyFingerprintWithCounts(values map[string]map[string]uint64) (sum, xor uint64, outerMaps, bucketCount int, contentSum, contentXOR uint64) {
+	for outerKey, buckets := range values {
+		outerMaps++
+		bucketCount += len(buckets)
+		innerSum, innerXOR := uint64(0), uint64(0)
+		valueSum, valueXOR := uint64(0), uint64(0)
+		for value, frequency := range buckets {
+			keyHash := joinOrderStringKeyFingerprint(value)
+			innerSum += keyHash
+			innerXOR ^= keyHash
+			entry := joinOrderFrequencyEntryFingerprint(value, frequency)
+			valueSum += entry
+			valueXOR ^= entry
 		}
-		hash ^= uint64(len(key)) + 0x9e3779b97f4a7c15
+		hash := joinOrderStringKeyFingerprint(outerKey)
+		hash ^= innerSum + 0x517cc1b727220a95
+		hash ^= innerXOR + uint64(len(buckets))*0x9e3779b97f4a7c15
 		hash ^= hash >> 30
 		hash *= 0xbf58476d1ce4e5b9
 		hash ^= hash >> 27
@@ -1547,10 +1593,17 @@ func joinOrderMapKeyFingerprint[T any](values map[string]T) (uint64, uint64) {
 		hash ^= hash >> 31
 		sum += hash
 		xor ^= hash
+		contentHash := hash ^ valueSum ^ (valueXOR + uint64(len(buckets))*0x94d049bb133111eb)
+		contentHash ^= contentHash >> 30
+		contentHash *= 0xbf58476d1ce4e5b9
+		contentHash ^= contentHash >> 27
+		contentHash *= 0x94d049bb133111eb
+		contentHash ^= contentHash >> 31
+		contentSum += contentHash
+		contentXOR ^= contentHash
 	}
-	return sum, xor
+	return sum, xor, outerMaps, bucketCount, contentSum, contentXOR
 }
-
 func joinOrderNestedMapKeyFingerprint(values map[string]map[string]uint64) (uint64, uint64) {
 	sum, xor, _, _, _, _ := joinOrderNestedMapKeyFingerprintWithCounts(values)
 	return sum, xor
