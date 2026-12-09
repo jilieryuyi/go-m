@@ -1273,3 +1273,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Keep the assessment API side-effect-free and preserve existing optimizer feedback acceptance behavior.
 - [x] Test partial timestamps, stale/future/unknown time, independent thresholds, and malformed inputs.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1356 — Deterministic batch Join feedback quality assessment
+
+- [x] Add a batch assessment API that reuses the single-stage quality policy.
+- [x] Return per-stage results in deterministic fingerprint order.
+- [x] Expose stable, independent rejection reasons and aggregate per-reason counts.
+- [x] Reject duplicate fingerprints and malformed entries without mutating input.
+- [x] Test sorting, aggregation, independent reasons, invalid entries, and empty input.
+- [ ] Add planner-diagnostic projection for matched, unmatched, decayed, ignored, and applied feedback without changing planner behavior (P10-1357).
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
