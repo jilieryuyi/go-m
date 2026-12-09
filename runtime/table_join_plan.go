@@ -1770,7 +1770,6 @@ type joinOrderParetoFlatGroup struct {
 type joinOrderParetoFlatEntry struct {
 	groupKey joinOrderParetoCompatibilityKey
 	key string
-	state joinOrderDPState
 	summary joinOrderDPStateSummary
 }
 
@@ -1817,7 +1816,7 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 		}
 		summary := summarizeJoinOrderDPStateWithHistogramBucketCount(state, histogramBuckets, stats)
 		result.entries = append(result.entries, joinOrderParetoFlatEntry{
-			groupKey: compatibilityKey, key: key, state: state, summary: summary,
+			groupKey: compatibilityKey, key: key, summary: summary,
 		})
 	}
 	sort.Slice(result.entries, func(i, j int) bool {
@@ -1872,7 +1871,7 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 			dominated := false
 			for _, existing := range frontier {
 				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesSummarized(states[existing.key], candidate.state, existing.summary, candidate.summary) {
+				if joinOrderDPStateDominatesSummarized(states[existing.key], states[candidate.key], existing.summary, candidate.summary) {
 					dominated = true
 					break
 				}
@@ -1881,7 +1880,7 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 			kept := frontier[:0]
 			for _, existing := range frontier {
 				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesSummarized(candidate.state, states[existing.key], candidate.summary, existing.summary) {
+				if joinOrderDPStateDominatesSummarized(states[candidate.key], states[existing.key], candidate.summary, existing.summary) {
 					continue
 				}
 				kept = append(kept, existing)
