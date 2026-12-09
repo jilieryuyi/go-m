@@ -1389,3 +1389,9 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Enforce 4,096-node and 8,192-edge limits with unique omitted-item and ancestry-depth counters.
 - [x] Add deterministic ordering and graph connectivity/budget tests.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+## P10-1437 — CSR predicate collection ordering
+
+- [x] Specify and test the collector's observable ordering: prefix iteration order, then original predicate input order within each pair bucket.
+- [x] Cover multiple prefix permutations and both predicate endpoint orientations without sorting the actual result.
+- [ ] Run focused tests, full tests, race, vet, and density benchmarks on a functioning runner.
