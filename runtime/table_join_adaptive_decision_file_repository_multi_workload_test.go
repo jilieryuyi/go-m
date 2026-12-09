@@ -93,9 +93,17 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoversMultiWorkloadAfterProcessDies
 	}
 	for wi := range workloads {
 		workload := &workloads[wi]
+		relationOrder := []int{0, 1, 2}
+		if workload.name == "beta" {
+			relationOrder = []int{0, 1, 3}
+		}
+		candidateOrder := []int{2, 0, 1}
+		if workload.name == "beta" {
+			candidateOrder = []int{3, 0, 1}
+		}
 		for i := 0; i < 2; i++ {
-			base := outcomeTestReport("base-"+workload.name, fmtDecisionID("base-"+workload.name, i), []int{0, 1, 2}, []uint64{100, 0})
-			candidate := outcomeTestReport("candidate-"+workload.name, fmtDecisionID("candidate-"+workload.name, i), []int{2, 0, 1}, []uint64{80, 0})
+			base := outcomeTestReport("base-"+workload.name, fmtDecisionID("base-"+workload.name, i), relationOrder, []uint64{100, 0})
+			candidate := outcomeTestReport("candidate-"+workload.name, fmtDecisionID("candidate-"+workload.name, i), candidateOrder, []uint64{80, 0})
 			record, err := workload.journal.ObserveAndPersist(base, candidate, now.Add(time.Duration(i)*time.Minute), policy, repository)
 			if err != nil {
 				t.Fatalf("workload %s observation %d: %v", workload.name, i, err)
