@@ -94,3 +94,52 @@ func TestJoinOrderFrontierSignatureCacheRetainsEveryVisitedSignature(t *testing.
 		}
 	}
 }
+
+
+func TestJoinOrderReservationWinnerOverlapMatchesReference(t *testing.T) {
+	for _, winnerSpread := range []int{1, 2, 4, 12} {
+		const candidateCount = 24
+		const keyCount = 12
+		states := make([]joinOrderDPState, candidateCount)
+		for candidateIndex := range states {
+			state := joinOrderDPState{
+				rows: uint64(1000 + candidateIndex*17),
+				work: uint64(1 + (candidateIndex*7919)%100003),
+				order: []int{candidateIndex % 11, (candidateIndex*7 + 3) % 11},
+				distinct: make(map[string]uint64, keyCount),
+				maxFrequency: make(map[string]uint64, keyCount),
+			}
+			for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+				key := fmt.Sprintf("reservation-key-%03d", keyIndex)
+				ndv := uint64(10 + (candidateIndex*13+keyIndex*7)%97)
+				if candidateIndex == keyIndex%winnerSpread {
+					ndv = 1_000_000 + uint64(keyIndex)
+				}
+				state.distinct[key] = ndv
+				state.maxFrequency[key] = uint64(1 + (candidateIndex*3+keyIndex)%11)
+			}
+			states[candidateIndex] = state
+		}
+
+		const limit = 8
+		got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)},
+			limit, true, nil,
+		)
+		candidates := make([]joinOrderDPRankedState, len(states))
+		for index, state := range states {
+			candidates[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+		}
+		want := referenceJoinOrderReservation(candidates, limit, true, nil)
+		if len(got) != len(want) {
+			t.Fatalf("winnerSpread=%d: retained count=%d, reference=%d", winnerSpread, len(got), len(want))
+		}
+		for signature, expected := range want {
+			actual, exists := got[signature]
+			if !exists || actual.rows != expected.rows || actual.work != expected.work ||
+				actual.heuristic != expected.heuristic {
+				t.Fatalf("winnerSpread=%d: reservation mismatch for signature %q", winnerSpread, signature)
+			}
+		}
+	}
+}
