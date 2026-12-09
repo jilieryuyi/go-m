@@ -144,3 +144,82 @@ func TestFileJoinAdaptiveDecisionRecoveryReportsDiscardTailTruncateFailure(t *te
 		t.Fatalf("journal after failed truncate=%q, want unchanged original %q", got, original)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRecoveryRetriesDurabilityBarriersIdempotently(t *testing.T) {
+	for _, failStage := range []string{"file-sync", "directory-sync"} {
+		t.Run(failStage, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "recovery-durability-retry.jsonl")
+			encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+			committed := append(append([]byte(nil), encoded...), '\n')
+			if err := os.WriteFile(path, committed, 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			fileSyncCalls := 0
+			dirSyncCalls := 0
+			repository := &FileJoinAdaptiveDecisionRepository{
+				path: path,
+				acquireGate: func(string) (func() error, error) {
+					return func() error { return nil }, nil
+				},
+				recoverySyncFile: func(*os.File) error {
+					fileSyncCalls++
+					if failStage == "file-sync" && fileSyncCalls == 1 {
+						return errors.New("injected first file sync failure")
+					}
+					return nil
+				},
+				recoverySyncDir: func(string) error {
+					dirSyncCalls++
+					if failStage == "directory-sync" && dirSyncCalls == 1 {
+						return errors.New("injected first directory sync failure")
+					}
+					return nil
+				},
+			}
+
+			repaired, err := repository.RecoverInterruptedAppend()
+			if repaired {
+				t.Fatal("already-terminated journal must not be structurally repaired")
+			}
+			if err == nil {
+				t.Fatal("first durability barrier attempt must fail")
+			}
+			if fileSyncCalls != 1 {
+				t.Fatalf("first attempt file sync calls=%d, want 1", fileSyncCalls)
+			}
+			if failStage == "file-sync" && dirSyncCalls != 0 {
+				t.Fatalf("directory sync called after file sync failure: %d", dirSyncCalls)
+			}
+			if failStage == "directory-sync" && dirSyncCalls != 1 {
+				t.Fatalf("first attempt directory sync calls=%d, want 1", dirSyncCalls)
+			}
+
+			repaired, err = repository.RecoverInterruptedAppend()
+			if repaired || err != nil {
+				t.Fatalf("retry recovery=(%v, %v), want idempotent success", repaired, err)
+			}
+			if fileSyncCalls != 2 {
+				t.Fatalf("file sync calls after retry=%d, want 2", fileSyncCalls)
+			}
+			if dirSyncCalls != 1 && dirSyncCalls != 2 {
+				t.Fatalf("directory sync calls after retry=%d, want 1 or 2 depending on failed barrier", dirSyncCalls)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(committed) {
+				t.Fatalf("journal after retry=%q, want exact committed bytes %q", got, committed)
+			}
+			history, err := repository.Snapshot(record.WorkloadID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(history) != 1 || history[0] != record {
+				t.Fatalf("history after retry=%+v, want exactly one original record", history)
+			}
+		})
+	}
+}
