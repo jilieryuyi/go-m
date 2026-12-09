@@ -326,3 +326,98 @@ func TestJoinOrderReservationCrossStageWinnerPrecedence(t *testing.T) {
 	}
 }
 
+
+
+// TestJoinOrderReservationDuplicateWinnersAndSparseStatistics exercises
+// candidates that win many independent keys, while zero and incomplete
+// statistics must not become skew winners. The independent reference performs
+// full scans and deduplicates only after collecting per-key winners.
+func TestJoinOrderReservationDuplicateWinnersAndSparseStatistics(t *testing.T) {
+	const keyCount = 9
+	candidates := make([]joinOrderDPRankedState, 40)
+	for i := range candidates {
+		state := joinOrderDPState{
+			work: uint64(1000 + i*31),
+			rows: uint64(10000 + i*97),
+			order: []int{i % 8, (i*5 + 1) % 8},
+			confidenceLineage: uint16(1 + i%5),
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+			feedbackApplied: i != 0,
+		}
+		for k := 0; k < keyCount; k++ {
+			key := fmt.Sprintf("multi-winner-%02d", k)
+			state.distinct[key] = uint64(10 + i + k)
+			state.maxFrequency[key] = uint64(20 + i + k)
+		}
+		// One candidate is the NDV winner on every key; another is the
+		// low-skew winner on every key. Each should consume one slot only.
+		if i == 5 {
+			for k := 0; k < keyCount; k++ {
+				key := fmt.Sprintf("multi-winner-%02d", k)
+				state.distinct[key] = 1 << 40
+			}
+		}
+		if i == 7 {
+			for k := 0; k < keyCount; k++ {
+				key := fmt.Sprintf("multi-winner-%02d", k)
+				state.distinct[key] = 1 << 39
+				state.maxFrequency[key] = 1
+			}
+		}
+		candidates[i] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+	}
+	// Candidate zero remains the baseline. Add deliberately incomplete and
+	// zero-valued statistics that must be ignored by the skew-winner stage.
+	for _, fixture := range []struct {
+		index int
+		rows uint64
+		ndv uint64
+		frequency uint64
+	}{
+		{11, 0, 100, 1},
+		{12, 100, 0, 1},
+		{13, 100, 100, 0},
+	} {
+		state := candidates[fixture.index].state
+		state.rows = fixture.rows
+		key := "invalid-statistics"
+		state.distinct[key] = fixture.ndv
+		state.maxFrequency[key] = fixture.frequency
+		candidates[fixture.index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+	}
+	// Add extreme but valid values to exercise reservation's comparison path.
+	state := candidates[21].state
+	state.rows = math.MaxUint64
+	state.distinct["extreme"] = math.MaxUint64 - 1
+	state.maxFrequency["extreme"] = math.MaxUint64 - 2
+	candidates[21] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+
+	for _, capacity := range []int{3, 6, 34, 36} {
+		for _, baseline := range []bool{false, true} {
+			stableRank := []int{4, 1, 7, 0, 6, 2, 5, 3}
+			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: candidates}, capacity, baseline, stableRank,
+			)
+			want := referenceJoinOrderReservation(candidates, capacity, baseline, stableRank)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("capacity=%d baseline=%t: duplicate-winner/sparse-statistics result differs from reference", capacity, baseline)
+			}
+			permuted := append([]joinOrderDPRankedState(nil), candidates...)
+			seed := int64(156900 + capacity)
+			if baseline { seed++ }
+			rand.New(rand.NewSource(seed)).Shuffle(len(permuted), func(i, j int) {
+				permuted[i], permuted[j] = permuted[j], permuted[i]
+			})
+			permutedGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: permuted}, capacity, baseline, stableRank,
+			)
+			if !reflect.DeepEqual(permutedGot, got) {
+				t.Fatalf("capacity=%d baseline=%t: duplicate-winner result changed after input shuffle", capacity, baseline)
+			}
+			if !reflect.DeepEqual(permutedGot, referenceJoinOrderReservation(permuted, capacity, baseline, stableRank)) {
+				t.Fatalf("capacity=%d baseline=%t: shuffled duplicate-winner result differs from reference", capacity, baseline)
+			}
+		}
+	}
+}
