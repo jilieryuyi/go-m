@@ -31,6 +31,8 @@ func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 type tableJoinStatisticsDeltaWorkspace struct {
 	initialized bool
 	ownedDistributions map[string]struct{}
+	oldFrequencies []uint64
+	newFrequencies []uint64
 }
 
 func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinStatisticsDelta, shareUnchanged bool) (TableJoinStatistics, error) {
@@ -175,7 +177,12 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 		// Capture old frequencies without building a union set. Tokens present
 		// in both maps are visited once through added; removed-only tokens are
 		// appended in the second pass.
-		oldFrequencies := make([]uint64, 0, len(added)+len(removed))
+		var oldFrequencies []uint64
+		if workspace != nil {
+			oldFrequencies = workspace.oldFrequencies[:0]
+		} else {
+			oldFrequencies = make([]uint64, 0, len(added)+len(removed))
+		}
 		for token := range added {
 			if count := buckets[token]; count > 0 { oldFrequencies = append(oldFrequencies, count) }
 		}
@@ -220,13 +227,22 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 			workspace.ownedDistributions[key] = struct{}{}
 		}
 		result.Relation.DistinctKeys[key] = uint64(len(buckets))
-		newFrequencies := make([]uint64, 0, len(added)+len(removed))
+		var newFrequencies []uint64
+		if workspace != nil {
+			newFrequencies = workspace.newFrequencies[:0]
+		} else {
+			newFrequencies = make([]uint64, 0, len(added)+len(removed))
+		}
 		for token := range added {
 			if count := buckets[token]; count > 0 { newFrequencies = append(newFrequencies, count) }
 		}
 		for token := range removed {
 			if _, alsoAdded := added[token]; alsoAdded { continue }
 			if count := buckets[token]; count > 0 { newFrequencies = append(newFrequencies, count) }
+		}
+		if workspace != nil {
+			workspace.oldFrequencies = oldFrequencies
+			workspace.newFrequencies = newFrequencies
 		}
 		histogram := mergeJoinFrequencyHistogram(
 			result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
