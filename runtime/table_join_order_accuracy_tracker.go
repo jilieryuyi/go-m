@@ -84,7 +84,8 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 	if _, exists := tracker.executionIDs[feedback.ExecutionID]; exists {
 		return fmt.Errorf("Join accuracy tracker repeats execution ID %q", feedback.ExecutionID)
 	}
-	tracker.executionOrder, expired := pushJoinAccuracyOrder(
+	var expired string
+	tracker.executionOrder, expired = pushJoinAccuracyOrder(
 		tracker.executionOrder, &tracker.executionOrderHead,
 		feedback.ExecutionID, tracker.maxSamples,
 	)
