@@ -63,7 +63,7 @@ func DiagnoseJoinOrderStageFeedbackForPlan(
 	if policy.MaxAge <= 0 {
 		return nil, JoinOrderStageFeedbackDiagnosticSummary{}, fmt.Errorf("Join feedback diagnostic maximum age must be positive")
 	}
-	if len(plan.RelationOrder) != len(relations) {
+	if len(relations) < 2 || len(plan.RelationOrder) != len(relations) {
 		return nil, JoinOrderStageFeedbackDiagnosticSummary{}, fmt.Errorf("Join feedback diagnostic plan relation count mismatch")
 	}
 	matchedStages := make(map[string]int, len(plan.RelationOrder)-1)
