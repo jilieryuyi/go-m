@@ -3137,12 +3137,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				}
 				type jointKeyPair struct { prior, candidate string }
 				pairs := make([]jointKeyPair, 0, len(connecting))
-				seenPriorKeys := make(map[string]struct{}, len(priorKeys)+len(connecting)-1)
-				seenCandidateKeys := make(map[string]struct{}, len(candidateKeys)+len(connecting)-1)
 				eligible := len(priorKeys) == 1 && len(candidateKeys) == 1
 				if eligible {
-					seenPriorKeys[priorKeys[0]] = struct{}{}
-					seenCandidateKeys[candidateKeys[0]] = struct{}{}
 					pairs = append(pairs, jointKeyPair{prior: priorKeys[0], candidate: candidateKeys[0]})
 				}
 				for _, predicateIndex := range connecting[1:] {
@@ -3163,16 +3159,6 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						eligible = false
 						break
 					}
-					if _, exists := seenPriorKeys[pPriorKeys[0]]; exists {
-						eligible = false
-						break
-					}
-					if _, exists := seenCandidateKeys[pCandidateKeys[0]]; exists {
-						eligible = false
-						break
-					}
-					seenPriorKeys[pPriorKeys[0]] = struct{}{}
-					seenCandidateKeys[pCandidateKeys[0]] = struct{}{}
 					pairs = append(pairs, jointKeyPair{prior: pPriorKeys[0], candidate: pCandidateKeys[0]})
 				}
 				// Statistics vectors have an explicit column order. Sort the
@@ -3182,6 +3168,16 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					if pairs[i].prior == pairs[j].prior { return pairs[i].candidate < pairs[j].candidate }
 					return pairs[i].prior < pairs[j].prior
 				})
+				// Sorting gives a deterministic order and also makes duplicate
+				// detection allocation-free. A composite statistic is valid only
+				// when both sides contribute distinct scalar columns.
+				for i := 1; i < len(pairs); i++ {
+					if pairs[i-1].prior == pairs[i].prior ||
+						pairs[i-1].candidate == pairs[i].candidate {
+						eligible = false
+						break
+					}
+				}
 				jointPriorKeys := make([]string, len(pairs))
 				jointCandidateKeys := make([]string, len(pairs))
 				for i, pair := range pairs {
