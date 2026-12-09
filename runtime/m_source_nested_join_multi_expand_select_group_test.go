@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -174,4 +176,69 @@ func TestMSourceNestedJoinExpandConsumersIsolateCancellationAndClose(t *testing.
 		t.Fatalf("second consumer EOF=(%t,%v), want clean EOF", ok, err)
 	}
 	if err := second.Close(); err != nil { t.Fatalf("second Close: %v", err) }
+}
+
+
+// P10-1872 runs two independent Expand traversals concurrently. Both traversals
+// demand the same lazy NestedJoin field and then iterate its nested Table.
+func TestMSourceNestedJoinExpandConcurrentConsumersShareLazyNestedTableSafely(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, label = "alpha"],
+			[key = 1, label = "beta"],
+			[key = 1, label = "gamma"]
+		}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expanded = Table.ExpandTableColumn(joined, "matches", {"label"}, {"label"})
+	in
+		expanded`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("expanded result kind=%v, want table", value.Kind()) }
+
+	const consumers = 2
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, consumers)
+	for consumer := 0; consumer < consumers; consumer++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			iterator, err := table.Iterate()
+			if err != nil { errs <- fmt.Errorf("consumer %d Iterate: %w", id, err); return }
+			defer func() {
+				if closeErr := iterator.Close(); closeErr != nil { errs <- fmt.Errorf("consumer %d Close: %w", id, closeErr) }
+			}()
+			<-start
+			ctx := NewEvaluationContext()
+			want := []string{"alpha", "beta", "gamma"}
+			for index, expected := range want {
+				row, ok, nextErr := iterator.Next(ctx)
+				if nextErr != nil || !ok {
+					errs <- fmt.Errorf("consumer %d row %d: Next=(%t,%v)", id, index, ok, nextErr)
+					return
+				}
+				field, found, fieldErr := row.FieldWithContext("label", ctx)
+				if fieldErr != nil || !found {
+					errs <- fmt.Errorf("consumer %d row %d: label found=%t err=%v", id, index, found, fieldErr)
+					return
+				}
+				got, textOK := field.Text()
+				if !textOK || got != expected {
+					errs <- fmt.Errorf("consumer %d row %d label=%q, want %q", id, index, got, expected)
+					return
+				}
+			}
+			if _, ok, nextErr := iterator.Next(ctx); nextErr != nil || ok {
+				errs <- fmt.Errorf("consumer %d EOF=(%t,%v), want clean EOF", id, ok, nextErr)
+			}
+		}(consumer)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
 }
