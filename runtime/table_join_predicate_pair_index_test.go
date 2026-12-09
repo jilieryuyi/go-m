@@ -339,3 +339,38 @@ var (
 	joinOrderPredicatePairIndexBenchmarkSink joinOrderPredicatePairIndex
 	joinOrderLegacyPairIndexBenchmarkSink [][][]int
 )
+
+func TestJoinOrderPredicatePairIndexCSREmptyInput(t *testing.T) {
+	index := buildJoinOrderPredicatePairIndex(12, nil)
+	if len(index.offsets) != 12*12+1 {
+		t.Fatalf("offset count=%d, want %d", len(index.offsets), 12*12+1)
+	}
+	if len(index.predicateIDs) != 0 {
+		t.Fatalf("predicate IDs=%v, want empty", index.predicateIDs)
+	}
+	for cell, offset := range index.offsets {
+		if offset != 0 {
+			t.Fatalf("empty index offset[%d]=%d, want 0", cell, offset)
+		}
+	}
+}
+
+func TestJoinOrderPredicatePairIndexCSRPreservesInputOrder(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "first", RightKey: "first"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "other", RightKey: "other"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "second", RightKey: "second"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "third", RightKey: "third"},
+	}
+	index := buildJoinOrderPredicatePairIndex(3, predicates)
+	start, end := index.offsets[1], index.offsets[2]
+	got := index.predicateIDs[start:end]
+	if len(got) != 3 {
+		t.Fatalf("pair bucket=%v, want three predicates", got)
+	}
+	for i, want := range []int{0, 2, 3} {
+		if got[i] != want {
+			t.Fatalf("pair bucket[%d]=%d, want %d", i, got[i], want)
+		}
+	}
+}
