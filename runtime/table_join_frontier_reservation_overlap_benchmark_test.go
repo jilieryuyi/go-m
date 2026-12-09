@@ -59,13 +59,25 @@ func BenchmarkJoinOrderReservationWinnerOverlap(b *testing.B) {
 			for index, state := range states {
 				ranked[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
 			}
-			for _, sourceKind := range []string{"state_backed", "ranked_precomputed"} {
+			for _, sourceKind := range []string{"state_backed", "ranked_precomputed", "ranked_signature_spread_004", "ranked_signature_spread_016", "ranked_signature_spread_064"} {
 				b.Run(fmt.Sprintf("winner_spread_%03d/overlap_%s/%s", winnerSpread, overlapMode, sourceKind), func(b *testing.B) {
 					source := joinOrderFrontierCandidateSource{workspace: new(joinOrderSignatureWorkspace)}
-					if sourceKind == "ranked_precomputed" {
-						source.ranked = ranked
-					} else {
+					if sourceKind == "state_backed" {
 						source.states = states
+					} else {
+						source.ranked = ranked
+						if sourceKind != "ranked_precomputed" {
+							spread := 4
+							if sourceKind == "ranked_signature_spread_016" {
+								spread = 16
+							} else if sourceKind == "ranked_signature_spread_064" {
+								spread = 64
+							}
+							source.ranked = append([]joinOrderDPRankedState(nil), ranked...)
+							for index := range source.ranked {
+								source.ranked[index].signature = fmt.Sprintf("synthetic-signature-%03d", index%spread)
+							}
+						}
 					}
 					b.ReportAllocs()
 					b.ResetTimer()
