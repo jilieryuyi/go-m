@@ -1,3 +1,4 @@
+- [P10-1831 — Account for Record.RenameFields UseNull growth](docs/P10-1831.md)
 - [P10-1830 — Budget Record.FieldNames output materialization](docs/P10-1830.md)
 - [P10-1828 — List.Accumulate lifecycle and budget fix](docs/P10-1828.md)
 - [P10-1827 — Close short-circuit boolean list iterators](docs/P10-1827.md)
