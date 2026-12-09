@@ -127,11 +127,26 @@ func TestJoinOrderFrontierTopKMatchesSortedOracle(t *testing.T) {
 						}
 					}
 					want := joinOrderFrontierRetentionSortedOracle(input, limit, reserveBaseline, stableRank)
-					got := retainJoinOrderDPFrontierGeneratedWithStableRank(
-						joinOrderFrontierCandidateSource{ranked: input},
-						limit, reserveBaseline, stableRank,
-					)
-					t.Run(fmt.Sprintf("count-%d/limit-%d/baseline-%t/reverse-%t", count, limit, reserveBaseline, reverse), func(t *testing.T) {
+					name := fmt.Sprintf("count-%d/limit-%d/baseline-%t/reverse-%t", count, limit, reserveBaseline, reverse)
+					t.Run(name+"/ranked-source", func(t *testing.T) {
+						got := retainJoinOrderDPFrontierGeneratedWithStableRank(
+							joinOrderFrontierCandidateSource{ranked: input},
+							limit, reserveBaseline, stableRank,
+						)
+						assertJoinOrderFrontierMatchesOracle(t, got, want)
+					})
+					states := make([]joinOrderDPState, len(input))
+					for index := range input {
+						states[index] = input[index].state
+					}
+					t.Run(name+"/state-source", func(t *testing.T) {
+						got := retainJoinOrderDPFrontierGeneratedWithStableRank(
+							joinOrderFrontierCandidateSource{
+								states: states,
+								workspace: new(joinOrderSignatureWorkspace),
+							},
+							limit, reserveBaseline, stableRank,
+						)
 						assertJoinOrderFrontierMatchesOracle(t, got, want)
 					})
 				}
