@@ -3883,42 +3883,49 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				}
 			}
 			nextMask := mask | bit
-			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
+			nextStates := states[nextMask]
+			if nextStates == nil {
+				// Most subsets retain only a handful of signatures; reserve a
+				// modest initial capacity while avoiding the repeated map growth
+				// caused by the previous zero-capacity allocation.
+				nextStates = make(map[string]joinOrderDPState, 8)
+				states[nextMask] = nextStates
+			}
 			nextSignature := signatureWorkspace.signature(next)
 			if diagnostics != nil && next.lineage != nil { next.lineage.signature = nextSignature }
-			current, hasCurrent := states[nextMask][nextSignature]
+			current, hasCurrent := nextStates[nextSignature]
 			if !hasCurrent || next.work < current.work ||
 				(next.work == current.work && compareJoinOrderByStableRank(next.order, current.order, stableRank) < 0) {
 				if hasCurrent { next.heuristic = next.heuristic || current.heuristic }
-				states[nextMask][nextSignature] = next
+				nextStates[nextSignature] = next
 			} else if hasCurrent && current.work == next.work && next.heuristic && !current.heuristic {
 				current.heuristic = true
-				states[nextMask][nextSignature] = current
+				nextStates[nextSignature] = current
 			}
 			// Keep a bounded frontier. When execution feedback is active, reserve
 			// one slot for the cheapest path that has never consumed feedback.
 			// This keeps an unmodified search lineage alive through every subset
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
-			if len(states[nextMask]) > 32 {
+			if len(nextStates) > 32 {
 				paretoPruned := 0
 				// Execution feedback is keyed by ordered-prefix fingerprints.
 				// Different paths through the same subset can therefore have
 				// different future feedback opportunities even when their current
 				// statistics appear Pareto-comparable.
 				if len(feedbackByStage) == 0 {
-					beforePareto := len(states[nextMask])
+					beforePareto := len(nextStates)
 					var beforeStates map[string]joinOrderDPState
 					if diagnostics != nil {
 						beforeStates = make(map[string]joinOrderDPState, beforePareto)
-						for signature, state := range states[nextMask] { beforeStates[signature] = state }
+						for signature, state := range nextStates { beforeStates[signature] = state }
 					}
-					pruneJoinOrderDominatedStates(states[nextMask])
-					paretoPruned = beforePareto - len(states[nextMask])
+					pruneJoinOrderDominatedStates(nextStates)
+					paretoPruned = beforePareto - len(nextStates)
 					if diagnostics != nil {
 						diagnostics.ParetoPrunedCandidates += paretoPruned
 						for signature, candidate := range beforeStates {
-							if _, kept := states[nextMask][signature]; kept { continue }
+							if _, kept := nextStates[signature]; kept { continue }
 							dominator := ""
 							witnesses := make([]string, 0, len(beforeStates))
 							for otherSignature := range beforeStates {
@@ -3955,7 +3962,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				}
 				frontierCandidates = frontierCandidates[:0]
 				matchedFeedback := 0
-				for signature, candidateState := range states[nextMask] {
+				for signature, candidateState := range nextStates {
 					frontierCandidates = append(frontierCandidates, joinOrderDPRankedState{
 						state: candidateState,
 						signature: signature,
@@ -4015,7 +4022,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					diagnostics.RetentionEvents[len(diagnostics.RetentionEvents)-1].ParetoPrunedCandidates = paretoPruned
 				}
 				if len(frontierCandidates) > budget {
-					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					nextStates = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
 						budget, len(feedbackByStage) > 0, stableRank)
 					if diagnostics != nil {
@@ -4029,7 +4036,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						rankBySignature := make(map[string]int, len(ranked))
 						for rank, item := range ranked { if _, exists := rankBySignature[item.signature]; !exists { rankBySignature[item.signature] = rank+1 } }
 						for _, item := range frontierCandidates {
-							if _, kept := states[nextMask][item.signature]; kept { continue }
+							if _, kept := nextStates[item.signature]; kept { continue }
 							reason := "top-k-rank-cutoff"
 							if rankBySignature[item.signature] <= budget { reason = "reservation-displacement" }
 							if len(diagnostics.CandidateDecisions) < joinOrderFrontierExplainCandidateDecisionLimit {
@@ -4047,10 +4054,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 								diagnostics.OmittedCandidateDecisions++
 							}
 						}
-						diagnostics.CandidatesAfterRetention += len(states[nextMask])
+						diagnostics.CandidatesAfterRetention += len(nextStates)
 					}
 				} else if diagnostics != nil {
-					diagnostics.CandidatesAfterRetention += len(states[nextMask])
+					diagnostics.CandidatesAfterRetention += len(nextStates)
 				}
 			}
 			}
