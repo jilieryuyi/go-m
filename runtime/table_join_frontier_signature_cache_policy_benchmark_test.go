@@ -45,10 +45,13 @@ func BenchmarkJoinOrderFrontierSignatureCachePolicy(b *testing.B) {
 						if cache {
 							source.prepareSignatureCache()
 						}
+						// Two passes model the repeated candidate visits made by
+						// reservation after the initial Top-K scan. The cache is
+						// prepared only in the bounded-cache arm.
 						joinOrderFrontierReservationWinnerBenchmarkSink =
-							retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-								source, limit, true, nil,
-							)
+							retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, true, nil)
+						joinOrderFrontierReservationWinnerBenchmarkSink =
+							retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, true, nil)
 					}
 				})
 			}
