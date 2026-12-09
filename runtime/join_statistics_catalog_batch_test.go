@@ -112,3 +112,62 @@ func TestJoinStatisticsCatalogApplyDeltasAndPublishRejectsEmptyAndStaleBatches(t
 		t.Fatalf("non-increasing source version should be rejected: published=%v err=%v", published, err)
 	}
 }
+
+
+func TestJoinStatisticsCatalogBatchWorkspacePreservesBaseSnapshotAcrossRepeatedBucketChanges(t *testing.T) {
+	initial := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseRevision, err := catalog.Publish("events", 80, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deltas := []TableJoinStatisticsDelta{
+		batchDeltaForTest("C", "C"),
+		batchDeltaForTest("C"),
+		{
+			RowsAdded: 1,
+			RowsRemoved: 1,
+			AddedKeyFrequencyByValue: map[string]map[string]uint64{
+				key: {"D": 1}, composite: {"tenant-D/account-D": 1},
+			},
+			RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+				key: {"C": 1}, composite: {"tenant-C/account-C": 1},
+			},
+		},
+	}
+	nextRevision, published, err := catalog.ApplyDeltasAndPublish("events", baseRevision, 81, deltas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !published {
+		t.Fatal("batch did not publish")
+	}
+
+	base, ok := catalog.GetByRevision("events", baseRevision)
+	if !ok {
+		t.Fatal("base snapshot was not retained")
+	}
+	if !reflect.DeepEqual(base.Statistics, initial) {
+		t.Fatalf("batch workspace mutated base snapshot: got=%+v want=%+v", base.Statistics, initial)
+	}
+	updated, ok := catalog.GetByRevision("events", nextRevision)
+	if !ok {
+		t.Fatal("updated snapshot missing")
+	}
+	if updated.Statistics.Relation.Rows != 5 {
+		t.Fatalf("updated rows = %d, want 5", updated.Statistics.Relation.Rows)
+	}
+	if updated.Statistics.Relation.KeyFrequencyByValue[key]["C"] != 2 ||
+		updated.Statistics.Relation.KeyFrequencyByValue[key]["D"] != 1 {
+		t.Fatalf("repeated bucket changes produced wrong distribution: %v", updated.Statistics.Relation.KeyFrequencyByValue[key])
+	}
+	if err := ValidateTableJoinStatistics(updated.Statistics); err != nil {
+		t.Fatalf("workspace result invalid: %v", err)
+	}
+}
