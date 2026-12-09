@@ -391,3 +391,8 @@ Added a regression for recovery that repairs and file-syncs an interrupted JSONL
 ## P10-1784 — Append after recovery directory-sync failure
 
 Added a cross-instance regression where recovery repairs and file-syncs a torn JSONL tail but parent-directory sync fails, then a stale repository appends the next consecutive decision. The test verifies refresh-before-validation, exact sequence preservation, and equivalent history after reopening. The regression is committed but has not been executed locally. A rerun of the latest failed Actions jobs was requested; completion and logs are not yet verified. No test, race, vet, fuzz, or build success is claimed. Details: `docs/P10-1784.md`.
+
+
+## P10-1785 — Batch append after recovery directory-sync failure
+
+Added a multi-instance regression covering AppendBatch after recovery repairs a torn JSONL tail but parent-directory synchronization fails. It verifies refresh-before-validation, ordered batch publication, and exact history reconstruction after reopening. The test is committed but has not been executed locally. GitHub Actions jobs continue to fail without accessible step summaries; job-log retrieval returns 404. No test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1785.md.
