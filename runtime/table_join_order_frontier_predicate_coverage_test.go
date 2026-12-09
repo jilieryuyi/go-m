@@ -182,3 +182,57 @@ func TestValidateJoinOrderFrontierExplainRequiresCompleteDominatorAncestry(t *te
 		t.Fatal("dominator ancestry with an inconsistent omitted-step count was accepted")
 	}
 }
+
+func TestValidateJoinOrderFrontierExplainHandlesTruncatedDominatorAncestry(t *testing.T) {
+	const relationCount = 10
+	relations := make([]JoinOrderRelation, relationCount)
+	predicates := make([]JoinOrderPredicate, relationCount-1)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{Name: fmt.Sprintf("r%d", i), Rows: 1000, DistinctKeys: map[string]uint64{fmt.Sprintf("k%d", i): 100}}
+		if i == 0 { continue }
+		key := fmt.Sprintf("k%d", i)
+		relations[i-1].DistinctKeys[key] = 100
+		predicates[i-1] = JoinOrderPredicate{LeftRelation: i-1, RightRelation: i, LeftKey: key, RightKey: key}
+	}
+	parentOrder := make([]int, relationCount-1)
+	candidateOrder := make([]int, relationCount)
+	for i := range candidateOrder { candidateOrder[i] = i; if i < relationCount-1 { parentOrder[i] = i } }
+	parentAncestry := make([]JoinOrderFrontierCandidateAncestryStep, 0, 8)
+	for relationIndex := 1; relationIndex < relationCount-1; relationIndex++ {
+		parentAncestry = append(parentAncestry, JoinOrderFrontierCandidateAncestryStep{
+			Signature: fmt.Sprintf("parent-%d", relationIndex), RelationIndex: relationIndex,
+			RelationName: relations[relationIndex].Name, PredicateIndexes: []int{relationIndex-1},
+			EstimatedRows: uint64(1000-relationIndex*10), EstimatedWork: uint64(2000-relationIndex*10),
+		})
+	}
+	dominatorAncestry := make([]JoinOrderFrontierCandidateAncestryStep, 0, 8)
+	for relationIndex := 2; relationIndex < relationCount; relationIndex++ {
+		dominatorAncestry = append(dominatorAncestry, JoinOrderFrontierCandidateAncestryStep{
+			Signature: fmt.Sprintf("dominator-%d", relationIndex), RelationIndex: relationIndex,
+			RelationName: relations[relationIndex].Name, PredicateIndexes: []int{relationIndex-1},
+			EstimatedRows: uint64(500-relationIndex*10), EstimatedWork: uint64(900-relationIndex*10),
+		})
+	}
+	decision := JoinOrderFrontierCandidateDecision{
+		Signature: "candidate", RelationOrder: candidateOrder, EstimatedRows: 1000, EstimatedWork: 2000,
+		Reason: "pareto-dominated", DominatedBySignature: "dominator-9",
+		ParentSignature: "parent-8", ParentRelationOrder: parentOrder,
+		ParentEstimatedRows: 920, ParentEstimatedWork: 1920, AddedRelationIndex: 9, PredicateIndexes: []int{8},
+		ParentAncestry: parentAncestry, OmittedParentAncestrySteps: 1,
+		DominatorAncestry: dominatorAncestry, OmittedDominatorAncestrySteps: 2,
+	}
+	if err := validateJoinOrderFrontierCandidateDecision(decision, relations, predicates); err != nil {
+		t.Fatalf("valid truncated ancestry rejected: %v", err)
+	}
+	mutated := decision
+	mutated.DominatorAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.DominatorAncestry...)
+	mutated.DominatorAncestry[0].PredicateIndexes = nil
+	if err := validateJoinOrderFrontierCandidateDecision(mutated, relations, predicates); err == nil {
+		t.Fatal("truncated dominator ancestry with a missing prefix-connecting predicate was accepted")
+	}
+	mutated = decision
+	mutated.OmittedDominatorAncestrySteps = 1
+	if err := validateJoinOrderFrontierCandidateDecision(mutated, relations, predicates); err == nil {
+		t.Fatal("truncated dominator ancestry with an incorrect omitted-prefix count was accepted")
+	}
+}
