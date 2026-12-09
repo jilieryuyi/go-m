@@ -3076,6 +3076,17 @@ func shouldUseJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOr
 	return pairCount*2 >= possiblePairs
 }
 
+// joinOrderExpandableRelationMask returns only unjoined relations adjacent to
+// the current prefix. The DP uses this mask to avoid scanning every relation
+// for every state, which is especially useful for sparse join graphs.
+func joinOrderExpandableRelationMask(mask uint64, order []int, neighborMasks []uint16) uint64 {
+	var candidates uint64
+	for _, relation := range order {
+		candidates |= uint64(neighborMasks[relation])
+	}
+	return candidates &^ mask
+}
+
 func appendJoinOrderConnectingPredicatesFromAdjacency(
 	dst []int, candidate int, prefix []int, adjacent [][]int, predicates []JoinOrderPredicate,
 ) []int {
@@ -3239,6 +3250,11 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	usePredicatePairIndex := shouldUseJoinOrderPredicatePairIndex(len(relations), predicates)
 	var predicatesByPair joinOrderPredicatePairIndex
 	var adjacent [][]int
+	neighborMasks := make([]uint16, len(relations))
+	for _, predicate := range predicates {
+		neighborMasks[predicate.LeftRelation] |= uint16(1) << predicate.RightRelation
+		neighborMasks[predicate.RightRelation] |= uint16(1) << predicate.LeftRelation
+	}
 	if usePredicatePairIndex {
 		predicatesByPair = buildJoinOrderPredicatePairIndex(len(relations), predicates)
 		if diagnostics != nil {
@@ -3439,9 +3455,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		for _, signature := range signatures {
 			state := subsetStates[signature]
 			if len(state.order) == len(relations) { continue }
-			for candidate := range relations {
-			bit := uint64(1) << candidate
-			if mask&bit != 0 { continue }
+			candidateMask := joinOrderExpandableRelationMask(mask, state.order, neighborMasks)
+			for candidateMask != 0 {
+			candidate := bits.TrailingZeros64(candidateMask)
+			candidateMask &= candidateMask - 1
 			connecting := connectingScratch[:0]
 			if usePredicatePairIndex {
 				connecting = appendJoinOrderConnectingPredicates(connecting, candidate, state.order, predicatesByPair)
