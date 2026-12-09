@@ -101,3 +101,26 @@ func RetainJoinExecutionFeedback(
 	result.Retained = candidates
 	return result, nil
 }
+
+
+// CalibrateRetainedJoinExecutionFeedback applies retention before computing
+// medians and spread. This is the preferred bounded-history entry point for
+// callers that keep execution feedback across repeated optimizer runs.
+func CalibrateRetainedJoinExecutionFeedback(
+	planID string,
+	samples []JoinExecutionFeedback,
+	retentionPolicy JoinExecutionFeedbackRetentionPolicy,
+) (JoinExecutionCalibration, JoinExecutionFeedbackRetentionResult, error) {
+	retained, err := RetainJoinExecutionFeedback(planID, samples, retentionPolicy)
+	if err != nil {
+		return JoinExecutionCalibration{}, JoinExecutionFeedbackRetentionResult{}, err
+	}
+	if len(retained.Retained) == 0 {
+		return JoinExecutionCalibration{}, retained, fmt.Errorf("Join feedback retention produced no samples for calibration")
+	}
+	calibration, err := CalibrateJoinExecutionFeedback(retained.Retained)
+	if err != nil {
+		return JoinExecutionCalibration{}, retained, err
+	}
+	return calibration, retained, nil
+}
