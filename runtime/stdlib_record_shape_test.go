@@ -711,7 +711,7 @@ func TestRecordRenameFieldsReservesAllPairValueSnapshotsAtomically(t *testing.T)
 		ListValue(TextValue("missingA"), TextValue("addedA")),
 		ListValue(TextValue("missingB"), TextValue("addedB")),
 	)
-	args := []Value{source, renames, TextValue("UseNull")}
+	args := []Value{source, renames, TextValue("Ignore")}
 	baseline := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	if _, err := recordRenameFields(args, baseline); err != nil {
 		t.Fatalf("baseline RenameFields: %v", err)
@@ -734,7 +734,7 @@ func TestRecordRenameFieldsReservesAllPairValueSnapshotsAtomically(t *testing.T)
 	if _, err := recordRenameFields(args, allowed); err != nil {
 		t.Fatalf("exact-budget pair-value reservation: %v", err)
 	}
-	if got := allowed.BytesConsumed(); got != beforePairValues+pairValueBytes+2*96 {
-		t.Fatalf("exact-budget RenameFields consumed %d bytes, want %d", got, beforePairValues+pairValueBytes+2*96)
+	if got := allowed.BytesConsumed(); got != beforePairValues+pairValueBytes {
+		t.Fatalf("exact-budget RenameFields consumed %d bytes, want %d", got, beforePairValues+pairValueBytes)
 	}
 }
