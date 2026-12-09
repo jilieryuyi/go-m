@@ -1570,3 +1570,47 @@ func TestJoinOrderDPDominanceGeneratedPartialOrderProperties(t *testing.T) {
 		}
 	}
 }
+
+var joinOrderSignatureBenchmarkSink string
+
+func BenchmarkJoinOrderStateSignatureWorkspaceShapes(b *testing.B) {
+	for _, keyCount := range []int{1, 4, 16} {
+		for _, valueCount := range []int{0, 1, 8} {
+			state := joinOrderDPState{
+				rows: 987654, work: 123456,
+				distinct: make(map[string]uint64, keyCount),
+				maxFrequency: make(map[string]uint64, keyCount),
+				valueFrequency: make(map[string]map[string]uint64, valueCount),
+			}
+			for i := 0; i < keyCount; i++ {
+				key := fmt.Sprintf("key-%03d", i)
+				state.distinct[key] = uint64(100 + i*17)
+				state.maxFrequency[key] = uint64(7 + i*3)
+			}
+			for i := 0; i < valueCount; i++ {
+				key := fmt.Sprintf("value-key-%03d", i)
+				buckets := make(map[string]uint64, 8)
+				for j := 0; j < 8; j++ {
+					buckets[fmt.Sprintf("value-%03d", j)] = uint64(j + i + 1)
+				}
+				state.valueFrequency[key] = buckets
+			}
+			name := fmt.Sprintf("keys_%d/value_distributions_%d", keyCount, valueCount)
+			b.Run("fresh/"+name, func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					joinOrderSignatureBenchmarkSink = joinOrderStateSignature(state)
+				}
+			})
+			b.Run("reused/"+name, func(b *testing.B) {
+				workspace := new(joinOrderSignatureWorkspace)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					joinOrderSignatureBenchmarkSink = workspace.signature(state)
+				}
+			})
+		}
+	}
+}
