@@ -189,3 +189,58 @@ func cloneJoinOrderRelationsForFeedbackTest(relations []JoinOrderRelation) []Joi
 	}
 	return cloned
 }
+
+// benchmarkJoinOrderFeedbackFixture builds a deterministic chain-shaped Join
+// graph large enough to exercise optimizer bookkeeping without I/O.
+func benchmarkJoinOrderFeedbackFixture() ([]JoinOrderRelation, []JoinOrderPredicate) {
+	const relationCount = 16
+	relations := make([]JoinOrderRelation, relationCount)
+	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+	for i := 0; i < relationCount; i++ {
+		key := "k"
+		relations[i] = JoinOrderRelation{
+			Name:         string(rune('A' + i)),
+			Rows:         uint64(1000 + i*137),
+			DistinctKeys: map[string]uint64{key: uint64(80 + i*7)},
+		}
+		if i > 0 {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: i - 1,
+				RightRelation: i,
+				LeftKey: key,
+				RightKey: key,
+			})
+		}
+	}
+	return relations, predicates
+}
+
+// BenchmarkJoinOrderOptimizerHighCardinality measures planning cost for a
+// moderately wide Join graph. Keep fixture construction outside the timer.
+func BenchmarkJoinOrderOptimizerHighCardinality(b *testing.B) {
+	relations, predicates := benchmarkJoinOrderFeedbackFixture()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := OptimizeInnerJoinOrder(relations, predicates); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkJoinOrderStageFingerprint measures the cost of deriving stable
+// stage identities independently from the optimizer's search cost.
+func BenchmarkJoinOrderStageFingerprint(b *testing.B) {
+	relations, predicates := benchmarkJoinOrderFeedbackFixture()
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
