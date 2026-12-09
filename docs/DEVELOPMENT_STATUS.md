@@ -259,3 +259,7 @@ Added a regression that replaces the JSONL journal with different valid contents
 ## P10-1761 — Append and Snapshot benchmark coverage
 
 Added three benchmark paths: target-history clone at 10,000 records, full file-backed Append against a growing journal, and file-backed Snapshot against a stable 512-record journal. Improved benchmark fixture generation to be linear rather than repeatedly replaying journal observations, and corrected fixture workload identities so multi-workload clone coverage uses distinct fingerprints. Benchmarks and tests are committed but have not been executed in this session. Details: docs/P10-1761.md.
+
+## P10-1762 — Restore bounded recovery scanner compilation
+
+Fixed the missing standard-library `bytes` import required by `findJoinAdaptiveDecisionLastNewline` in the bounded interrupted-append recovery scanner. No recovery behavior changed. The prior P10-1761 Actions run failed in all five jobs without step metadata/logs; the new commit's validation is pending. Details: `docs/P10-1762.md`.
