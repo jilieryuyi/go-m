@@ -330,3 +330,26 @@ func TestMergeJoinFrequencyHistogramSingleOutputMatchesReference(t *testing.T) {
 		}
 	}
 }
+
+
+func TestMergeJoinFrequencyHistogramOutputOwnershipAndNoOpReuse(t *testing.T) {
+	existing := []uint64{9, 7, 7, 4, 2}
+	unchanged := mergeJoinFrequencyHistogram(existing, []uint64{7, 2}, []uint64{7, 2})
+	if len(unchanged) == 0 || &unchanged[0] != &existing[0] {
+		t.Fatal("equal removal/addition multisets should reuse the existing histogram")
+	}
+
+	updated := mergeJoinFrequencyHistogram(existing, []uint64{7, 2}, []uint64{8, 3})
+	if reflect.DeepEqual(updated, existing) {
+		t.Fatal("expected histogram contents to change")
+	}
+	if len(updated) > 0 && &updated[0] == &existing[0] {
+		t.Fatal("changed histogram must not alias the immutable existing snapshot")
+	}
+	if !reflect.DeepEqual(existing, []uint64{9, 7, 7, 4, 2}) {
+		t.Fatalf("existing snapshot histogram was mutated: %v", existing)
+	}
+	if !reflect.DeepEqual(updated, []uint64{9, 8, 7, 4, 3}) {
+		t.Fatalf("unexpected merged histogram: %v", updated)
+	}
+}
