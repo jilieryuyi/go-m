@@ -598,3 +598,64 @@ func TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace(t *testing.T)
 		})
 	}
 }
+
+// TestJoinOrderReservationHighKeyCardinalityMatchesReference stresses the
+// per-key winner and continuation indexes with many future equality keys.
+// The production path deliberately has no Workspace or bounded signature
+// cache; the reference uses precomputed signatures and a separate full scan.
+func TestJoinOrderReservationHighKeyCardinalityMatchesReference(t *testing.T) {
+	for _, candidateCount := range []int{128, 512} {
+		for _, keyCount := range []int{32, 128, 256} {
+			t.Run(fmt.Sprintf("candidates_%d/keys_%d", candidateCount, keyCount), func(t *testing.T) {
+				states := make([]joinOrderDPState, candidateCount)
+				ranked := make([]joinOrderDPRankedState, candidateCount)
+				for candidateIndex := range states {
+					rows := uint64(100000 + candidateIndex*17)
+					state := joinOrderDPState{
+						work: uint64(1 + (candidateIndex*37)%candidateCount),
+						rows: rows,
+						order: []int{candidateIndex % 16, (candidateIndex*7 + 3) % 16},
+						confidenceLineage: uint16(candidateIndex % 16),
+						distinct: make(map[string]uint64, keyCount),
+						maxFrequency: make(map[string]uint64, keyCount),
+						feedbackApplied: candidateIndex%9 != 0,
+					}
+					for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+						key := fmt.Sprintf("wide-key-%03d", keyIndex)
+						// Winner groups overlap across keys, while deterministic
+						// ties exercise the stable candidate comparison.
+						winner := (keyIndex * 7) % candidateCount
+						ndv := uint64(10 + (candidateIndex*19+keyIndex*23)%candidateCount)
+						frequency := uint64(2 + (candidateIndex*11+keyIndex*5)%97)
+						if candidateIndex == winner {
+							ndv = rows
+							frequency = 1
+						}
+						state.distinct[key] = ndv
+						state.maxFrequency[key] = frequency
+					}
+					states[candidateIndex] = state
+					ranked[candidateIndex] = joinOrderDPRankedState{
+						state: state, signature: joinOrderStateSignature(state),
+					}
+				}
+				stableRank := make([]int, 16)
+				for i := range stableRank {
+					stableRank[i] = (i*5 + 3) % 16
+				}
+				for _, capacity := range []int{16, 64} {
+					for _, baseline := range []bool{false, true} {
+						got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							joinOrderFrontierCandidateSource{states: states},
+							capacity, baseline, stableRank,
+						)
+						want := referenceJoinOrderReservation(ranked, capacity, baseline, stableRank)
+						if !reflect.DeepEqual(got, want) {
+							t.Fatalf("capacity=%d baseline=%t: high-key source differs from independent reference", capacity, baseline)
+						}
+					}
+				}
+			})
+		}
+	}
+}
