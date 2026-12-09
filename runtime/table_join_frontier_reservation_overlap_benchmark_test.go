@@ -19,62 +19,64 @@ func BenchmarkJoinOrderReservationWinnerOverlap(b *testing.B) {
 	)
 	for _, winnerSpread := range []int{1, 2, 4, 16, 64, 128} {
 		for _, overlapMode := range []string{"aligned", "partial", "disjoint"} {
-		states := make([]joinOrderDPState, candidateCount)
-		for candidateIndex := range states {
-			state := joinOrderDPState{
-				rows: uint64(1000 + candidateIndex*17),
-				work: uint64(1 + (candidateIndex*7919)%100003),
-				order: []int{candidateIndex % 31, (candidateIndex*7 + 3) % 31},
-				distinct: make(map[string]uint64, keyCount),
-				maxFrequency: make(map[string]uint64, keyCount),
-			}
-			for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
-				key := fmt.Sprintf("reservation-key-%03d", keyIndex)
-				winner := keyIndex % winnerSpread
-				ndv := uint64(10 + (candidateIndex*13+keyIndex*7)%97)
-				if candidateIndex == winner {
-					ndv = 1_000_000 + uint64(keyIndex)
+			states := make([]joinOrderDPState, candidateCount)
+			for candidateIndex := range states {
+				state := joinOrderDPState{
+					rows:         uint64(1000 + candidateIndex*17),
+					work:         uint64(1 + (candidateIndex*7919)%100003),
+					order:        []int{candidateIndex % 31, (candidateIndex*7 + 3) % 31},
+					distinct:     make(map[string]uint64, keyCount),
+					maxFrequency: make(map[string]uint64, keyCount),
 				}
-				state.distinct[key] = ndv
-				skewWinner := winner
-				switch overlapMode {
-				case "partial":
-					if keyIndex%2 != 0 {
+				for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+					key := fmt.Sprintf("reservation-key-%03d", keyIndex)
+					winner := keyIndex % winnerSpread
+					ndv := uint64(10 + (candidateIndex*13+keyIndex*7)%97)
+					if candidateIndex == winner {
+						ndv = 1_000_000 + uint64(keyIndex)
+					}
+					state.distinct[key] = ndv
+
+					skewWinner := winner
+					switch overlapMode {
+					case "partial":
+						if keyIndex%2 != 0 {
+							skewWinner = (winner + 1) % winnerSpread
+						}
+					case "disjoint":
 						skewWinner = (winner + 1) % winnerSpread
 					}
-				case "disjoint":
-					skewWinner = (winner + 1) % winnerSpread
+					frequency := uint64(1_000_000)
+					if candidateIndex == skewWinner {
+						frequency = 1
+					}
+					state.maxFrequency[key] = frequency
 				}
-				frequency := uint64(1_000_000)
-				if candidateIndex == skewWinner {
-					frequency = 1
-				}
-				state.maxFrequency[key] = frequency
+				states[candidateIndex] = state
 			}
-			states[candidateIndex] = state
-		}
-		ranked := make([]joinOrderDPRankedState, len(states))
-		for index, state := range states {
-			ranked[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
-		}
-		for _, sourceKind := range []string{"state_backed", "ranked_precomputed"} {
-			b.Run(fmt.Sprintf("winner_spread_%03d/overlap_%s/%s", winnerSpread, overlapMode, sourceKind), func(b *testing.B) {
-				source := joinOrderFrontierCandidateSource{workspace: new(joinOrderSignatureWorkspace)}
-				if sourceKind == "ranked_precomputed" {
-					source.ranked = ranked
-				} else {
-					source.states = states
-				}
-				b.ReportAllocs()
-				b.ResetTimer()
-				for iteration := 0; iteration < b.N; iteration++ {
-					joinOrderFrontierReservationWinnerBenchmarkSink =
-						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-							source, frontierLimit, true, nil,
-						)
-				}
-			})
-		}
+
+			ranked := make([]joinOrderDPRankedState, len(states))
+			for index, state := range states {
+				ranked[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+			}
+			for _, sourceKind := range []string{"state_backed", "ranked_precomputed"} {
+				b.Run(fmt.Sprintf("winner_spread_%03d/overlap_%s/%s", winnerSpread, overlapMode, sourceKind), func(b *testing.B) {
+					source := joinOrderFrontierCandidateSource{workspace: new(joinOrderSignatureWorkspace)}
+					if sourceKind == "ranked_precomputed" {
+						source.ranked = ranked
+					} else {
+						source.states = states
+					}
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						joinOrderFrontierReservationWinnerBenchmarkSink =
+							retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+								source, frontierLimit, true, nil,
+							)
+					}
+				})
+			}
 		}
 	}
 }
