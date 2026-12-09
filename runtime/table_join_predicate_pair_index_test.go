@@ -681,3 +681,75 @@ func BenchmarkOptimizeInnerJoinOrderPredicateDensity(b *testing.B) {
 		}
 	}
 }
+
+
+// BenchmarkJoinOrderPredicateIndexBuildAndCollect includes index construction
+// in the timed region. Unlike the lookup-only microbenchmark, this measures
+// the one-optimization-run cost paid by the hybrid dispatcher.
+func BenchmarkJoinOrderPredicateIndexBuildAndCollect(b *testing.B) {
+	for _, relationCount := range []int{6, 8, 10, 12} {
+		for _, coverage := range []int{25, 50, 75, 100} {
+			for _, parallel := range []int{1, 4} {
+				name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d", relationCount, coverage, parallel)
+				_, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
+				prefix := make([]int, 0, relationCount-1)
+				for relation := 1; relation < relationCount; relation++ {
+					prefix = append(prefix, relation)
+				}
+				candidate := 0
+
+				b.Run(name+"/adjacency_build_and_collect", func(b *testing.B) {
+					result := make([]int, 0, len(predicates))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						adjacent := make([][]int, relationCount)
+						for predicateID, predicate := range predicates {
+							adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicateID)
+							adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], predicateID)
+						}
+						result = appendJoinOrderConnectingPredicatesFromAdjacency(
+							result[:0], candidate, prefix, adjacent, predicates,
+						)
+					}
+					joinOrderPredicateCollectionBenchmarkSink = result
+				})
+
+				b.Run(name+"/csr_build_and_collect", func(b *testing.B) {
+					result := make([]int, 0, len(predicates))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+						result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, index)
+					}
+					joinOrderPredicateCollectionBenchmarkSink = result
+				})
+
+				b.Run(name+"/hybrid_build_and_collect", func(b *testing.B) {
+					result := make([]int, 0, len(predicates))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						if shouldUseJoinOrderPredicatePairIndex(relationCount, predicates) {
+							index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+							result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, index)
+						} else {
+							adjacent := make([][]int, relationCount)
+							for predicateID, predicate := range predicates {
+								adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicateID)
+								adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], predicateID)
+							}
+							result = appendJoinOrderConnectingPredicatesFromAdjacency(
+								result[:0], candidate, prefix, adjacent, predicates,
+							)
+						}
+					}
+					joinOrderPredicateCollectionBenchmarkSink = result
+				})
+			}
+		}
+	}
+}
+
+var joinOrderPredicateCollectionBenchmarkSink []int
