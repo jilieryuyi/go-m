@@ -2,6 +2,8 @@ package runtime
 
 import (
 	stdcontext "context"
+	mathrand "math/rand"
+	"strconv"
 	"errors"
 	"testing"
 	"unsafe"
@@ -422,5 +424,95 @@ func TestRecordSelectFieldsReservesLookupMapsAtomically(t *testing.T) {
 	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+32)
 	if _, err := recordSelectFields(args, allowed); err != nil {
 		t.Fatalf("exact-budget SelectFields: %v", err)
+	}
+}
+
+
+func TestRecordRenameFieldsRandomizedPermutationDifferential(t *testing.T) {
+	rng := mathrand.New(mathrand.NewSource(1837))
+	for iteration := 0; iteration < 80; iteration++ {
+		count := 1 + rng.Intn(48)
+		names := make([]string, count)
+		destinations := make([]string, count)
+		fields := make([]LazyRecordField, count)
+		calls := 0
+		for i := 0; i < count; i++ {
+			names[i] = "field_" + strconv.Itoa(i)
+			destinations[i] = names[i]
+			value := int64(i + 1)
+			fields[i] = LazyRecordField{Name: names[i], Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				calls++
+				return NumberFromInt64(value), nil
+			})}
+		}
+		rng.Shuffle(count, func(i, j int) {
+			destinations[i], destinations[j] = destinations[j], destinations[i]
+		})
+
+		pairs := make([]Value, count)
+		for i := 0; i < count; i++ {
+			pairs[i] = ListValue(TextValue(names[i]), TextValue(destinations[i]))
+		}
+		source := lazyRecordValue(fields)
+		context := NewEvaluationContextWithLimits(nil, 1000, 1<<30)
+		result, err := recordRenameFields([]Value{source, ListValue(pairs...)}, context)
+		if err != nil {
+			t.Fatalf("iteration %d (%d fields): RenameFields: %v", iteration, count, err)
+		}
+		if calls != 0 {
+			t.Fatalf("iteration %d: RenameFields forced %d source values, want 0", iteration, calls)
+		}
+		if got, ok := result.RecordFieldCount(); !ok || got != int64(count) {
+			t.Fatalf("iteration %d: result field count=(%d,%v), want %d", iteration, got, ok, count)
+		}
+
+		for i := 0; i < count; i++ {
+			field, err := result.RecordFieldAtWithContext(int64(i), NewEvaluationContext())
+			if err != nil {
+				t.Fatalf("iteration %d field %d: %v", iteration, i, err)
+			}
+			if field.Name != destinations[i] {
+				t.Fatalf("iteration %d field %d name=%q, want %q", iteration, i, field.Name, destinations[i])
+			}
+			if got, want := field.Value.String(), strconv.Itoa(i+1); got != want {
+				t.Fatalf("iteration %d field %d value=%s, want %s", iteration, i, got, want)
+			}
+		}
+		if calls != count {
+			t.Fatalf("iteration %d: forced %d source values, want %d after ordered reads", iteration, calls, count)
+		}
+	}
+}
+
+func TestRecordRenameFieldsHighCardinalityPreservesOrderAndLaziness(t *testing.T) {
+	const count = 1024
+	fields := make([]LazyRecordField, count)
+	pairs := make([]Value, count)
+	for i := 0; i < count; i++ {
+		oldName := "source_" + strconv.Itoa(i)
+		newName := "target_" + strconv.Itoa(count-i-1)
+		value := int64(i)
+		fields[i] = LazyRecordField{Name: oldName, Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(value), nil
+		})}
+		pairs[i] = ListValue(TextValue(oldName), TextValue(newName))
+	}
+	context := NewEvaluationContextWithLimits(nil, 5000, 1<<30)
+	result, err := recordRenameFields([]Value{lazyRecordValue(fields), ListValue(pairs...)}, context)
+	if err != nil {
+		t.Fatalf("high-cardinality RenameFields: %v", err)
+	}
+	for i := 0; i < count; i++ {
+		field, err := result.RecordFieldAtWithContext(int64(i), NewEvaluationContext())
+		if err != nil {
+			t.Fatalf("field %d: %v", i, err)
+		}
+		wantName := "target_" + strconv.Itoa(count-i-1)
+		if field.Name != wantName {
+			t.Fatalf("field %d name=%q, want %q", i, field.Name, wantName)
+		}
+		if got, want := field.Value.String(), strconv.Itoa(i); got != want {
+			t.Fatalf("field %d value=%s, want %s", i, got, want)
+		}
 	}
 }
