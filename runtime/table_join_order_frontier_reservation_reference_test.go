@@ -1100,6 +1100,18 @@ func TestJoinOrderReservationManyDistinctWinnerIndexesPermutationInvariant(t *te
 	candidates[0].state.feedbackApplied = false
 	candidates[0].signature = joinOrderStateSignature(candidates[0].state)
 
+	// Establish canonical outputs from the unshuffled source. Each shuffled
+	// production result must match both its independent oracle and this
+	// canonical result; this catches accidental dependence on map iteration
+	// or candidate-source order even if the oracle shares that dependence.
+	canonical := make(map[string]map[string]joinOrderDPState)
+	for _, capacity := range []int{8, 32, 64} {
+		for _, reserveBaseline := range []bool{false, true} {
+			key := fmt.Sprintf("%d/%t", capacity, reserveBaseline)
+			canonical[key] = referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+		}
+	}
+
 	random := rand.New(rand.NewSource(0x1642))
 	for permutation := 0; permutation < permutations; permutation++ {
 		order := random.Perm(candidateCount)
@@ -1116,6 +1128,11 @@ func TestJoinOrderReservationManyDistinctWinnerIndexesPermutationInvariant(t *te
 				)
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("permutation=%d capacity=%d baseline=%t: shuffled source differs from independent reference",
+						permutation, capacity, reserveBaseline)
+				}
+				canonicalKey := fmt.Sprintf("%d/%t", capacity, reserveBaseline)
+				if !reflect.DeepEqual(got, canonical[canonicalKey]) {
+					t.Fatalf("permutation=%d capacity=%d baseline=%t: shuffled result differs from canonical source order",
 						permutation, capacity, reserveBaseline)
 				}
 			}
