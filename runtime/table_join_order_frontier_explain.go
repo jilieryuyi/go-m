@@ -9,8 +9,6 @@ import (
 const joinOrderFrontierExplainCandidateDecisionLimit = 256
 const joinOrderFrontierExplainAncestryDepthLimit = 8
 
-// JoinOrderFrontierCandidateDecision describes one actual candidate removal.
-// Signatures are opaque stable DP identities, not user-facing SQL fragments.
 // JoinOrderFrontierCandidateAncestryStep is one bounded node in a rejected
 // candidate's construction path. The path is ordered from the oldest retained
 // ancestor to the immediate parent (or to the dominator itself).
@@ -23,6 +21,8 @@ type JoinOrderFrontierCandidateAncestryStep struct {
 	EstimatedWork uint64 `json:"estimatedWork"`
 }
 
+// JoinOrderFrontierCandidateDecision describes one actual candidate removal.
+// Signatures are opaque stable DP identities, not user-facing SQL fragments.
 type JoinOrderFrontierCandidateDecision struct {
 	Signature string `json:"signature"`
 	RelationOrder []int `json:"relationOrder"`
