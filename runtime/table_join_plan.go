@@ -3091,12 +3091,32 @@ func appendJoinOrderConnectingPredicates(dst []int, candidate int, prefix []int,
 	if candidate < 0 || candidate >= byPair.relationCount {
 		return dst
 	}
+	// Count the selected buckets first so a short scratch buffer grows at most
+	// once, rather than potentially reallocating once for every prefix relation.
+	total := 0
 	for _, existing := range prefix {
 		if existing < 0 || existing >= byPair.relationCount {
 			continue
 		}
 		cell := candidate*byPair.relationCount + existing
-		dst = append(dst, byPair.predicateIDs[byPair.offsets[cell]:byPair.offsets[cell+1]]...)
+		total += byPair.offsets[cell+1] - byPair.offsets[cell]
+	}
+	if total == 0 {
+		return dst
+	}
+	needed := len(dst) + total
+	if needed > cap(dst) {
+		grown := make([]int, len(dst), needed)
+		copy(grown, dst)
+		dst = grown
+	}
+	for _, existing := range prefix {
+		if existing < 0 || existing >= byPair.relationCount {
+			continue
+		}
+		cell := candidate*byPair.relationCount + existing
+		start, end := byPair.offsets[cell], byPair.offsets[cell+1]
+		dst = append(dst, byPair.predicateIDs[start:end]...)
 	}
 	return dst
 }
