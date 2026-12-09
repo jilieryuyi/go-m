@@ -1,9 +1,9 @@
 package runtime
 
 import (
+	"math"
 	"math/big"
 	"math/rand"
-	"math"
 	"testing"
 )
 
