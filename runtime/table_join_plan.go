@@ -2772,6 +2772,7 @@ type joinOrderFrontierDiagnostics struct {
 	// Predicate collection counters expose the work performed by the hybrid
 	// edge collector without retaining per-transition diagnostic records.
 	PredicatePairIndexBuilds int
+	AdjacencyIndexBuilds int
 	AdjacencyCollectionTransitions int
 	PairIndexCollectionTransitions int
 	ConnectingPredicatesCollected int
@@ -3138,7 +3139,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires at least %d predicates", len(relations)-1)
 	}
 	preparedPredicateKeys := prepareJoinOrderPredicateKeys(predicates)
-	adjacent := make([][]int, len(relations))
+	var relationDegrees [12]int
 	for index, predicate := range predicates {
 		validKeys := preparedPredicateKeys[index].valid
 		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
@@ -3154,11 +3155,13 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		if predicate.ResidualKeyFrequencyByValue != nil && predicate.ResidualSelectivityDenominator > 0 {
 			return JoinOrderPlan{}, fmt.Errorf("exact residual key frequencies cannot be combined with rational residual selectivity: %+v", predicate)
 		}
-		adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
-		adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
+		relationDegrees[predicate.LeftRelation]++
+		relationDegrees[predicate.RightRelation]++
 	}
-	for i := range adjacent {
-		if len(adjacent[i]) == 0 { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
+	for i := range relations {
+		if relationDegrees[i] == 0 {
+			return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name)
+		}
 	}
 
 	// Index predicates by the unordered relation pair. During DP expansion,
@@ -3168,10 +3171,20 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	// priority sort remains the sole ordering decision.
 	usePredicatePairIndex := shouldUseJoinOrderPredicatePairIndex(len(relations), predicates)
 	var predicatesByPair joinOrderPredicatePairIndex
+	var adjacent [][]int
 	if usePredicatePairIndex {
 		predicatesByPair = buildJoinOrderPredicatePairIndex(len(relations), predicates)
 		if diagnostics != nil {
 			diagnostics.PredicatePairIndexBuilds++
+		}
+	} else {
+		adjacent = make([][]int, len(relations))
+		for index, predicate := range predicates {
+			adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
+			adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
+		}
+		if diagnostics != nil {
+			diagnostics.AdjacencyIndexBuilds++
 		}
 	}
 
@@ -3211,6 +3224,15 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	markConnected = func(index int) {
 		if connected[index] { return }
 		connected[index] = true
+		if usePredicatePairIndex {
+			for next := range relations {
+				cell := index*len(relations) + next
+				if predicatesByPair.offsets[cell] != predicatesByPair.offsets[cell+1] {
+					markConnected(next)
+				}
+			}
+			return
+		}
 		for _, predicateIndex := range adjacent[index] {
 			predicate := predicates[predicateIndex]
 			next := predicate.LeftRelation
