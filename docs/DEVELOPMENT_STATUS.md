@@ -263,3 +263,7 @@ Added three benchmark paths: target-history clone at 10,000 records, full file-b
 ## P10-1762 — Restore bounded recovery scanner compilation
 
 Fixed the missing standard-library `bytes` import required by `findJoinAdaptiveDecisionLastNewline` in the bounded interrupted-append recovery scanner. No recovery behavior changed. The prior P10-1761 Actions run failed in all five jobs without step metadata/logs; the new commit's validation is pending. Details: `docs/P10-1762.md`.
+
+## P10-1763 — Bounded recovery scan boundary coverage
+
+Added direct table-driven tests for empty input, multi-chunk files without newlines, offsets immediately before/at/after the 64 KiB scan boundary, last-newline selection across chunks, and a newline at EOF. Tests are committed but not executed; CI validation remains pending. Details: `docs/P10-1763.md`.
