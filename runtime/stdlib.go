@@ -448,17 +448,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return listSelectValue(a[0], a[1], ctx)
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
 			typedNativeNames(stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				iterator, err := NewListIterator(a[0], ctx)
-				if err != nil { return Value{}, fmt.Errorf("%w: List.Accumulate expects a list", ErrTypeMismatch) }
-				state := a[1]
-				for index := int64(0); ; index++ {
-					item, ok, nextErr := iterator.NextWithContext(ctx)
-					if nextErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", index, nextErr) }
-					if !ok { break }
-					state, err = invokeHostFunction(a[2], []Value{state, item}, ctx)
-					if err != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", index, err) }
-				}
-				return state, nil
+				return listAccumulateValue(a[0], a[1], a[2], ctx)
 			}), []string{"list", "any", "function"}, "any"),
 		},
 
