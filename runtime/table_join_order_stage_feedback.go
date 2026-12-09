@@ -142,7 +142,9 @@ func joinOrderStageFingerprints(
 	order []int,
 ) ([]string, error) {
 	if len(order) < 2 {
-		return nil, fmt.Errorf("Join stage fingerprint requires at least two relations")
+		// A zero- or one-relation plan has no Join stages and therefore no
+		// stage fingerprints. Match the legacy per-stage loop's empty result.
+		return []string{}, nil
 	}
 	position := make([]int, len(relations))
 	for i := range position {
