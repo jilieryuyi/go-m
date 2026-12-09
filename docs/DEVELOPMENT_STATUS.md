@@ -444,3 +444,8 @@ P10-1793 follow-up: tightened the concurrent race regression so the earlier cont
 ## P10-1794 — Recover JSONL after a writer process dies mid-append
 
 Added a Linux-only child-process regression that acquires the shared writer lifecycle gate, writes and syncs half of a JSON record without its newline, signals readiness, and is forcibly killed by the parent. The recovery path must discard only the unterminated tail, preserve the committed prefix, and allow the remaining ordered batch to be appended and reopened exactly. This is a data-write interruption test, not merely a gate-holder death test. Committed but not yet executed locally; no build, test, race, vet, or fuzz success is claimed. Details: docs/P10-1794.md.
+
+
+## P10-1795 — Preserve a synced record when the writer dies before publication
+
+Added a Linux-only process-death test at the durable-write/publication boundary. A child holds the production lifecycle gate, writes a complete newline-terminated JSONL record, calls Sync, signals readiness, and is killed before normal close/release. Recovery is run twice and must remain a no-op; reopening must retain the durable record and allow the next sequence to append exactly. Together with P10-1794 this checks both sides of the incomplete-tail versus complete-synced-record boundary. Committed but not yet executed locally; no build, test, race, vet, or fuzz success is claimed. Details: docs/P10-1795.md.
