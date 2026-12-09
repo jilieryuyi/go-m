@@ -449,3 +449,8 @@ Added a Linux-only child-process regression that acquires the shared writer life
 ## P10-1795 — Preserve a synced record when the writer dies before publication
 
 Added a Linux-only process-death test at the durable-write/publication boundary. A child holds the production lifecycle gate, writes a complete newline-terminated JSONL record, calls Sync, signals readiness, and is killed before normal close/release. Recovery is run twice and must remain a no-op; reopening must retain the durable record and allow the next sequence to append exactly. Together with P10-1794 this checks both sides of the incomplete-tail versus complete-synced-record boundary. Committed but not yet executed locally; no build, test, race, vet, or fuzz success is claimed. Details: docs/P10-1795.md.
+
+
+## P10-1796 — Retry durability barriers for an already-terminated journal
+
+Fixed a recovery retry gap: after a prior file Sync or directory Sync failure, the journal could already end in a newline, causing the next RecoverInterruptedAppend call to skip both durability barriers. The terminated-journal path now retries file Sync and directory Sync before returning repaired=false. Added regressions that assert file- and directory-sync retries are actually invoked and preserve the committed history. Details: docs/P10-1796.md. Validation remains pending; the preceding Actions rerun has not yielded usable runner/job diagnostics.
