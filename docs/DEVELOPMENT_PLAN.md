@@ -1200,3 +1200,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Preserve existing boundary-gap adaptation and confidence reservation as independent safeguards.
 - [x] Add near-boundary, remote-candidate, permutation-invariance, and capacity-boundary tests.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
+
+
+## P10-1349 — Join plan confidence/regret measurement
+
+- [x] Measure bounded-plan work regret against the independent exhaustive connected-order oracle.
+- [x] Report per-step heuristic cardinality count and confidence coverage alongside plan regret.
+- [x] Verify repeated optimization is deterministic for both relation order and confidence lineage.
+- [ ] Extend the matrix with complete exact-frequency distributions and compare confidence profiles under mixed exact/heuristic evidence.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
