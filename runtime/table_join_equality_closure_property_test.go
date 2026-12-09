@@ -149,3 +149,46 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 		}
 	}
 }
+
+
+var benchmarkJoinEqualityClosureResult map[int]bool
+
+// BenchmarkJoinOrderRedundantEqualityClosure measures closure construction as
+// the joined prefix and number of candidate edges grow.
+func BenchmarkJoinOrderRedundantEqualityClosure(b *testing.B) {
+	for _, prefixSize := range []int{4, 16, 64, 256} {
+		b.Run(fmt.Sprintf("relations_%d", prefixSize), func(b *testing.B) {
+			candidate := prefixSize
+			predicates := make([]JoinOrderPredicate, 0, prefixSize*2)
+			prefix := make([]int, prefixSize)
+			for i := range prefix {
+				prefix[i] = i
+			}
+			for relation := 0; relation+1 < prefixSize; relation++ {
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: relation, RightRelation: relation + 1,
+					LeftKey: "id", RightKey: "id",
+				})
+			}
+			firstIndex := len(predicates)
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: 0, RightRelation: candidate,
+				LeftKey: "id", RightKey: "id",
+			})
+			connecting := []int{firstIndex}
+			for relation := 1; relation < prefixSize; relation++ {
+				connecting = append(connecting, len(predicates))
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: relation, RightRelation: candidate,
+					LeftKey: "id", RightKey: "id",
+				})
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				benchmarkJoinEqualityClosureResult = joinOrderRedundantConnectingEqualities(
+					candidate, firstIndex, connecting, prefix, predicates)
+			}
+		})
+	}
+}
