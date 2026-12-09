@@ -178,3 +178,49 @@ func TestJoinOrderSignatureWorkspaceRetainsOrdinaryScratchBuffers(t *testing.T) 
 			cap(workspace.keys), keyCapacity, cap(workspace.values), valueCapacity)
 	}
 }
+
+
+// Large sources deliberately avoid the O(N) signature cache. Reservation
+// winners can nevertheless recur across several keys and across the NDV and
+// skew passes. Workspace-backed and uncached paths must retain identical
+// representatives while the sparse winner-signature memo is in use.
+func TestJoinOrderFrontierSelectedWinnerSignatureReuseAcrossReservationDimensions(t *testing.T) {
+	const candidateCount = 96
+	const keyCount = 8
+	states := make([]joinOrderDPState, candidateCount)
+	for index := range states {
+		state := joinOrderDPState{
+			rows: uint64(1000 + index*37),
+			work: uint64((index*7919)%100003 + 1),
+			order: []int{index % 13, (index * 5) % 13, (index * 7) % 13},
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("key-%02d", keyIndex)
+			state.distinct[key] = uint64(1 + (index*(keyIndex+3)+keyIndex*11)%997)
+			state.maxFrequency[key] = uint64(1 + (index*(keyIndex+5)+keyIndex*7)%int(state.rows))
+		}
+		states[index] = state
+	}
+
+	reusedWorkspace := new(joinOrderSignatureWorkspace)
+	reused := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: states, workspace: reusedWorkspace},
+		8, true, nil,
+	)
+	freshWorkspace := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)},
+		8, true, nil,
+	)
+	withoutWorkspace := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: states},
+		8, true, nil,
+	)
+	if !reflect.DeepEqual(reused, freshWorkspace) {
+		t.Fatal("selected-winner signature reuse changed the fresh-workspace frontier")
+	}
+	if !reflect.DeepEqual(reused, withoutWorkspace) {
+		t.Fatal("selected-winner signature reuse changed the workspace-free frontier")
+	}
+}
