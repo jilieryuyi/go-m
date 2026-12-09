@@ -1,3 +1,7 @@
+## P10-1469 — Linear-time Join statistics catalog eviction planning
+
+Both catalog publication paths now share a non-mutating FIFO eviction planner. It sorts eligible snapshots once and selects the oldest entries until entry-count and retained-byte budgets fit, avoiding repeated map scans as the eviction list grows. Replacement entries are excluded, and catalog mutation still occurs only after planning succeeds. Added deterministic tests for replacement exclusion, byte-budget FIFO order, impossible capacity, and planner non-mutation. Go tests were not executed in this session; validation remains pending. Details: docs/P10-1469.md.
+
 ## P10-1458 — Reuse histogram bucket key hashes
 
 Histogram fingerprinting now reuses the bucket key hash when mixing the associated frequency, eliminating a second string-hash pass per bucket while preserving the existing fingerprint values. Added a reference-equivalence regression test, expanded fused grouping/summary equivalence coverage to 512 and 1024 candidates, and added a legacy-vs-optimized microbenchmark. Test execution remains pending due hosted runner startup failures. Details: docs/P10-1458.md.
