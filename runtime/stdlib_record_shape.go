@@ -188,6 +188,9 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		oldName string
 		newName string
 	}
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields normalized pairs", int64(len(pairs)), 32); err != nil {
+		return Value{}, err
+	}
 	normalized := make([]renamePair, 0, len(pairs))
 	missingCount := int64(0)
 	renamed := make(map[string]struct{}, len(pairs))
