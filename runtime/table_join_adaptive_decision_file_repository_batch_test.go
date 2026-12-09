@@ -102,6 +102,10 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchSkipsExactRetries(t *testi
 }
 
 func TestFileJoinAdaptiveDecisionRepositoryAppendBatchEmptyIsNoop(t *testing.T) {
+	var nilRepository *FileJoinAdaptiveDecisionRepository
+	if err := nilRepository.AppendBatch(nil); err == nil {
+		t.Fatal("expected nil repository batch append error")
+	}
 	path := filepath.Join(t.TempDir(), "empty-batch.jsonl")
 	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
@@ -125,20 +129,36 @@ func countNewlines(contents []byte) int {
 	return count
 }
 
-func BenchmarkFileJoinAdaptiveDecisionRepositoryAppendBatch(b *testing.B) {
+func BenchmarkFileJoinAdaptiveDecisionRepositoryAppendBatchVsSingle(b *testing.B) {
 	const batchSize = 32
 	records := makeAppendCloneFixture(b, "batch-benchmark", batchSize)
-	b.ReportAllocs()
-	b.ResetTimer()
 	dir := b.TempDir()
-	for i := 0; i < b.N; i++ {
-		path := filepath.Join(dir, fmt.Sprintf("decisions-%d.jsonl", i))
-		repository, err := NewFileJoinAdaptiveDecisionRepository(path)
-		if err != nil {
-			b.Fatal(err)
+	b.Run("batch", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			path := filepath.Join(dir, fmt.Sprintf("batch-%d.jsonl", i))
+			repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if err := repository.AppendBatch(records); err != nil {
+				b.Fatal(err)
+			}
 		}
-		if err := repository.AppendBatch(records); err != nil {
-			b.Fatal(err)
+	})
+	b.Run("single", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			path := filepath.Join(dir, fmt.Sprintf("single-%d.jsonl", i))
+			repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+			if err != nil {
+				b.Fatal(err)
+			}
+			for _, record := range records {
+				if err := repository.Append(record); err != nil {
+					b.Fatal(err)
+				}
+			}
 		}
-	}
+	})
 }
