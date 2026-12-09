@@ -2254,3 +2254,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `BenchmarkJoinOrderFrontierReservationCandidateScale`: candidate counts 128/256/512/1024, key counts 4/32, sparse-winner versus many-winner distributions, and reused-Workspace versus no-Workspace paths. The frontier limit is fixed at 32; fixture construction is outside the timed region and allocation reporting is enabled.
 - The matrix is designed to expose scaling and allocation changes across the bounded-cache threshold and larger sparse-winner workloads. No performance conclusion is recorded until repeated benchmark samples are collected.
 - GitHub Actions remains unable to allocate runners in the latest observed run (`runner_id=0`, zero steps); benchmark and test execution are therefore unverified.
+
+## P10-1576 — High-cardinality reservation allocation coverage
+
+- Extended `BenchmarkJoinOrderFrontierReservationCandidateScale` to 4, 32, 128, and 256 future equality keys while retaining candidate counts 128/256/512/1024, sparse/many-winner distributions, and reused-Workspace/no-Workspace modes.
+- This increases pressure on `byKey`, `bySignature`, and continuation storage without changing production behavior. Fixture setup remains outside the timed region; `ReportAllocs` remains enabled.
+- No allocation or latency improvement is claimed. The latest Actions runs still fail before runner allocation (`runner_id=0`, zero steps), so the expanded benchmark and tests are pending execution.
