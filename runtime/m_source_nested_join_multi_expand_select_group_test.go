@@ -242,3 +242,57 @@ func TestMSourceNestedJoinExpandConcurrentConsumersShareLazyNestedTableSafely(t 
 		t.Error(err)
 	}
 }
+
+
+// P10-1873 verifies that one Expand consumer exhausting its own byte budget
+// cannot poison a sibling traversal or prevent a later retry with a larger
+// EvaluationContext.
+func TestMSourceNestedJoinExpandConsumersIsolateByteBudgets(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, label = "alpha"],
+			[key = 1, label = "beta"]
+		}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expanded = Table.ExpandTableColumn(joined, "matches", {"label"}, {"label"})
+	in
+		expanded`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("expanded result kind=%v, want table", value.Kind()) }
+	limitedIterator, err := table.Iterate()
+	if err != nil { t.Fatalf("limited Iterate: %v", err) }
+	defer limitedIterator.Close()
+	healthyIterator, err := table.Iterate()
+	if err != nil { t.Fatalf("healthy Iterate: %v", err) }
+	defer healthyIterator.Close()
+
+	limited := NewEvaluationContextWithLimits(nil, 100, 47)
+	if _, ok, err := limitedIterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited consumer Next=(%t,%v), want byte-limit error", ok, err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("limited consumer retained %d bytes after failed working-set reservation, want 0", got)
+	}
+
+	readLabel := func(name string, iterator TableRowIterator, ctx *EvaluationContext, want string) {
+		t.Helper()
+		row, ok, err := iterator.Next(ctx)
+		if err != nil || !ok { t.Fatalf("%s Next=(%t,%v), want row", name, ok, err) }
+		field, found, err := row.FieldWithContext("label", ctx)
+		if err != nil || !found { t.Fatalf("%s label found=%t err=%v", name, found, err) }
+		got, valid := field.Text()
+		if !valid || got != want { t.Fatalf("%s label=%q valid=%t, want %q", name, got, valid, want) }
+	}
+	readLabel("healthy sibling", healthyIterator, NewEvaluationContext(), "alpha")
+	readLabel("limited consumer retry", limitedIterator, NewEvaluationContext(), "alpha")
+	readLabel("healthy sibling continuation", healthyIterator, NewEvaluationContext(), "beta")
+
+	if _, ok, err := healthyIterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("healthy sibling EOF=(%t,%v), want clean EOF", ok, err)
+	}
+	if _, ok, err := limitedIterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("limited consumer EOF=(%t,%v), want clean EOF", ok, err)
+	}
+}
