@@ -3240,7 +3240,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 
 	var bySignature map[string]int
 	var continuations []joinOrderDPRankedState
-	collectAndReserveWinners := func(skew bool) {
+	collectAndReserveWinnerIndexes := func(winnerIndexes []int) {
 		// Most partially-overlapping workloads still have only a handful of
 		// distinct winning candidates. Keep those continuations in a bounded
 		// local array and use linear signature lookup; promote to the reusable
@@ -3251,11 +3251,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		smallSourceIndexCount := 0
 		var seenSourceIndexes map[int]struct{}
 		promoted := false
-		for _, winners := range byKey {
-			indexPlusOne := winners.highestIndexPlusOne
-			if skew {
-				indexPlusOne = winners.leastSkewIndexPlusOne
-			}
+		for _, indexPlusOne := range winnerIndexes {
 			if indexPlusOne == 0 {
 				continue
 			}
@@ -3340,11 +3336,58 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		}
 	}
 
-	if !reserveUniformWinner(false) {
-		collectAndReserveWinners(false)
+	// Inspect the key-winner records once and materialize an index list only
+	// for a stage that is not uniform. This shares the map traversal between
+	// NDV and Skew while retaining their independent reservation order.
+	var ndvWinnerIndexes, skewWinnerIndexes []int
+	ndvUniformIndex, skewUniformIndex := 0, 0
+	ndvUniform, skewUniform := true, true
+	for _, winners := range byKey {
+		indexPlusOne := winners.highestIndexPlusOne
+		if indexPlusOne != 0 {
+			if ndvUniformIndex == 0 {
+				ndvUniformIndex = indexPlusOne
+			} else if ndvUniformIndex != indexPlusOne {
+				if ndvUniform {
+					ndvWinnerIndexes = make([]int, 0, len(byKey))
+					ndvWinnerIndexes = append(ndvWinnerIndexes, ndvUniformIndex)
+				}
+				ndvUniform = false
+			}
+			if !ndvUniform {
+				ndvWinnerIndexes = append(ndvWinnerIndexes, indexPlusOne)
+			}
+		}
+
+		indexPlusOne = winners.leastSkewIndexPlusOne
+		if indexPlusOne != 0 {
+			if skewUniformIndex == 0 {
+				skewUniformIndex = indexPlusOne
+			} else if skewUniformIndex != indexPlusOne {
+				if skewUniform {
+					skewWinnerIndexes = make([]int, 0, len(byKey))
+					skewWinnerIndexes = append(skewWinnerIndexes, skewUniformIndex)
+				}
+				skewUniform = false
+			}
+			if !skewUniform {
+				skewWinnerIndexes = append(skewWinnerIndexes, indexPlusOne)
+			}
+		}
 	}
-	if !reserveUniformWinner(true) {
-		collectAndReserveWinners(true)
+	if ndvUniform {
+		if ndvUniformIndex != 0 {
+			reserve(candidateAt(ndvUniformIndex - 1))
+		}
+	} else {
+		collectAndReserveWinnerIndexes(ndvWinnerIndexes)
+	}
+	if skewUniform {
+		if skewUniformIndex != 0 {
+			reserve(candidateAt(skewUniformIndex - 1))
+		}
+	} else {
+		collectAndReserveWinnerIndexes(skewWinnerIndexes)
 	}
 	return kept
 }
