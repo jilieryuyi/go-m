@@ -1,3 +1,4 @@
+- [P10-1467 — Transactional snapshot eviction and lifecycle accounting](docs/P10-1467.md)
 - [P10-1466 — Concurrent delta publication and revision fencing](docs/P10-1466.md)
 - [P10-1465 — Validate statistics snapshots around delta application](docs/P10-1465.md)
 - [P10-1464 — Reserved composite-key separator validation](docs/P10-1464.md)
