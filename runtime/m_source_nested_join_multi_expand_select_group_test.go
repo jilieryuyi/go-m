@@ -758,3 +758,31 @@ func TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors(t *testing.T) {
 		t.Fatalf("physical source Close calls after replay=%d, want exactly one", closeCalls)
 	}
 }
+
+func TestNestedIteratorWrappersPreserveClosePanicCause(t *testing.T) {
+	sourceErr := errors.New("nested source operation failure")
+	closeCalls := 0
+	probe := &p101876CloseProbeIterator{
+		closeCalls: &closeCalls,
+		nextErr: sourceErr,
+		closePanic: "nested source close panic",
+	}
+	validating := &validatingTableIterator{inner: probe}
+	transform := &transformTableIterator{inner: validating, label: "test"}
+	filter := &filterTableIterator{inner: transform}
+	outer := &distinctTableIterator{inner: filter, seen: make(map[string]struct{})}
+
+	_, ok, firstErr := outer.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, sourceErr) || !strings.Contains(firstErr.Error(), "nested source close panic") {
+		t.Fatalf("outer Next=(%t,%v), want source error and contained Close panic", ok, firstErr)
+	}
+	if !validating.closed || !transform.closed || !filter.closed || !outer.closed {
+		t.Fatalf("wrapper closure states validating=%t transform=%t filter=%t distinct=%t, want all closed",
+			validating.closed, transform.closed, filter.closed, outer.closed)
+	}
+	if closeCalls != 1 { t.Fatalf("physical source Close calls=%d, want exactly one", closeCalls) }
+	if repeated := outer.Close(); repeated != firstErr {
+		t.Fatalf("repeated outer Close=%v, want cached terminal result %v", repeated, firstErr)
+	}
+	if closeCalls != 1 { t.Fatalf("physical source Close calls after replay=%d, want exactly one", closeCalls) }
+}
