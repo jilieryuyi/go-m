@@ -405,3 +405,25 @@ func TestJoinStatisticsCatalogBatchRevisionConflictDoesNotPublish(t *testing.T) 
 		t.Fatalf("stale batch changed current snapshot: source=%d revision=%d", current.SourceVersion, current.Revision)
 	}
 }
+
+
+func TestJoinHistogramCompactCountMergePreservesInputsAndSingleFrequency(t *testing.T) {
+	existing := []uint64{9, 9, 9, 4, 4, 1}
+	removed := map[uint64]uint64{9: 2}
+	added := map[uint64]uint64{7: 3}
+	got, err := mergeJoinFrequencyHistogramCounts(existing, removed, added)
+	if err != nil { t.Fatal(err) }
+	want := []uint64{9, 7, 7, 7, 4, 4, 1}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("single-frequency merge = %v, want %v", got, want)
+	}
+	if !reflect.DeepEqual(existing, []uint64{9, 9, 9, 4, 4, 1}) {
+		t.Fatalf("merge mutated existing histogram: %v", existing)
+	}
+	if !reflect.DeepEqual(removed, map[uint64]uint64{9: 2}) {
+		t.Fatalf("merge mutated removed counts: %v", removed)
+	}
+	if !reflect.DeepEqual(added, map[uint64]uint64{7: 3}) {
+		t.Fatalf("merge mutated added counts: %v", added)
+	}
+}
