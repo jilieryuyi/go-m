@@ -295,6 +295,44 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *t
 	if err := ValidateJoinOrderFrontierExplainReport(sharedParentConflict, relations, predicates); err == nil {
 		t.Fatal("expected conflicting cross-record parent identity to be rejected")
 	}
+
+	ancestorConflict := report
+	ancestorConflict.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	foundAncestorConflict := false
+	for i := 0; i < len(ancestorConflict.CandidateDecisions) && !foundAncestorConflict; i++ {
+		first := ancestorConflict.CandidateDecisions[i]
+		if len(first.ParentAncestry) < 2 {
+			continue
+		}
+		for j := i + 1; j < len(ancestorConflict.CandidateDecisions); j++ {
+			second := ancestorConflict.CandidateDecisions[j]
+			for a, firstStep := range first.ParentAncestry {
+				for b, secondStep := range second.ParentAncestry {
+					if firstStep.Signature == "" || firstStep.Signature != secondStep.Signature ||
+						firstStep.RelationIndex != secondStep.RelationIndex ||
+						firstStep.EstimatedRows != secondStep.EstimatedRows ||
+						firstStep.EstimatedWork != secondStep.EstimatedWork {
+						continue
+					}
+					ancestorConflict.CandidateDecisions[j].ParentAncestry = append(
+						[]JoinOrderFrontierCandidateAncestryStep(nil), second.ParentAncestry...)
+					ancestorConflict.CandidateDecisions[j].ParentAncestry[b].EstimatedRows++
+					ancestorConflict.CandidateDecisions[j].ParentEstimatedRows++
+					foundAncestorConflict = true
+					break
+				}
+				if foundAncestorConflict { break }
+				_ = a
+			}
+			if foundAncestorConflict { break }
+		}
+	}
+	if !foundAncestorConflict {
+		t.Fatal("fixture did not expose a shared retained ancestor signature")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(ancestorConflict, relations, predicates); err == nil {
+		t.Fatal("expected conflicting retained ancestor identity to be rejected")
+	}
 }
 
 func TestValidateJoinOrderFrontierExplainReportRejectsInvalidRetentionDecision(t *testing.T) {
