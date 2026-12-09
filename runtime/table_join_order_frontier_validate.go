@@ -57,6 +57,77 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 			return fmt.Errorf("Join frontier candidate decision %d: %w", index, err)
 		}
 	}
+	if err := validateJoinOrderFrontierSelectedLineage(report.SelectedLineage, relations, predicates); err != nil {
+		return fmt.Errorf("Join frontier selected lineage: %w", err)
+	}
+	return nil
+}
+
+func validateJoinOrderFrontierSelectedLineage(lineage []JoinOrderFrontierLineageStep, relations []JoinOrderRelation, predicates []JoinOrderPredicate) error {
+	if len(lineage) != len(relations) {
+		return fmt.Errorf("selected lineage has %d steps for %d relations", len(lineage), len(relations))
+	}
+	seenRelations := make(map[int]struct{}, len(lineage))
+	seenSignatures := make(map[string]struct{}, len(lineage))
+	prefix := make([]int, 0, len(lineage))
+	for index, step := range lineage {
+		if step.Ordinal != index || step.Signature == "" {
+			return fmt.Errorf("step %d has an invalid ordinal or empty signature", index)
+		}
+		if step.RelationIndex < 0 || step.RelationIndex >= len(relations) {
+			return fmt.Errorf("step %d has an out-of-range relation index", index)
+		}
+		if _, exists := seenRelations[step.RelationIndex]; exists {
+			return fmt.Errorf("step %d repeats relation index %d", index, step.RelationIndex)
+		}
+		if _, exists := seenSignatures[step.Signature]; exists {
+			return fmt.Errorf("step %d repeats lineage signature %q", index, step.Signature)
+		}
+		seenRelations[step.RelationIndex] = struct{}{}
+		seenSignatures[step.Signature] = struct{}{}
+		if step.RelationName != relations[step.RelationIndex].Name {
+			return fmt.Errorf("step %d has a mismatched relation name", index)
+		}
+		prefix = append(prefix, step.RelationIndex)
+		if len(step.RelationOrder) != len(prefix) {
+			return fmt.Errorf("step %d relation order has an invalid prefix length", index)
+		}
+		for position, relationIndex := range prefix {
+			if step.RelationOrder[position] != relationIndex {
+				return fmt.Errorf("step %d relation order does not match selected prefix", index)
+			}
+		}
+		if index == 0 {
+			if len(step.PredicateIndexes) != 0 {
+				return fmt.Errorf("root step must not contain join predicates")
+			}
+			continue
+		}
+		if len(step.PredicateIndexes) == 0 {
+			return fmt.Errorf("step %d has no predicate connecting the added relation", index)
+		}
+		for _, predicateIndex := range step.PredicateIndexes {
+			if predicateIndex < 0 || predicateIndex >= len(predicates) {
+				return fmt.Errorf("step %d has an out-of-range predicate index", index)
+			}
+			predicate := predicates[predicateIndex]
+			if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
+				predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) ||
+				predicate.LeftRelation == predicate.RightRelation {
+				return fmt.Errorf("step %d references a predicate with invalid endpoints", index)
+			}
+			if predicate.LeftRelation != step.RelationIndex && predicate.RightRelation != step.RelationIndex {
+				return fmt.Errorf("step %d predicate does not reference its added relation", index)
+			}
+			other := predicate.LeftRelation
+			if other == step.RelationIndex {
+				other = predicate.RightRelation
+			}
+			if _, exists := seenRelations[other]; !exists {
+				return fmt.Errorf("step %d predicate does not connect to the selected prefix", index)
+			}
+		}
+	}
 	return nil
 }
 
