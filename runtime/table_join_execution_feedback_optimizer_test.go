@@ -44,6 +44,11 @@ func TestOptimizeInnerJoinOrderWithRepositoryFeedbackEndToEnd(t *testing.T) {
 	if result.AppliedStageFeedbackCount != 3 {
 		t.Fatalf("applied stage feedback=%d, want 3; diagnostics=%+v", result.AppliedStageFeedbackCount, result.FeedbackDiagnostics)
 	}
+	for _, diagnostic := range result.FeedbackDiagnostics {
+		if diagnostic.OptimizerWeightPercent == 0 || diagnostic.RejectedByAccuracy {
+			t.Fatalf("diagnostic omitted accuracy-gated optimizer weight: %+v", diagnostic)
+		}
+	}
 	if !result.Plan.UsedHeuristic {
 		t.Fatalf("repository feedback did not reach adaptive optimizer: %+v", result.Plan)
 	}
@@ -101,5 +106,44 @@ func TestOptimizeInnerJoinOrderWithRepositoryFeedbackRequiresSharedClock(t *test
 	)
 	if err == nil {
 		t.Fatal("expected mismatched reference time to be rejected")
+	}
+}
+
+
+func TestOptimizeInnerJoinOrderWithRepositoryFeedbackReportsAccuracyRejection(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	tables, relations, predicates, err := makeExecutableJoinPlannerWorkload(3)
+	if err != nil { t.Fatal(err) }
+	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	pipeline, err := BuildInnerJoinPipeline(tables, relations, predicates, baseline)
+	if err != nil { t.Fatal(err) }
+	var repository JoinExecutionFeedbackRepository = &JoinExecutionFeedbackStore{}
+	for i := 0; i < 3; i++ {
+		report := executeJoinPlanAndReport(t, tables, relations, predicates, baseline)
+		if _, err := RecordJoinExecutionReport(repository, report, now.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := OptimizeInnerJoinOrderWithRepositoryFeedback(
+		repository, relations, predicates, pipeline.Plan(), baseline,
+		JoinExecutionFeedbackRetentionPolicy{Now: now.Add(4*time.Minute), MaxAge: time.Hour, MaxSamples: 3},
+		JoinExecutionCalibrationPolicy{MinSamples: 3, MaxRelativeSpreadPercent: 0},
+		JoinExecutionCalibrationApplicationPolicy{MaxObservedWeightPercent: 80, WeightSampleCap: 3},
+		JoinOrderStageFeedbackPolicy{Now: now.Add(4*time.Minute), MaxAge: time.Hour},
+		JoinOrderAdaptiveFeedbackPolicy{
+			MinAccuracySamples: 99,
+			MaxMeanAbsoluteErrorPercent: 10000,
+			MaxEstimatedWorkRegressionPercent: 10000,
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	if result.AppliedStageFeedbackCount != 0 || result.Plan.UsedHeuristic {
+		t.Fatalf("inaccurate/insufficient evidence was not rejected: %+v", result)
+	}
+	for _, diagnostic := range result.FeedbackDiagnostics {
+		if !diagnostic.RejectedByAccuracy || diagnostic.OptimizerWeightPercent != 0 {
+			t.Fatalf("missing accuracy rejection diagnostics: %+v", diagnostic)
+		}
 	}
 }
