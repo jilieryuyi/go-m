@@ -1,3 +1,12 @@
+# P10-1710 — Randomized signature workspace differential
+
+- [x] Reuse one workspace across 512 deterministic generated DP-state shapes.
+- [x] Cover nil and empty maps, overlapping key domains, empty keys/values, nested histogram buckets, and repeated relation indexes.
+- [x] Compare every reused-workspace signature with the fresh encoder.
+- [x] Reconstruct logically identical maps in reverse insertion order and verify deterministic output.
+- [ ] Run the focused regression, full unit suite, race detector, and vet on a functioning Go runner.
+- [ ] Keep production encoder/cache policy unchanged until benchmark evidence identifies a material bottleneck.
+
 # P10-1661 — Reservation evidence-mode benchmarks
 
 - [x] Reuse the existing Join reservation winner benchmark conventions and allocation reporting.
