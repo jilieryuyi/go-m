@@ -3098,23 +3098,28 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				changed = true
 			}
 
-			frequency := item.state.maxFrequency[key]
-			if frequency != 0 && ndv != 0 && item.state.rows != 0 {
-				productHigh, productLow := bits.Mul64(frequency, ndv)
-				comparison := -1
-				if winners.leastSkewIndexPlusOne != 0 {
-					comparison = compareJoinOrderSkewProducts(
-						productHigh, productLow, item.state.rows,
-						winners.leastSkewProductHigh, winners.leastSkewProductLow, winners.leastSkewRows,
-					)
-				}
-				if winners.leastSkewIndexPlusOne == 0 || comparison < 0 ||
-					(comparison == 0 && lessScannedCandidate(i, &item, winners.leastSkewIndexPlusOne-1)) {
-					winners.leastSkewIndexPlusOne = i + 1
-					winners.leastSkewRows = item.state.rows
-					winners.leastSkewProductHigh = productHigh
-					winners.leastSkewProductLow = productLow
-					changed = true
+			// NDV-only plans are common when histogram/frequency feedback is
+			// unavailable. Check the map once per candidate rather than doing a
+			// string-key lookup for every distinct statistic in that case.
+			if len(item.state.maxFrequency) != 0 {
+				frequency := item.state.maxFrequency[key]
+				if frequency != 0 && ndv != 0 && item.state.rows != 0 {
+					productHigh, productLow := bits.Mul64(frequency, ndv)
+					comparison := -1
+					if winners.leastSkewIndexPlusOne != 0 {
+						comparison = compareJoinOrderSkewProducts(
+							productHigh, productLow, item.state.rows,
+							winners.leastSkewProductHigh, winners.leastSkewProductLow, winners.leastSkewRows,
+						)
+					}
+					if winners.leastSkewIndexPlusOne == 0 || comparison < 0 ||
+						(comparison == 0 && lessScannedCandidate(i, &item, winners.leastSkewIndexPlusOne-1)) {
+						winners.leastSkewIndexPlusOne = i + 1
+						winners.leastSkewRows = item.state.rows
+						winners.leastSkewProductHigh = productHigh
+						winners.leastSkewProductLow = productLow
+						changed = true
+					}
 				}
 			}
 			if changed {
