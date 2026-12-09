@@ -270,6 +270,14 @@ func TestRestoreJoinOrderAccuracyTrackerRejectsInvalidState(t *testing.T) {
 		{Version: 99, MaxSamples: 2, MaxStageFingerprints: 32},
 		{Version: 1, MaxSamples: 2, MaxStageFingerprints: 31},
 		{Version: 1, MaxSamples: 2, MaxStageFingerprints: 32, StageSamples: map[string][]uint64{"x": {1}}},
+		{
+			Version: CurrentJoinOrderAccuracySnapshotVersion, MaxSamples: 2, MaxStageFingerprints: 32,
+			StageSamples: map[string][]uint64{"x": {1}}, StageOrder: []string{"x"},
+		},
+		{
+			Version: CurrentJoinOrderAccuracySnapshotVersion, MaxSamples: 2, MaxStageFingerprints: 32,
+			ExecutionOrder: []string{"execution-without-stage"},
+		},
 	}
 	for i, candidate := range cases {
 		if _, err := RestoreJoinOrderAccuracyTracker(candidate); err == nil {
