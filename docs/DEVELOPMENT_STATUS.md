@@ -1982,3 +1982,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The shortcut rejects missing/extra vectors and non-empty frequency changes, and preserves deep detached ownership of distributions, histograms, and complete-key-vector slices.
 - Added regression tests for deep isolation and unknown-vector rejection, plus allocation benchmarks for 1/8/64 complete key vectors.
 - CI execution and benchmark measurements remain pending a functioning runner; no pass or speedup is claimed.
+
+
+## P10-1504 — Ordered delta batch failure atomicity
+
+- Added a catalog-level regression that applies one valid delta, then fails a later delta after the first key vector has already changed the private workspace.
+- Verifies the failed batch leaves the original revision, source version, and full statistics payload unchanged and publishes no target source version.
+- Retries a valid batch against the same original revision to prove aborted workspace state does not leak into the catalog or poison subsequent updates.
+- This validates the existing private-workspace/discard-on-error transaction boundary; no production mutation was required. CI execution remains unverified because Actions jobs have not reached runner steps.
