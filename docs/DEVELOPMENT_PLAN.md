@@ -1681,3 +1681,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Bypass per-vector distribution and histogram mutation work for valid no-op deltas.
 - [x] Add deep-isolation and unknown-vector regression tests plus vector-count benchmarks.
 - [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
+
+
+## P10-1504 — Ordered delta batch failure atomicity
+
+- [x] Exercise a valid first delta followed by a later delta that fails after an earlier vector has mutated the private workspace.
+- [x] Assert catalog revision, source version, and statistics remain unchanged after failure.
+- [x] Assert no target-version snapshot is visible and a valid retry against the original revision succeeds.
+- [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
