@@ -150,8 +150,9 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 				t.Fatalf("trial %d predicate %d: rollback=%v, clone=%v", trial, i, rollbackGot[i], got[i])
 			}
 		}
-		if len(rollbackWorkspace.changes) != 0 || len(rollbackWorkspace.addedNodes) != 0 {
-			t.Fatalf("trial %d: rollback workspace was not reset", trial)
+		if len(rollbackWorkspace.changes) != 0 || len(rollbackWorkspace.addedNodes) != 0 || len(rollbackWorkspace.nodeIDs) != 0 {
+			t.Fatalf("trial %d: rollback workspace was not reset: changes=%d addedNodes=%d nodeIDs=%d",
+				trial, len(rollbackWorkspace.changes), len(rollbackWorkspace.addedNodes), len(rollbackWorkspace.nodeIDs))
 		}
 		if len(sharedClosure.parent) != len(sharedClosure.nodeIDs) ||
 			len(sharedClosure.parent) != len(baseParent) || len(sharedClosure.rank) != len(baseRank) ||
