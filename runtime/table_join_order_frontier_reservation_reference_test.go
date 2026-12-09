@@ -243,3 +243,86 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 		}
 	}
 }
+
+
+// TestJoinOrderReservationCrossStageWinnerPrecedence covers candidates that
+// win several independent reservation dimensions, as well as candidates that
+// win only one dimension. It compares the optimized implementation with the
+// independent full-scan reference at both linear and heap frontier sizes.
+func TestJoinOrderReservationCrossStageWinnerPrecedence(t *testing.T) {
+	candidates := make([]joinOrderDPRankedState, 40)
+	for i := range candidates {
+		state := joinOrderDPState{
+			work: uint64(100 + i*13),
+			rows: uint64(500 + i*37),
+			order: []int{i % 8, (i*3 + 1) % 8},
+			confidenceLineage: uint16(1 + i%7),
+			distinct: make(map[string]uint64),
+			maxFrequency: make(map[string]uint64),
+			feedbackApplied: true,
+		}
+		state.distinct["ndv-shared"] = uint64(10 + i)
+		state.distinct["skew-shared"] = uint64(5 + (i*7)%31)
+		state.maxFrequency["skew-shared"] = uint64(1 + (i*11)%43)
+		state.distinct[fmt.Sprintf("sparse-%d", i%4)] = uint64(2 + i%9)
+		// Candidate 7 wins confidence, smallest rows, shared-key NDV, and
+		// has valid skew evidence. Other candidates provide independent
+		// per-key winners and tie opportunities.
+		switch i {
+		case 7:
+			state.confidenceLineage = 0
+			state.rows = 1
+			state.distinct["ndv-shared"] = 10000
+			state.distinct["skew-shared"] = 100
+			state.maxFrequency["skew-shared"] = 1
+		case 11:
+			state.distinct["ndv-shared"] = 20000
+			state.rows = 9000
+		case 19:
+			state.distinct["skew-shared"] = 200
+			state.maxFrequency["skew-shared"] = 1
+			state.rows = 10000
+		case 23:
+			state.maxFrequency["skew-shared"] = 0 // NDV only; not a skew winner.
+		}
+		candidates[i] = joinOrderDPRankedState{state: state}
+		candidates[i].signature = joinOrderStateSignature(state)
+	}
+	// Candidate zero is a protected baseline and remains a possible winner
+	// only when its statistics genuinely beat the other candidates.
+	candidates[0].state.feedbackApplied = false
+	candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+	for _, capacity := range []int{3, 6, 34, 36} {
+		for _, baseline := range []bool{false, true} {
+			stableRank := []int{3, 1, 6, 0, 7, 2, 5, 4}
+			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: candidates}, capacity, baseline, stableRank,
+			)
+			want := referenceJoinOrderReservation(candidates, capacity, baseline, stableRank)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("capacity=%d baseline=%t: cross-stage winner reservation differs from reference", capacity, baseline)
+			}
+			permuted := append([]joinOrderDPRankedState(nil), candidates...)
+			rand.New(rand.NewSource(int64(capacity*100 + boolInt(baseline)))).Shuffle(len(permuted), func(i, j int) {
+				permuted[i], permuted[j] = permuted[j], permuted[i]
+			})
+			permutedGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: permuted}, capacity, baseline, stableRank,
+			)
+			if !reflect.DeepEqual(permutedGot, got) {
+				t.Fatalf("capacity=%d baseline=%t: cross-stage winner result depends on input order", capacity, baseline)
+			}
+			if !reflect.DeepEqual(permutedGot, referenceJoinOrderReservation(permuted, capacity, baseline, stableRank)) {
+				t.Fatalf("capacity=%d baseline=%t: permuted cross-stage result differs from reference", capacity, baseline)
+			}
+		}
+	}
+}
+
+func boolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
