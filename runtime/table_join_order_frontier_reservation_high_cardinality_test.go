@@ -34,6 +34,7 @@ func joinOrderReservationHighCardinalityFixture(
 		if distribution == "sample-light" && sampled {
 			continue
 		}
+		prefix[key] = uint64(index + 1)
 		histogram[key] = uint64(index + 100)
 		selected++
 	}
