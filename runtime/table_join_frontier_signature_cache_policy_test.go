@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import (\n\t"fmt"\n\t"testing"\n)
 
 func TestJoinOrderFrontierSignatureCachePolicyBoundaries(t *testing.T) {
 	tests := []struct {
