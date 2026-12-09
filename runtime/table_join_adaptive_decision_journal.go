@@ -181,6 +181,9 @@ func (journal *JoinAdaptiveDecisionJournal) observe(
 		state = &joinAdaptiveDecisionState{incumbentPlanID: incumbent.PlanID}
 	}
 	working := *state
+	if working.nextSequence == ^uint64(0) {
+		return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join adaptive decision sequence is exhausted")
+	}
 	working.history = append([]JoinAdaptiveDecisionRecord(nil), state.history...)
 	if working.incumbentPlanID != incumbent.PlanID {
 		return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join decision baseline %q is not current incumbent %q", incumbent.PlanID, state.incumbentPlanID)
@@ -303,7 +306,8 @@ func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records [
 		if record.WorkloadID != workloadID || record.Sequence == 0 ||
 			(index > 0 && record.Sequence != records[index-1].Sequence+1) ||
 			record.ObservedAt.IsZero() || record.CandidatePlanID == "" ||
-			record.CandidateExecutionID == "" || record.IncumbentPlanID == "" {
+			record.CandidateExecutionID == "" || record.IncumbentPlanID == "" ||
+			record.IncumbentPlanID == record.CandidatePlanID {
 			return fmt.Errorf("Join adaptive decision history has invalid identity or sequence at index %d", index)
 		}
 		if record.Comparison.BaselinePlanID != record.IncumbentPlanID ||
