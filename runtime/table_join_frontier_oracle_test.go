@@ -827,3 +827,69 @@ func TestJoinOrderCompositeKeyExactFrequencyPropagation(t *testing.T) {
 		})
 	}
 }
+
+
+// TestJoinOrderRedundantEqualityClosureDistinguishesIndependentKeys exercises
+// the equality closure with multiple logical columns. An implied equality on
+// column a must not erase a new equality on column b, including when both are
+// packaged into one composite predicate.
+func TestJoinOrderRedundantEqualityClosureDistinguishesIndependentKeys(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "a", RightKey: "a"},
+		{LeftRelation: 2, RightRelation: 0, LeftKey: "a", RightKey: "a"},
+		{LeftRelation: 2, RightRelation: 1, LeftKey: "a", RightKey: "a"},
+		{LeftRelation: 2, RightRelation: 1, LeftKey: "b", RightKey: "b"},
+		{
+			LeftRelation: 2, RightRelation: 1,
+			LeftKeys: []string{"a", "b"}, RightKeys: []string{"a", "b"},
+		},
+	}
+	connecting := []int{1, 2, 3, 4}
+	redundant := joinOrderRedundantConnectingEqualities(
+		2, 1, connecting, []int{0, 1}, predicates)
+	if redundant == nil {
+		t.Fatal("expected a valid equality closure")
+	}
+	if !redundant[2] {
+		t.Fatal("transitively implied a=a equality was not recognized")
+	}
+	if redundant[3] {
+		t.Fatal("independent b=b equality was incorrectly treated as redundant")
+	}
+	if redundant[4] {
+		t.Fatal("composite equality with an independent component was treated as redundant")
+	}
+}
+
+// TestJoinOrderRedundantCompositeEqualityRequiresEveryComponent checks that
+// composite equalities are redundant only when every aligned key pair is
+// already in the same equality class.
+func TestJoinOrderRedundantCompositeEqualityRequiresEveryComponent(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{
+			LeftRelation: 0, RightRelation: 1,
+			LeftKeys: []string{"tenant", "region"}, RightKeys: []string{"tenant", "region"},
+		},
+		{
+			LeftRelation: 2, RightRelation: 0,
+			LeftKeys: []string{"tenant", "region"}, RightKeys: []string{"tenant", "region"},
+		},
+		{
+			LeftRelation: 2, RightRelation: 1,
+			LeftKeys: []string{"tenant", "region"}, RightKeys: []string{"tenant", "region"},
+		},
+		{
+			LeftRelation: 2, RightRelation: 1,
+			LeftKeys: []string{"tenant", "region"}, RightKeys: []string{"tenant", "country"},
+		},
+	}
+	connecting := []int{1, 2, 3}
+	redundant := joinOrderRedundantConnectingEqualities(
+		2, 1, connecting, []int{0, 1}, predicates)
+	if !redundant[2] {
+		t.Fatal("fully implied composite equality was not recognized")
+	}
+	if redundant[3] {
+		t.Fatal("composite equality with a non-implied region/country pair was treated as redundant")
+	}
+}
