@@ -2200,3 +2200,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Extended the eviction-heap oracle tests with a targeted lifecycle scenario: baseline candidates are never indexed as evictable; a winner is removed once; duplicate winner signals are harmless; and an empty eligible set yields no eviction victim.
 - This isolates the heap-side protection transition and baseline exclusion used by Reservation. End-to-end final-frontier/reference tests from P10-1564/1565 remain complementary; this test does not claim to expose or compare internal production reservation events.
 - CI execution remains pending because the latest workflow jobs fail before runner allocation (runner ID 0, zero steps). No passing test result is claimed.
+
+
+## P10-1568 — Cross-stage reservation winner precedence
+
+- Added `TestJoinOrderReservationCrossStageWinnerPrecedence` with deliberately distinct Confidence/Smallest Rows, NDV, and Skew winner candidates, plus sparse frequency evidence that is valid for NDV but invalid for Skew.
+- The differential test covers capacities 3/6 (linear reservation path) and 34/36 (indexed heap path), baseline protection on/off, deterministic input permutations, and independent reference agreement.
+- This tests cross-stage interactions and candidate-order stability without claiming internal event tracing of the production reservation closure. CI/local execution remains unverified; no test pass is claimed.
