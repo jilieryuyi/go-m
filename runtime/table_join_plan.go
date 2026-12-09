@@ -2610,6 +2610,11 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	pruneJoinOrderDominatedStatesFlatPartitioned(states, stats)
 }
 
+// Small frontiers retain the allocation-light linear scan. The indexed
+// heap pays off only after its slice and signature index amortize over several
+// reservation operations.
+const joinOrderFrontierEvictionHeapThreshold = 32
+
 // joinOrderFrontierEvictionHeap keeps the worst currently evictable
 // frontier state at the root. Selected reservations are removed from the heap
 // and become protected, so reserve operations do not rescan the whole frontier.
@@ -2754,26 +2759,59 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return signatureOf(left) < signatureOf(right)
 	}
 
-	// Baseline states and previously selected reservations are protected by
-	// excluding them from the eviction heap. This replaces an O(frontier)
-	// worst-candidate scan on every reservation with O(log frontier) updates.
-	evictable := newJoinOrderFrontierEvictionHeap(kept, reserveBaseline, less)
+	// Small frontiers use a protected-set linear scan to avoid allocating a
+	// heap and signature index. Larger frontiers use indexed heap maintenance,
+	// replacing repeated O(frontier) scans with O(log frontier) updates.
+	var evictable *joinOrderFrontierEvictionHeap
+	var protected map[string]struct{}
+	if len(kept) > joinOrderFrontierEvictionHeapThreshold {
+		evictable = newJoinOrderFrontierEvictionHeap(kept, reserveBaseline, less)
+	} else {
+		protected = make(map[string]struct{}, 4)
+	}
 	reserve := func(candidate joinOrderDPRankedState) {
 		candidate.signature = signatureOf(candidate)
 		if _, exists := kept[candidate.signature]; exists {
-			// Existing states are protected once selected. If the state was
-			// still evictable, remove it from the heap; otherwise it is already
-			// protected (baseline or an earlier reservation).
-			evictable.remove(candidate.signature)
+			if evictable != nil {
+				evictable.remove(candidate.signature)
+			} else {
+				protected[candidate.signature] = struct{}{}
+			}
 			return
 		}
-		worst, exists := evictable.popWorst()
+		var worst joinOrderDPRankedState
+		var exists bool
+		if evictable != nil {
+			worst, exists = evictable.popWorst()
+		} else {
+			worstSignature := ""
+			for signature, state := range kept {
+				if _, reserved := protected[signature]; reserved {
+					continue
+				}
+				if reserveBaseline && !state.feedbackApplied {
+					continue
+				}
+				item := joinOrderDPRankedState{state: state, signature: signature}
+				if !exists || less(worst, item) {
+					worst, worstSignature, exists = item, signature, true
+				}
+			}
+			if exists {
+				delete(kept, worstSignature)
+			}
+		}
 		if !exists {
 			return
 		}
-		delete(kept, worst.signature)
+		if evictable != nil {
+			delete(kept, worst.signature)
+		}
 		candidate.state.heuristic = true
 		kept[candidate.signature] = candidate.state
+		if protected != nil {
+			protected[candidate.signature] = struct{}{}
+		}
 	}
 
 	// Collect every reservation signal in one candidate pass. These
