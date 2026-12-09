@@ -3,6 +3,7 @@ package runtime
 import (
 	"math/rand"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -228,6 +229,12 @@ func TestJoinHistogramFrequencyEventCompressionMatchesBatchCancellation(t *testi
 		gotRemoved := expandJoinHistogramFrequencyCounts(removedCounts)
 		gotAdded := expandJoinHistogramFrequencyCounts(addedCounts)
 		gotRemoved, gotAdded = cancelJoinFrequencyHistogramChanges(gotRemoved, gotAdded)
+		// A one-sided event stream is intentionally returned without sorting;
+		// normalize both representations before comparing their multisets.
+		slices.Sort(wantRemoved)
+		slices.Sort(wantAdded)
+		slices.Sort(gotRemoved)
+		slices.Sort(gotAdded)
 		if !reflect.DeepEqual(gotRemoved, wantRemoved) || !reflect.DeepEqual(gotAdded, wantAdded) {
 			t.Fatalf("seed %d: compressed events differ: got removed=%v added=%v; want removed=%v added=%v", seed, gotRemoved, gotAdded, wantRemoved, wantAdded)
 		}
