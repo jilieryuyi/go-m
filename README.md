@@ -1,3 +1,4 @@
+- [P10-1483 — Differential verification and benchmark coverage for ordered delta batches](docs/P10-1483.md)
 - [P10-1482 — Concurrent-writer guarantees for atomic delta batches](docs/P10-1482.md)
 - [P10-1481 — Atomic publication of ordered Join statistics delta batches](docs/P10-1481.md)
 - [P10-1480 — Zero-copy publication for no-op Join statistics deltas](docs/P10-1480.md)
