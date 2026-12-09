@@ -323,6 +323,30 @@ func TestJoinOrderValueFrequencyForJoinedKeysSharesImmutableBuckets(t *testing.T
 }
 
 
+
+func TestJoinOrderStatsNeedRowCap(t *testing.T) {
+	tests := []struct {
+		name string
+		state joinOrderDPState
+		nextRows uint64
+		want bool
+	}{
+		{name: "initial state must establish bound", state: joinOrderDPState{rows: 100}, nextRows: 100, want: true},
+		{name: "bounded state with same rows", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 100, want: false},
+		{name: "bounded state with more rows", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 150, want: false},
+		{name: "bounded state with fewer rows", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 99, want: true},
+		{name: "empty output still caps inherited statistics", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 0, want: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := joinOrderStatsNeedRowCap(test.state, test.nextRows); got != test.want {
+				t.Fatalf("joinOrderStatsNeedRowCap() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+
 func TestJoinOrderStatsCopyOnWritePreservesParentState(t *testing.T) {
 	parent := map[string]uint64{"unchanged": 7, "changed": 11}
 	var current map[string]uint64
