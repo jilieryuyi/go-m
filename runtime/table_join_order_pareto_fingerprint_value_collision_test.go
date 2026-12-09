@@ -82,3 +82,47 @@ func TestJoinOrderParetoFingerprintGroupsDoNotAssumeEqualStatisticsValues(t *tes
 		})
 	}
 }
+
+func TestJoinOrderNestedFingerprintPreservesOuterBucketOwnership(t *testing.T) {
+	left := map[string]map[string]uint64{
+		"region": {"east": 4, "west": 6},
+		"channel": {"web": 3, "store": 7},
+	}
+	reordered := map[string]map[string]uint64{
+		"channel": {"store": 7, "web": 3},
+		"region": {"west": 6, "east": 4},
+	}
+	redistributed := map[string]map[string]uint64{
+		"region": {"web": 3, "store": 7},
+		"channel": {"east": 4, "west": 6},
+	}
+	leftSum, leftXOR := joinOrderNestedMapKeyFingerprint(left)
+	reorderedSum, reorderedXOR := joinOrderNestedMapKeyFingerprint(reordered)
+	if leftSum != reorderedSum || leftXOR != reorderedXOR {
+		t.Fatalf("fingerprint depends on Go map iteration order: left=(%d,%d) reordered=(%d,%d)", leftSum, leftXOR, reorderedSum, reorderedXOR)
+	}
+	redistributedSum, redistributedXOR := joinOrderNestedMapKeyFingerprint(redistributed)
+	if leftSum == redistributedSum && leftXOR == redistributedXOR {
+		t.Fatal("fingerprint failed to encode which outer histogram owns each bucket-key set")
+	}
+}
+
+func BenchmarkJoinOrderParetoPruningByCompatibilityDensity(b *testing.B) {
+	for _, size := range []int{64, 256} {
+		for _, groups := range []int{1, 16, 64} {
+			input := makeJoinOrderParetoPartitionedBenchmarkStates(size, groups)
+			b.Run(fmt.Sprintf("n=%d/groups=%d/pairwise", size, groups), func(b *testing.B) {
+				for i := 0; i < b.N; i++ {
+					states := cloneJoinOrderParetoTestStates(input)
+					pruneJoinOrderDominatedStatesPairwise(states, nil)
+				}
+			})
+			b.Run(fmt.Sprintf("n=%d/groups=%d/partitioned", size, groups), func(b *testing.B) {
+				for i := 0; i < b.N; i++ {
+					states := cloneJoinOrderParetoTestStates(input)
+					pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+				}
+			})
+		}
+	}
+}
