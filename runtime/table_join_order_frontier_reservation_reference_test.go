@@ -165,7 +165,7 @@ func referenceJoinOrderReservation(
 
 func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T) {
 	for scenario := 0; scenario < 64; scenario++ {
-		candidateCount := 10 + scenario%5
+		candidateCount := 42 + scenario%7
 		candidates := make([]joinOrderDPRankedState, candidateCount)
 		for i := range candidates {
 			rows := uint64(200 + (scenario*37+i*113)%5000)
@@ -195,7 +195,7 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 		}
 		candidates[0].state.feedbackApplied = false
 
-		for _, capacity := range []int{3, 4, 6} {
+		for _, capacity := range []int{3, 4, 6, 34, 36, 40} {
 			for _, baseline := range []bool{false, true} {
 				stableRank := []int{4, 1, 7, 0, 8, 2, 6, 3, 5}
 				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
