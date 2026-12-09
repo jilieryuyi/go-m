@@ -113,3 +113,79 @@ func TestFileJoinAdaptiveDecisionRecoveryTruncateFailureDoesNotServeStaleCaches(
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionAppendRejectsJournalAfterRecoveryRollbackFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery-rollback-append-reject.jsonl")
+	journal := &JoinAdaptiveDecisionJournal{}
+	now := time.Date(2026, 12, 11, 1, 20, 0, 0, time.UTC)
+	base := outcomeTestReport("rollback-append-base", "rollback-append-base-1", []int{0, 1, 2}, []uint64{100, 0})
+	candidate := outcomeTestReport("rollback-append-candidate", "rollback-append-candidate-1", []int{2, 0, 1}, []uint64{80, 0})
+	first, err := journal.Observe(base, candidate, now, JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.ExecutionID = "rollback-append-base-2"
+	candidate.ExecutionID = "rollback-append-candidate-2"
+	second, err := journal.Observe(base, candidate, now.Add(time.Minute), JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(first); err != nil {
+		t.Fatal(err)
+	}
+	// Keep an independently cached instance alive before introducing the torn tail.
+	appender, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("{\"interrupted\":")); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rollbackFailure := errors.New("injected recovery tail truncate failure")
+	recovery, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err == nil {
+		t.Fatal("opening repository over an unterminated journal should fail validation")
+	}
+	// Recovery itself can operate on a repository whose initial cache was not
+	// loaded; inject the failed truncate into that instance.
+	recovery = &FileJoinAdaptiveDecisionRepository{
+		path: path,
+		recoveryTruncate: func(*os.File, int64) error { return rollbackFailure },
+	}
+	repaired, err := recovery.RecoverInterruptedAppend()
+	if repaired || !errors.Is(err, rollbackFailure) {
+		t.Fatalf("recovery=(%v, %v), want unchanged malformed tail and truncate error", repaired, err)
+	}
+
+	if err := appender.Append(second); err == nil {
+		t.Fatal("Append accepted a journal whose interrupted tail could not be truncated")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatalf("rejected append modified malformed journal: before=%q after=%q", before, after)
+	}
+	if _, err := appender.Snapshot(first.WorkloadID); err == nil {
+		t.Fatal("Snapshot served history from a journal with an unterminated tail")
+	}
+}
