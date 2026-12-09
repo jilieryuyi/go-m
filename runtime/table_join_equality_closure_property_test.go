@@ -51,8 +51,7 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 		for i := range prefix {
 			prefix[i] = i
 		}
-		var oracleEdges [][2]joinEqualityClosureTestNode
-
+	
 		add := func(leftRelation, rightRelation int, leftKeys, rightKeys []string) int {
 			index := len(predicates)
 			predicates = append(predicates, JoinOrderPredicate{
@@ -60,12 +59,6 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 				LeftKeys: append([]string(nil), leftKeys...),
 				RightKeys: append([]string(nil), rightKeys...),
 			})
-			for i := range leftKeys {
-				oracleEdges = append(oracleEdges, [2]joinEqualityClosureTestNode{
-					{relation: leftRelation, key: leftKeys[i]},
-					{relation: rightRelation, key: rightKeys[i]},
-				})
-			}
 			return index
 		}
 
@@ -113,7 +106,7 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 		}
 
 		// Only prefix edges and the first candidate edge establish the closure.
-		closureEdges := append([][2]joinEqualityClosureTestNode(nil), oracleEdges[:0]...)
+		var closureEdges [][2]joinEqualityClosureTestNode
 		for index, predicate := range predicates {
 			if index == first {
 				for i := range predicate.LeftKeys {
