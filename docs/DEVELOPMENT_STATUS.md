@@ -1673,3 +1673,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added deterministic JSON serialization and detached plan cloning; this is a projection of an already selected plan and does not change optimizer decisions.
 - Added tests for stage mapping, decayed feedback, metadata projection, input immutability, deterministic JSON, and invalid plans.
 - Go formatting, focused/full tests, race, vet, and benchmarks remain unexecuted; no passing result is claimed.
+
+
+## P10-1359 — Pareto frontier decision diagnostics
+
+- Instrumented the actual DP path to count candidates removed by Pareto dominance pruning separately from capacity-limited Top-K truncation.
+- Added `OptimizeInnerJoinOrderWithFrontierExplain`, returning the exact selected plan plus versioned per-subset retention decisions and aggregate counters.
+- Decisions include subset relation indexes, candidate count, preceding Pareto removals, baseline/final budgets, capacity-truncated count, work spread, and boundary gaps.
+- Added plan-equivalence, feedback-mode, event-accounting, and invalid-input tests.
+- Candidate-level identities/reasons are intentionally not claimed yet: the current production Top-K path discards candidate identities. Go test execution remains unverified due CI runner allocation failures.
