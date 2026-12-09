@@ -1,3 +1,4 @@
+- [P10-1623 — Verify permutation invariance with reused signature workspace](docs/P10-1623.md)
 - [P10-1622 — Benchmark bounded Join frontier retention at scale](docs/P10-1622.md)
 - [P10-1621 — Verify Top-K retention across deterministic permutations](docs/P10-1621.md)
 - [P10-1620 — Differentially verify Top-K and baseline retention](docs/P10-1620.md)
