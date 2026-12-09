@@ -154,3 +154,8 @@ Changed JSONL terminator validation to inspect only the final byte before stream
 ## P10-1738 follow-up — lifecycle gate release diagnostics
 
 Append, Snapshot, and Compact now join shared WAL writer-lifecycle gate release errors into their returned result, including cases where the file mutation itself already succeeded. This avoids reporting an unqualified success when coordination cleanup fails. See `docs/P10-1738.md`.
+
+
+## P10-1739 — Decision journal gate-release failure propagation
+
+Added an unexported gate-acquisition seam to the file-backed adaptive decision repository and a deterministic regression covering Append, Snapshot, and Compact. Each operation must surface a lifecycle-gate release error even when its underlying file mutation or read succeeded; the test also verifies release callbacks are invoked exactly once and that append/compaction effects remain visible. Production continues to use the platform gate when the seam is unset. Go compilation and test execution remain unverified in this session; inspect Actions for actionable logs. Details: docs/P10-1739.md.
