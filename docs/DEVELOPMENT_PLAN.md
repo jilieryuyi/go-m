@@ -1,3 +1,12 @@
+# P10-1653 — Remove redundant Join winner deduplication
+
+- [x] Remove redundant source-index deduplication from the downstream Signature collector; its inputs are already unique.
+- [x] Size Signature and continuation maps/slices from the compact winner-index list.
+- [x] Remove full-key-count preallocation from the promoted source-index Signature cache.
+- [x] Preserve Signature-level deduplication, NDV/Skew ordering, and last-winner replacement behavior.
+- [ ] Run differential tests, full runtime suite, race detector, vet, and benchmark matrix on a functioning Go runner.
+- [ ] Record benchmem results before claiming a performance improvement.
+
 # P10-1652 — Deduplicate winner indexes during shared Join scan
 
 - [x] Deduplicate NDV and Skew source indexes during the shared per-key winner-map traversal.
