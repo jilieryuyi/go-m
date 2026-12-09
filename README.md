@@ -1,3 +1,4 @@
+- [P10-1672 — NDV-to-histogram promotion overlap](docs/P10-1672.md)
 - [P10-1671 — Reservation winner-map capacity strategy benchmarks](docs/P10-1671.md)
 - [P10-1670 — Join reservation key-overlap sweep](docs/P10-1670.md)
 - [P10-1669 — Disjoint equality-key cardinality growth](docs/P10-1669.md)
