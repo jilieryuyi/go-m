@@ -1,3 +1,4 @@
+- [P10-1851 — Case-sensitive RenameFields collision verification](docs/P10-1851.md)
 - [P10-1850 — Randomized RenameFields missing-policy differential coverage](docs/P10-1850.md)
 - [P10-1849 — Reuse RenameFields name index for collision validation](docs/P10-1849.md)
 - [P10-1848 — Unified Record.TransformFields name index](docs/P10-1848.md)
