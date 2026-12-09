@@ -1,3 +1,4 @@
+- [P10-1701 — CI runner recovery and validation gate](docs/P10-1701.md)
 - [P10-1697 — Discarded Signature FIFO eviction stress](docs/P10-1697.md)
 - [P10-1700 — Nullable Record.FieldOrDefault semantics](docs/P10-1700.md)
 - [P10-1698 — Discarded Signature cache capacity bounds](docs/P10-1698.md)
