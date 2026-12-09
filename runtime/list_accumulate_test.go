@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"unsafe"
 	"errors"
 	"strings"
 	"testing"
@@ -87,5 +88,47 @@ func TestListAccumulateUsesStreamingRowBudget(t *testing.T) {
 	_, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, context)
 	if !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("evaluation error = %v, want row budget limit", err)
+	}
+}
+
+
+func TestListAccumulateStandardLibraryUsesBudgetedAccumulatorDispatch(t *testing.T) {
+	calls := 0
+	accumulator := FunctionValue(&NativeFunction{
+		Name: "BudgetedStandardLibraryAccumulate",
+		Parameters: []NativeParameter{{Name: "state"}, {Name: "current"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return args[0], nil
+		},
+	})
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("accumulator", accumulator); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`List.Accumulate({1}, 0, accumulator)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, 2*slotBytes-1)
+	if _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited standard-library Accumulate error = %v, want byte limit", err)
+	}
+	if calls != 0 {
+		t.Fatalf("accumulator calls after rejected argument tuple = %d, want 0", calls)
+	}
+
+	admitted := NewEvaluationContextWithLimits(nil, 10, 2*slotBytes)
+	result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, admitted)
+	if err != nil || result.String() != "0" {
+		t.Fatalf("admitted standard-library Accumulate = %v, %v; want 0", result, err)
+	}
+	if calls != 1 {
+		t.Fatalf("accumulator calls after admitted tuple = %d, want 1", calls)
 	}
 }
