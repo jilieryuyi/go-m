@@ -7,6 +7,10 @@ import (
 
 var joinOrderDiscardedCacheBenchmarkSink int
 
+func joinOrderDiscardedCacheCapacityBenchmarkLess(left, right joinOrderDPRankedState) bool {
+	return left.state.work < right.state.work
+}
+
 // BenchmarkJoinOrderDiscardedCacheCapacity isolates the allocation trade-off
 // of the capacity hint from signature construction and Top-K heap work.
 // Unique signatures stress map growth; repeated signatures measure the
@@ -44,9 +48,7 @@ func BenchmarkJoinOrderDiscardedCacheCapacity(b *testing.B) {
 							initialCapacity: initialCapacity,
 						}
 						for _, item := range items {
-							cache.remember(item, func(left, right joinOrderDPRankedState) bool {
-								return left.state.work < right.state.work
-							})
+							cache.remember(item, joinOrderDiscardedCacheCapacityBenchmarkLess)
 						}
 						joinOrderDiscardedCacheBenchmarkSink = len(cache.entries) + len(cache.order)
 					}
