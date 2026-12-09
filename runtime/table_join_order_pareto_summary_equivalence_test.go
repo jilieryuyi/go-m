@@ -679,3 +679,71 @@ func BenchmarkJoinOrderParetoFlatPruneLargeFrontiers(b *testing.B) {
 		})
 	}
 }
+
+
+func FuzzJoinOrderParetoSummarizedDominanceMatchesExact(f *testing.F) {
+	f.Add([]byte{1, 2, 3, 4, 5, 6, 7, 8})
+	f.Add([]byte{})
+	f.Add([]byte{0, 0, 0, 0, 0, 0, 0, 0})
+	f.Add([]byte{255, 128, 64, 32, 16, 8, 4, 2, 1})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 512 {
+			data = data[:512]
+		}
+		buildState := func(offset int) joinOrderDPState {
+			state := joinOrderDPState{
+				rows: uint64(len(data)) + 1,
+				work: uint64(offset + 1),
+				feedbackApplied: offset%2 == 0,
+				heuristic: offset%3 == 0,
+				confidenceLineage: uint16(offset * 17),
+				evidenceLineage: uint64(offset) * 0x102030405,
+				coverageLineage: string([]byte{byte(offset), byte(len(data))}),
+				distinct: make(map[string]uint64),
+				maxFrequency: make(map[string]uint64),
+				valueFrequency: make(map[string]map[string]uint64),
+			}
+			for i, value := range data {
+				keyIndex := int(value) % 16
+				key := string([]byte{byte('a' + keyIndex)})
+				if (i+offset)%3 != 0 {
+					state.distinct[key] = uint64(value) + uint64(offset)
+				}
+				if (i+offset)%4 != 0 {
+					state.maxFrequency[key] = uint64(value) + uint64(offset)
+				}
+				if (i+offset)%5 != 0 {
+					outer := string([]byte{byte('A' + (keyIndex % 4))})
+					buckets := state.valueFrequency[outer]
+					if buckets == nil {
+						buckets = make(map[string]uint64)
+						state.valueFrequency[outer] = buckets
+					}
+					bucket := string([]byte{byte('k' + (i % 8))})
+					buckets[bucket] = uint64(value) + uint64(i) + uint64(offset)
+				}
+			}
+			return state
+		}
+
+		left := buildState(0)
+		right := buildState(1)
+		leftSummary := summarizeJoinOrderDPState(left)
+		rightSummary := summarizeJoinOrderDPState(right)
+		exact := joinOrderDPStateDominatesMeasured(left, right, nil)
+		summarized := joinOrderDPStateDominatesSummarized(left, right, leftSummary, rightSummary)
+		if exact != summarized {
+			t.Fatalf("summary dominance mismatch: exact=%v summarized=%v left=%+v right=%+v leftSummary=%+v rightSummary=%+v",
+				exact, summarized, left, right, leftSummary, rightSummary)
+		}
+
+		// Reverse direction is intentionally checked too: dominance is
+		// directional, and map fingerprints must reject incompatible domains
+		// symmetrically without becoming a substitute for exact checks.
+		exact = joinOrderDPStateDominatesMeasured(right, left, nil)
+		summarized = joinOrderDPStateDominatesSummarized(right, left, rightSummary, leftSummary)
+		if exact != summarized {
+			t.Fatalf("reverse summary dominance mismatch: exact=%v summarized=%v", exact, summarized)
+		}
+	})
+}
