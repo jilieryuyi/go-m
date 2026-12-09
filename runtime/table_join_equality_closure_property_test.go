@@ -209,13 +209,14 @@ func TestJoinOrderRedundantEqualityClosureRejectsInvalidFirstPredicate(t *testin
 func TestJoinOrderRedundantEqualityClosureIgnoresInvalidAdditionalIndexes(t *testing.T) {
 	predicates := []JoinOrderPredicate{
 		{LeftRelation: 0, RightRelation: 2, LeftKey: "id", RightKey: "id"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id"},
 		{LeftRelation: 1, RightRelation: 2, LeftKey: "id", RightKey: "id"},
 	}
-	got := joinOrderRedundantConnectingEqualities(2, 0, []int{0, 1, -1, len(predicates)}, []int{0, 1}, predicates)
+	got := joinOrderRedundantConnectingEqualities(2, 0, []int{0, 2, -1, len(predicates)}, []int{0, 1}, predicates)
 	if got == nil {
 		t.Fatal("expected a valid closure")
 	}
-	if !got[1] {
+	if !got[2] {
 		t.Fatalf("second equality should be implied by prefix equality and first edge; got %v", got)
 	}
 	if _, exists := got[-1]; exists {
