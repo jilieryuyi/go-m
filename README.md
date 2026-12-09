@@ -1,3 +1,4 @@
+- [P10-1779 — Append refresh after recovery sync failure](docs/P10-1779.md)
 - [P10-1778 — Concurrent recovery across instances](docs/P10-1778.md)
 - [P10-1777 — Append and recovery serialization](docs/P10-1777.md)
 - [P10-1776 — Concurrent exact batch retries](docs/P10-1776.md)
