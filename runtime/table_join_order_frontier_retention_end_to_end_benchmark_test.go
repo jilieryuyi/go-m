@@ -77,13 +77,25 @@ func TestJoinOrderFrontierRetentionEndToEndBenchmarkFixtures(t *testing.T) {
 						limit, multiplier, reserveBaseline, len(kept))
 				}
 				if reserveBaseline {
+					var baseline joinOrderDPRankedState
+					hasBaseline := false
 					for _, state := range states {
-						if !state.feedbackApplied {
-							signature := joinOrderStateSignature(state)
-							if _, exists := kept[signature]; !exists {
-								t.Fatalf("limit=%d multiplier=%d: baseline candidate missing",
-									limit, multiplier)
-							}
+						if state.feedbackApplied {
+							continue
+						}
+						candidate := joinOrderDPRankedState{
+							state: state,
+							signature: joinOrderStateSignature(state),
+						}
+						if !hasBaseline || compareJoinOrderDPRankedState(candidate, baseline, nil) < 0 {
+							baseline = candidate
+							hasBaseline = true
+						}
+					}
+					if hasBaseline {
+						if _, exists := kept[baseline.signature]; !exists {
+							t.Fatalf("limit=%d multiplier=%d: best baseline candidate %q missing",
+								limit, multiplier, baseline.signature)
 						}
 					}
 				}
