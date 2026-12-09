@@ -55,7 +55,28 @@ func BenchmarkJoinOrderCandidateEnumeration(b *testing.B) {
 			b.ReportAllocs()
 			var result uint64
 			for i := 0; i < b.N; i++ {
-				result ^= joinOrderExpandableRelationMask(workload.mask, workload.order, workload.neighbors)
+				result ^= joinOrderExpandableRelationMask(workload.mask, workload.neighbors)
+			}
+			joinOrderCandidateMaskBenchmarkSink = result
+		})
+		b.Run(workload.name+"/recompute-8-states", func(b *testing.B) {
+			b.ReportAllocs()
+			var result uint64
+			for i := 0; i < b.N; i++ {
+				for state := 0; state < 8; state++ {
+					result ^= joinOrderExpandableRelationMask(workload.mask, workload.neighbors)
+				}
+			}
+			joinOrderCandidateMaskBenchmarkSink = result
+		})
+		b.Run(workload.name+"/reuse-8-states", func(b *testing.B) {
+			b.ReportAllocs()
+			var result uint64
+			for i := 0; i < b.N; i++ {
+				candidates := joinOrderExpandableRelationMask(workload.mask, workload.neighbors)
+				for state := 0; state < 8; state++ {
+					result ^= candidates
+				}
 			}
 			joinOrderCandidateMaskBenchmarkSink = result
 		})
