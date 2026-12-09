@@ -290,13 +290,25 @@ func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records [
 	if journal == nil || workloadID == "" {
 		return fmt.Errorf("Join adaptive decision restore requires a journal and workload ID")
 	}
+	if len(records) == 0 {
+		return nil
+	}
 	state := &joinAdaptiveDecisionState{}
 	seenExecutions := make(map[string]struct{}, len(records))
 	for index, record := range records {
-		if record.WorkloadID != workloadID || record.Sequence != uint64(index+1) ||
+		if record.WorkloadID != workloadID || record.Sequence == 0 ||
+			(index > 0 && record.Sequence != records[index-1].Sequence+1) ||
 			record.ObservedAt.IsZero() || record.CandidatePlanID == "" ||
 			record.CandidateExecutionID == "" || record.IncumbentPlanID == "" {
 			return fmt.Errorf("Join adaptive decision history has invalid identity or sequence at index %d", index)
+		}
+		if record.Comparison.BaselinePlanID != record.IncumbentPlanID ||
+			record.Comparison.CandidatePlanID != record.CandidatePlanID ||
+			record.Comparison.BaselineExecutionID != record.IncumbentExecutionID ||
+			record.Comparison.CandidateExecutionID != record.CandidateExecutionID ||
+			record.IncumbentExecutionID == record.CandidateExecutionID ||
+			record.Accepted != record.Switched {
+			return fmt.Errorf("Join adaptive decision history has inconsistent evidence at sequence %d", record.Sequence)
 		}
 		if index == 0 {
 			state.incumbentPlanID = record.IncumbentPlanID
