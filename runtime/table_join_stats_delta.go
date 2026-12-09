@@ -116,17 +116,26 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 			for token, count := range buckets { detached[token] = count }
 			buckets = detached
 		}
-		changedTokens := make(map[string]struct{}, len(added)+len(removed))
-		for token := range added { changedTokens[token] = struct{}{} }
-		for token := range removed { changedTokens[token] = struct{}{} }
-		oldFrequencies := make([]uint64, 0, len(changedTokens))
-		for token := range changedTokens {
+		// Capture old frequencies without building a union set. Tokens present
+		// in both maps are visited once through added; removed-only tokens are
+		// appended in the second pass.
+		oldFrequencies := make([]uint64, 0, len(added)+len(removed))
+		for token := range added {
 			if count := buckets[token]; count > 0 { oldFrequencies = append(oldFrequencies, count) }
 		}
+		for token := range removed {
+			if _, alsoAdded := added[token]; alsoAdded { continue }
+			if count := buckets[token]; count > 0 { oldFrequencies = append(oldFrequencies, count) }
+		}
+		var removedTotal, addedTotal uint64
 		for token, count := range removed {
 			if count == 0 {
 				return TableJoinStatistics{}, fmt.Errorf("removed frequency for key vector %q token %q must be positive", key, token)
 			}
+			if math.MaxUint64-removedTotal < count {
+				return TableJoinStatistics{}, fmt.Errorf("removed frequency total overflows for key vector %q", key)
+			}
+			removedTotal += count
 			existing := buckets[token]
 			if count > existing {
 				return TableJoinStatistics{}, fmt.Errorf("statistics delta removes %d occurrences of token %q from bucket of %d", count, token, existing)
@@ -137,29 +146,27 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 			if count == 0 {
 				return TableJoinStatistics{}, fmt.Errorf("added frequency for key vector %q token %q must be positive", key, token)
 			}
+			if math.MaxUint64-addedTotal < count {
+				return TableJoinStatistics{}, fmt.Errorf("added frequency total overflows for key vector %q", key)
+			}
+			addedTotal += count
 			existing := buckets[token]
 			if math.MaxUint64-existing < count {
 				return TableJoinStatistics{}, fmt.Errorf("statistics frequency overflow for key vector %q token %q", key, token)
 			}
 			buckets[token] = existing + count
 		}
-		var total uint64
-		for token, count := range buckets {
-			if count == 0 {
-				return TableJoinStatistics{}, fmt.Errorf("zero frequency bucket for key vector %q token %q", key, token)
-			}
-			if math.MaxUint64-total < count {
-				return TableJoinStatistics{}, fmt.Errorf("statistics frequency total overflow for key vector %q", key)
-			}
-			total += count
-		}
-		if total != newRows {
-			return TableJoinStatistics{}, fmt.Errorf("statistics delta for key vector %q covers %d rows; expected %d", key, total, newRows)
+		if removedTotal != delta.RowsRemoved || addedTotal != delta.RowsAdded {
+			return TableJoinStatistics{}, fmt.Errorf("statistics delta for key vector %q removes/adds %d/%d rows; expected %d/%d", key, removedTotal, addedTotal, delta.RowsRemoved, delta.RowsAdded)
 		}
 		result.Relation.KeyFrequencyByValue[key] = buckets
 		result.Relation.DistinctKeys[key] = uint64(len(buckets))
-		newFrequencies := make([]uint64, 0, len(changedTokens))
-		for token := range changedTokens {
+		newFrequencies := make([]uint64, 0, len(added)+len(removed))
+		for token := range added {
+			if count := buckets[token]; count > 0 { newFrequencies = append(newFrequencies, count) }
+		}
+		for token := range removed {
+			if _, alsoAdded := added[token]; alsoAdded { continue }
 			if count := buckets[token]; count > 0 { newFrequencies = append(newFrequencies, count) }
 		}
 		histogram := mergeJoinFrequencyHistogram(
@@ -193,14 +200,12 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 	if len(removed) == 0 && len(added) == 0 {
 		return existing
 	}
-	removeCounts := make(map[uint64]int, len(removed))
-	for _, frequency := range removed {
-		removeCounts[frequency]++
-	}
+	sort.Slice(removed, func(i, j int) bool { return removed[i] > removed[j] })
 	retained := make([]uint64, 0, len(existing)-len(removed)+len(added))
+	removeIndex := 0
 	for _, frequency := range existing {
-		if removeCounts[frequency] > 0 {
-			removeCounts[frequency]--
+		if removeIndex < len(removed) && frequency == removed[removeIndex] {
+			removeIndex++
 			continue
 		}
 		retained = append(retained, frequency)
