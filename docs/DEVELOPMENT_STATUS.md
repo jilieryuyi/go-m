@@ -454,3 +454,8 @@ Added a Linux-only process-death test at the durable-write/publication boundary.
 ## P10-1796 — Retry durability barriers for an already-terminated journal
 
 Fixed a recovery retry gap: after a prior file Sync or directory Sync failure, the journal could already end in a newline, causing the next RecoverInterruptedAppend call to skip both durability barriers. The terminated-journal path now retries file Sync and directory Sync before returning repaired=false. Added regressions that assert file- and directory-sync retries are actually invoked and preserve the committed history. Details: docs/P10-1796.md. Validation remains pending; the preceding Actions rerun has not yielded usable runner/job diagnostics.
+
+
+## P10-1797 — Retry durability after completing a valid unterminated JSON record
+
+Added fault-injection tests for a complete valid JSON object missing only its JSONL newline. Recovery appends the terminator, and if file Sync or directory Sync fails, a subsequent recovery must retry both durability barriers without duplicating the record or reporting a second structural repair. Added a Linux process-exit regression at the boundary after newline write and before file Sync. Details: docs/P10-1797.md. Validation remains pending; no test/build/race/vet/fuzz success is claimed.
