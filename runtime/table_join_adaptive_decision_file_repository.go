@@ -95,7 +95,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 		return nil
 	}
 	store := &JoinAdaptiveDecisionStore{}
-	file, err := os.Open(repository.path)
+	file, err := openJoinAdaptiveDecisionJournalFile(repository.path, os.O_RDONLY, 0)
 	if err != nil {
 		if os.IsNotExist(err) {
 			repository.store = store
@@ -306,7 +306,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return false, fmt.Errorf("Join adaptive decision recovery requires a regular non-symlink file")
 	}
-	file, err := os.OpenFile(repository.path, os.O_RDWR, 0600)
+	file, err := openJoinAdaptiveDecisionJournalFile(repository.path, os.O_RDWR, 0600)
 	if err != nil {
 		return false, fmt.Errorf("open Join adaptive decision journal for recovery: %w", err)
 	}
@@ -604,7 +604,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 		return fmt.Errorf("Join adaptive decision record size %d exceeds limit %d", len(encoded), maxJoinAdaptiveDecisionRecordBytes)
 	}
 	encoded = append(encoded, '\n')
-	file, err := os.OpenFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
+	file, err := openJoinAdaptiveDecisionJournalFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return fmt.Errorf("open Join adaptive decision file for append: %w", err)
 	}
