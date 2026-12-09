@@ -501,7 +501,7 @@ func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64
 }
 
 func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
-	dst := make(map[string]uint64, len(src))
+	dst := make(map[string]uint64, len(src)+1)
 	for key, value := range src { dst[key] = value }
 	return dst
 }
