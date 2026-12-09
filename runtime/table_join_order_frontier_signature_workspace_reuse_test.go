@@ -99,3 +99,45 @@ func TestJoinOrderFrontierSignatureWorkspaceInvalidatesChangedSourceState(t *tes
 		t.Fatalf("reused workspace retained stale source-index signature\ngot=%v\nwant=%v", got, want)
 	}
 }
+
+
+// A pathological statistics shape must not leave oversized scratch buffers
+// attached to a workspace that will be reused by later DP states.
+func TestJoinOrderSignatureWorkspaceReleasesOversizedScratchBuffers(t *testing.T) {
+	const count = joinOrderSignatureWorkspaceMaxRetainedEntries + 64
+	workspace := new(joinOrderSignatureWorkspace)
+
+	wideKeys := make(map[string]uint64, count)
+	wideFrequencies := make(map[string]map[string]uint64, count)
+	for i := 0; i < count; i++ {
+		key := fmt.Sprintf("key-%05d", i)
+		wideKeys[key] = uint64(i + 1)
+		wideFrequencies[key] = map[string]uint64{"value": uint64(i + 1)}
+	}
+	state := joinOrderDPState{rows: uint64(count * 2), distinct: wideKeys, valueFrequency: wideFrequencies}
+	got := workspace.signature(state)
+	want := joinOrderStateSignature(state)
+	if got != want {
+		t.Fatal("bounded workspace changed the signature for a wide key domain")
+	}
+	if cap(workspace.keys) > joinOrderSignatureWorkspaceMaxRetainedEntries {
+		t.Fatalf("retained key scratch capacity = %d, want at most %d", cap(workspace.keys), joinOrderSignatureWorkspaceMaxRetainedEntries)
+	}
+
+	wideValues := make(map[string]uint64, count)
+	for i := 0; i < count; i++ {
+		wideValues[fmt.Sprintf("value-%05d", i)] = uint64(i + 1)
+	}
+	state = joinOrderDPState{
+		rows: uint64(count * 2),
+		valueFrequency: map[string]map[string]uint64{"customer": wideValues},
+	}
+	got = workspace.signature(state)
+	want = joinOrderStateSignature(state)
+	if got != want {
+		t.Fatal("bounded workspace changed the signature for a wide value domain")
+	}
+	if cap(workspace.values) > joinOrderSignatureWorkspaceMaxRetainedEntries {
+		t.Fatalf("retained value scratch capacity = %d, want at most %d", cap(workspace.values), joinOrderSignatureWorkspaceMaxRetainedEntries)
+	}
+}
