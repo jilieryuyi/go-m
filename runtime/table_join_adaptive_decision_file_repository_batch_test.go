@@ -511,3 +511,62 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchReportsRollbackFailureAndC
 		t.Fatalf("history after recovery=%+v, err=%v", history, err)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryRecoverySyncFailuresRemainRetryable(t *testing.T) {
+	for _, failurePoint := range []string{"file-sync", "directory-sync"} {
+		t.Run(failurePoint, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "recovery-sync-failure.jsonl")
+			repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			baseline := makeAppendCloneFixture(t, "recovery-sync-"+failurePoint, 1)[0]
+			if err := repository.Append(baseline); err != nil {
+				t.Fatal(err)
+			}
+			committed, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			partial := []byte(`{"interrupted":`)
+			if err := os.WriteFile(path, append(append([]byte(nil), committed...), partial...), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			injected := fmt.Errorf("injected %s failure", failurePoint)
+			if failurePoint == "file-sync" {
+				repository.recoverySyncFile = func(*os.File) error { return injected }
+			} else {
+				repository.recoverySyncDir = func(string) error { return injected }
+			}
+			repaired, err := repository.RecoverInterruptedAppend()
+			if !repaired || err == nil || !strings.Contains(err.Error(), injected.Error()) {
+				t.Fatalf("recovery result repaired=%v err=%v; want repaired with injected sync error", repaired, err)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != string(committed) {
+				t.Fatalf("recovery did not truncate the incomplete tail before sync failure: got %d bytes, want %d", len(after), len(committed))
+			}
+
+			// The repair is already visible, but its durability was not confirmed.
+			// Clear the fault and retry; recovery must reload the committed prefix.
+			repository.recoverySyncFile = nil
+			repository.recoverySyncDir = nil
+			repaired, err = repository.RecoverInterruptedAppend()
+			if err != nil {
+				t.Fatalf("retry recovery after sync fault: %v", err)
+			}
+			if repaired {
+				t.Fatal("retry unexpectedly performed a second repair")
+			}
+			history, err := repository.Snapshot(baseline.WorkloadID)
+			if err != nil || len(history) != 1 || history[0] != baseline {
+				t.Fatalf("history after retry=%+v, err=%v", history, err)
+			}
+		})
+	}
+}
