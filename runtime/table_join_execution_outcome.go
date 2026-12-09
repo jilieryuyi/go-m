@@ -229,6 +229,9 @@ func DecideJoinExecutionOutcome(
 		return JoinExecutionOutcomeDecision{}, fmt.Errorf("Join execution outcome comparison has no classification")
 	}
 	if !comparison.ChangePercentDefined {
+		if comparison.ChangePercent != 0 {
+			return JoinExecutionOutcomeDecision{}, fmt.Errorf("undefined Join outcome percentage must have a zero numeric value")
+		}
 		if comparison.Classification == "regression" {
 			decision.AcceptCandidate = false
 			decision.RollbackToBaseline = true
@@ -243,6 +246,9 @@ func DecideJoinExecutionOutcome(
 	}
 	switch comparison.Classification {
 	case "improvement":
+		if comparison.ChangePercent >= 0 || comparison.ChangePercent == -1<<63 {
+			return JoinExecutionOutcomeDecision{}, fmt.Errorf("Join improvement must carry a representable negative percentage")
+		}
 		improvement := uint64(-comparison.ChangePercent)
 		if improvement < policy.MinImprovementPercent {
 			decision.AcceptCandidate = false
@@ -252,6 +258,9 @@ func DecideJoinExecutionOutcome(
 		}
 		decision.Reason = "measured candidate-pair work improvement meets the configured threshold"
 	case "regression":
+		if comparison.ChangePercent <= 0 {
+			return JoinExecutionOutcomeDecision{}, fmt.Errorf("Join regression must carry a positive percentage")
+		}
 		if uint64(comparison.ChangePercent) > policy.MaxRegressionPercent {
 			decision.AcceptCandidate = false
 			decision.RollbackToBaseline = true
@@ -260,6 +269,9 @@ func DecideJoinExecutionOutcome(
 		}
 		decision.Reason = "measured regression remains within the configured tolerance"
 	case "neutral":
+		if comparison.ChangePercent != 0 {
+			return JoinExecutionOutcomeDecision{}, fmt.Errorf("neutral Join outcome must have zero percentage change")
+		}
 		decision.Reason = "measured candidate-pair work is unchanged"
 	default:
 		return JoinExecutionOutcomeDecision{}, fmt.Errorf("unknown Join execution outcome classification %q", comparison.Classification)
