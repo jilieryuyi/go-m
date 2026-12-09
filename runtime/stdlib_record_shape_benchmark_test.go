@@ -28,7 +28,7 @@ func benchmarkRecordShapeInput(count int) (Value, Value, Value, Value) {
 }
 
 func BenchmarkRecordShapeOperations(b *testing.B) {
-	for _, count := range []int{16, 256, 1024} {
+	for _, count := range []int{16, 256, 1024, 4096, 10000} {
 		source, removeNames, selectNames, renamePairs := benchmarkRecordShapeInput(count)
 		b.Run("RemoveFields/"+strconv.Itoa(count), func(b *testing.B) {
 			args := []Value{source, removeNames, TextValue("Ignore")}
