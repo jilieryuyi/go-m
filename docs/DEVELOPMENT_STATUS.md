@@ -1634,3 +1634,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - `JoinOrderStageFeedback` now carries source plan ID, timestamp coverage and bounds, per-stage relative spread and median estimate error, policy snapshot, and calibration decision reason.
 - Added tests for partial timestamp coverage, provenance detachment, and propagation of calibration diagnostics into stage feedback.
 - Go execution validation remains outstanding; no passing test result is claimed.
+
+
+## P10-1355 — Explainable Join feedback quality summary
+
+- Added AssessJoinOrderStageFeedbackQuality and its explicit policy/result types.
+- Freshness is classified as fresh, stale, unknown, or future. Partial timestamp coverage reports exact basis points but remains freshness-unknown; a partial time range is never treated as a complete freshness window.
+- Sample sufficiency, timestamp coverage, dispersion, estimate error, and provenance completeness remain independent fields. Estimate error is diagnostic-only unless the caller configures a maximum threshold.
+- EligibleByPolicy is an explicit conjunction of documented gates, not a weighted quality score. The function does not mutate feedback or change existing optimizer acceptance behavior.
+- Added tests for independent dimensions, partial timestamps, freshness states, policy thresholds, and malformed input.
+- Go execution validation remains outstanding; no passing test result is claimed.
