@@ -498,3 +498,37 @@ func TestJoinOrderReservationPerKeyWinnerAtSourceIndexZero(t *testing.T) {
 		}
 	}
 }
+
+
+func TestJoinOrderReservationCapacityIgnoresFrequencyOnlyKeys(t *testing.T) {
+	candidates := make([]joinOrderDPRankedState, 48)
+	for i := range candidates {
+		state := joinOrderDPState{
+			work: uint64(i + 1),
+			rows: uint64(5000 + i*31),
+			order: []int{i % 11, (i*3 + 1) % 11},
+			distinct: make(map[string]uint64, 4),
+			maxFrequency: make(map[string]uint64, 260),
+			confidenceLineage: uint16(i % 7),
+			feedbackApplied: i%5 != 0,
+		}
+		for keyIndex := 0; keyIndex < 4; keyIndex++ {
+			key := fmt.Sprintf("join-key-%02d", keyIndex)
+			state.distinct[key] = uint64(100 + i + keyIndex)
+			state.maxFrequency[key] = uint64(2 + (i+keyIndex)%19)
+		}
+		for keyIndex := 0; keyIndex < 256; keyIndex++ {
+			state.maxFrequency[fmt.Sprintf("frequency-only-%03d", keyIndex)] = uint64(1 + keyIndex%13)
+		}
+		candidates[i] = joinOrderDPRankedState{state: state}
+	}
+	for _, baseline := range []bool{false, true} {
+		got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{ranked: candidates}, 8, baseline, nil,
+		)
+		want := referenceJoinOrderReservation(candidates, 8, baseline, nil)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("baseline=%t: frequency-only keys changed reservation result", baseline)
+		}
+	}
+}
