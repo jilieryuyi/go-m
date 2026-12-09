@@ -1195,6 +1195,11 @@ type joinOrderFrontierCandidateSource struct {
 	states []joinOrderDPState
 	ranked []joinOrderDPRankedState
 	workspace *joinOrderSignatureWorkspace
+	// signatureCache is populated lazily for multi-pass Top-K selection.
+	// A generated candidate's signature is invariant across every retention
+	// pass, so rebuilding it on each source.at call only repeats map scans and
+	// sorting without changing the selected representative.
+	signatureCache []string
 }
 
 func (source joinOrderFrontierCandidateSource) len() int {
@@ -1204,11 +1209,25 @@ func (source joinOrderFrontierCandidateSource) len() int {
 	return len(source.states)
 }
 
-func (source joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
+func (source *joinOrderFrontierCandidateSource) prepareSignatureCache() {
+	if source.ranked == nil && source.signatureCache == nil && len(source.states) > 0 {
+		source.signatureCache = make([]string, len(source.states))
+	}
+}
+
+func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
 	if source.ranked != nil {
 		return source.ranked[index]
 	}
 	state := source.states[index]
+	if source.signatureCache != nil {
+		if signature := source.signatureCache[index]; signature != "" {
+			return joinOrderDPRankedState{state: state, signature: signature}
+		}
+		signature := source.workspace.signature(state)
+		source.signatureCache[index] = signature
+		return joinOrderDPRankedState{state: state, signature: signature}
+	}
 	return joinOrderDPRankedState{state: state, signature: source.workspace.signature(state)}
 }
 
@@ -1287,6 +1306,11 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 		}
 		return kept
 	}
+
+	// Top-K selection revisits candidates to reserve baseline and
+	// continuation representatives. Cache generated signatures once so those
+	// passes do not repeatedly scan and sort the same statistics maps.
+	source.prepareSignatureCache()
 
 	// The max-heap root is the worst retained unique state. The index keeps
 	// duplicate signatures from consuming multiple Top-K slots and lets a
@@ -2585,6 +2609,9 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	reserveBaseline bool,
 	stableRank []int,
 ) map[string]joinOrderDPState {
+	if source.len() > limit {
+		source.prepareSignatureCache()
+	}
 	kept := retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, reserveBaseline, stableRank)
 	if limit <= 1 || source.len() <= limit || len(kept) == 0 {
 		return kept
