@@ -738,3 +738,35 @@ func TestRecordRenameFieldsReservesAllPairValueSnapshotsAtomically(t *testing.T)
 		t.Fatalf("exact-budget RenameFields consumed %d bytes, want %d", got, beforePairValues+pairValueBytes)
 	}
 }
+
+
+func TestRecordRenameFieldsReservesFinalNameValidationBeforeAppendingMissingFields(t *testing.T) {
+	source := lazyRecordValue(nil)
+	renames := ListValue(ListValue(TextValue("missing"), TextValue("added")))
+	args := []Value{source, renames, TextValue("UseNull")}
+	baseline := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, err := recordRenameFields(args, baseline); err != nil {
+		t.Fatalf("baseline RenameFields: %v", err)
+	}
+	const finalNameSetBytes = int64(32)
+	beforeFinalNameSet := baseline.BytesConsumed() - 96 - finalNameSetBytes
+	if beforeFinalNameSet < 0 {
+		t.Fatalf("baseline consumed fewer than expected output reservations: %d", baseline.BytesConsumed())
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 100, beforeFinalNameSet+96+finalNameSetBytes-1)
+	if _, err := recordRenameFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short final-name workspace error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != beforeFinalNameSet+96 {
+		t.Fatalf("failed final-name reservation consumed %d bytes, want %d", got, beforeFinalNameSet+96)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 100, beforeFinalNameSet+96+finalNameSetBytes)
+	if _, err := recordRenameFields(args, allowed); err != nil {
+		t.Fatalf("exact-budget final-name workspace: %v", err)
+	}
+	if got := allowed.BytesConsumed(); got != beforeFinalNameSet+96+finalNameSetBytes {
+		t.Fatalf("exact-budget RenameFields consumed %d bytes, want %d", got, beforeFinalNameSet+96+finalNameSetBytes)
+	}
+}
