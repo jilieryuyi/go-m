@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/rand"
 	"reflect"
 	"testing"
 )
@@ -279,5 +280,90 @@ func TestJoinOrderReservationMixedEvidenceBenchmarkFixturesPromoteAtRequestedBou
 				}
 			}
 		})
+	}
+}
+
+
+func TestJoinOrderReservationPartialHistogramWinnersArePermutationStable(t *testing.T) {
+	const candidateCount = 20
+	const keyCount = 4
+	const frontierLimit = 12
+	states := make([]joinOrderDPState, candidateCount)
+	ndvWinners := make([]int, keyCount)
+	skewWinners := make([]int, keyCount)
+	for index := range states {
+		rows := uint64(1000 + index*100)
+		states[index] = joinOrderDPState{
+			rows: rows,
+			work: uint64(index + 1),
+			order: []int{index},
+			distinct: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("partial-histogram-key-%d", keyIndex)
+			states[index].distinct[key] = uint64(10 + index)
+		}
+	}
+	// Put all eight evidence winners outside the initial top-12 work frontier.
+	// Each NDV winner is independent from its corresponding sparse histogram
+	// winner, so retaining them requires both reservation dimensions.
+	for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+		ndvIndex := 12 + keyIndex
+		skewIndex := 16 + keyIndex
+		ndvWinners[keyIndex], skewWinners[keyIndex] = ndvIndex, skewIndex
+		key := fmt.Sprintf("partial-histogram-key-%d", keyIndex)
+		states[ndvIndex].distinct[key] = 1 << 40
+		states[skewIndex].maxFrequency = map[string]uint64{key: 1}
+	}
+	// The skew candidates have a deliberately large row count and a small
+	// observed bucket. Keep the same row count across them so the winner is
+	// selected by its own key's sparse observation, not by candidate order.
+	for _, index := range skewWinners {
+		states[index].rows = 1 << 40
+	}
+
+	retained := func(candidates []joinOrderDPState) map[string]struct{} {
+		source := joinOrderFrontierCandidateSource{
+			states: candidates,
+			workspace: new(joinOrderSignatureWorkspace),
+		}
+		kept := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			source, frontierLimit, false, nil,
+		)
+		signatures := make(map[string]struct{}, len(kept))
+		for signature := range kept {
+			signatures[signature] = struct{}{}
+		}
+		return signatures
+	}
+	want := retained(states)
+	for _, index := range append(append([]int(nil), ndvWinners...), skewWinners...) {
+		signature := joinOrderStateSignature(states[index])
+		if _, exists := want[signature]; !exists {
+			t.Fatalf("partial histogram winner candidate %d was not retained", index)
+		}
+	}
+
+	checkPermutation := func(name string, candidates []joinOrderDPState) {
+		t.Helper()
+		if got := retained(candidates); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s changed retained signatures: got %v, want %v", name, got, want)
+		}
+	}
+	reversed := make([]joinOrderDPState, candidateCount)
+	for index := range states {
+		reversed[candidateCount-1-index] = states[index]
+	}
+	checkPermutation("reverse", reversed)
+	rotated := append(append([]joinOrderDPState(nil), states[7:]...), states[:7]...)
+	checkPermutation("rotate", rotated)
+
+	random := rand.New(rand.NewSource(1668))
+	for iteration := 0; iteration < 64; iteration++ {
+		permuted := append([]joinOrderDPState(nil), states...)
+		random.Shuffle(len(permuted), func(i, j int) {
+			permuted[i], permuted[j] = permuted[j], permuted[i]
+		})
+		checkPermutation(fmt.Sprintf("shuffle_%02d", iteration), permuted)
 	}
 }
