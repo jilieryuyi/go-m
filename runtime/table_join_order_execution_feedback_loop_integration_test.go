@@ -165,6 +165,30 @@ func TestJoinExecutionFeedbackReentersAdaptiveOptimizer(t *testing.T) {
 					t.Fatalf("next plan stage %d evidence = %q, want feedback-adjusted", stage, evidence)
 				}
 			}
+
+			// Reapplying the same immutable evidence to the same statistics
+			// generation must converge to the same plan. This catches accidental
+			// feedback compounding across optimizer invocations.
+			for round := 1; round <= 5; round++ {
+				repeatedPlan, repeatErr := OptimizeInnerJoinOrderWithAdaptiveFeedback(
+					relations,
+					predicates,
+					stageFeedback,
+					accuracyByStage,
+					freshness,
+					JoinOrderAdaptiveFeedbackPolicy{
+						MinAccuracySamples: 3,
+						MaxMeanAbsoluteErrorPercent: 100,
+						MaxEstimatedWorkRegressionPercent: 10000,
+					},
+				)
+				if repeatErr != nil {
+					t.Fatalf("adaptive optimization round %d: %v", round, repeatErr)
+				}
+				if !reflect.DeepEqual(repeatedPlan, nextPlan) {
+					t.Fatalf("adaptive plan drifted on repeated round %d: first=%+v repeated=%+v", round, nextPlan, repeatedPlan)
+				}
+			}
 		})
 	}
 }
