@@ -103,3 +103,60 @@ func TestJoinOrderFrontierEvictionHeapMatchesLinearEventOracle(t *testing.T) {
 		}
 	}
 }
+
+
+// TestJoinOrderFrontierReservationProtectionLifecycle checks the heap-side
+// lifecycle used by the reservation pass: an already-kept winner is removed
+// from eviction eligibility exactly once, repeated winner signals are
+// idempotent, and baseline states never enter the heap.
+func TestJoinOrderFrontierReservationProtectionLifecycle(t *testing.T) {
+	states := map[string]joinOrderDPState{
+		"baseline-a": {work: 1, feedbackApplied: false},
+		"baseline-b": {work: 2, feedbackApplied: false},
+		"winner":     {work: 3, feedbackApplied: true},
+		"ordinary-a": {work: 4, feedbackApplied: true},
+		"ordinary-b": {work: 5, feedbackApplied: true},
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		return left.signature < right.signature
+	}
+	heap := newJoinOrderFrontierEvictionHeap(states, true, less)
+	if len(heap.items) != 3 {
+		t.Fatalf("baseline states entered eviction heap: got %d items, want 3", len(heap.items))
+	}
+	if heap.remove("baseline-a") || heap.remove("baseline-b") {
+		t.Fatal("baseline candidate unexpectedly became evictable")
+	}
+
+	// First winner signal transitions the existing candidate from evictable
+	// to protected. A repeated signal must not add it back.
+	if !heap.remove("winner") {
+		t.Fatal("first winner signal did not remove candidate from eviction heap")
+	}
+	if heap.remove("winner") {
+		t.Fatal("duplicate winner signal removed the same candidate twice")
+	}
+	if _, exists := heap.index["winner"]; exists {
+		t.Fatal("protected winner remains indexed as evictable")
+	}
+	if len(heap.items) != 2 {
+		t.Fatalf("protected winner changed heap size unexpectedly: got %d, want 2", len(heap.items))
+	}
+
+	// Once all remaining ordinary candidates are protected, the reservation
+	// pass has no legal victim and must skip rather than evict a baseline.
+	if !heap.remove("ordinary-a") || !heap.remove("ordinary-b") {
+		t.Fatal("failed to protect remaining ordinary candidates")
+	}
+	if _, ok := heap.popWorst(); ok {
+		t.Fatal("heap produced an eviction victim after all candidates were protected")
+	}
+	for signature := range states {
+		if _, exists := heap.index[signature]; exists {
+			t.Fatalf("protected or baseline candidate %q remains evictable", signature)
+		}
+	}
+}
