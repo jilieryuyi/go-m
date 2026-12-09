@@ -379,3 +379,55 @@ func TestJoinOrderRedundantEqualityClosureScratchReuse(t *testing.T) {
 		}
 	}
 }
+
+
+// TestJoinOrderEqualityClosureWorkspaceReuse checks candidate-local union-find
+// state is reset between candidates while the immutable prefix closure stays
+// unchanged.
+func TestJoinOrderEqualityClosureWorkspaceReuse(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 3, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 3, LeftKey: "region_id", RightKey: "region_id"},
+	}
+	prefix := []int{0, 1}
+	shared := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+	if shared == nil {
+		t.Fatal("expected prefix closure")
+	}
+	originalNodes := len(shared.nodeIDs)
+	originalParent := append([]int(nil), shared.parent...)
+	originalRank := append([]uint8(nil), shared.rank...)
+	workspace := newJoinOrderEqualityClosure(2 * len(predicates))
+	for _, candidate := range []struct {
+		relation int
+		connecting []int
+	}{
+		{relation: 2, connecting: []int{1, 2}},
+		{relation: 3, connecting: []int{3, 4}},
+	} {
+		got := joinOrderRedundantConnectingEqualitiesFromPrefixAndClosureInto(
+			nil, workspace, candidate.relation, candidate.connecting[0],
+			candidate.connecting, shared, predicates)
+		want := joinOrderRedundantConnectingEqualitiesFromPrefix(
+			candidate.relation, candidate.connecting[0], candidate.connecting, shared, predicates)
+		if len(got) != len(want) {
+			t.Fatalf("candidate %d: result length %d, want %d", candidate.relation, len(got), len(want))
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("candidate %d predicate %d: workspace=%v, fresh=%v", candidate.relation, i, got[i], want[i])
+			}
+		}
+	}
+	if len(shared.nodeIDs) != originalNodes || len(shared.parent) != len(originalParent) || len(shared.rank) != len(originalRank) {
+		t.Fatalf("candidate workspace mutated shared prefix closure")
+	}
+	for i := range originalParent {
+		if shared.parent[i] != originalParent[i] || shared.rank[i] != originalRank[i] {
+			t.Fatalf("candidate workspace changed prefix closure at node %d", i)
+		}
+	}
+}
