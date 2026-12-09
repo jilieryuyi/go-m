@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -46,8 +47,9 @@ func TestFileJoinAdaptiveDecisionRecoverySerializesConcurrentCompaction(t *testi
 	// lifecycle gate while waiting at the directory durability barrier.
 	<-compactionAtBarrier
 	recoveryGateAttempted := make(chan struct{})
+	var recoveryGateAttemptOnce sync.Once
 	recovery.acquireGate = func(dir string) (func() error, error) {
-		close(recoveryGateAttempted)
+		recoveryGateAttemptOnce.Do(func() { close(recoveryGateAttempted) })
 		return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
 	}
 	recoveryDone := make(chan error, 1)
