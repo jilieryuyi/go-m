@@ -117,3 +117,45 @@ func TestJoinOrderFrontierReservationOverlapFixtureControlsWinnerCount(t *testin
 		}
 	}
 }
+
+func TestJoinOrderFrontierReservationOverlapFixtureCoversBenchmarkMatrix(t *testing.T) {
+	const candidateCount = 256
+	for _, keyCount := range []int{4, 32, 128} {
+		for _, requestedWinners := range []int{1, 4, 16, 64} {
+			winnerCount := requestedWinners
+			if winnerCount > keyCount {
+				winnerCount = keyCount
+			}
+			states := joinOrderFrontierReservationOverlapStates(candidateCount, keyCount, requestedWinners)
+			uniqueWinners := make(map[int]struct{}, winnerCount)
+			for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+				key := fmt.Sprintf("join-key-%03d", keyIndex)
+				wantWinner := keyIndex % winnerCount
+				ndvWinner, skewWinner := 0, 0
+				for candidateIndex := 1; candidateIndex < len(states); candidateIndex++ {
+					candidate, current := states[candidateIndex], states[ndvWinner]
+					if candidate.distinct[key] > current.distinct[key] {
+						ndvWinner = candidateIndex
+					}
+					candidate, current = states[candidateIndex], states[skewWinner]
+					if compareJoinOrderSkewRatio(
+						candidate.maxFrequency[key], candidate.distinct[key], candidate.rows,
+						current.maxFrequency[key], current.distinct[key], current.rows,
+					) < 0 {
+						skewWinner = candidateIndex
+					}
+				}
+				if ndvWinner != wantWinner || skewWinner != wantWinner {
+					t.Fatalf("keys=%d requestedWinners=%d key=%s: NDV winner=%d skew winner=%d, want=%d",
+						keyCount, requestedWinners, key, ndvWinner, skewWinner, wantWinner)
+				}
+				uniqueWinners[wantWinner] = struct{}{}
+			}
+			if len(uniqueWinners) != winnerCount {
+				t.Fatalf("keys=%d requestedWinners=%d: got %d distinct winners, want %d",
+					keyCount, requestedWinners, len(uniqueWinners), winnerCount)
+			}
+		}
+	}
+}
+
