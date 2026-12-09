@@ -1,6 +1,6 @@
 ## P10-1708 — Cache sizing benchmark audit
 
-Corrected the production capacity-estimator comment, clarified the bound tests, and removed per-candidate comparator closure creation from `BenchmarkJoinOrderDiscardedCacheCapacity` by using a named comparator. The benchmark continues to compare default-eight versus candidate-count preallocation across duplicate-heavy and high-cardinality streams. No production allocation policy change is made until `-benchmem` results are available. Details: `docs/P10-1708.md`.
+Corrected the production capacity-estimator comment, clarified the bound tests, and removed per-candidate comparator closure creation from `BenchmarkJoinOrderDiscardedCacheCapacity` by using a named comparator. The benchmark continues to compare default-eight versus candidate-count preallocation across duplicate-heavy and high-cardinality streams. No production allocation policy change is made until `-benchmem` results are available. Latest run `48337319632` failed before runner allocation in all five jobs (`runner_id=0`, zero executed steps); benchmark execution remains pending. Details: `docs/P10-1708.md`.
 
 ## P10-1707 — Discarded-cache capacity benchmarks
 
