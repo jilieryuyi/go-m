@@ -1140,3 +1140,44 @@ func TestJoinOrderReservationManyDistinctWinnerIndexesPermutationInvariant(t *te
 	}
 }
 
+// TestJoinOrderReservationWithoutEqualityKeysMatchesReference verifies
+// that candidates with no distinct-key statistics still receive confidence
+// and minimum-row reservations, while unrelated max-frequency entries do
+// not create NDV/skew reservation keys.
+func TestJoinOrderReservationWithoutEqualityKeysMatchesReference(t *testing.T) {
+	const candidateCount = 96
+	candidates := make([]joinOrderDPRankedState, candidateCount)
+	for index := range candidates {
+		state := joinOrderDPState{
+			work: uint64(1 + (index*37)%997),
+			rows: uint64(1000 + (index*113)%7919),
+			order: []int{index % 23, (index*7 + 5) % 23},
+			confidenceLineage: uint16((index * 13) % 32),
+			feedbackApplied: index%5 != 0,
+			maxFrequency: map[string]uint64{
+				"frequency-only-key": uint64(index + 1),
+			},
+		}
+		candidates[index] = joinOrderDPRankedState{
+			state: state,
+			signature: joinOrderStateSignature(state),
+		}
+	}
+	candidates[0].state.feedbackApplied = false
+	candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+	for _, capacity := range []int{8, 32, 64} {
+		for _, reserveBaseline := range []bool{false, true} {
+			want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: candidates},
+				capacity, reserveBaseline, nil,
+			)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("capacity=%d baseline=%t: empty-key fast path differs from independent reference",
+					capacity, reserveBaseline)
+			}
+		}
+	}
+}
+
