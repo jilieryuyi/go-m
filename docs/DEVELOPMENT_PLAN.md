@@ -1,3 +1,12 @@
+# P10-1453 — In-place Pareto frontier compaction
+
+- [x] Reuse the sorted flat candidate entries as the per-group frontier workspace.
+- [x] Compact retained candidates only into the consumed prefix; never overwrite unread entries.
+- [x] Delete dominated candidates and newly dominated frontier members immediately.
+- [x] Remove the separate frontier backing-array allocation from the production flat-pruning path.
+- [x] Update the multi-group regression test to assert zero frontier-buffer allocations.
+- [ ] Run 300-seed Pareto implementation differential tests, generated property tests, full runtime tests, race detector, vet, and 6–12 relation planner benchmarks on a functioning runner.
+
 # P10-1452 — Reuse Pareto compatibility-group frontier storage
 
 - [x] Determine the largest compatibility-group width before pruning.
