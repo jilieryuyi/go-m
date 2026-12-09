@@ -199,6 +199,10 @@ type JoinOrderPlan struct {
 	// CardinalityEvidenceAfterStep preserves the evidence class for each
 	// transition. It is more expressive than the compatibility heuristic flag.
 	CardinalityEvidenceAfterStep []JoinCardinalityEvidence
+	// EvidenceCoverageBasisPointsAfterStep is the conservative minimum
+	// per-value-frequency row coverage across the equality inputs used by
+	// each transition. Values are in [0, 10000].
+	EvidenceCoverageBasisPointsAfterStep []uint16
 	EstimatedWork uint64
 	UsedHeuristic bool
 	// FeedbackRejectedReason explains when a feedback-aware entry point safely
@@ -237,6 +241,7 @@ type joinOrderDPHistory struct {
 	skewExact bool
 	stepHeuristic bool
 	stepEvidence JoinCardinalityEvidence
+	stepCoverageBasisPoints uint16
 	depth int
 }
 
@@ -249,6 +254,8 @@ type joinOrderDPState struct {
 	confidenceLineage uint16
 	// evidenceLineage stores three bits per transition in execution order.
 	evidenceLineage uint64
+	// coverageLineage stores two bytes per step in execution order.
+	coverageLineage string
 	feedbackApplied bool
 	order []int
 	distinct map[string]uint64
@@ -261,7 +268,7 @@ type joinOrderDPState struct {
 
 // appendJoinOrderDPHistory adds one immutable step without copying the
 // accumulated metric slices. A candidate state owns only this small node.
-func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool, evidence ...JoinCardinalityEvidence) *joinOrderDPHistory {
+func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool, evidence ...JoinCardinalityEvidence, coverage ...uint16) *joinOrderDPHistory {
 	depth := 1
 	if parent != nil {
 		depth = parent.depth + 1
@@ -269,7 +276,9 @@ func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skew
 	stepEvidence := JoinCardinalityEvidenceExact
 	if stepHeuristic { stepEvidence = JoinCardinalityEvidenceEstimated }
 	if len(evidence) > 0 { stepEvidence = evidence[0] }
-	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, stepHeuristic: stepHeuristic, stepEvidence: stepEvidence, depth: depth}
+	stepCoverage := uint16(0)
+	if len(coverage) > 0 { stepCoverage = coverage[0] }
+	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, stepHeuristic: stepHeuristic, stepEvidence: stepEvidence, stepCoverageBasisPoints: stepCoverage, depth: depth}
 }
 
 // materializeJoinOrderDPHistory restores the public plan slices in forward
@@ -297,6 +306,17 @@ func materializeJoinOrderEvidence(history *joinOrderDPHistory) []JoinCardinality
 		evidence[index] = node.stepEvidence
 	}
 	return evidence
+}
+
+// materializeJoinOrderEvidenceCoverage restores per-step coverage in
+// forward execution order.
+func materializeJoinOrderEvidenceCoverage(history *joinOrderDPHistory) []uint16 {
+	if history == nil { return nil }
+	coverage := make([]uint16, history.depth)
+	for node, index := history, history.depth-1; node != nil; node, index = node.parent, index-1 {
+		coverage[index] = node.stepCoverageBasisPoints
+	}
+	return coverage
 }
 
 // joinOrderStatsValue reads a branch-local statistics map, falling back to
@@ -534,6 +554,10 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	_ = encoded.WriteByte('|')
 	_ = encoded.WriteByte('E')
 	writeJoinOrderSignatureUint(&encoded, state.evidenceLineage)
+	_ = encoded.WriteByte('|')
+	_ = encoded.WriteByte('V')
+	writeJoinOrderSignatureUint(&encoded, uint64(len(state.coverageLineage)))
+	_, _ = encoded.WriteString(state.coverageLineage)
 	_ = encoded.WriteByte('|')
 	appendDistinct := func(key string) {
 		writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
@@ -1129,6 +1153,7 @@ func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSumma
 	if left.feedbackApplied != right.feedbackApplied ||
 		left.confidenceLineage != right.confidenceLineage ||
 		left.evidenceLineage != right.evidenceLineage ||
+		left.coverageLineage != right.coverageLineage ||
 		(left.heuristic && !right.heuristic) ||
 		left.work > right.work || left.rows > right.rows {
 		return false
@@ -1157,6 +1182,9 @@ func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSumma
 }
 func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 	if left.feedbackApplied != right.feedbackApplied ||
+		left.confidenceLineage != right.confidenceLineage ||
+		left.evidenceLineage != right.evidenceLineage ||
+		left.coverageLineage != right.coverageLineage ||
 		(left.heuristic && !right.heuristic) ||
 		left.work > right.work || left.rows > right.rows {
 		return false
