@@ -1,6 +1,6 @@
 package runtime
 
-import ("fmt"; "testing")
+import ("fmt"; "math/rand"; "slices"; "testing")
 
 func BenchmarkJoinStatisticsDeltaBatchVsSequential(b *testing.B) {
 	deltas := make([]TableJoinStatisticsDelta, 16)
@@ -75,6 +75,43 @@ func BenchmarkMergeJoinFrequencyHistogramCardinality(b *testing.B) {
 				result := mergeJoinFrequencyHistogram(existing, removed, added)
 				if len(result) != size {
 					b.Fatalf("unexpected histogram length: got %d want %d", len(result), size)
+				}
+			}
+		})
+	}
+}
+
+
+func BenchmarkHistogramDeltaSortPreparation(b *testing.B) {
+	for _, size := range []int{16, 256, 4096} {
+		ordered := make([]uint64, size)
+		for i := range ordered {
+			ordered[i] = uint64(size - i)
+		}
+		unordered := append([]uint64(nil), ordered...)
+		rand.New(rand.NewSource(int64(size))).Shuffle(len(unordered), func(i, j int) {
+			unordered[i], unordered[j] = unordered[j], unordered[i]
+		})
+
+		b.Run(fmt.Sprintf("ordered/%d", size), func(b *testing.B) {
+			values := make([]uint64, size)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				copy(values, ordered)
+				if !isUint64Descending(values) {
+					slices.SortFunc(values, compareUint64Descending)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("unordered/%d", size), func(b *testing.B) {
+			values := make([]uint64, size)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				copy(values, unordered)
+				if !isUint64Descending(values) {
+					slices.SortFunc(values, compareUint64Descending)
 				}
 			}
 		})
