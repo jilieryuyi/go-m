@@ -1614,3 +1614,66 @@ func BenchmarkJoinOrderStateSignatureWorkspaceShapes(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderSignatureWorkspaceReuseAcrossChangingShapes(t *testing.T) {
+	workspace := new(joinOrderSignatureWorkspace)
+	states := []joinOrderDPState{
+		{
+			rows: 1,
+		},
+		{
+			rows: 987654,
+			work: 123456,
+			feedbackApplied: true,
+			distinct: map[string]uint64{
+				"customer|id": 1001,
+				"order:id": 812,
+				"region\\x1fkey": 37,
+			},
+			maxFrequency: map[string]uint64{
+				"customer|id": 9,
+				"order:id": 17,
+				"region\\x1fkey": 3,
+				"orphan-frequency": 5,
+			},
+			valueFrequency: map[string]map[string]uint64{
+				"customer|id": {
+					"north;west": 400,
+					"east=central": 300,
+					"other": 301,
+				},
+				"order:id": {
+					"pending": 500,
+					"closed": 312,
+				},
+			},
+		},
+		{
+			rows: 42,
+			work: 99,
+			distinct: map[string]uint64{"only-key": 7},
+			maxFrequency: map[string]uint64{"only-key": 11},
+			valueFrequency: map[string]map[string]uint64{
+				"only-key": {"single-value": 7},
+			},
+		},
+		{
+			rows: 0,
+			work: 0,
+			distinct: map[string]uint64{},
+			maxFrequency: map[string]uint64{},
+			valueFrequency: map[string]map[string]uint64{},
+		},
+	}
+
+	for iteration := 0; iteration < 8; iteration++ {
+		for stateIndex, state := range states {
+			want := joinOrderStateSignature(state)
+			if got := workspace.signature(state); got != want {
+				t.Fatalf("iteration %d state %d: reused workspace signature differs from fresh encoding: got %q want %q",
+					iteration, stateIndex, got, want)
+			}
+		}
+	}
+}
