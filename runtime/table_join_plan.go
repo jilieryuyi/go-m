@@ -1222,6 +1222,13 @@ func (source joinOrderFrontierCandidateSource) stateAt(index int) joinOrderDPRan
 	return joinOrderDPRankedState{state: source.states[index]}
 }
 
+func (source *joinOrderFrontierCandidateSource) signature(state joinOrderDPState) string {
+	if source.workspace != nil {
+		return source.workspace.signature(state)
+	}
+	return joinOrderStateSignature(state)
+}
+
 func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
 	if source.ranked != nil {
 		return source.ranked[index]
@@ -1231,11 +1238,11 @@ func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedS
 		if signature := source.signatureCache[index]; signature != "" {
 			return joinOrderDPRankedState{state: state, signature: signature}
 		}
-		signature := source.workspace.signature(state)
+		signature := source.signature(state)
 		source.signatureCache[index] = signature
 		return joinOrderDPRankedState{state: state, signature: signature}
 	}
-	return joinOrderDPRankedState{state: state, signature: source.workspace.signature(state)}
+	return joinOrderDPRankedState{state: state, signature: source.signature(state)}
 }
 
 func retainJoinOrderDPFrontier(
