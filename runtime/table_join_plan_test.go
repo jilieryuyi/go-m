@@ -1701,3 +1701,105 @@ func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicatePermutationAndOrien
 		})
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderMatchesExhaustiveOracleAcrossGraphShapes(t *testing.T) {
+	rowCounts := []uint64{83, 7, 41, 19, 3, 57}
+	graphs := []struct {
+		name  string
+		edges [][2]int
+	}{
+		{name: "chain", edges: [][2]int{{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}}},
+		{name: "star", edges: [][2]int{{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}}},
+		{name: "cycle", edges: [][2]int{{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 0}}},
+		{name: "branched", edges: [][2]int{{0, 1}, {0, 2}, {1, 3}, {1, 4}, {4, 5}}},
+	}
+	for _, graph := range graphs {
+		t.Run(graph.name, func(t *testing.T) {
+			relations := make([]JoinOrderRelation, len(rowCounts))
+			for i, rows := range rowCounts {
+				relations[i] = JoinOrderRelation{
+					Name: fmt.Sprintf("r%d", i), Rows: rows,
+					DistinctKeys: map[string]uint64{"k": rows},
+				}
+			}
+			predicates := make([]JoinOrderPredicate, 0, len(graph.edges))
+			for _, edge := range graph.edges {
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: edge[0], RightRelation: edge[1],
+					LeftKey: "k", RightKey: "k",
+				})
+			}
+
+			var bestWork uint64
+			var bestOrder []int
+			bestSet := false
+			used := make([]bool, len(relations))
+			var enumerate func([]int, uint64, uint64)
+			enumerate = func(order []int, currentRows, work uint64) {
+				if len(order) == len(relations) {
+					if !bestSet || work < bestWork ||
+						(work == bestWork && joinOrderLexicographicallyLess(order, bestOrder)) {
+						bestSet, bestWork = true, work
+						bestOrder = append([]int(nil), order...)
+					}
+					return
+				}
+				frontier := make([]bool, len(relations))
+				if len(order) == 0 {
+					for i := range frontier {
+						frontier[i] = true
+					}
+				} else {
+					for _, selected := range order {
+						for _, edge := range graph.edges {
+							other := -1
+							if edge[0] == selected {
+								other = edge[1]
+							} else if edge[1] == selected {
+								other = edge[0]
+							}
+							if other >= 0 && !used[other] {
+								frontier[other] = true
+							}
+						}
+					}
+				}
+				for candidate, available := range frontier {
+					if !available || used[candidate] {
+						continue
+					}
+					nextRows := rowCounts[candidate]
+					nextWork := work
+					if len(order) > 0 {
+						if currentRows < nextRows {
+							nextRows = currentRows
+						}
+						nextWork = saturatingAdd(nextWork, saturatingMul(currentRows, rowCounts[candidate]))
+						nextWork = saturatingAdd(nextWork, nextRows)
+					}
+					used[candidate] = true
+					enumerate(append(order, candidate), nextRows, nextWork)
+					used[candidate] = false
+				}
+			}
+			enumerate(nil, 0, 0)
+
+			plan, err := OptimizeInnerJoinOrder(relations, predicates)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bestSet {
+				t.Fatal("exhaustive oracle found no connected order")
+			}
+			if plan.EstimatedWork != bestWork {
+				t.Fatalf("estimated work=%d, oracle minimum=%d; order=%v oracle=%v",
+					plan.EstimatedWork, bestWork, plan.RelationOrder, bestOrder)
+			}
+			if !reflect.DeepEqual(plan.RelationOrder, bestOrder) {
+				t.Fatalf("optimizer order=%v, exhaustive optimum=%v",
+					plan.RelationOrder, bestOrder)
+			}
+		})
+	}
+}
