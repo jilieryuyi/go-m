@@ -155,3 +155,84 @@ func TestFileJoinAdaptiveDecisionRepositoryFailsClosedAcrossProcessesAfterRecove
 		t.Fatal("repository reopened a journal with an unrepaired interrupted tail")
 	}
 }
+
+
+const (
+	joinAdaptiveDecisionProcessAppendEnvV1 = "GO_M_JOIN_ADAPTIVE_PROCESS_APPEND_V1"
+	joinAdaptiveDecisionProcessSnapshotEnvV1 = "GO_M_JOIN_ADAPTIVE_PROCESS_SNAPSHOT_V1"
+)
+
+func TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper(t *testing.T) {
+	path := os.Getenv("GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1")
+	if raw := os.Getenv(joinAdaptiveDecisionProcessAppendEnvV1); raw != "" {
+		var record JoinAdaptiveDecisionRecord
+		if err := json.Unmarshal([]byte(raw), &record); err != nil {
+			os.Exit(111)
+		}
+		repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+		if err != nil {
+			os.Exit(112)
+		}
+		if err := repository.Append(record); err != nil {
+			os.Exit(113)
+		}
+		os.Exit(0)
+	}
+	if raw := os.Getenv(joinAdaptiveDecisionProcessSnapshotEnvV1); raw != "" {
+		var expected JoinAdaptiveDecisionRecord
+		if err := json.Unmarshal([]byte(raw), &expected); err != nil {
+			os.Exit(114)
+		}
+		repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+		if err != nil {
+			os.Exit(115)
+		}
+		history, err := repository.Snapshot(expected.WorkloadID)
+		if err != nil || len(history) != 1 || history[0] != expected {
+			os.Exit(116)
+		}
+		os.Exit(0)
+	}
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryCrossProcessRecoveryAppendSnapshotLifecycle(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "process-recovery-append-snapshot.jsonl")
+	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+	committed := append(append([]byte(nil), encoded...), '\\n')
+	interrupted := append(append([]byte(nil), committed...), []byte("{\\"interrupted\\":")...)
+	if err := os.WriteFile(path, interrupted, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	runChild := func(name string, envKey, value string) {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "-test.run=^"+name+"$")
+		cmd.Env = append(os.Environ(), envKey+"="+value, "GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s process failed: %v; output=%s", name, err, output)
+		}
+	}
+
+	// Each operation runs in a fresh process and therefore reconstructs its
+	// repository state solely from the shared journal.
+	recovery := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessRecoverHelper$")
+	recovery.Env = append(os.Environ(), joinAdaptiveDecisionProcessRecoverEnvV1+"=1", "GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path)
+	if output, err := recovery.CombinedOutput(); err != nil {
+		t.Fatalf("recovery process failed: %v; output=%s", err, output)
+	}
+
+	raw, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runChild("TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper", joinAdaptiveDecisionProcessAppendEnvV1, string(raw))
+	runChild("TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper", joinAdaptiveDecisionProcessSnapshotEnvV1, string(raw))
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(committed) {
+		t.Fatalf("journal after cross-process lifecycle=%q, want exactly one committed record %q", got, committed)
+	}
+}
