@@ -2995,8 +2995,6 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		highestIndexPlusOne int
 		highestNDV uint64
 		leastSkewIndexPlusOne int
-		leastSkewFrequency uint64
-		leastSkewNDV uint64
 		leastSkewRows uint64
 		leastSkewProductHigh uint64
 		leastSkewProductLow uint64
@@ -3104,8 +3102,6 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				if winners.leastSkewIndexPlusOne == 0 || comparison < 0 ||
 					(comparison == 0 && lessScannedCandidate(i, &item, winners.leastSkewIndexPlusOne-1)) {
 					winners.leastSkewIndexPlusOne = i + 1
-					winners.leastSkewFrequency = frequency
-					winners.leastSkewNDV = ndv
 					winners.leastSkewRows = item.state.rows
 					winners.leastSkewProductHigh = productHigh
 					winners.leastSkewProductLow = productLow
