@@ -1262,3 +1262,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Carry source plan, timestamp coverage, time bounds, per-stage dispersion/error, policy, and assessment reason into each projected stage feedback item.
 - [x] Add tests for partial timestamp coverage, detached provenance snapshots, and stage-level diagnostic propagation.
 - [ ] Validate all new paths with gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1355 — Explainable Join feedback quality summary
+
+- [x] Add explicit freshness states: fresh, stale, unknown, and future.
+- [x] Report sample sufficiency and timestamp coverage independently.
+- [x] Report dispersion and estimate-error threshold states independently; prediction error remains diagnostic-only when no explicit limit is configured.
+- [x] Expose provenance completeness and a documented policy conjunction without a composite score.
+- [x] Keep the assessment API side-effect-free and preserve existing optimizer feedback acceptance behavior.
+- [x] Test partial timestamps, stale/future/unknown time, independent thresholds, and malformed inputs.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
