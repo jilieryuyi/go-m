@@ -115,6 +115,48 @@ func cloneJoinAdaptiveDecisionStore(source *JoinAdaptiveDecisionStore) *JoinAdap
 	return clone
 }
 
+type joinAdaptiveDecisionAppendFile interface {
+	Seek(int64, int) (int64, error)
+	Write([]byte) (int, error)
+	Sync() error
+	Truncate(int64) error
+	Close() error
+}
+
+// appendJoinAdaptiveDecisionBytes writes one complete JSONL record. On write or
+// sync failure it attempts to restore the original length and sync that rollback.
+func appendJoinAdaptiveDecisionBytes(file joinAdaptiveDecisionAppendFile, encoded []byte) error {
+	start, err := file.Seek(0, io.SeekEnd)
+	if err != nil {
+		return errors.Join(fmt.Errorf("seek Join adaptive decision file: %w", err), file.Close())
+	}
+	n, writeErr := file.Write(encoded)
+	if writeErr == nil && n != len(encoded) {
+		writeErr = io.ErrShortWrite
+	}
+	if writeErr == nil {
+		writeErr = file.Sync()
+	}
+	if writeErr != nil {
+		rollbackErr := file.Truncate(start)
+		if rollbackErr == nil {
+			rollbackErr = file.Sync()
+		}
+		closeErr := file.Close()
+		if rollbackErr != nil {
+			return fmt.Errorf("append Join adaptive decision: %v; rollback failed: %w", writeErr, errors.Join(rollbackErr, closeErr))
+		}
+		if closeErr != nil {
+			return fmt.Errorf("append Join adaptive decision: %v; close after rollback: %w", writeErr, closeErr)
+		}
+		return fmt.Errorf("append Join adaptive decision: %w", writeErr)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close synced Join adaptive decision file: %w", err)
+	}
+	return nil
+}
+
 // Append validates against a detached index, appends and fsyncs the JSONL
 // record, then publishes the new index. A failed write attempts to truncate
 // back to the original file length so a partial record is not replayed.
@@ -155,36 +197,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	if err != nil {
 		return fmt.Errorf("open Join adaptive decision file for append: %w", err)
 	}
-	start, err := file.Seek(0, io.SeekEnd)
-	if err != nil {
-		file.Close()
-		return fmt.Errorf("seek Join adaptive decision file: %w", err)
-	}
-	n, writeErr := file.Write(encoded)
-	if writeErr == nil && n != len(encoded) {
-		writeErr = io.ErrShortWrite
-	}
-	if writeErr == nil {
-		writeErr = file.Sync()
-	}
-	if writeErr != nil {
-		rollbackErr := file.Truncate(start)
-		if rollbackErr == nil {
-			rollbackErr = file.Sync()
-		}
-		closeErr := file.Close()
-		if rollbackErr != nil {
-			return fmt.Errorf("append Join adaptive decision: %v; rollback failed: %w", writeErr, rollbackErr)
-		}
-		if closeErr != nil {
-			return fmt.Errorf("append Join adaptive decision: %v; close after rollback: %w", writeErr, closeErr)
-		}
-		return fmt.Errorf("append Join adaptive decision: %w", writeErr)
+	if err := appendJoinAdaptiveDecisionBytes(file, encoded); err != nil {
+		return err
 	}
 	repository.store = nextStore
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("close synced Join adaptive decision file: %w", err)
-	}
 	return nil
 }
 
