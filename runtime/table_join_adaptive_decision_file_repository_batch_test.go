@@ -1118,3 +1118,82 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentRecoveryAcrossInstancesIsId
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendRefreshesAfterRecoverySyncFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery-sync-failure-append.jsonl")
+	recoveryRepository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendRepository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "recovery-sync-failure-append", 2)
+	if err := recoveryRepository.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	committed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partialTail := []byte("{\"interrupted_after_commit\":")
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(partialTail); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	injected := errors.New("injected file sync failure after recovery truncation")
+	recoveryRepository.recoverySyncFile = func(*os.File) error { return injected }
+	repaired, err := recoveryRepository.RecoverInterruptedAppend()
+	if !repaired || !errors.Is(err, injected) {
+		t.Fatalf("recovery repaired=%v err=%v, want repaired with injected sync error", repaired, err)
+	}
+	if err := appendRepository.Append(records[1]); err != nil {
+		t.Fatalf("append did not refresh the repaired on-disk prefix: %v", err)
+	}
+
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(contents, partialTail) {
+		t.Fatal("interrupted tail reappeared after append")
+	}
+	if !bytes.HasPrefix(contents, committed) {
+		t.Fatal("append after recovery changed the committed prefix")
+	}
+
+	for name, repository := range map[string]*FileJoinAdaptiveDecisionRepository{
+		"recovery": recoveryRepository,
+		"observer": observer,
+		"appender": appendRepository,
+	} {
+		history, err := repository.Snapshot(records[0].WorkloadID)
+		if err != nil {
+			t.Fatalf("%s snapshot: %v", name, err)
+		}
+		if len(history) != 2 || history[0] != records[0] || history[1] != records[1] {
+			t.Fatalf("%s snapshot=%+v, want both committed records in order", name, history)
+		}
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil || len(history) != 2 || history[0] != records[0] || history[1] != records[1] {
+		t.Fatalf("reopened snapshot=%+v err=%v, want both committed records", history, err)
+	}
+}
