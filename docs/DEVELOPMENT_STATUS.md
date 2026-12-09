@@ -2235,3 +2235,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Kept the cache sparse and avoided extra map allocation for precomputed ranked signatures and Workspace-backed sources, which already have their own memoization.
 - Extended `TestJoinOrderCardinalityReservationMatchesIndependentReference` so each scenario/capacity/baseline combination also compares a state-backed source without Workspace against the independent full-scan reference.
 - Validation is pending. Do not interpret GitHub Actions failures with runner_id=0 and zero steps as Go test failures or passes.
+
+## P10-1573 — Preserve bounded signature-cache reuse during reservation
+
+- Fixed reservation signature lookup to consult `source.signatureCache` via `source.at(index)` when the first retention pass has prepared and populated the bounded source-index cache. The previous direct `stateAt` path bypassed that cache and could recompute a winner's signature.
+- The lookup order now preserves precomputed Ranked signatures, then the bounded source cache, then Workspace memoization, and finally the sparse winner-only fallback for large state-backed sources.
+- Existing `TestJoinOrderCardinalityReservationMatchesIndependentReference` covers state-backed sources without Workspace over capacities on both sides of the bounded-cache threshold, comparing each result with the independent full-scan reference. Existing bounded-cache benchmarks cover candidate counts around the threshold.
+- Validation remains pending; recent Actions jobs still fail before runner allocation (`runner_id=0`, zero steps). No test, race, vet, or benchmark pass is claimed.
