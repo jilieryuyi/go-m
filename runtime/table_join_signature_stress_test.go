@@ -482,7 +482,6 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 		heapKept[key], linearKept[key] = state, state
 	}
 	heap := newJoinOrderFrontierEvictionHeap(heapKept, true, less)
-	heapProtected := make(map[string]struct{})
 	linearProtected := make(map[string]struct{})
 	rng := rand.New(rand.NewSource(1547))
 	for step := 0; step < count; step++ {
@@ -502,7 +501,6 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 		}
 		if _, exists := heapKept[candidate.signature]; exists {
 			heap.remove(candidate.signature)
-			heapProtected[candidate.signature] = struct{}{}
 		} else {
 			if worst, ok := heap.popWorst(); ok {
 				delete(heapKept, worst.signature)
