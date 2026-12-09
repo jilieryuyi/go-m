@@ -12,6 +12,9 @@ import (
 type JoinExecutionCalibration struct {
 	PlanID string
 	SampleCount int
+	// TimestampedSampleCount counts samples with a caller-supplied observation time.
+	// It remains meaningful when the timestamp window is incomplete.
+	TimestampedSampleCount int
 	ExecutionIDs []string
 	MedianRowsAfterStep []uint64
 	MinRowsAfterStep []uint64
@@ -42,6 +45,7 @@ func CalibrateJoinExecutionFeedback(samples []JoinExecutionFeedback) (JoinExecut
 	ids := make([]string, 0, len(samples))
 	values := make([][]uint64, stageCount)
 	allTimestamped := true
+	timestampedSampleCount := 0
 	var oldestObservedAt, latestObservedAt time.Time
 	for stage := range values {
 		values[stage] = make([]uint64, 0, len(samples))
@@ -64,6 +68,7 @@ func CalibrateJoinExecutionFeedback(samples []JoinExecutionFeedback) (JoinExecut
 		if sample.ObservedAt.IsZero() {
 			allTimestamped = false
 		} else {
+			timestampedSampleCount++
 			if oldestObservedAt.IsZero() || sample.ObservedAt.Before(oldestObservedAt) { oldestObservedAt = sample.ObservedAt }
 			if latestObservedAt.IsZero() || sample.ObservedAt.After(latestObservedAt) { latestObservedAt = sample.ObservedAt }
 		}
@@ -79,6 +84,7 @@ func CalibrateJoinExecutionFeedback(samples []JoinExecutionFeedback) (JoinExecut
 		PlanID: planID,
 		SampleCount: len(samples),
 		ExecutionIDs: ids,
+		TimestampedSampleCount: timestampedSampleCount,
 		MedianRowsAfterStep: make([]uint64, stageCount),
 		MinRowsAfterStep: make([]uint64, stageCount),
 		MaxRowsAfterStep: make([]uint64, stageCount),
