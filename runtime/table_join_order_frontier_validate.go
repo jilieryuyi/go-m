@@ -122,7 +122,19 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	}
 
 	seenCandidateSignatures := make(map[string]struct{}, len(report.CandidateDecisions))
+	seenStateIdentities := make(map[string]string, len(report.CandidateDecisions)*3)
 	visibleParetoDecisions := 0
+	registerStateIdentity := func(signature string, order []int, rows, work uint64) error {
+		if signature == "" {
+			return fmt.Errorf("state identity has an empty signature")
+		}
+		identity := fmt.Sprintf("%v/%d/%d", order, rows, work)
+		if previous, exists := seenStateIdentities[signature]; exists && previous != identity {
+			return fmt.Errorf("signature %q refers to conflicting state identities", signature)
+		}
+		seenStateIdentities[signature] = identity
+		return nil
+	}
 	for index, decision := range report.CandidateDecisions {
 		if err := validateJoinOrderFrontierCandidateDecision(decision, relations, predicates); err != nil {
 			return fmt.Errorf("Join frontier candidate decision %d: %w", index, err)
@@ -131,7 +143,17 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 			return fmt.Errorf("Join frontier candidate decisions repeat signature %q", decision.Signature)
 		}
 		seenCandidateSignatures[decision.Signature] = struct{}{}
+		if err := registerStateIdentity(decision.Signature, decision.RelationOrder, decision.EstimatedRows, decision.EstimatedWork); err != nil {
+			return fmt.Errorf("Join frontier candidate decision %d: %w", index, err)
+		}
+		if err := registerStateIdentity(decision.ParentSignature, decision.ParentRelationOrder, decision.ParentEstimatedRows, decision.ParentEstimatedWork); err != nil {
+			return fmt.Errorf("Join frontier candidate decision %d parent: %w", index, err)
+		}
 		if decision.Reason == "pareto-dominated" {
+			last := decision.DominatorAncestry[len(decision.DominatorAncestry)-1]
+			if err := registerStateIdentity(last.Signature, decision.RelationOrder, last.EstimatedRows, last.EstimatedWork); err != nil {
+				return fmt.Errorf("Join frontier candidate decision %d dominator: %w", index, err)
+			}
 			visibleParetoDecisions++
 		}
 	}
