@@ -109,9 +109,11 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		if buckets == nil && result.Relation.Rows != 0 {
 			return TableJoinStatistics{}, fmt.Errorf("complete key vector %q has no current frequency map", key)
 		}
-		detached := make(map[string]uint64, len(buckets)+len(added))
-		for token, count := range buckets { detached[token] = count }
-		buckets = detached
+		if shareUnchanged {
+			detached := make(map[string]uint64, len(buckets)+len(added))
+			for token, count := range buckets { detached[token] = count }
+			buckets = detached
+		}
 		for token, count := range removed {
 			if count == 0 {
 				return TableJoinStatistics{}, fmt.Errorf("removed frequency for key vector %q token %q must be positive", key, token)
