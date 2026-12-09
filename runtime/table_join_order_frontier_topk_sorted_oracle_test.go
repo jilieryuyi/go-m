@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"sort"
 	"testing"
@@ -130,7 +131,7 @@ func TestJoinOrderFrontierTopKMatchesSortedOracle(t *testing.T) {
 						joinOrderFrontierCandidateSource{ranked: input},
 						limit, reserveBaseline, stableRank,
 					)
-					t.Run(testName(count, limit, reserveBaseline, reverse), func(t *testing.T) {
+					t.Run(fmt.Sprintf("count-%d/limit-%d/baseline-%t/reverse-%t", count, limit, reserveBaseline, reverse), func(t *testing.T) {
 						assertJoinOrderFrontierMatchesOracle(t, got, want)
 					})
 				}
