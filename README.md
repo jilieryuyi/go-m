@@ -1,3 +1,4 @@
+- [P10-1422 — Reuse Join stage fingerprint scratch buffers](docs/P10-1422.md)
 - [P10-1421 — Reuse batched stage fingerprints across calibration paths](docs/P10-1421.md)
 - [P10-1420 — Share preparation across Join stage fingerprints](docs/P10-1420.md)
 - [P10-1419 — Reduce Join accuracy observation staging allocations](docs/P10-1419.md)
