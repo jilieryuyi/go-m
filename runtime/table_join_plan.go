@@ -149,6 +149,7 @@ const (
 	JoinCardinalityEvidenceUnavailable
 	JoinCardinalityEvidenceFeedbackAdjusted
 	JoinCardinalityEvidenceCompound
+	JoinCardinalityEvidenceCompoundFeedbackAdjusted
 )
 
 func (e JoinCardinalityEvidence) String() string {
@@ -158,8 +159,22 @@ func (e JoinCardinalityEvidence) String() string {
 	case JoinCardinalityEvidenceUnavailable: return "unavailable"
 	case JoinCardinalityEvidenceFeedbackAdjusted: return "feedback-adjusted"
 	case JoinCardinalityEvidenceCompound: return "compound"
+	case JoinCardinalityEvidenceCompoundFeedbackAdjusted: return "compound-feedback-adjusted"
 	default: return "unknown"
 	}
+}
+
+// classifyJoinCardinalityEvidence assigns one stable evidence class to a
+// transition. Compound takes precedence over a single-source estimate, while
+// feedback remains visible when it adjusts a compound estimate.
+func classifyJoinCardinalityEvidence(heuristic bool, connectingPredicates, selectivityFactors int, feedbackApplied, exactFrequencyUnavailable, residualDistributionUnavailable bool) JoinCardinalityEvidence {
+	compound := connectingPredicates > 1 || selectivityFactors > 0
+	if compound && feedbackApplied { return JoinCardinalityEvidenceCompoundFeedbackAdjusted }
+	if compound { return JoinCardinalityEvidenceCompound }
+	if feedbackApplied { return JoinCardinalityEvidenceFeedbackAdjusted }
+	if exactFrequencyUnavailable || residualDistributionUnavailable { return JoinCardinalityEvidenceUnavailable }
+	if heuristic { return JoinCardinalityEvidenceEstimated }
+	return JoinCardinalityEvidenceExact
 }
 
 // JoinOrderPlan is a left-deep inner-join order. EstimatedRowsAfterStep and
@@ -2757,18 +2772,11 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			stepHeuristic := estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
 				feedbackApplied || (exactFrequencyAttempted && !exactDistributionAvailable) ||
 				(residualDistributionRequested && !residualDistributionApplied)
-			stepEvidence := JoinCardinalityEvidenceExact
-			switch {
-			case len(connecting) > 1 || len(factors) > 0:
-				stepEvidence = JoinCardinalityEvidenceCompound
-			case feedbackApplied:
-				stepEvidence = JoinCardinalityEvidenceFeedbackAdjusted
-			case (exactFrequencyAttempted && !exactDistributionAvailable) ||
-				(residualDistributionRequested && !residualDistributionApplied):
-				stepEvidence = JoinCardinalityEvidenceUnavailable
-			case stepHeuristic:
-				stepEvidence = JoinCardinalityEvidenceEstimated
-			}
+			stepEvidence := classifyJoinCardinalityEvidence(
+				stepHeuristic, len(connecting), len(factors), feedbackApplied,
+				exactFrequencyAttempted && !exactDistributionAvailable,
+				residualDistributionRequested && !residualDistributionApplied,
+			)
 			confidenceLineage := (state.confidenceLineage << 1)
 			if stepHeuristic { confidenceLineage |= 1 }
 			evidenceLineage := (state.evidenceLineage << 3) | uint64(stepEvidence)
