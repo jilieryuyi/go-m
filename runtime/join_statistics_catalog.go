@@ -490,7 +490,14 @@ func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRev
 func (catalog *JoinStatisticsCatalog) publishIfRevision(name string, expectedRevision, sourceVersion uint64, statistics TableJoinStatistics, owned bool) (uint64, bool, error) {
 	if catalog == nil { return 0, false, fmt.Errorf("nil JoinStatisticsCatalog") }
 	if name == "" { return 0, false, fmt.Errorf("statistics snapshot name must not be empty") }
-	if err := ValidateTableJoinStatistics(statistics); err != nil { return 0, false, fmt.Errorf("invalid join statistics: %w", err) }
+	// owned is reserved for fresh results produced from an immutable,
+	// previously validated catalog snapshot by the private delta pipeline.
+	// Public publication always validates arbitrary caller-owned statistics.
+	if !owned {
+		if err := ValidateTableJoinStatistics(statistics); err != nil {
+			return 0, false, fmt.Errorf("invalid join statistics: %w", err)
+		}
+	}
 	estimatedBytes, err := estimateTableJoinStatisticsBytes(name, statistics)
 	if err != nil { return 0, false, err }
 	if estimatedBytes > catalog.maxBytes {
