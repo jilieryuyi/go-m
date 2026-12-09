@@ -1,3 +1,4 @@
+- [P10-1815 — Multi-workload refresh after recovery directory-sync failure](docs/P10-1815.md)
 - [P10-1814 — Multi-workload refresh after post-rename compaction failure](docs/P10-1814.md)
 - [P10-1813 — Concurrent compaction and append across workloads](docs/P10-1813.md)
 - [P10-1812 — Concurrent stale batch appends across workloads](docs/P10-1812.md)
