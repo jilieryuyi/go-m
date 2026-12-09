@@ -3162,6 +3162,36 @@ func joinOrderRelationIdentityPrefixes(relationCount int) []string {
 	return prefixes
 }
 
+type joinOrderKeyIdentity struct {
+	relation int
+	key string
+}
+
+// joinOrderKeyIdentityCache owns one optimization run's formatted relation/key
+// identities. Keeping the cache as a small explicit type makes its lifetime,
+// capacity estimate, and prefix reuse independently testable.
+type joinOrderKeyIdentityCache struct {
+	ids map[joinOrderKeyIdentity]string
+	prefixes []string
+}
+
+func newJoinOrderKeyIdentityCache(relations []JoinOrderRelation, predicates []JoinOrderPredicate) *joinOrderKeyIdentityCache {
+	return &joinOrderKeyIdentityCache{
+		ids: make(map[joinOrderKeyIdentity]string, joinOrderIdentityCacheCapacity(relations, predicates)),
+		prefixes: joinOrderRelationIdentityPrefixes(len(relations)),
+	}
+}
+
+func (cache *joinOrderKeyIdentityCache) id(relation int, key string) string {
+	identity := joinOrderKeyIdentity{relation: relation, key: key}
+	if id, ok := cache.ids[identity]; ok {
+		return id
+	}
+	id := cache.prefixes[relation] + key
+	cache.ids[identity] = id
+	return id
+}
+
 func joinOrderIdentityCacheCapacity(relations []JoinOrderRelation, predicates []JoinOrderPredicate) int {
 	capacity := 0
 	add := func(n int) {
@@ -3754,25 +3784,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		if !ok { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
 	}
 
-	// Key identities are requested repeatedly while expanding the same
-	// relation subsets. Cache the formatted IDs per optimization run so the
-	// hot DP transition path avoids allocating a new fmt.Sprintf result for
-	// every candidate/predicate pair.
-	type joinKeyIdentity struct {
-		relation int
-		key      string
-	}
-	joinKeyIDs := make(map[joinKeyIdentity]string, joinOrderIdentityCacheCapacity(relations, predicates))
-	relationIdentityPrefixes := joinOrderRelationIdentityPrefixes(len(relations))
-	joinKeyID := func(relation int, key string) string {
-		identity := joinKeyIdentity{relation: relation, key: key}
-		if id, ok := joinKeyIDs[identity]; ok {
-			return id
-		}
-		id := relationIdentityPrefixes[relation] + key
-		joinKeyIDs[identity] = id
-		return id
-	}
+	// Keep formatted relation/key identities scoped to this optimization run.
+	// The cache precomputes relation prefixes once and reuses each formatted
+	// identity across all DP transitions.
+	joinKeyID := newJoinOrderKeyIdentityCache(relations, predicates).id
 	initialDistinct := make(map[string]uint64)
 	initialMaxFrequency := make(map[string]uint64)
 	for relationIndex, relation := range relations {
