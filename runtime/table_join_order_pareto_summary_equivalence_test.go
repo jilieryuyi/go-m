@@ -433,7 +433,7 @@ func TestJoinOrderHistogramFingerprintReusesBucketKeyHash(t *testing.T) {
 }
 
 
-func joinOrderNestedMapKeyFingerprintLegacy(values map[string]map[string]uint64) (sum, xor uint64) {
+func joinOrderNestedMapKeyFingerprintLegacy(values map[string]map[string]uint64) (sum, xor, contentSum, contentXOR uint64) {
 	for outerKey, buckets := range values {
 		innerSum, innerXOR := uint64(0), uint64(0)
 		valueSum, valueXOR := uint64(0), uint64(0)
@@ -461,7 +461,8 @@ func joinOrderNestedMapKeyFingerprintLegacy(values map[string]map[string]uint64)
 		contentHash ^= contentHash >> 31
 		sum += hash
 		xor ^= hash
-		_ = contentHash
+		contentSum += contentHash
+		contentXOR ^= contentHash
 	}
 	return sum, xor
 }
@@ -492,8 +493,8 @@ func BenchmarkJoinOrderHistogramFingerprintKeyHashReuse(b *testing.B) {
 		var sink uint64
 		for i := 0; i < b.N; i++ {
 			for _, histogram := range histograms {
-				sum, xor := joinOrderNestedMapKeyFingerprintLegacy(histogram)
-				sink += sum ^ xor
+				sum, xor, contentSum, contentXOR := joinOrderNestedMapKeyFingerprintLegacy(histogram)
+				sink += sum ^ xor ^ contentSum ^ contentXOR
 			}
 		}
 		joinOrderParetoSummaryBenchmarkSink = int(sink)
