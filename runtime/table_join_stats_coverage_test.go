@@ -42,6 +42,11 @@ func TestClassifyJoinOrderKeyStatisticsConfidence(t *testing.T) {
 			want: JoinStatisticsEstimated, wantCovered: 0, wantCoverage: 0,
 		},
 		{
+			name: "frequency sum overflow saturates coverage",
+			relation: JoinOrderRelation{Rows: ^uint64(0), KeyFrequencyByValue: map[string]map[string]uint64{key: {"A": ^uint64(0), "B": 1}}},
+			want: JoinStatisticsEstimated, wantCovered: ^uint64(0), wantCoverage: 10000,
+		},
+		{
 			name: "NDV only",
 			relation: JoinOrderRelation{Rows: 10, DistinctKeys: map[string]uint64{key: 4}},
 			want: JoinStatisticsEstimated, wantCoverage: 0,
