@@ -279,3 +279,7 @@ Fixed unnecessary full-journal replay after the repository's own Append/Compact 
 ## P10-1766 — Reuse append descriptor metadata
 
 Successful Append now captures metadata from its already-open, verified descriptor after sync, then validates path identity with Lstat/SameFile. This avoids reopening the journal solely to refresh the cache while retaining symlink/replacement defenses. The existing fault-injection interface remains compatible with test doubles lacking Stat. Tests are committed but not executed in this session. Details: `docs/P10-1766.md`.
+
+## P10-1767 — Avoid full index cloning on file-backed Append
+
+Extracted shared non-mutating decision validation and changed file-backed Append to validate the target history, durably write, then publish into the existing store. This removes the per-append full workload-map clone and detached target-history clone; validation still scans the target workload's retained history. Added non-mutation/exact-retry tests and a 10,000-workload validation benchmark. Tests and benchmark are committed but not executed in this session. Details: `docs/P10-1767.md`.
