@@ -1,3 +1,5 @@
+CI follow-up for P10-1774: Actions run 48399077914 also reports all five jobs failed, but job step data is empty and log retrieval returns 404 BlobNotFound. The failure cause remains unobservable from the available run artifacts; this is not evidence of a source-level test failure. Local execution is still required.
+
 ## P10-1774 — Recovery durability failure and retry semantics
 
 Added table-driven fault coverage for file-sync and directory-sync failures after an interrupted JSONL tail has been repaired. Tests assert that repair visibility is reported separately from confirmed durability, the injected error is preserved, and a later retry reloads the intact committed prefix without repeating the repair. Details: `docs/P10-1774.md`.
