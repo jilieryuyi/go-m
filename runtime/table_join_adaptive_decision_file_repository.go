@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"sort"
 	"sync"
 )
 
@@ -171,4 +173,104 @@ func (repository *FileJoinAdaptiveDecisionRepository) Snapshot(workloadID string
 		return nil, err
 	}
 	return repository.store.Snapshot(workloadID)
+}
+
+
+// Compact atomically rewrites the JSONL journal, retaining only the newest
+// maxRecordsPerWorkload records for each workload. Sequence numbers are not
+// renumbered: a compacted suffix remains restorable and the next append must
+// continue from its original sequence. The replacement is built and synced
+// beside the target before rename, so a failed write leaves the old journal
+// intact. Use a single repository instance for a file within a process.
+func (repository *FileJoinAdaptiveDecisionRepository) Compact(maxRecordsPerWorkload int) (int, error) {
+	if repository == nil {
+		return 0, fmt.Errorf("Join adaptive decision file repository is nil")
+	}
+	if maxRecordsPerWorkload <= 0 {
+		return 0, fmt.Errorf("Join adaptive decision compaction limit must be positive")
+	}
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	if err := repository.loadLocked(); err != nil {
+		return 0, err
+	}
+
+	workloads := make([]string, 0, len(repository.store.byWorkload))
+	for workloadID := range repository.store.byWorkload {
+		workloads = append(workloads, workloadID)
+	}
+	sort.Strings(workloads)
+
+	compacted := &JoinAdaptiveDecisionStore{}
+	dropped := 0
+	for _, workloadID := range workloads {
+		history := repository.store.byWorkload[workloadID]
+		start := len(history) - maxRecordsPerWorkload
+		if start < 0 {
+			start = 0
+		}
+		dropped += start
+		for _, record := range history[start:] {
+			if err := compacted.Append(record); err != nil {
+				return 0, fmt.Errorf("validate compacted Join adaptive decision history for %q: %w", workloadID, err)
+			}
+		}
+	}
+	if dropped == 0 {
+		return 0, nil
+	}
+
+	dir := filepath.Dir(repository.path)
+	temp, err := os.CreateTemp(dir, "."+filepath.Base(repository.path)+".compact-*")
+	if err != nil {
+		return 0, fmt.Errorf("create Join adaptive decision compaction file: %w", err)
+	}
+	tempPath := temp.Name()
+	keepTemp := true
+	defer func() {
+		if keepTemp {
+			_ = os.Remove(tempPath)
+		}
+	}()
+	if err := temp.Chmod(0600); err != nil {
+		_ = temp.Close()
+		return 0, fmt.Errorf("set Join adaptive decision compaction permissions: %w", err)
+	}
+	writer := bufio.NewWriter(temp)
+	encoder := json.NewEncoder(writer)
+	for _, workloadID := range workloads {
+		history := compacted.byWorkload[workloadID]
+		for _, record := range history {
+			if err := encoder.Encode(record); err != nil {
+				_ = temp.Close()
+				return 0, fmt.Errorf("encode compacted Join adaptive decision history: %w", err)
+			}
+		}
+	}
+	if err := writer.Flush(); err != nil {
+		_ = temp.Close()
+		return 0, fmt.Errorf("write compacted Join adaptive decision history: %w", err)
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return 0, fmt.Errorf("sync compacted Join adaptive decision history: %w", err)
+	}
+	if err := temp.Close(); err != nil {
+		return 0, fmt.Errorf("close compacted Join adaptive decision history: %w", err)
+	}
+	if err := os.Rename(tempPath, repository.path); err != nil {
+		return 0, fmt.Errorf("replace Join adaptive decision history: %w", err)
+	}
+	keepTemp = false
+	repository.store = compacted
+
+	directory, err := os.Open(dir)
+	if err != nil {
+		return dropped, fmt.Errorf("open Join adaptive decision directory after compaction: %w", err)
+	}
+	defer directory.Close()
+	if err := directory.Sync(); err != nil {
+		return dropped, fmt.Errorf("sync Join adaptive decision directory after compaction: %w", err)
+	}
+	return dropped, nil
 }
