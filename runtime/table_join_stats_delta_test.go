@@ -183,3 +183,71 @@ func tableKeyTokenForTest(t *testing.T, table *Table, vector []string) string {
 	t.Fatal("expected one key token")
 	return ""
 }
+
+
+func TestApplyTableJoinStatisticsDeltaRejectsInvalidCurrentSnapshot(t *testing.T) {
+	key := joinOrderKeyName([]string{"key"})
+	tests := []struct {
+		name string
+		mutate func(*TableJoinStatistics)
+	}{
+		{
+			name: "conflicting aggregate histogram",
+			mutate: func(stats *TableJoinStatistics) {
+				stats.Relation.DistinctKeys[key] = 99
+			},
+		},
+		{
+			name: "missing exact frequency map",
+			mutate: func(stats *TableJoinStatistics) {
+				delete(stats.Relation.KeyFrequencyByValue, key)
+			},
+		},
+		{
+			name: "reserved separator in vector",
+			mutate: func(stats *TableJoinStatistics) {
+				stats.CompleteKeyVectors = [][]string{{"tenant\\x1faccount"}}
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			current := deltaFixture()
+			tc.mutate(&current)
+			_, err := ApplyTableJoinStatisticsDelta(current, TableJoinStatisticsDelta{})
+			if err == nil {
+				t.Fatal("delta application accepted an invalid current snapshot")
+			}
+		})
+	}
+}
+
+func TestApplyTableJoinStatisticsDeltaResultRemainsCatalogPublishable(t *testing.T) {
+	current := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	updated, err := ApplyTableJoinStatisticsDelta(current, TableJoinStatisticsDelta{
+		RowsAdded: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"C": 1},
+			composite: {"tenant-C/account-3": 1},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {},
+			composite: {},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateTableJoinStatistics(updated); err != nil {
+		t.Fatalf("delta result failed catalog validation: %v", err)
+	}
+	catalog, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := catalog.Publish("events", 2, updated); err != nil {
+		t.Fatalf("catalog rejected delta result: %v", err)
+	}
+}
