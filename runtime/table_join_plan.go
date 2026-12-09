@@ -2767,17 +2767,43 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	return kept
 }
 
-// compareJoinOrderSkewRatio compares maxFrequency*NDV/rows without overflow.
-// A lower ratio indicates a largest bucket closer to (or below) the average
-// bucket size. Inputs are expected to be positive and rows non-zero.
+// compareJoinOrderSkewRatio compares maxFrequency*NDV/rows without
+// overflow. Cross multiplication yields two products of three uint64 values;
+// compare their exact 192-bit representations instead of allocating big.Ints.
+// A lower ratio indicates a largest bucket closer to (or below) average.
 func compareJoinOrderSkewRatio(leftFrequency, leftNDV, leftRows, rightFrequency, rightNDV, rightRows uint64) int {
-	left := new(big.Int).SetUint64(leftFrequency)
-	left.Mul(left, new(big.Int).SetUint64(leftNDV))
-	left.Mul(left, new(big.Int).SetUint64(rightRows))
-	right := new(big.Int).SetUint64(rightFrequency)
-	right.Mul(right, new(big.Int).SetUint64(rightNDV))
-	right.Mul(right, new(big.Int).SetUint64(leftRows))
-	return left.Cmp(right)
+	leftHigh, leftMiddle, leftLow := multiplyJoinOrderSkewProduct(leftFrequency, leftNDV, rightRows)
+	rightHigh, rightMiddle, rightLow := multiplyJoinOrderSkewProduct(rightFrequency, rightNDV, leftRows)
+	if leftHigh < rightHigh {
+		return -1
+	}
+	if leftHigh > rightHigh {
+		return 1
+	}
+	if leftMiddle < rightMiddle {
+		return -1
+	}
+	if leftMiddle > rightMiddle {
+		return 1
+	}
+	if leftLow < rightLow {
+		return -1
+	}
+	if leftLow > rightLow {
+		return 1
+	}
+	return 0
+}
+
+// multiplyJoinOrderSkewProduct returns the exact 192-bit product a*b*c as
+// three big-endian uint64 limbs. bits.Mul64 and bits.Add64 avoid overflow.
+func multiplyJoinOrderSkewProduct(a, b, c uint64) (high, middle, low uint64) {
+	productHigh, productLow := bits.Mul64(a, b)
+	upperHigh, upperLow := bits.Mul64(productHigh, c)
+	lowerHigh, lowerLow := bits.Mul64(productLow, c)
+	middle, carry := bits.Add64(upperLow, lowerHigh, 0)
+	high, _ = bits.Add64(upperHigh, 0, carry)
+	return high, middle, lowerLow
 }
 
 // OptimizeInnerJoinOrder uses subset dynamic programming to find a connected
