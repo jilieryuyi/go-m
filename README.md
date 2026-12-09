@@ -1,3 +1,4 @@
+- [P10-1419 — Reduce Join accuracy observation staging allocations](docs/P10-1419.md)
 - [P10-1418 — Geometric FIFO eviction for Join accuracy tracking](docs/P10-1418.md)
 - [P10-1417 — Remove big-integer allocations from Join accuracy tracking](docs/P10-1417.md)
 - [P10-1416 — Benchmark Join accuracy tracker hot paths](docs/P10-1416.md)
