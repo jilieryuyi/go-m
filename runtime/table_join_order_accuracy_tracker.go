@@ -19,6 +19,8 @@ type JoinOrderAccuracyTracker struct {
 	stageOrder           []string
 	executionIDs         map[string]struct{}
 	executionOrder       []string
+	executionOrderHead   int
+	stageOrderHead       int
 }
 
 // NewJoinOrderAccuracyTracker creates a tracker with a bounded number of
@@ -82,19 +84,22 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 	if _, exists := tracker.executionIDs[feedback.ExecutionID]; exists {
 		return fmt.Errorf("Join accuracy tracker repeats execution ID %q", feedback.ExecutionID)
 	}
-	tracker.executionIDs[feedback.ExecutionID] = struct{}{}
-	tracker.executionOrder = append(tracker.executionOrder, feedback.ExecutionID)
-	if len(tracker.executionOrder) > tracker.maxSamples {
-		expired := tracker.executionOrder[0]
-		tracker.executionOrder = tracker.executionOrder[1:]
+	tracker.executionOrder, expired := pushJoinAccuracyOrder(
+		tracker.executionOrder, &tracker.executionOrderHead,
+		feedback.ExecutionID, tracker.maxSamples,
+	)
+	if expired != "" {
 		delete(tracker.executionIDs, expired)
 	}
+	tracker.executionIDs[feedback.ExecutionID] = struct{}{}
 	for stage, fingerprint := range fingerprints {
 		if _, exists := tracker.stages[fingerprint]; !exists {
-			tracker.stageOrder = append(tracker.stageOrder, fingerprint)
-			if len(tracker.stageOrder) > tracker.maxStageFingerprints {
-				expired := tracker.stageOrder[0]
-				tracker.stageOrder = tracker.stageOrder[1:]
+			var expired string
+			tracker.stageOrder, expired = pushJoinAccuracyOrder(
+				tracker.stageOrder, &tracker.stageOrderHead,
+				fingerprint, tracker.maxStageFingerprints,
+			)
+			if expired != "" {
 				delete(tracker.stages, expired)
 			}
 		}
@@ -105,6 +110,31 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 		tracker.stages[fingerprint] = samples
 	}
 	return nil
+}
+
+// pushJoinAccuracyOrder appends to a bounded FIFO while avoiding a slice
+// shift for every eviction. The backing slice is compacted geometrically,
+// keeping stale string references and retained capacity bounded.
+func pushJoinAccuracyOrder(order []string, head *int, value string, limit int) ([]string, string) {
+	var expired string
+	if len(order)-*head == limit {
+		expired = order[*head]
+		order[*head] = ""
+		*head++
+	}
+	order = append(order, value)
+	if *head >= 1024 || *head*2 >= len(order) {
+		copy(order, order[*head:])
+		order = order[:len(order)-*head]
+		*head = 0
+	}
+	return order, expired
+}
+
+// orderedJoinAccuracyStrings returns a detached FIFO view, excluding expired
+// entries retained before the queue head.
+func orderedJoinAccuracyStrings(order []string, head int) []string {
+	return append([]string(nil), order[head:]...)
 }
 
 // JoinOrderAccuracySnapshot is a versioned, detached representation of
@@ -136,8 +166,8 @@ func (tracker *JoinOrderAccuracyTracker) Export() (JoinOrderAccuracySnapshot, er
 		MaxSamples: tracker.maxSamples,
 		MaxStageFingerprints: tracker.maxStageFingerprints,
 		StageSamples: make(map[string][]uint64, len(tracker.stages)),
-		StageOrder: append([]string(nil), tracker.stageOrder...),
-		ExecutionOrder: append([]string(nil), tracker.executionOrder...),
+		StageOrder: orderedJoinAccuracyStrings(tracker.stageOrder, tracker.stageOrderHead),
+		ExecutionOrder: orderedJoinAccuracyStrings(tracker.executionOrder, tracker.executionOrderHead),
 	}
 	for fingerprint, samples := range tracker.stages {
 		snapshot.StageSamples[fingerprint] = append([]uint64(nil), samples...)
@@ -385,5 +415,6 @@ func (tracker *JoinOrderAccuracyTracker) RetainStageFingerprints(keep []string) 
 		order = append(order, fingerprint)
 	}
 	tracker.stageOrder = order
+	tracker.stageOrderHead = 0
 	return removed, nil
 }
