@@ -254,13 +254,6 @@ func planJoinStatisticsCatalogEvictions(
 	return evictions, baseBytes, nil
 }
 
-func containsCatalogName(names []string, target string) bool {
-	for _, name := range names {
-		if name == target { return true }
-	}
-	return false
-}
-
 func boolInt(value bool) int {
 	if value { return 1 }
 	return 0
