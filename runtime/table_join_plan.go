@@ -2749,7 +2749,7 @@ func newJoinOrderFrontierEvictionHeapWithComparator(
 	less func(joinOrderDPRankedState, joinOrderDPRankedState) bool,
 	stableRank []int,
 ) *joinOrderFrontierEvictionHeap {
-eligible := len(states)
+	eligible := len(states)
 	if reserveBaseline {
 		eligible = 0
 		for _, state := range states {
