@@ -144,14 +144,14 @@ func TestOpenJoinAdaptiveDecisionJournalFileAtPinsRenamedParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalPath := filepath.Join(parent, "journal.jsonl")
-	if err := os.WriteFile(originalPath, []byte("original journal\\n"), 0600); err != nil {
+	if err := os.WriteFile(originalPath, []byte("original journal\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	attackerDir := filepath.Join(root, "attacker")
 	if err := os.Mkdir(attackerDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(attackerDir, "journal.jsonl"), []byte("redirected journal\\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(attackerDir, "journal.jsonl"), []byte("redirected journal\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -174,11 +174,11 @@ func TestOpenJoinAdaptiveDecisionJournalFileAtPinsRenamedParent(t *testing.T) {
 		t.Fatalf("open through pinned parent descriptor: %v", err)
 	}
 	defer file.Close()
-	content := make([]byte, len("original journal\\n"))
+	content := make([]byte, len("original journal\n"))
 	if _, err := file.Read(content); err != nil {
 		t.Fatal(err)
 	}
-	if string(content) != "original journal\\n" {
+	if string(content) != "original journal\n" {
 		t.Fatalf("opened content = %q, want original journal", content)
 	}
 }
