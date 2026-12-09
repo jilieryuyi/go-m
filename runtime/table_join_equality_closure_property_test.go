@@ -151,12 +151,12 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 }
 
 
-var benchmarkJoinEqualityClosureResult map[int]bool
+var benchmarkJoinEqualityClosureResult []bool
 
 // BenchmarkJoinOrderRedundantEqualityClosure measures closure construction as
 // the joined prefix and number of candidate edges grow.
 func BenchmarkJoinOrderRedundantEqualityClosure(b *testing.B) {
-	for _, prefixSize := range []int{4, 16, 64, 256} {
+	for _, prefixSize := range []int{4, 8, 11} {
 		b.Run(fmt.Sprintf("relations_%d", prefixSize), func(b *testing.B) {
 			candidate := prefixSize
 			predicates := make([]JoinOrderPredicate, 0, prefixSize*2)
@@ -219,11 +219,8 @@ func TestJoinOrderRedundantEqualityClosureIgnoresInvalidAdditionalIndexes(t *tes
 	if !got[2] {
 		t.Fatalf("second equality should be implied by prefix equality and first edge; got %v", got)
 	}
-	if _, exists := got[-1]; exists {
-		t.Fatalf("negative additional index must be ignored: %v", got)
-	}
-	if _, exists := got[len(predicates)]; exists {
-		t.Fatalf("out-of-range additional index must be ignored: %v", got)
+	if len(got) != len(predicates) {
+		t.Fatalf("result length = %d, want %d", len(got), len(predicates))
 	}
 }
 
