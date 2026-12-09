@@ -55,6 +55,10 @@ func TestJoinStatisticsCatalogConcurrentReadersAndWriters(t *testing.T) {
 						return
 					}
 					snapshot.Statistics.Relation.KeyFrequencyByValue[key]["mutated"] = 1
+					if _, revisionOK := catalog.GetByRevision(name, snapshot.Revision); !revisionOK {
+						t.Errorf("reader %d could not retrieve revision %d", reader, snapshot.Revision)
+						return
+					}
 				}
 				catalog.Usage()
 				if iteration%11 == 0 {
