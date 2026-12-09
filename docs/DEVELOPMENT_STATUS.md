@@ -546,3 +546,8 @@ Added a Linux subprocess regression with two distinct workload fingerprints. A c
 ## P10-1812 — Concurrent stale batch appends across workloads
 
 Added a two-writer regression: independent repository instances load the same durable prefix, then concurrently append separate two-record continuations for distinct workload fingerprints. Both writes must succeed; a fresh repository verifies each three-record sequence and exact six-line JSONL cardinality. Local test/race/vet execution remains pending; prior CI failures have no step logs, so their cause is undetermined. Details: docs/P10-1812.md.
+
+
+## P10-1813 — Concurrent compaction and append across workloads
+
+Added a two-repository race between per-workload compaction and a two-record append for alpha, with beta acting as an unaffected checkpoint. Both operations must succeed regardless of gate order. After reopen, beta's checkpoint must remain exact and alpha must end at its latest appended record; retained alpha rows must form the exact suffix allowed by the serialization order. Local tests/race/vet remain pending; GitHub Actions logs were unavailable, so earlier all-job failures remain undiagnosed. Details: docs/P10-1813.md.
