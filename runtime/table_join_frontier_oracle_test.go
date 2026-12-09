@@ -142,3 +142,65 @@ func BenchmarkJoinOrderFrontierTopologyScales(b *testing.B) {
 		}
 	}
 }
+
+
+// TestJoinOrderFrontierRegretAcrossStatisticsConfidence compares the same
+// graph under incomplete distribution metadata and complete exact histograms.
+// This separates capacity effects from the additional state carried by exact
+// key-frequency evidence.
+func TestJoinOrderFrontierRegretAcrossStatisticsConfidence(t *testing.T) {
+	for _, topology := range []string{"star", "sparse", "dense"} {
+		t.Run(topology, func(t *testing.T) {
+			partialRelations, predicates := joinFrontierOracleFixture(topology, 8)
+			exactRelations := append([]JoinOrderRelation(nil), partialRelations...)
+			for i := range exactRelations {
+				rows := exactRelations[i].Rows
+				left := rows / 2
+				right := rows - left
+				exactRelations[i].DistinctKeys = map[string]uint64{"k": 2}
+				exactRelations[i].MaxKeyFrequency = map[string]uint64{"k": maxUint64(left, right)}
+				exactRelations[i].KeyFrequencyByValue = map[string]map[string]uint64{
+					"k": {"left": left, "right": right},
+				}
+			}
+			for _, scenario := range []struct {
+				name string
+				relations []JoinOrderRelation
+			}{
+				{"partial", partialRelations},
+				{"exact", exactRelations},
+			} {
+				oracle, err := exhaustiveJoinOracle(scenario.relations, predicates)
+				if err != nil { t.Fatalf("%s oracle: %v", scenario.name, err) }
+				bounded, err := optimizeInnerJoinOrderWithFrontierLimit(scenario.relations, predicates, nil, 4)
+				if err != nil { t.Fatalf("%s bounded planner: %v", scenario.name, err) }
+				if len(oracle.RelationOrder) != len(scenario.relations) ||
+					len(bounded.RelationOrder) != len(scenario.relations) {
+					t.Fatalf("%s produced incomplete plan: oracle=%v bounded=%v",
+						scenario.name, oracle.RelationOrder, bounded.RelationOrder)
+				}
+				if bounded.EstimatedWork < oracle.EstimatedWork {
+					t.Fatalf("%s bounded work %d is below oracle %d",
+						scenario.name, bounded.EstimatedWork, oracle.EstimatedWork)
+				}
+				t.Logf("topology=%s statistics=%s oracle=%d bounded=%d",
+					topology, scenario.name, oracle.EstimatedWork, bounded.EstimatedWork)
+			}
+		})
+	}
+}
+
+func BenchmarkJoinOrderFrontierBudgetSensitivity(b *testing.B) {
+	relations, predicates := joinFrontierOracleFixture("sparse", 10)
+	for _, budget := range []int{1, 4, 16, 64, 128} {
+		b.Run("frontier_"+string(rune('0'+budget/100))+string(rune('0'+(budget/10)%10))+string(rune('0'+budget%10)), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, nil, budget); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
