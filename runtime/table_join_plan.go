@@ -2945,11 +2945,14 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 									break
 								}
 							}
-							recordJoinOrderFrontierCandidateDecision(diagnostics, JoinOrderFrontierCandidateDecision{
-								Signature: signature, RelationOrder: append([]int(nil), candidate.order...),
-								EstimatedRows: candidate.rows, EstimatedWork: candidate.work,
-								Reason: "pareto-dominated", DominatedBySignature: dominator,
-							})
+							decision := joinOrderCandidateLineageDecisionFields(candidate.lineage)
+							decision.Signature = signature
+							decision.RelationOrder = append([]int(nil), candidate.order...)
+							decision.EstimatedRows = candidate.rows
+							decision.EstimatedWork = candidate.work
+							decision.Reason = "pareto-dominated"
+							decision.DominatedBySignature = dominator
+							recordJoinOrderFrontierCandidateDecision(diagnostics, decision)
 						}
 					}
 				}
@@ -3029,11 +3032,15 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 							if _, kept := states[nextMask][item.signature]; kept { continue }
 							reason := "top-k-rank-cutoff"
 							if rankBySignature[item.signature] <= budget { reason = "reservation-displacement" }
-							recordJoinOrderFrontierCandidateDecision(diagnostics, JoinOrderFrontierCandidateDecision{
-								Signature: item.signature, RelationOrder: append([]int(nil), item.state.order...),
-								EstimatedRows: item.state.rows, EstimatedWork: item.state.work,
-								Reason: reason,
-							})
+							decision := joinOrderCandidateLineageDecisionFields(item.state.lineage)
+							decision.Signature = item.signature
+							decision.RelationOrder = append([]int(nil), item.state.order...)
+							decision.EstimatedRows = item.state.rows
+							decision.EstimatedWork = item.state.work
+							decision.Reason = reason
+							decision.Rank = rankBySignature[item.signature]
+							decision.RetentionBudget = budget
+							recordJoinOrderFrontierCandidateDecision(diagnostics, decision)
 						}
 						diagnostics.CandidatesAfterRetention += len(states[nextMask])
 					}
