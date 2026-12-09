@@ -206,7 +206,7 @@ func BenchmarkJoinStatisticsDeltaBatchHighCardinality(b *testing.B) {
 // drawing performance conclusions.
 func BenchmarkJoinHistogramPendingEventCompression(b *testing.B) {
 	for _, eventCount := range []int{128, 2048, 16384} {
-		for _, cardinality := range []int{8, 128} {
+		for _, cardinality := range []int{1, 8, 128} {
 			frequencies := make([]uint64, eventCount)
 			for i := range frequencies {
 				frequencies[i] = uint64(i%cardinality + 1)
