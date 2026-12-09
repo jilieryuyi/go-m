@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -352,6 +353,93 @@ func TestFileJoinAdaptiveDecisionRepositoryStaleBatchAppendAfterGateHolderProces
 	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
 		t.Fatalf("reopen after stale batch append: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], record)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != len(records) {
+		t.Fatalf("journal has %d JSONL records, want %d", got, len(records))
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentStaleBatchesAfterGateHolderProcessDeath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "process-gate-crash-concurrent-stale.jsonl")
+	records := makeAppendCloneFixture(t, "process-gate-crash-concurrent-stale", 5)
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	// Both writers retain snapshots from before either batch is committed.
+	earlier, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	holder := startWALJournalHelperV1(t, "holder", dir, "")
+	waitForWALJournalPathV1(t, filepath.Join(dir, "holder.ready"), 5*time.Second)
+	if err := holder.Process.Kill(); err != nil {
+		t.Fatalf("kill lifecycle gate holder: %v", err)
+	}
+	if err := holder.Wait(); err == nil {
+		t.Fatal("killed lifecycle gate holder unexpectedly exited successfully")
+	}
+
+	start := make(chan struct{})
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		errs[0] = earlier.AppendBatch(records[1:3])
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		errs[1] = later.AppendBatch(records[3:])
+	}()
+	close(start)
+	wg.Wait()
+
+	// If the later batch wins the gate, sequence validation must reject its
+	// gap. Retry in sequence order after both racing attempts have completed.
+	if errs[0] != nil {
+		if err := earlier.AppendBatch(records[1:3]); err != nil {
+			t.Fatalf("earlier batch failed initially (%v) and on retry: %v", errs[0], err)
+		}
+	}
+	if errs[1] != nil {
+		if err := later.AppendBatch(records[3:]); err != nil {
+			t.Fatalf("later batch failed initially (%v) and on retry: %v", errs[1], err)
+		}
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after concurrent stale batches: %v", err)
 	}
 	history, err := reopened.Snapshot(records[0].WorkloadID)
 	if err != nil {
