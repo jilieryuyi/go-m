@@ -247,7 +247,7 @@ type JoinOrderFrontierDecisionGraphStats struct {
 	LeafNodeCount int `json:"leafNodeCount"`
 	IsolatedNodeCount int `json:"isolatedNodeCount"`
 	ConnectedComponentCount int `json:"connectedComponentCount"`
-	DirectedCycleCount int `json:"directedCycleCount"`
+	DirectedBackEdgeCount int `json:"directedCycleCount"`
 	EdgeKindCounts map[string]int `json:"edgeKindCounts"`
 	OmittedNodes int `json:"omittedNodes"`
 	OmittedEdges int `json:"omittedEdges"`
@@ -328,7 +328,7 @@ func AnalyzeJoinOrderFrontierDecisionGraph(graph JoinOrderFrontierDecisionGraph)
 			case visitUnseen:
 				visit(next)
 			case visitActive:
-				stats.DirectedCycleCount++
+				stats.DirectedBackEdgeCount++
 			}
 		}
 		colors[current] = visitComplete
