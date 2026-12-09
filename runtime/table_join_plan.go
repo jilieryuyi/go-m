@@ -2837,21 +2837,45 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// statistics are independent, while the reservation calls below retain
 	// their historical order so protected-slot and eviction semantics do not
 	// change.
-	var strongestConfidence joinOrderDPRankedState
+	var strongestConfidenceIndex int
 	strongestConfidenceRank := 0
 	hasStrongestConfidence := false
-	var smallest joinOrderDPRankedState
+	var smallestIndex int
 	hasSmallest := false
 	type keyWinners struct {
-		highest     joinOrderDPRankedState
-		hasHighest  bool
-		leastSkew   joinOrderDPRankedState
+		highestIndex int
+		hasHighest bool
+		leastSkewIndex int
 		hasLeastSkew bool
 	}
+	// Only candidates selected as reservation winners need a signature in
+	// this phase. Cache those signatures by source index so one state winning
+	// several equality keys is encoded only once, without an O(N) cache.
+	selectedSignatures := make(map[int]string)
+	signatureForIndex := func(index int) string {
+		if signature, exists := selectedSignatures[index]; exists {
+			return signature
+		}
+		item := source.stateAt(index)
+		if item.signature == "" {
+			if source.workspace != nil {
+				item.signature = source.workspace.signature(item.state)
+			} else {
+				item.signature = joinOrderStateSignature(item.state)
+			}
+		}
+		selectedSignatures[index] = item.signature
+		return item.signature
+	}
+	candidateAt := func(index int) joinOrderDPRankedState {
+		item := source.stateAt(index)
+		if item.signature == "" {
+			item.signature = signatureForIndex(index)
+		}
+		return item
+	}
 	// Candidate states at one DP stage usually share the same statistics
-	// key shape. Seed the per-key winner map from the first candidate to avoid
-	// repeated map growth on the common stable-schema path. Later candidates
-	// may introduce additional keys; the map remains free to grow normally.
+	// key shape. Seed the per-key winner map from the first candidate.
 	keyCapacity := 0
 	if source.len() > 0 {
 		first := source.stateAt(0).state
@@ -2866,24 +2890,21 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		item := source.stateAt(i)
 		itemConfidenceRank := bits.OnesCount16(item.state.confidenceLineage)
 		if !hasStrongestConfidence || itemConfidenceRank < strongestConfidenceRank ||
-			(itemConfidenceRank == strongestConfidenceRank && less(item, strongestConfidence)) {
-			strongestConfidence, strongestConfidenceRank, hasStrongestConfidence = item, itemConfidenceRank, true
+			(itemConfidenceRank == strongestConfidenceRank && less(item, source.stateAt(strongestConfidenceIndex))) {
+			strongestConfidenceIndex, strongestConfidenceRank, hasStrongestConfidence = i, itemConfidenceRank, true
 		}
-		if !hasSmallest || item.state.rows < smallest.state.rows ||
-			(item.state.rows == smallest.state.rows && less(item, smallest)) {
-			smallest, hasSmallest = item, true
+		if !hasSmallest || item.state.rows < source.stateAt(smallestIndex).state.rows ||
+			(item.state.rows == source.stateAt(smallestIndex).state.rows && less(item, source.stateAt(smallestIndex))) {
+			smallestIndex, hasSmallest = i, true
 		}
-		// NDV and skew are both keyed by the future equality-join key.
-		// Visit distinct keys once, load the per-key winner record once, and
-		// publish it only when either independent winner changes. A max-
-		// frequency entry without a matching NDV remains ineligible, as it
-		// was in the original skew-only pass.
+		// NDV and skew share the future equality-join key. Keep source
+		// indexes rather than copying ranked states into every key winner.
 		for key, ndv := range item.state.distinct {
 			winners := byKey[key]
 			changed := false
-			if !winners.hasHighest || ndv > winners.highest.state.distinct[key] ||
-				(ndv == winners.highest.state.distinct[key] && less(item, winners.highest)) {
-				winners.highest = item
+			if !winners.hasHighest || ndv > source.stateAt(winners.highestIndex).state.distinct[key] ||
+				(ndv == source.stateAt(winners.highestIndex).state.distinct[key] && less(item, source.stateAt(winners.highestIndex))) {
+				winners.highestIndex = i
 				winners.hasHighest = true
 				changed = true
 			}
@@ -2892,15 +2913,15 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if frequency != 0 && ndv != 0 && item.state.rows != 0 {
 				comparison := -1
 				if winners.hasLeastSkew {
-					current := winners.leastSkew
+					current := source.stateAt(winners.leastSkewIndex).state
 					comparison = compareJoinOrderSkewRatio(
 						frequency, ndv, item.state.rows,
-						current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
+						current.maxFrequency[key], current.distinct[key], current.rows,
 					)
 				}
 				if !winners.hasLeastSkew || comparison < 0 ||
-					(comparison == 0 && less(item, winners.leastSkew)) {
-					winners.leastSkew = item
+					(comparison == 0 && less(item, source.stateAt(winners.leastSkewIndex))) {
+					winners.leastSkewIndex = i
 					winners.hasLeastSkew = true
 					changed = true
 				}
@@ -2911,10 +2932,10 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		}
 	}
 	if hasStrongestConfidence {
-		reserve(strongestConfidence)
+		reserve(candidateAt(strongestConfidenceIndex))
 	}
 	if hasSmallest {
-		reserve(smallest)
+		reserve(candidateAt(smallestIndex))
 	}
 
 	// A bounded frontier may not have room for every key's preferred NDV
@@ -2937,7 +2958,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	}
 	for _, winners := range byKey {
 		if winners.hasHighest {
-			appendUniqueContinuation(winners.highest)
+			appendUniqueContinuation(candidateAt(winners.highestIndex))
 		}
 	}
 	slices.SortFunc(continuations, compare)
@@ -2952,7 +2973,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	continuations = continuations[:0]
 	for _, winners := range byKey {
 		if winners.hasLeastSkew {
-			appendUniqueContinuation(winners.leastSkew)
+			appendUniqueContinuation(candidateAt(winners.leastSkewIndex))
 		}
 	}
 	slices.SortFunc(continuations, compare)
