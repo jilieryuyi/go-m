@@ -1,3 +1,4 @@
+- [P10-1771 — Single-lock publication for durable decision batches](docs/P10-1771.md)
 - [P10-1770 — Bounded batch append and delta-index staging](docs/P10-1770.md)
 - [P10-1769 — Batched Join decision journal append](docs/P10-1769.md)
 - [P10-1768 — Per-workload validation indexes](docs/P10-1768.md)
