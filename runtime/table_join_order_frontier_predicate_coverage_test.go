@@ -84,3 +84,44 @@ func TestValidateJoinOrderFrontierExplainRequiresCompleteCandidatePredicateCover
 		t.Fatal("candidate decision with a duplicated/missing join predicate was accepted")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainRequiresCompleteAncestryPredicateCoverage(t *testing.T) {
+	relations, predicates := denseJoinExplainFixture()
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("valid optimizer report rejected: %v", err)
+	}
+
+	mutated := report
+	mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	found := false
+	for index, decision := range mutated.CandidateDecisions {
+		if len(decision.ParentAncestry) == 0 {
+			continue
+		}
+		ancestry := append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.ParentAncestry...)
+		for stepIndex := range ancestry {
+			if len(ancestry[stepIndex].PredicateIndexes) < 2 {
+				continue
+			}
+			ancestry[stepIndex].PredicateIndexes = append([]int(nil), ancestry[stepIndex].PredicateIndexes[:len(ancestry[stepIndex].PredicateIndexes)-1]...)
+			decision.ParentAncestry = ancestry
+			mutated.CandidateDecisions[index] = decision
+			found = true
+			break
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("frontier report did not expose a multi-predicate parent ancestry step")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("parent ancestry with an omitted join predicate was accepted")
+	}
+}
