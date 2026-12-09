@@ -321,14 +321,15 @@ func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAcc
 
 	out := make(map[string]JoinOrderStageAccuracy, len(samplesByStage))
 	for fingerprint, samples := range samplesByStage {
-		sorted := append([]uint64(nil), samples...)
-		slices.Sort(sorted)
+		// samples is already detached from tracker state, so sort it in place
+		// instead of allocating a second copy for percentile calculation.
+		slices.Sort(samples)
 		out[fingerprint] = JoinOrderStageAccuracy{
-			SampleCount: len(samples),
+			SampleCount:              len(samples),
 			MeanAbsoluteErrorPercent: joinOrderAccuracyMeanPercent(samples),
-			P50AbsoluteErrorPercent: joinOrderAccuracyPercentile(sorted, 50),
-			P95AbsoluteErrorPercent: joinOrderAccuracyPercentile(sorted, 95),
-			MaxAbsoluteErrorPercent: sorted[len(sorted)-1],
+			P50AbsoluteErrorPercent:  joinOrderAccuracyPercentile(samples, 50),
+			P95AbsoluteErrorPercent:  joinOrderAccuracyPercentile(samples, 95),
+			MaxAbsoluteErrorPercent:  samples[len(samples)-1],
 		}
 	}
 	return out
