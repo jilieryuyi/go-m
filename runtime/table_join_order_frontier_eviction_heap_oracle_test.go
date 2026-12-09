@@ -1,0 +1,104 @@
+package runtime
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestJoinOrderFrontierEvictionHeapMatchesLinearEventOracle(t *testing.T) {
+	for scenario := 0; scenario < 48; scenario++ {
+		for _, reserveBaseline := range []bool{false, true} {
+			states := make(map[string]joinOrderDPState, 96)
+			for i := 0; i < 96; i++ {
+				state := joinOrderDPState{
+					work: uint64((scenario*31 + i*17) % 211),
+					rows: uint64(100 + i),
+					order: []int{(i + scenario) % 11, (i*7 + scenario) % 13},
+					feedbackApplied: (i+scenario)%7 != 0,
+				}
+				states[fmt.Sprintf("s-%03d", i)] = state
+			}
+			less := func(left, right joinOrderDPRankedState) bool {
+				if left.state.work != right.state.work {
+					return left.state.work < right.state.work
+				}
+				if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
+					return order < 0
+				}
+				return left.signature < right.signature
+			}
+			heap := newJoinOrderFrontierEvictionHeap(states, reserveBaseline, less)
+			oracle := make(map[string]joinOrderDPRankedState, len(states))
+			for signature, state := range states {
+				if reserveBaseline && !state.feedbackApplied {
+					continue
+				}
+				oracle[signature] = joinOrderDPRankedState{signature: signature, state: state}
+			}
+			assertHeapIndex := func(event string) {
+				t.Helper()
+				if len(heap.items) != len(heap.index) {
+					t.Fatalf("scenario=%d baseline=%t event=%s: heap/index size mismatch: %d/%d",
+						scenario, reserveBaseline, event, len(heap.items), len(heap.index))
+				}
+				for index, item := range heap.items {
+					if heap.index[item.signature] != index {
+						t.Fatalf("scenario=%d baseline=%t event=%s: stale index for %q",
+							scenario, reserveBaseline, event, item.signature)
+					}
+					left := index*2 + 1
+					right := left + 1
+					if left < len(heap.items) && heap.worse(heap.items[left], item) {
+						t.Fatalf("scenario=%d baseline=%t event=%s: left child outranks heap root at %d",
+							scenario, reserveBaseline, event, index)
+					}
+					if right < len(heap.items) && heap.worse(heap.items[right], item) {
+						t.Fatalf("scenario=%d baseline=%t event=%s: right child outranks heap root at %d",
+							scenario, reserveBaseline, event, index)
+					}
+				}
+			}
+			assertHeapIndex("initial")
+
+			// Explicit removals model a reservation becoming protected. A
+			// protected signature must never reappear in later eviction events.
+			for i := 0; i < 12; i++ {
+				signature := fmt.Sprintf("s-%03d", (i*19+scenario)%96)
+				_, eligible := oracle[signature]
+				removed := heap.remove(signature)
+				if removed != eligible {
+					t.Fatalf("scenario=%d baseline=%t remove %q: got %t want %t",
+						scenario, reserveBaseline, signature, removed, eligible)
+				}
+				delete(oracle, signature)
+				assertHeapIndex("remove-" + signature)
+			}
+			if heap.remove("not-present") {
+				t.Fatalf("scenario=%d baseline=%t: removing missing signature succeeded", scenario, reserveBaseline)
+			}
+
+			event := 0
+			for len(oracle) > 0 {
+				worstSignature := ""
+				var worst joinOrderDPRankedState
+				found := false
+				for signature, candidate := range oracle {
+					if !found || less(worst, candidate) {
+						worstSignature, worst, found = signature, candidate, true
+					}
+				}
+				got, ok := heap.popWorst()
+				if !ok || got.signature != worstSignature {
+					t.Fatalf("scenario=%d baseline=%t event=%d: heap popped %q (ok=%t), linear oracle wants %q",
+						scenario, reserveBaseline, event, got.signature, ok, worstSignature)
+				}
+				delete(oracle, worstSignature)
+				assertHeapIndex(fmt.Sprintf("pop-%d", event))
+				event++
+			}
+			if _, ok := heap.popWorst(); ok {
+				t.Fatalf("scenario=%d baseline=%t: pop from empty heap succeeded", scenario, reserveBaseline)
+			}
+		}
+	}
+}
