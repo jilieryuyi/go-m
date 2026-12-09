@@ -157,14 +157,15 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphCountsStructure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("analyze builder graph: %v", err)
 	}
-	if stats.NodeCount != 4 || stats.EdgeCount != 3 {
+	if stats.NodeCount != 4 || stats.EdgeCount != 4 {
 		t.Fatalf("unexpected graph size: %+v", stats)
 	}
 	if stats.RootNodeCount != 1 || stats.LeafNodeCount != 1 || stats.IsolatedNodeCount != 0 {
 		t.Fatalf("unexpected topology counts: %+v", stats)
 	}
 	if stats.EdgeKindCounts["selected-path"] != 2 ||
-		stats.EdgeKindCounts["candidate-parent"] != 1 {
+		stats.EdgeKindCounts["candidate-parent"] != 1 ||
+		stats.EdgeKindCounts["pareto-dominates"] != 1 {
 		t.Fatalf("unexpected edge-kind counts: %+v", stats.EdgeKindCounts)
 	}
 	if stats.OmittedNodes != graph.OmittedNodes ||
