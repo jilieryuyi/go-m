@@ -105,6 +105,48 @@ func TestApplyTableJoinStatisticsDeltaRejectsPerVectorRowDeltaMismatch(t *testin
 	}
 }
 
+func TestApplyTableJoinStatisticsDeltaCopyOnWriteRejectsUnchangedVectorForZeroNetRowDelta(t *testing.T) {
+	current := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	_, err := applyTableJoinStatisticsDelta(current, TableJoinStatisticsDelta{
+		RowsAdded: 1,
+		RowsRemoved: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"C": 1},
+			composite: {},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"B": 1},
+			composite: {},
+		},
+	}, true)
+	if err == nil {
+		t.Fatal("trusted delta accepted an unchanged vector despite non-zero row additions/removals")
+	}
+}
+
+func TestMergeJoinFrequencyHistogramReturnsExistingForEqualFrequencyMultiset(t *testing.T) {
+	existing := []uint64{8, 5, 5, 2}
+	removed := []uint64{5, 8}
+	added := []uint64{8, 5}
+	got := mergeJoinFrequencyHistogram(existing, removed, added)
+	if len(got) != len(existing) {
+		t.Fatalf("got %v, want existing histogram %v", got, existing)
+	}
+	for i := range existing {
+		if got[i] != existing[i] {
+			t.Fatalf("got %v, want %v", got, existing)
+		}
+	}
+	if &got[0] != &existing[0] {
+		t.Fatal("equal frequency multiset should reuse existing histogram storage")
+	}
+	if existing[0] != 8 || existing[1] != 5 {
+		t.Fatalf("existing histogram mutated: %v", existing)
+	}
+}
+
 func benchmarkJoinStatisticsDeltaFixture(vectorCount int) (TableJoinStatistics, TableJoinStatisticsDelta) {
 	stats := TableJoinStatistics{
 		Relation: JoinOrderRelation{
