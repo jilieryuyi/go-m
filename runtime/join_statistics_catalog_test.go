@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"fmt"
 	"reflect"
 	"sync"
 	"testing"
@@ -460,5 +461,65 @@ func TestJoinStatisticsCatalogDeltaRejectsStaleRevisionWithoutMutation(t *testin
 	snapshot, ok := catalog.GetByRevision("orders", second)
 	if !ok || snapshot.SourceVersion != 11 || snapshot.Statistics.Relation.Rows != 3 {
 		t.Fatalf("stale delta changed current snapshot: %+v", snapshot)
+	}
+}
+
+
+func TestJoinStatisticsCatalogConcurrentLifecyclePreservesAccounting(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(6, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const workers = 18
+	const iterations = 80
+	var wg sync.WaitGroup
+	for worker := 0; worker < workers; worker++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			name := fmt.Sprintf("relation-%02d", worker)
+			for version := uint64(1); version <= iterations; version++ {
+				_, publishErr := catalog.Publish(name, version, catalogFixtureStatistics(name, name, version))
+				if publishErr != nil {
+					t.Errorf("worker %d publish version %d: %v", worker, version, publishErr)
+					return
+				}
+				catalog.Get(name, version)
+				catalog.GetByRevision(name, version)
+				catalog.Usage()
+				if version%3 == 0 {
+					catalog.Invalidate(name, version-1)
+				}
+				if version%5 == 0 {
+					catalog.Remove(name)
+				}
+			}
+		}(worker)
+	}
+	wg.Wait()
+
+	catalog.mu.Lock()
+	defer catalog.mu.Unlock()
+	var accountedBytes int64
+	for name, entry := range catalog.entries {
+		if entry.snapshot.Name != name {
+			t.Errorf("entry key %q disagrees with snapshot name %q", name, entry.snapshot.Name)
+		}
+		if err := ValidateTableJoinStatistics(entry.snapshot.Statistics); err != nil {
+			t.Errorf("entry %q contains invalid statistics: %v", name, err)
+		}
+		if entry.snapshot.EstimatedBytes <= 0 {
+			t.Errorf("entry %q has non-positive estimate %d", name, entry.snapshot.EstimatedBytes)
+		}
+		accountedBytes += entry.snapshot.EstimatedBytes
+	}
+	if accountedBytes != catalog.retainedBytes {
+		t.Errorf("retained byte accounting = %d, sum of entries = %d", catalog.retainedBytes, accountedBytes)
+	}
+	if len(catalog.entries) > catalog.maxEntries {
+		t.Errorf("entry count %d exceeds limit %d", len(catalog.entries), catalog.maxEntries)
+	}
+	if catalog.retainedBytes > catalog.maxBytes {
+		t.Errorf("retained bytes %d exceeds limit %d", catalog.retainedBytes, catalog.maxBytes)
 	}
 }
