@@ -141,20 +141,35 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 // successful mutation. FileInfo values are snapshots, not live handles: if
 // they are left at the pre-append size, the next operation treats our own
 // append as an external change and replays the entire JSONL journal.
+func (repository *FileJoinAdaptiveDecisionRepository) invalidateLoadedMetadataLocked() {
+	repository.loaded = false
+	repository.store = nil
+	repository.loadedFileInfo = nil
+}
+
+// markLoadedFileCurrentFromInfoLocked records metadata from the descriptor
+// used for the durable append, avoiding a second open/stat cycle. Lstat still
+// verifies that the path names that same regular, non-symlink file.
+func (repository *FileJoinAdaptiveDecisionRepository) markLoadedFileCurrentFromInfoLocked(openedInfo os.FileInfo) {
+	pathInfo, err := os.Lstat(repository.path)
+	if err != nil || pathInfo.Mode()&os.ModeSymlink != 0 || !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
+		repository.invalidateLoadedMetadataLocked()
+		return
+	}
+	repository.loadedFileInfo = openedInfo
+	repository.loaded = true
+}
+
 func (repository *FileJoinAdaptiveDecisionRepository) markLoadedFileCurrentLocked() {
 	file, err := os.Open(repository.path)
 	if err != nil {
-		repository.loaded = false
-		repository.store = nil
-		repository.loadedFileInfo = nil
+		repository.invalidateLoadedMetadataLocked()
 		return
 	}
 	info, verifyErr := verifyJoinAdaptiveDecisionJournalFile(repository.path, file)
 	closeErr := file.Close()
 	if verifyErr != nil || closeErr != nil {
-		repository.loaded = false
-		repository.store = nil
-		repository.loadedFileInfo = nil
+		repository.invalidateLoadedMetadataLocked()
 		return
 	}
 	repository.loadedFileInfo = info
@@ -424,6 +439,7 @@ func cloneJoinAdaptiveDecisionStoreForAppend(source *JoinAdaptiveDecisionStore, 
 
 type joinAdaptiveDecisionAppendFile interface {
 	Seek(int64, int) (int64, error)
+	Stat() (os.FileInfo, error)
 	Write([]byte) (int, error)
 	Sync() error
 	Truncate(int64) error
@@ -433,9 +449,14 @@ type joinAdaptiveDecisionAppendFile interface {
 // appendJoinAdaptiveDecisionBytes writes one complete JSONL record. On write or
 // sync failure it attempts to restore the original length and sync that rollback.
 func appendJoinAdaptiveDecisionBytes(file joinAdaptiveDecisionAppendFile, encoded []byte) error {
+	_, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded)
+	return err
+}
+
+func appendJoinAdaptiveDecisionBytesWithInfo(file joinAdaptiveDecisionAppendFile, encoded []byte) (os.FileInfo, error) {
 	start, err := file.Seek(0, io.SeekEnd)
 	if err != nil {
-		return errors.Join(fmt.Errorf("seek Join adaptive decision file: %w", err), file.Close())
+		return nil, errors.Join(fmt.Errorf("seek Join adaptive decision file: %w", err), file.Close())
 	}
 	n, writeErr := file.Write(encoded)
 	if writeErr == nil && n != len(encoded) {
@@ -451,17 +472,21 @@ func appendJoinAdaptiveDecisionBytes(file joinAdaptiveDecisionAppendFile, encode
 		}
 		closeErr := file.Close()
 		if rollbackErr != nil {
-			return fmt.Errorf("append Join adaptive decision: %v; rollback failed: %w", writeErr, errors.Join(rollbackErr, closeErr))
+			return nil, fmt.Errorf("append Join adaptive decision: %v; rollback failed: %w", writeErr, errors.Join(rollbackErr, closeErr))
 		}
 		if closeErr != nil {
-			return fmt.Errorf("append Join adaptive decision: %v; close after rollback: %w", writeErr, closeErr)
+			return nil, fmt.Errorf("append Join adaptive decision: %v; close after rollback: %w", writeErr, closeErr)
 		}
-		return fmt.Errorf("append Join adaptive decision: %w", writeErr)
+		return nil, fmt.Errorf("append Join adaptive decision: %w", writeErr)
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("stat synced Join adaptive decision file: %w", err), file.Close())
 	}
 	if err := file.Close(); err != nil {
-		return fmt.Errorf("close synced Join adaptive decision file: %w", err)
+		return nil, fmt.Errorf("close synced Join adaptive decision file: %w", err)
 	}
-	return nil
+	return info, nil
 }
 
 // Append validates against a detached index, appends and fsyncs the JSONL
@@ -507,11 +532,12 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	if _, err := verifyJoinAdaptiveDecisionJournalFile(repository.path, file); err != nil {
 		return errors.Join(err, file.Close())
 	}
-	if err := appendJoinAdaptiveDecisionBytes(file, encoded); err != nil {
+	info, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded)
+	if err != nil {
 		return err
 	}
 	repository.store = nextStore
-	repository.markLoadedFileCurrentLocked()
+	repository.markLoadedFileCurrentFromInfoLocked(info)
 	return nil
 }
 
