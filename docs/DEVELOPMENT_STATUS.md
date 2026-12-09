@@ -1998,3 +1998,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Each step generates actual removed rows and inserted rows, aggregates exact per-vector token multiplicities, applies the incremental statistics delta, and independently rebuilds all statistics from the resulting row set.
 - Compares the entire statistics structure, including row count, exact token distributions, distinct counts, maximum frequencies, descending histograms, and complete key vectors; validates every intermediate result.
 - This is source-level regression coverage only. GitHub Actions runner startup and actual Go test execution remain outstanding.
+
+
+## P10-1506 — Randomized catalog batch differential against row-level rebuild
+
+- Added a second deterministic differential oracle specifically for `JoinStatisticsCatalog.ApplyDeltasAndPublish`, using seed 1506 across 40 scenarios and 64 ordered deltas per scenario.
+- Generated source rows carry three independent complete key vectors: single-column, composite, and three-column. Each ordered delta is aggregated from actual inserted/deleted rows, including zero-change steps and multi-row changes.
+- Compares the catalog's deferred-histogram batch publication with an independent full rebuild from the final row set. The sequential public delta API is also checked against the same row-level oracle to triangulate failures.
+- Verifies every final snapshot with `ValidateTableJoinStatistics` and confirms the retained base revision remains unchanged after publication.
+- This is test-source coverage only. CI currently fails before runner steps; no Go test pass is claimed.
