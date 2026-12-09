@@ -1,8 +1,8 @@
 package runtime
 
 import (
-	"os"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
