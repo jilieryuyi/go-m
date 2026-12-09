@@ -3091,21 +3091,28 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		// Hoist the histogram-presence check out of the per-key loop: NDV-only
 		// candidates may carry hundreds of keys, but need no frequency probes.
 		maxFrequency := item.state.maxFrequency
-		hasFrequency := len(maxFrequency) != 0
-		for key, ndv := range item.state.distinct {
-			winners := byKey[key]
-			changed := false
-			if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
-				(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndexPlusOne-1)) {
-				winners.highestIndexPlusOne = i + 1
-				winners.highestNDV = ndv
-				changed = true
+		if len(maxFrequency) == 0 {
+			// Keep the NDV-only loop free of a per-key histogram branch. This
+			// is the common shape for plans without frequency feedback.
+			for key, ndv := range item.state.distinct {
+				winners := byKey[key]
+				if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
+					(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndexPlusOne-1)) {
+					winners.highestIndexPlusOne = i + 1
+					winners.highestNDV = ndv
+					byKey[key] = winners
+				}
 			}
-
-			// NDV-only plans are common when histogram/frequency feedback is
-			// unavailable. Check the map once per candidate rather than doing a
-			// string-key lookup for every distinct statistic in that case.
-			if hasFrequency {
+		} else {
+			for key, ndv := range item.state.distinct {
+				winners := byKey[key]
+				changed := false
+				if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
+					(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndexPlusOne-1)) {
+					winners.highestIndexPlusOne = i + 1
+					winners.highestNDV = ndv
+					changed = true
+				}
 				frequency := maxFrequency[key]
 				if frequency != 0 && ndv != 0 && item.state.rows != 0 {
 					productHigh, productLow := bits.Mul64(frequency, ndv)
@@ -3125,9 +3132,9 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						changed = true
 					}
 				}
-			}
-			if changed {
-				byKey[key] = winners
+				if changed {
+					byKey[key] = winners
+				}
 			}
 		}
 	}
