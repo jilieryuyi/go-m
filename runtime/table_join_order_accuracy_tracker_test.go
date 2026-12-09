@@ -1,6 +1,9 @@
 package runtime
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"math/rand"
@@ -921,6 +924,37 @@ func TestJoinAccuracyCircularSamplesPreserveOldestToNewestWindow(t *testing.T) {
 
 // TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle ensures the
 // batched preparation path preserves every legacy prefix fingerprint exactly.
+func TestJoinOrderStageHashWriterMatchesMarshalBytes(t *testing.T) {
+	payload := struct {
+		Text string
+		Values map[string][]uint64
+	}{
+		Text: "<M> & \"Power Query\" 世界",
+		Values: map[string][]uint64{
+			"z": {9, 2, 5},
+			"a": {1, 3},
+		},
+	}
+	want, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasher := sha256.New()
+	writer := &joinOrderStageHashWriter{target: hasher}
+	encoder := json.NewEncoder(writer)
+	if err := encoder.Encode(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.finishRecord(); err != nil {
+		t.Fatal(err)
+	}
+	got := hasher.Sum(nil)
+	wantSum := sha256.Sum256(want)
+	if !bytes.Equal(got, wantSum[:]) {
+		t.Fatalf("streamed JSON hash %x differs from json.Marshal hash %x", got, wantSum)
+	}
+}
+
 func TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle(t *testing.T) {
 	relations, predicates, plan, _ := accuracyFixture(t)
 	// Exercise every statistics-bearing identity field, including unordered
