@@ -1407,3 +1407,9 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Validate CSR offset dimensions, boundaries, monotonicity, and bounds in tests.
 - [x] Validate predicate ID range, endpoint-to-bucket correspondence, and exactly-two-occurrences invariant.
 - [ ] Confirm focused/full/race tests and benchmarks through a successful CI run.
+
+## P10-1440 — Prefix validity and density-threshold boundary
+
+- [x] Ensure differential-test prefixes are unique valid relation permutations.
+- [x] Exercise every density threshold boundary for relation counts 3–12.
+- [ ] Run focused/full/race tests and collect density benchmark results on a functioning runner.
