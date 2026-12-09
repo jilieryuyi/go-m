@@ -588,7 +588,9 @@ func (catalog *JoinStatisticsCatalog) ApplyDeltasAndPublish(
 	}
 	// Frequency maps have already been updated and checked for every ordered
 	// delta. Rebuild each affected histogram once, immediately before publish.
-	finalizeTableJoinStatisticsDeltaWorkspaceHistograms(&updated, workspace)
+	if err := finalizeTableJoinStatisticsDeltaWorkspaceHistograms(&updated, workspace); err != nil {
+		return 0, false, fmt.Errorf("finalize statistics delta batch: %w", err)
+	}
 	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
 }
 
