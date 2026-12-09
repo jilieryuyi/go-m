@@ -2958,9 +2958,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				// A complete propagated distribution provides exact NDV and
 				// maximum-bucket statistics for this key, replacing the
 				// conservative frequency-product proxy.
-				if exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 &&
-					((leftID == leftValueID && rightID == rightValueID) ||
-						(leftID == rightValueID && rightID == leftValueID)) {
+				if exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 {
 					eqNDV = minUint64(uint64(len(exactDistribution)), nextRows)
 					joinedMaxFrequency = 0
 					for _, frequency := range exactDistribution {
