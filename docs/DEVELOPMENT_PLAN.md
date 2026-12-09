@@ -1241,3 +1241,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Preserve legacy history helper calls and add overflow-safe coverage arithmetic.
 - [x] Test complete, partial, absent, conflicting, empty, and near-uint64-limit coverage; test exact coverage propagation across chained joins.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1353 — Execution feedback calibration error diagnostics
+
+- [x] Report per-stage absolute median estimation error as a relative percentage, independently from sample dispersion.
+- [x] Keep large estimate error diagnostic by default; stable repeated observations remain eligible unless an explicit policy threshold is configured.
+- [x] Add an optional maximum median-relative-error guardrail to calibration assessment.
+- [x] Use overflow-safe integer arithmetic and saturate unrepresentable percentages at uint64 max.
+- [x] Test over/under-estimation, opt-in rejection, and uint64 boundary behavior.
+- [ ] Add per-stage evidence provenance to public assessment and feedback lineage.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
