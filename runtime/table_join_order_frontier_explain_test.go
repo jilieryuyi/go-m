@@ -110,9 +110,30 @@ func TestFrontierExplainIncludesBoundedCandidateRejectionReasons(t *testing.T) {
 				t.Fatalf("predicate does not connect to parent prefix: %+v", decision)
 			}
 		}
+		wantParentSteps := len(decision.ParentRelationOrder)
+		if wantParentSteps > joinOrderFrontierExplainAncestryDepthLimit { wantParentSteps = joinOrderFrontierExplainAncestryDepthLimit }
+		if len(decision.ParentAncestry) != wantParentSteps ||
+			decision.OmittedParentAncestrySteps != len(decision.ParentRelationOrder)-wantParentSteps {
+			t.Fatalf("parent ancestry depth/budget mismatch: %+v", decision)
+		}
+		for i, step := range decision.ParentAncestry {
+			if step.RelationIndex != decision.ParentRelationOrder[len(decision.ParentRelationOrder)-wantParentSteps+i] ||
+				step.RelationName != relations[step.RelationIndex].Name ||
+				len(step.RelationOrder) != len(decision.ParentRelationOrder)-wantParentSteps+i+1 {
+				t.Fatalf("parent ancestry step %d is inconsistent: %+v", i, step)
+			}
+		}
 		switch decision.Reason {
 		case "pareto-dominated":
 			if decision.DominatedBySignature == "" { t.Fatalf("missing dominance witness: %+v", decision) }
+			if len(decision.DominatorAncestry) == 0 ||
+				decision.DominatorAncestry[len(decision.DominatorAncestry)-1].Signature != decision.DominatedBySignature {
+				t.Fatalf("missing dominator ancestry: %+v", decision)
+			}
+			if len(decision.DominatorAncestry) > joinOrderFrontierExplainAncestryDepthLimit ||
+				decision.OmittedDominatorAncestrySteps < 0 {
+				t.Fatalf("dominator ancestry exceeded bound: %+v", decision)
+			}
 		case "top-k-rank-cutoff":
 			if decision.Rank <= decision.RetentionBudget || decision.RetentionBudget <= 0 {
 				t.Fatalf("rank-cutoff record has inconsistent rank/budget: %+v", decision)
