@@ -89,3 +89,46 @@ func TestAssessJoinExecutionCalibrationSpreadHandlesUint64Bounds(t *testing.T) {
 		t.Fatalf("spread = %d%%, want 200%%", got.RelativeSpreadPercent[0])
 	}
 }
+
+
+func TestAssessJoinExecutionCalibrationReportsMedianEstimateErrorWithoutRejectingStableFeedback(t *testing.T) {
+	plan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}}
+	calibration := calibrationFixture()
+	got, err := AssessJoinExecutionCalibration(plan, calibration, JoinExecutionCalibrationPolicy{
+		MinSamples: 3, MaxRelativeSpreadPercent: 10,
+	})
+	if err != nil { t.Fatal(err) }
+	if !got.Accepted { t.Fatalf("stable feedback should remain accepted by default: %+v", got) }
+	want := []uint64{25, 20}
+	if !reflect.DeepEqual(got.MedianRelativeErrorPercent, want) {
+		t.Fatalf("median relative error=%v, want %v", got.MedianRelativeErrorPercent, want)
+	}
+}
+
+func TestAssessJoinExecutionCalibrationCanGateMedianEstimateError(t *testing.T) {
+	plan := JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}}
+	calibration := calibrationFixture()
+	got, err := AssessJoinExecutionCalibration(plan, calibration, JoinExecutionCalibrationPolicy{
+		MinSamples: 3, MaxRelativeSpreadPercent: 10, MaxMedianRelativeErrorPercent: 20,
+	})
+	if err != nil { t.Fatal(err) }
+	if got.Accepted || got.Reason == "" || got.MedianRelativeErrorPercent[0] != 25 {
+		t.Fatalf("expected optional median-error guardrail rejection: %+v", got)
+	}
+}
+
+func TestAssessJoinExecutionCalibrationMedianErrorHandlesUint64Bounds(t *testing.T) {
+	max := ^uint64(0)
+	calibration := JoinExecutionCalibration{
+		PlanID: "p", SampleCount: 2, ExecutionIDs: []string{"a", "b"},
+		MedianRowsAfterStep: []uint64{max}, MinRowsAfterStep: []uint64{max}, MaxRowsAfterStep: []uint64{max},
+	}
+	got, err := AssessJoinExecutionCalibration(
+		JoinOrderPlan{EstimatedRowsAfterStep: []uint64{1}}, calibration,
+		JoinExecutionCalibrationPolicy{MinSamples: 2, MaxRelativeSpreadPercent: 0},
+	)
+	if err != nil { t.Fatal(err) }
+	if got.MedianRelativeErrorPercent[0] != max {
+		t.Fatalf("median relative error=%d, want saturated uint64 maximum", got.MedianRelativeErrorPercent[0])
+	}
+}
