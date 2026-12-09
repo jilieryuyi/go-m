@@ -1449,3 +1449,9 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Keep the benchmark graphs connected for every case.
 - [ ] Collect repeated end-to-end timings and allocation counts.
 - [ ] Compare end-to-end results with lower-level CSR build and collection measurements before changing dispatch policy.
+
+## P10-1446 — Predicate permutation stability
+
+- [x] Verify optimizer output stability across semantically equivalent predicate permutations on a CSR-selected graph.
+- [ ] Extend the same regression to adjacency-selected sparse graphs and parallel predicates.
+- [ ] Validate on a functioning CI runner.
