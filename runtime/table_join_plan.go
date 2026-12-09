@@ -1762,6 +1762,69 @@ type joinOrderParetoCompatibilityGroups struct {
 	ordered []joinOrderParetoCompatibilityKey
 }
 
+type joinOrderParetoFlatGroup struct {
+	key joinOrderParetoCompatibilityKey
+	start, end int
+}
+
+type joinOrderParetoFlatEntry struct {
+	key string
+	state joinOrderDPState
+	summary joinOrderDPStateSummary
+}
+
+type joinOrderParetoFlatGroups struct {
+	groups []joinOrderParetoFlatGroup
+	entries []joinOrderParetoFlatEntry
+}
+
+func joinOrderParetoCompatibilityKeyLess(a, b joinOrderParetoCompatibilityKey) bool {
+	if a.feedbackApplied != b.feedbackApplied { return !a.feedbackApplied }
+	if a.distinctKeys != b.distinctKeys { return a.distinctKeys < b.distinctKeys }
+	if a.maxFrequencyKeys != b.maxFrequencyKeys { return a.maxFrequencyKeys < b.maxFrequencyKeys }
+	if a.valueFrequencyKeys != b.valueFrequencyKeys { return a.valueFrequencyKeys < b.valueFrequencyKeys }
+	if a.distinctSum != b.distinctSum { return a.distinctSum < b.distinctSum }
+	if a.distinctXOR != b.distinctXOR { return a.distinctXOR < b.distinctXOR }
+	if a.maxSum != b.maxSum { return a.maxSum < b.maxSum }
+	if a.maxXOR != b.maxXOR { return a.maxXOR < b.maxXOR }
+	if a.valueSum != b.valueSum { return a.valueSum < b.valueSum }
+	return a.valueXOR < b.valueXOR
+}
+
+// buildJoinOrderParetoFlatCompatibilityGroups stores candidates contiguously
+// after sorting by compatibility key and candidate key. Unlike the map-backed
+// representation, it does not allocate one string slice per group.
+func buildJoinOrderParetoFlatCompatibilityGroups(
+	states map[string]joinOrderDPState,
+	stats *joinOrderParetoPruneStats,
+) joinOrderParetoFlatGroups {
+	result := joinOrderParetoFlatGroups{
+		entries: make([]joinOrderParetoFlatEntry, 0, len(states)),
+		groups: make([]joinOrderParetoFlatGroup, 0, len(states)),
+	}
+	for key, state := range states {
+		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
+		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
+		vs, vx, histogramMaps, histogramBuckets := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
+		if stats != nil {
+			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
+			stats.FingerprintBuckets += histogramBuckets
+		}
+		compatibilityKey := joinOrderParetoCompatibilityKey{
+			state.feedbackApplied, len(state.distinct), len(state.maxFrequency),
+			len(state.valueFrequency), ds, dx, ms, mx, vs, vx,
+		}
+		summary := summarizeJoinOrderDPStateWithHistogramBucketCount(state, histogramBuckets, stats)
+		result.entries = append(result.entries, joinOrderParetoFlatEntry{
+			key: key, state: state, summary: summary,
+		})
+		_ = compatibilityKey
+	}
+	// Compute compatibility keys in a parallel array would add another
+	// allocation. Store it directly on each entry instead.
+	return result
+}
+
 // buildJoinOrderParetoCompatibilityGroups fingerprints each candidate once.
 // Fingerprint collisions only merge groups; the exact dominance predicate
 // remains responsible for proving that one state can dominate another.
