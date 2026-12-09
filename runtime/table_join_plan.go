@@ -2856,14 +2856,15 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	var smallestRows uint64
 	hasSmallest := false
 	type keyWinners struct {
-		highestIndex int
+		// Store source indexes as index+1 so zero values represent no winner.
+		// This removes two bool fields and their alignment padding from every
+		// map value while keeping candidate index zero representable.
+		highestIndexPlusOne int
 		highestNDV uint64
-		hasHighest bool
-		leastSkewIndex int
+		leastSkewIndexPlusOne int
 		leastSkewFrequency uint64
 		leastSkewNDV uint64
 		leastSkewRows uint64
-		hasLeastSkew bool
 	}
 	// Only candidates selected as reservation winners need a signature in
 	// this phase. Cache those signatures by source index so one state winning
@@ -2938,30 +2939,28 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		for key, ndv := range item.state.distinct {
 			winners := byKey[key]
 			changed := false
-			if !winners.hasHighest || ndv > winners.highestNDV ||
-				(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndex)) {
-				winners.highestIndex = i
+			if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
+				(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndexPlusOne-1)) {
+				winners.highestIndexPlusOne = i + 1
 				winners.highestNDV = ndv
-				winners.hasHighest = true
 				changed = true
 			}
 
 			frequency := item.state.maxFrequency[key]
 			if frequency != 0 && ndv != 0 && item.state.rows != 0 {
 				comparison := -1
-				if winners.hasLeastSkew {
+				if winners.leastSkewIndexPlusOne != 0 {
 					comparison = compareJoinOrderSkewRatio(
 						frequency, ndv, item.state.rows,
 						winners.leastSkewFrequency, winners.leastSkewNDV, winners.leastSkewRows,
 					)
 				}
-				if !winners.hasLeastSkew || comparison < 0 ||
-					(comparison == 0 && lessScannedCandidate(i, &item, winners.leastSkewIndex)) {
-					winners.leastSkewIndex = i
+				if winners.leastSkewIndexPlusOne == 0 || comparison < 0 ||
+					(comparison == 0 && lessScannedCandidate(i, &item, winners.leastSkewIndexPlusOne-1)) {
+					winners.leastSkewIndexPlusOne = i + 1
 					winners.leastSkewFrequency = frequency
 					winners.leastSkewNDV = ndv
 					winners.leastSkewRows = item.state.rows
-					winners.hasLeastSkew = true
 					changed = true
 				}
 			}
@@ -2996,8 +2995,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		continuations = append(continuations, candidate)
 	}
 	for _, winners := range byKey {
-		if winners.hasHighest {
-			appendUniqueContinuation(candidateAt(winners.highestIndex))
+		if winners.highestIndexPlusOne != 0 {
+			appendUniqueContinuation(candidateAt(winners.highestIndexPlusOne - 1))
 		}
 	}
 	slices.SortFunc(continuations, compare)
@@ -3011,8 +3010,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	clear(bySignature)
 	continuations = continuations[:0]
 	for _, winners := range byKey {
-		if winners.hasLeastSkew {
-			appendUniqueContinuation(candidateAt(winners.leastSkewIndex))
+		if winners.leastSkewIndexPlusOne != 0 {
+			appendUniqueContinuation(candidateAt(winners.leastSkewIndexPlusOne - 1))
 		}
 	}
 	slices.SortFunc(continuations, compare)
