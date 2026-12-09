@@ -75,6 +75,21 @@ type JoinOrderPredicate struct {
 	ResidualKeyFrequencyByValue map[string]uint64
 }
 
+type joinOrderPredicateKeyPair struct {
+	left  []string
+	right []string
+	valid bool
+}
+
+func prepareJoinOrderPredicateKeys(predicates []JoinOrderPredicate) []joinOrderPredicateKeyPair {
+	prepared := make([]joinOrderPredicateKeyPair, len(predicates))
+	for i, predicate := range predicates {
+		left, right, valid := joinOrderPredicateKeys(predicate)
+		prepared[i] = joinOrderPredicateKeyPair{left: left, right: right, valid: valid}
+	}
+	return prepared
+}
+
 func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, bool) {
 	// Each side must use exactly one representation. Silently preferring the
 	// vector form when both are populated can hide caller metadata mistakes.
@@ -170,15 +185,19 @@ func (closure *joinOrderEqualityClosure) union(left, right int) {
 	if closure.rank[leftRoot] == closure.rank[rightRoot] { closure.rank[leftRoot]++ }
 }
 
+func (closure *joinOrderEqualityClosure) addPredicateKeys(leftRelation, rightRelation int, leftKeys, rightKeys []string) {
+	for i := range leftKeys {
+		closure.union(
+			closure.nodeID(leftRelation, leftKeys[i]),
+			closure.nodeID(rightRelation, rightKeys[i]),
+		)
+	}
+}
+
 func (closure *joinOrderEqualityClosure) addPredicate(predicate JoinOrderPredicate) bool {
 	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
 	if !valid { return false }
-	for i := range leftKeys {
-		closure.union(
-			closure.nodeID(predicate.LeftRelation, leftKeys[i]),
-			closure.nodeID(predicate.RightRelation, rightKeys[i]),
-		)
-	}
+	closure.addPredicateKeys(predicate.LeftRelation, predicate.RightRelation, leftKeys, rightKeys)
 	return true
 }
 
@@ -187,6 +206,15 @@ func (closure *joinOrderEqualityClosure) addPredicate(predicate JoinOrderPredica
 // state: candidate edges are applied with rollback and the base is restored
 // before another candidate or DP state can observe it.
 func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredicate) *joinOrderEqualityClosure {
+	return newJoinOrderPrefixEqualityClosurePrepared(prefix, predicates, prepareJoinOrderPredicateKeys(predicates))
+}
+
+func newJoinOrderPrefixEqualityClosurePrepared(
+	prefix []int,
+	predicates []JoinOrderPredicate,
+	prepared []joinOrderPredicateKeyPair,
+) *joinOrderEqualityClosure {
+	if len(prepared) != len(predicates) { return nil }
 	var prefixMask uint16
 	for _, relation := range prefix {
 		if relation < 0 || relation >= 16 { return nil }
@@ -196,9 +224,11 @@ func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredi
 		return relation >= 0 && relation < 16 && prefixMask&(uint16(1)<<relation) != 0
 	}
 	closure := newJoinOrderEqualityClosure(2 * len(predicates))
-	for _, predicate := range predicates {
+	for i, predicate := range predicates {
 		if inPrefix(predicate.LeftRelation) && inPrefix(predicate.RightRelation) {
-			if !closure.addPredicate(predicate) { return nil }
+			keys := prepared[i]
+			if !keys.valid { return nil }
+			closure.addPredicateKeys(predicate.LeftRelation, predicate.RightRelation, keys.left, keys.right)
 		}
 	}
 	return closure
@@ -237,12 +267,14 @@ func (closure *joinOrderEqualityClosure) nodeIDTracked(relation int, key string,
 	return id
 }
 
-func (closure *joinOrderEqualityClosure) addPredicateTracked(predicate JoinOrderPredicate, workspace *joinOrderEqualityRollbackWorkspace) bool {
-	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
-	if !valid { return false }
+func (closure *joinOrderEqualityClosure) addPredicateTrackedKeys(
+	leftRelation, rightRelation int,
+	leftKeys, rightKeys []string,
+	workspace *joinOrderEqualityRollbackWorkspace,
+) {
 	for i := range leftKeys {
-		left := closure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], workspace)
-		right := closure.nodeIDTracked(predicate.RightRelation, rightKeys[i], workspace)
+		left := closure.nodeIDTracked(leftRelation, leftKeys[i], workspace)
+		right := closure.nodeIDTracked(rightRelation, rightKeys[i], workspace)
 		leftRoot, rightRoot := closure.findRootWithoutCompression(left), closure.findRootWithoutCompression(right)
 		if leftRoot == rightRoot { continue }
 		if closure.rank[leftRoot] < closure.rank[rightRoot] {
@@ -256,6 +288,12 @@ func (closure *joinOrderEqualityClosure) addPredicateTracked(predicate JoinOrder
 			closure.rank[leftRoot]++
 		}
 	}
+}
+
+func (closure *joinOrderEqualityClosure) addPredicateTracked(predicate JoinOrderPredicate, workspace *joinOrderEqualityRollbackWorkspace) bool {
+	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+	if !valid { return false }
+	closure.addPredicateTrackedKeys(predicate.LeftRelation, predicate.RightRelation, leftKeys, rightKeys, workspace)
 	return true
 }
 
@@ -277,18 +315,32 @@ func (closure *joinOrderEqualityClosure) rollback(workspace *joinOrderEqualityRo
 // The optimizer visits candidates sequentially, so this avoids cloning the
 // closure map and parent/rank arrays for each candidate.
 func joinOrderRedundantConnectingEqualitiesRollbackInto(dst []bool, workspace *joinOrderEqualityRollbackWorkspace, candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
-	if firstIndex < 0 || firstIndex >= len(predicates) || prefixClosure == nil || workspace == nil { return nil }
+	return joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
+		dst, workspace, candidate, firstIndex, connecting, prefixClosure, predicates,
+		prepareJoinOrderPredicateKeys(predicates))
+}
+
+func joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
+	dst []bool,
+	workspace *joinOrderEqualityRollbackWorkspace,
+	candidate, firstIndex int,
+	connecting []int,
+	prefixClosure *joinOrderEqualityClosure,
+	predicates []JoinOrderPredicate,
+	prepared []joinOrderPredicateKeyPair,
+) []bool {
+	if firstIndex < 0 || firstIndex >= len(predicates) || prefixClosure == nil ||
+		workspace == nil || len(prepared) != len(predicates) { return nil }
 	first := predicates[firstIndex]
-	if first.LeftRelation != candidate && first.RightRelation != candidate { return nil }
+	firstKeys := prepared[firstIndex]
+	if !firstKeys.valid || (first.LeftRelation != candidate && first.RightRelation != candidate) { return nil }
 	parentLen, rankLen := len(prefixClosure.parent), len(prefixClosure.rank)
 	workspace.changes = workspace.changes[:0]
 	if workspace.nodeIDs == nil {
 		workspace.nodeIDs = make(map[joinOrderEqualityNode]int, len(connecting)*2)
 	}
-	if !prefixClosure.addPredicateTracked(first, workspace) {
-		prefixClosure.rollback(workspace, parentLen, rankLen)
-		return nil
-	}
+	prefixClosure.addPredicateTrackedKeys(
+		first.LeftRelation, first.RightRelation, firstKeys.left, firstKeys.right, workspace)
 	if cap(dst) < len(predicates) {
 		dst = make([]bool, len(predicates))
 	} else {
@@ -298,12 +350,12 @@ func joinOrderRedundantConnectingEqualitiesRollbackInto(dst []bool, workspace *j
 	for _, predicateIndex := range connecting[1:] {
 		if predicateIndex < 0 || predicateIndex >= len(predicates) { continue }
 		predicate := predicates[predicateIndex]
-		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
-		if !valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) { continue }
+		keys := prepared[predicateIndex]
+		if !keys.valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) { continue }
 		implied := true
-		for i := range leftKeys {
-			left := prefixClosure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], workspace)
-			right := prefixClosure.nodeIDTracked(predicate.RightRelation, rightKeys[i], workspace)
+		for i := range keys.left {
+			left := prefixClosure.nodeIDTracked(predicate.LeftRelation, keys.left[i], workspace)
+			right := prefixClosure.nodeIDTracked(predicate.RightRelation, keys.right[i], workspace)
 			if prefixClosure.findRootWithoutCompression(left) != prefixClosure.findRootWithoutCompression(right) {
 				implied = false
 				break
@@ -2982,9 +3034,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	if len(predicates) < len(relations)-1 {
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires at least %d predicates", len(relations)-1)
 	}
+	preparedPredicateKeys := prepareJoinOrderPredicateKeys(predicates)
 	adjacent := make([][]int, len(relations))
 	for index, predicate := range predicates {
-		_, _, validKeys := joinOrderPredicateKeys(predicate)
+		validKeys := preparedPredicateKeys[index].valid
 		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
 			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) ||
 			predicate.LeftRelation == predicate.RightRelation || !validKeys {
@@ -3007,8 +3060,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 
 	statisticsEvidence := make([]JoinPredicateStatisticsEvidence, len(predicates))
 	for index, predicate := range predicates {
-		leftKeys, rightKeys, _ := joinOrderPredicateKeys(predicate)
-		leftName, rightName := joinOrderKeyName(leftKeys), joinOrderKeyName(rightKeys)
+		keys := preparedPredicateKeys[index]
+		leftName, rightName := joinOrderKeyName(keys.left), joinOrderKeyName(keys.right)
+		leftKeys, rightKeys := keys.left, keys.right
 		leftCoverage := ClassifyJoinOrderKeyStatistics(relations[predicate.LeftRelation], leftKeys)
 		rightCoverage := ClassifyJoinOrderKeyStatistics(relations[predicate.RightRelation], rightKeys)
 		evidence := JoinPredicateStatisticsEvidence{
@@ -3286,13 +3340,13 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				if cached {
 					if diagnostics != nil { diagnostics.PrefixEqualityClosureCacheHits++ }
 				} else {
-					prefixEqualityClosure = newJoinOrderPrefixEqualityClosure(state.order, predicates)
+					prefixEqualityClosure = newJoinOrderPrefixEqualityClosurePrepared(state.order, predicates, preparedPredicateKeys)
 					prefixEqualityClosures[mask] = prefixEqualityClosure
 					if diagnostics != nil { diagnostics.PrefixEqualityClosureBuilds++ }
 				}
-				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesRollbackInto(
+				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
 					redundantConnectingEqualitiesScratch[:0], equalityRollbackWorkspace,
-					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
+					candidate, connecting[0], connecting, prefixEqualityClosure, predicates, preparedPredicateKeys)
 				redundantConnectingEqualities = redundantConnectingEqualitiesScratch
 			}
 			// When several non-redundant scalar equalities connect the same
