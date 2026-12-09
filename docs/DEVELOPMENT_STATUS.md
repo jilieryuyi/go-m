@@ -683,3 +683,8 @@ Added a Join -> Filter -> streaming Group regression with two groups whose aggre
 ## P10-1869 — NestedJoin/Expand/Filter/Group cancellation chain
 
 Added an M-source end-to-end regression that suspends independently during nested payload expansion, filter predicate evaluation, and group aggregation, each under a different host context. Healthy retries must preserve the row and publish one final group without replaying completed callbacks. Details: `docs/P10-1869.md`. Local Go tests, race, and vet were not run; CI runner-backed validation remains pending.
+
+
+## P10-1870 — NestedJoin child-table consumer isolation
+
+Added an M-source regression opening two iterators over the same NestedJoin-produced child Table and interleaving reads. Both consumers must have independent cursors; closing one must not affect the other, which must still read remaining rows and reach EOF. Details: `docs/P10-1870.md`. Local Go tests, race, and vet were not run; runner-backed CI validation remains unavailable.
