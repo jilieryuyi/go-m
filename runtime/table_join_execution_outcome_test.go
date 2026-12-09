@@ -153,3 +153,19 @@ func TestCompareJoinExecutionOutcomesRejectsInvalidRelationOrder(t *testing.T) {
 		t.Fatal("expected duplicate relation identity to be rejected")
 	}
 }
+
+
+func TestDecideJoinExecutionOutcomeRejectsInconsistentComparison(t *testing.T) {
+	tests:=[]JoinExecutionOutcomeComparison{
+		{Classification:"improvement",ChangePercent:5,ChangePercentDefined:true},
+		{Classification:"regression",ChangePercent:-5,ChangePercentDefined:true},
+		{Classification:"neutral",ChangePercent:1,ChangePercentDefined:true},
+		{Classification:"neutral",ChangePercent:1,ChangePercentDefined:false},
+		{Classification:"improvement",ChangePercent:-1<<63,ChangePercentDefined:true},
+	}
+	for _,comparison:=range tests {
+		if _,err:=DecideJoinExecutionOutcome(comparison,JoinExecutionOutcomePolicy{});err==nil {
+			t.Fatalf("expected inconsistent comparison to be rejected: %+v",comparison)
+		}
+	}
+}
