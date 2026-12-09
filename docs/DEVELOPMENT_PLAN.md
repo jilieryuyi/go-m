@@ -1,3 +1,11 @@
+# P10-1498 — Batch publication failure isolation
+
+- [x] Generate valid removal multisets in compact-merge differential tests.
+- [x] Test a malformed second delta after the private workspace has processed a valid first delta.
+- [x] Assert failed batches preserve published statistics, source version, and revision.
+- [x] Assert stale expected-revision batches cannot replace a newer snapshot.
+- [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning runner.
+
 # P10-1497 — Direct merge from compact histogram multiplicities
 
 - [x] Sort compact frequency/multiplicity entries instead of expanding per-event slices.
