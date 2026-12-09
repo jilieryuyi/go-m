@@ -224,6 +224,13 @@ func planJoinStatisticsCatalogEvictions(
 	maxEntries int,
 	maxBytes int64,
 ) ([]string, int64, error) {
+	projectedEntries := len(entries) - boolInt(replacing)
+	// The common publication path needs no eviction. Avoid allocating and
+	// sorting a candidate slice when both budgets already have headroom.
+	if projectedEntries < maxEntries && baseBytes <= maxBytes-incomingBytes {
+		return nil, baseBytes, nil
+	}
+
 	candidates := make([]joinStatisticsCatalogEvictionCandidate, 0, len(entries))
 	for name, entry := range entries {
 		if replacing && name == replacingName {
@@ -239,13 +246,6 @@ func planJoinStatisticsCatalogEvictions(
 		}
 		return candidates[i].order < candidates[j].order
 	})
-
-	projectedEntries := len(entries) - boolInt(replacing)
-	// The common publication path needs no eviction. Avoid allocating and
-	// sorting a candidate slice when both budgets already have headroom.
-	if projectedEntries < maxEntries && baseBytes <= maxBytes-incomingBytes {
-		return nil, baseBytes, nil
-	}
 
 	evictions := make([]string, 0)
 	for projectedEntries >= maxEntries || baseBytes > maxBytes-incomingBytes {
