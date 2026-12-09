@@ -146,6 +146,10 @@ jobs:
         run: |
           set -o pipefail
           go test ./runtime -run=^$ -fuzz=FuzzJoinHistogramSingleFrequencyMergeMatchesReference -fuzztime=1m 2>&1 | tee -a /tmp/fuzz.log
+      - name: Join-order Pareto summarized dominance fuzz campaign
+        run: |
+          set -o pipefail
+          go test ./runtime -run=^$ -fuzz=FuzzJoinOrderParetoSummarizedDominanceMatchesExact -fuzztime=1m 2>&1 | tee -a /tmp/fuzz.log
       - name: Incremental dependency graph fuzz campaign
         run: |
           set -o pipefail
