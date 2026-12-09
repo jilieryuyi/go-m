@@ -1759,3 +1759,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Covers sparse/dense graph patterns and parallel predicates; compares CSR collection with adjacency collection for every candidate relation.
 - Keeps traversal-order verification separate: this differential test compares predicate membership, while P10-1437 asserts the CSR ordering contract.
 - Validation is pending. The previous Actions run failed all jobs without step records, and logs were unavailable; do not interpret it as a confirmed source failure or a passing run.
+
+## P10-1439 — CSR structural invariant checks
+
+- Added test-only validation of CSR offset shape, boundaries, monotonicity, and buffer bounds.
+- Verified every predicate ID is valid, belongs to its relation-pair bucket, and occurs exactly twice in the directed CSR representation.
+- Applied checks to the deterministic graph family; no production hot-path validation overhead added.
+- CI validation is pending.
