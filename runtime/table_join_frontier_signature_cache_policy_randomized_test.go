@@ -23,9 +23,7 @@ func TestJoinOrderFrontierSignatureCachePolicyRandomizedReference(t *testing.T) 
 						rows: uint64(1 + rng.Intn(1_000_000)),
 						work: uint64(1 + rng.Intn(100_000)),
 						heuristic: rng.Intn(5) == 0,
-						confidenceLineage: uint64(rng.Intn(32)),
-						evidenceLineage: uint64(rng.Intn(64)),
-						coverageLineage: fmt.Sprintf("coverage-%d", rng.Intn(9)),
+						confidenceLineage: uint16(rng.Intn(32)),
 						feedbackApplied: rng.Intn(2) == 0,
 						order: []int{rng.Intn(19), rng.Intn(19), rng.Intn(19)},
 					}
