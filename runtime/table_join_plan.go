@@ -427,6 +427,10 @@ type joinOrderDPState struct {
 	// coverageLineage stores two bytes per step in execution order.
 	coverageLineage string
 	feedbackApplied bool
+	// statisticsBoundedByRows means every NDV and maximum-frequency entry
+	// is already <= rows. It allows non-selective transitions to share the
+	// immutable maps without rescanning every entry.
+	statisticsBoundedByRows bool
 	order []int
 	distinct map[string]uint64
 	maxFrequency map[string]uint64
@@ -2942,7 +2946,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			getDistinct := func(key string) uint64 { return joinOrderStatsValue(nextDistinct, state.distinct, key) }
 			hasDistinct := func(key string) bool { return joinOrderStatsHas(nextDistinct, state.distinct, key) }
 			setDistinct := func(key string, value uint64) { setJoinOrderStatsValue(&nextDistinct, state.distinct, key, value) }
-			for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
+			if !state.statisticsBoundedByRows || nextRows < state.rows {
+				for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
+			}
 			for key, ndv := range relations[candidate].DistinctKeys {
 				setDistinct(joinKeyID(candidate, key), minUint64(ndv, nextRows))
 			}
@@ -2972,8 +2978,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			getMaxFrequency := func(key string) uint64 { return joinOrderStatsValue(nextMaxFrequency, state.maxFrequency, key) }
 			setMaxFrequency := func(key string, value uint64) { setJoinOrderStatsValue(&nextMaxFrequency, state.maxFrequency, key, value) }
 			// Filtering can only reduce a propagated bucket-count upper bound.
-			for key, frequency := range state.maxFrequency {
-				setMaxFrequency(key, minUint64(frequency, nextRows))
+			// Once all entries are bounded by the current row count, a
+			// non-selective transition cannot require another full-map pass.
+			if !state.statisticsBoundedByRows || nextRows < state.rows {
+				for key, frequency := range state.maxFrequency {
+					setMaxFrequency(key, minUint64(frequency, nextRows))
+				}
 			}
 			for key := range relations[candidate].MaxKeyFrequency {
 				id := joinKeyID(candidate, key)
@@ -3059,6 +3069,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				evidenceLineage: evidenceLineage,
 				coverageLineage: coverageLineage,
 				feedbackApplied: state.feedbackApplied || feedbackApplied,
+				statisticsBoundedByRows: true,
 				order: nextOrder,
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
