@@ -118,3 +118,22 @@ func TestJoinAdaptiveDecisionJournalBoundsHistoryAndSupportsConcurrentSnapshots(
 		t.Fatalf("bounded history = %+v",history)
 	}
 }
+
+
+func TestJoinAdaptiveDecisionJournalRejectsDuplicateAndOutOfOrderExecutions(t *testing.T) {
+	now := time.Date(2026,12,10,12,0,0,0,time.UTC)
+	journal := &JoinAdaptiveDecisionJournal{}
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:3}
+	base := outcomeTestReport("base","base-1",[]int{0,1,2},[]uint64{100,0})
+	candidate := outcomeTestReport("candidate","candidate-1",[]int{2,0,1},[]uint64{80,0})
+	first,err:=journal.Observe(base,candidate,now,policy)
+	if err!=nil || first.ConsecutiveWins!=1 { t.Fatalf("first decision: %+v %v",first,err) }
+	if _,err:=journal.Observe(base,candidate,now.Add(time.Minute),policy);err==nil {
+		t.Fatal("expected duplicate candidate execution to be rejected")
+	}
+	olderBase := outcomeTestReport("base","base-2",[]int{0,1,2},[]uint64{100,0})
+	olderCandidate := outcomeTestReport("candidate","candidate-2",[]int{2,0,1},[]uint64{80,0})
+	if _,err:=journal.Observe(olderBase,olderCandidate,now.Add(-time.Second),policy);err==nil {
+		t.Fatal("expected out-of-order decision timestamp to be rejected")
+	}
+}
