@@ -2277,3 +2277,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Extend the representation benchmark with a source-backed `stateAt` lookup comparator path.
 - [ ] Run unit tests and repeated benchmark samples on an allocated CI runner.
 - [ ] Use measured source-lookup overhead and allocation differences to decide whether an index-backed production representation is worthwhile.
+
+
+# P10-1811 — Multi-workload process-death recovery during append
+
+- [x] Seed two distinct workload histories with interleaved durable records.
+- [x] Kill a Linux child process after it writes a partial, unterminated record for one workload while holding the shared lifecycle gate.
+- [x] Recover the journal in a fresh process and append the next record for both workloads as one ordered batch.
+- [x] Reopen and verify each workload's exact ordered history and total JSONL record count.
+- [ ] Run the focused regression and full runtime suite on a functioning Go runner.
+- [ ] Run race detection and vet; retain CI logs before attributing any failure.
+- [ ] Keep process-death recovery claims separate from power-loss durability claims.
