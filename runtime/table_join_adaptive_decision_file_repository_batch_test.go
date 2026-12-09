@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -129,8 +130,9 @@ func BenchmarkFileJoinAdaptiveDecisionRepositoryAppendBatch(b *testing.B) {
 	records := makeAppendCloneFixture(b, "batch-benchmark", batchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
+	dir := b.TempDir()
 	for i := 0; i < b.N; i++ {
-		path := filepath.Join(b.TempDir(), "decisions.jsonl")
+		path := filepath.Join(dir, fmt.Sprintf("decisions-%d.jsonl", i))
 		repository, err := NewFileJoinAdaptiveDecisionRepository(path)
 		if err != nil {
 			b.Fatal(err)
