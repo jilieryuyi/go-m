@@ -474,3 +474,8 @@ Added multi-instance regressions for two failure outcomes: a failed terminator-w
 ## P10-1800 — Append serialization across recovery barrier failures
 
 Added a cross-instance regression that blocks recovery inside its file-sync barrier, queues an append from another repository instance, then injects a sync failure after the terminator has repaired the JSONL tail. The queued append must wait for gate release, refresh from disk, and persist the next sequence; reopening verifies order and integrity. Details: docs/P10-1800.md. Tests have not been executed locally; no validation success is claimed.
+
+
+## P10-1801 — Reject append after unrecoverable journal tail
+
+Added a multi-instance fail-closed regression: one instance retains a valid cached journal, an interrupted malformed tail is introduced, recovery is forced to fail its truncate, and the cached instance then attempts Append and Snapshot. Both operations must reject the malformed on-disk journal; the rejected append must leave the exact bytes unchanged. Details: docs/P10-1801.md. Tests have not been executed locally; no validation success is claimed.
