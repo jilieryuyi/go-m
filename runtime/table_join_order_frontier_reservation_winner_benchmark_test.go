@@ -349,3 +349,52 @@ func BenchmarkJoinOrderFrontierReservationEvidenceMode(b *testing.B) {
 		}
 	}
 }
+
+
+func joinOrderFrontierReservationMixedEvidenceStates(count, keyCount, histogramStart int) []joinOrderDPState {
+	states := joinOrderFrontierReservationEvidenceModeStates(count, keyCount, false)
+	if histogramStart < 0 {
+		histogramStart = 0
+	}
+	if histogramStart > count {
+		histogramStart = count
+	}
+	for index := histogramStart; index < count; index++ {
+		state := &states[index]
+		state.maxFrequency = make(map[string]uint64, keyCount)
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("evidence-key-%05d", keyIndex)
+			state.maxFrequency[key] = uint64(1 + (index*19+keyIndex*11)%997)
+		}
+	}
+	return states
+}
+
+// BenchmarkJoinOrderFrontierReservationMixedEvidence measures the one-time
+// compact-NDV to full-winner promotion at several evidence arrival points.
+// The source contains identical NDV statistics; only the suffix beginning at
+// histogramStart gains frequency observations.
+func BenchmarkJoinOrderFrontierReservationMixedEvidence(b *testing.B) {
+	for _, count := range []int{1024, 4096, 8192, 16384} {
+		for _, keyCount := range []int{32, 128, 256} {
+			for _, histogramPercent := range []int{25, 50, 75} {
+				histogramStart := count * histogramPercent / 100
+				states := joinOrderFrontierReservationMixedEvidenceStates(count, keyCount, histogramStart)
+				b.Run(fmt.Sprintf("states_%05d/keys_%03d/histogram_after_%02d_percent", count, keyCount, histogramPercent), func(b *testing.B) {
+					source := joinOrderFrontierCandidateSource{
+						states: states,
+						workspace: new(joinOrderSignatureWorkspace),
+					}
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						joinOrderFrontierReservationWinnerBenchmarkSink =
+							retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+								source, 64, true, nil,
+							)
+					}
+				})
+			}
+		}
+	}
+}
