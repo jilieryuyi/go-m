@@ -271,6 +271,18 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 
 
 
+// isUint64Descending avoids invoking the comparison sort when frequency
+// buckets are already ordered. This is common for pre-normalized histogram
+// inputs and is cheap for the small changed-token lists.
+func isUint64Descending(values []uint64) bool {
+	for i := 1; i < len(values); i++ {
+		if values[i-1] < values[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func compareUint64Descending(a, b uint64) int {
 	if a > b { return -1 }
 	if a < b { return 1 }
@@ -284,8 +296,12 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 	if len(removed) == 0 && len(added) == 0 {
 		return existing
 	}
-	slices.SortFunc(removed, compareUint64Descending)
-	slices.SortFunc(added, compareUint64Descending)
+	if !isUint64Descending(removed) {
+		slices.SortFunc(removed, compareUint64Descending)
+	}
+	if !isUint64Descending(added) {
+		slices.SortFunc(added, compareUint64Descending)
+	}
 	if len(removed) == len(added) {
 		equal := true
 		for i := range removed {
