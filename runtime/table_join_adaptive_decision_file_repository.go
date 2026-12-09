@@ -231,6 +231,12 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 		if policy.MaxRecordsPerWorkload > 0 && len(history)-start > policy.MaxRecordsPerWorkload {
 			start = len(history) - policy.MaxRecordsPerWorkload
 		}
+		// Keep the newest checkpoint for every workload even when the age
+		// cutoff is later than its newest observation. Without it, the next
+		// append would lose its sequence and incumbent-lineage anchor.
+		if start == len(history) {
+			start = len(history) - 1
+		}
 		dropped += start
 		for _, record := range history[start:] {
 			if err := compacted.Append(record); err != nil {
