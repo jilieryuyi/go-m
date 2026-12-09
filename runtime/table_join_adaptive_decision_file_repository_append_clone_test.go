@@ -1,7 +1,10 @@
 package runtime
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -111,6 +114,35 @@ func BenchmarkFileJoinAdaptiveDecisionRepositoryAppend(b *testing.B) {
 	for i := 1; i < len(records); i++ {
 		if err := repository.Append(records[i]); err != nil {
 			b.Fatalf("append record %d: %v", i, err)
+		}
+	}
+}
+
+func BenchmarkFileJoinAdaptiveDecisionRepositorySnapshot(b *testing.B) {
+	records := makeAppendCloneFixture(b, "snapshot-benchmark", 512)
+	var contents bytes.Buffer
+	for _, record := range records {
+		encoded, err := json.Marshal(record)
+		if err != nil {
+			b.Fatal(err)
+		}
+		contents.Write(encoded)
+		contents.WriteByte('\n')
+	}
+	path := filepath.Join(b.TempDir(), "snapshot-benchmark.jsonl")
+	if err := os.WriteFile(path, contents.Bytes(), 0600); err != nil {
+		b.Fatal(err)
+	}
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	workloadID := records[0].WorkloadID
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := repository.Snapshot(workloadID); err != nil {
+			b.Fatal(err)
 		}
 	}
 }
