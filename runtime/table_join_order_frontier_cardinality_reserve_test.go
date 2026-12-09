@@ -289,3 +289,56 @@ func BenchmarkJoinOrderFrontierCardinalityReserveKeyShapes(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderFrontierCombinedSignalCollectionKeepsIndependentNDVAndSkewWinners(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{
+			state: joinOrderDPState{
+				work: 1, rows: 1000,
+				distinct: map[string]uint64{"shared-key": 100},
+				maxFrequency: map[string]uint64{"shared-key": 90},
+				order: []int{0},
+			},
+			signature: "highest-ndv",
+		},
+		{
+			state: joinOrderDPState{
+				work: 2, rows: 10,
+				distinct: map[string]uint64{"shared-key": 10},
+				maxFrequency: map[string]uint64{"shared-key": 9},
+				order: []int{1},
+			},
+			signature: "smallest-rows",
+		},
+		{
+			state: joinOrderDPState{
+				work: 3, rows: 500,
+				distinct: map[string]uint64{"shared-key": 20},
+				maxFrequency: map[string]uint64{"shared-key": 18},
+				order: []int{2},
+			},
+			signature: "ordinary-top-k",
+		},
+		{
+			state: joinOrderDPState{
+				work: 100, rows: 1000,
+				distinct: map[string]uint64{"shared-key": 50},
+				maxFrequency: map[string]uint64{"shared-key": 1},
+				order: []int{3},
+			},
+			signature: "least-skew",
+		},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 3, false, nil,
+	)
+	for _, signature := range []string{"highest-ndv", "smallest-rows", "least-skew"} {
+		if _, exists := got[signature]; !exists {
+			t.Fatalf("combined per-key collection dropped independent winner %q: %#v", signature, got)
+		}
+	}
+	if _, exists := got["ordinary-top-k"]; exists {
+		t.Fatalf("ordinary Top-K candidate should yield its slot to the least-skew continuation: %#v", got)
+	}
+}
