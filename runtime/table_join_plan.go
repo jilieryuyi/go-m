@@ -1215,6 +1215,13 @@ func (source *joinOrderFrontierCandidateSource) prepareSignatureCache() {
 	}
 }
 
+func (source joinOrderFrontierCandidateSource) stateAt(index int) joinOrderDPRankedState {
+	if source.ranked != nil {
+		return source.ranked[index]
+	}
+	return joinOrderDPRankedState{state: source.states[index]}
+}
+
 func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
 	if source.ranked != nil {
 		return source.ranked[index]
@@ -1273,6 +1280,15 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
 	}
+	signatureOf := func(item joinOrderDPRankedState) string {
+		if item.signature != "" {
+			return item.signature
+		}
+		if source.workspace != nil {
+			return source.workspace.signature(item.state)
+		}
+		return joinOrderStateSignature(item.state)
+	}
 	less := func(left, right joinOrderDPRankedState) bool {
 		if left.state.work != right.state.work {
 			return left.state.work < right.state.work
@@ -1284,7 +1300,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 		if order != 0 {
 			return order < 0
 		}
-		return left.signature < right.signature
+		return signatureOf(left) < signatureOf(right)
 	}
 
 	// When every input candidate fits in the requested frontier, no Top-K
@@ -2609,9 +2625,9 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	reserveBaseline bool,
 	stableRank []int,
 ) map[string]joinOrderDPState {
-	if source.len() > limit {
-		source.prepareSignatureCache()
-	}
+	// The first pass needs every candidate signature for exact deduplication,
+	// but the reservation pass only needs signatures for selected winners and
+	// rare ranking ties. Avoid retaining an O(N) second-pass cache.
 	kept := retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, reserveBaseline, stableRank)
 	if limit <= 1 || source.len() <= limit || len(kept) == 0 {
 		return kept
@@ -2643,6 +2659,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		}
 	}
 	reserve := func(candidate joinOrderDPRankedState) {
+		candidate.signature = signatureOf(candidate)
 		if _, exists := kept[candidate.signature]; exists {
 			protected[candidate.signature] = struct{}{}
 			return
@@ -2684,7 +2701,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	leastSkewByKey := make(map[string]joinOrderDPRankedState)
 
 	for i := 0; i < source.len(); i++ {
-		item := source.at(i)
+		item := source.stateAt(i)
 		itemConfidenceRank := bits.OnesCount16(item.state.confidenceLineage)
 		if !hasStrongestConfidence || itemConfidenceRank < strongestConfidenceRank ||
 			(itemConfidenceRank == strongestConfidenceRank && less(item, strongestConfidence)) {
@@ -2735,6 +2752,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// stable candidate ranking used by the work frontier.
 	bySignature := make(map[string]joinOrderDPRankedState, len(highestByKey))
 	for _, candidate := range highestByKey {
+		candidate.signature = signatureOf(candidate)
 		bySignature[candidate.signature] = candidate
 	}
 	continuations := make([]joinOrderDPRankedState, 0, len(bySignature))
@@ -2752,6 +2770,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// have no usable skew observation when rows, NDV, or frequency is zero.
 	bySkewSignature := make(map[string]joinOrderDPRankedState, len(leastSkewByKey))
 	for _, candidate := range leastSkewByKey {
+		candidate.signature = signatureOf(candidate)
 		bySkewSignature[candidate.signature] = candidate
 	}
 	leastSkew := make([]joinOrderDPRankedState, 0, len(bySkewSignature))
