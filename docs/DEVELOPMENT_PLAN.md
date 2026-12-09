@@ -1,3 +1,11 @@
+# P10-1642 — Permutation-invariant high-cardinality Join reservation
+
+- [x] Add a 160-candidate / 64-key fixture with distinct NDV and skew winners.
+- [x] Add exact duplicate states at different source indexes to exercise Signature-level deduplication independently of source-index deduplication.
+- [x] Differential-test 12 deterministic candidate permutations against the independent full-scan reference.
+- [x] Cover capacities 8/32/64 and baseline reservation on/off.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and high-cardinality benchmarks on a functioning Go runner.
+
 # P10-1641 — High-cardinality Join winner coverage
 
 - [x] Add an independent-reference differential test where 128 equality keys select 128 distinct source candidate indexes.
