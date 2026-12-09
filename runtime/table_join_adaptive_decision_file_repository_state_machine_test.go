@@ -59,7 +59,7 @@ func TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine(t
 	for step := 0; step < steps; step++ {
 		workloadIndex := random.Intn(len(workloads))
 		workload := &workloads[workloadIndex]
-		operation := random.Intn(6)
+		operation := random.Intn(7)
 		switch operation {
 		case 0, 1:
 			if workload.next >= len(workload.records) {
@@ -127,6 +127,28 @@ func TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine(t
 					seed, step, repaired, recoverErr, len(contents))
 			}
 			checkpoint(step, "torn-tail-recovery")
+		case 6:
+			// Batch the next record from every workload that still has source
+			// data. The model advances only after the all-or-nothing append.
+			batch := make([]JoinAdaptiveDecisionRecord, 0, len(workloads))
+			batchIndexes := make([]int, 0, len(workloads))
+			for i := range workloads {
+				if workloads[i].next < len(workloads[i].records) {
+					batch = append(batch, workloads[i].records[workloads[i].next])
+					batchIndexes = append(batchIndexes, i)
+				}
+			}
+			if len(batch) == 0 {
+				continue
+			}
+			if err := repository.AppendBatch(batch); err != nil {
+				t.Fatalf("seed=%d step=%d append cross-workload batch: %v", seed, step, err)
+			}
+			for _, i := range batchIndexes {
+				workloads[i].retained = append(workloads[i].retained, workloads[i].records[workloads[i].next])
+				workloads[i].next++
+			}
+			checkpoint(step, "multi-workload-append-batch")
 		}
 	}
 
