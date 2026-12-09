@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"fmt"
 	"reflect"
 	"testing"
 )
@@ -85,9 +84,18 @@ func TestJoinOrderFrontierBaselineReservationIsDeterministicAcrossInputOrder(t *
 	for signature := range got {
 		gotKeys = append(gotKeys, signature)
 	}
-	if !reflect.DeepEqual(stringSet(wantKeys), stringSet(gotKeys)) {
-		t.Fatalf("frontier changed with input order: forward=%v reverse=%v",
-			stringSet(wantKeys), stringSet(gotKeys))
+	wantSet := make(map[string]struct{}, len(wantKeys))
+	for _, signature := range wantKeys {
+		wantSet[signature] = struct{}{}
+	}
+	for _, signature := range gotKeys {
+		if _, exists := wantSet[signature]; !exists {
+			t.Fatalf("reverse input introduced unexpected signature %q", signature)
+		}
+		delete(wantSet, signature)
+	}
+	if len(wantSet) != 0 {
+		t.Fatalf("reverse input omitted %d retained signatures", len(wantSet))
 	}
 }
 
@@ -140,7 +148,3 @@ func TestJoinOrderFrontierBaselineReservationDuplicateSignatureKeepsBestRepresen
 	}
 }
 
-func Example_joinOrderFrontierBaselineReservation() {
-	fmt.Println("baseline reservation preserves the cheapest unmodified lineage")
-	// Output: baseline reservation preserves the cheapest unmodified lineage
-}
