@@ -71,3 +71,20 @@ func TestOpenJoinAdaptiveDecisionJournalFileCreatesExclusiveCloexec(t *testing.T
 		t.Fatalf("exclusive create error=%v, want EEXIST", err)
 	}
 }
+
+func TestOpenJoinAdaptiveDecisionJournalFileDoesNotBlockOnFIFO(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.fifo")
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	file, err := openJoinAdaptiveDecisionJournalFile(path, os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatalf("opening FIFO should be non-blocking so it can be rejected by file-type validation: %v", err)
+	}
+	defer file.Close()
+
+	if _, err := verifyJoinAdaptiveDecisionJournalFile(path, file); err == nil {
+		t.Fatal("expected FIFO journal path to be rejected as non-regular")
+	}
+}
