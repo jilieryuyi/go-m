@@ -1,3 +1,7 @@
+## P10-1701 — CI runner recovery and validation gate
+
+Inspected the latest P10-1700 push workflow: all five jobs failed with null step lists and no log URLs, indicating no observable job execution rather than a demonstrated Go test failure. Requested a rerun; the request was accepted, but an immediate job lookup returned no records, so the rerun remains unverified. P10-1700 source tests, full suite, race detector, vet, and benchmarks remain unverified. Details: `docs/P10-1701.md`.
+
 ## P10-1700 — Nullable Record.FieldOrDefault semantics
 
 Corrected a mismatch between the eager helper and the lazy native implementation. The M signature accepts `nullable record`; a null record now returns the optional default instead of raising a type error. The lazy path does not force the field-name expression for a null record and forces the default only when it is needed. Added source-level tests for null/present/missing/omitted-default cases, laziness, demanded default errors, and invalid non-record inputs. Implementation and tests are committed; execution validation remains pending because a functioning Go runner is unavailable. Details: `docs/P10-1700.md`.
