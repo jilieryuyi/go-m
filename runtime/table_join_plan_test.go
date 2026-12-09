@@ -1703,17 +1703,6 @@ func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicatePermutationAndOrien
 }
 
 
-// joinOrderLexicographicallyLess compares relation-index sequences using
-// the optimizer's deterministic tie-break rule.
-func joinOrderLexicographicallyLess(left, right []int) bool {
-	for i := 0; i < len(left) && i < len(right); i++ {
-		if left[i] != right[i] {
-			return left[i] < right[i]
-		}
-	}
-	return len(left) < len(right)
-}
-
 func TestOptimizeInnerJoinOrderMatchesExhaustiveOracleAcrossGraphShapes(t *testing.T) {
 	rowCounts := []uint64{83, 7, 41, 19, 3, 57}
 	graphs := []struct {
