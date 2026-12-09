@@ -1,3 +1,7 @@
+## P10-1471 — Min-heap FIFO eviction for Join statistics catalog
+
+The capacity-pressure path now builds a local FIFO min-heap instead of sorting every eligible snapshot. Heap construction is O(n), and removing k oldest entries costs O(k log n), while the no-eviction path still returns before candidate allocation. Replacement exclusion and deterministic publication-order/name ordering are preserved. Added deterministic equivalence coverage against a sorted FIFO reference, including tied order values, plus allocation-reporting benchmarks at 256, 4,096, and 16,384 entries across eviction fractions. Tests and benchmarks remain unexecuted because GitHub Actions jobs fail before recording any steps. Details: docs/P10-1471.md.
+
 ## P10-1470 — Zero-allocation no-eviction fast path and planner benchmarks
 
 The Join statistics catalog eviction planner now checks both capacity budgets before building its candidate slice. Publications with sufficient entry-count and byte headroom return immediately without planner allocations or sorting; constrained publications retain deterministic FIFO eviction. Added an allocation regression assertion and benchmarks for no eviction, one eviction, moderate multi-eviction, and 4,096-entry pressure. Tests and benchmarks are committed but not yet executed; hosted Actions runner startup failures remain unresolved. Details: docs/P10-1470.md.
