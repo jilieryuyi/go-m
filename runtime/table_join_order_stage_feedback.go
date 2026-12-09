@@ -20,6 +20,14 @@ type JoinOrderStageFeedback struct {
 	// ObservedAt is the oldest contributing sample timestamp. This conservative bound
 	// prevents a recent sample from making older aggregate evidence look fresh. A zero value is deliberately treated as unknown.
 	ObservedAt time.Time
+	// Provenance fields retain the source calibration after stage projection.
+	SourcePlanID string
+	TimestampedSampleCount int
+	LatestObservedAt time.Time
+	RelativeSpreadPercent uint64
+	MedianRelativeErrorPercent uint64
+	CalibrationPolicy JoinExecutionCalibrationPolicy
+	CalibrationReason string
 }
 
 // JoinOrderStageFeedbackPolicy bounds the lifetime of historical evidence.
@@ -154,6 +162,13 @@ func JoinOrderStageFeedbackFromCalibration(
 			ObservedRows: calibration.MedianRowsAfterStep[stage],
 			WeightPercent: blended.ObservedWeightPercent,
 			ObservedAt: calibration.OldestObservedAt,
+			SourcePlanID: assessment.Provenance.PlanID,
+			TimestampedSampleCount: assessment.Provenance.TimestampedSampleCount,
+			LatestObservedAt: assessment.Provenance.LatestObservedAt,
+			RelativeSpreadPercent: assessment.RelativeSpreadPercent[stage],
+			MedianRelativeErrorPercent: assessment.MedianRelativeErrorPercent[stage],
+			CalibrationPolicy: assessment.Policy,
+			CalibrationReason: assessment.Reason,
 		}
 	}
 	return feedback, assessment, nil
