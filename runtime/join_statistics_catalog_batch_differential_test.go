@@ -261,3 +261,28 @@ func TestJoinHistogramFrequencyEventCompressionChecksOverflow(t *testing.T) {
 		t.Fatalf("unexpected counters after cancellation: primary=%v opposing=%v", primary, opposing)
 	}
 }
+
+
+func TestExpandJoinHistogramFrequencyCountsExactCapacityAndOverflow(t *testing.T) {
+	counts := map[uint64]uint64{9: 3, 4: 2, 1: 1}
+	values, err := expandJoinHistogramFrequencyCounts(counts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(values) != 6 || cap(values) != 6 {
+		t.Fatalf("expanded slice len/cap = %d/%d, want 6/6", len(values), cap(values))
+	}
+	frequencies := make(map[uint64]int)
+	for _, value := range values {
+		frequencies[value]++
+	}
+	if !reflect.DeepEqual(frequencies, map[uint64]int{9: 3, 4: 2, 1: 1}) {
+		t.Fatalf("expanded frequencies = %v", frequencies)
+	}
+	if empty, err := expandJoinHistogramFrequencyCounts(nil); err != nil || len(empty) != 0 {
+		t.Fatalf("empty expansion = %v, %v", empty, err)
+	}
+	if _, err := expandJoinHistogramFrequencyCounts(map[uint64]uint64{1: ^uint64(0)}); err == nil {
+		t.Fatal("expected oversized histogram event count to be rejected")
+	}
+}
