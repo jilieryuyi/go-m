@@ -381,3 +381,159 @@ func TestJoinOrderIndependentOracleAcrossExactFrequencySeeds(t *testing.T) {
 		}
 	}
 }
+
+
+// exactConnectedTreeJoinOracle enumerates every connected left-deep order for
+// a tree-shaped equality graph. A connected prefix has exactly one edge to
+// each newly admitted node, so the shared-key bucket recurrence is exact.
+func exactConnectedTreeJoinOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (uint64, []int) {
+	adjacent := make([][]bool, len(relations))
+	for i := range adjacent {
+		adjacent[i] = make([]bool, len(relations))
+	}
+	for _, predicate := range predicates {
+		adjacent[predicate.LeftRelation][predicate.RightRelation] = true
+		adjacent[predicate.RightRelation][predicate.LeftRelation] = true
+	}
+
+	used := make([]bool, len(relations))
+	order := make([]int, 0, len(relations))
+	bestWork := ^uint64(0)
+	var bestOrder []int
+	var visit func(uint64, uint64, map[string]uint64)
+	visit = func(work, rows uint64, buckets map[string]uint64) {
+		if len(order) == len(relations) {
+			if work < bestWork {
+				bestWork = work
+				bestOrder = append([]int(nil), order...)
+			}
+			return
+		}
+		for candidate := range relations {
+			if used[candidate] {
+				continue
+			}
+			connected := len(order) == 0
+			for _, joined := range order {
+				if adjacent[candidate][joined] {
+					connected = true
+					break
+				}
+			}
+			if !connected {
+				continue
+			}
+
+			next := make(map[string]uint64)
+			var nextRows uint64
+			if len(order) == 0 {
+				for value, count := range relations[candidate].KeyFrequencyByValue["k"] {
+					next[value] = count
+					nextRows += count
+				}
+			} else {
+				for value, leftCount := range buckets {
+					if rightCount := relations[candidate].KeyFrequencyByValue["k"][value]; rightCount > 0 {
+						count := leftCount * rightCount
+						next[value] = count
+						nextRows += count
+					}
+				}
+			}
+
+			nextWork := work
+			if len(order) > 0 {
+				nextWork += rows*relations[candidate].Rows + nextRows
+			}
+			used[candidate] = true
+			order = append(order, candidate)
+			visit(nextWork, nextRows, next)
+			order = order[:len(order)-1]
+			used[candidate] = false
+		}
+	}
+	visit(0, 0, nil)
+	return bestWork, bestOrder
+}
+
+func exactTreeJoinFixture(topology string, count, seed int) ([]JoinOrderRelation, []JoinOrderPredicate) {
+	relations := make([]JoinOrderRelation, count)
+	for i := range relations {
+		buckets := make(map[string]uint64, 3)
+		var rows, maxFrequency uint64
+		for bucket := 0; bucket < 3; bucket++ {
+			frequency := uint64(1 + (seed*13+i*7+bucket*11)%5)
+			buckets[string(rune('a'+bucket))] = frequency
+			rows += frequency
+			if frequency > maxFrequency {
+				maxFrequency = frequency
+			}
+		}
+		relations[i] = JoinOrderRelation{
+			Name: "tree_" + string(rune('A'+i)),
+			Rows: rows,
+			DistinctKeys: map[string]uint64{"k": 3},
+			MaxKeyFrequency: map[string]uint64{"k": maxFrequency},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": buckets},
+		}
+	}
+
+	predicates := make([]JoinOrderPredicate, 0, count-1)
+	add := func(left, right int) {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+		})
+	}
+	switch topology {
+	case "chain":
+		for i := 1; i < count; i++ {
+			add(i-1, i)
+		}
+	case "star":
+		for i := 1; i < count; i++ {
+			add(0, i)
+		}
+	case "balanced":
+		for i := 1; i < count; i++ {
+			add((i-1)/2, i)
+		}
+	default:
+		panic("unknown tree topology: " + topology)
+	}
+	return relations, predicates
+}
+
+// TestJoinOrderIndependentOracleAcrossTreeTopologies checks exact cardinality
+// propagation and connected-order enumeration across three distinct tree
+// shapes, deterministic skew distributions, and multiple frontier budgets.
+func TestJoinOrderIndependentOracleAcrossTreeTopologies(t *testing.T) {
+	for _, topology := range []string{"chain", "star", "balanced"} {
+		for _, count := range []int{4, 5, 6, 7, 8} {
+			for seed := 0; seed < 4; seed++ {
+				name := topology + "/n" + string(rune('0'+count)) + "/seed" + string(rune('0'+seed))
+				t.Run(name, func(t *testing.T) {
+					relations, predicates := exactTreeJoinFixture(topology, count, seed)
+					oracleWork, oracleOrder := exactConnectedTreeJoinOracle(relations, predicates)
+					for _, budget := range []int{1, 4, 16, 1 << 20} {
+						plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+							relations, predicates, nil, 0, nil, false, nil, budget)
+						if err != nil {
+							t.Fatalf("budget=%d: %v", budget, err)
+						}
+						if len(plan.RelationOrder) != count {
+							t.Fatalf("budget=%d incomplete plan=%v", budget, plan.RelationOrder)
+						}
+						if plan.EstimatedWork < oracleWork {
+							t.Fatalf("budget=%d planner work=%d below independent optimum=%d planner_order=%v oracle_order=%v",
+								budget, plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+						}
+						if budget == 1<<20 && plan.EstimatedWork != oracleWork {
+							t.Fatalf("unbounded planner differs from independent optimum: planner=%d oracle=%d planner_order=%v oracle_order=%v",
+								plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+						}
+					}
+				})
+			}
+		}
+	}
+}
