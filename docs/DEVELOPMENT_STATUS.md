@@ -223,3 +223,7 @@ Added a deterministic two-instance regression for recovery racing with compactio
 ## P10-1752 — Three-way recovery, append, and compaction interleaving
 
 Added a deterministic three-instance regression that pauses recovery after tail repair, starts a third-record append and compaction concurrently behind the shared lifecycle gate, then enforces append-before-compaction after recovery releases the gate. Reopen must show exactly the newest third record. Test is committed but not executed; no CI success is claimed. Details: `docs/P10-1752.md`.
+
+## P10-1753 — Stream compaction output into the atomic replacement file
+
+Removed the full serialized `bytes.Buffer` copy from compaction. JSONL output now streams through a buffered encoder directly into the same-directory temporary file before the existing sync/rename/directory-sync sequence. The byte-slice replacement helper remains for existing tests. Added injected streaming-writer failure coverage for original-file preservation and temporary cleanup. Test is committed but not executed; CI has not yielded actionable logs. Details: `docs/P10-1753.md`.
