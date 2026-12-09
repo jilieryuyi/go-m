@@ -169,3 +169,8 @@ Added `RecoverInterruptedAppend` for explicit, gate-serialized JSONL tail recove
 ## P10-1741 — Recovery mutation-state reporting
 
 Fixed `RecoverInterruptedAppend` result semantics across file and directory sync failures. The repaired flag now reflects observable mutations, short newline writes are detected and rolled back where possible, rollback durability is checked, and file close errors are surfaced. Added injectable sync seams and regressions for file-sync and directory-sync failure paths. CI remains unverified because Actions jobs fail without actionable step metadata/logs. Details: `docs/P10-1741.md`.
+
+
+## P10-1742 — Fail-closed semantic journal-tail recovery
+
+Recovery now distinguishes torn/invalid JSON fragments from syntactically complete JSON records that violate journal invariants. Incomplete tails may be truncated to the validated prefix; complete but semantically invalid records are preserved and cause recovery to fail closed. Added regression coverage for semantic corruption preservation and repeated-recovery idempotency. CI remains unverified because Actions jobs fail without actionable step metadata/logs. Details: `docs/P10-1742.md`.
