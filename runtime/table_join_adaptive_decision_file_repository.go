@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -218,6 +219,77 @@ func (repository *FileJoinAdaptiveDecisionRepository) Snapshot(workloadID string
 }
 
 
+type joinAdaptiveDecisionCompactionHooks struct {
+	beforeTempSync func() error
+	beforeRename func() error
+	afterRename func() error
+	beforeDirectorySync func() error
+}
+
+func replaceJoinAdaptiveDecisionFile(path string, contents []byte, hooks joinAdaptiveDecisionCompactionHooks) (bool, error) {
+	dir := filepath.Dir(path)
+	temp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".compact-*")
+	if err != nil {
+		return false, fmt.Errorf("create Join adaptive decision compaction file: %w", err)
+	}
+	tempPath := temp.Name()
+	keepTemp := true
+	defer func() {
+		if keepTemp {
+			_ = os.Remove(tempPath)
+		}
+	}()
+	if err := temp.Chmod(0600); err != nil {
+		_ = temp.Close()
+		return false, fmt.Errorf("set Join adaptive decision compaction permissions: %w", err)
+	}
+	if _, err := temp.Write(contents); err != nil {
+		_ = temp.Close()
+		return false, fmt.Errorf("write compacted Join adaptive decision history: %w", err)
+	}
+	if hooks.beforeTempSync != nil {
+		if err := hooks.beforeTempSync(); err != nil {
+			_ = temp.Close()
+			return false, fmt.Errorf("sync compacted Join adaptive decision history: %w", err)
+		}
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return false, fmt.Errorf("sync compacted Join adaptive decision history: %w", err)
+	}
+	if err := temp.Close(); err != nil {
+		return false, fmt.Errorf("close compacted Join adaptive decision history: %w", err)
+	}
+	if hooks.beforeRename != nil {
+		if err := hooks.beforeRename(); err != nil {
+			return false, fmt.Errorf("replace Join adaptive decision history: %w", err)
+		}
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		return false, fmt.Errorf("replace Join adaptive decision history: %w", err)
+	}
+	keepTemp = false
+	if hooks.afterRename != nil {
+		if err := hooks.afterRename(); err != nil {
+			return true, fmt.Errorf("compacted journal was renamed but post-rename hook failed: %w", err)
+		}
+	}
+	directory, err := os.Open(dir)
+	if err != nil {
+		return true, fmt.Errorf("open Join adaptive decision directory after compaction: %w", err)
+	}
+	defer directory.Close()
+	if hooks.beforeDirectorySync != nil {
+		if err := hooks.beforeDirectorySync(); err != nil {
+			return true, fmt.Errorf("sync Join adaptive decision directory after compaction: %w", err)
+		}
+	}
+	if err := directory.Sync(); err != nil {
+		return true, fmt.Errorf("sync Join adaptive decision directory after compaction: %w", err)
+	}
+	return true, nil
+}
+
 // JoinAdaptiveDecisionCompactionPolicy bounds retained history independently
 // for each workload. KeepAfter is inclusive; a zero value disables the age
 // cutoff. MaxRecordsPerWorkload is a hard count limit; zero disables it.
@@ -290,56 +362,28 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 		return 0, nil
 	}
 
-	dir := filepath.Dir(repository.path)
-	temp, err := os.CreateTemp(dir, "."+filepath.Base(repository.path)+".compact-*")
-	if err != nil {
-		return 0, fmt.Errorf("create Join adaptive decision compaction file: %w", err)
-	}
-	tempPath := temp.Name()
-	keepTemp := true
-	defer func() {
-		if keepTemp {
-			_ = os.Remove(tempPath)
-		}
-	}()
-	if err := temp.Chmod(0600); err != nil {
-		_ = temp.Close()
-		return 0, fmt.Errorf("set Join adaptive decision compaction permissions: %w", err)
-	}
-	writer := bufio.NewWriter(temp)
+	var encoded bytes.Buffer
+	writer := bufio.NewWriter(&encoded)
 	encoder := json.NewEncoder(writer)
 	for _, workloadID := range workloads {
 		for _, record := range compacted.byWorkload[workloadID] {
 			if err := encoder.Encode(record); err != nil {
-				_ = temp.Close()
 				return 0, fmt.Errorf("encode compacted Join adaptive decision history: %w", err)
 			}
 		}
 	}
 	if err := writer.Flush(); err != nil {
-		_ = temp.Close()
-		return 0, fmt.Errorf("write compacted Join adaptive decision history: %w", err)
+		return 0, fmt.Errorf("flush compacted Join adaptive decision history: %w", err)
 	}
-	if err := temp.Sync(); err != nil {
-		_ = temp.Close()
-		return 0, fmt.Errorf("sync compacted Join adaptive decision history: %w", err)
+	replaced, err := replaceJoinAdaptiveDecisionFile(repository.path, encoded.Bytes(), joinAdaptiveDecisionCompactionHooks{})
+	if replaced {
+		repository.store = compacted
 	}
-	if err := temp.Close(); err != nil {
-		return 0, fmt.Errorf("close compacted Join adaptive decision history: %w", err)
-	}
-	if err := os.Rename(tempPath, repository.path); err != nil {
-		return 0, fmt.Errorf("replace Join adaptive decision history: %w", err)
-	}
-	keepTemp = false
-	repository.store = compacted
-
-	directory, err := os.Open(dir)
 	if err != nil {
-		return dropped, fmt.Errorf("open Join adaptive decision directory after compaction: %w", err)
-	}
-	defer directory.Close()
-	if err := directory.Sync(); err != nil {
-		return dropped, fmt.Errorf("sync Join adaptive decision directory after compaction: %w", err)
+		if replaced {
+			return dropped, err
+		}
+		return 0, err
 	}
 	return dropped, nil
 }
