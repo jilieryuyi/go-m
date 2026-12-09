@@ -1,3 +1,13 @@
+# P10-1497 — Direct merge from compact histogram multiplicities
+
+- [x] Sort compact frequency/multiplicity entries instead of expanding per-event slices.
+- [x] Stream the immutable existing histogram while consuming removal multiplicities.
+- [x] Merge additions directly into one final output allocation.
+- [x] Reject missing/excessive removals, zero counts, and length overflow.
+- [x] Add 4,000 deterministic differential cases against the expanded reference.
+- [x] Add invalid-removal regressions and allocation-reporting comparison benchmarks.
+- [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning runner.
+
 # P10-1496 — Exact-capacity histogram event materialization
 
 - [x] Count pending frequency multiplicities before materialization.
