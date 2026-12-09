@@ -1821,3 +1821,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a state-source regression covering one multi-key winner and the minimum-row baseline.
 - [x] Add an allocation-reporting benchmark for 128 candidates with 4/16/64/256 future equality keys.
 - [ ] Run correctness tests and benchmark on a functioning Go runner; verify the signature cache's allocation/latency trade-off.
+
+
+# P10-1560 — Reservation signature cache lifecycle and differential coverage
+
+- [ ] Add deterministic generated cardinality-reservation fixtures with overlapping and disjoint key domains, including empty-statistics candidates and repeated winners across multiple keys.
+- [ ] Compare the optimized source-index/signature-workspace path with a simple reference reservation implementation using the same ranking and admission rules; compare retained signatures and order, not only frontier size.
+- [ ] Verify selected signatures remain stable across NDV and Skew phases and workspace reuse, including duplicate candidate signatures and tie cases.
+- [ ] Add explicit coverage for the lazy-cache boundary: no cache materialization when all candidates already carry signatures, and no eager O(candidate-count) signature array when only a small subset wins reservations.
+- [ ] Keep the existing 128-candidate / 4-256-key benchmark and add sparse-winner versus many-winner workloads; report allocations.
+- [ ] Run focused tests, full tests, race detector, vet, and repeated benchmarks on a functioning Go runner before claiming correctness or performance results.
