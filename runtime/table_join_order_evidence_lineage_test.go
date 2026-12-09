@@ -50,8 +50,8 @@ func TestJoinOrderEvidenceParticipatesInStateIdentityAndDominance(t *testing.T) 
 	if joinOrderStateSignature(base) == joinOrderStateSignature(otherEvidence) {
 		t.Fatal("different evidence classes collapsed to one state signature")
 	}
-	summary := summarizeJoinOrderDPState(base, nil)
-	otherSummary := summarizeJoinOrderDPState(otherEvidence, nil)
+	summary := summarizeJoinOrderDPState(base)
+	otherSummary := summarizeJoinOrderDPState(otherEvidence)
 	if joinOrderDPStateDominatesSummarized(base, otherEvidence, summary, otherSummary) ||
 		joinOrderDPStateDominatesSummarized(otherEvidence, base, otherSummary, summary) {
 		t.Fatal("states with different evidence lineage must not dominate one another")
