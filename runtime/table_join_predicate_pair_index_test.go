@@ -410,3 +410,46 @@ func TestJoinOrderPredicatePairIndexCollectionOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinOrderPredicatePairIndexDeterministicDifferential(t *testing.T) {
+	// Exercise the CSR index against adjacency over reproducible graph variants.
+	for relationCount := 2; relationCount <= 12; relationCount++ {
+		for seed := 1; seed <= 40; seed++ {
+			predicates := make([]JoinOrderPredicate, 0, relationCount*relationCount)
+			for left := 0; left < relationCount; left++ {
+				for right := left + 1; right < relationCount; right++ {
+					v := (left*31 + right*17 + seed*13 + left*right*7) % 11
+					if v < seed%5 { continue }
+					parallel := 1 + (v+seed+left)%3
+					for edge := 0; edge < parallel; edge++ {
+						predicates = append(predicates, JoinOrderPredicate{
+							LeftRelation: left, RightRelation: right,
+							LeftKey: fmt.Sprintf("l_%d_%d_%d", left, right, edge),
+							RightKey: fmt.Sprintf("r_%d_%d_%d", left, right, edge),
+						})
+					}
+				}
+			}
+			if len(predicates) == 0 { continue }
+			index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+			adjacent := make([][]int, relationCount)
+			for predicateID, predicate := range predicates {
+				adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicateID)
+				adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], predicateID)
+			}
+			for candidate := 0; candidate < relationCount; candidate++ {
+				prefix := make([]int, 0, relationCount-1)
+				for offset := 1; offset < relationCount; offset++ {
+					prefix = append(prefix, (candidate+offset*seed)%relationCount)
+				}
+				got := appendJoinOrderConnectingPredicates(nil, candidate, prefix, index)
+				want := appendJoinOrderConnectingPredicatesFromAdjacency(nil, candidate, prefix, adjacent, predicates)
+				sort.Ints(got); sort.Ints(want)
+				if len(got) != len(want) { t.Fatalf("relations=%d seed=%d candidate=%d: CSR count=%d adjacency count=%d", relationCount, seed, candidate, len(got), len(want)) }
+				for i := range want {
+					if got[i] != want[i] { t.Fatalf("relations=%d seed=%d candidate=%d: CSR=%v adjacency=%v", relationCount, seed, candidate, got, want) }
+				}
+			}
+		}
+	}
+}
