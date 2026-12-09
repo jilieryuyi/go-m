@@ -4103,10 +4103,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				}
 			}
 			var nextMaxFrequency map[string]uint64
+			maxFrequencyCapacity := joinOrderMaxFrequencyStatsCapacity(relations[candidate])
 			getMaxFrequency := func(key string) uint64 { return joinOrderStatsValue(nextMaxFrequency, state.maxFrequency, key) }
 			setMaxFrequency := func(key string, value uint64) {
-				setJoinOrderStatsValue(&nextMaxFrequency, state.maxFrequency, key, value,
-					joinOrderMaxFrequencyStatsCapacity(relations[candidate]))
+				setJoinOrderStatsValue(&nextMaxFrequency, state.maxFrequency, key, value, maxFrequencyCapacity)
 			}
 			// Filtering can only reduce a propagated bucket-count upper bound.
 			// Once all entries are bounded by the current row count, a
