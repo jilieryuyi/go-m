@@ -776,6 +776,50 @@ func BenchmarkJoinOrderStatsDenseRowCapCopyOnWriteVersusOverlay(b *testing.B) {
 	}
 }
 
+var joinOrderSignatureWorkspaceSink string
+
+func BenchmarkJoinOrderStateSignatureWorkspaceReuse(b *testing.B) {
+	for _, keyCount := range []int{4, 16, 64} {
+		states := make([]joinOrderDPState, 32)
+		for stateIndex := range states {
+			state := joinOrderDPState{
+				rows: uint64(10000 + stateIndex),
+				distinct: make(map[string]uint64, keyCount),
+				maxFrequency: make(map[string]uint64, keyCount),
+				valueFrequency: make(map[string]map[string]uint64, keyCount),
+			}
+			for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+				key := fmt.Sprintf("key-%03d", keyIndex)
+				state.distinct[key] = uint64(keyIndex + 1)
+				state.maxFrequency[key] = uint64(keyIndex + 3)
+				buckets := make(map[string]uint64, 4)
+				for valueIndex := 0; valueIndex < 4; valueIndex++ {
+					buckets[fmt.Sprintf("value-%02d", valueIndex)] = uint64(valueIndex + 1)
+				}
+				state.valueFrequency[key] = buckets
+			}
+			states[stateIndex] = state
+		}
+		b.Run(fmt.Sprintf("keys_%02d/reused_workspace", keyCount), func(b *testing.B) {
+			workspace := new(joinOrderSignatureWorkspace)
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				for _, state := range states {
+					joinOrderSignatureWorkspaceSink = workspace.signature(state)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("keys_%02d/fresh_workspace", keyCount), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				for _, state := range states {
+					joinOrderSignatureWorkspaceSink = joinOrderStateSignature(state)
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkJoinOrderExactHistogramInputSharing(b *testing.B) {
 	for _, bucketCount := range []int{64, 1024, 8192} {
 		relations := make([]JoinOrderRelation, 2)
