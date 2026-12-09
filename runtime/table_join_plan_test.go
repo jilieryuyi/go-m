@@ -1689,6 +1689,9 @@ func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicatePermutationAndOrien
 				t.Fatalf("expected one join transition, got %v", plan.EstimatedRowsAfterStep)
 			}
 			got := plan.EstimatedRowsAfterStep[0]
+			if got != 200 {
+				t.Fatalf("composite NDV should estimate 200 rows, got %d; order=%v", got, plan.RelationOrder)
+			}
 			if i == 0 {
 				baseline = got
 			} else if got != baseline {
