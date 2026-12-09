@@ -1,3 +1,11 @@
+# P10-1655 — Inline cache for sparse Join reservation signatures
+
+- [x] Keep up to four selected source-index signatures in stack-local storage.
+- [x] Promote to a map only when a fifth distinct selected index is cached.
+- [x] Preserve cached values and existing source/workspace signature ownership.
+- [ ] Run independent-reference differential tests across ranked and state-backed sources.
+- [ ] Run full tests, vet, race detector, and stress benchmarks; record benchmem before claiming improvement.
+
 # P10-1654 — Remove obsolete Join uniform-winner helper
 
 - [x] Remove the unused local helper that duplicated the active shared NDV/Skew uniform-stage classification.
