@@ -1990,3 +1990,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Verifies the failed batch leaves the original revision, source version, and full statistics payload unchanged and publishes no target source version.
 - Retries a valid batch against the same original revision to prove aborted workspace state does not leak into the catalog or poison subsequent updates.
 - This validates the existing private-workspace/discard-on-error transaction boundary; no production mutation was required. CI execution remains unverified because Actions jobs have not reached runner steps.
+
+
+## P10-1505 — Randomized delta differential against full rebuild
+
+- Added a deterministic randomized oracle with seed 1505, 120 independent starting datasets, 12 successive mutation steps per dataset, and three complete key vectors (single-column, composite, and three-column).
+- Each step generates actual removed rows and inserted rows, aggregates exact per-vector token multiplicities, applies the incremental statistics delta, and independently rebuilds all statistics from the resulting row set.
+- Compares the entire statistics structure, including row count, exact token distributions, distinct counts, maximum frequencies, descending histograms, and complete key vectors; validates every intermediate result.
+- This is source-level regression coverage only. GitHub Actions runner startup and actual Go test execution remain outstanding.
