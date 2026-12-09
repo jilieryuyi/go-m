@@ -1,3 +1,4 @@
+- [P10-1655 — Inline cache for sparse Join reservation signatures](docs/P10-1655.md)
 - [P10-1654 — Remove obsolete Join uniform-winner helper](docs/P10-1654.md)
 - [P10-1653 — Remove redundant Join winner deduplication](docs/P10-1653.md)
 - [P10-1652 — Deduplicate winner indexes during shared Join scan](docs/P10-1652.md)
