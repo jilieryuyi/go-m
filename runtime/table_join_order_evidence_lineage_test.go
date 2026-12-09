@@ -184,3 +184,24 @@ func TestJoinOrderTransitionEvidenceCoverageUsesConservativeInputMinimum(t *test
 		t.Fatalf("coverage=%d bp, want 5000 bp (minimum of 50%% and 70%%)", got)
 	}
 }
+
+
+func TestJoinOrderTransitionEvidenceCoverageDoesNotReuseJoinedBaseStatistics(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "prior_a", Rows: 10},
+		{
+			Name: "already_joined_b", Rows: 20,
+			KeyFrequencyByValue: map[string]map[string]uint64{"next": {"x": 20}},
+		},
+		{
+			Name: "candidate_c", Rows: 10,
+			KeyFrequencyByValue: map[string]map[string]uint64{"next": {"x": 10}},
+		},
+	}
+	state := joinOrderDPState{rows: 20, order: []int{0, 1}}
+	got := joinOrderTransitionEvidenceCoverage(state, 2, []int{0},
+		[]JoinOrderPredicate{{LeftRelation: 1, RightRelation: 2, LeftKey: "next", RightKey: "next"}}, relations)
+	if got != 0 {
+		t.Fatalf("coverage=%d bp, want 0: the intermediate has no propagated exact distribution", got)
+	}
+}
