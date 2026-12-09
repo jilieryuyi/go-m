@@ -194,3 +194,85 @@ func TestLazyListConcurrentItemAccessSharesEvaluation(t *testing.T) {
 		t.Fatalf("second item changed first-item evaluation count: %d", got)
 	}
 }
+
+
+// P10-1839: shape transformations retain the original memoizing thunk. Reads
+// through independently transformed records must still share one evaluation.
+func TestRecordShapeTransformationsShareConcurrentLazyFieldEvaluation(t *testing.T) {
+	const callers = 24
+	var evaluations int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	shared := NewThunk(func(*EvaluationContext) (Value, error) {
+		if atomic.AddInt32(&evaluations, 1) == 1 {
+			close(started)
+		}
+		<-release
+		return NumberFromInt64(1839), nil
+	})
+	source := lazyRecordValue([]LazyRecordField{
+		{Name: "Original", Thunk: shared},
+		{Name: "Discarded", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			t.Error("shape transformation forced a discarded field")
+			return Value{}, nil
+		})},
+	})
+	selected, err := recordSelectFields([]Value{source, TextValue("Original")}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("SelectFields: %v", err)
+	}
+	renamed, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("Original"), TextValue("Renamed")))}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("RenameFields: %v", err)
+	}
+	if atomic.LoadInt32(&evaluations) != 0 {
+		t.Fatal("shape transformation forced the shared field")
+	}
+
+	type readResult struct {
+		value Value
+		found bool
+		err error
+	}
+	results := make(chan readResult, callers)
+	var ready sync.WaitGroup
+	ready.Add(callers)
+	start := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		i := i
+		go func() {
+			ready.Done()
+			<-start
+			record, name := selected, "Original"
+			if i%2 != 0 {
+				record, name = renamed, "Renamed"
+			}
+			value, found, readErr := record.FieldWithContext(name, NewEvaluationContext())
+			results <- readResult{value: value, found: found, err: readErr}
+		}()
+	}
+	ready.Wait()
+	close(start)
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("shared field evaluator did not start")
+	}
+	// Keep the evaluator in flight briefly so callers from both transformed
+	// records contend on the same thunk state.
+	time.Sleep(10 * time.Millisecond)
+	close(release)
+	for i := 0; i < callers; i++ {
+		select {
+		case got := <-results:
+			if got.err != nil || !got.found || got.value.String() != "1839" {
+				t.Fatalf("caller %d = (%v, %v, %v), want (1839, true, nil)", i, got.value, got.found, got.err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("caller %d remained blocked", i)
+		}
+	}
+	if got := atomic.LoadInt32(&evaluations); got != 1 {
+		t.Fatalf("shared thunk evaluations = %d, want exactly one", got)
+	}
+}
