@@ -2,8 +2,8 @@ package runtime
 
 import (
 	"fmt"
-	"math/big"
-	"sort"
+	"math/bits"
+	"slices"
 	"sync"
 	"time"
 )
@@ -74,33 +74,7 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 	}
 	errors := make([]uint64, len(fingerprints))
 	for stage, estimated := range plan.EstimatedRowsAfterStep {
-		actual := feedback.ActualRowsAfterStep[stage]
-		if actual == 0 {
-			if estimated != 0 {
-				errors[stage] = ^uint64(0)
-			}
-			continue
-		}
-		difference := estimated
-		if actual > estimated {
-			difference = actual - estimated
-		} else {
-			difference = estimated - actual
-		}
-		value := new(big.Int).Mul(new(big.Int).SetUint64(difference), big.NewInt(100))
-		denominator := new(big.Int).SetUint64(actual)
-		remainder := new(big.Int)
-		value.QuoRem(value, denominator, remainder)
-		// Round upward so integer truncation can never make a stage appear
-		// more accurate than its measured relative error.
-		if remainder.Sign() > 0 {
-			value.Add(value, big.NewInt(1))
-		}
-		if !value.IsUint64() {
-			errors[stage] = ^uint64(0)
-		} else {
-			errors[stage] = value.Uint64()
-		}
+		errors[stage] = joinOrderAccuracyErrorPercent(estimated, feedback.ActualRowsAfterStep[stage])
 	}
 
 	tracker.mu.Lock()
@@ -287,32 +261,63 @@ func joinOrderAccuracyPercentile(sorted []uint64, percentile int) uint64 {
 // integer percentage so aggregation cannot understate observed estimation error.
 // A zero/non-zero estimate pair is represented by MaxUint64 and is therefore
 // always rejected by ordinary finite error thresholds.
-func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAccuracy {
-	if tracker == nil {
-		return nil
+// joinOrderAccuracyErrorPercent computes ceil(abs(estimated-actual)*100/actual)
+// without allocating big integers. Overflow saturates at MaxUint64.
+func joinOrderAccuracyErrorPercent(estimated, actual uint64) uint64 {
+	if actual == 0 {
+		if estimated == 0 { return 0 }
+		return ^uint64(0)
 	}
+	difference := estimated
+	if actual > estimated { difference = actual - estimated } else { difference = estimated - actual }
+	hi, lo := bits.Mul64(difference, 100)
+	if hi >= actual { return ^uint64(0) }
+	quotient, remainder := bits.Div64(hi, lo, actual)
+	if remainder != 0 {
+		if quotient == ^uint64(0) { return ^uint64(0) }
+		quotient++
+	}
+	return quotient
+}
+
+// joinOrderAccuracyMeanPercent computes a conservatively rounded-up mean.
+// The 128-bit accumulator avoids overflow even when every sample is MaxUint64.
+func joinOrderAccuracyMeanPercent(samples []uint64) uint64 {
+	if len(samples) == 0 { return 0 }
+	var hi, lo uint64
+	for _, sample := range samples {
+		var carry uint64
+		lo, carry = bits.Add64(lo, sample, 0)
+		hi += carry
+	}
+	quotient, remainder := bits.Div64(hi, lo, uint64(len(samples)))
+	if remainder != 0 && quotient != ^uint64(0) { quotient++ }
+	return quotient
+}
+
+// Snapshot returns detached mean-error summaries for all retained stage
+// fingerprints. Sample slices are copied while holding the read lock; sorting
+// and aggregation happen after releasing it so readers do not block writers
+// for O(stages * samples log samples) work.
+func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAccuracy {
+	if tracker == nil { return nil }
 	tracker.mu.RLock()
-	defer tracker.mu.RUnlock()
-	out := make(map[string]JoinOrderStageAccuracy, len(tracker.stages))
+	samplesByStage := make(map[string][]uint64, len(tracker.stages))
 	for fingerprint, samples := range tracker.stages {
-		total := new(big.Int)
-		for _, sample := range samples {
-			total.Add(total, new(big.Int).SetUint64(sample))
-		}
-		denominator := big.NewInt(int64(len(samples)))
-		remainder := new(big.Int)
-		total.QuoRem(total, denominator, remainder)
-		if remainder.Sign() > 0 {
-			total.Add(total, big.NewInt(1))
-		}
+		samplesByStage[fingerprint] = append([]uint64(nil), samples...)
+	}
+	tracker.mu.RUnlock()
+
+	out := make(map[string]JoinOrderStageAccuracy, len(samplesByStage))
+	for fingerprint, samples := range samplesByStage {
 		sorted := append([]uint64(nil), samples...)
-		sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+		slices.Sort(sorted)
 		out[fingerprint] = JoinOrderStageAccuracy{
-			SampleCount:                 len(samples),
-			MeanAbsoluteErrorPercent:    total.Uint64(),
-			P50AbsoluteErrorPercent:     joinOrderAccuracyPercentile(sorted, 50),
-			P95AbsoluteErrorPercent:     joinOrderAccuracyPercentile(sorted, 95),
-			MaxAbsoluteErrorPercent:     sorted[len(sorted)-1],
+			SampleCount: len(samples),
+			MeanAbsoluteErrorPercent: joinOrderAccuracyMeanPercent(samples),
+			P50AbsoluteErrorPercent: joinOrderAccuracyPercentile(sorted, 50),
+			P95AbsoluteErrorPercent: joinOrderAccuracyPercentile(sorted, 95),
+			MaxAbsoluteErrorPercent: sorted[len(sorted)-1],
 		}
 	}
 	return out
