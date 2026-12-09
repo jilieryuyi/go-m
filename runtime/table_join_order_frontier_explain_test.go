@@ -354,3 +354,55 @@ func TestValidateJoinOrderFrontierExplainReportChecksSelectedLineage(t *testing.
 		t.Fatal("expected incomplete selected lineage to be rejected")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportChecksAggregateCounters(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("A%d", i),
+			Rows: uint64(100 + i*23),
+			DistinctKeys: map[string]uint64{"k": uint64(12 + i*3)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate: %v", err)
+	}
+	if report.CapacityLimitedEvents == 0 {
+		t.Fatalf("fixture did not produce capacity-limited events: %+v", report)
+	}
+
+	badCapacityCount := report
+	badCapacityCount.CapacityLimitedEvents--
+	if err := ValidateJoinOrderFrontierExplainReport(badCapacityCount, relations, predicates); err == nil {
+		t.Fatal("expected inconsistent capacity-limited aggregate to be rejected")
+	}
+
+	badPeak := report
+	badPeak.PeakCandidates = 0
+	if err := ValidateJoinOrderFrontierExplainReport(badPeak, relations, predicates); err == nil {
+		t.Fatal("expected peak count below a recorded event to be rejected")
+	}
+}
+
+func TestValidateJoinOrderFrontierExplainReportAcceptsNoRetentionEvents(t *testing.T) {
+	report := JoinOrderFrontierExplainReport{
+		SchemaVersion: 1,
+		CandidateDecisionLimit: joinOrderFrontierExplainCandidateDecisionLimit,
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, nil, nil); err != nil {
+		t.Fatalf("empty report with no retention events should validate: %v", err)
+	}
+}
