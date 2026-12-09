@@ -1,3 +1,29 @@
+## P10-1700 — Runtime standard-library correctness checkpoint
+
+Fixed nullable-record behavior for `Record.FieldOrDefault` and added M-source regression coverage. The milestone is implemented and documented; Go execution remains unverified.
+
+### Whole-project progress estimate
+
+**Estimated completion: 43–53% (central estimate 48%, low confidence).** This is a capability-weighted engineering estimate, not a count of implemented APIs or commits. It reflects substantial existing parser/evaluator/List/Record/Table/host foundations, while full M specification conformance, broad standard-library parity, cross-host compatibility, and release hardening remain incomplete. The range is deliberately wide because there is not yet a complete machine-checked acceptance inventory.
+
+| Capability area | Weight | Estimated completion |
+|---|---:|---:|
+| Lexer and tokenization | 10% | 70% |
+| AST and grammar/parser | 10% | 55% |
+| Semantic analysis and types | 10% | 45% |
+| Evaluator, values, lazy runtime | 20% | 60% |
+| Standard library | 15% | 40% |
+| Table/query engine | 15% | 55% |
+| Specification compatibility/conformance | 10% | 15% |
+| Host integration | 5% | 45% |
+| Release and validation hardening | 5% | 20% |
+
+These per-area figures are provisional estimates based on repository structure and recent implementation records. They must be replaced by a traceable feature-by-feature conformance inventory before being treated as a reliable progress measurement.
+
+### Current workstream
+
+Runtime and standard-library semantic compatibility. P10-1700 is complete as a code/documentation batch; its test execution gate is still open. Next work should continue through M source-level behavior, with particular attention to record/list/table composition and specification-defined error/laziness behavior.
+
 ## P10-1375 — Selected Join lineage validation
 
 Extended Explain report validation to require a complete selected lineage,
