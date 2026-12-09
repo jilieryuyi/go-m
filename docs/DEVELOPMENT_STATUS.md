@@ -409,3 +409,8 @@ Added a cross-instance regression for the post-rename compaction failure boundar
 
 
 P10-1787 follow-up: corrected the new regression test's missing `path/filepath` import in commit `15f348103bd1c21c8b69f8009f66ddb4d9a984c5`. The subsequent Actions run still reports all five jobs failed and publishes no artifacts; job-step arrays remain empty, so this does not establish whether the failure is runner initialization or a separate workflow-level problem. No local test execution is available in this session.
+
+
+## P10-1788 — Process-level Compact and AppendBatch serialization
+
+Added a Linux-only regression that runs `Compact(2)` and `AppendBatch` in separate child processes against the same Journal. It accepts only the two serialized outcomes (compact-before-append or append-before-compact) and verifies the reopened history is an exact contiguous suffix, without duplicates, gaps, malformed tail, or sequence reset. The test has not been executed locally. Recent Actions failures still provide no retrievable job steps or artifacts, and the runner smoke failure remains unexplained; no test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1788.md.
