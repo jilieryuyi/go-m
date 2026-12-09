@@ -85,3 +85,96 @@ func TestJoinFilterGroupPublishesCompletedAggregationAfterCancellation(t *testin
 	}
 	if source.closeCalls!=1 { t.Fatalf("source Close calls=%d, want exactly once",source.closeCalls) }
 }
+
+
+// P10-1868 checks that aggregation completion is committed independently for
+// successive groups when each callback cancels a different consumer context.
+func TestJoinFilterGroupCommitsEachCompletedAggregationAcrossContexts(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "team", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "team", Value: TextValue("B")}),
+	})
+	if err != nil { t.Fatalf("left table: %v", err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatalf("right table: %v", err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "P101868AcceptRows",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			predicateCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil { t.Fatalf("SelectRowsLazy: %v", err) }
+
+	hostA, cancelA := context.WithCancel(context.Background())
+	defer cancelA()
+	hostB, cancelB := context.WithCancel(context.Background())
+	defer cancelB()
+	aggregationCalls := 0
+	aggregation := TableAggregation{
+		Name: "member_count",
+		Function: FunctionValue(&NativeFunction{
+			Name: "P101868CountThenCancel",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+				aggregationCalls++
+				group, ok := args[0].Table()
+				if !ok { return Value{}, ErrTypeMismatch }
+				count, err := group.CountRows(nil)
+				if err != nil { return Value{}, err }
+				if aggregationCalls == 1 { cancelA() }
+				if aggregationCalls == 2 { cancelB() }
+				return NumberFromInt64(int64(count)), nil
+			},
+		}),
+	}
+	grouped, err := filtered.GroupLocalStreaming([]string{"team"}, []TableAggregation{aggregation})
+	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatalf("Iterate: %v", err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(hostA)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("group A attempt=(ok=%t, err=%v), want cancellation after aggregation", ok, err)
+	}
+	if aggregationCalls != 1 || predicateCalls != 2 {
+		t.Fatalf("after group A cancellation aggregate/predicate=%d/%d, want 1/2", aggregationCalls, predicateCalls)
+	}
+	rowA, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("group A retry=(ok=%t, err=%v), want row", ok, err) }
+	teamA, found := rowA.Field("team")
+	countA, countFound := rowA.Field("member_count")
+	if !found || !countFound || teamA.String() != ""A"" || countA.String() != "1" {
+		t.Fatalf("group A result team=%v found=%t count=%v found=%t, want A/1", teamA, found, countA, countFound)
+	}
+	if aggregationCalls != 1 { t.Fatalf("group A aggregation replayed: calls=%d, want 1", aggregationCalls) }
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(hostB)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("group B attempt=(ok=%t, err=%v), want second cancellation", ok, err)
+	}
+	if aggregationCalls != 2 || predicateCalls != 2 {
+		t.Fatalf("after group B cancellation aggregate/predicate=%d/%d, want 2/2", aggregationCalls, predicateCalls)
+	}
+	rowB, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("group B retry=(ok=%t, err=%v), want row", ok, err) }
+	teamB, found := rowB.Field("team")
+	countB, countFound := rowB.Field("member_count")
+	if !found || !countFound || teamB.String() != ""B"" || countB.String() != "1" {
+		t.Fatalf("group B result team=%v found=%t count=%v found=%t, want B/1", teamB, found, countB, countFound)
+	}
+	if aggregationCalls != 2 || predicateCalls != 2 {
+		t.Fatalf("callbacks after group B retry aggregate/predicate=%d/%d, want 2/2", aggregationCalls, predicateCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF=(ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+}
