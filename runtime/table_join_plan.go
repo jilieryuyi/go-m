@@ -2987,7 +2987,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			// Filtering can only reduce a propagated bucket-count upper bound.
 			// Once all entries are bounded by the current row count, a
 			// non-selective transition cannot require another full-map pass.
-			if !state.statisticsBoundedByRows || nextRows < state.rows {
+			if joinOrderStatsNeedRowCap(state, nextRows) {
 				for key, frequency := range state.maxFrequency {
 					setMaxFrequency(key, minUint64(frequency, nextRows))
 				}
