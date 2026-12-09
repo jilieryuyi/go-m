@@ -586,3 +586,10 @@ Local Go tests, race detector, and vet have not been executed in this session; G
 Added a Linux-scoped stress test with five independently opened repository instances and three workloads of 48 records each. Three producers append ordered batches concurrently; a maintenance instance alternates bounded compaction and recovery; an observer instance snapshots all workloads during writes and atomic replacement. A final compaction and reopen verify each workload's latest nine records and the physical JSONL row count. Details: docs/P10-1819.md.
 
 Local Go tests, race detector, and vet have not been executed in this session; recent GitHub Actions runs have failed without usable step logs.
+
+
+## P10-1820 — Journal path identity and replacement boundaries
+
+Added regression tests for external journal deletion/recreation, ensuring a cached repository refreshes to the replacement history before serving snapshots or appending. Added symlink-replacement rejection coverage for Snapshot, Recovery, and Compaction, including target-byte preservation checks. This complements same-size/same-modification-time atomic replacement coverage. Details: docs/P10-1820.md.
+
+Local Go tests, race detector, and vet have not been executed in this session; GitHub Actions failures currently expose no usable job logs.
