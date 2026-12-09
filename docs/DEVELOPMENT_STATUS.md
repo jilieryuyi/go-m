@@ -1,3 +1,9 @@
+## P10-1877 — Nested Expand implicit cleanup failures
+
+Added regressions for nested iterator EOF followed by a failing Close, and for a panic from nested Close. They verify outer cleanup still runs, both independent errors are preserved, panic containment works, and terminal cleanup is stable across repeated Close. See `docs/P10-1877.md`.
+
+Validation has not yet been executed locally. No passing result is claimed.
+
 ## P10-1876 — Nested Expand close ownership and error replay
 
 Added a close-probe regression for Expand that checks nested and outer iterators are each closed exactly once, independent cleanup errors remain discoverable, pending state/references are released, and repeated Close replays the stable result. See `docs/P10-1876.md`.
