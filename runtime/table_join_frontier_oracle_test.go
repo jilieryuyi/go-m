@@ -206,3 +206,104 @@ func BenchmarkJoinOrderFrontierBudgetSensitivity(b *testing.B) {
 		})
 	}
 }
+
+
+// exactStarJoinOracle is deliberately independent of the production DP.
+// For complete single-key frequency maps, every intermediate bucket is the
+// product of its input bucket counts. It enumerates legal left-deep orders
+// and evaluates the documented work recurrence directly.
+func exactStarJoinOracle(relations []JoinOrderRelation, center int) (uint64, []int) {
+	used := make([]bool, len(relations))
+	order := make([]int, 0, len(relations))
+	var bestWork uint64 = ^uint64(0)
+	var bestOrder []int
+	var visit func()
+	visit = func() {
+		if len(order) == len(relations) {
+			buckets := make(map[string]uint64)
+			for value, count := range relations[order[0]].KeyFrequencyByValue["k"] {
+				buckets[value] = count
+			}
+			rows := relations[order[0]].Rows
+			var work uint64
+			for _, relationIndex := range order[1:] {
+				next := make(map[string]uint64)
+				var nextRows uint64
+				for value, leftCount := range buckets {
+					if rightCount := relations[relationIndex].KeyFrequencyByValue["k"][value]; rightCount > 0 {
+						count := leftCount * rightCount
+						next[value] = count
+						nextRows += count
+					}
+				}
+				work += rows*relations[relationIndex].Rows + nextRows
+				rows, buckets = nextRows, next
+			}
+			if work < bestWork {
+				bestWork = work
+				bestOrder = append(bestOrder[:0], order...)
+			}
+			return
+		}
+		for candidate := range relations {
+			if used[candidate] { continue }
+			if len(order) == 0 {
+				// Every legal two-relation seed in a star contains its center.
+			} else if len(order) == 1 {
+				if order[0] != center && candidate != center { continue }
+			} else if order[0] != center && order[1] != center {
+				continue
+			}
+			used[candidate] = true
+			order = append(order, candidate)
+			visit()
+			order = order[:len(order)-1]
+			used[candidate] = false
+		}
+	}
+	visit()
+	return bestWork, bestOrder
+}
+
+func exactStarJoinFixture(count int) ([]JoinOrderRelation, []JoinOrderPredicate) {
+	relations := make([]JoinOrderRelation, count)
+	for i := range relations {
+		left := uint64(2 + (i*7)%5)
+		right := uint64(3 + (i*11)%7)
+		rows := left + right
+		relations[i] = JoinOrderRelation{
+			Name: "exact_star_" + string(rune('A'+i)),
+			Rows: rows,
+			DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{
+				"k": {"left": left, "right": right},
+			},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, count-1)
+	for i := 1; i < count; i++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: 0, RightRelation: i, LeftKey: "k", RightKey: "k",
+		})
+	}
+	return relations, predicates
+}
+
+func TestJoinOrderMatchesIndependentExactStarEnumeration(t *testing.T) {
+	for _, count := range []int{4, 5, 6, 7} {
+		t.Run("relations_"+string(rune('0'+count)), func(t *testing.T) {
+			relations, predicates := exactStarJoinFixture(count)
+			oracleWork, oracleOrder := exactStarJoinOracle(relations, 0)
+			plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+				relations, predicates, nil, 0, nil, false, nil, 1<<20)
+			if err != nil { t.Fatal(err) }
+			if plan.EstimatedWork != oracleWork {
+				t.Fatalf("independent oracle mismatch: planner=%d oracle=%d planner_order=%v oracle_order=%v",
+					plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+			}
+			if len(plan.RelationOrder) != count || len(oracleOrder) != count {
+				t.Fatalf("incomplete result: planner=%v oracle=%v", plan.RelationOrder, oracleOrder)
+			}
+		})
+	}
+}
