@@ -2007,3 +2007,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Compares the catalog's deferred-histogram batch publication with an independent full rebuild from the final row set. The sequential public delta API is also checked against the same row-level oracle to triangulate failures.
 - Verifies every final snapshot with `ValidateTableJoinStatistics` and confirms the retained base revision remains unchanged after publication.
 - This is test-source coverage only. CI currently fails before runner steps; no Go test pass is claimed.
+
+
+## P10-1507 — Atomic batch publication under concurrent readers
+
+- Added a concurrent reader stress test around 240 successive two-delta catalog batch publications, with ten readers repeatedly retrieving the currently advertised source version.
+- Readers validate each detached snapshot, check the row count expected for its source version, sum every complete key vector's token frequencies, and mutate their returned copy to verify catalog isolation.
+- Version advertisement uses an atomic counter; readers tolerate the legitimate cache miss window between loading a version and a concurrent publication, but any successful read must be a complete, self-consistent snapshot.
+- The test checks the final version and row count after all publications. Race-detector and ordinary test execution remain unverified because CI jobs still fail before runner steps.
