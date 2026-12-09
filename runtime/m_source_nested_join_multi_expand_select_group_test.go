@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"strings"
 	"testing"
 )
 
@@ -480,6 +481,7 @@ func TestMSourceNestedJoinExpandRepeatedBudgetFailuresRemainRetryable(t *testing
 type p101876CloseProbeIterator struct {
 	closeCalls *int
 	closeErr error
+	closePanic any
 }
 
 func (it *p101876CloseProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -488,6 +490,7 @@ func (it *p101876CloseProbeIterator) Next(*EvaluationContext) (Value, bool, erro
 
 func (it *p101876CloseProbeIterator) Close() error {
 	(*it.closeCalls)++
+	if it.closePanic != nil { panic(it.closePanic) }
 	return it.closeErr
 }
 
@@ -533,3 +536,48 @@ func TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce(t *testing.T) {
 	}
 }
 
+// P10-1877 exercises the implicit cleanup path when the nested iterator
+// reaches EOF but its Close fails. Expand must still close the outer iterator
+// and retain the terminal cleanup result for subsequent Close calls.
+func TestExpandTableColumnNestedEOFCloseFailureStillClosesOuter(t *testing.T) {
+	nestedCloseErr := errors.New("nested EOF close failure")
+	outerCloseErr := errors.New("outer cleanup failure")
+	nestedCalls, outerCalls := 0, 0
+	iterator := &expandTableColumnIterator{
+		outer: &p101876CloseProbeIterator{closeCalls: &outerCalls, closeErr: outerCloseErr},
+		nested: &p101876CloseProbeIterator{closeCalls: &nestedCalls, closeErr: nestedCloseErr},
+	}
+	_, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(nextErr, nestedCloseErr) || !errors.Is(nextErr, outerCloseErr) {
+		t.Fatalf("Next=(%t,%v), want both nested and outer cleanup errors", hasRow, nextErr)
+	}
+	if nestedCalls != 1 || outerCalls != 1 {
+		t.Fatalf("cleanup calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+	}
+	if got := iterator.Close(); got != nextErr {
+		t.Fatalf("Close after terminal failure=%v, want stable terminal error %v", got, nextErr)
+	}
+	if nestedCalls != 1 || outerCalls != 1 {
+		t.Fatalf("repeated cleanup calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+	}
+}
+
+// P10-1877 also verifies a panic from nested Close is contained and does not
+// prevent cleanup of the independently owned outer iterator.
+func TestExpandTableColumnNestedClosePanicStillClosesOuter(t *testing.T) {
+	nestedCalls, outerCalls := 0, 0
+	iterator := &expandTableColumnIterator{
+		outer: &p101876CloseProbeIterator{closeCalls: &outerCalls},
+		nested: &p101876CloseProbeIterator{closeCalls: &nestedCalls, closePanic: "nested close panic"},
+	}
+	err := iterator.Close()
+	if err == nil || !strings.Contains(err.Error(), "nested close panic") {
+		t.Fatalf("Close error=%v, want contained nested close panic", err)
+	}
+	if nestedCalls != 1 || outerCalls != 1 {
+		t.Fatalf("cleanup calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+	}
+	if repeated := iterator.Close(); repeated != err {
+		t.Fatalf("repeated Close error=%v, want stable error %v", repeated, err)
+	}
+}
