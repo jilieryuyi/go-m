@@ -28,3 +28,24 @@ func TestTableStandardLibraryImplementationsRejectMissingRequiredArguments(t *te
 		})
 	}
 }
+
+func TestAdditionalTableImplementationsClassifyMissingArguments(t *testing.T) {
+	tests := []struct {
+		name string
+		call func() error
+	}{
+		{name: "Table.First", call: func() error { _, err := tableFirst(nil, nil, nil); return err }},
+		{name: "Table.Last", call: func() error { _, err := tableLast(nil, nil, nil); return err }},
+		{name: "Table.StopFolding", call: func() error { _, err := tableStopFolding(nil, nil); return err }},
+		{name: "Table.View", call: func() error { _, err := tableView(nil, nil); return err }},
+		{name: "Table.Sort", call: func() error { _, err := tableSort(nil, nil); return err }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.call()
+			if !errors.Is(err, ErrInvalidArity) {
+				t.Fatalf("error = %v, want ErrInvalidArity", err)
+			}
+		})
+	}
+}
