@@ -2171,3 +2171,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 
 - Added `runtime/table_join_order_frontier_signature_winner_density_bench_test.go` with 128 candidates, four future-key cardinalities (4/16/64/256), and sparse-vs-many winner distributions. Setup is excluded from the timed region; reservation and signature work are included.
 - No benchmark numbers are claimed because GitHub Actions is still failing before any runner starts. Run repeated `go test ./runtime -run '^$' -bench 'BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity' -benchmem -count=5` once a working Go runner is available.
+
+
+## P10-1564 — Independent reservation reference differential
+
+- Added `runtime/table_join_order_frontier_reservation_reference_test.go`. Its reference path uses full candidate scans, sorted key domains, and a simple linear eviction search rather than the optimized source-index winner map or indexed eviction heap.
+- The deterministic matrix covers 64 generated candidate sets, overlapping/sparse statistics keys, missing keys, exact duplicate signatures, confidence and row-count ties, NDV/Skew winners, and baseline protection. It compares complete retained maps, including state flags, for both ranked and raw-state sources.
+- Capacities 3/4/6 exercise the small-frontier linear reservation path; capacities 34/36/40 exercise the indexed-heap path.
+- Validation is not yet complete: the GitHub Actions jobs continue to fail before runner allocation (runner ID 0 and zero steps). A local clone/test attempt was also blocked because this execution environment cannot resolve github.com. No passing-test claim is made.
