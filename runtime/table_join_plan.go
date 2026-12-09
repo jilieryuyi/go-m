@@ -1493,6 +1493,10 @@ func joinOrderHistogramsEqual(left, right map[string]map[string]uint64) bool {
 type joinOrderDPStateSummary struct {
 	distinctEntries int
 	maxFrequencyEntries int
+	distinctKeySum uint64
+	distinctKeyXOR uint64
+	maxFrequencyKeySum uint64
+	maxFrequencyKeyXOR uint64
 	histogramMaps int
 	histogramBuckets int
 	histogramContentSum uint64
@@ -1520,9 +1524,15 @@ func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderP
 // The compatibility fingerprint path supplies that count, avoiding another
 // traversal of every histogram map.
 func summarizeJoinOrderDPStateWithHistogramBucketCount(state joinOrderDPState, bucketCount int, contentSum, contentXOR uint64, stats *joinOrderParetoPruneStats) joinOrderDPStateSummary {
+	distinctKeySum, distinctKeyXOR := joinOrderMapKeyFingerprint(state.distinct)
+	maxFrequencyKeySum, maxFrequencyKeyXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
 	summary := joinOrderDPStateSummary{
 		distinctEntries: len(state.distinct),
 		maxFrequencyEntries: len(state.maxFrequency),
+		distinctKeySum: distinctKeySum,
+		distinctKeyXOR: distinctKeyXOR,
+		maxFrequencyKeySum: maxFrequencyKeySum,
+		maxFrequencyKeyXOR: maxFrequencyKeyXOR,
 		histogramMaps: len(state.valueFrequency),
 		histogramBuckets: bucketCount,
 		histogramContentSum: contentSum,
@@ -1562,6 +1572,15 @@ func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSumma
 	if leftSummary.distinctEntries != rightSummary.distinctEntries ||
 		leftSummary.maxFrequencyEntries != rightSummary.maxFrequencyEntries ||
 		leftSummary.histogramMaps != rightSummary.histogramMaps {
+		return false
+	}
+	// Key-set fingerprints reject incompatible statistic domains before the
+	// repeated exact per-key dominance walks. Fingerprint matches are not
+	// accepted as proof: the exact dominance checks below remain mandatory.
+	if leftSummary.distinctKeySum != rightSummary.distinctKeySum ||
+		leftSummary.distinctKeyXOR != rightSummary.distinctKeyXOR ||
+		leftSummary.maxFrequencyKeySum != rightSummary.maxFrequencyKeySum ||
+		leftSummary.maxFrequencyKeyXOR != rightSummary.maxFrequencyKeyXOR {
 		return false
 	}
 	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
