@@ -525,3 +525,59 @@ func joinOrderParetoFlatEntryLess(left, right joinOrderParetoFlatEntry) bool {
 	}
 	return left.key < right.key
 }
+
+
+func TestJoinOrderParetoFlatEntrySortImplementationsAgree(t *testing.T) {
+	for _, fixture := range []struct {
+		size, groups int
+	}{{1, 1}, {64, 4}, {256, 16}, {1024, 64}} {
+		states := makeFingerprintDensityBenchmarkStates(fixture.size, fixture.groups)
+		base := buildJoinOrderParetoFlatCompatibilityGroups(states, nil).entries
+		for _, ordering := range []string{"sorted", "reversed", "permuted"} {
+			input := append([]joinOrderParetoFlatEntry(nil), base...)
+			switch ordering {
+			case "reversed":
+				for left, right := 0, len(input)-1; left < right; left, right = left+1, right-1 {
+					input[left], input[right] = input[right], input[left]
+				}
+			case "permuted":
+				// Multiplication by an odd number is a permutation modulo
+				// these power-of-two fixture sizes.
+				permuted := make([]joinOrderParetoFlatEntry, len(input))
+				for i := range input {
+					permuted[i] = input[(i*37)%len(input)]
+				}
+				input = permuted
+			}
+
+			reflective := append([]joinOrderParetoFlatEntry(nil), input...)
+			typed := append([]joinOrderParetoFlatEntry(nil), input...)
+			sort.Slice(reflective, func(i, j int) bool {
+				return joinOrderParetoFlatEntryLess(reflective[i], reflective[j])
+			})
+			slices.SortFunc(typed, func(left, right joinOrderParetoFlatEntry) int {
+				if left.groupKey != right.groupKey {
+					if joinOrderParetoCompatibilityKeyLess(left.groupKey, right.groupKey) {
+						return -1
+					}
+					return 1
+				}
+				if left.key < right.key {
+					return -1
+				}
+				if left.key > right.key {
+					return 1
+				}
+				return 0
+			})
+			if !reflect.DeepEqual(typed, reflective) {
+				t.Fatalf("fixture n=%d ordering=%s: typed and reflective sort results differ", fixture.size, ordering)
+			}
+			for index := 1; index < len(typed); index++ {
+				if joinOrderParetoFlatEntryLess(typed[index], typed[index-1]) {
+					t.Fatalf("fixture n=%d ordering=%s: output is not sorted at index %d", fixture.size, ordering, index)
+				}
+			}
+		}
+	}
+}
