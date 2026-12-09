@@ -1,3 +1,7 @@
+## P10-1499 — Skip sorting singleton histogram frequency sets
+
+Compact histogram merging now bypasses sorting for zero- and one-entry removed/added frequency sets, while retaining the general sort for larger sets. Added a single-frequency merge regression that also verifies input histogram/maps are not mutated. Extended benchmark cardinalities to 1/8/128. No measured performance claim is made; CI runner startup remains unavailable, so tests/race/vet/benchmarks are pending. Details: docs/P10-1499.md.
+
 ## P10-1498 — Batch publication failure isolation
 
 Corrected the randomized compact-merge differential generator to produce only valid removal multiplicities bounded by the source histogram. Added Catalog atomicity tests proving a malformed second delta cannot publish or mutate the original snapshot/revision/source version, and a stale expected revision cannot replace a newer snapshot. Actions still fails before runner allocation (runner_id=0, steps=0); Go tests/race/vet/benchmarks remain unexecuted. Details: docs/P10-1498.md.
