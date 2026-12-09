@@ -374,3 +374,39 @@ func TestJoinOrderPredicatePairIndexCSRPreservesInputOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinOrderPredicatePairIndexCollectionOrder(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "a", RightKey: "a"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "b", RightKey: "b"},
+		{LeftRelation: 0, RightRelation: 3, LeftKey: "c", RightKey: "c"},
+		{LeftRelation: 2, RightRelation: 0, LeftKey: "d", RightKey: "d"},
+		{LeftRelation: 1, RightRelation: 3, LeftKey: "e", RightKey: "e"},
+		{LeftRelation: 3, RightRelation: 2, LeftKey: "f", RightKey: "f"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "g", RightKey: "g"},
+	}
+	index := buildJoinOrderPredicatePairIndex(4, predicates)
+
+	// Collection order is intentionally not global predicate order: it follows
+	// the caller's prefix order, while each pair bucket preserves input order.
+	for _, prefix := range [][]int{{0, 1, 3}, {3, 0, 1}, {1, 3, 0}} {
+		got := appendJoinOrderConnectingPredicates(nil, 2, prefix, index)
+		want := make([]int, 0, len(got))
+		for _, existing := range prefix {
+			for predicateID, predicate := range predicates {
+				if (predicate.LeftRelation == 2 && predicate.RightRelation == existing) ||
+					(predicate.RightRelation == 2 && predicate.LeftRelation == existing) {
+					want = append(want, predicateID)
+				}
+			}
+		}
+		if len(got) != len(want) {
+			t.Fatalf("prefix %v: got %v, want %v", prefix, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("prefix %v: got %v, want %v", prefix, got, want)
+			}
+		}
+	}
+}
