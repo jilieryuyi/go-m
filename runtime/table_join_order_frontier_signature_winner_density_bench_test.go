@@ -113,3 +113,41 @@ func BenchmarkJoinOrderFrontierReservationBoundedSignatureCache(b *testing.B) {
 	}
 }
 
+
+
+// BenchmarkJoinOrderFrontierReservationTieHeavy measures reservation scans
+// where work and relation order tie frequently, forcing the stable signature
+// tie-breaker to participate in per-key winner selection.
+func BenchmarkJoinOrderFrontierReservationTieHeavy(b *testing.B) {
+	const candidateCount = 128
+	const frontierLimit = 32
+	for _, keyCount := range []int{16, 64, 256} {
+		b.Run(fmt.Sprintf("keys_%03d", keyCount), func(b *testing.B) {
+			states := make([]joinOrderDPState, candidateCount)
+			for candidateIndex := range states {
+				state := joinOrderDPState{
+					work: 1,
+					rows: uint64(10000 + candidateIndex),
+					order: []int{0, 1},
+					distinct: make(map[string]uint64, keyCount),
+					maxFrequency: make(map[string]uint64, keyCount),
+				}
+				for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+					key := fmt.Sprintf("tie-key-%03d", keyIndex)
+					state.distinct[key] = uint64(100 + candidateIndex + keyIndex)
+					state.maxFrequency[key] = uint64(1 + (candidateIndex+keyIndex)%17)
+				}
+				states[candidateIndex] = state
+			}
+			source := joinOrderFrontierCandidateSource{states: states}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				joinOrderReservationWinnerDensitySink =
+					retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+						source, frontierLimit, false, nil,
+					)
+			}
+		})
+	}
+}
