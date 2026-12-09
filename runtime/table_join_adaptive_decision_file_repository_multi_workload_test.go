@@ -397,3 +397,95 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentCompactionAndAppendAcrossWo
 		t.Fatalf("unmodified beta workload checkpoint=%+v, want its original first record", beta)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryMultiWorkloadRefreshAfterPostRenameCompactError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "multi-workload-post-rename-refresh.jsonl")
+	compactor, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleWriter, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 100}
+	type workloadHistory struct {
+		name string
+		workloadID string
+		records []JoinAdaptiveDecisionRecord
+	}
+	workloads := []workloadHistory{{name: "alpha"}, {name: "beta"}}
+	for wi := range workloads {
+		workload := &workloads[wi]
+		relations := []int{0, 1, 2}
+		candidateOrder := []int{2, 0, 1}
+		if workload.name == "beta" {
+			relations = []int{0, 1, 3}
+			candidateOrder = []int{3, 0, 1}
+		}
+		journal := &JoinAdaptiveDecisionJournal{}
+		for sequence := 0; sequence < 3; sequence++ {
+			base := outcomeTestReport("post-rename-base-"+workload.name, fmtDecisionID("post-rename-base-"+workload.name, sequence), relations, []uint64{100, 0})
+			candidate := outcomeTestReport("post-rename-candidate-"+workload.name, fmtDecisionID("post-rename-candidate-"+workload.name, sequence), candidateOrder, []uint64{80, 0})
+			record, observeErr := journal.Observe(base, candidate, now.Add(time.Duration(sequence)*time.Minute), policy)
+			if observeErr != nil {
+				t.Fatalf("workload %s observation %d: %v", workload.name, sequence+1, observeErr)
+			}
+			workload.records = append(workload.records, record)
+			workload.workloadID = record.WorkloadID
+			if sequence < 2 {
+				if err := compactor.Append(record); err != nil {
+					t.Fatalf("append workload %s sequence %d: %v", workload.name, sequence+1, err)
+				}
+			}
+		}
+	}
+
+	injected := errors.New("injected multi-workload failure after rename")
+	compactor.compactionHooks.afterRename = func() error { return injected }
+	dropped, err := compactor.Compact(1)
+	if !errors.Is(err, injected) {
+		t.Fatalf("compact error=%v, want injected post-rename error", err)
+	}
+	if dropped != 2 {
+		t.Fatalf("compaction dropped %d records, want one old record per workload", dropped)
+	}
+
+	// The stale writer still has both pre-compaction histories cached. Its
+	// batch append must refresh from the visible replacement before validating
+	// the next sequence independently for alpha and beta.
+	next := []JoinAdaptiveDecisionRecord{workloads[0].records[2], workloads[1].records[2]}
+	if err := staleWriter.AppendBatch(next); err != nil {
+		t.Fatalf("append both workload continuations from stale instance: %v", err)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after multi-workload post-rename failure: %v", err)
+	}
+	for _, workload := range workloads {
+		history, err := reopened.Snapshot(workload.workloadID)
+		if err != nil {
+			t.Fatalf("snapshot %s: %v", workload.name, err)
+		}
+		want := []JoinAdaptiveDecisionRecord{workload.records[1], workload.records[2]}
+		if len(history) != len(want) {
+			t.Fatalf("workload %s history length=%d, want %d: %+v", workload.name, len(history), len(want), history)
+		}
+		for i := range want {
+			if history[i] != want[i] {
+				t.Fatalf("workload %s history[%d]=%+v, want %+v", workload.name, i, history[i], want[i])
+			}
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 4 {
+		t.Fatalf("journal has %d JSONL records, want 4", got)
+	}
+}
