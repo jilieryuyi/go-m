@@ -36,3 +36,38 @@ func TestOpenJoinAdaptiveDecisionJournalFileRejectsSymlink(t *testing.T) {
 		t.Fatalf("symlink target changed: %q", got)
 	}
 }
+
+func TestOpenJoinAdaptiveDecisionJournalFileCreatesExclusiveCloexec(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.jsonl")
+	file, err := openJoinAdaptiveDecisionJournalFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Mode().IsRegular() {
+		t.Fatalf("created journal mode=%v, want regular file", info.Mode())
+	}
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Fatalf("created journal permissions=%#o, want 0600", got)
+	}
+
+	flags, _, errno := syscall.Syscall(syscall.SYS_FCNTL, file.Fd(), uintptr(syscall.F_GETFD), 0)
+	if errno != 0 {
+		t.Fatalf("fcntl(F_GETFD): %v", errno)
+	}
+	if flags&syscall.FD_CLOEXEC == 0 {
+		t.Fatal("journal descriptor is missing FD_CLOEXEC")
+	}
+
+	if second, err := openJoinAdaptiveDecisionJournalFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600); err == nil {
+		_ = second.Close()
+		t.Fatal("exclusive create unexpectedly reopened an existing journal")
+	} else if !errors.Is(err, syscall.EEXIST) {
+		t.Fatalf("exclusive create error=%v, want EEXIST", err)
+	}
+}
