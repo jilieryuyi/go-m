@@ -469,3 +469,94 @@ func TestValidateJoinOrderFrontierExplainReportRequiresZeroWorkAtRoot(t *testing
 		t.Fatal("expected non-zero root estimated work to be rejected")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsReorderedDominatorPath(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("D%d", i),
+			Rows: uint64(100 + i*31),
+			DistinctKeys: map[string]uint64{"k": uint64(9 + i*2)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate: %v", err)
+	}
+
+	mutated := report
+	mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	found := false
+	for index := range mutated.CandidateDecisions {
+		decision := &mutated.CandidateDecisions[index]
+		if decision.Reason != "pareto-dominated" || len(decision.DominatorAncestry) < 2 {
+			continue
+		}
+		decision.DominatorAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.DominatorAncestry...)
+		last := len(decision.DominatorAncestry) - 1
+		decision.DominatorAncestry[last-1], decision.DominatorAncestry[last] =
+			decision.DominatorAncestry[last], decision.DominatorAncestry[last-1]
+		found = true
+		break
+	}
+	if !found {
+		t.Fatal("fixture did not produce a Pareto witness with at least two retained steps")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected reordered Pareto dominator path to be rejected")
+	}
+}
+
+func TestValidateJoinOrderFrontierExplainReportRejectsDuplicateDominatorSignature(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("S%d", i),
+			Rows: uint64(110 + i*27),
+			DistinctKeys: map[string]uint64{"k": uint64(8 + i*3)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutated := report
+	mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	found := false
+	for index := range mutated.CandidateDecisions {
+		decision := &mutated.CandidateDecisions[index]
+		if decision.Reason != "pareto-dominated" || len(decision.DominatorAncestry) < 2 {
+			continue
+		}
+		decision.DominatorAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.DominatorAncestry...)
+		decision.DominatorAncestry[0].Signature = decision.DominatorAncestry[1].Signature
+		found = true
+		break
+	}
+	if !found {
+		t.Fatal("fixture did not produce a Pareto witness with at least two retained steps")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected duplicate Pareto dominator signature to be rejected")
+	}
+}
