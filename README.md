@@ -1,3 +1,4 @@
+- [Join statistics copy-on-write invariants](docs/join-statistics-copy-on-write-invariants.md)
 - [Join row-cap decision reuse and benchmark](docs/join-row-cap-decision-benchmark.md)
 - [Join statistics row-cap fast path](docs/join-statistics-row-cap-fast-path.md)
 - [P10-1329 — Unify measured and production Pareto grouping](docs/P10-1329.md)
