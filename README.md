@@ -1,3 +1,4 @@
+- [P10-1705 — Pre-size the bounded discarded-signature cache](docs/P10-1705.md)
 - [P10-1704 — Randomized discarded-signature FIFO differential](docs/P10-1704.md)
 - [P10-1703 — Maximum-capacity discarded-signature FIFO stress](docs/P10-1703.md)
 - [P10-1702 — Overflow-safe discarded-signature cache sizing](docs/P10-1702.md)
