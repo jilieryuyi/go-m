@@ -1,0 +1,103 @@
+package runtime
+
+import (
+	"fmt"
+	"sort"
+	"time"
+)
+
+// JoinExecutionFeedbackRetentionPolicy bounds the evidence set used for
+// recalibration. A zero MaxAge disables age filtering; MaxSamples is always
+// required so retained execution history has a deterministic memory bound.
+type JoinExecutionFeedbackRetentionPolicy struct {
+	Now time.Time
+	MaxAge time.Duration
+	MaxSamples int
+}
+
+// JoinExecutionFeedbackRetentionResult is a detached, deterministic snapshot
+// of retained feedback and the number of samples excluded by retention.
+type JoinExecutionFeedbackRetentionResult struct {
+	PlanID string
+	Retained []JoinExecutionFeedback
+	DroppedExpired int
+	DroppedUntimestamped int
+	DroppedByCapacity int
+}
+
+// RetainJoinExecutionFeedback keeps the newest independent executions for one
+// exact plan. It rejects malformed identities and duplicate execution IDs
+// rather than silently allowing ambiguous evidence into calibration.
+func RetainJoinExecutionFeedback(
+	planID string,
+	samples []JoinExecutionFeedback,
+	policy JoinExecutionFeedbackRetentionPolicy,
+) (JoinExecutionFeedbackRetentionResult, error) {
+	if planID == "" {
+		return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback retention requires a non-empty plan ID")
+	}
+	if policy.MaxSamples < 1 {
+		return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback retention maximum samples must be positive")
+	}
+	if policy.MaxAge < 0 {
+		return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback retention maximum age cannot be negative")
+	}
+	if policy.MaxAge > 0 && policy.Now.IsZero() {
+		return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback retention requires a reference time when maximum age is enabled")
+	}
+
+	result := JoinExecutionFeedbackRetentionResult{PlanID: planID}
+	seen := make(map[string]struct{}, len(samples))
+	candidates := make([]JoinExecutionFeedback, 0, len(samples))
+	cutoff := time.Time{}
+	if policy.MaxAge > 0 {
+		cutoff = policy.Now.Add(-policy.MaxAge)
+	}
+	for i, sample := range samples {
+		if sample.PlanID != planID {
+			return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback sample %d belongs to plan %q; expected %q", i, sample.PlanID, planID)
+		}
+		if sample.ExecutionID == "" {
+			return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback sample %d has an empty execution ID", i)
+		}
+		if _, exists := seen[sample.ExecutionID]; exists {
+			return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback repeats execution ID %q", sample.ExecutionID)
+		}
+		seen[sample.ExecutionID] = struct{}{}
+
+		if policy.MaxAge > 0 {
+			if sample.ObservedAt.IsZero() {
+				result.DroppedUntimestamped++
+				continue
+			}
+			if sample.ObservedAt.After(policy.Now) {
+				return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback execution %q is timestamped in the future", sample.ExecutionID)
+			}
+			if sample.ObservedAt.Before(cutoff) {
+				result.DroppedExpired++
+				continue
+			}
+		}
+		candidates = append(candidates, sample.Clone())
+	}
+
+	sort.Slice(candidates, func(i, j int) bool {
+		left, right := candidates[i], candidates[j]
+		if left.ObservedAt.Equal(right.ObservedAt) {
+			return left.ExecutionID < right.ExecutionID
+		}
+		if left.ObservedAt.IsZero() {
+			return true
+		}
+		if right.ObservedAt.IsZero() {
+			return false
+		}
+		return left.ObservedAt.Before(right.ObservedAt)
+	})
+	if len(candidates) > policy.MaxSamples {
+		result.DroppedByCapacity = len(candidates) - policy.MaxSamples
+		candidates = candidates[len(candidates)-policy.MaxSamples:]
+	}
+	result.Retained = candidates
+	return result, nil
+}
