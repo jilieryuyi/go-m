@@ -40,6 +40,18 @@ type JoinOrderFrontierDecision struct {
 	FinalBoundaryGap uint64 `json:"finalBoundaryGap"`
 }
 
+// JoinOrderFrontierLineageStep describes one node on the final selected
+// DP path. Predicate indexes refer to the predicates supplied to the optimizer.
+type JoinOrderFrontierLineageStep struct {
+	Ordinal int `json:"ordinal"`
+	RelationIndex int `json:"relationIndex"`
+	RelationName string `json:"relationName"`
+	PredicateIndexes []int `json:"predicateIndexes"`
+	RelationOrder []int `json:"relationOrder"`
+	EstimatedRows uint64 `json:"estimatedRows"`
+	EstimatedWork uint64 `json:"estimatedWork"`
+}
+
 type JoinOrderFrontierExplainReport struct {
 	SchemaVersion int `json:"schemaVersion"`
 	DominancePruningEnabled bool `json:"dominancePruningEnabled"`
@@ -55,6 +67,7 @@ type JoinOrderFrontierExplainReport struct {
 	CandidateDecisions []JoinOrderFrontierCandidateDecision `json:"candidateDecisions"`
 	OmittedCandidateDecisions int `json:"omittedCandidateDecisions"`
 	CandidateDecisionLimit int `json:"candidateDecisionLimit"`
+	SelectedLineage []JoinOrderFrontierLineageStep `json:"selectedLineage"`
 }
 
 // OptimizeInnerJoinOrderWithFrontierExplain runs the normal DP optimizer once
@@ -94,6 +107,26 @@ func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, pr
 		CandidateDecisions: candidateDecisions,
 		OmittedCandidateDecisions: diagnostics.OmittedCandidateDecisions,
 		CandidateDecisionLimit: joinOrderFrontierExplainCandidateDecisionLimit,
+	}
+	lineageNodes := make([]*joinOrderDPLineage, 0, len(relations))
+	for node := diagnostics.SelectedLineage; node != nil; node = node.parent {
+		lineageNodes = append(lineageNodes, node)
+	}
+	report.SelectedLineage = make([]JoinOrderFrontierLineageStep, len(lineageNodes))
+	prefix := make([]int, 0, len(lineageNodes))
+	for index := len(lineageNodes)-1; index >= 0; index-- {
+		node := lineageNodes[index]
+		prefix = append(prefix, node.relationIndex)
+		ordinal := len(lineageNodes)-1-index
+		report.SelectedLineage[ordinal] = JoinOrderFrontierLineageStep{
+			Ordinal: ordinal,
+			RelationIndex: node.relationIndex,
+			RelationName: relations[node.relationIndex].Name,
+			PredicateIndexes: append([]int(nil), node.predicateIndexes...),
+			RelationOrder: append([]int(nil), prefix...),
+			EstimatedRows: node.rows,
+			EstimatedWork: node.work,
+		}
 	}
 	for index, event := range diagnostics.RetentionEvents {
 		subset := make([]int, 0, len(relations))
