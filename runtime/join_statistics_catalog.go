@@ -481,6 +481,13 @@ func (catalog *JoinStatisticsCatalog) GetRelation(snapshotName string, sourceVer
 // snapshot revision equals expectedRevision. expectedRevision=0 means the
 // name must not currently exist. A failed compare never changes the catalog.
 func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRevision, sourceVersion uint64, statistics TableJoinStatistics) (uint64, bool, error) {
+	return catalog.publishIfRevision(name, expectedRevision, sourceVersion, statistics, false)
+}
+
+// publishIfRevision accepts ownership of statistics only when owned is true.
+// The owned path is private and used exclusively with fresh results produced
+// by ApplyTableJoinStatisticsDelta; public callers always receive a clone.
+func (catalog *JoinStatisticsCatalog) publishIfRevision(name string, expectedRevision, sourceVersion uint64, statistics TableJoinStatistics, owned bool) (uint64, bool, error) {
 	if catalog == nil { return 0, false, fmt.Errorf("nil JoinStatisticsCatalog") }
 	if name == "" { return 0, false, fmt.Errorf("statistics snapshot name must not be empty") }
 	if err := ValidateTableJoinStatistics(statistics); err != nil { return 0, false, fmt.Errorf("invalid join statistics: %w", err) }
@@ -489,7 +496,10 @@ func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRev
 	if estimatedBytes > catalog.maxBytes {
 		return 0, false, fmt.Errorf("statistics snapshot requires %d bytes, catalog limit is %d", estimatedBytes, catalog.maxBytes)
 	}
-	copyOfStatistics := cloneTableJoinStatistics(statistics)
+	copyOfStatistics := statistics
+	if !owned {
+		copyOfStatistics = cloneTableJoinStatistics(statistics)
+	}
 
 	catalog.mu.Lock()
 	defer catalog.mu.Unlock()
@@ -529,19 +539,29 @@ func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRev
 // it only if that exact revision is still current. Concurrent refreshes cause
 // a clean compare failure rather than lost updates.
 func (catalog *JoinStatisticsCatalog) ApplyDeltaAndPublish(name string, expectedRevision, newSourceVersion uint64, delta TableJoinStatisticsDelta) (uint64, bool, error) {
-	snapshot, ok := catalog.GetByRevision(name, expectedRevision)
+	snapshot, ok := catalog.snapshotByRevision(name, expectedRevision)
 	if !ok { return 0, false, nil }
 	if newSourceVersion <= snapshot.SourceVersion {
 		return 0, false, fmt.Errorf("delta publication requires a newer source version than %d", snapshot.SourceVersion)
 	}
 	updated, err := ApplyTableJoinStatisticsDelta(snapshot.Statistics, delta)
 	if err != nil { return 0, false, err }
-	return catalog.PublishIfRevision(name, expectedRevision, newSourceVersion, updated)
+	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
 }
 
 // GetByRevision returns a detached snapshot only when its catalog revision
 // matches the requested revision.
 func (catalog *JoinStatisticsCatalog) GetByRevision(name string, revision uint64) (JoinStatisticsSnapshot, bool) {
+	snapshot, ok := catalog.snapshotByRevision(name, revision)
+	if !ok {
+		return JoinStatisticsSnapshot{}, false
+	}
+	return cloneJoinStatisticsSnapshot(snapshot), true
+}
+
+// snapshotByRevision returns a shallow view of an immutable catalog snapshot.
+// It must remain private: callers may inspect it but must never mutate it.
+func (catalog *JoinStatisticsCatalog) snapshotByRevision(name string, revision uint64) (JoinStatisticsSnapshot, bool) {
 	if catalog == nil || revision == 0 { return JoinStatisticsSnapshot{}, false }
 	catalog.mu.RLock()
 	entry, ok := catalog.entries[name]
@@ -551,7 +571,7 @@ func (catalog *JoinStatisticsCatalog) GetByRevision(name string, revision uint64
 	}
 	snapshot := entry.snapshot
 	catalog.mu.RUnlock()
-	return cloneJoinStatisticsSnapshot(snapshot), true
+	return snapshot, true
 }
 
 
@@ -567,7 +587,7 @@ func (catalog *JoinStatisticsCatalog) CollectDeltaAndPublish(
 	removedRows *Table,
 	context *EvaluationContext,
 ) (uint64, bool, error) {
-	snapshot, ok := catalog.GetByRevision(name, expectedRevision)
+	snapshot, ok := catalog.snapshotByRevision(name, expectedRevision)
 	if !ok { return 0, false, nil }
 	if newSourceVersion <= snapshot.SourceVersion {
 		return 0, false, fmt.Errorf("delta publication requires a newer source version than %d", snapshot.SourceVersion)
@@ -576,5 +596,5 @@ func (catalog *JoinStatisticsCatalog) CollectDeltaAndPublish(
 	if err != nil { return 0, false, err }
 	updated, err := ApplyTableJoinStatisticsDelta(snapshot.Statistics, delta)
 	if err != nil { return 0, false, err }
-	return catalog.PublishIfRevision(name, expectedRevision, newSourceVersion, updated)
+	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
 }
