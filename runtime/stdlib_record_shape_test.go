@@ -276,3 +276,45 @@ func TestRecordSelectFieldsUseNullReservesAllMissingOutputsAtomically(t *testing
 		t.Fatalf("bytes consumed = %d, want %d", got, baseBytes+2*96)
 	}
 }
+
+
+func TestRecordRenameFieldsUseNullReservesAllMissingOutputsAtomically(t *testing.T) {
+	source := lazyRecordValue(nil)
+	renames := ListValue(
+		ListValue(TextValue("missingA"), TextValue("addedA")),
+		ListValue(TextValue("missingB"), TextValue("addedB")),
+	)
+	args := []Value{source, renames, TextValue("UseNull")}
+
+	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
+	result, err := recordRenameFields(args, baseline)
+	if err != nil {
+		t.Fatalf("baseline RenameFields UseNull: %v", err)
+	}
+	for _, name := range []string{"addedA", "addedB"} {
+		field, found, err := result.FieldWithContext(name, NewEvaluationContext())
+		if err != nil || !found || field.Kind() != KindNull {
+			t.Fatalf("%s = %v, found=%v, err=%v; want null", name, field, found, err)
+		}
+	}
+	baseBytes := baseline.BytesConsumed() - 2*96
+	if baseBytes < 0 {
+		t.Fatalf("baseline consumed fewer than two 96-byte output reservations: %d", baseline.BytesConsumed())
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+2*96-1)
+	if _, err := recordRenameFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short multi-rename reservation error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != baseBytes {
+		t.Fatalf("bytes consumed after rejected multi-rename reservation = %d, want %d", got, baseBytes)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+2*96)
+	if _, err := recordRenameFields(args, allowed); err != nil {
+		t.Fatalf("exact-budget multi-rename UseNull: %v", err)
+	}
+	if got := allowed.BytesConsumed(); got != baseBytes+2*96 {
+		t.Fatalf("bytes consumed = %d, want %d", got, baseBytes+2*96)
+	}
+}
