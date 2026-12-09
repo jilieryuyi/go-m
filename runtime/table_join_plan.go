@@ -273,6 +273,16 @@ type joinOrderDPHistory struct {
 	depth int
 }
 
+// joinOrderDPLineage is a compact immutable parent link. DP states share
+// prefixes instead of copying full path histories at every transition.
+type joinOrderDPLineage struct {
+	relationIndex int
+	predicateIndexes []int
+	rows uint64
+	work uint64
+	parent *joinOrderDPLineage
+}
+
 type joinOrderDPState struct {
 	rows uint64
 	work uint64
@@ -292,6 +302,7 @@ type joinOrderDPState struct {
 	// vectors whose frequencies remain derivable after prior joins.
 	valueFrequency map[string]map[string]uint64
 	history *joinOrderDPHistory
+	lineage *joinOrderDPLineage
 }
 
 // appendJoinOrderDPHistory adds one immutable step without copying the
@@ -2237,6 +2248,7 @@ type joinOrderFrontierDiagnostics struct {
 	RetentionEvents []joinOrderFrontierRetentionEvent
 	CandidateDecisions []JoinOrderFrontierCandidateDecision
 	OmittedCandidateDecisions int
+	SelectedLineage *joinOrderDPLineage
 }
 
 // adjustJoinOrderFrontierBudgetByBoundaryGap makes a bounded adjustment
@@ -2598,6 +2610,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 		}
 		state := joinOrderDPState{
 			rows: relation.Rows, order: []int{start},
+			lineage: &joinOrderDPLineage{relationIndex: start, rows: relation.Rows},
 			// Singleton states share immutable initial statistics maps.
 			// Transitions use copy-on-write, so branches only clone a map when
 			// a statistic actually changes.
@@ -2872,6 +2885,11 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
 				history: appendJoinOrderDPHistoryWithCoverage(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence, stepCoverage),
+				lineage: &joinOrderDPLineage{
+					relationIndex: candidate,
+					predicateIndexes: append([]int(nil), connecting...),
+					rows: nextRows, work: nextWork, parent: state.lineage,
+				},
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
@@ -3029,6 +3047,9 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			(candidate.work == best.work && compareJoinOrderByStableRank(candidate.order, best.order, stableRank) < 0) {
 			best, firstBest = candidate, false
 		}
+	}
+	if diagnostics != nil {
+		diagnostics.SelectedLineage = best.lineage
 	}
 	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter, stepHeuristicAfter := materializeJoinOrderDPHistory(best.history)
 	evidenceAfter := materializeJoinOrderEvidence(best.history)
