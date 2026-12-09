@@ -249,6 +249,7 @@ func (store *JoinExecutionFeedbackStore) AddBatch(batch []JoinExecutionFeedback)
 		store.byPlan = make(map[string]map[string]JoinExecutionFeedback)
 	}
 	inserted := 0
+	var changed [joinExecutionFeedbackStoreVersionSlots]bool
 	for _, candidate := range candidates {
 		executions := store.byPlan[candidate.PlanID]
 		if executions == nil {
@@ -259,13 +260,10 @@ func (store *JoinExecutionFeedbackStore) AddBatch(batch []JoinExecutionFeedback)
 			continue
 		}
 		executions[candidate.ExecutionID] = candidate
+		changed[joinExecutionFeedbackStoreVersionSlot(candidate.PlanID)] = true
 		inserted++
 	}
 	if inserted > 0 {
-		var changed [joinExecutionFeedbackStoreVersionSlots]bool
-		for _, candidate := range candidates {
-			changed[joinExecutionFeedbackStoreVersionSlot(candidate.PlanID)] = true
-		}
 		for slot, didChange := range changed {
 			if didChange {
 				store.versions[slot]++
