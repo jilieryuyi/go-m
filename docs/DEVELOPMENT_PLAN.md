@@ -1,3 +1,11 @@
+# P10-1657 — Reuse the first Join reservation scan record
+
+- [x] Cache the source length for the reservation scan.
+- [x] Reuse candidate index zero between key-map capacity estimation and scan iteration.
+- [x] Keep per-key winner records compact and index-based pending measured evidence for a wider representation.
+- [x] Retain existing high-cardinality and independent-reference differential coverage.
+- [ ] Run focused differential tests, full runtime tests, vet, race, and repeated benchmem on a functioning runner.
+
 # P10-1656 — Unify Join reservation signature lookup
 
 - [x] Remove the duplicate Winner-only inline/map signature cache.
