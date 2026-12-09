@@ -132,6 +132,10 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 			t.Fatalf("trial %d: expected a valid closure", trial)
 		}
 		sharedClosure := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+		baseParent := append([]int(nil), sharedClosure.parent...)
+		baseRank := append([]uint8(nil), sharedClosure.rank...)
+		baseNodes := make(map[joinOrderEqualityNode]int, len(sharedClosure.nodeIDs))
+		for node, id := range sharedClosure.nodeIDs { baseNodes[node] = id }
 		rollbackWorkspace := &joinOrderEqualityRollbackWorkspace{
 			changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
 			addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
@@ -149,8 +153,20 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 		if len(rollbackWorkspace.changes) != 0 || len(rollbackWorkspace.addedNodes) != 0 {
 			t.Fatalf("trial %d: rollback workspace was not reset", trial)
 		}
-		if len(sharedClosure.parent) != len(sharedClosure.nodeIDs) {
+		if len(sharedClosure.parent) != len(sharedClosure.nodeIDs) ||
+			len(sharedClosure.parent) != len(baseParent) || len(sharedClosure.rank) != len(baseRank) ||
+			len(sharedClosure.nodeIDs) != len(baseNodes) {
 			t.Fatalf("trial %d: rollback left prefix closure nodes behind", trial)
+		}
+		for i := range baseParent {
+			if sharedClosure.parent[i] != baseParent[i] || sharedClosure.rank[i] != baseRank[i] {
+				t.Fatalf("trial %d: rollback changed prefix union-find node %d", trial, i)
+			}
+		}
+		for node, id := range baseNodes {
+			if gotID, ok := sharedClosure.nodeIDs[node]; !ok || gotID != id {
+				t.Fatalf("trial %d: rollback changed prefix node mapping for %+v", trial, node)
+			}
 		}
 		for _, index := range connecting[1:] {
 			predicate := predicates[index]
