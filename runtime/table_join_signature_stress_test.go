@@ -185,6 +185,50 @@ func TestCompareJoinOrderSkewRatioMatchesBigIntOracle(t *testing.T) {
 }
 
 
+
+func TestCompareJoinOrderSkewRatioExhaustiveBoundaryProducts(t *testing.T) {
+	values := []uint64{0, 1, 2, 1<<32 - 1, 1 << 32, 1<<63 - 1, 1 << 63, ^uint64(0)}
+	type triple struct { frequency, ndv, rows uint64 }
+	products := make([]triple, 0, len(values)*len(values)*len(values))
+	for _, frequency := range values {
+		for _, ndv := range values {
+			for _, rows := range values {
+				products = append(products, triple{frequency, ndv, rows})
+			}
+		}
+	}
+	bigProduct := func(value triple) *big.Int {
+		product := new(big.Int).SetUint64(value.frequency)
+		product.Mul(product, new(big.Int).SetUint64(value.ndv))
+		return product.Mul(product, new(big.Int).SetUint64(value.rows))
+	}
+	for i, left := range products {
+		leftProduct := bigProduct(left)
+		for j, right := range products {
+			// The comparator cross-multiplies leftFrequency*leftNDV*rightRows
+			// against rightFrequency*rightNDV*leftRows.
+			lhs := bigProduct(triple{left.frequency, left.ndv, right.rows})
+			rhs := bigProduct(triple{right.frequency, right.ndv, left.rows})
+			want := lhs.Cmp(rhs)
+			got := compareJoinOrderSkewRatio(
+				left.frequency, left.ndv, left.rows,
+				right.frequency, right.ndv, right.rows,
+			)
+			if got != want {
+				t.Fatalf("pair (%d,%d): compare(%+v,%+v) = %d, want %d (left product %s)",
+					i, j, left, right, got, want, leftProduct.String())
+			}
+			if reverse := compareJoinOrderSkewRatio(
+				right.frequency, right.ndv, right.rows,
+				left.frequency, left.ndv, left.rows,
+			); reverse != -got {
+				t.Fatalf("pair (%d,%d): comparator is not antisymmetric: forward=%d reverse=%d", i, j, got, reverse)
+			}
+		}
+	}
+}
+
+
 func TestMultiplyJoinOrderSkewProductMatchesBigIntOracle(t *testing.T) {
 	rng := rand.New(rand.NewSource(1540))
 	values := []uint64{0, 1, 2, 1<<32 - 1, 1 << 32, 1<<63 - 1, 1 << 63, ^uint64(0)}
