@@ -51,8 +51,8 @@ func joinOrderFrontierReservationUniformWinnerStates(count, keyCount int) []join
 // equality-key dimensions, causing winner comparisons and signature lookups
 // to recur across both NDV and skew reservation passes.
 func BenchmarkJoinOrderFrontierReservationWinnerMemo(b *testing.B) {
-	for _, count := range []int{256, 1024, 4096} {
-		for _, keyCount := range []int{1, 4, 32, 128} {
+	for _, count := range []int{256, 1024, 4096, 8192} {
+		for _, keyCount := range []int{1, 4, 32, 128, 256} {
 			states := joinOrderFrontierReservationWinnerStates(count, keyCount)
 			for _, workspaceMode := range []string{"reused", "none"} {
 				b.Run(fmt.Sprintf("states_%04d/keys_%03d/%s", count, keyCount, workspaceMode), func(b *testing.B) {
@@ -105,8 +105,8 @@ func joinOrderFrontierReservationPartialOverlapStates(count, keyCount int) []joi
 // BenchmarkJoinOrderFrontierReservationUniformWinners isolates the multi-key
 // high-overlap case where all dimensions select one common candidate.
 func BenchmarkJoinOrderFrontierReservationUniformWinners(b *testing.B) {
-	for _, count := range []int{256, 1024, 4096} {
-		for _, keyCount := range []int{4, 32, 128} {
+	for _, count := range []int{256, 1024, 4096, 8192} {
+		for _, keyCount := range []int{4, 32, 128, 256} {
 			states := joinOrderFrontierReservationUniformWinnerStates(count, keyCount)
 			b.Run(fmt.Sprintf("states_%04d/keys_%03d", count, keyCount), func(b *testing.B) {
 				source := joinOrderFrontierCandidateSource{
