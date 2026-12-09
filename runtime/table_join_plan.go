@@ -128,15 +128,23 @@ func newJoinOrderEqualityClosure(capacity int) *joinOrderEqualityClosure {
 	}
 }
 
-func (closure *joinOrderEqualityClosure) clone() *joinOrderEqualityClosure {
+func (closure *joinOrderEqualityClosure) cloneInto(dst *joinOrderEqualityClosure) *joinOrderEqualityClosure {
 	if closure == nil { return nil }
-	copy := &joinOrderEqualityClosure{
-		nodeIDs: make(map[joinOrderEqualityNode]int, len(closure.nodeIDs)),
-		parent: append([]int(nil), closure.parent...),
-		rank: append([]uint8(nil), closure.rank...),
+	if dst == nil || dst == closure {
+		dst = newJoinOrderEqualityClosure(len(closure.nodeIDs))
 	}
-	for node, id := range closure.nodeIDs { copy.nodeIDs[node] = id }
-	return copy
+	if dst.nodeIDs == nil {
+		dst.nodeIDs = make(map[joinOrderEqualityNode]int, len(closure.nodeIDs))
+	}
+	clear(dst.nodeIDs)
+	for node, id := range closure.nodeIDs { dst.nodeIDs[node] = id }
+	dst.parent = append(dst.parent[:0], closure.parent...)
+	dst.rank = append(dst.rank[:0], closure.rank...)
+	return dst
+}
+
+func (closure *joinOrderEqualityClosure) clone() *joinOrderEqualityClosure {
+	return closure.cloneInto(nil)
 }
 
 func (closure *joinOrderEqualityClosure) nodeID(relation int, key string) int {
@@ -198,11 +206,11 @@ func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredi
 // joinOrderRedundantConnectingEqualitiesFromPrefix adds the candidate's first
 // edge to a private copy of the shared prefix closure, then checks which
 // additional candidate equalities are already implied.
-func joinOrderRedundantConnectingEqualitiesFromPrefixInto(dst []bool, candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
+func joinOrderRedundantConnectingEqualitiesFromPrefixAndClosureInto(dst []bool, closureScratch *joinOrderEqualityClosure, candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
 	if firstIndex < 0 || firstIndex >= len(predicates) || prefixClosure == nil { return nil }
 	first := predicates[firstIndex]
 	if first.LeftRelation != candidate && first.RightRelation != candidate { return nil }
-	closure := prefixClosure.clone()
+	closure := prefixClosure.cloneInto(closureScratch)
 	if !closure.addPredicate(first) { return nil }
 	if cap(dst) < len(predicates) {
 		dst = make([]bool, len(predicates))
@@ -226,6 +234,11 @@ func joinOrderRedundantConnectingEqualitiesFromPrefixInto(dst []bool, candidate,
 		dst[predicateIndex] = implied
 	}
 	return dst
+}
+
+func joinOrderRedundantConnectingEqualitiesFromPrefixInto(dst []bool, candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
+	return joinOrderRedundantConnectingEqualitiesFromPrefixAndClosureInto(
+		dst, nil, candidate, firstIndex, connecting, prefixClosure, predicates)
 }
 
 func joinOrderRedundantConnectingEqualitiesFromPrefix(candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
@@ -3004,6 +3017,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	jointPriorKeysScratch := make([]string, 0, len(predicates))
 	jointCandidateKeysScratch := make([]string, 0, len(predicates))
 	redundantConnectingEqualitiesScratch := make([]bool, 0, len(predicates))
+	candidateEqualityClosureScratch := newJoinOrderEqualityClosure(2 * len(predicates))
 	// Prefix equality closure depends only on the joined relation subset and
 	// the immutable predicate list, not on a DP state's cardinality/statistics
 	// signature or the order in which that subset was reached. Cache one
@@ -3160,8 +3174,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					prefixEqualityClosures[mask] = prefixEqualityClosure
 					if diagnostics != nil { diagnostics.PrefixEqualityClosureBuilds++ }
 				}
-				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesFromPrefixInto(
-					redundantConnectingEqualitiesScratch[:0], candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
+				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesFromPrefixAndClosureInto(
+					redundantConnectingEqualitiesScratch[:0], candidateEqualityClosureScratch,
+					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
 				redundantConnectingEqualities = redundantConnectingEqualitiesScratch
 			}
 			// When several non-redundant scalar equalities connect the same
