@@ -459,3 +459,8 @@ Fixed a recovery retry gap: after a prior file Sync or directory Sync failure, t
 ## P10-1797 — Retry durability after completing a valid unterminated JSON record
 
 Added fault-injection tests for a complete valid JSON object missing only its JSONL newline. Recovery appends the terminator, and if file Sync or directory Sync fails, a subsequent recovery must retry both durability barriers without duplicating the record or reporting a second structural repair. Added a Linux process-exit regression at the boundary after newline write and before file Sync. Details: docs/P10-1797.md. Validation remains pending; no test/build/race/vet/fuzz success is claimed.
+
+
+## P10-1798 — Fault-inject recovery writes and rollback
+
+Added private recovery write/truncate seams and tests for partial terminator writes, successful rollback, failed rollback, zero-byte short writes, and malformed-tail truncate failure. Successful rollback must restore the exact original bytes and report repaired=false; failed rollback reports repaired=true because on-disk mutation may remain. Production defaults remain os.File.Write and os.File.Truncate. Details: docs/P10-1798.md. Validation remains pending; no test/build/race/vet/fuzz success is claimed.
