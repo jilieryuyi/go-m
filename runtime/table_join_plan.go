@@ -3089,7 +3089,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		keyCapacity = len(firstItem.state.distinct)
 	}
 	var byKey map[string]keyWinners
-	ndvOnlyByKey := make(map[string]ndvKeyWinner, keyCapacity)
+	var ndvOnlyByKey map[string]ndvKeyWinner
 
 	lessScannedCandidate := func(index int, candidate *joinOrderDPRankedState, otherIndex int) bool {
 		other := source.stateAt(otherIndex)
@@ -3132,6 +3132,9 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			// Keep the NDV-only loop free of histogram probes. Its map values
 			// contain only the source index and NDV, not unused Skew fields.
 			if byKey == nil {
+				if ndvOnlyByKey == nil {
+					ndvOnlyByKey = make(map[string]ndvKeyWinner, keyCapacity)
+				}
 				for key, ndv := range item.state.distinct {
 					winners := ndvOnlyByKey[key]
 					if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
