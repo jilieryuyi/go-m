@@ -1766,3 +1766,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Verified every predicate ID is valid, belongs to its relation-pair bucket, and occurs exactly twice in the directed CSR representation.
 - Applied checks to the deterministic graph family; no production hot-path validation overhead added.
 - CI validation is pending.
+
+## P10-1440 — Prefix validity and density-threshold boundary
+
+- Corrected the deterministic differential-test prefix generator to guarantee unique relation IDs; it alternates forward/reverse unique permutations. The prior generator could repeat IDs for non-coprime seed/relation-count pairs, which violated the DP prefix invariant and made the adjacency bit-mask oracle semantically different.
+- Added exhaustive dispatch-boundary checks for every represented-pair count at relation counts 3–12, including odd possible-pair totals.
+- CI remains blocked before job steps start; no test pass is claimed.
