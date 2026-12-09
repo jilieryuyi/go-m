@@ -10,7 +10,10 @@ import (
 // tableHasColumns implements the schema-only Table.HasColumns operation.
 // It never opens or consumes the table's row iterator.
 func tableHasColumns(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) < 2 || args[0].Kind() != KindTable {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("%w: Table.HasColumns requires a table and columns", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.HasColumns: %w", ErrTypeMismatch)
 	}
 	table, _ := args[0].Table()
@@ -34,7 +37,10 @@ func tableHasColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 // one of the requested M types. It deliberately does not infer types by reading
 // rows: an untyped/unknown column is not treated as any concrete type.
 func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) < 2 || args[0].Kind() != KindTable {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("%w: Table.ColumnsOfType requires a table and types", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ColumnsOfType: %w", ErrTypeMismatch)
 	}
 	requested, err := args[1].ListWithContext(ctx)
@@ -66,7 +72,10 @@ func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
 // tableSchema exposes stable schema metadata. All values are derived from the
 // declared table schema; no source rows are read to guess missing metadata.
 func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) == 0 || args[0].Kind() != KindTable {
+	if len(args) == 0 {
+		return Value{}, fmt.Errorf("%w: Table.Schema requires a table", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.Schema: %w", ErrTypeMismatch)
 	}
 	table, _ := args[0].Table()
