@@ -2196,6 +2196,9 @@ func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrde
 // limit is zero. A positive limit is an internal test/diagnostic ceiling used
 // to measure how bounded-frontier capacity affects final plan regret.
 type joinOrderFrontierRetentionEvent struct {
+	// ParetoPrunedCandidates is the number removed by dominance pruning
+	// immediately before this event's capacity decision.
+	ParetoPrunedCandidates int
 	// SubsetMask identifies the relation subset whose candidate frontier was
 	// truncated. It makes event observations attributable to a DP stage.
 	SubsetMask uint16
@@ -2216,6 +2219,9 @@ type joinOrderFrontierRetentionEvent struct {
 
 type joinOrderFrontierDiagnostics struct {
 	PruneEvents int
+	// ParetoPrunedCandidates counts states removed by the actual dominance
+	// pruning pass before bounded Top-K retention.
+	ParetoPrunedCandidates int
 	CapacityLimitedEvents int
 	PeakCandidates int
 	CandidatesBeforeRetention int
@@ -2883,12 +2889,18 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
 			if len(states[nextMask]) > 32 {
+				paretoPruned := 0
 				// Execution feedback is keyed by ordered-prefix fingerprints.
 				// Different paths through the same subset can therefore have
 				// different future feedback opportunities even when their current
 				// statistics appear Pareto-comparable.
 				if len(feedbackByStage) == 0 {
+					beforePareto := len(states[nextMask])
 					pruneJoinOrderDominatedStates(states[nextMask])
+					paretoPruned = beforePareto - len(states[nextMask])
+					if diagnostics != nil {
+						diagnostics.ParetoPrunedCandidates += paretoPruned
+					}
 				}
 				frontierCandidates = frontierCandidates[:0]
 				matchedFeedback := 0
@@ -2943,6 +2955,9 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 					diagnostics.CapacityLimitedEvents++
 				}
 				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, baselineBudget, budget, uint16(nextMask), diagnostics)
+				if diagnostics != nil && len(diagnostics.RetentionEvents) > 0 {
+					diagnostics.RetentionEvents[len(diagnostics.RetentionEvents)-1].ParetoPrunedCandidates = paretoPruned
+				}
 				if len(frontierCandidates) > budget {
 					states[nextMask] = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
