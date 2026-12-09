@@ -344,7 +344,7 @@ func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records [
 			if !record.LastSwitchAt.IsZero() {
 				return fmt.Errorf("first retained non-switch decision has an unexpected switch checkpoint")
 			}
-		} else if !record.LastSwitchAt.Equal(state.lastSwitchAt) {
+		} else if index > 0 && !record.LastSwitchAt.Equal(state.lastSwitchAt) {
 			return fmt.Errorf("Join adaptive decision history changes switch time without switching at sequence %d", record.Sequence)
 		}
 		state.lastSwitchAt = record.LastSwitchAt
