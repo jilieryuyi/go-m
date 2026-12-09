@@ -62,3 +62,58 @@ func BenchmarkOptimizeInnerJoinOrder(b *testing.B) {
 		}
 	}
 }
+
+
+var joinOrderEqualityClosureBenchmarkSink []bool
+
+func makeJoinOrderEqualityClosureBenchmarkInput(prefixCount int) ([]int, []int, []JoinOrderPredicate, *joinOrderEqualityClosure) {
+	candidate := prefixCount
+	prefix := make([]int, prefixCount)
+	for i := range prefix { prefix[i] = i }
+	predicates := make([]JoinOrderPredicate, 0, (prefixCount-1)+prefixCount)
+	for i := 1; i < prefixCount; i++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: i-1, RightRelation: i, LeftKey: "account_id", RightKey: "account_id",
+		})
+	}
+	connecting := make([]int, 0, prefixCount)
+	for i := 0; i < prefixCount; i++ {
+		connecting = append(connecting, len(predicates))
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: i, RightRelation: candidate, LeftKey: "account_id", RightKey: "account_id",
+		})
+	}
+	closure := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+	return prefix, connecting, predicates, closure
+}
+
+func BenchmarkJoinOrderEqualityClosureCandidate(b *testing.B) {
+	for _, prefixCount := range []int{4, 8, 12, 16} {
+		prefix, connecting, predicates, prefixClosure := makeJoinOrderEqualityClosureBenchmarkInput(prefixCount)
+		candidate := prefixCount
+		firstIndex := connecting[0]
+		b.Run(fmt.Sprintf("prefix_%02d/clone", prefixCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				joinOrderEqualityClosureBenchmarkSink = joinOrderRedundantConnectingEqualitiesFromPrefixInto(
+					joinOrderEqualityClosureBenchmarkSink[:0], candidate, firstIndex,
+					connecting, prefixClosure, predicates)
+			}
+		})
+		b.Run(fmt.Sprintf("prefix_%02d/rollback", prefixCount), func(b *testing.B) {
+			workspace := &joinOrderEqualityRollbackWorkspace{
+				changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+				addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
+			}
+			result := make([]bool, 0, len(predicates))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result = joinOrderRedundantConnectingEqualitiesRollbackInto(
+					result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates)
+			}
+			joinOrderEqualityClosureBenchmarkSink = result
+		})
+	}
+}
