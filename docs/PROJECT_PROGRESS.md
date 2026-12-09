@@ -1,3 +1,12 @@
+## P10-1375 — Selected Join lineage validation
+
+Extended Explain report validation to require a complete selected lineage,
+contiguous ordinals, unique signatures and relation indexes, matching relation
+names, exact path prefixes, and valid predicates connecting each added
+relation to the prior prefix. Added mutation-based regression tests. This
+checks report structure and input references, not independent cost
+recalculation. Tests not yet executed locally. Details: `docs/P10-1375.md`.
+
 ## P10-1374 — Join Explain ancestry identity validation
 
 Strengthened Explain validation: the final retained parent ancestry step
