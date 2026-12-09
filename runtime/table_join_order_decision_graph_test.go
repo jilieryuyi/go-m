@@ -58,6 +58,15 @@ func TestBuildJoinOrderFrontierDecisionGraphConnectsSelectedAndRejectedPaths(t *
 	if len(first.Nodes) > first.NodeLimit || len(first.Edges) > first.EdgeLimit {
 		t.Fatalf("graph exceeded bounds: %+v", first)
 	}
+	if first.OmittedAncestrySteps != 0 {
+		t.Fatalf("unexpected omitted ancestry count: %+v", first)
+	}
+	frontier.CandidateDecisions[0].OmittedParentAncestrySteps = 3
+	frontier.CandidateDecisions[0].OmittedDominatorAncestrySteps = 2
+	truncated := BuildJoinOrderFrontierDecisionGraph(frontier)
+	if truncated.OmittedAncestrySteps != 5 {
+		t.Fatalf("omitted ancestry count mismatch: %+v", truncated)
+	}
 }
 
 func TestBuildJoinOrderFrontierDecisionGraphEnforcesNodeLimit(t *testing.T) {
