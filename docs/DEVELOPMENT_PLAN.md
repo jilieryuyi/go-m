@@ -1728,3 +1728,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Stress concurrent publish, stale invalidation, reads, usage inspection, sorted names and FIFO eviction.
 - [x] Recompute retained-byte accounting from catalog entries and verify configured limits.
 - [ ] Execute repeated tests and Race Detector on a functioning runner.
+
+
+# P10-1550 — Signature workspace shape-transition correctness
+
+- [x] Exercise one reusable signature workspace across empty, dense, sparse, singleton, and empty-map states.
+- [x] Include separator-heavy keys and values, exact value-frequency distributions, and orphan maximum-frequency entries.
+- [x] Compare every reused-workspace result with the fresh signature encoder over repeated shape transitions.
+- [ ] Run the focused test, full test suite, race detector, vet, and signature benchmark matrix on a functioning Go runner.
+- [ ] Collect benchmark output before making any allocation or latency claims.
