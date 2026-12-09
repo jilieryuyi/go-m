@@ -1,3 +1,7 @@
+## P10-1702 — Overflow-safe discarded-signature cache sizing
+
+Fixed integer overflow in `joinOrderDiscardedSignatureCacheLimit`: the function now saturates at 1024 before multiplying, keeps the 64-entry minimum for capacities at or below 16, and only multiplies within the safe 17..1023 interval. Added zero, negative, minimum-int, and maximum-int regression cases. Code and tests are committed; execution validation remains pending because the latest Actions rerun still fails before exposing job steps or logs. Details: `docs/P10-1702.md`.
+
 ## P10-1701 — CI runner recovery and validation gate
 
 Inspected the latest P10-1700 push workflow: all five jobs failed with null step lists and no log URLs, indicating no observable job execution rather than a demonstrated Go test failure. Requested a rerun; the request was accepted, but an immediate job lookup returned no records, so the rerun remains unverified. P10-1700 source tests, full suite, race detector, vet, and benchmarks remain unverified. Details: `docs/P10-1701.md`.
