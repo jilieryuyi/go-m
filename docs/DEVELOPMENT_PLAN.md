@@ -1976,3 +1976,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Exercise overlapping per-key winners, deterministic tie handling, stable-rank ordering, and baseline protection.
 - [x] Compare production reservation output with the independent full-scan reference at capacities 16 and 64.
 - [ ] Execute the new matrix and expanded benchmarks on a functioning Go runner before changing continuation representation.
+
+# P10-1578 — Continuation representation benchmark
+
+- [x] Add an isolated benchmark comparing sorting full ranked-state records with sorting compact source indexes.
+- [x] Prepare candidate records and signatures outside the timed region; report allocations for 128/512/1024 candidates.
+- [x] Use the same candidate comparator for both representations and retain production behavior unchanged pending measurements.
+- [ ] Run repeated benchmark samples and compare ns/op, B/op, allocs/op on a functioning runner.
+- [ ] Only prototype an index-backed production continuation path if the measured savings justify repeated source reads and comparator costs; retain independent Reference coverage.
