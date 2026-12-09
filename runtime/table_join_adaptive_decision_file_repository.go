@@ -24,6 +24,8 @@ type FileJoinAdaptiveDecisionRepository struct {
 	// acquireGate is an internal seam for deterministic coordination-failure tests.
 	// Production repositories use the platform lifecycle gate when it is nil.
 	acquireGate func(string) (func() error, error)
+	recoverySyncFile func(*os.File) error
+	recoverySyncDir func(string) error
 	path string
 	loaded bool
 	store *JoinAdaptiveDecisionStore
@@ -142,7 +144,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 	if err != nil {
 		return false, fmt.Errorf("open Join adaptive decision journal for recovery: %w", err)
 	}
-	defer file.Close()
+	defer func() { retErr = errors.Join(retErr, file.Close()) }()
 	openedInfo, err := file.Stat()
 	if err != nil || !os.SameFile(info, openedInfo) {
 		if err != nil {
@@ -177,6 +179,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 		return false, fmt.Errorf("scan recovery prefix: %w", err)
 	}
 
+	originalSize := int64(len(data))
 	tail := data[lastNewline+1:]
 	var complete JoinAdaptiveDecisionRecord
 	if err := json.Unmarshal(tail, &complete); err == nil {
@@ -184,31 +187,53 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 			if _, err := file.Seek(0, io.SeekEnd); err != nil {
 				return false, fmt.Errorf("seek recovered Join adaptive decision journal: %w", err)
 			}
-			if _, err := file.Write([]byte{'\n'}); err != nil {
-				return false, fmt.Errorf("terminate recovered Join adaptive decision record: %w", err)
+			n, writeErr := file.Write([]byte{'\n'})
+			if n > 0 {
+				repaired = true
 			}
+			if writeErr == nil && n != 1 {
+				writeErr = io.ErrShortWrite
+			}
+			if writeErr != nil {
+				rollbackErr := file.Truncate(originalSize)
+				if rollbackErr == nil {
+					rollbackErr = file.Sync()
+				}
+				return repaired, fmt.Errorf("terminate recovered Join adaptive decision record: %w", errors.Join(writeErr, rollbackErr))
+			}
+			repaired = true
 		} else {
 			if err := file.Truncate(int64(lastNewline + 1)); err != nil {
 				return false, fmt.Errorf("discard invalid interrupted Join adaptive decision tail: %w", err)
 			}
+			repaired = true
 		}
 	} else {
 		if err := file.Truncate(int64(lastNewline + 1)); err != nil {
 			return false, fmt.Errorf("discard incomplete Join adaptive decision tail: %w", err)
 		}
+		repaired = true
 	}
-	if err := file.Sync(); err != nil {
-		return false, fmt.Errorf("sync recovered Join adaptive decision journal: %w", err)
+	syncFile := repository.recoverySyncFile
+	if syncFile == nil {
+		syncFile = func(file *os.File) error { return file.Sync() }
 	}
-	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(repository.path)); err != nil {
-		return false, fmt.Errorf("sync recovered Join adaptive decision directory: %w", err)
+	if err := syncFile(file); err != nil {
+		return repaired, fmt.Errorf("sync recovered Join adaptive decision journal: %w", err)
+	}
+	syncDir := repository.recoverySyncDir
+	if syncDir == nil {
+		syncDir = syncResourceRecoveryTaskConsumerWALDirectoryV1
+	}
+	if err := syncDir(filepath.Dir(repository.path)); err != nil {
+		return repaired, fmt.Errorf("sync recovered Join adaptive decision directory: %w", err)
 	}
 	repository.loaded = false
 	repository.store = nil
 	if err := repository.loadLocked(); err != nil {
-		return true, fmt.Errorf("reload recovered Join adaptive decision journal: %w", err)
+		return repaired, fmt.Errorf("reload recovered Join adaptive decision journal: %w", err)
 	}
-	return true, nil
+	return repaired, nil
 }
 
 // acquireFileGateAndRefreshLocked coordinates this repository operation with
