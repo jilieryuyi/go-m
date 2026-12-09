@@ -1,3 +1,4 @@
+- [P10-1509 — Atomic publication at catalog counter exhaustion](docs/P10-1509.md)
 - [P10-1508 — Replacement, invalidation and eviction races](docs/P10-1508.md)
 - [P10-1507 — Atomic batch publication under concurrent readers](docs/P10-1507.md)
 - [P10-1506 — Randomized catalog batch differential against row-level rebuild](docs/P10-1506.md)
