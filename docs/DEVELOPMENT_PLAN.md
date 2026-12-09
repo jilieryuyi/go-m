@@ -1847,3 +1847,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify nested distribution mutations are reflected by a subsequent fresh signature computation.
 - [x] Verify explicitly prepared source signature caches start empty, populate only the accessed candidate, and return stable cached values.
 - [ ] Run focused tests, full runtime tests, race detector, and vet on a working Go runner.
+
+
+# P10-1563 — Reservation signature winner-density benchmarks
+
+- [x] Add a reproducible 128-candidate benchmark matrix for 4, 16, 64, and 256 future-key domains.
+- [x] Compare sparse-winner workloads (one candidate wins all keys) with many-winner workloads (key winners distributed across candidates).
+- [x] Keep candidate construction outside the timed region and include reservation/signature generation in the measured operation.
+- [ ] Collect repeated `-benchmem` results on a working Go runner before drawing allocation or throughput conclusions.
