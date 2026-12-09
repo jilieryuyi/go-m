@@ -36,3 +36,19 @@ func TestPlanJoinStatisticsCatalogEvictionsRejectsImpossibleCapacity(t *testing.
 		t.Fatal("expected oversized replacement to be rejected")
 	}
 }
+
+func TestPlanJoinStatisticsCatalogEvictionsFastPathDoesNotAllocate(t *testing.T) {
+	entries := map[string]joinStatisticsCatalogEntry{
+		"a": {order: 1, snapshot: JoinStatisticsSnapshot{EstimatedBytes: 20}},
+		"b": {order: 2, snapshot: JoinStatisticsSnapshot{EstimatedBytes: 30}},
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		evictions, remaining, err := planJoinStatisticsCatalogEvictions(entries, "", false, 50, 10, 4, 100)
+		if err != nil || len(evictions) != 0 || remaining != 50 {
+			panic("unexpected no-eviction plan")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("no-eviction planning allocated %.2f objects, want 0", allocs)
+	}
+}
