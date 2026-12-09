@@ -106,6 +106,11 @@ func validateJoinOrderFrontierSelectedLineage(lineage []JoinOrderFrontierLineage
 		if len(step.PredicateIndexes) == 0 {
 			return fmt.Errorf("step %d has no predicate connecting the added relation", index)
 		}
+		if err := validateJoinOrderTransitionPredicateIndexes(
+			step.PredicateIndexes, step.RelationIndex, prefix[:len(prefix)-1], predicates, len(relations),
+		); err != nil {
+			return fmt.Errorf("step %d predicate coverage: %w", index, err)
+		}
 		for _, predicateIndex := range step.PredicateIndexes {
 			if predicateIndex < 0 || predicateIndex >= len(predicates) {
 				return fmt.Errorf("step %d has an out-of-range predicate index", index)
@@ -126,6 +131,75 @@ func validateJoinOrderFrontierSelectedLineage(lineage []JoinOrderFrontierLineage
 			if _, exists := seenRelations[other]; !exists {
 				return fmt.Errorf("step %d predicate does not connect to the selected prefix", index)
 			}
+		}
+	}
+	return nil
+}
+
+
+ // validateJoinOrderTransitionPredicateIndexes requires a transition to carry
+ // every predicate that becomes evaluable when addedRelation joins parentPrefix.
+ // Merely checking that listed predicates are valid is insufficient: omitting
+ // one would make a transported Explain report describe a weaker join than the
+ // optimizer actually planned.
+func validateJoinOrderTransitionPredicateIndexes(
+	actual []int,
+	addedRelation int,
+	parentPrefix []int,
+	predicates []JoinOrderPredicate,
+	relationCount int,
+) error {
+	inParent := make(map[int]struct{}, len(parentPrefix))
+	for _, relationIndex := range parentPrefix {
+		if relationIndex < 0 || relationIndex >= relationCount {
+			return fmt.Errorf("parent prefix contains out-of-range relation index %d", relationIndex)
+		}
+		if relationIndex == addedRelation {
+			return fmt.Errorf("parent prefix already contains added relation %d", addedRelation)
+		}
+		if _, exists := inParent[relationIndex]; exists {
+			return fmt.Errorf("parent prefix repeats relation index %d", relationIndex)
+		}
+		inParent[relationIndex] = struct{}{}
+	}
+	if addedRelation < 0 || addedRelation >= relationCount {
+		return fmt.Errorf("added relation index %d is out of range", addedRelation)
+	}
+
+	want := make(map[int]struct{})
+	for index, predicate := range predicates {
+		if predicate.LeftRelation < 0 || predicate.LeftRelation >= relationCount ||
+			predicate.RightRelation < 0 || predicate.RightRelation >= relationCount ||
+			predicate.LeftRelation == predicate.RightRelation {
+			if predicate.LeftRelation == addedRelation || predicate.RightRelation == addedRelation {
+				return fmt.Errorf("predicate %d has invalid relation endpoints", index)
+			}
+			continue
+		}
+		connectsAdded := predicate.LeftRelation == addedRelation
+		other := predicate.RightRelation
+		if predicate.RightRelation == addedRelation {
+			connectsAdded = true
+			other = predicate.LeftRelation
+		}
+		if !connectsAdded {
+			continue
+		}
+		if _, exists := inParent[other]; exists {
+			want[index] = struct{}{}
+		}
+	}
+	if len(actual) != len(want) {
+		return fmt.Errorf("contains %d predicate indexes; transition requires exactly %d", len(actual), len(want))
+	}
+	seen := make(map[int]struct{}, len(actual))
+	for _, index := range actual {
+		if _, exists := seen[index]; exists {
+			return fmt.Errorf("repeats predicate index %d", index)
+		}
+		seen[index] = struct{}{}
+		if _, exists := want[index]; !exists {
+			return fmt.Errorf("predicate index %d does not belong to this transition", index)
 		}
 	}
 	return nil
@@ -204,6 +278,11 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 
 	if len(decision.PredicateIndexes) == 0 {
 		return fmt.Errorf("candidate has no connecting predicates")
+	}
+	if err := validateJoinOrderTransitionPredicateIndexes(
+		decision.PredicateIndexes, decision.AddedRelationIndex, decision.ParentRelationOrder, predicates, len(relations),
+	); err != nil {
+		return fmt.Errorf("candidate predicate coverage: %w", err)
 	}
 	for _, predicateIndex := range decision.PredicateIndexes {
 		if predicateIndex < 0 || predicateIndex >= len(predicates) {
