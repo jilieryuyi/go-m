@@ -1,3 +1,4 @@
+- [P10-1462 — Exact-distribution cardinality oracle](docs/P10-1462.md)
 - [P10-1461 — Large-frontier Pareto pruning benchmark](docs/P10-1461.md)
 - [P10-1460 — Differential verification of optimized histogram fingerprints](docs/P10-1460.md)
 - [P10-1459 — Nested histogram fingerprint invariants and scale coverage](docs/P10-1459.md)
