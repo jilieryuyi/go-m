@@ -54,3 +54,33 @@ func TestOptimizeInnerJoinOrderFallsBackToMarginalNDVWithoutJointStatistics(t *t
 		t.Fatalf("marginal fallback estimate = %d, want %d", got, want)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderUsesJointNDVReductionRatio(t *testing.T) {
+	const joint = "region\x1fsegment"
+	makeRelation := func(name string) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name,
+			Rows: 100,
+			DistinctKeys: map[string]uint64{
+				"region": 10,
+				"segment": 10,
+				joint: 50,
+			},
+		}
+	}
+	relations := []JoinOrderRelation{makeRelation("left"), makeRelation("right")}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "region", RightKey: "region"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "segment", RightKey: "segment"},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first equality gives 1,000 rows. Joint NDV 50 replaces the
+	// marginal independence assumption with a 10/50 correction: 200 rows.
+	if got, want := plan.EstimatedRowsAfterStep[0], uint64(200); got != want {
+		t.Fatalf("partially correlated equality estimate = %d, want %d", got, want)
+	}
+}
