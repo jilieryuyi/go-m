@@ -2348,3 +2348,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify recovery refreshes from the compacted replacement after the barrier completes.
 - [x] Verify the recovering instance and fresh open expose the same retained checkpoint.
 - [ ] Run focused test, full suite, race detector, and vet on a functioning Go runner.
+
+
+# P10-1818 — Deterministic randomized Journal state machine
+
+- [x] Generate three independent workload histories with deterministic source records.
+- [x] Run seeded append, exact retry, compaction, and clean recovery operations.
+- [x] Inject torn JSONL tails and verify recovery restores the committed prefix.
+- [x] Compare every workload snapshot with an independent retained-suffix model after each operation.
+- [x] Exhaust remaining source records and verify reopened final histories.
+- [ ] Run focused test, full suite, race detector, and vet on a functioning Go runner.
