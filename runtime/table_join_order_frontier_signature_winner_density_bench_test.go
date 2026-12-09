@@ -190,3 +190,62 @@ func BenchmarkJoinOrderFrontierReservationFrequencyOnlyKeys(b *testing.B) {
 			)
 	}
 }
+
+// BenchmarkJoinOrderFrontierReservationCandidateScale measures how reservation
+// cost scales beyond the frontier budget. It keeps construction outside the
+// timed region and compares Workspace memoization with the sparse no-Workspace
+// signature path across candidate and key cardinalities.
+func BenchmarkJoinOrderFrontierReservationCandidateScale(b *testing.B) {
+	const frontierLimit = 32
+	for _, candidateCount := range []int{128, 256, 512, 1024} {
+		for _, keyCount := range []int{4, 32} {
+			for _, density := range []string{"sparse_winner", "many_winners"} {
+				for _, workspaceMode := range []string{"reused_workspace", "no_workspace"} {
+					name := fmt.Sprintf("candidates_%04d/keys_%02d/%s/%s", candidateCount, keyCount, density, workspaceMode)
+					b.Run(name, func(b *testing.B) {
+						states := make([]joinOrderDPState, candidateCount)
+						for candidateIndex := range states {
+							rows := uint64(10000 + candidateIndex*13)
+							state := joinOrderDPState{
+								work: uint64(1 + (candidateIndex*37)%candidateCount),
+								rows: rows,
+								order: []int{candidateIndex % 16, (candidateIndex*7 + 3) % 16},
+								distinct: make(map[string]uint64, keyCount),
+								maxFrequency: make(map[string]uint64, keyCount),
+							}
+							for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+								winner := candidateCount - 1
+								if density == "many_winners" {
+									winner = keyIndex
+								}
+								key := fmt.Sprintf("scale-key-%02d", keyIndex)
+								ndv := uint64(10 + (candidateIndex*19+keyIndex*23)%candidateCount)
+								frequency := uint64(2 + (candidateIndex*11+keyIndex*5)%97)
+								if candidateIndex == winner {
+									ndv = rows
+									frequency = 1
+								}
+								state.distinct[key] = ndv
+								state.maxFrequency[key] = frequency
+							}
+							states[candidateIndex] = state
+						}
+						var workspace *joinOrderSignatureWorkspace
+						if workspaceMode == "reused_workspace" {
+							workspace = new(joinOrderSignatureWorkspace)
+						}
+					source := joinOrderFrontierCandidateSource{states: states, workspace: workspace}
+						b.ReportAllocs()
+						b.ResetTimer()
+						for i := 0; i < b.N; i++ {
+							joinOrderReservationWinnerDensitySink =
+								retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+									source, frontierLimit, false, nil,
+								)
+						}
+					})
+				}
+			}
+		}
+	}
+}
