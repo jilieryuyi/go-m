@@ -238,6 +238,29 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *t
 	if err := ValidateJoinOrderFrontierExplainReport(badPredicate, relations, predicates); err == nil {
 		t.Fatal("expected out-of-range predicate index to be rejected")
 	}
+
+	duplicateCandidate := report
+	duplicateCandidate.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	duplicateCandidate.CandidateDecisions = append(duplicateCandidate.CandidateDecisions, duplicateCandidate.CandidateDecisions[0])
+	if err := ValidateJoinOrderFrontierExplainReport(duplicateCandidate, relations, predicates); err == nil {
+		t.Fatal("expected duplicate candidate signature to be rejected")
+	}
+
+	excessPareto := report
+	excessPareto.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	excessPareto.ParetoPrunedCandidates = 0
+	hasPareto := false
+	for _, decision := range excessPareto.CandidateDecisions {
+		if decision.Reason == "pareto-dominated" {
+			hasPareto = true
+			break
+		}
+	}
+	if hasPareto {
+		if err := ValidateJoinOrderFrontierExplainReport(excessPareto, relations, predicates); err == nil {
+			t.Fatal("expected visible Pareto decisions above the aggregate to be rejected")
+		}
+	}
 }
 
 func TestValidateJoinOrderFrontierExplainReportRejectsInvalidRetentionDecision(t *testing.T) {
