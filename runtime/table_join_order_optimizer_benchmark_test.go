@@ -104,7 +104,6 @@ func BenchmarkJoinOrderEqualityClosureCandidate(b *testing.B) {
 		b.Run(fmt.Sprintf("prefix_%02d/rollback", prefixCount), func(b *testing.B) {
 			workspace := &joinOrderEqualityRollbackWorkspace{
 				changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
-				addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
 			}
 			result := make([]bool, 0, len(predicates))
 			b.ReportAllocs()
@@ -125,7 +124,6 @@ func TestJoinOrderEqualityClosureRollbackReusesPreallocatedWorkspace(t *testing.
 	firstIndex := connecting[0]
 	workspace := &joinOrderEqualityRollbackWorkspace{
 		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
-		addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
 	}
 	result := make([]bool, len(predicates))
 	// Warm up map buckets and all reusable slices before measuring steady state.
@@ -141,8 +139,8 @@ func TestJoinOrderEqualityClosureRollbackReusesPreallocatedWorkspace(t *testing.
 	if allocations != 0 {
 		t.Fatalf("steady-state rollback allocated %.2f objects/op, want 0", allocations)
 	}
-	if len(workspace.changes) != 0 || len(workspace.addedNodes) != 0 {
-		t.Fatalf("workspace logs were not reset: changes=%d addedNodes=%d",
-			len(workspace.changes), len(workspace.addedNodes))
+	if len(workspace.changes) != 0 || len(workspace.nodeIDs) != 0 {
+		t.Fatalf("workspace state was not reset: changes=%d nodeIDs=%d",
+			len(workspace.changes), len(workspace.nodeIDs))
 	}
 }
