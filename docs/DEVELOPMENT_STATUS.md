@@ -536,3 +536,8 @@ Added a Linux subprocess regression covering interleaved two-workload batch appe
 ## P10-1810 — Multi-workload recovery after post-rename process death
 
 Added a Linux subprocess crash-boundary regression with two interleaved workloads. It verifies per-workload retained suffixes after post-rename process death, resumes both sequences, compacts again, and checks final checkpoints after another reopen. The test does not claim power-loss durability. See `docs/P10-1810.md`.
+
+
+## P10-1811 — Multi-workload recovery after process death mid-append
+
+Added a Linux subprocess regression with two distinct workload fingerprints. A child process is killed after writing an unterminated partial record for one workload; a fresh process recovers the journal, then a batch append resumes both workload sequences. A fresh repository verifies both two-record histories and exact four-line JSONL cardinality. This covers process-death recovery, not power-loss durability. Local test/race/vet execution remains pending; the latest Actions metadata has five failed jobs but no step logs, so the cause is undetermined. Details: docs/P10-1811.md.
