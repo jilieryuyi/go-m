@@ -2830,8 +2830,11 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				joinOrderEstimatedDistinct(state.rows, existingNDV),
 				joinOrderEstimatedDistinct(relations[candidate].Rows, newNDV),
 			)
-			redundantConnectingEqualities := joinOrderRedundantConnectingEqualities(
-				candidate, connecting[0], connecting, state.order, predicates)
+			var redundantConnectingEqualities map[int]bool
+			if len(connecting) > 1 {
+				redundantConnectingEqualities = joinOrderRedundantConnectingEqualities(
+					candidate, connecting[0], connecting, state.order, predicates)
+			}
 			additionalEqualityFilter := false
 			for _, predicateIndex := range connecting[1:] {
 				predicate := predicates[predicateIndex]
