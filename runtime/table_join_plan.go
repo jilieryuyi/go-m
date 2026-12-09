@@ -1307,10 +1307,10 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 		return kept
 	}
 
-	// Top-K selection revisits candidates to reserve baseline and
-	// continuation representatives. Cache generated signatures once so those
-	// passes do not repeatedly scan and sort the same statistics maps.
-	source.prepareSignatureCache()
+	// The retention scan visits each candidate exactly once. Do not allocate
+	// an O(candidateCount) signature cache here: source.at can build each
+	// signature directly with the reusable workspace. Callers that explicitly
+	// revisit a generated source may still prepare its cache themselves.
 
 	// The max-heap root is the worst retained unique state. The index keeps
 	// duplicate signatures from consuming multiple Top-K slots and lets a
