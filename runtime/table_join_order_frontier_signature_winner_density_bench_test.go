@@ -745,6 +745,37 @@ func BenchmarkJoinOrderStatsCopyOnWriteVersusOverlay(b *testing.B) {
 	}
 }
 
+func BenchmarkJoinOrderStatsDenseRowCapCopyOnWriteVersusOverlay(b *testing.B) {
+	for _, parentSize := range []int{128, 1024, 8192} {
+		parent := make(map[string]uint64, parentSize)
+		for i := 0; i < parentSize; i++ {
+			parent[fmt.Sprintf("key-%05d", i)] = uint64(parentSize + i + 1)
+		}
+		name := fmt.Sprintf("parent_%05d", parentSize)
+		b.Run(name+"/copy_on_write", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				branch := cloneJoinDistinctCapacity(parent, 0)
+				for key, value := range branch {
+					if value > uint64(parentSize) { branch[key] = uint64(parentSize) }
+				}
+				joinOrderStatsOverlayProbeSink = branch
+			}
+		})
+		b.Run(name+"/overlay_build_and_materialize", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				delta := make(map[string]uint64, parentSize)
+				for key, value := range parent {
+					if value > uint64(parentSize) { delta[key] = uint64(parentSize) }
+				}
+				overlay := joinOrderStatsOverlayProbe{parent: parent, delta: delta}
+				joinOrderStatsOverlayProbeSink = overlay.materialize()
+			}
+		})
+	}
+}
+
 func BenchmarkJoinOrderExactHistogramInputSharing(b *testing.B) {
 	for _, bucketCount := range []int{64, 1024, 8192} {
 		relations := make([]JoinOrderRelation, 2)
