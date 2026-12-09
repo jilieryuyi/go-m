@@ -109,3 +109,45 @@ func TestJoinOrderReservationEvidenceModeFixturesCoverBoundaryDimensions(t *test
 		}
 	}
 }
+
+
+func TestJoinOrderReservationMixedEvidencePromotionPreservesWinners(t *testing.T) {
+	for _, histogramIndex := range []int{0, 7} {
+		t.Run(fmt.Sprintf("histogram_candidate_%d", histogramIndex), func(t *testing.T) {
+			const candidateCount = 8
+			const key = "mixed-evidence-key"
+			states := make([]joinOrderDPState, candidateCount)
+			for index := range states {
+				state := joinOrderDPState{
+					rows: uint64(1000 + index*100),
+					work: uint64(index + 1),
+					order: []int{index},
+					distinct: map[string]uint64{key: uint64(10 + index)},
+					confidenceLineage: 0,
+				}
+				if index == 3 {
+					state.distinct[key] = 500
+				}
+				if index == histogramIndex {
+					state.maxFrequency = map[string]uint64{key: 1}
+				}
+				states[index] = state
+			}
+
+			source := joinOrderFrontierCandidateSource{
+				states: states,
+				workspace: new(joinOrderSignatureWorkspace),
+			}
+			kept := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 3, false, nil)
+
+			ndvWinnerSignature := joinOrderStateSignature(states[3])
+			if _, exists := kept[ndvWinnerSignature]; !exists {
+				t.Fatalf("NDV winner was lost when histogram evidence appeared at candidate %d", histogramIndex)
+			}
+			histogramWinnerSignature := joinOrderStateSignature(states[histogramIndex])
+			if _, exists := kept[histogramWinnerSignature]; !exists {
+				t.Fatalf("histogram/skew winner %d was not reserved", histogramIndex)
+			}
+		})
+	}
+}
