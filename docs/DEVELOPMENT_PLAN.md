@@ -1961,3 +1961,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Keep candidate construction outside the timed region and report allocations.
 - [ ] Run the benchmark matrix with repeated samples and compare ns/op, B/op, and allocs/op before changing cache thresholds or map strategies.
 - [ ] Execute focused differential tests, full runtime tests, race, and vet on a functioning runner.
+
+# P10-1576 — High-cardinality reservation allocation coverage
+
+- [x] Extend the candidate-scale benchmark from 4/32 to 4/32/128/256 future keys.
+- [x] Retain the 128/256/512/1024 candidate matrix, sparse/many-winner distributions, and Workspace/no-Workspace comparison.
+- [x] Keep fixture generation outside the timed region and allocation reporting enabled.
+- [ ] Collect repeated benchmark samples and compare scaling, bytes, and allocation counts before changing map or continuation storage.
+- [ ] Run differential tests, full runtime tests, race, and vet on an available runner.
