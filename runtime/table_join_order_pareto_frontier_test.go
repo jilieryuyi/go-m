@@ -96,6 +96,48 @@ func TestPruneJoinOrderDominatedStatesKeepsParetoFrontier(t *testing.T) {
 }
 
 
+
+func TestJoinOrderParetoGroupingReusesStatisticKeyFingerprints(t *testing.T) {
+	states := map[string]joinOrderDPState{
+		"first": {
+			distinct: map[string]uint64{"a": 1, "b": 2},
+			maxFrequency: map[string]uint64{"x": 3},
+			valueFrequency: map[string]map[string]uint64{"h": {"v": 4}},
+		},
+		"second": {
+			distinct: map[string]uint64{"a": 2, "b": 3},
+			maxFrequency: map[string]uint64{"x": 4},
+			valueFrequency: map[string]map[string]uint64{"h": {"v": 5}},
+		},
+	}
+	stats := &joinOrderParetoPruneStats{}
+	flat := buildJoinOrderParetoFlatCompatibilityGroups(states, stats)
+	if len(flat.entries) != len(states) {
+		t.Fatalf("flat entries=%d, want %d", len(flat.entries), len(states))
+	}
+	if stats.SummaryDistinctKeysFingerprinted != 0 || stats.SummaryMaxFrequencyKeysFingerprinted != 0 {
+		t.Fatalf("group construction redundantly fingerprinted statistic keys in summary: distinct=%d max-frequency=%d",
+			stats.SummaryDistinctKeysFingerprinted, stats.SummaryMaxFrequencyKeysFingerprinted)
+	}
+	wantEntries := 0
+	for _, state := range states {
+		wantEntries += len(state.distinct) + len(state.maxFrequency)
+	}
+	if stats.FingerprintEntries != wantEntries+4 {
+		t.Fatalf("fingerprint entries=%d, want %d (statistic keys plus histogram maps/buckets)",
+			stats.FingerprintEntries, wantEntries+4)
+	}
+	for _, entry := range flat.entries {
+		want := summarizeJoinOrderDPState(entry.state)
+		if entry.summary.distinctKeySum != want.distinctKeySum ||
+			entry.summary.distinctKeyXOR != want.distinctKeyXOR ||
+			entry.summary.maxFrequencyKeySum != want.maxFrequencyKeySum ||
+			entry.summary.maxFrequencyKeyXOR != want.maxFrequencyKeyXOR {
+			t.Fatalf("cached statistic key fingerprints differ for candidate %q", entry.key)
+		}
+	}
+}
+
 func TestJoinOrderParetoFlatPartitionedCompactsFrontierInPlace(t *testing.T) {
 	states := make(map[string]joinOrderDPState, 20)
 	key := 0
