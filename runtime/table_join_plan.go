@@ -3164,20 +3164,20 @@ func joinOrderRelationIdentityPrefixes(relationCount int) []string {
 
 type joinOrderKeyIdentity struct {
 	relation int
-	key string
+	key      string
 }
 
 // joinOrderKeyIdentityCache owns one optimization run's formatted relation/key
 // identities. Keeping the cache as a small explicit type makes its lifetime,
 // capacity estimate, and prefix reuse independently testable.
 type joinOrderKeyIdentityCache struct {
-	ids map[joinOrderKeyIdentity]string
+	ids      map[joinOrderKeyIdentity]string
 	prefixes []string
 }
 
 func newJoinOrderKeyIdentityCache(relations []JoinOrderRelation, predicates []JoinOrderPredicate) *joinOrderKeyIdentityCache {
 	return &joinOrderKeyIdentityCache{
-		ids: make(map[joinOrderKeyIdentity]string, joinOrderIdentityCacheCapacity(relations, predicates)),
+		ids:      make(map[joinOrderKeyIdentity]string, joinOrderIdentityCacheCapacity(relations, predicates)),
 		prefixes: joinOrderRelationIdentityPrefixes(len(relations)),
 	}
 }
