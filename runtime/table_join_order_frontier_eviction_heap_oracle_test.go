@@ -162,6 +162,29 @@ func TestJoinOrderFrontierReservationProtectionLifecycle(t *testing.T) {
 }
 
 
+func BenchmarkJoinOrderFrontierEvictionHeapReservedCapacity(b *testing.B) {
+	for _, baselinePercent := range []int{25, 50, 75, 90} {
+		total := 4096
+		states := make(map[string]joinOrderDPState, total)
+		for index := 0; index < total; index++ {
+			states[fmt.Sprintf("reserve-%05d", index)] = joinOrderDPState{
+				work: uint64((index * 37) % total),
+				feedbackApplied: index >= total*baselinePercent/100,
+			}
+		}
+		b.Run(fmt.Sprintf("baseline-%d-percent", baselinePercent), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				heap := newJoinOrderFrontierEvictionHeap(states, true, nil)
+				if len(heap.items) != total-total*baselinePercent/100 {
+					b.Fatalf("eligible items = %d", len(heap.items))
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
 	for _, size := range []int{128, 512, 2048, 8192} {
 		states := make(map[string]joinOrderDPState, size)
@@ -345,5 +368,34 @@ func TestJoinOrderFrontierEvictionHeapHoleSiftMaintainsIndexes(t *testing.T) {
 		}
 		assertValid("generic-drain", generic)
 		assertValid("direct-drain", direct)
+	}
+}
+
+
+func TestJoinOrderFrontierEvictionHeapReservesOnlyEligibleCapacity(t *testing.T) {
+	states := make(map[string]joinOrderDPState, 100)
+	eligible := 23
+	for index := 0; index < 100; index++ {
+		states[fmt.Sprintf("capacity-%03d", index)] = joinOrderDPState{
+			work: uint64(index),
+			feedbackApplied: index < eligible,
+		}
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		return compareJoinOrderDPRankedState(left, right, nil) < 0
+	}
+	reserved := newJoinOrderFrontierEvictionHeap(states, true, less)
+	if len(reserved.items) != eligible {
+		t.Fatalf("reserved heap length = %d, want %d", len(reserved.items), eligible)
+	}
+	if cap(reserved.items) != eligible {
+		t.Fatalf("reserved heap capacity = %d, want exact eligible capacity %d", cap(reserved.items), eligible)
+	}
+	if len(reserved.index) != eligible {
+		t.Fatalf("reserved heap index size = %d, want %d", len(reserved.index), eligible)
+	}
+	unreserved := newJoinOrderFrontierEvictionHeap(states, false, less)
+	if cap(unreserved.items) != len(states) {
+		t.Fatalf("unreserved heap capacity = %d, want %d", cap(unreserved.items), len(states))
 	}
 }
