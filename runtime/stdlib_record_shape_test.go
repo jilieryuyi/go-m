@@ -377,3 +377,50 @@ func TestRecordShapeOperationsPropagateCanceledEvaluationContext(t *testing.T) {
 		})
 	}
 }
+
+
+func TestRecordRemoveFieldsReservesLookupMapsAtomically(t *testing.T) {
+	args := []Value{lazyRecordValue(nil), TextValue("missing"), TextValue("Ignore")}
+	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
+	if _, err := recordRemoveFields(args, baseline); err != nil {
+		t.Fatalf("baseline RemoveFields: %v", err)
+	}
+	baseBytes := baseline.BytesConsumed() - 32
+	if baseBytes < 0 {
+		t.Fatalf("baseline consumed fewer than 32 lookup-map bytes: %d", baseline.BytesConsumed())
+	}
+	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+31)
+	if _, err := recordRemoveFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short lookup-map reservation error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != baseBytes {
+		t.Fatalf("bytes consumed after rejected lookup-map reservation = %d, want %d", got, baseBytes)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+32)
+	if _, err := recordRemoveFields(args, allowed); err != nil {
+		t.Fatalf("exact-budget RemoveFields: %v", err)
+	}
+}
+
+func TestRecordSelectFieldsReservesLookupMapsAtomically(t *testing.T) {
+	args := []Value{lazyRecordValue(nil), TextValue("missing"), TextValue("Ignore")}
+	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
+	if _, err := recordSelectFields(args, baseline); err != nil {
+		t.Fatalf("baseline SelectFields: %v", err)
+	}
+	baseBytes := baseline.BytesConsumed() - 32
+	if baseBytes < 0 {
+		t.Fatalf("baseline consumed fewer than 32 lookup-map bytes: %d", baseline.BytesConsumed())
+	}
+	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+31)
+	if _, err := recordSelectFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short lookup-map reservation error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != baseBytes {
+		t.Fatalf("bytes consumed after rejected lookup-map reservation = %d, want %d", got, baseBytes)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+32)
+	if _, err := recordSelectFields(args, allowed); err != nil {
+		t.Fatalf("exact-budget SelectFields: %v", err)
+	}
+}
