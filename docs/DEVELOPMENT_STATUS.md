@@ -109,3 +109,8 @@ Added explicit `FileJoinAdaptiveDecisionRepository.Compact(maxRecordsPerWorkload
 ## P10-1730 — Multi-workload compaction isolation
 
 Added regression coverage proving that file-backed decision journal compaction applies the configured retention independently to each workload, preserves isolated histories through reopen/restore, and leaves file bytes untouched when compaction is a no-op. No production behavior changed. Single-instance-per-file remains the concurrency contract. Go compilation/unit/race execution remains unverified due to unavailable actionable CI runner logs. Details: `docs/P10-1730.md`.
+
+
+## P10-1731 — Time- and capacity-bounded decision journal retention
+
+Added `JoinAdaptiveDecisionCompactionPolicy` and `CompactWithPolicy`, supporting an inclusive observation-time cutoff, a per-workload record cap, or both. Invalid/unbounded policies are rejected without mutation; combined retention keeps a continuous history suffix so sequence, incumbent lineage, and switch checkpoints remain restorable. Existing count-only `Compact` remains compatible. Added tests for inclusive cutoff, combined limits, and invalid-policy atomicity. Go compilation/unit/vet/race results remain unverified. Details: `docs/P10-1731.md`.
