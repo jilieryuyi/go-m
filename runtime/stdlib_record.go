@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"unsafe"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -117,11 +118,18 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 		return Value{}, err
 	}
 	index := make(map[string]int, len(fields))
-	for i, field := range fields { index[field.Name] = i }
+	for i, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		index[field.Name] = i
+	}
+	type positionedField struct {
+		position int
+		field LazyRecordField
+	}
 	seen := make(map[string]struct{}, len(names))
-	positions := make([]int, 0, len(names))
-	ordered := make([]LazyRecordField, 0, len(names))
+	ordered := make([]positionedField, 0, len(names))
 	for _, name := range names {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.ReorderFields: duplicate field %q", name) }
 		seen[name] = struct{}{}
 		position, found := index[name]
@@ -129,24 +137,23 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 			switch policy {
 			case "Ignore": continue
 			case "UseNull":
-				positions = append(positions, len(fields)+len(positions))
-				ordered = append(ordered, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+				position = len(fields) + len(ordered)
+				ordered = append(ordered, positionedField{position: position, field: LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })}})
 				continue
 			default: return Value{}, fmt.Errorf("Record.ReorderFields: field %q not found", name)
 			}
 		}
-		positions = append(positions, position)
-		ordered = append(ordered, fields[position])
+		ordered = append(ordered, positionedField{position: position, field: fields[position]})
 	}
-	for i := 1; i < len(positions); i++ {
-		for j := i; j > 0 && positions[j] < positions[j-1]; j-- {
-			positions[j], positions[j-1] = positions[j-1], positions[j]
-		}
-	}
+	// Sorting paired positions and fields avoids the quadratic insertion-sort
+	// path while keeping each requested field attached to its destination.
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].position < ordered[j].position })
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
 	out := make([]LazyRecordField, len(fields), len(fields)+len(ordered))
 	copy(out, fields)
-	for i, position := range positions {
-		if position < len(out) { out[position] = ordered[i] } else { out = append(out, ordered[i]) }
+	for _, item := range ordered {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		if item.position < len(out) { out[item.position] = item.field } else { out = append(out, item.field) }
 	}
 	return lazyRecordValue(out), nil
 }
@@ -195,6 +202,7 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	parsed := make(map[string]Value, operationCount)
 	orderedOperations := make([]recordTransformOperation, 0, operationCount)
 	for i := 0; i < operationCount; i++ {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		var items []Value
 		if shorthand {
 			items = operations
@@ -216,12 +224,17 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		if err != nil { return Value{}, err }
 	}
 	byName := make(map[string]struct{}, len(fields))
-	for _, field := range fields { byName[field.Name] = struct{}{} }
+	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		byName[field.Name] = struct{}{}
+	}
 	for name := range parsed {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, found := byName[name]; !found && policy == "Error" { return Value{}, fmt.Errorf("Record.TransformFields: field %q not found", name) }
 	}
 	out := make([]LazyRecordField, 0, len(fields)+len(parsed))
 	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		transform, selected := parsed[field.Name]
 		if !selected { out = append(out, field); continue }
 		sourceThunk := field.Thunk
@@ -237,6 +250,7 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	}
 	if policy == "UseNull" {
 		for _, operation := range orderedOperations {
+			if err := context.HostContext().Err(); err != nil { return Value{}, err }
 			if _, found := byName[operation.fieldName]; found { continue }
 			transformFn := operation.transform
 			fieldName := operation.fieldName
