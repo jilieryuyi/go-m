@@ -1,3 +1,7 @@
+## P10-1705 — Pre-size the bounded discarded-signature cache
+
+The Join Top-K scan now estimates the maximum number of distinct rejected signatures from candidate excess over frontier capacity, clamps the hint to the existing FIFO cache limit, and still allocates the map/ring lazily on the first rejection. Small scans retain the eight-entry minimum. Added boundary and lazy-allocation tests. This targets repeated map/slice growth on high-cardinality scans; no performance gain is claimed until benchmarks execute. CI runner startup remains unavailable. Details: `docs/P10-1705.md`.
+
 ## P10-1704 CI status
 
 Push runs `48335050626` and `48335066501` both completed with all five jobs failing before runner allocation (`runner_id=0`, empty step lists). The workflow therefore did not execute Go formatting, unit tests, race detection, vet, fuzzing, or Unicode validation. This is an infrastructure-level startup failure, not a test failure reported by Go. The latest randomized FIFO differential test remains unexecuted.
