@@ -7,6 +7,24 @@ import (
 // ValidateJoinOrderFrontierExplainReport checks that a bounded Explain report
 // is internally consistent with the input relations and join predicates.
 // It does not rerun the optimizer or modify the report.
+type joinOrderFrontierStateIdentity struct {
+	order []int
+	rows  uint64
+	work  uint64
+}
+
+func equalJoinOrderRelationIndexes(left, right []int) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
+}
+
 func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainReport, relations []JoinOrderRelation, predicates []JoinOrderPredicate) error {
 	if report.SchemaVersion != 1 {
 		return fmt.Errorf("unsupported Join frontier Explain schema version %d", report.SchemaVersion)
@@ -122,17 +140,24 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	}
 
 	seenCandidateSignatures := make(map[string]struct{}, len(report.CandidateDecisions))
-	seenStateIdentities := make(map[string]string, len(report.CandidateDecisions)*3)
+	identityCapacity := len(report.CandidateDecisions) * (2 + 2*joinOrderFrontierExplainAncestryDepthLimit)
+	seenStateIdentities := make(map[string]joinOrderFrontierStateIdentity, identityCapacity)
 	visibleParetoDecisions := 0
 	registerStateIdentity := func(signature string, order []int, rows, work uint64) error {
 		if signature == "" {
 			return fmt.Errorf("state identity has an empty signature")
 		}
-		identity := fmt.Sprintf("%v/%d/%d", order, rows, work)
-		if previous, exists := seenStateIdentities[signature]; exists && previous != identity {
-			return fmt.Errorf("signature %q refers to conflicting state identities", signature)
+		if previous, exists := seenStateIdentities[signature]; exists {
+			if previous.rows != rows || previous.work != work || !equalJoinOrderRelationIndexes(previous.order, order) {
+				return fmt.Errorf("signature %q refers to conflicting state identities", signature)
+			}
+			return nil
 		}
-		seenStateIdentities[signature] = identity
+		seenStateIdentities[signature] = joinOrderFrontierStateIdentity{
+			order: append([]int(nil), order...),
+			rows: rows,
+			work: work,
+		}
 		return nil
 	}
 	for index, decision := range report.CandidateDecisions {
