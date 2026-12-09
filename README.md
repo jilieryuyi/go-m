@@ -1,3 +1,4 @@
+- [P10-1845 — Preflight SelectFields output before constructing the result](docs/P10-1845.md)
 - [P10-1844 — Atomically reserve RenameFields pair-processing workspaces](docs/P10-1844.md)
 - [P10-1843 — Atomically reserve RenameFields output and validation workspaces](docs/P10-1843.md)
 - [P10-1842 — Reserve RenameFields validation workspace before output construction](docs/P10-1842.md)
