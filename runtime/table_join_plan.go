@@ -3768,7 +3768,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	for rank, relationIndex := range nameOrder { stableRank[relationIndex] = rank }
 
 	fullMask := uint64(1<<len(relations)) - 1
-	states := make(map[uint64]map[string]joinOrderDPState, 1<<len(relations))
+	// The DP visits subsets in ascending mask order. Avoid reserving the full
+	// exponential mask space up front; most disconnected or pruned subsets
+	// never acquire a state bucket.
+	states := make(map[uint64]map[string]joinOrderDPState)
 	// Frontier pruning is synchronous: one scratch buffer can be reused for
 	// every subset instead of allocating a candidate slice at each threshold.
 	frontierCandidates := make([]joinOrderDPRankedState, 0, 256)
@@ -4443,6 +4446,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				}
 			}
 			}
+		}
+		// Every transition adds a relation, so no future mask can read this
+		// bucket again. Retire it now to release Pareto states and their
+		// statistics maps; preserve only the full-mask bucket for selection.
+		if mask != fullMask {
+			delete(states, mask)
 		}
 	}
 	finalStates := states[fullMask]
