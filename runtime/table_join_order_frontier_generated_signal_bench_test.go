@@ -67,15 +67,15 @@ func BenchmarkJoinOrderFrontierGeneratedSignalRegret(b *testing.B) {
 				workRegret := int64(actualWork) - int64(oracleWork)
 
 				b.ReportAllocs()
-				b.ReportMetric(float64(coverageRegret), "coverage_regret/op")
-				b.ReportMetric(float64(workRegret), "work_delta/op")
-				b.ReportMetric(float64(bits.OnesCount64(actualMask)), "signals_retained/op")
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: candidates}, capacity, true, nil,
 					)
 				}
+				b.ReportMetric(float64(coverageRegret), "coverage_regret/op")
+				b.ReportMetric(float64(workRegret), "work_delta/op")
+				b.ReportMetric(float64(bits.OnesCount64(actualMask)), "signals_retained/op")
 			})
 		}
 	}
