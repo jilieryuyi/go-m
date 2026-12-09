@@ -1,3 +1,12 @@
+# P10-1656 — Unify Join reservation signature lookup
+
+- [x] Remove the duplicate Winner-only inline/map signature cache.
+- [x] Reuse the source-index signature cache for both general reservation tie-breaks and NDV/Skew Winner collection.
+- [x] Pass the already-read candidate record into signature generation to avoid a second `stateAt` lookup.
+- [x] Preserve source-owned/bounded-cache precedence, Workspace behavior, sparse fallback, and reservation order.
+- [ ] Run independent-reference tests for ranked, Workspace, and no-Workspace sources.
+- [ ] Run full tests, vet, race, and repeated high-cardinality benchmem on a functioning runner.
+
 # P10-1655 — Inline cache for sparse Join reservation signatures
 
 - [x] Keep up to four selected source-index signatures in stack-local storage.
