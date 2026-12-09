@@ -1,3 +1,5 @@
+CI follow-up for P10-1778: Actions run 48400493883 reports all five jobs failed. The Jobs API returned no step details or log URLs, so no failure cause can be established from the available run metadata. Local unit tests and race detection have not been executed in this session.
+
 ## P10-1778 — Concurrent recovery across instances
 
 Added a deterministic two-instance recovery race test. The first instance repairs an unterminated tail while holding the lifecycle gate; the second attempts recovery concurrently, then observes the repaired journal and returns an idempotent no-op. Exact journal bytes, observer history, and reopen reconstruction are checked. See `docs/P10-1778.md`.
