@@ -127,6 +127,57 @@ func BenchmarkJoinOrderFrontierReservationUniformWinners(b *testing.B) {
 }
 
 
+// joinOrderFrontierReservationDistinctWinnerStates assigns a separate
+// source candidate to every equality key, forcing the winner collectors to
+// promote their bounded index and Signature sets.
+func joinOrderFrontierReservationDistinctWinnerStates(count, keyCount int) []joinOrderDPState {
+	states := make([]joinOrderDPState, count)
+	for index := range states {
+		state := joinOrderDPState{
+			rows: ^uint64(0),
+			work: uint64(1 + index%23),
+			order: []int{index % 31, (index*11 + 3) % 31},
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("join-key-%03d", keyIndex)
+			state.distinct[key] = uint64(100 + index)
+			state.maxFrequency[key] = ^uint64(0)
+			if index == keyIndex {
+				state.distinct[key] = 1 << 40
+				state.maxFrequency[key] = 1
+			}
+		}
+		states[index] = state
+	}
+	return states
+}
+
+// BenchmarkJoinOrderFrontierReservationDistinctWinners measures the
+// high-cardinality winner path at increasing candidate and key counts.
+func BenchmarkJoinOrderFrontierReservationDistinctWinners(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		for _, keyCount := range []int{8, 32, 128} {
+			states := joinOrderFrontierReservationDistinctWinnerStates(count, keyCount)
+			source := joinOrderFrontierCandidateSource{
+				states: states,
+				workspace: new(joinOrderSignatureWorkspace),
+			}
+			b.Run(fmt.Sprintf("states_%04d/keys_%03d", count, keyCount), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					joinOrderFrontierReservationWinnerBenchmarkSink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, 64, true, nil,
+						)
+				}
+			})
+		}
+	}
+}
+
 // BenchmarkJoinOrderFrontierReservationPartialOverlap measures the small
 // distinct-winner path under 128-key overlap and increasing candidate counts.
 func BenchmarkJoinOrderFrontierReservationPartialOverlap(b *testing.B) {
