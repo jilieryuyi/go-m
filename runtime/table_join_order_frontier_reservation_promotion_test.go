@@ -42,8 +42,8 @@ func TestJoinOrderReservationPromotionOverlapRetainsBoundaryWinners(t *testing.T
 						key = fmt.Sprintf("histogram-key-%02d", keyIndex)
 					}
 					ndv := uint64(10 + index)
-					if index == histogramStart-1 {
-						ndv = 1
+					if index == candidateCount-1 || (index == histogramStart-1 && keyIndex >= sharedKeys) {
+						ndv = 1000
 					}
 					state.distinct[key] = ndv
 				}
