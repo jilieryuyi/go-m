@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	stdcontext "context"
 	"errors"
 	"testing"
 	"unsafe"
@@ -316,5 +317,63 @@ func TestRecordRenameFieldsUseNullReservesAllMissingOutputsAtomically(t *testing
 	}
 	if got := allowed.BytesConsumed(); got != baseBytes+2*96 {
 		t.Fatalf("bytes consumed = %d, want %d", got, baseBytes+2*96)
+	}
+}
+
+
+func TestRecordShapeOperationsAcceptNilEvaluationContext(t *testing.T) {
+	source := lazyRecordValue([]LazyRecordField{{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+		return NumberFromInt64(1), nil
+	})}})
+	cases := []struct {
+		name string
+		run  func() (Value, error)
+	}{
+		{name: "RemoveFields", run: func() (Value, error) {
+			return recordRemoveFields([]Value{source, TextValue("missing"), TextValue("Ignore")}, nil)
+		}},
+		{name: "SelectFields", run: func() (Value, error) {
+			return recordSelectFields([]Value{source, TextValue("a")}, nil)
+		}},
+		{name: "RenameFields", run: func() (Value, error) {
+			return recordRenameFields([]Value{source, ListValue(ListValue(TextValue("a"), TextValue("b")))}, nil)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := tc.run(); err != nil {
+				t.Fatalf("operation with nil context: %v", err)
+			}
+		})
+	}
+}
+
+func TestRecordShapeOperationsPropagateCanceledEvaluationContext(t *testing.T) {
+	source := lazyRecordValue([]LazyRecordField{{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+		return NumberFromInt64(1), nil
+	})}})
+	operations := []struct {
+		name string
+		run  func(*EvaluationContext) (Value, error)
+	}{
+		{name: "RemoveFields", run: func(ctx *EvaluationContext) (Value, error) {
+			return recordRemoveFields([]Value{source, TextValue("a")}, ctx)
+		}},
+		{name: "SelectFields", run: func(ctx *EvaluationContext) (Value, error) {
+			return recordSelectFields([]Value{source, TextValue("a")}, ctx)
+		}},
+		{name: "RenameFields", run: func(ctx *EvaluationContext) (Value, error) {
+			return recordRenameFields([]Value{source, ListValue(ListValue(TextValue("a"), TextValue("b")))}, ctx)
+		}},
+	}
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			host, cancel := stdcontext.WithCancel(stdcontext.Background())
+			cancel()
+			ctx := NewEvaluationContextWithContext(host)
+			if _, err := operation.run(ctx); !errors.Is(err, stdcontext.Canceled) {
+				t.Fatalf("error = %v, want context.Canceled", err)
+			}
+		})
 	}
 }
