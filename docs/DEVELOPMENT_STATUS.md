@@ -2179,3 +2179,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The deterministic matrix covers 64 generated candidate sets, overlapping/sparse statistics keys, missing keys, exact duplicate signatures, confidence and row-count ties, NDV/Skew winners, and baseline protection. It compares complete retained maps, including state flags, for both ranked and raw-state sources.
 - Capacities 3/4/6 exercise the small-frontier linear reservation path; capacities 34/36/40 exercise the indexed-heap path.
 - Validation is not yet complete: the GitHub Actions jobs continue to fail before runner allocation (runner ID 0 and zero steps). A local clone/test attempt was also blocked because this execution environment cannot resolve github.com. No passing-test claim is made.
+
+
+## P10-1565 — Reservation permutation and sparse-skew differential
+
+- Extended the generated independent-reference fixtures so some candidates have NDV data without a corresponding max-frequency observation; these candidates remain valid NDV winners but are ineligible for skew reservations.
+- Added deterministic input shuffles for each scenario/capacity/baseline combination. The optimized reservation result must match the unshuffled result and the independent reference run over the permuted input.
+- The matrix still spans both the linear and indexed-heap eviction implementations. Test execution remains pending: GitHub Actions jobs are failing before runner allocation (runner ID 0, zero steps), and this environment cannot resolve github.com for a local clone. No correctness result is claimed yet.
