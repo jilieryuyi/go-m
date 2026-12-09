@@ -1,3 +1,11 @@
+# P10-1456 — Statistic key-set fingerprint prefilters
+
+- [x] Cache order-independent key-set fingerprints for NDV and MaxFrequency maps in each candidate summary.
+- [x] Reject mismatched statistic domains before repeated per-key dominance walks.
+- [x] Preserve exact per-key checks when fingerprints match; fingerprints are rejection filters only.
+- [x] Add regression coverage for mismatched domains, simulated collisions, and valid same-domain dominance.
+- [ ] Run summary equivalence/property tests, Pareto differential tests, runtime tests, race detector, vet, and benchmark matrix on a functioning runner.
+
 # P10-1455 — Early histogram fingerprint rejection
 
 - [x] Compare precomputed histogram content fingerprints before traversing any exact statistics map in summarized dominance checks.
