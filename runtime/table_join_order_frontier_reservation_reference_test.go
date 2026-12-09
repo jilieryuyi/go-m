@@ -890,3 +890,68 @@ func TestJoinOrderReservationSingleKeyFastPathMatchesReference(t *testing.T) {
 	}
 }
 
+// TestJoinOrderReservationUniformWinnerStagesMatchReference exercises the
+// multi-key fast path where every key chooses the same candidate independently
+// for NDV and skew. The two stages are intentionally tested with both shared
+// and distinct winners to preserve their separate protection semantics.
+func TestJoinOrderReservationUniformWinnerStagesMatchReference(t *testing.T) {
+	for _, distinctStageWinners := range []bool{false, true} {
+		candidates := make([]joinOrderDPRankedState, 96)
+		for index := range candidates {
+			rows := uint64(10000 + index*101)
+			state := joinOrderDPState{
+				work: uint64(1 + index%17),
+				rows: rows,
+				order: []int{index % 13, (index*5 + 3) % 13},
+				confidenceLineage: uint16(index % 8),
+				distinct: make(map[string]uint64, 128),
+				maxFrequency: make(map[string]uint64, 128),
+				feedbackApplied: index != 0,
+			}
+			for keyIndex := 0; keyIndex < 128; keyIndex++ {
+				key := fmt.Sprintf("uniform-key-%03d", keyIndex)
+				state.distinct[key] = uint64(10 + index + keyIndex)
+				state.maxFrequency[key] = uint64(rows)
+			}
+			candidates[index] = joinOrderDPRankedState{state: state}
+		}
+		// Candidate 17 wins NDV for every key. It also wins skew unless the
+		// fixture deliberately assigns that stage to candidate 29.
+		for keyIndex := 0; keyIndex < 128; keyIndex++ {
+			key := fmt.Sprintf("uniform-key-%03d", keyIndex)
+			state := candidates[17].state
+			state.distinct[key] = 1 << 40
+			state.maxFrequency[key] = 1
+			candidates[17].state = state
+		}
+		if distinctStageWinners {
+			for keyIndex := 0; keyIndex < 128; keyIndex++ {
+				key := fmt.Sprintf("uniform-key-%03d", keyIndex)
+				state := candidates[29].state
+				state.distinct[key] = 1 << 39
+				state.maxFrequency[key] = 1
+				candidates[29].state = state
+			}
+		}
+		for index := range candidates {
+			candidates[index].signature = joinOrderStateSignature(candidates[index].state)
+		}
+		candidates[0].state.feedbackApplied = false
+		candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+		for _, capacity := range []int{8, 32, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{ranked: candidates},
+					capacity, reserveBaseline, nil,
+				)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("distinctStageWinners=%t capacity=%d baseline=%t: uniform winner stages differ from reference",
+						distinctStageWinners, capacity, reserveBaseline)
+				}
+			}
+		}
+	}
+}
+
