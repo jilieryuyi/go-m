@@ -51,7 +51,7 @@ func TestJoinOrderFrontierSignatureCacheRandomizedDifferential(t *testing.T) {
 				order: []int{rng.Intn(17), rng.Intn(17), rng.Intn(17)},
 				heuristic: rng.Intn(2) == 0,
 				feedbackApplied: rng.Intn(2) == 0,
-				confidenceLineage: uint8(rng.Intn(4)),
+				confidenceLineage: uint16(rng.Intn(4)),
 				evidenceLineage: uint64(rng.Intn(32)),
 				coverageLineage: fmt.Sprintf("coverage-%d", rng.Intn(5)),
 				distinct: distinct,
