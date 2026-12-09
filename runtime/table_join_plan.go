@@ -2851,18 +2851,24 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// Only candidates selected as reservation winners need a signature in
 	// this phase. Cache those signatures by source index so one state winning
 	// several equality keys is encoded only once, without an O(N) cache.
-	selectedSignatures := make(map[int]string)
+	var selectedSignatures map[int]string
 	signatureForIndex := func(index int) string {
 		if signature, exists := selectedSignatures[index]; exists {
 			return signature
 		}
 		item := source.stateAt(index)
+		if item.signature != "" {
+			return item.signature
+		}
 		if item.signature == "" {
 			if source.workspace != nil {
 				item.signature = source.workspace.signature(item.state)
 			} else {
 				item.signature = joinOrderStateSignature(item.state)
 			}
+		}
+		if selectedSignatures == nil {
+			selectedSignatures = make(map[int]string, 4)
 		}
 		selectedSignatures[index] = item.signature
 		return item.signature
