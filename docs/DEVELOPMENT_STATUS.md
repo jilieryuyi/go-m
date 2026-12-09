@@ -1,3 +1,7 @@
+## P10-1492 — High-cardinality batch workspace benchmark
+
+Added a validated 10,000-distinct-value fixture covering both single-column and composite-key distributions. New allocation-reporting benchmarks compare sequential detached delta application with reusable COW batch workspace application for batch sizes 1, 8, and 32; every iteration checks the final row count. No speedup is claimed before execution. Benchmark/tests/race/vet remain pending because Actions jobs still fail before runner startup (runner_id=0, steps=[]). Details: docs/P10-1492.md.
+
 ## P10-1491 — Multi-seed differential validation for ordered delta batches
 
 Expanded ordered Join-statistics batch differential coverage from one seed to 32 reproducible seeds, each with 96 generated delta positions. Added no-op deltas interleaved with mutations to exercise batch workspace lifecycle boundaries. Every batch is compared with sequential detached application, fully validated, and checked against its generated row count. Tests remain unexecuted because Actions retries still fail before runner startup (runner_id=0, steps=[]); no pass is claimed. Details: docs/P10-1491.md.
