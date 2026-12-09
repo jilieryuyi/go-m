@@ -306,7 +306,7 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *t
 		}
 		for j := i + 1; j < len(ancestorConflict.CandidateDecisions); j++ {
 			second := ancestorConflict.CandidateDecisions[j]
-			for a, firstStep := range first.ParentAncestry {
+			for _, firstStep := range first.ParentAncestry {
 				for b, secondStep := range second.ParentAncestry {
 					if firstStep.Signature == "" || firstStep.Signature != secondStep.Signature ||
 						firstStep.RelationIndex != secondStep.RelationIndex ||
@@ -322,7 +322,6 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *t
 					break
 				}
 				if foundAncestorConflict { break }
-				_ = a
 			}
 			if foundAncestorConflict { break }
 		}
