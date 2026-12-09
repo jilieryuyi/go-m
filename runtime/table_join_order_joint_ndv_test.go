@@ -154,8 +154,8 @@ func TestOptimizeInnerJoinOrderDoesNotReuseSourceJointNDVAfterPrefixJoin(t *test
 
 
 func TestOptimizeInnerJoinOrderRejectsJointNDVWhenCandidateColumnsRepeatNonAdjacent(t *testing.T) {
-	const priorJoint = "a\\x1fb\\x1fc"
-	const candidateJoint = "x\\x1fy\\x1fx"
+	const priorJoint = "a\x1fb\x1fc"
+	const candidateJoint = "x\x1fy\x1fx"
 	makePrior := func() JoinOrderRelation {
 		return JoinOrderRelation{
 			Name: "prior",
