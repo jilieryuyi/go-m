@@ -11,3 +11,6 @@ When a transition has multiple non-redundant scalar equality predicates between 
 This handles perfectly correlated and partially correlated key columns without assuming independence. If either side lacks joint NDV, the predicates span different prior relations, use composite predicates, or otherwise cannot be safely combined, the optimizer retains its existing marginal-independence fallback. The prefix-side joint NDV is used only when the prefix is still that single relation; after an earlier join, its original joint distribution may have changed, so a row-capped source statistic is not treated as exact.
 
 The regression tests cover perfect correlation, partial correlation, and missing joint statistics. This is an estimate based on supplied statistics, not a claim that the optimizer can infer arbitrary cross-column dependence without joint metadata.
+
+
+A regression test also covers a multi-stage plan where one side of a later join was already joined to another relation. Even if the source relation still has a recorded composite NDV, that statistic is not reused as exact after the prefix has changed. The planner falls back to marginal estimates rather than assuming that source-level correlation survived an earlier join.
