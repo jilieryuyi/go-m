@@ -69,10 +69,40 @@ func TestJoinCardinalityEvidenceStringIsStable(t *testing.T) {
 		{JoinCardinalityEvidenceUnavailable, "unavailable"},
 		{JoinCardinalityEvidenceFeedbackAdjusted, "feedback-adjusted"},
 		{JoinCardinalityEvidenceCompound, "compound"},
+		{JoinCardinalityEvidenceCompoundFeedbackAdjusted, "compound-feedback-adjusted"},
 	}
 	for _, tc := range cases {
 		if got := tc.value.String(); got != tc.want {
 			t.Errorf("%d.String()=%q, want %q", tc.value, got, tc.want)
 		}
+	}
+}
+
+
+func TestJoinCardinalityEvidenceClassification(t *testing.T) {
+	cases := []struct {
+		name string
+		heuristic bool
+		predicates, factors int
+		feedback, exactUnavailable, residualUnavailable bool
+		want JoinCardinalityEvidence
+	}{
+		{name: "exact", want: JoinCardinalityEvidenceExact},
+		{name: "estimated", heuristic: true, want: JoinCardinalityEvidenceEstimated},
+		{name: "unavailable exact frequency", heuristic: true, exactUnavailable: true, want: JoinCardinalityEvidenceUnavailable},
+		{name: "unavailable residual distribution", heuristic: true, residualUnavailable: true, want: JoinCardinalityEvidenceUnavailable},
+		{name: "feedback", heuristic: true, feedback: true, want: JoinCardinalityEvidenceFeedbackAdjusted},
+		{name: "compound predicate", heuristic: true, predicates: 2, want: JoinCardinalityEvidenceCompound},
+		{name: "compound selectivity", heuristic: true, factors: 1, want: JoinCardinalityEvidenceCompound},
+		{name: "compound with feedback", heuristic: true, predicates: 2, feedback: true, want: JoinCardinalityEvidenceCompoundFeedbackAdjusted},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := classifyJoinCardinalityEvidence(tc.heuristic, tc.predicates, tc.factors,
+				tc.feedback, tc.exactUnavailable, tc.residualUnavailable)
+			if got != tc.want {
+				t.Fatalf("classification=%s, want %s", got, tc.want)
+			}
+		})
 	}
 }
