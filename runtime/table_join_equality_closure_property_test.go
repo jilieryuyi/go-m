@@ -192,3 +192,36 @@ func BenchmarkJoinOrderRedundantEqualityClosure(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderRedundantEqualityClosureRejectsInvalidFirstPredicate(t *testing.T) {
+	predicates := []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id",
+	}}
+	if got := joinOrderRedundantConnectingEqualities(1, -1, []int{0}, []int{0}, predicates); got != nil {
+		t.Fatalf("negative first predicate index: got %v, want nil", got)
+	}
+	if got := joinOrderRedundantConnectingEqualities(1, len(predicates), []int{0}, []int{0}, predicates); got != nil {
+		t.Fatalf("out-of-range first predicate index: got %v, want nil", got)
+	}
+}
+
+func TestJoinOrderRedundantEqualityClosureIgnoresInvalidAdditionalIndexes(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "id", RightKey: "id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "id", RightKey: "id"},
+	}
+	got := joinOrderRedundantConnectingEqualities(2, 0, []int{0, 1, -1, len(predicates)}, []int{0, 1}, predicates)
+	if got == nil {
+		t.Fatal("expected a valid closure")
+	}
+	if !got[1] {
+		t.Fatalf("second equality should be implied by prefix equality and first edge; got %v", got)
+	}
+	if _, exists := got[-1]; exists {
+		t.Fatalf("negative additional index must be ignored: %v", got)
+	}
+	if _, exists := got[len(predicates)]; exists {
+		t.Fatalf("out-of-range additional index must be ignored: %v", got)
+	}
+}
