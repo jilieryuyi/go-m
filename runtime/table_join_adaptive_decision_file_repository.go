@@ -99,6 +99,20 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	if err := repository.loadLocked(); err != nil {
 		return err
 	}
+	if record.WorkloadID != "" && record.Sequence > 0 {
+		existing, err := repository.store.Snapshot(record.WorkloadID)
+		if err != nil {
+			return err
+		}
+		for _, previous := range existing {
+			if previous.Sequence == record.Sequence {
+				if record == previous {
+					return nil
+				}
+				return fmt.Errorf("Join adaptive decision sequence %d conflicts with file-backed history", record.Sequence)
+			}
+		}
+	}
 	nextStore := cloneJoinAdaptiveDecisionStore(repository.store)
 	if err := nextStore.Append(record); err != nil {
 		return err
