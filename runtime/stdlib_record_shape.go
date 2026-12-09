@@ -217,6 +217,12 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 	if err := reserveRecordOperationStorage(context, "Record.RenameFields normalized pairs and source set", int64(len(pairs)), 64); err != nil {
 		return Value{}, err
 	}
+	// Reserve all pair-value snapshots in one operation. Incremental per-pair
+	// reservations could leave the evaluation budget partially charged when a
+	// later pair cannot be materialized.
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields pair values", int64(len(pairs)), 32); err != nil {
+		return Value{}, err
+	}
 	normalized := make([]renamePair, 0, len(pairs))
 	missingCount := int64(0)
 	renamed := make(map[string]struct{}, len(pairs))
@@ -225,9 +231,6 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		pairLength, pairErr := pair.ListLengthWithContext(context)
 		if pairErr != nil || pairLength != 2 {
 			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
-		}
-		if reserveErr := reserveRecordOperationStorage(context, "Record.RenameFields pair values", pairLength, 16); reserveErr != nil {
-			return Value{}, reserveErr
 		}
 		values, pairErr := pair.ListWithContext(context)
 		if pairErr != nil || len(values) != 2 {
