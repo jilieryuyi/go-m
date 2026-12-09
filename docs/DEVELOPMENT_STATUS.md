@@ -1,3 +1,7 @@
+## P10-1496 — Exact-capacity histogram event materialization
+
+Batch finalization now counts compact event multiplicities with an explicit maximum-slice-length guard, allocates each expanded removed/added frequency slice at exact capacity, and fills it once. Finalization returns contextual errors and the Catalog batch API propagates them before publication. Added exact capacity/multiset/empty/oversized-count tests and allocation-reporting benchmarks against geometric append growth (128/2,048/16,384 events; 8/128 distinct frequencies). CI runner startup still fails; tests/race/vet/benchmarks remain pending and no measured performance claim is made. Details: docs/P10-1496.md.
+
 ## P10-1495 — Compress pending batch histogram events
 
 The ordered batch workspace now tracks pending removed/added histogram events as per-vector frequency multiplicity maps. Opposing events cancel online; only unmatched frequencies remain, bounding retained event metadata by distinct pending frequencies rather than total delta events. Finalization expands the net counts and performs one histogram merge per affected vector. Counter overflow is rejected. Added 3,000 deterministic randomized differential cases, overflow coverage, and allocation-reporting benchmarks for 128/2,048/16,384 events at 8/128 distinct frequencies. Hosted Actions still fail before runner startup; local tests/race/vet/benchmarks remain pending and no speedup is claimed. Details: docs/P10-1495.md.
