@@ -133,9 +133,20 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 			rank[leftRoot]++
 		}
 	}
-	inPrefix := make(map[int]bool, len(prefix))
+	// The optimizer caps relation count at 12, so a compact membership
+	// mask avoids allocating a map for every candidate transition.
+	if firstIndex < 0 || firstIndex >= len(predicates) {
+		return nil
+	}
+	var prefixMask uint16
 	for _, relation := range prefix {
-		inPrefix[relation] = true
+		if relation < 0 || relation >= 16 {
+			return nil
+		}
+		prefixMask |= uint16(1) << relation
+	}
+	inPrefix := func(relation int) bool {
+		return relation >= 0 && relation < 16 && prefixMask&(uint16(1)<<relation) != 0
 	}
 	addPredicate := func(predicate JoinOrderPredicate) bool {
 		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
@@ -154,13 +165,13 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 		if index == firstIndex {
 			continue
 		}
-		if inPrefix[predicate.LeftRelation] && inPrefix[predicate.RightRelation] {
+		if inPrefix(predicate.LeftRelation) && inPrefix(predicate.RightRelation) {
 			if !addPredicate(predicate) {
 				return nil
 			}
 		}
 	}
-	if firstIndex < 0 || firstIndex >= len(predicates) || !addPredicate(predicates[firstIndex]) {
+	if !addPredicate(predicates[firstIndex]) {
 		return nil
 	}
 	redundant := make(map[int]bool, len(connecting)-1)
