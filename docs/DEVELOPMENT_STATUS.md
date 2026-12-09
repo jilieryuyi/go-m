@@ -2356,3 +2356,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderMaxFrequencyStatsCapacityCountsUniqueKeys` for overlapping, disjoint, and empty metadata sets.
 - This reduces capacity overestimation without changing the map contents, key presence, estimates, or branch-isolation behavior. The overlay remains benchmark-only pending end-to-end evidence.
 - Validation is still pending. The P10-1587 workflow reported all five jobs failed, but GitHub exposed no step summaries and each job-log request returned 404; no Go-specific failure cause could be confirmed.
+
+
+## P10-1589 — Strengthen statistics branch-isolation coverage and CI diagnosis
+
+- Extended Copy-on-Write tests to cover inherited zero-valued keys and newly introduced zero-valued keys. The assertions verify that a no-op zero write keeps parent sharing, while inserting a new zero entry creates an isolated branch and preserves key presence.
+- Added a dense row-cap benchmark alongside the sparse-update benchmark. It compares Copy-on-Write with an overlay that builds a full delta and materializes the merged statistics map, at parent sizes 128, 1,024, and 8,192. This exposes the case where an overlay can lose its sparse-update advantage because row capping touches most inherited entries.
+- Corrected the existing Copy-on-Write helper tests to pass the current explicit capacity argument; this mismatch was found while tracing the recent CI failures.
+- CI diagnostics: the latest workflow completed in approximately four seconds, with all five jobs (including the runner-only smoke test) marked failed. GitHub returned no job step summaries, and log downloads returned 404. Because even the independent runner smoke job failed before exposing steps, the evidence points to a workflow/runner execution problem rather than isolating a Go test failure; this remains unconfirmed.
+- No Go test or benchmark execution is claimed. The production Overlay decision remains deferred until reproducible benchmark data and CI diagnostics are available.
