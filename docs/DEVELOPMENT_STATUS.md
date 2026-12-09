@@ -1590,3 +1590,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Repeated runs at each capacity must reproduce both the selected relation order and confidence lineage.
 - Added paired complete-exact-frequency and missing-frequency fixtures to verify that per-step confidence flags track the evidence actually supplied.
 - Partial-coverage/mixed-edge evidence and executable CI validation remain follow-up work; local Go tests were not run in this session. Details: docs/P10-1349.md.
+
+
+## P10-1350 — Partial statistics confidence propagation
+
+- Added a four-relation chain with complete frequency distributions on two edges and a deliberately incomplete distribution on the middle edge.
+- The regression requires the chosen plan to contain both exact and heuristic steps and to mark the overall plan heuristic, ensuring partial frequency coverage is not silently promoted to exact evidence.
+- This extends P10-1349's paired all-exact/all-missing fixtures to mixed evidence within one plan. Local tests remain unexecuted; CI runner assignment is still unavailable.
