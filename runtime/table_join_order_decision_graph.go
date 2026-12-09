@@ -82,6 +82,13 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 	addEdge := func(from, to, kind string) {
 		if from == "" || to == "" { return }
 		edge := JoinOrderFrontierDecisionGraphEdge{FromSignature: from, ToSignature: to, Kind: kind}
+		if from == to {
+			if _, omitted := omittedEdgeSet[edge]; !omitted {
+				omittedEdgeSet[edge] = struct{}{}
+				graph.OmittedEdges++
+			}
+			return
+		}
 		if _, exists := edgeSet[edge]; exists { return }
 		if _, omitted := omittedEdgeSet[edge]; omitted { return }
 		if _, ok := nodeIndexes[from]; !ok {
