@@ -492,3 +492,8 @@ Added Linux subprocess coverage in which one process encounters an injected reco
 
 
 CI follow-up for P10-1803: Actions run 48408512889 completed with all five jobs marked failed. The Jobs API exposed no step summaries or log URLs, so the cause is not diagnosable from available artifacts. This is not sufficient evidence to attribute the failure to P10-1803. Local Go test, race detection, and static analysis have not been executed in this session.
+
+
+## P10-1804 — Idempotent recovery durability-barrier retries
+
+Added table-driven tests for retrying recovery when the journal already has a terminating newline but a prior attempt failed at file Sync or directory Sync. Retries must repeat the required durability barriers in order, leave the journal byte-for-byte unchanged, and expose exactly one committed record. See `docs/P10-1804.md`. Local test/race/vet execution remains pending.
