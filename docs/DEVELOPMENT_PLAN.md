@@ -1,3 +1,13 @@
+# P10-1490 — Disjoint-range fast paths for histogram additions
+
+- [x] Detect no-removal additions whose sorted range is wholly before the existing histogram.
+- [x] Detect no-removal additions whose sorted range is wholly after the existing histogram.
+- [x] Preserve equal-boundary multiplicities and detached output ownership.
+- [x] Keep overlapping additions and removal deltas on the general merge path.
+- [x] Add prepend, append, equal-boundary, input-preservation, and non-aliasing regressions.
+- [x] Add allocation-reporting benchmarks across histogram sizes and addition counts.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and repeated benchmarks on a functioning runner.
+
 # P10-1458 — Reuse histogram bucket key hashes
 
 - [x] Reuse the bucket key hash when computing the frequency-sensitive histogram entry fingerprint.
