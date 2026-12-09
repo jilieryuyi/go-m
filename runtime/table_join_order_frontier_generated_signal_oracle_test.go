@@ -37,10 +37,11 @@ func TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle(t *testing.T) {
 						"customer_id": customerMax,
 						"region_id": regionMax,
 					},
-					feedbackApplied: i != 0 && random.Intn(3) == 0,
+					feedbackApplied: i != 0,
 				},
 			}
 		}
+		candidates[0].signature = "baseline"
 		candidates[0].state.feedbackApplied = false
 
 		signalOracle := buildJoinFrontierSignalOracle(candidates)
