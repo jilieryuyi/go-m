@@ -418,3 +418,55 @@ func BenchmarkJoinHistogramFinalizeEmptyPendingEvents(b *testing.B) {
 	}
 }
 
+
+// BenchmarkApplyTableJoinStatisticsDeltaNoop measures the public detached
+// no-op path across increasing complete-key-vector counts.
+func BenchmarkApplyTableJoinStatisticsDeltaNoop(b *testing.B) {
+	for _, vectorCount := range []int{1, 8, 64} {
+		vectors := make([][]string, vectorCount)
+		added := make(map[string]map[string]uint64, vectorCount)
+		removed := make(map[string]map[string]uint64, vectorCount)
+		stats := TableJoinStatistics{
+			Relation: JoinOrderRelation{
+				Name: "noop-benchmark", Rows: 1,
+				DistinctKeys: make(map[string]uint64, vectorCount),
+				MaxKeyFrequency: make(map[string]uint64, vectorCount),
+				KeyFrequencyHistogram: make(map[string][]uint64, vectorCount),
+				KeyFrequencyByValue: make(map[string]map[string]uint64, vectorCount),
+			},
+		}
+		for i := 0; i < vectorCount; i++ {
+			vector := []string{fmt.Sprintf("key-%d", i)}
+			vectors[i] = vector
+			key := joinOrderKeyName(vector)
+			added[key] = map[string]uint64{}
+			removed[key] = map[string]uint64{}
+			stats.Relation.DistinctKeys[key] = 1
+			stats.Relation.MaxKeyFrequency[key] = 1
+			stats.Relation.KeyFrequencyHistogram[key] = []uint64{1}
+			stats.Relation.KeyFrequencyByValue[key] = map[string]uint64{"value": 1}
+		}
+		stats.CompleteKeyVectors = vectors
+		delta := TableJoinStatisticsDelta{
+			AddedKeyFrequencyByValue: added,
+			RemovedKeyFrequencyByValue: removed,
+		}
+		if err := ValidateTableJoinStatistics(stats); err != nil {
+			b.Fatal(err)
+		}
+		b.Run(fmt.Sprintf("vectors-%d", vectorCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result, err := ApplyTableJoinStatisticsDelta(stats, delta)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if result.Relation.Rows != stats.Relation.Rows {
+					b.Fatalf("rows = %d, want %d", result.Relation.Rows, stats.Relation.Rows)
+				}
+			}
+		})
+	}
+}
+
