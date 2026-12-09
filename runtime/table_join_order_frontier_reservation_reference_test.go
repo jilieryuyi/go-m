@@ -1329,3 +1329,74 @@ func TestJoinOrderReservationVeryLargeCandidateSourcesMatchReference(t *testing.
 		})
 	}
 }
+
+// TestJoinOrderReservationMixedNDVAndHistogramSourcesMatchReference verifies
+// compact NDV winner storage is promoted without losing earlier winners when
+// histogram-bearing candidates appear later in the same source. It also
+// covers the histogram-first ordering to keep both storage paths equivalent.
+func TestJoinOrderReservationMixedNDVAndHistogramSourcesMatchReference(t *testing.T) {
+	const candidateCount, keyCount = 96, 48
+	for _, histogramStart := range []int{0, 32, candidateCount} {
+		t.Run(fmt.Sprintf("histogram_start_%d", histogramStart), func(t *testing.T) {
+			candidates := make([]joinOrderDPRankedState, candidateCount)
+			states := make([]joinOrderDPState, candidateCount)
+			for index := range candidates {
+				state := joinOrderDPState{
+					work: uint64(1 + (index*31)%997),
+					rows: uint64(1000 + (index*73)%9001),
+					order: []int{index % 23, (index*7 + 5) % 23},
+					confidenceLineage: uint16((index * 11) % 32),
+					distinct: make(map[string]uint64, keyCount),
+					feedbackApplied: index != 0,
+				}
+				if index >= histogramStart {
+					state.maxFrequency = make(map[string]uint64, keyCount)
+				}
+				for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+					key := fmt.Sprintf("mixed-evidence-key-%03d", keyIndex)
+					state.distinct[key] = uint64(10 + (index*17+keyIndex*29)%5000)
+					if index == (keyIndex*13)%candidateCount {
+						state.distinct[key] = state.rows
+					}
+					if state.maxFrequency != nil {
+						state.maxFrequency[key] = uint64(1 + (index*19+keyIndex*7)%997)
+						if (index+keyIndex)%17 == 0 {
+							state.maxFrequency[key] = 0
+						}
+					}
+				}
+				candidates[index] = joinOrderDPRankedState{
+					state: state,
+					signature: joinOrderStateSignature(state),
+				}
+				states[index] = state
+			}
+			states[0].feedbackApplied = false
+			candidates[0].state.feedbackApplied = false
+			candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+			sources := []struct {
+				name string
+				source joinOrderFrontierCandidateSource
+			}{
+				{name: "ranked", source: joinOrderFrontierCandidateSource{ranked: candidates}},
+				{name: "state-workspace", source: joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}},
+				{name: "state-no-workspace", source: joinOrderFrontierCandidateSource{states: states}},
+			}
+			for _, candidateSource := range sources {
+				for _, capacity := range []int{8, 32, 64} {
+					for _, reserveBaseline := range []bool{false, true} {
+						want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+						got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							candidateSource.source, capacity, reserveBaseline, nil,
+						)
+						if !reflect.DeepEqual(got, want) {
+							t.Fatalf("histogramStart=%d source=%s capacity=%d baseline=%t: mixed evidence differs from independent reference",
+								histogramStart, candidateSource.name, capacity, reserveBaseline)
+						}
+					}
+				}
+			}
+		})
+	}
+}
