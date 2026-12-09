@@ -107,6 +107,9 @@ func validateJoinOrderFrontierSelectedLineage(lineage []JoinOrderFrontierLineage
 		if step.RelationName != relations[step.RelationIndex].Name {
 			return fmt.Errorf("step %d has a mismatched relation name", index)
 		}
+		if index > 0 && step.EstimatedWork < lineage[index-1].EstimatedWork {
+			return fmt.Errorf("step %d estimated work decreases along the selected path", index)
+		}
 		prefix = append(prefix, step.RelationIndex)
 		if len(step.RelationOrder) != len(prefix) {
 			return fmt.Errorf("step %d relation order has an invalid prefix length", index)
@@ -347,6 +350,9 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 	if decision.OmittedParentAncestrySteps < 0 || decision.OmittedDominatorAncestrySteps < 0 {
 		return fmt.Errorf("omitted ancestry counts must be non-negative")
 	}
+	if decision.EstimatedWork < decision.ParentEstimatedWork {
+		return fmt.Errorf("candidate estimated work is below its parent's accumulated work")
+	}
 
 	wantParentSteps := len(decision.ParentRelationOrder)
 	if wantParentSteps > joinOrderFrontierExplainAncestryDepthLimit {
@@ -367,6 +373,9 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 		if err := validateJoinOrderAncestryStep(step, len(relations), len(predicates)); err != nil {
 			return fmt.Errorf("parent ancestry step %d: %w", index, err)
 		}
+	}
+	if err := validateJoinOrderAncestryWork(decision.ParentAncestry, decision.OmittedParentAncestrySteps); err != nil {
+		return fmt.Errorf("parent ancestry work: %w", err)
 	}
 	if wantParentSteps > 0 {
 		lastParent := decision.ParentAncestry[len(decision.ParentAncestry)-1]
@@ -472,6 +481,9 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			seenDominatorRelations[step.RelationIndex] = struct{}{}
 			seenDominatorSignatures[step.Signature] = struct{}{}
 		}
+		if err := validateJoinOrderAncestryWork(decision.DominatorAncestry, decision.OmittedDominatorAncestrySteps); err != nil {
+			return fmt.Errorf("dominator ancestry work: %w", err)
+		}
 		if err := validateJoinOrderDominatorAncestryPredicateCoverage(
 			decision.DominatorAncestry, decision.RelationOrder, decision.OmittedDominatorAncestrySteps, predicates, len(relations),
 		); err != nil {
@@ -504,6 +516,28 @@ func validateJoinOrderAncestryStep(step JoinOrderFrontierCandidateAncestryStep, 
 	for _, predicateIndex := range step.PredicateIndexes {
 		if predicateIndex < 0 || predicateIndex >= predicateCount {
 			return fmt.Errorf("ancestry predicate index %d is out of range", predicateIndex)
+		}
+	}
+	return nil
+}
+
+
+// validateJoinOrderAncestryWork checks the accumulated-work invariant carried
+// by immutable DP lineage nodes. A complete path starts at zero; a bounded
+// suffix may start above zero but must never move backwards.
+func validateJoinOrderAncestryWork(
+	ancestry []JoinOrderFrontierCandidateAncestryStep,
+	omittedSteps int,
+) error {
+	if len(ancestry) == 0 {
+		return nil
+	}
+	if omittedSteps == 0 && ancestry[0].EstimatedWork != 0 {
+		return fmt.Errorf("complete ancestry root must have zero estimated work")
+	}
+	for index := 1; index < len(ancestry); index++ {
+		if ancestry[index].EstimatedWork < ancestry[index-1].EstimatedWork {
+			return fmt.Errorf("estimated work decreases between ancestry steps %d and %d", index-1, index)
 		}
 	}
 	return nil
