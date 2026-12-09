@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -15,6 +16,8 @@ func joinOrderReservationMixedEvidenceStates(candidateCount, keyCount, histogram
 			rows: uint64(100000 + candidateIndex),
 			work: uint64((candidateIndex*104729)%1000003 + 1),
 			order: []int{candidateIndex % 31, (candidateIndex * 7) % 31},
+			confidenceLineage: uint16(candidateIndex % 7),
+			feedbackApplied: candidateIndex != 0,
 			distinct: make(map[string]uint64, keyCount),
 		}
 		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
@@ -65,6 +68,39 @@ func TestJoinOrderReservationMixedEvidenceFixtureBoundary(t *testing.T) {
 					if len(union) != wantUnion {
 						t.Fatalf("candidates=%d keys=%d histogram=%d%% overlap=%d%%: union=%d want=%d",
 							candidateCount, keyCount, histogramPercent, overlapPercent, len(union), wantUnion)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestJoinOrderReservationMixedEvidenceMatchesReference(t *testing.T) {
+	for _, candidateCount := range []int{16, 32, 64} {
+		for _, keyCount := range []int{4, 8} {
+			for _, histogramPercent := range []int{25, 50, 75} {
+				for _, overlapPercent := range []int{0, 50, 100} {
+					histogramStart := candidateCount * (100 - histogramPercent) / 100
+					states := joinOrderReservationMixedEvidenceStates(candidateCount, keyCount, histogramStart, overlapPercent)
+					candidates := make([]joinOrderDPRankedState, len(states))
+					for index, state := range states {
+						candidates[index] = joinOrderDPRankedState{signature: joinOrderStateSignature(state), state: state}
+					}
+					for _, capacity := range []int{3, 8, 16} {
+						for _, workspaceMode := range []string{"reused", "none"} {
+							source := joinOrderFrontierCandidateSource{states: states}
+							if workspaceMode == "reused" {
+								source.workspace = new(joinOrderSignatureWorkspace)
+							}
+							got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+								source, capacity, true, nil,
+							)
+							want := referenceJoinOrderReservation(candidates, capacity, true, nil)
+							if !reflect.DeepEqual(got, want) {
+								t.Fatalf("candidates=%d keys=%d histogram=%d%% overlap=%d%% capacity=%d workspace=%s: production collector differs from reference",
+									candidateCount, keyCount, histogramPercent, overlapPercent, capacity, workspaceMode)
+							}
+						}
 					}
 				}
 			}
