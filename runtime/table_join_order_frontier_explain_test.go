@@ -449,6 +449,31 @@ func TestValidateJoinOrderFrontierExplainReportChecksSelectedLineage(t *testing.
 	if err := ValidateJoinOrderFrontierExplainReport(badLength, relations, predicates); err == nil {
 		t.Fatal("expected incomplete selected lineage to be rejected")
 	}
+
+	sharedSelectedState := report
+	sharedSelectedState.SelectedLineage = append([]JoinOrderFrontierLineageStep(nil), report.SelectedLineage...)
+	foundSharedState := false
+	for _, decision := range report.CandidateDecisions {
+		for _, ancestry := range decision.ParentAncestry {
+			for selectedIndex, selected := range report.SelectedLineage {
+				if ancestry.Signature == "" || ancestry.Signature != selected.Signature ||
+					ancestry.EstimatedRows != selected.EstimatedRows || ancestry.EstimatedWork != selected.EstimatedWork {
+					continue
+				}
+				sharedSelectedState.SelectedLineage[selectedIndex].EstimatedRows++
+				foundSharedState = true
+				break
+			}
+			if foundSharedState { break }
+		}
+		if foundSharedState { break }
+	}
+	if !foundSharedState {
+		t.Fatal("fixture did not expose a state shared by selected lineage and retained parent ancestry")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(sharedSelectedState, relations, predicates); err == nil {
+		t.Fatal("expected selected-lineage cross-record identity conflict to be rejected")
+	}
 }
 
 
