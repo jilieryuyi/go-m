@@ -396,6 +396,61 @@ type joinHistogramFrequencyCount struct {
 // multiplicities directly to a descending histogram. It allocates one final
 // output slice plus a compact list of distinct added frequencies; it never
 // expands the event multisets into per-event temporary slices.
+// mergeJoinFrequencyHistogramSingleCounts handles batches with at most one
+// distinct removed and added frequency. It avoids building and sorting the
+// compact event slices used by the general merge path.
+func mergeJoinFrequencyHistogramSingleCounts(
+	existing []uint64,
+	removed, added map[uint64]uint64,
+) ([]uint64, error) {
+	var removedFrequency, removedRemaining uint64
+	for frequency, count := range removed {
+		if count == 0 {
+			return nil, fmt.Errorf("removal frequency %d has zero multiplicity", frequency)
+		}
+		removedFrequency, removedRemaining = frequency, count
+	}
+	var addedFrequency, addedCount uint64
+	for frequency, count := range added {
+		if count == 0 {
+			return nil, fmt.Errorf("addition frequency %d has zero multiplicity", frequency)
+		}
+		addedFrequency, addedCount = frequency, count
+	}
+	maxInt := int(^uint(0) >> 1)
+	if removedRemaining > uint64(len(existing)) {
+		return nil, fmt.Errorf("removed histogram event count %d exceeds existing histogram length %d", removedRemaining, len(existing))
+	}
+	removedCount := int(removedRemaining)
+	if addedCount > uint64(maxInt-(len(existing)-removedCount)) {
+		return nil, fmt.Errorf("final histogram length exceeds maximum slice length")
+	}
+	merged := make([]uint64, 0, len(existing)-removedCount+int(addedCount))
+	addedInserted := addedCount == 0
+	for _, frequency := range existing {
+		if removedRemaining > 0 && frequency == removedFrequency {
+			removedRemaining--
+			continue
+		}
+		if !addedInserted && frequency < addedFrequency {
+			for count := uint64(0); count < addedCount; count++ {
+				merged = append(merged, addedFrequency)
+			}
+			addedInserted = true
+		}
+		merged = append(merged, frequency)
+	}
+	if removedRemaining != 0 {
+		return nil, fmt.Errorf("removal frequency %d exceeds existing histogram multiplicity", removedFrequency)
+	}
+	if !addedInserted {
+		for count := uint64(0); count < addedCount; count++ {
+			merged = append(merged, addedFrequency)
+		}
+	}
+	return merged, nil
+}
+
 func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uint64]uint64) ([]uint64, error) {
 	// A no-op delta must still return an owned slice, but it does not need
 	// compact event lists, a merge cursor, or per-element append work.
@@ -427,6 +482,10 @@ func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uin
 		if identical {
 			return slices.Clone(existing), nil
 		}
+	}
+
+	if len(removed) <= 1 && len(added) <= 1 {
+		return mergeJoinFrequencyHistogramSingleCounts(existing, removed, added)
 	}
 
 	maxInt := int(^uint(0) >> 1)
