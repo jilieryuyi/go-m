@@ -441,7 +441,11 @@ func TestJoinOrderPredicatePairIndexDeterministicDifferential(t *testing.T) {
 			for candidate := 0; candidate < relationCount; candidate++ {
 				prefix := make([]int, 0, relationCount-1)
 				for offset := 1; offset < relationCount; offset++ {
-					prefix = append(prefix, (candidate+offset*seed)%relationCount)
+					if seed%2 == 0 {
+						prefix = append(prefix, (candidate-offset+relationCount)%relationCount)
+					} else {
+						prefix = append(prefix, (candidate+offset)%relationCount)
+					}
 				}
 				got := appendJoinOrderConnectingPredicates(nil, candidate, prefix, index)
 				want := appendJoinOrderConnectingPredicatesFromAdjacency(nil, candidate, prefix, adjacent, predicates)
@@ -478,4 +482,24 @@ func assertJoinOrderPredicatePairIndexValid(t *testing.T, index joinOrderPredica
 		}
 	}
 	for id, count := range seen { if count != 2 { t.Fatalf("predicate %d occurs %d times in CSR index, want 2", id, count) } }
+}
+
+func TestJoinOrderPredicatePairIndexDensityThresholdBoundary(t *testing.T) {
+	for relationCount := 3; relationCount <= 12; relationCount++ {
+		possiblePairs := relationCount * (relationCount - 1) / 2
+		minimumPairs := (possiblePairs + 1) / 2
+		for pairCount := 0; pairCount <= possiblePairs; pairCount++ {
+			predicates := make([]JoinOrderPredicate, 0, pairCount)
+			for left := 0; left < relationCount && len(predicates) < pairCount; left++ {
+				for right := left + 1; right < relationCount && len(predicates) < pairCount; right++ {
+					predicates = append(predicates, JoinOrderPredicate{LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k"})
+				}
+			}
+			got := shouldUseJoinOrderPredicatePairIndex(relationCount, predicates)
+			want := pairCount >= minimumPairs
+			if got != want {
+				t.Fatalf("relations=%d represented_pairs=%d/%d: selected=%v, want %v", relationCount, pairCount, possiblePairs, got, want)
+			}
+		}
+	}
 }
