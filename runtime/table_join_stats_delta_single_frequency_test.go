@@ -86,3 +86,37 @@ func TestJoinHistogramSingleFrequencyMergeRejectsInvalidRemoval(t *testing.T) {
 		})
 	}
 }
+
+func TestJoinHistogramSingleFrequencyMergeBoundaryCases(t *testing.T) {
+	tests := []struct {
+		name string
+		existing []uint64
+		removed map[uint64]uint64
+		added map[uint64]uint64
+		want []uint64
+	}{
+		{name: "prepend above maximum", existing: []uint64{8, 5, 2}, added: map[uint64]uint64{11: 2}, want: []uint64{11, 11, 8, 5, 2}},
+		{name: "insert between buckets", existing: []uint64{9, 5, 2}, added: map[uint64]uint64{7: 2}, want: []uint64{9, 7, 7, 5, 2}},
+		{name: "append below minimum", existing: []uint64{9, 5, 2}, added: map[uint64]uint64{1: 2}, want: []uint64{9, 5, 2, 1, 1}},
+		{name: "merge equal frequency", existing: []uint64{9, 5, 5, 2}, added: map[uint64]uint64{5: 2}, want: []uint64{9, 5, 5, 5, 5, 2}},
+		{name: "remove all and replace", existing: []uint64{6, 6, 3}, removed: map[uint64]uint64{6: 2}, added: map[uint64]uint64{4: 3}, want: []uint64{4, 4, 4, 3}},
+		{name: "empty source", added: map[uint64]uint64{4: 2}, want: []uint64{4, 4}},
+		{name: "remove all", existing: []uint64{3, 3}, removed: map[uint64]uint64{3: 2}, want: []uint64{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := mergeJoinFrequencyHistogramCounts(test.existing, test.removed, test.added)
+			if err != nil { t.Fatalf("merge failed: %v", err) }
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("merge = %v, want %v", got, test.want)
+			}
+			if len(test.existing) > 0 && len(got) > 0 {
+				original := append([]uint64(nil), test.existing...)
+				got[0] = 0
+				if !reflect.DeepEqual(test.existing, original) {
+					t.Fatal("result mutation changed the source histogram")
+				}
+			}
+		})
+	}
+}
