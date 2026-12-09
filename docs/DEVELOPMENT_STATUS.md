@@ -383,3 +383,7 @@ Added a private journal-append injection seam used by both single and batch repo
 ## P10-1782 — Refresh stale snapshots after recovery sync failure
 
 Added a cross-instance regression for the case where interrupted-tail recovery truncates the journal but file synchronization fails. A stale observer is primed with an empty cache before a separate writer commits a record and appends an unterminated tail. Recovery must report `repaired=true` alongside the injected sync error; after the lifecycle gate is released, the observer must reload the committed prefix and return the record, with the torn tail absent. The regression is committed but has not been executed locally. Latest observed Actions run 48401407849 failed all five jobs without step metadata; the cause is undetermined, and no compilation or test success is claimed. Details: `docs/P10-1782.md`.
+
+## P10-1783 — Recovery directory-sync failure and idempotent retry
+
+Added a regression for recovery that repairs and file-syncs an interrupted JSONL tail but encounters a parent-directory sync failure. The test primes the recovery repository with a stale empty cache, verifies that Snapshot reloads the repaired committed prefix after the error, and verifies that a second recovery attempt is idempotent and preserves the committed record. The regression is committed but has not been executed locally. Recent Actions runs continue to report all five jobs failed without step metadata, so the cause remains unverified and no test/build success is claimed. Details: `docs/P10-1783.md`.
