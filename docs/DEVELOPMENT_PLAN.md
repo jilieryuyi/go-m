@@ -1855,3 +1855,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare sparse-winner workloads (one candidate wins all keys) with many-winner workloads (key winners distributed across candidates).
 - [x] Keep candidate construction outside the timed region and include reservation/signature generation in the measured operation.
 - [ ] Collect repeated `-benchmem` results on a working Go runner before drawing allocation or throughput conclusions.
+
+
+# P10-1564 — Independent reservation reference differential
+
+- [x] Implement a deliberately simple reference reservation path using full candidate scans, sorted key domains, and linear worst-candidate eviction; do not reuse production source-index winner maps or eviction heap.
+- [x] Compare complete retained state maps (including heuristic flags) against the optimized implementation over 64 deterministic generated scenarios.
+- [x] Cover overlapping/sparse key domains, missing key statistics, duplicate signatures, confidence and row-count ties, NDV/Skew winners, and baseline protection.
+- [x] Exercise both the small-frontier linear reservation path and the indexed-heap path with capacities 3/4/6 and 34/36/40.
+- [x] Run the same generated cases through ranked and raw-state candidate sources with a reusable signature workspace.
+- [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
