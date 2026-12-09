@@ -1,3 +1,13 @@
+# P10-1648 — NDV-only winner collection fast path
+
+- [x] Detect candidates with no frequency statistics once per candidate rather than probing maxFrequency for every distinct key.
+- [x] Preserve NDV winner selection and tie-breaking unchanged; skip only skew evidence lookups and ratio arithmetic when the frequency map is empty.
+- [x] Differential-test ranked, state/workspace, and state/no-workspace sources against the independent reference.
+- [x] Cover 128 candidates, 96 equality keys, capacities 8/32/64, and baseline reservation on/off.
+- [x] Add NDV-only allocation benchmarks across 256/1024/4096/8192 candidates and 8/32/128/256 keys.
+- [ ] Run focused tests, full runtime suite, race detector, vet, and benchmark matrix on a functioning Go runner.
+- [ ] Compare ns/op, B/op, and allocs/op with the mixed NDV/Skew workloads before claiming a measured improvement.
+
 # P10-1647 — Empty-key fast-path source-mode differential coverage
 
 - [x] Run the no-equality-key reservation fixture through pre-ranked candidates.
