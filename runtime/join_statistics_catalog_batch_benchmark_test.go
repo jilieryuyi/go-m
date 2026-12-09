@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import ("fmt"; "testing")
 
 func BenchmarkJoinStatisticsDeltaBatchVsSequential(b *testing.B) {
 	deltas := make([]TableJoinStatisticsDelta, 16)
@@ -47,4 +47,36 @@ func BenchmarkJoinStatisticsDeltaBatchVsSequential(b *testing.B) {
 			}
 		}
 	})
+}
+
+
+func BenchmarkMergeJoinFrequencyHistogramCardinality(b *testing.B) {
+	for _, size := range []int{256, 4096, 65536} {
+		b.Run(fmt.Sprintf("buckets-%d", size), func(b *testing.B) {
+			existing := make([]uint64, size)
+			removed := make([]uint64, 0, size/8)
+			added := make([]uint64, size/8)
+			for i := range existing {
+				// Descending frequencies with duplicates to model skewed joins.
+				existing[i] = uint64(size-i) / 3 + 1
+				if i%8 == 0 {
+					removed = append(removed, existing[i])
+				}
+			}
+			for i := range added {
+				added[i] = uint64(size/2-i) / 3 + 1
+			}
+			// The merge helper sorts its inputs in place. They are already
+			// descending, so benchmark iterations measure the merge path.
+			b.ReportAllocs()
+			b.SetBytes(int64(size * 8))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result := mergeJoinFrequencyHistogram(existing, removed, added)
+				if len(result) != size {
+					b.Fatalf("unexpected histogram length: got %d want %d", len(result), size)
+				}
+			}
+		})
+	}
 }
