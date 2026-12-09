@@ -1,3 +1,5 @@
+CI follow-up for P10-1776: Actions run 48399929822 reports all five jobs failed. The Jobs API returned no step details or log URLs, and fetching the unit-test job log returned HTTP 404 BlobNotFound. The failure cause therefore remains unobservable; local `go test`, race detection, and static analysis have not been run in this session. Do not treat this run as proof that the new test failed or passed.
+
 ## P10-1776 — Concurrent exact batch retries
 
 Added a concurrent two-instance exact-retry test using a shared journal. Both writers submit the same 32-record batch concurrently; the test verifies one durable copy, observer consistency, and exact reconstruction after reopening from disk. See `docs/P10-1776.md`.
