@@ -560,3 +560,86 @@ func TestValidateJoinOrderFrontierExplainReportRejectsDuplicateDominatorSignatur
 		t.Fatal("expected duplicate Pareto dominator signature to be rejected")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsDecreasingLineageWork(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("W%d", i),
+			Rows: uint64(130 + i*23),
+			DistinctKeys: map[string]uint64{"k": uint64(7 + i*4)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate: %v", err)
+	}
+
+	t.Run("selected lineage", func(t *testing.T) {
+		mutated := report
+		mutated.SelectedLineage = append([]JoinOrderFrontierLineageStep(nil), report.SelectedLineage...)
+		if len(mutated.SelectedLineage) < 3 {
+			t.Fatal("fixture requires at least three selected lineage steps")
+		}
+		mutated.SelectedLineage[2].EstimatedWork = 0
+		if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+			t.Fatal("expected decreasing selected-lineage work to be rejected")
+		}
+	})
+
+	t.Run("parent ancestry", func(t *testing.T) {
+		mutated := report
+		mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+		found := false
+		for index := range mutated.CandidateDecisions {
+			decision := &mutated.CandidateDecisions[index]
+			if len(decision.ParentAncestry) < 2 {
+				continue
+			}
+			decision.ParentAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.ParentAncestry...)
+			decision.ParentAncestry[0].EstimatedWork = decision.ParentAncestry[1].EstimatedWork + 1
+			found = true
+			break
+		}
+		if !found {
+			t.Fatal("fixture did not produce a parent ancestry with two steps")
+		}
+		if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+			t.Fatal("expected decreasing parent-ancestry work to be rejected")
+		}
+	})
+
+	t.Run("dominator ancestry", func(t *testing.T) {
+		mutated := report
+		mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+		found := false
+		for index := range mutated.CandidateDecisions {
+			decision := &mutated.CandidateDecisions[index]
+			if decision.Reason != "pareto-dominated" || len(decision.DominatorAncestry) < 2 {
+				continue
+			}
+			decision.DominatorAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.DominatorAncestry...)
+			decision.DominatorAncestry[0].EstimatedWork = decision.DominatorAncestry[1].EstimatedWork + 1
+			found = true
+			break
+		}
+		if !found {
+			t.Fatal("fixture did not produce a Pareto dominator ancestry with two steps")
+		}
+		if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+			t.Fatal("expected decreasing dominator-ancestry work to be rejected")
+		}
+	})
+}
