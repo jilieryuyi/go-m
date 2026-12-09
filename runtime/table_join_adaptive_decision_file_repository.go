@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"bufio"
 	"encoding/json"
 	"errors"
