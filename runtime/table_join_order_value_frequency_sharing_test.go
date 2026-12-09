@@ -52,16 +52,29 @@ func BenchmarkJoinOrderValueFrequencyForJoinedKeys(b *testing.B) {
 			for i := 0; i < bucketCount; i++ {
 				distribution[string(rune(i+1))] = uint64(i + 1)
 			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				joined := joinOrderValueFrequencyForJoinedKeys("left", "right", distribution, 3)
-				joined["third-left"] = distribution
-				joined["third-right"] = distribution
-				joined["fourth-left"] = distribution
-				joined["fourth-right"] = distribution
-				if len(joined) != 8 { b.Fatal("unexpected alias count") }
-			}
+			b.Run("shared_buckets", func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					joined := joinOrderValueFrequencyForJoinedKeys("left", "right", distribution, 3)
+					joined["third-left"] = distribution
+					joined["third-right"] = distribution
+					joined["fourth-left"] = distribution
+					joined["fourth-right"] = distribution
+					if len(joined) != 6 { b.Fatal("unexpected alias count") }
+				}
+			})
+			b.Run("clone_each_alias_reference", func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					joined := make(map[string]map[string]uint64, 6)
+					for _, key := range []string{"left", "right", "third-left", "third-right", "fourth-left", "fourth-right"} {
+						copyOfBuckets := make(map[string]uint64, len(distribution))
+						for value, count := range distribution { copyOfBuckets[value] = count }
+						joined[key] = copyOfBuckets
+					}
+					if len(joined) != 6 { b.Fatal("unexpected alias count") }
+				}
+			})
 		})
 	}
 }
