@@ -464,7 +464,7 @@ func joinOrderNestedMapKeyFingerprintLegacy(values map[string]map[string]uint64)
 		contentSum += contentHash
 		contentXOR ^= contentHash
 	}
-	return sum, xor
+	return sum, xor, contentSum, contentXOR
 }
 
 // BenchmarkJoinOrderHistogramFingerprintKeyHashReuse compares the optimized
