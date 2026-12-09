@@ -506,3 +506,70 @@ func BenchmarkOptimizeInnerJoinOrderExactFrequencyDistributions(b *testing.B) {
 		})
 	}
 }
+
+
+// TestOptimizeInnerJoinOrderIncompleteExactFrequencyEvidenceFallsBack verifies
+// that partial value-frequency maps are never mistaken for complete exact
+// distributions. The optimizer must still produce a deterministic plan using
+// its conservative statistics fallback.
+func TestOptimizeInnerJoinOrderIncompleteExactFrequencyEvidenceFallsBack(t *testing.T) {
+	tests := []struct {
+		name string
+		left map[string]uint64
+		right map[string]uint64
+	}{
+		{
+			name: "missing_left_value",
+			left: map[string]uint64{"hot": 9},
+			right: map[string]uint64{"hot": 8, "cold": 2},
+		},
+		{
+			name: "missing_right_value",
+			left: map[string]uint64{"hot": 9, "cold": 1},
+			right: map[string]uint64{"hot": 8},
+		},
+		{
+			name: "unknown_value",
+			left: map[string]uint64{"hot": 9, "cold": 1},
+			right: map[string]uint64{"hot": 8, "other": 2},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			makeRelation := func(name string, frequencies map[string]uint64) JoinOrderRelation {
+				return JoinOrderRelation{
+					Name: name,
+					Rows: 10,
+					DistinctKeys: map[string]uint64{"k": 2},
+					MaxKeyFrequency: map[string]uint64{"k": 9},
+					KeyFrequencyHistogram: map[string][]uint64{"k": {9, 1}},
+					KeyFrequencyByValue: map[string]map[string]uint64{"k": frequencies},
+				}
+			}
+			relations := []JoinOrderRelation{
+				makeRelation("left", test.left),
+				makeRelation("right", test.right),
+			}
+			predicates := []JoinOrderPredicate{{
+				LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+			}}
+			first, err := OptimizeInnerJoinOrder(relations, predicates)
+			if err != nil {
+				t.Fatalf("first optimization: %v", err)
+			}
+			second, err := OptimizeInnerJoinOrder(relations, predicates)
+			if err != nil {
+				t.Fatalf("repeated optimization: %v", err)
+			}
+			if !first.UsedHeuristic {
+				t.Fatalf("incomplete exact-frequency evidence was accepted without heuristic fallback: %+v", first)
+			}
+			if first.EstimatedWork != second.EstimatedWork ||
+				first.UsedHeuristic != second.UsedHeuristic ||
+				fmt.Sprint(first.RelationOrder) != fmt.Sprint(second.RelationOrder) ||
+				fmt.Sprint(first.EstimatedRowsAfterStep) != fmt.Sprint(second.EstimatedRowsAfterStep) {
+				t.Fatalf("fallback plan is non-deterministic: first=%+v second=%+v", first, second)
+			}
+		})
+	}
+}
