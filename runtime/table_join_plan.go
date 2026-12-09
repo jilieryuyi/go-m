@@ -2974,7 +2974,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				if eligible && len(jointPriorKeys) > 1 {
 					priorJointNDV := state.distinct[joinKeyID(priorRelation, joinOrderKeyName(jointPriorKeys))]
 					candidateJointNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(jointCandidateKeys)], relations[candidate].Rows)
-					if priorJointNDV > 0 && candidateJointNDV > 0 {
+					if existingNDV > 0 && newNDV > 0 && priorJointNDV > 0 && candidateJointNDV > 0 {
 						jointEqualityNumerator = maxUint64(existingNDV, newNDV)
 						jointEqualityDenominator = maxUint64(priorJointNDV, candidateJointNDV)
 						jointEqualityStatsAvailable = true
