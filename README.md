@@ -1,3 +1,4 @@
+- [P10-1596 — Retire completed Join-order DP states](docs/P10-1596.md)
 - [P10-1595 — Bound prefix equality closure cache growth](docs/P10-1595.md)
 - [P10-1594 — Bound equality rollback workspace retention](docs/P10-1594.md)
 - [P10-1593 — Ordinary-workload reuse and retention benchmarks](docs/P10-1593.md)
