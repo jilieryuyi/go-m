@@ -1,3 +1,13 @@
+# P10-1494 — Defer ordered-batch histogram maintenance
+
+- [x] Accumulate changed-vector histogram frequency events across ordered deltas.
+- [x] Keep exact bucket/count updates and per-delta validation in original order.
+- [x] Cancel matching removed/added frequency events, including duplicate multiplicities.
+- [x] Merge each affected original snapshot histogram once before publication.
+- [x] Refresh final MaxKeyFrequency from the finalized histogram.
+- [x] Add intermediate-frequency cancellation and sequential differential regressions.
+- [ ] Run focused/full tests, race detector, vet, and allocation benchmarks on a functioning Go runner.
+
 # P10-1493 — Reuse batch-owned frequency histograms
 
 - [x] Track per-vector histogram ownership in the private ordered-delta workspace.
