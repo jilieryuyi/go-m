@@ -583,12 +583,22 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 			continue
 		}
 		history := repository.store.byWorkload[record.WorkloadID]
+		baseIndex := repository.store.workloadIndexes[record.WorkloadID]
 		if len(history) > 0 {
-			detached := append([]JoinAdaptiveDecisionRecord(nil), history...)
-			staged.byWorkload[record.WorkloadID] = detached
-			staged.workloadIndexes[record.WorkloadID] = newJoinAdaptiveDecisionWorkloadIndex(detached)
+			staged.byWorkload[record.WorkloadID] = []JoinAdaptiveDecisionRecord{history[len(history)-1]}
+			if baseIndex == nil {
+				// Compatibility fallback for stores created before indexes existed.
+				baseIndex = newJoinAdaptiveDecisionWorkloadIndex(history)
+			}
 		} else {
 			staged.byWorkload[record.WorkloadID] = nil
+		}
+		// The overlay stores only records introduced by this batch. Historical
+		// sequence/candidate lookups fall through to the immutable base index.
+		staged.workloadIndexes[record.WorkloadID] = &joinAdaptiveDecisionWorkloadIndex{
+			bySequence: make(map[uint64]JoinAdaptiveDecisionRecord),
+			candidateExecutions: make(map[joinAdaptiveDecisionCandidateKey]struct{}),
+			parent: baseIndex,
 		}
 	}
 	repository.store.mu.RUnlock()
