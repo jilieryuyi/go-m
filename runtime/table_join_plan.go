@@ -1445,22 +1445,20 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 // therefore allows two insertions per excess candidate and is capped before
 // multiplication to avoid integer overflow. The cache remains lazy.
 func joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, frontierCapacity, cacheLimit int) int {
-	if cacheLimit <= 0 {
+	if cacheLimit <= 0 || candidateCount <= 0 {
 		return 0
 	}
-	initialCapacity := 8
-	if candidateCount > frontierCapacity {
-		excess := candidateCount - frontierCapacity
-		// Saturating 2*excess at cacheLimit avoids overflow for extreme
-		// candidate counts while reserving for both an incoming rejection
-		// and a heap eviction per scan iteration.
-		estimate := cacheLimit
-		if excess <= cacheLimit/2 {
-			estimate = excess * 2
-		}
-		if estimate > initialCapacity {
-			initialCapacity = estimate
-		}
+	// A candidate can cause at most two distinct cache insertions: the
+	// incoming rejected representative and, when it replaces the heap root,
+	// the evicted representative. Duplicates may arrive before the heap is
+	// full, so frontierCapacity cannot safely be subtracted from this bound.
+	// Saturate before multiplication to avoid integer overflow.
+	initialCapacity := cacheLimit
+	if candidateCount <= cacheLimit/2 {
+		initialCapacity = candidateCount * 2
+	}
+	if initialCapacity < 8 {
+		initialCapacity = 8
 	}
 	if initialCapacity > cacheLimit {
 		initialCapacity = cacheLimit
