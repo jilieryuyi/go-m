@@ -227,3 +227,41 @@ func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderFrontierEvictionHeapStableRankComparatorMatchesClosure(t *testing.T) {
+	stableRank := make([]int, 64)
+	for index := range stableRank {
+		stableRank[index] = (index * 29) % 67
+	}
+	for scenario := 0; scenario < 32; scenario++ {
+		states := make(map[string]joinOrderDPState, 128)
+		for index := 0; index < 128; index++ {
+			states[fmt.Sprintf("stable-%03d", index)] = joinOrderDPState{
+				work: uint64((scenario*17 + index*11) % 23),
+				rows: uint64(index + 1),
+				order: []int{(index + scenario) % 64, (index * 7) % 64},
+				feedbackApplied: index%9 != 0,
+			}
+		}
+		less := func(left, right joinOrderDPRankedState) bool {
+			return compareJoinOrderDPRankedState(left, right, stableRank) < 0
+		}
+		generic := newJoinOrderFrontierEvictionHeap(states, false, less)
+		direct := newJoinOrderFrontierEvictionHeapWithStableRank(states, false, stableRank)
+		for event := 0; event < len(states); event++ {
+			gotGeneric, okGeneric := generic.popWorst()
+			gotDirect, okDirect := direct.popWorst()
+			if okGeneric != okDirect || !okGeneric {
+				t.Fatalf("scenario=%d event=%d: heap availability mismatch", scenario, event)
+			}
+			if gotGeneric.signature != gotDirect.signature {
+				t.Fatalf("scenario=%d event=%d: generic popped %q, direct popped %q",
+					scenario, event, gotGeneric.signature, gotDirect.signature)
+			}
+		}
+		if _, ok := direct.popWorst(); ok {
+			t.Fatalf("scenario=%d: direct heap not empty after draining", scenario)
+		}
+	}
+}
