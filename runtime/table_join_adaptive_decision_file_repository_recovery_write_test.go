@@ -114,3 +114,33 @@ func TestFileJoinAdaptiveDecisionRecoveryRollsBackZeroByteShortWrite(t *testing.
 		t.Fatalf("journal after zero-byte short write=%q, want original bytes", got)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRecoveryReportsDiscardTailTruncateFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "discard-tail-truncate-failure.jsonl")
+	encoded, _ := makeJoinAdaptiveDecisionJournalLine(t)
+	original := append(append([]byte(nil), encoded...), '\n')
+	original = append(original, []byte("{\"unfinished\":")...)
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("injected recovery truncate failure")
+	repository := &FileJoinAdaptiveDecisionRepository{
+		path: path,
+		acquireGate: func(string) (func() error, error) {
+			return func() error { return nil }, nil
+		},
+		recoveryTruncate: func(*os.File, int64) error { return failure },
+	}
+	repaired, err := repository.RecoverInterruptedAppend()
+	if repaired || !errors.Is(err, failure) {
+		t.Fatalf("recovery=(%v, %v), want no mutation and truncate failure", repaired, err)
+	}
+	got, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != string(original) {
+		t.Fatalf("journal after failed truncate=%q, want unchanged original %q", got, original)
+	}
+}
