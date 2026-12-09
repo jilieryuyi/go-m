@@ -922,13 +922,19 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 		for key := range state.valueFrequency { valueKeys = append(valueKeys, key) }
 		sort.Strings(valueKeys)
 	}
-	capacity := 24 + len(keys)*24 + len(singleKey)
-	for _, key := range keys { capacity += len(key) + 24 }
+	// Merge the two key domains before sorting. Distinct keys and non-zero
+	// max-frequency-only keys are disjoint, so one sorted workspace can serve
+	// both signature sections without changing their encoded order.
 	for key, frequency := range state.maxFrequency {
 		if _, hasDistinct := state.distinct[key]; !hasDistinct && frequency != 0 {
-			capacity += len(key) + 24
+			keys = append(keys, key)
 		}
 	}
+	if len(keys) > 1 {
+		sort.Strings(keys)
+	}
+	capacity := 24 + len(keys)*24 + len(singleKey)
+	for _, key := range keys { capacity += len(key) + 24 }
 	if len(state.valueFrequency) > 0 {
 		capacity += len(singleValueKey) + 24
 		for _, key := range valueKeys { capacity += len(key) + 24 }
@@ -970,25 +976,28 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	if len(state.distinct) == 1 {
 		appendDistinct(singleKey)
 	} else {
-		for _, key := range keys { appendDistinct(key) }
-	}
-	// Normally max-frequency entries share the distinct-statistics key
-	// domain. Preserve non-zero entries outside that domain as well: later
-	// transitions can still consult them when estimating a newly connected
-	// equality key, even when no NDV entry is currently available.
-	clear(keys)
-	keys = keys[:0]
-	for key, frequency := range state.maxFrequency {
-		if _, hasDistinct := state.distinct[key]; !hasDistinct && frequency != 0 {
-			keys = append(keys, key)
+		for _, key := range keys {
+			if _, hasDistinct := state.distinct[key]; hasDistinct {
+				appendDistinct(key)
+			}
 		}
 	}
-	if len(keys) > 0 {
-		sort.Strings(keys)
+	// Preserve non-zero max-frequency entries outside the distinct-key
+	// domain. They are already in the shared sorted workspace.
+	extraKeyCount := 0
+	for _, key := range keys {
+		if _, hasDistinct := state.distinct[key]; !hasDistinct {
+			extraKeyCount++
+		}
+	}
+	if extraKeyCount > 0 {
 		_ = encoded.WriteByte('O')
-		writeJoinOrderSignatureUint(&encoded, uint64(len(keys)))
+		writeJoinOrderSignatureUint(&encoded, uint64(extraKeyCount))
 		_ = encoded.WriteByte('|')
 		for _, key := range keys {
+			if _, hasDistinct := state.distinct[key]; hasDistinct {
+				continue
+			}
 			writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
 			_ = encoded.WriteByte(':')
 			_, _ = encoded.WriteString(key)
