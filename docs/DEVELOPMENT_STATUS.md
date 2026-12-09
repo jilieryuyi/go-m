@@ -422,3 +422,7 @@ Added a Linux-only regression that launches two child processes concurrently: on
 ## P10-1790 — Independent process Recovery and AppendBatch race
 
 Added a Linux-only process-level regression racing `RecoverInterruptedAppend` against a separate process attempting the next contiguous batch. The damaged-tail fixture is deliberately opened through the recovery API directly; normal repository open must reject an unterminated tail. If append starts first, its open is expected to reject the damaged journal and the test retries only after recovery succeeds; if recovery starts first, append can commit directly. Reopen verifies exact ordered history and JSONL line count. The test has not been executed locally. Actions still reports all five jobs failed without step details or artifacts; no build/test/race/vet/fuzz success is claimed. Details: docs/P10-1790.md.
+
+## P10-1791 — AppendBatch after lifecycle-gate holder process death
+
+Added a Linux-only repository integration test that kills a separate process while it owns the persistent WAL writer-lifecycle gate, then verifies that an already-open Join adaptive decision repository can acquire the gate and commit an ordered multi-record batch. A fresh repository reopen must return the exact batch. This exercises kernel lock release through the actual append path, beyond the existing gate-only process test. The regression has not been executed locally. Latest Actions run: all five jobs failed without step summaries, logs, or artifacts; no validation success is claimed. Details: docs/P10-1791.md.
