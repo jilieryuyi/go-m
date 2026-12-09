@@ -768,3 +768,77 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchCloseFailureRetryDoesNotDu
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentExactBatchRetriesAcrossInstances(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batch-concurrent-exact-retry.jsonl")
+	first, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := makeAppendCloneFixture(t, "batch-concurrent-exact-retry", 32)
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var writers sync.WaitGroup
+	writers.Add(2)
+	for _, repository := range []*FileJoinAdaptiveDecisionRepository{first, second} {
+		go func(repository *FileJoinAdaptiveDecisionRepository) {
+			defer writers.Done()
+			<-start
+			results <- repository.AppendBatch(batch)
+		}(repository)
+	}
+	close(start)
+	writers.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Fatalf("concurrent exact batch retry failed: %v", err)
+		}
+	}
+
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != len(batch) {
+		t.Fatalf("journal line count=%d, want exactly %d after concurrent retries", got, len(batch))
+	}
+	history, err := observer.Snapshot(batch[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(batch) {
+		t.Fatalf("observer history length=%d, want %d", len(history), len(batch))
+	}
+	for i := range batch {
+		if history[i] != batch[i] {
+			t.Fatalf("observer history[%d] differs from the committed batch", i)
+		}
+	}
+
+	// Reopen from disk to ensure the result is not merely an in-memory view
+	// held by either writer instance.
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopenedHistory, err := reopened.Snapshot(batch[0].WorkloadID)
+	if err != nil || len(reopenedHistory) != len(batch) {
+		t.Fatalf("reopened history length=%d, want %d; err=%v", len(reopenedHistory), len(batch), err)
+	}
+	for i := range batch {
+		if reopenedHistory[i] != batch[i] {
+			t.Fatalf("reopened history[%d] differs from expected batch", i)
+		}
+	}
+}
