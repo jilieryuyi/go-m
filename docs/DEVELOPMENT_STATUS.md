@@ -1,3 +1,7 @@
+## P10-1491 — Multi-seed differential validation for ordered delta batches
+
+Expanded ordered Join-statistics batch differential coverage from one seed to 32 reproducible seeds, each with 96 generated delta positions. Added no-op deltas interleaved with mutations to exercise batch workspace lifecycle boundaries. Every batch is compared with sequential detached application, fully validated, and checked against its generated row count. Tests remain unexecuted because Actions retries still fail before runner startup (runner_id=0, steps=[]); no pass is claimed. Details: docs/P10-1491.md.
+
 ## P10-1490 — Disjoint-range fast paths for histogram additions
 
 mergeJoinFrequencyHistogram now handles additions with no removals as two contiguous copies when the sorted addition range lies wholly before or after the existing descending histogram. Equal boundary frequencies are preserved. The fast path returns detached storage and leaves immutable source histograms untouched; overlapping ranges and removals retain the general merge. Added prepend/append/equal-boundary ownership regressions and allocation-reporting benchmarks at 256/4,096/65,536 buckets with 1/8/64/512 additions. Tests, race tests, and benchmarks remain unexecuted because Actions jobs still fail before runner startup (runner_id=0, steps=[]); no performance gain is claimed. Details: docs/P10-1490.md.
