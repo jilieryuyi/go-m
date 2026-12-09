@@ -120,6 +120,7 @@ func TestValidateJoinOrderFrontierDecisionGraphRejectsMalformedGraphs(t *testing
 		{name: "unsorted nodes", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Nodes[0], g.Nodes[1] = g.Nodes[1], g.Nodes[0] }},
 		{name: "invalid relation index", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Nodes[0].RelationIndex = -2 }},
 		{name: "dangling edge", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges[0].ToSignature = "missing" }},
+		{name: "self-referential edge", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges[0].ToSignature = g.Edges[0].FromSignature }},
 		{name: "unknown edge kind", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges[0].Kind = "unknown" }},
 		{name: "duplicate edge", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges = append(g.Edges, g.Edges[0]) }},
 		{name: "unsorted edges", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges[0], g.Edges[1] = g.Edges[1], g.Edges[0] }},
