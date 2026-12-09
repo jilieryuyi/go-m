@@ -1,3 +1,4 @@
+- [P10-1594 — Bound equality rollback workspace retention](docs/P10-1594.md)
 - [P10-1593 — Ordinary-workload reuse and retention benchmarks](docs/P10-1593.md)
 - [P10-1592 — Bound retained Join signature workspace capacity](docs/P10-1592.md)
 - [P10-1518 — Frontier Explain aggregate-counter validation](docs/P10-1518.md)
