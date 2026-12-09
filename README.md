@@ -1,3 +1,5 @@
+- [P10-1506 — Randomized catalog batch differential against row-level rebuild](docs/P10-1506.md)
+- [P10-1505 — Randomized delta differential against full rebuild](docs/P10-1505.md)
 - [P10-1505 — Randomized delta differential against full rebuild](docs/P10-1505.md)
 - [P10-1504 — Ordered delta batch failure atomicity](docs/P10-1504.md)
 - [P10-1503 — Public no-op statistics delta fast path](docs/P10-1503.md)
