@@ -70,6 +70,70 @@ func TestMergeJoinFrequencyHistogramHandlesDuplicateFrequencies(t *testing.T) {
 	}
 }
 
+
+func TestMergeJoinFrequencyHistogramDisjointAdditionRanges(t *testing.T) {
+	tests := []struct {
+		name     string
+		existing []uint64
+		added    []uint64
+		want     []uint64
+	}{
+		{"prepend", []uint64{9, 7, 5}, []uint64{12, 11}, []uint64{12, 11, 9, 7, 5}},
+		{"append", []uint64{9, 7, 5}, []uint64{3, 2}, []uint64{9, 7, 5, 3, 2}},
+		{"equal boundary prepend", []uint64{9, 7, 5}, []uint64{10, 9}, []uint64{10, 9, 9, 7, 5}},
+		{"equal boundary append", []uint64{9, 7, 5}, []uint64{5, 4}, []uint64{9, 7, 5, 5, 4}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			original := append([]uint64(nil), tc.existing...)
+			got := mergeJoinFrequencyHistogram(tc.existing, nil, append([]uint64(nil), tc.added...))
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+			if !reflect.DeepEqual(tc.existing, original) {
+				t.Fatalf("existing histogram mutated: got %v, want %v", tc.existing, original)
+			}
+			if len(got) > 0 && len(tc.existing) > 0 && &got[0] == &tc.existing[0] {
+				t.Fatal("changed histogram aliases existing storage")
+			}
+		})
+	}
+}
+
+func BenchmarkMergeJoinFrequencyHistogramDisjointAddition(b *testing.B) {
+	for _, size := range []int{256, 4096, 65536} {
+		existing := make([]uint64, size)
+		for i := range existing {
+			existing[i] = uint64(size - i)
+		}
+		for _, changed := range []int{1, 8, 64, 512} {
+			if changed > size {
+				continue
+			}
+			prepend := make([]uint64, changed)
+			appendValues := make([]uint64, changed)
+			for i := 0; i < changed; i++ {
+				prepend[i] = uint64(size + changed - i)
+				appendValues[i] = uint64(changed - i)
+			}
+			b.Run(itoaJoinDeltaBenchmark(size)+"/prepend/"+itoaJoinDeltaBenchmark(changed), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					mergeJoinFrequencyHistogram(existing, nil, prepend)
+				}
+			})
+			b.Run(itoaJoinDeltaBenchmark(size)+"/append/"+itoaJoinDeltaBenchmark(changed), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					mergeJoinFrequencyHistogram(existing, nil, appendValues)
+				}
+			})
+		}
+	}
+}
+
 func BenchmarkMergeJoinFrequencyHistogram(b *testing.B) {
 	const distinct = 10000
 	existing := make([]uint64, distinct)
