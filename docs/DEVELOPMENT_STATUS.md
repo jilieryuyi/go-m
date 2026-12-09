@@ -572,3 +572,10 @@ Added a deterministic lifecycle-gate interleaving: recovery repairs an invalid t
 Added a deterministic interleaving in which compaction has renamed the replacement journal and pauses before directory sync while holding the lifecycle gate. A second repository attempts recovery and must wait, then refresh from the compacted one-record checkpoint after compaction releases the gate. The recovering instance and fresh open must agree. Details: docs/P10-1817.md.
 
 Local Go tests, race detector, and vet have not been executed in this session; GitHub Actions failures remain without usable step logs.
+
+
+## P10-1818 — Deterministic randomized Journal state machine
+
+Added a fixed-seed, three-workload state-machine test with 420 randomized steps. Operations include append, exact retry, bounded compaction, clean recovery, and injected torn-tail recovery. An independent per-workload model is checked against repository snapshots after every operation; remaining source records are appended and final histories are verified after reopen. Failure messages include the seed and step for reproduction. Details: docs/P10-1818.md.
+
+Local Go tests, race detector, and vet have not been executed in this session; GitHub Actions failures remain without usable step logs.
