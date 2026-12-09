@@ -97,23 +97,11 @@ func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64,
 	if replacing {
 		baseBytes -= old.snapshot.EstimatedBytes
 	}
-	evictionPlan := make([]string, 0)
-	for (len(catalog.entries)-boolInt(replacing)-len(evictionPlan) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
-		oldestName := ""
-		oldestOrder := uint64(math.MaxUint64)
-		for candidate, entry := range catalog.entries {
-			if (replacing && candidate == name) || containsCatalogName(evictionPlan, candidate) {
-				continue
-			}
-			if entry.order < oldestOrder {
-				oldestName, oldestOrder = candidate, entry.order
-			}
-		}
-		if oldestName == "" {
-			return 0, fmt.Errorf("statistics catalog cannot satisfy capacity constraints")
-		}
-		evictionPlan = append(evictionPlan, oldestName)
-		baseBytes -= catalog.entries[oldestName].snapshot.EstimatedBytes
+	evictionPlan, baseBytes, err := planJoinStatisticsCatalogEvictions(
+		catalog.entries, name, replacing, baseBytes, estimatedBytes, catalog.maxEntries, catalog.maxBytes,
+	)
+	if err != nil {
+		return 0, err
 	}
 	for _, evictedName := range evictionPlan {
 		delete(catalog.entries, evictedName)
@@ -216,6 +204,54 @@ func (catalog *JoinStatisticsCatalog) Usage() JoinStatisticsCatalogUsage {
 		MaxEntries: catalog.maxEntries,
 		MaxBytes: catalog.maxBytes,
 	}
+}
+
+type joinStatisticsCatalogEvictionCandidate struct {
+	name  string
+	order uint64
+	bytes int64
+}
+
+// planJoinStatisticsCatalogEvictions computes a FIFO eviction plan without
+// mutating entries. Sorting candidates once avoids rescanning the map for
+// every eviction when a publication must free many snapshots.
+func planJoinStatisticsCatalogEvictions(
+	entries map[string]joinStatisticsCatalogEntry,
+	replacingName string,
+	replacing bool,
+	baseBytes int64,
+	incomingBytes int64,
+	maxEntries int,
+	maxBytes int64,
+) ([]string, int64, error) {
+	candidates := make([]joinStatisticsCatalogEvictionCandidate, 0, len(entries))
+	for name, entry := range entries {
+		if replacing && name == replacingName {
+			continue
+		}
+		candidates = append(candidates, joinStatisticsCatalogEvictionCandidate{
+			name: name, order: entry.order, bytes: entry.snapshot.EstimatedBytes,
+		})
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].order == candidates[j].order {
+			return candidates[i].name < candidates[j].name
+		}
+		return candidates[i].order < candidates[j].order
+	})
+
+	projectedEntries := len(entries) - boolInt(replacing)
+	evictions := make([]string, 0)
+	for projectedEntries >= maxEntries || baseBytes > maxBytes-incomingBytes {
+		if len(evictions) >= len(candidates) {
+			return nil, 0, fmt.Errorf("statistics catalog cannot satisfy capacity constraints")
+		}
+		candidate := candidates[len(evictions)]
+		evictions = append(evictions, candidate.name)
+		projectedEntries--
+		baseBytes -= candidate.bytes
+	}
+	return evictions, baseBytes, nil
 }
 
 func containsCatalogName(names []string, target string) bool {
@@ -422,17 +458,11 @@ func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRev
 	}
 	baseBytes := catalog.retainedBytes
 	if exists { baseBytes -= current.snapshot.EstimatedBytes }
-	evictionPlan := make([]string, 0)
-	for (len(catalog.entries)-boolInt(exists)-len(evictionPlan) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
-		oldestName := ""
-		oldestOrder := uint64(math.MaxUint64)
-		for candidate, entry := range catalog.entries {
-			if candidate == name || containsCatalogName(evictionPlan, candidate) { continue }
-			if entry.order < oldestOrder { oldestName, oldestOrder = candidate, entry.order }
-		}
-		if oldestName == "" { return 0, false, fmt.Errorf("statistics catalog cannot satisfy capacity constraints") }
-		evictionPlan = append(evictionPlan, oldestName)
-		baseBytes -= catalog.entries[oldestName].snapshot.EstimatedBytes
+	evictionPlan, baseBytes, err := planJoinStatisticsCatalogEvictions(
+		catalog.entries, name, exists, baseBytes, estimatedBytes, catalog.maxEntries, catalog.maxBytes,
+	)
+	if err != nil {
+		return 0, false, err
 	}
 	for _, evictedName := range evictionPlan {
 		delete(catalog.entries, evictedName)
