@@ -30,6 +30,25 @@ type joinAdaptiveDecisionCandidateKey struct {
 type joinAdaptiveDecisionWorkloadIndex struct {
 	bySequence map[uint64]JoinAdaptiveDecisionRecord
 	candidateExecutions map[joinAdaptiveDecisionCandidateKey]struct{}
+	parent *joinAdaptiveDecisionWorkloadIndex
+}
+
+func (index *joinAdaptiveDecisionWorkloadIndex) recordAtSequence(sequence uint64) (JoinAdaptiveDecisionRecord, bool) {
+	for current := index; current != nil; current = current.parent {
+		if record, ok := current.bySequence[sequence]; ok {
+			return record, true
+		}
+	}
+	return JoinAdaptiveDecisionRecord{}, false
+}
+
+func (index *joinAdaptiveDecisionWorkloadIndex) hasCandidateExecution(key joinAdaptiveDecisionCandidateKey) bool {
+	for current := index; current != nil; current = current.parent {
+		if _, ok := current.candidateExecutions[key]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func newJoinAdaptiveDecisionWorkloadIndex(history []JoinAdaptiveDecisionRecord) *joinAdaptiveDecisionWorkloadIndex {
@@ -86,7 +105,7 @@ func validateJoinAdaptiveDecisionAppendIndexed(record JoinAdaptiveDecisionRecord
 	latest := history[len(history)-1]
 	if record.Sequence <= latest.Sequence {
 		if index != nil {
-			if previous, ok := index.bySequence[record.Sequence]; ok {
+			if previous, ok := index.recordAtSequence(record.Sequence); ok {
 				if record == previous {
 					return true, nil
 				}
@@ -126,7 +145,7 @@ func validateJoinAdaptiveDecisionAppendIndexed(record JoinAdaptiveDecisionRecord
 	}
 	key := joinAdaptiveDecisionCandidateKey{planID: record.CandidatePlanID, executionID: record.CandidateExecutionID}
 	if index != nil {
-		if _, exists := index.candidateExecutions[key]; exists {
+		if index.hasCandidateExecution(key) {
 			return false, fmt.Errorf("Join adaptive decision repeats candidate execution evidence")
 		}
 	} else {
