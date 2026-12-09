@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"math"
 	"reflect"
 	"testing"
 )
@@ -32,7 +31,7 @@ func TestJoinStatisticsCatalogCounterExhaustionIsAtomic(t *testing.T) {
 
 				catalog.mu.Lock()
 				if counter == "revision" {
-					catalog.nextRevision = math.MaxUint64
+					catalog.nextRevision = ^uint64(0)
 				} else {
 					catalog.nextOrder = math.MaxUint64
 				}
