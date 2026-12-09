@@ -1801,3 +1801,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a 1,024-candidate benchmark comparing `sort.Slice` and `slices.SortFunc`, reporting allocations.
 - [ ] Run correctness tests and the sorting benchmark on a functioning Go runner.
 - [ ] Keep or revert the implementation based on measured latency and allocation results.
+
+
+# P10-1558 — Single-pass comparator and scale benchmarks
+
+- [x] Replace the generic-sort adapter that called the boolean comparator up to twice with a three-way comparator that evaluates work, stable relation order, and signature once.
+- [x] Keep the existing boolean `less` comparator for heap/reservation behavior; use the three-way comparator only for continuation sorting.
+- [x] Expand the sorting benchmark to 128, 512, 1,024, 2,048, and 8,192 candidates.
+- [x] Align both benchmark variants to the same work/relation-order/signature ordering.
+- [ ] Run correctness tests and size-scaled sorting benchmarks on a functioning Go runner.
+- [ ] Compare latency and allocations before deciding whether the generic sort path should remain.
