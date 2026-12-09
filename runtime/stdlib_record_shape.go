@@ -114,14 +114,20 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 		}
 	}
 	if policy == "UseNull" {
+		missingCount := int64(0)
 		for _, name := range names {
 			if _, missing := requested[name]; missing {
-				// MissingField.UseNull adds retained output fields after the
-				// initial workspace reservation. Charge each appended field and
-				// thunk before growing the result slice.
-				if err := reserveRecordOperationStorage(context, "Record.SelectFields missing-field output", 1, 96); err != nil {
-					return Value{}, err
-				}
+				missingCount++
+			}
+		}
+		// Reserve all retained missing-field output before the first append.
+		// This keeps a rejected multi-field operation from partially charging
+		// its output budget.
+		if err := reserveRecordOperationStorage(context, "Record.SelectFields missing-field output", missingCount, 96); err != nil {
+			return Value{}, err
+		}
+		for _, name := range names {
+			if _, missing := requested[name]; missing {
 				if err := context.HostContext().Err(); err != nil {
 					return Value{}, err
 				}
