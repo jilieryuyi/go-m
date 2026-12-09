@@ -33,7 +33,6 @@ func TestJoinOrderFrontierDiscardedSignatureFIFOEvictionDifferential(t *testing.
 	for index := 0; index < 96; index++ {
 		original := states[index*3]
 		original.work = uint64(1 + index%11)
-		original.rows += 10_000
 		states = append(states, original)
 	}
 
