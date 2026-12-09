@@ -370,25 +370,19 @@ type joinHistogramFrequencyCount struct {
 // expands the event multisets into per-event temporary slices.
 func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uint64]uint64) ([]uint64, error) {
 	maxInt := int(^uint(0) >> 1)
-	retained := make([]uint64, 0, len(existing))
-	for _, frequency := range existing {
-		if count := removed[frequency]; count > 0 {
-			if count == 1 {
-				delete(removed, frequency)
-			} else {
-				removed[frequency] = count - 1
-			}
-			continue
-		}
-		retained = append(retained, frequency)
-	}
-	for frequency, count := range removed {
-		if count > 0 {
-			return nil, fmt.Errorf("removal frequency %d exceeds existing histogram multiplicity by %d", frequency, count)
-		}
-	}
+	removedFrequencies := make([]joinHistogramFrequencyCount, 0, len(removed))
 	addedFrequencies := make([]joinHistogramFrequencyCount, 0, len(added))
-	addedTotal := 0
+	removedTotal, addedTotal := 0, 0
+	for frequency, count := range removed {
+		if count == 0 {
+			return nil, fmt.Errorf("removal frequency %d has zero multiplicity", frequency)
+		}
+		if count > uint64(maxInt-removedTotal) {
+			return nil, fmt.Errorf("removed histogram event count exceeds maximum slice length")
+		}
+		removedTotal += int(count)
+		removedFrequencies = append(removedFrequencies, joinHistogramFrequencyCount{frequency: frequency, count: count})
+	}
 	for frequency, count := range added {
 		if count == 0 {
 			return nil, fmt.Errorf("addition frequency %d has zero multiplicity", frequency)
@@ -399,31 +393,95 @@ func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uin
 		addedTotal += int(count)
 		addedFrequencies = append(addedFrequencies, joinHistogramFrequencyCount{frequency: frequency, count: count})
 	}
-	if addedTotal > maxInt-len(retained) {
+	if removedTotal > len(existing) {
+		return nil, fmt.Errorf("removed histogram event count %d exceeds existing histogram length %d", removedTotal, len(existing))
+	}
+	if addedTotal > maxInt-(len(existing)-removedTotal) {
 		return nil, fmt.Errorf("final histogram length exceeds maximum slice length")
 	}
-	slices.SortFunc(addedFrequencies, func(a, b joinHistogramFrequencyCount) int {
-		return compareUint64Descending(a.frequency, b.frequency)
-	})
-	merged := make([]uint64, 0, len(retained)+addedTotal)
-	retainedIndex, addedIndex := 0, 0
-	for retainedIndex < len(retained) && addedIndex < len(addedFrequencies) {
-		if retained[retainedIndex] >= addedFrequencies[addedIndex].frequency {
-			merged = append(merged, retained[retainedIndex])
-			retainedIndex++
+	sortCounts := func(values []joinHistogramFrequencyCount) {
+		slices.SortFunc(values, func(a, b joinHistogramFrequencyCount) int {
+			return compareUint64Descending(a.frequency, b.frequency)
+		})
+	}
+	sortCounts(removedFrequencies)
+	sortCounts(addedFrequencies)
+
+	// Stream retained source frequencies while consuming the sorted removal
+	// multiset. No full-size retained copy or per-event expansion is needed.
+	existingIndex, removedIndex := 0, 0
+	removedRemaining := uint64(0)
+	if len(removedFrequencies) > 0 {
+		removedRemaining = removedFrequencies[0].count
+	}
+	nextRetained := func() (uint64, bool, error) {
+		for existingIndex < len(existing) {
+			frequency := existing[existingIndex]
+			existingIndex++
+			for removedIndex < len(removedFrequencies) && removedFrequencies[removedIndex].frequency > frequency {
+				return 0, false, fmt.Errorf("removal frequency %d is absent from existing histogram", removedFrequencies[removedIndex].frequency)
+			}
+			if removedIndex < len(removedFrequencies) && removedFrequencies[removedIndex].frequency == frequency {
+				removedRemaining--
+				if removedRemaining == 0 {
+					removedIndex++
+					if removedIndex < len(removedFrequencies) {
+						removedRemaining = removedFrequencies[removedIndex].count
+					}
+				}
+				continue
+			}
+			return frequency, true, nil
+		}
+		if removedIndex < len(removedFrequencies) {
+			return 0, false, fmt.Errorf("removal frequency %d exceeds existing histogram multiplicity", removedFrequencies[removedIndex].frequency)
+		}
+		return 0, false, nil
+	}
+
+	merged := make([]uint64, 0, len(existing)-removedTotal+addedTotal)
+	retainedFrequency, hasRetained, err := nextRetained()
+	if err != nil {
+		return nil, err
+	}
+	addedIndex := 0
+	addedRemaining := uint64(0)
+	if len(addedFrequencies) > 0 {
+		addedRemaining = addedFrequencies[0].count
+	}
+	for hasRetained && addedIndex < len(addedFrequencies) {
+		if retainedFrequency >= addedFrequencies[addedIndex].frequency {
+			merged = append(merged, retainedFrequency)
+			retainedFrequency, hasRetained, err = nextRetained()
+			if err != nil { return nil, err }
 			continue
 		}
-		entry := addedFrequencies[addedIndex]
-		for i := uint64(0); i < entry.count; i++ {
-			merged = append(merged, entry.frequency)
+		merged = append(merged, addedFrequencies[addedIndex].frequency)
+		addedRemaining--
+		if addedRemaining == 0 {
+			addedIndex++
+			if addedIndex < len(addedFrequencies) {
+				addedRemaining = addedFrequencies[addedIndex].count
+			}
 		}
-		addedIndex++
 	}
-	merged = append(merged, retained[retainedIndex:]...)
-	for ; addedIndex < len(addedFrequencies); addedIndex++ {
-		entry := addedFrequencies[addedIndex]
-		for i := uint64(0); i < entry.count; i++ {
-			merged = append(merged, entry.frequency)
+	if hasRetained {
+		merged = append(merged, retainedFrequency)
+		for {
+			frequency, ok, nextErr := nextRetained()
+			if nextErr != nil { return nil, nextErr }
+			if !ok { break }
+			merged = append(merged, frequency)
+		}
+	}
+	for addedIndex < len(addedFrequencies) {
+		merged = append(merged, addedFrequencies[addedIndex].frequency)
+		addedRemaining--
+		if addedRemaining == 0 {
+			addedIndex++
+			if addedIndex < len(addedFrequencies) {
+				addedRemaining = addedFrequencies[addedIndex].count
+			}
 		}
 	}
 	return merged, nil
