@@ -1746,3 +1746,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare fresh-workspace-per-state behavior with one workspace reused across the complete sequence.
 - [ ] Run repeated benchmark samples with allocation reporting on a functioning Go runner.
 - [ ] Compare results with the stable-shape benchmark before considering production changes.
+
+
+# P10-1552 — Frontier candidate signature cache validation
+
+- [x] Add a regression proving cached signatures remain stable while the shared signature workspace is reused for other candidate shapes.
+- [x] Cover multiple candidate indices and exact statistics/value-frequency payloads.
+- [x] Add a three-pass benchmark comparing on-demand signature recomputation with prepared per-candidate signature caching.
+- [ ] Run correctness tests and repeated allocation/latency samples on a functioning Go runner.
+- [ ] Keep the cache opt-in; do not add O(candidate-count) retained strings to the single-pass production path without benchmark evidence.
