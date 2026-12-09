@@ -2331,3 +2331,20 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify retry repeats the durability barrier without reporting another repair.
 - [x] Reopen and verify exact histories and JSONL cardinality.
 - [ ] Run focused Go test, full suite, race detector, and vet on a functioning runner.
+
+
+# P10-1816 — Recovery and concurrent multi-workload AppendBatch
+
+- [x] Pause recovery after file sync and before directory sync while holding the lifecycle gate.
+- [x] Start a stale second repository's two-workload AppendBatch and observe its gate acquisition attempt.
+- [x] Release recovery and verify the batch refreshes and appends both continuations.
+- [x] Reopen and validate exact workload histories and JSONL row count.
+- [ ] Run focused test, full suite, race detector, and vet on a functioning Go runner.
+
+# P10-1817 — Recovery and concurrent compaction
+
+- [x] Pause compaction after atomic rename and before directory sync while holding the lifecycle gate.
+- [x] Start recovery on a second repository and observe its gate acquisition attempt.
+- [x] Verify recovery refreshes from the compacted replacement after the barrier completes.
+- [x] Verify the recovering instance and fresh open expose the same retained checkpoint.
+- [ ] Run focused test, full suite, race detector, and vet on a functioning Go runner.
