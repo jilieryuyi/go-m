@@ -418,3 +418,96 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentBatchesRejectOutOfOrderAcro
 	}
 }
 
+
+
+// joinAdaptiveDecisionAppendFaultFile injects failures at the descriptor boundary
+// while preserving the real file's seek, sync, and close behavior.
+type joinAdaptiveDecisionAppendFaultFile struct {
+	joinAdaptiveDecisionAppendFile
+	writeErr error
+	truncateErr error
+}
+
+func (file *joinAdaptiveDecisionAppendFaultFile) Write(payload []byte) (int, error) {
+	written := len(payload)
+	if written > 7 {
+		written = 7
+	}
+	n, err := file.joinAdaptiveDecisionAppendFile.Write(payload[:written])
+	if err != nil {
+		return n, err
+	}
+	return n, file.writeErr
+}
+
+func (file *joinAdaptiveDecisionAppendFaultFile) Truncate(size int64) error {
+	if file.truncateErr != nil {
+		return file.truncateErr
+	}
+	return file.joinAdaptiveDecisionAppendFile.Truncate(size)
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchReportsRollbackFailureAndCanRecover(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batch-rollback-failure.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := makeAppendCloneFixture(t, "rollback-failure", 1)[0]
+	if err := repository.Append(baseline); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeFailure := fmt.Errorf("injected partial write failure")
+	rollbackFailure := fmt.Errorf("injected truncate failure")
+	repository.appendJournalBytes = func(file joinAdaptiveDecisionAppendFile, payload []byte) (os.FileInfo, error) {
+		faultFile := &joinAdaptiveDecisionAppendFaultFile{
+			joinAdaptiveDecisionAppendFile: file,
+			writeErr: writeFailure,
+			truncateErr: rollbackFailure,
+		}
+		return appendJoinAdaptiveDecisionBytesWithInfo(faultFile, payload)
+	}
+	next := makeAppendCloneFixture(t, "rollback-failure", 2)[1]
+	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{next, makeAppendCloneFixture(t, "rollback-failure-other", 1)[0]}); err == nil {
+		t.Fatal("expected append and rollback failures to be reported")
+	} else {
+		if !strings.Contains(err.Error(), writeFailure.Error()) || !strings.Contains(err.Error(), rollbackFailure.Error()) {
+			t.Fatalf("append error does not preserve both failure causes: %v", err)
+		}
+	}
+	if _, err := repository.Snapshot(baseline.WorkloadID); err == nil {
+		t.Fatal("snapshot unexpectedly accepted the unterminated partial journal tail")
+	}
+	partial, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(partial) <= len(before) || !strings.HasPrefix(string(partial), string(before)) {
+		t.Fatalf("expected the injected rollback failure to leave only an appended tail; before=%d after=%d", len(before), len(partial))
+	}
+
+	repository.appendJournalBytes = nil
+	repaired, err := repository.RecoverInterruptedAppend()
+	if err != nil {
+		t.Fatalf("recover after reported rollback failure: %v", err)
+	}
+	if !repaired {
+		t.Fatal("expected recovery to discard the incomplete appended tail")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatalf("recovery did not restore the original journal bytes: got %d bytes, want %d", len(after), len(before))
+	}
+	history, err := repository.Snapshot(baseline.WorkloadID)
+	if err != nil || len(history) != 1 || history[0] != baseline {
+		t.Fatalf("history after recovery=%+v, err=%v", history, err)
+	}
+}
