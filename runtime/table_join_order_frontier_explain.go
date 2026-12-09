@@ -69,7 +69,9 @@ func buildJoinOrderCandidateAncestry(lineage *joinOrderDPLineage, relations []Jo
 	for node := lineage; node != nil; node = node.parent { depth++ }
 	start := depth - joinOrderFrontierExplainAncestryDepthLimit
 	if start < 0 { start = 0 }
-	nodes := make([]*joinOrderDPLineage, 0, minInt(depth, joinOrderFrontierExplainAncestryDepthLimit))
+	capacity := depth
+	if capacity > joinOrderFrontierExplainAncestryDepthLimit { capacity = joinOrderFrontierExplainAncestryDepthLimit }
+	nodes := make([]*joinOrderDPLineage, 0, capacity)
 	for node := lineage; node != nil; node = node.parent {
 		if len(nodes) < joinOrderFrontierExplainAncestryDepthLimit { nodes = append(nodes, node) }
 	}
