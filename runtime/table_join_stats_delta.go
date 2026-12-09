@@ -162,7 +162,7 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 			return TableJoinStatistics{}, fmt.Errorf("complete key vector %q has no current frequency map", key)
 		}
 		if shareUnchanged {
-			_, alreadyOwned := struct{}{}, false
+			alreadyOwned := false
 			if workspace != nil {
 				_, alreadyOwned = workspace.ownedDistributions[key]
 			}
