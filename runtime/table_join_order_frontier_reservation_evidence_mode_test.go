@@ -393,3 +393,31 @@ func TestJoinOrderReservationDisjointKeyFixtureExpandsAcrossCandidates(t *testin
 		t.Fatalf("union key count = %d, want %d", got, want)
 	}
 }
+
+
+func TestJoinOrderReservationKeyOverlapRatioFixtureHasExpectedUnion(t *testing.T) {
+	const candidates = 37
+	const keysPerCandidate = 8
+	for _, overlapPercent := range []int{0, 25, 50, 75, 100} {
+		t.Run(fmt.Sprintf("overlap_%d_percent", overlapPercent), func(t *testing.T) {
+			states := joinOrderFrontierReservationOverlapRatioStates(candidates, keysPerCandidate, overlapPercent)
+			sharedKeys := keysPerCandidate * overlapPercent / 100
+			wantUnion := sharedKeys + candidates*(keysPerCandidate-sharedKeys)
+			union := make(map[string]struct{}, wantUnion)
+			for candidateIndex, state := range states {
+				if len(state.distinct) != keysPerCandidate {
+					t.Fatalf("candidate %d has %d keys, want %d", candidateIndex, len(state.distinct), keysPerCandidate)
+				}
+				for key, ndv := range state.distinct {
+					if ndv != state.rows {
+						t.Fatalf("candidate %d key %q has NDV %d, want rows %d", candidateIndex, key, ndv, state.rows)
+					}
+					union[key] = struct{}{}
+				}
+			}
+			if got := len(union); got != wantUnion {
+				t.Fatalf("union key count = %d, want %d (overlap %d%%)", got, wantUnion, overlapPercent)
+			}
+		})
+	}
+}
