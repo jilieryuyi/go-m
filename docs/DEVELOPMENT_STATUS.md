@@ -1,3 +1,7 @@
+## P10-1531 — Fuzz coverage for single-frequency histogram merge
+
+Added a bounded fuzz target that compares compact-count single-frequency merges with the expanded-event reference implementation, seeded with empty, repeated, and mixed-frequency inputs. Added a dedicated one-minute GitHub Actions fuzz campaign. Runner allocation is still failing before any steps execute (`runner_id=0`), so compilation and all test/benchmark results remain unverified. Details: docs/P10-1531.md.
+
 ## P10-1530 — Histogram merge boundary coverage and benchmarks
 
 Added explicit descending-order boundary tests for the single-frequency path (prepend, middle insert, append, equal bucket, full replacement, empty source, and full removal), plus a benchmark comparing the specialized path with expanded-event reference merging at 256/4,096/65,536 buckets. The benchmark reports allocations and throughput but makes no performance claim until executed. Tests/race/vet/benchmarks remain pending a functioning Go runner. Details: docs/P10-1530.md.
