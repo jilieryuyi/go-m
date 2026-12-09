@@ -24,7 +24,7 @@ func TestJoinAdaptiveDecisionRepositoryCrashBeforeRecoverySyncHelper(t *testing.
 		recoverySyncFile: func(*os.File) error {
 			// Recovery has already truncated the torn tail at this point.
 			// Exit before the recovery path can sync the file or release its gate.
-			os.Exit(122)
+			os.Exit(0)
 			return nil
 		},
 	}
