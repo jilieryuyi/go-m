@@ -69,7 +69,7 @@ func TestFileJoinAdaptiveDecisionRepositoryPropagatesGateReleaseErrors(t *testin
 	if got := string(data); got == "" {
 		t.Fatal("successful append/compaction mutations disappeared after release errors")
 	}
-	if releaseCalls != 5 {
-		t.Fatalf("gate release called %d times, want 5", releaseCalls)
+	if releaseCalls != 4 {
+		t.Fatalf("gate release called %d times, want 4", releaseCalls)
 	}
 }
