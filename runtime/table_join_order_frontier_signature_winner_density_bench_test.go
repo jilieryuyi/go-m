@@ -779,7 +779,7 @@ func BenchmarkJoinOrderStatsDenseRowCapCopyOnWriteVersusOverlay(b *testing.B) {
 var joinOrderSignatureWorkspaceSink string
 
 func BenchmarkJoinOrderStateSignatureWorkspaceReuse(b *testing.B) {
-	for _, keyCount := range []int{4, 16, 64} {
+	for _, keyCount := range []int{1, 4, 16, 64} {
 		states := make([]joinOrderDPState, 32)
 		for stateIndex := range states {
 			state := joinOrderDPState{
