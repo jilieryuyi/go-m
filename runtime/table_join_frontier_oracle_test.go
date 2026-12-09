@@ -771,8 +771,8 @@ func TestJoinOrderCyclicRedundantEqualitiesDoNotApplyExtraSelectivity(t *testing
 // TestJoinOrderCompositeKeyExactFrequencyPropagation checks exact frequency
 // matching for a composite equality key, including reversed input orientation.
 func TestJoinOrderCompositeKeyExactFrequencyPropagation(t *testing.T) {
-	leftBuckets := map[string]uint64{"north\x1fretail": 3, "south\fwholesale": 2}
-	rightBuckets := map[string]uint64{"north\x1fretail": 4, "south\fwholesale": 5}
+	leftBuckets := map[string]uint64{"north\x1fretail": 3, "south\x1fwholesale": 2}
+	rightBuckets := map[string]uint64{"north\x1fretail": 4, "south\x1fwholesale": 5}
 	makeRelation := func(name string, buckets map[string]uint64) JoinOrderRelation {
 		var rows, maxFrequency uint64
 		for _, frequency := range buckets {
