@@ -27,6 +27,9 @@ func recordShapeNames(value Value, context *EvaluationContext, operation string)
 // recordRemoveFields returns a lazy record containing all fields not named by
 // the removal set. Field values are never forced while changing record shape.
 func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if len(args) < 2 {
 		return Value{}, fmt.Errorf("Record.RemoveFields requires record and fields")
 	}
@@ -59,7 +62,9 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 	}
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
-		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, err
+		}
 		if _, found := present[name]; !found && policy == "Error" {
 			return Value{}, fmt.Errorf("Record.RemoveFields: field %q not found", name)
 		}
@@ -78,6 +83,9 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 // recordSelectFields preserves input order while selecting requested fields.
 // Duplicate or missing names are errors under MissingField.Error.
 func recordSelectFields(args []Value, context *EvaluationContext) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if len(args) < 2 {
 		return Value{}, fmt.Errorf("Record.SelectFields requires record and fields")
 	}
