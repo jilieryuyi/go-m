@@ -523,3 +523,38 @@ func TestJoinStatisticsCatalogConcurrentLifecyclePreservesAccounting(t *testing.
 		t.Errorf("retained bytes %d exceeds limit %d", catalog.retainedBytes, catalog.maxBytes)
 	}
 }
+
+
+func TestEstimateTableJoinStatisticsBytesIncludesNestedPayloads(t *testing.T) {
+	base := catalogFixtureStatistics("orders", "A", 3)
+	baseBytes, err := estimateTableJoinStatisticsBytes("orders", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expanded := cloneTableJoinStatistics(base)
+	key := joinOrderKeyName([]string{"key"})
+	expanded.CompleteKeyVectors = append(expanded.CompleteKeyVectors, []string{"tenant", "account"})
+	expanded.Relation.DistinctKeys[key+"-extra"] = 2
+	expanded.Relation.MaxKeyFrequency[key+"-extra"] = 2
+	expanded.Relation.KeyFrequencyHistogram[key+"-extra"] = []uint64{1, 2, 3, 4}
+	expanded.Relation.KeyFrequencyByValue[key+"-extra"] = map[string]uint64{
+		"long-value-one": 1,
+		"long-value-two": 2,
+	}
+	expandedBytes, err := estimateTableJoinStatisticsBytes("orders", expanded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expandedBytes <= baseBytes {
+		t.Fatalf("nested payload growth was not reflected: base=%d expanded=%d", baseBytes, expandedBytes)
+	}
+
+	longNameBytes, err := estimateTableJoinStatisticsBytes("orders-with-a-longer-name", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if longNameBytes <= baseBytes {
+		t.Fatalf("snapshot name bytes were not reflected: base=%d longer=%d", baseBytes, longNameBytes)
+	}
+}
