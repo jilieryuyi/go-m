@@ -1,3 +1,7 @@
+## P10-1473 — Relation-only cloning for Join statistics catalog
+
+`GetRelation` no longer deep-clones the complete snapshot and discards `CompleteKeyVectors`; it captures the immutable relation under the shared lock, unlocks, and clones only the relation maps/slices returned to the optimizer. Added `cloneJoinOrderRelation` and reused it in full snapshot cloning to centralize nested-map isolation and remove duplicate copy code. Added mutation-isolation/source-version coverage and an allocation benchmark with 512 complete key vectors. Tests and benchmarks have not yet been executed; no performance result is claimed. Details: docs/P10-1473.md.
+
 ## P10-1472 — Concurrent read paths for Join statistics catalog
 
 Changed the catalog's synchronization primitive to `sync.RWMutex`. `Get`, `GetByRevision`, `Usage`, and `SortedNames` now take shared read locks; publication, invalidation, removal, and compare-and-publish retain exclusive locks. Snapshot cloning remains outside the lock because catalog-owned snapshots are immutable after publication. Added concurrent reader/writer stress coverage and a parallel-read allocation benchmark. Also corrected a mismatched read unlock in `GetByRevision` discovered during the lock conversion, and removed a duplicate `fmt` import in the existing catalog test file. Go tests and benchmarks remain unexecuted; hosted Actions jobs have continued to fail before running steps. Details: docs/P10-1472.md.
