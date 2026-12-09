@@ -931,14 +931,17 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	if len(keys) > 1 {
 		sort.Strings(keys)
 	}
-	capacity := 24 + len(keys)*24 + len(singleKey)
+	// Account for each encoded key exactly once. The previous estimate
+	// reserved an extra fixed allowance per statistics key and counted the
+	// singleton value-frequency key twice, inflating Builder allocations.
+	capacity := 24
+	if len(state.distinct) == 1 {
+		capacity += len(singleKey) + 24
+	}
 	for _, key := range keys { capacity += len(key) + 24 }
-	if len(state.valueFrequency) > 0 {
-		capacity += len(singleValueKey) + 24
-		for key, buckets := range state.valueFrequency {
-			capacity += len(key) + 24
-			for value := range buckets { capacity += len(value) + 24 }
-		}
+	for key, buckets := range state.valueFrequency {
+		capacity += len(key) + 24
+		for value := range buckets { capacity += len(value) + 24 }
 	}
 	var encoded strings.Builder
 	encoded.Grow(capacity)
