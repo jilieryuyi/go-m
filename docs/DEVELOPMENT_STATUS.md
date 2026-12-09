@@ -1,3 +1,7 @@
+## P10-1709 — Signature workspace shape matrix
+
+Audited the signature encoder's scratch-buffer reuse and bounded source-index cache. Added a regression test proving that the empty-string cache sentinel is safe for the zero-value DP state, plus `BenchmarkJoinOrderSignatureWorkspaceShapeMatrix` covering empty, singleton, mixed, wide-key, and wide-distribution states with fresh-versus-reused workspace allocation reporting. Existing encoder behavior already merges sorted key domains, reuses scratch storage, clears string references, and releases oversized buffers; no speculative production change was made. Benchmark and test execution remain pending a functioning CI runner. Details: `docs/P10-1709.md`.
+
 ## P10-1708 — Cache sizing benchmark audit
 
 Corrected the production capacity-estimator comment, clarified the bound tests, and removed per-candidate comparator closure creation from `BenchmarkJoinOrderDiscardedCacheCapacity` by using a named comparator. The benchmark continues to compare default-eight versus candidate-count preallocation across duplicate-heavy and high-cardinality streams. No production allocation policy change is made until `-benchmem` results are available. Latest run `48337319632` failed before runner allocation in all five jobs (`runner_id=0`, zero executed steps); benchmark execution remains pending. Details: `docs/P10-1708.md`.
