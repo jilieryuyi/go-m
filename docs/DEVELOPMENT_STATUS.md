@@ -1,6 +1,6 @@
 ## P10-1458 — Reuse histogram bucket key hashes
 
-Histogram fingerprinting now reuses the bucket key hash when mixing the associated frequency, eliminating a second string-hash pass per bucket while preserving the existing fingerprint values. Added a reference-equivalence regression test and expanded fused grouping/summary equivalence coverage to 512 and 1024 candidates. Test execution remains pending due hosted runner startup failures. Details: docs/P10-1458.md.
+Histogram fingerprinting now reuses the bucket key hash when mixing the associated frequency, eliminating a second string-hash pass per bucket while preserving the existing fingerprint values. Added a reference-equivalence regression test, expanded fused grouping/summary equivalence coverage to 512 and 1024 candidates, and added a legacy-vs-optimized microbenchmark. Test execution remains pending due hosted runner startup failures. Details: docs/P10-1458.md.
 
 ## P10-1457 — Reuse compatibility key fingerprints
 
