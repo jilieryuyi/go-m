@@ -232,3 +232,43 @@ func BenchmarkJoinOrderFrontierReservationWithoutEqualityKeys(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkJoinOrderFrontierReservationNDVOnly isolates high-cardinality
+// NDV winner collection when no frequency histograms are available.
+func BenchmarkJoinOrderFrontierReservationNDVOnly(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096, 8192} {
+		for _, keyCount := range []int{8, 32, 128, 256} {
+			states := make([]joinOrderDPState, count)
+			for index := range states {
+				state := joinOrderDPState{
+					rows: uint64(100 + (index*71)%8191),
+					work: uint64(1 + (index*29)%997),
+					order: []int{index % 29, (index*13 + 7) % 29},
+					distinct: make(map[string]uint64, keyCount),
+				}
+				for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+					key := fmt.Sprintf("ndv-only-key-%03d", keyIndex)
+					state.distinct[key] = uint64(100 + index + keyIndex%7)
+					if index == (keyIndex*11)%count {
+						state.distinct[key] = 1 << 40
+					}
+				}
+				states[index] = state
+			}
+			source := joinOrderFrontierCandidateSource{
+				states: states,
+				workspace: new(joinOrderSignatureWorkspace),
+			}
+			b.Run(fmt.Sprintf("states_%04d/keys_%03d", count, keyCount), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					joinOrderFrontierReservationWinnerBenchmarkSink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, 64, true, nil,
+						)
+				}
+			})
+		}
+	}
+}
