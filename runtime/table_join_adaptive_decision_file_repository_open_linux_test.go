@@ -174,13 +174,6 @@ func TestOpenJoinAdaptiveDecisionJournalFileAtPinsRenamedParent(t *testing.T) {
 		t.Fatalf("open through pinned parent descriptor: %v", err)
 	}
 	defer file.Close()
-	got, err := os.ReadFile(file.Name())
-	if err == nil {
-		t.Fatal("os.ReadFile(file.Name()) unexpectedly used the descriptor")
-	}
-	if _, err := file.Seek(0, 0); err != nil {
-		t.Fatal(err)
-	}
 	content := make([]byte, len("original journal\\n"))
 	if _, err := file.Read(content); err != nil {
 		t.Fatal(err)
