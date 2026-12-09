@@ -199,6 +199,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 				if rollbackErr == nil {
 					rollbackErr = file.Sync()
 				}
+				// A fully synced rollback restores the original bytes; report
+				// repaired only when the failed write may still be observable.
+				repaired = rollbackErr != nil
 				return repaired, fmt.Errorf("terminate recovered Join adaptive decision record: %w", errors.Join(writeErr, rollbackErr))
 			}
 			repaired = true
