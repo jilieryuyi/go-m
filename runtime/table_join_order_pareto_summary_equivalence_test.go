@@ -607,3 +607,50 @@ func BenchmarkJoinOrderHistogramFingerprintScale(b *testing.B) {
 		})
 	}
 }
+
+
+// TestJoinOrderNestedHistogramFingerprintMatchesLegacyAcrossGeneratedMaps
+// differentially checks the optimized hash-reuse implementation against the
+// pre-optimization composition over deterministic sparse and dense maps.
+func TestJoinOrderNestedHistogramFingerprintMatchesLegacyAcrossGeneratedMaps(t *testing.T) {
+	seed := uint64(0x9e3779b97f4a7c15)
+	next := func() uint64 {
+		seed ^= seed << 7
+		seed ^= seed >> 9
+		seed ^= seed << 8
+		return seed
+	}
+
+	for fixture := 0; fixture < 512; fixture++ {
+		values := make(map[string]map[string]uint64)
+		outerCount := int(next() % 12)
+		for outer := 0; outer < outerCount; outer++ {
+			buckets := make(map[string]uint64)
+			bucketCount := int(next() % 24)
+			for bucket := 0; bucket < bucketCount; bucket++ {
+				// Include repeated logical keys to exercise overwrite behavior,
+				// empty maps, zero frequencies, and a wide range of counts.
+				key := fmt.Sprintf("value-%d", next()%32)
+				buckets[key] = next()
+			}
+			values[fmt.Sprintf("histogram-%d", next()%16)] = buckets
+		}
+
+		gotSum, gotXOR, gotMaps, gotBuckets, gotContentSum, gotContentXOR :=
+			joinOrderNestedMapKeyFingerprintWithCounts(values)
+		wantSum, wantXOR, wantContentSum, wantContentXOR :=
+			joinOrderNestedMapKeyFingerprintLegacy(values)
+		wantMaps, wantBuckets := 0, 0
+		for _, buckets := range values {
+			wantMaps++
+			wantBuckets += len(buckets)
+		}
+		if gotSum != wantSum || gotXOR != wantXOR ||
+			gotMaps != wantMaps || gotBuckets != wantBuckets ||
+			gotContentSum != wantContentSum || gotContentXOR != wantContentXOR {
+			t.Fatalf("fixture %d mismatch: got=(%d,%d,%d,%d,%d,%d) want=(%d,%d,%d,%d,%d,%d)",
+				fixture, gotSum, gotXOR, gotMaps, gotBuckets, gotContentSum, gotContentXOR,
+				wantSum, wantXOR, wantMaps, wantBuckets, wantContentSum, wantContentXOR)
+		}
+	}
+}
