@@ -752,3 +752,94 @@ func TestJoinOrderReservationSkewWinnerUsesIndependentBigIntOracle(t *testing.T)
 	}
 }
 
+// TestJoinOrderReservationLargeRandomizedFrontiersMatchReference expands the
+// independent-reference matrix to larger, tie-heavy candidate sets. Low-cardinality
+// work/order ranks force the reservation path to exercise lexical signature
+// tie-breaks, while sparse key statistics and exact duplicates stress winner
+// deduplication and source-index memoization.
+func TestJoinOrderReservationLargeRandomizedFrontiersMatchReference(t *testing.T) {
+	const (
+		scenarios = 18
+		candidateCount = 192
+		keyCount = 16
+	)
+	random := rand.New(rand.NewSource(0x1635a11))
+	stableRank := []int{7, 2, 10, 0, 5, 9, 1, 11, 4, 8, 3, 6}
+	reusedWorkspace := new(joinOrderSignatureWorkspace)
+
+	for scenario := 0; scenario < scenarios; scenario++ {
+		candidates := make([]joinOrderDPRankedState, candidateCount)
+		for index := range candidates {
+			rows := uint64(1 + random.Intn(1_000_000))
+			state := joinOrderDPState{
+				work: uint64(1 + random.Intn(9)),
+				rows: rows,
+				order: []int{random.Intn(12), random.Intn(12), random.Intn(12)},
+				confidenceLineage: uint16(random.Intn(16)),
+				distinct: make(map[string]uint64, 8),
+				maxFrequency: make(map[string]uint64, 8),
+				feedbackApplied: index != 0,
+			}
+			for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+				if random.Intn(4) == 0 {
+					continue
+				}
+				key := fmt.Sprintf("random-key-%02d", keyIndex)
+				ndv := uint64(1 + random.Intn(100_000))
+				state.distinct[key] = ndv
+				switch random.Intn(7) {
+				case 0:
+					state.maxFrequency[key] = 0
+				case 1:
+					state.maxFrequency[key] = math.MaxUint64 - uint64(random.Intn(100))
+				default:
+					state.maxFrequency[key] = uint64(1 + random.Intn(100_000))
+				}
+			}
+			candidates[index] = joinOrderDPRankedState{
+				state: state,
+				signature: joinOrderStateSignature(state),
+			}
+			if index > 0 && index%31 == 0 {
+				candidates[index] = candidates[random.Intn(index)]
+			}
+		}
+		candidates[0].state.feedbackApplied = false
+		candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+		states := make([]joinOrderDPState, len(candidates))
+		for index := range candidates {
+			states[index] = candidates[index].state
+		}
+		for _, capacity := range []int{8, 32, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, stableRank)
+				rankedGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{ranked: candidates},
+					capacity, reserveBaseline, stableRank,
+				)
+				if !reflect.DeepEqual(rankedGot, want) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: ranked result differs from independent reference",
+						scenario, capacity, reserveBaseline)
+				}
+				workspaceGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{states: states, workspace: reusedWorkspace},
+					capacity, reserveBaseline, stableRank,
+				)
+				if !reflect.DeepEqual(workspaceGot, want) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: reused-workspace result differs from independent reference",
+						scenario, capacity, reserveBaseline)
+				}
+				withoutWorkspaceGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{states: states},
+					capacity, reserveBaseline, stableRank,
+				)
+				if !reflect.DeepEqual(withoutWorkspaceGot, want) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: no-workspace result differs from independent reference",
+						scenario, capacity, reserveBaseline)
+				}
+			}
+		}
+	}
+}
+
