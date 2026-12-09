@@ -145,8 +145,13 @@ func TestRecordFieldNamesReservesOutputBeforeAllocation(t *testing.T) {
 		t.Fatalf("exact-budget FieldNames: %v", err)
 	}
 	names, ok := result.List()
-	if !ok || len(names) != 2 || names[0].String() != ""first"" || names[1].String() != ""second"" {
-		t.Fatalf("FieldNames result = %v, want {"first", "second"}", result)
+	if !ok || len(names) != 2 {
+		t.Fatalf("FieldNames result = %v, want two names", result)
+	}
+	first, firstOK := names[0].Text()
+	second, secondOK := names[1].Text()
+	if !firstOK || !secondOK || first != "first" || second != "second" {
+		t.Fatalf("FieldNames values = %q, %q; want first, second", first, second)
 	}
 	if got := admitted.BytesConsumed(); got != wantBytes {
 		t.Fatalf("bytes consumed = %d, want %d", got, wantBytes)
