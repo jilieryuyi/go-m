@@ -995,6 +995,19 @@ func TestJoinOrderStageFingerprintsMatchOracleAcrossRelationPermutations(t *test
 	}
 }
 
+func TestJoinOrderStageFingerprintsReturnEmptyForNoJoinPlan(t *testing.T) {
+	relations, predicates, _, _ := accuracyFixture(t)
+	for _, order := range [][]int{nil, {0}} {
+		got, err := joinOrderStageFingerprints(relations, predicates, order)
+		if err != nil {
+			t.Fatalf("order %v: %v", order, err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("order %v returned fingerprints %v, want none", order, got)
+		}
+	}
+}
+
 func TestJoinOrderStageFingerprintsRejectInvalidOrder(t *testing.T) {
 	relations, predicates, plan, _ := accuracyFixture(t)
 	duplicate := append([]int(nil), plan.RelationOrder...)
