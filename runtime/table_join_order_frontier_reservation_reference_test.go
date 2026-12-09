@@ -1119,21 +1119,36 @@ func TestJoinOrderReservationManyDistinctWinnerIndexesPermutationInvariant(t *te
 		for index, sourceIndex := range order {
 			shuffled[index] = candidates[sourceIndex]
 		}
-		for _, capacity := range []int{8, 32, 64} {
-			for _, reserveBaseline := range []bool{false, true} {
-				want := referenceJoinOrderReservation(shuffled, capacity, reserveBaseline, nil)
-				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-					joinOrderFrontierCandidateSource{ranked: shuffled},
-					capacity, reserveBaseline, nil,
-				)
-				if !reflect.DeepEqual(got, want) {
-					t.Fatalf("permutation=%d capacity=%d baseline=%t: shuffled source differs from independent reference",
-						permutation, capacity, reserveBaseline)
-				}
-				canonicalKey := fmt.Sprintf("%d/%t", capacity, reserveBaseline)
-				if !reflect.DeepEqual(got, canonical[canonicalKey]) {
-					t.Fatalf("permutation=%d capacity=%d baseline=%t: shuffled result differs from canonical source order",
-						permutation, capacity, reserveBaseline)
+		states := make([]joinOrderDPState, len(shuffled))
+		for index := range shuffled {
+			states[index] = shuffled[index].state
+		}
+		sources := []struct {
+			name string
+			source joinOrderFrontierCandidateSource
+		}{
+			{name: "ranked", source: joinOrderFrontierCandidateSource{ranked: shuffled}},
+			{name: "state-workspace", source: joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}},
+			{name: "state-no-workspace", source: joinOrderFrontierCandidateSource{states: states}},
+		}
+		for _, candidateSource := range sources {
+			for _, capacity := range []int{8, 32, 64} {
+				for _, reserveBaseline := range []bool{false, true} {
+					want := referenceJoinOrderReservation(shuffled, capacity, reserveBaseline, nil)
+					got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+						candidateSource.source, capacity, reserveBaseline, nil,
+					)
+					if !reflect.DeepEqual(got, want) {
+						t.Fatalf("source=%s permutation=%d capacity=%d baseline=%t: shuffled source differs from independent reference",
+							candidateSource.name, permutation, capacity, reserveBaseline)
+					}
+					if candidateSource.name == "ranked" {
+						canonicalKey := fmt.Sprintf("%d/%t", capacity, reserveBaseline)
+						if !reflect.DeepEqual(got, canonical[canonicalKey]) {
+							t.Fatalf("permutation=%d capacity=%d baseline=%t: shuffled result differs from canonical source order",
+								permutation, capacity, reserveBaseline)
+						}
+					}
 				}
 			}
 		}
