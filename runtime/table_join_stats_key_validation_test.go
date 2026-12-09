@@ -4,7 +4,7 @@ import "testing"
 
 func TestCollectTableJoinStatisticsRejectsReservedCompositeSeparator(t *testing.T) {
 	const ambiguous = "tenant\x1faccount"
-	table, err := NewTable([]TableColumn{{Name: ambiguous}}, []Value{
+	table, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: ambiguous, Value: TextValue("acme")}),
 	})
 	if err != nil {
