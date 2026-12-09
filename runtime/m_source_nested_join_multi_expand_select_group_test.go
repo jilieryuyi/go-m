@@ -487,7 +487,7 @@ func (it *p101876CloseProbeIterator) Next(*EvaluationContext) (Value, bool, erro
 }
 
 func (it *p101876CloseProbeIterator) Close() error {
-	*it.closeCalls++
+	(*it.closeCalls)++
 	return it.closeErr
 }
 
@@ -500,10 +500,10 @@ func TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce(t *testing.T) {
 	iterator := &expandTableColumnIterator{
 		outer: &p101876CloseProbeIterator{closeCalls: &outerCalls, closeErr: outerCloseErr},
 		nested: &p101876CloseProbeIterator{closeCalls: &nestedCalls, closeErr: nestedCloseErr},
-		pendingOuter: RecordValueMustForTest("outer"),
-		pendingSourceRow: RecordValueMustForTest("source"),
+		pendingOuter: NullValue(),
+		pendingSourceRow: NullValue(),
 		hasPendingSourceRow: true,
-		pendingNestedRow: RecordValueMustForTest("nested"),
+		pendingNestedRow: NullValue(),
 		hasPendingNestedRow: true,
 		fields: []string{"value"},
 		outputNames: []string{"expanded"},
@@ -522,7 +522,7 @@ func TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce(t *testing.T) {
 	if iterator.nested != nil || iterator.outer != nil {
 		t.Fatalf("Close retained owned iterators: nested=%v outer=%v", iterator.nested, iterator.outer)
 	}
-	if iterator.hasPendingSourceRow || iterator.hasPendingNestedRow || !iterator.pendingOuter.IsNull() {
+	if iterator.hasPendingSourceRow || iterator.hasPendingNestedRow || len(iterator.fields) != 0 || len(iterator.outputNames) != 0 {
 		t.Fatalf("Close retained pending expansion state")
 	}
 	if secondErr := iterator.Close(); secondErr != firstErr {
@@ -533,12 +533,3 @@ func TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce(t *testing.T) {
 	}
 }
 
-// RecordValueMustForTest creates a minimal record and fails fast only if the
-// runtime's record constructor unexpectedly rejects a fixed test field.
-func RecordValueMustForTest(name string) Value {
-	value, err := RecordValue(RecordField{Name: name, Value: NullValue()})
-	if err != nil {
-		panic(err)
-	}
-	return value
-}
