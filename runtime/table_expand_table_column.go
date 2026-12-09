@@ -227,7 +227,7 @@ func (it *expandTableColumnIterator) closeNested() error {
 }
 
 func (it *expandTableColumnIterator) Close() error {
-	if it.closed { return it.closeErr }
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.closed = true
 	it.pendingNestedRow = Value{}
 	it.hasPendingNestedRow = false
