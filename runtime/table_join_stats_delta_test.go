@@ -375,3 +375,95 @@ func TestIsUint64Descending(t *testing.T) {
 		})
 	}
 }
+
+
+func TestMergeJoinFrequencyHistogramInPlaceMatchesAllocatingReference(t *testing.T) {
+	rng := rand.New(rand.NewSource(1493))
+	for iteration := 0; iteration < 3000; iteration++ {
+		bucketCount := rng.Intn(96)
+		existing := make([]uint64, bucketCount)
+		for i := range existing {
+			existing[i] = uint64(rng.Intn(24) + 1)
+		}
+		sort.Slice(existing, func(i, j int) bool { return existing[i] > existing[j] })
+		removed := make([]uint64, 0, bucketCount)
+		for _, frequency := range existing {
+			if rng.Intn(5) == 0 {
+				removed = append(removed, frequency)
+			}
+		}
+		added := make([]uint64, rng.Intn(40))
+		for i := range added {
+			added[i] = uint64(rng.Intn(24) + 1)
+		}
+		want := mergeJoinFrequencyHistogram(
+			append([]uint64(nil), existing...),
+			append([]uint64(nil), removed...),
+			append([]uint64(nil), added...),
+		)
+		capacity := len(existing) + len(added)
+		if capacity > 0 {
+			capacity = rng.Intn(capacity+1)
+		}
+		storage := make([]uint64, len(existing), capacity)
+		copy(storage, existing)
+		got := mergeJoinFrequencyHistogramInPlace(storage, append([]uint64(nil), removed...), append([]uint64(nil), added...))
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("iteration %d mismatch: existing=%v removed=%v added=%v got=%v want=%v", iteration, existing, removed, added, got, want)
+		}
+	}
+}
+
+func TestJoinStatisticsDeltaWorkspaceReusesDetachedHistogramAcrossBatch(t *testing.T) {
+	current := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	originalKeyHistogram := append([]uint64(nil), current.Relation.KeyFrequencyHistogram[key]...)
+	originalCompositeHistogram := append([]uint64(nil), current.Relation.KeyFrequencyHistogram[composite]...)
+	workspace := &tableJoinStatisticsDeltaWorkspace{}
+
+	first := TableJoinStatisticsDelta{
+		RowsAdded: 2, RowsRemoved: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"C": 2}, composite: {"tenant-C/account-3": 2},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"B": 1}, composite: {"tenant-B/account-2": 1},
+		},
+	}
+	updated, err := applyTableJoinStatisticsDeltaWithWorkspace(current, first, true, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstHistogram := updated.Relation.KeyFrequencyHistogram[key]
+	if !reflect.DeepEqual(firstHistogram, []uint64{2, 2}) {
+		t.Fatalf("unexpected first histogram: %v", firstHistogram)
+	}
+
+	second := TableJoinStatisticsDelta{
+		RowsAdded: 1, RowsRemoved: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"D": 1}, composite: {"tenant-D/account-4": 1},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"C": 1}, composite: {"tenant-C/account-3": 1},
+		},
+	}
+	updated, err = applyTableJoinStatisticsDeltaWithWorkspace(updated, second, true, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Relation.KeyFrequencyHistogram[key]) == 0 || &updated.Relation.KeyFrequencyHistogram[key][0] != &firstHistogram[0] {
+		t.Fatal("subsequent batch delta did not reuse the detached histogram backing array")
+	}
+	if !reflect.DeepEqual(updated.Relation.KeyFrequencyHistogram[key], []uint64{2, 1, 1}) {
+		t.Fatalf("unexpected second histogram: %v", updated.Relation.KeyFrequencyHistogram[key])
+	}
+	if !reflect.DeepEqual(current.Relation.KeyFrequencyHistogram[key], originalKeyHistogram) ||
+		!reflect.DeepEqual(current.Relation.KeyFrequencyHistogram[composite], originalCompositeHistogram) {
+		t.Fatal("batch histogram reuse mutated the published source snapshot")
+	}
+	if err := ValidateTableJoinStatistics(updated); err != nil {
+		t.Fatalf("workspace result is invalid: %v", err)
+	}
+}
