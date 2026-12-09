@@ -1194,3 +1194,54 @@ func TestJoinOrderReservationWithoutEqualityKeysMatchesReference(t *testing.T) {
 	}
 }
 
+
+// TestJoinOrderReservationNDVOnlySkipsSkewEvidenceMatchesReference verifies
+// that omitting frequency histograms does not alter NDV reservations. The
+// fixture deliberately gives every candidate several distinct-key entries
+// while leaving maxFrequency nil, exercising the per-candidate skew bypass.
+func TestJoinOrderReservationNDVOnlySkipsSkewEvidenceMatchesReference(t *testing.T) {
+	const candidateCount, keyCount = 128, 96
+	candidates := make([]joinOrderDPRankedState, candidateCount)
+	states := make([]joinOrderDPState, candidateCount)
+	for index := range candidates {
+		state := joinOrderDPState{
+			work: uint64(1 + (index*29)%997),
+			rows: uint64(100 + (index*71)%8191),
+			order: []int{index % 29, (index*13 + 7) % 29},
+			confidenceLineage: uint16((index * 17) % 32),
+			distinct: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("ndv-only-key-%03d", keyIndex)
+			state.distinct[key] = uint64(100 + index + keyIndex%7)
+			if index == (keyIndex*11)%candidateCount {
+				state.distinct[key] = 1 << 40
+			}
+		}
+		candidates[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+		states[index] = state
+	}
+	sources := []struct {
+		name string
+		source joinOrderFrontierCandidateSource
+	}{
+		{name: "ranked", source: joinOrderFrontierCandidateSource{ranked: candidates}},
+		{name: "state-workspace", source: joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}},
+		{name: "state-no-workspace", source: joinOrderFrontierCandidateSource{states: states}},
+	}
+	for _, candidateSource := range sources {
+		for _, capacity := range []int{8, 32, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					candidateSource.source, capacity, reserveBaseline, nil,
+				)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("source=%s capacity=%d baseline=%t: NDV-only reservation differs from independent reference",
+						candidateSource.name, capacity, reserveBaseline)
+				}
+			}
+		}
+	}
+}
+
