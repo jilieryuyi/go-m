@@ -232,8 +232,8 @@ func BenchmarkJoinOrderPredicateDensityMatrix(b *testing.B) {
 				adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
 				adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
 			}
-			prefix := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
-			candidate := 11
+			prefix := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
+			candidate := 0
 			b.Run(name+"/adjacency", func(b *testing.B) {
 				result := make([]int, 0, len(predicates))
 				b.ReportAllocs()
