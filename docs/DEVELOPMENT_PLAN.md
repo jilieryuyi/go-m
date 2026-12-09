@@ -1,3 +1,10 @@
+# P10-1654 — Remove obsolete Join uniform-winner helper
+
+- [x] Remove the unused local helper that duplicated the active shared NDV/Skew uniform-stage classification.
+- [x] Preserve the active shared classification, first-winner seeding, unique-index collection, and reservation order.
+- [ ] Verify compilation and focused Join reservation differential tests.
+- [ ] Verify full tests, vet, race detector, and fuzz jobs through GitHub Actions.
+
 # P10-1653 — Remove redundant Join winner deduplication
 
 - [x] Remove redundant source-index deduplication from the downstream Signature collector; its inputs are already unique.
