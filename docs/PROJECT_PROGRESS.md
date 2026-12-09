@@ -1,3 +1,13 @@
+## P10-1358 — Join optimizer explain projection
+
+Added a typed, versioned explain report that joins the logical table plan,
+selected optimizer plan, per-stage cardinality evidence/coverage, and exact
+prefix feedback diagnostics. The report includes stable fingerprints, relation
+order, estimated work, heuristic/fallback metadata, and a deterministic JSON
+serializer. Returned plan data is detached; the API does not run or alter
+optimization. Tests were authored; Go execution validation remains unverified.
+See `docs/P10-1358.md`.
+
 ## P10-1357 — Explainable planner diagnostics for Join stage feedback
 
 Added a side-effect-free diagnostic projection from feedback evidence onto an
