@@ -22,6 +22,12 @@ func TestJoinAdaptiveDecisionRepositoryCrashDuringAppendHelper(t *testing.T) {
 	if path == "" {
 		os.Exit(111)
 	}
+	// Match the production writer lifecycle: acquire the shared process gate.
+	// os.Exit below intentionally skips release; the kernel must release the
+	// process-owned lock when the child terminates.
+	if _, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(filepath.Dir(path)); err != nil {
+		os.Exit(117)
+	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		os.Exit(112)
