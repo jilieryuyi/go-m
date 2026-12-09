@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestJoinOrderStatsNeedRowCap(t *testing.T) {
 	tests := []struct {
@@ -90,6 +93,39 @@ func TestJoinOrderStatsNeedRowCap(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := joinOrderStatsNeedRowCap(test.state, test.rows); got != test.want {
 				t.Fatalf("joinOrderStatsNeedRowCap() = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
+
+func BenchmarkJoinOrderStatsNeedRowCap(b *testing.B) {
+	for _, size := range []int{0, 1, 64, 256} {
+		distinct := make(map[string]uint64, size)
+		maxFrequency := make(map[string]uint64, size)
+		for i := 0; i < size; i++ {
+			key := fmt.Sprintf("key-%d", i)
+			distinct[key] = uint64(i + 1)
+			maxFrequency[key] = uint64(i + 1)
+		}
+		b.Run(fmt.Sprintf("entries_%d/empty_or_bounded", size), func(b *testing.B) {
+			state := joinOrderDPState{
+				rows: 1000, distinct: distinct, maxFrequency: maxFrequency,
+				statisticsBoundedByRows: true,
+			}
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				_ = joinOrderStatsNeedRowCap(state, 1000)
+			}
+		})
+		b.Run(fmt.Sprintf("entries_%d/selective", size), func(b *testing.B) {
+			state := joinOrderDPState{
+				rows: 1000, distinct: distinct, maxFrequency: maxFrequency,
+				statisticsBoundedByRows: true,
+			}
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				_ = joinOrderStatsNeedRowCap(state, 500)
 			}
 		})
 	}
