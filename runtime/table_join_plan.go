@@ -3069,7 +3069,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return candidateForIndex(index, source.stateAt(index))
 	}
 	// Candidate states at one DP stage usually share the same statistics
-	// key shape. Seed the per-key winner map from the first candidate.
+	// key shape. Seed the per-key winner storage from the first candidate.
+	// NDV-only stages use a compact value type that does not reserve space for
+	// the unused Skew winner fields. If histogram evidence appears later in a
+	// mixed source, promote the accumulated NDV winners exactly once.
+	type ndvKeyWinner struct {
+		highestIndexPlusOne int
+		highestNDV uint64
+	}
 	sourceLen := source.len()
 	keyCapacity := 0
 	var firstItem joinOrderDPRankedState
@@ -3077,12 +3084,12 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		// Reuse the first scan record rather than fetching index zero once
 		// for capacity and again when the reservation scan begins.
 		firstItem = source.stateAt(0)
-		// byKey is populated exclusively by iterating distinct. maxFrequency
-		// is only probed for those keys, so its unrelated entries must not
-		// inflate the map's initial allocation.
+		// Winner storage is populated exclusively by iterating distinct.
+		// maxFrequency is only probed for those keys.
 		keyCapacity = len(firstItem.state.distinct)
 	}
-	byKey := make(map[string]keyWinners, keyCapacity)
+	var byKey map[string]keyWinners
+	ndvOnlyByKey := make(map[string]ndvKeyWinner, keyCapacity)
 
 	lessScannedCandidate := func(index int, candidate *joinOrderDPRankedState, otherIndex int) bool {
 		other := source.stateAt(otherIndex)
@@ -3122,18 +3129,43 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		// candidates may carry hundreds of keys, but need no frequency probes.
 		maxFrequency := item.state.maxFrequency
 		if len(maxFrequency) == 0 {
-			// Keep the NDV-only loop free of a per-key histogram branch. This
-			// is the common shape for plans without frequency feedback.
-			for key, ndv := range item.state.distinct {
-				winners := byKey[key]
-				if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
-					(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndexPlusOne-1)) {
-					winners.highestIndexPlusOne = i + 1
-					winners.highestNDV = ndv
-					byKey[key] = winners
+			// Keep the NDV-only loop free of histogram probes. Its map values
+			// contain only the source index and NDV, not unused Skew fields.
+			if byKey == nil {
+				for key, ndv := range item.state.distinct {
+					winners := ndvOnlyByKey[key]
+					if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
+						(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndexPlusOne-1)) {
+						winners.highestIndexPlusOne = i + 1
+						winners.highestNDV = ndv
+						ndvOnlyByKey[key] = winners
+					}
+				}
+			} else {
+				for key, ndv := range item.state.distinct {
+					winners := byKey[key]
+					if winners.highestIndexPlusOne == 0 || ndv > winners.highestNDV ||
+						(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndexPlusOne-1)) {
+						winners.highestIndexPlusOne = i + 1
+						winners.highestNDV = ndv
+						byKey[key] = winners
+					}
 				}
 			}
 		} else {
+			if byKey == nil {
+				// A mixed source may introduce histogram evidence after
+				// NDV-only candidates. Promote the compact records before
+				// processing this candidate so prior NDV winners are retained.
+				byKey = make(map[string]keyWinners, len(ndvOnlyByKey)+len(item.state.distinct))
+				for key, winner := range ndvOnlyByKey {
+					byKey[key] = keyWinners{
+						highestIndexPlusOne: winner.highestIndexPlusOne,
+						highestNDV: winner.highestNDV,
+					}
+				}
+				ndvOnlyByKey = nil
+			}
 			for key, ndv := range item.state.distinct {
 				winners := byKey[key]
 				changed := false
@@ -3179,8 +3211,26 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// reservation. Confidence and minimum-row reservations above are the
 	// complete reservation set, so skip winner maps, signature caches,
 	// deduplication, and continuation sorting entirely.
-	if len(byKey) == 0 {
+	keyCount := len(byKey)
+	if byKey == nil {
+		keyCount = len(ndvOnlyByKey)
+	}
+	if keyCount == 0 {
 		return kept
+	}
+	forEachWinner := func(visit func(keyWinners)) {
+		if byKey != nil {
+			for _, winners := range byKey {
+				visit(winners)
+			}
+			return
+		}
+		for _, winners := range ndvOnlyByKey {
+			visit(keyWinners{
+				highestIndexPlusOne: winners.highestIndexPlusOne,
+				highestNDV: winners.highestNDV,
+			})
+		}
 	}
 
 	// A bounded frontier may not have room for every key's preferred NDV
@@ -3193,15 +3243,15 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// index, continuation slice, and sorting them cannot change their order.
 	// Keep the two calls separate because the first reservation may protect
 	// the candidate from eviction during the second one.
-	if len(byKey) == 1 {
-		for _, winners := range byKey {
+	if keyCount == 1 {
+		forEachWinner(func(winners keyWinners) {
 			if winners.highestIndexPlusOne != 0 {
 				reserve(candidateAt(winners.highestIndexPlusOne - 1))
 			}
 			if winners.leastSkewIndexPlusOne != 0 {
 				reserve(candidateAt(winners.leastSkewIndexPlusOne - 1))
 			}
-		}
+		})
 		return kept
 	}
 
@@ -3322,7 +3372,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	}
 	ndvUniformIndex, skewUniformIndex := 0, 0
 	ndvUniform, skewUniform := true, true
-	for _, winners := range byKey {
+	forEachWinner(func(winners keyWinners) {
 		indexPlusOne := winners.highestIndexPlusOne
 		if indexPlusOne != 0 {
 			if ndvUniformIndex == 0 {
@@ -3347,8 +3397,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if !skewUniform {
 				appendUniqueWinnerIndex(indexPlusOne, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
 			}
-		}
-	}
+		
+	})
 	if !ndvUniform && ndvSeenIndexes == nil {
 		ndvWinnerIndexes = make([]int, ndvSmallCount)
 		for i := 0; i < ndvSmallCount; i++ {
