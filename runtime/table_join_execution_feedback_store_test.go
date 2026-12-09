@@ -369,3 +369,74 @@ func TestJoinExecutionFeedbackStoreConcurrentBatchWrites(t *testing.T) {
 		t.Fatalf("concurrent batch stats = %+v", stats)
 	}
 }
+
+
+func TestJoinExecutionFeedbackStorePlanVersionsAreIsolated(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	planA := "version-isolation-a"
+	slotA := joinExecutionFeedbackStoreVersionSlot(planA)
+	planB := ""
+	for i := 0; i < 256; i++ {
+		candidate := fmt.Sprintf("version-isolation-%d", i)
+		if joinExecutionFeedbackStoreVersionSlot(candidate) != slotA {
+			planB = candidate
+			break
+		}
+	}
+	if planB == "" {
+		t.Fatal("failed to find a plan in a distinct generation slot")
+	}
+	slotB := joinExecutionFeedbackStoreVersionSlot(planB)
+	if slotA == slotB {
+		t.Fatal("test plans unexpectedly share a generation slot")
+	}
+
+	if _, err := store.Add(JoinExecutionFeedback{PlanID: planA, ExecutionID: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	versionA := store.versions[slotA]
+	if _, err := store.Add(JoinExecutionFeedback{PlanID: planB, ExecutionID: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if store.versions[slotA] != versionA {
+		t.Fatalf("unrelated plan write changed slot A generation: got %d, want %d", store.versions[slotA], versionA)
+	}
+	if store.versions[slotB] != 1 {
+		t.Fatalf("slot B generation=%d, want 1", store.versions[slotB])
+	}
+}
+
+func TestJoinExecutionFeedbackStoreBatchAdvancesOnlyChangedSlots(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	planA := "batch-version-a"
+	slotA := joinExecutionFeedbackStoreVersionSlot(planA)
+	planB := ""
+	for i := 0; i < 256; i++ {
+		candidate := fmt.Sprintf("batch-version-%d", i)
+		if joinExecutionFeedbackStoreVersionSlot(candidate) != slotA {
+			planB = candidate
+			break
+		}
+	}
+	if planB == "" {
+		t.Fatal("failed to find a plan in a distinct generation slot")
+	}
+	slotB := joinExecutionFeedbackStoreVersionSlot(planB)
+	if _, err := store.Add(JoinExecutionFeedback{PlanID: planA, ExecutionID: "existing"}); err != nil {
+		t.Fatal(err)
+	}
+	beforeA := store.versions[slotA]
+	inserted, err := store.AddBatch([]JoinExecutionFeedback{
+		{PlanID: planA, ExecutionID: "existing"},
+		{PlanID: planB, ExecutionID: "new"},
+	})
+	if err != nil || inserted != 1 {
+		t.Fatalf("AddBatch = (%d, %v), want (1, nil)", inserted, err)
+	}
+	if store.versions[slotA] != beforeA {
+		t.Fatalf("idempotent batch item advanced slot A: got %d, want %d", store.versions[slotA], beforeA)
+	}
+	if store.versions[slotB] != 1 {
+		t.Fatalf("new partition generation=%d, want 1", store.versions[slotB])
+	}
+}
