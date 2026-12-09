@@ -35,6 +35,7 @@ type JoinOrderFrontierDecisionGraph struct {
 	EdgeLimit int `json:"edgeLimit"`
 	OmittedNodes int `json:"omittedNodes"`
 	OmittedEdges int `json:"omittedEdges"`
+	OmittedAncestrySteps int `json:"omittedAncestrySteps"`
 }
 
 // BuildJoinOrderFrontierDecisionGraph deduplicates state nodes by signature
@@ -108,6 +109,7 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 	}
 
 	for _, decision := range frontier.CandidateDecisions {
+		graph.OmittedAncestrySteps += decision.OmittedParentAncestrySteps + decision.OmittedDominatorAncestrySteps
 		parentTail := addAncestry(decision.ParentAncestry, "candidate-ancestry")
 		if decision.ParentSignature != "" && parentTail != decision.ParentSignature {
 			parentRelation := -1
