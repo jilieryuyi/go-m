@@ -84,3 +84,31 @@ func TestAppendPartialWriteRollbackFailureIsRejectedOnReopen(t *testing.T) {
 		t.Fatal("expected repository reopen to reject partial append tail")
 	}
 }
+
+type partialWriteRollbackFile struct {
+	*os.File
+}
+
+func (file partialWriteRollbackFile) Write(p []byte) (int, error) {
+	n := len(p) / 2
+	if n == 0 { n = len(p) }
+	return file.File.Write(p[:n])
+}
+
+func TestAppendPartialWriteSuccessfulRollbackPreservesOldHistoryOnReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollback-preserves-history.jsonl")
+	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+	if err := os.WriteFile(path, append(append([]byte(nil), encoded...), '\\n'), 0600); err != nil { t.Fatal(err) }
+	file, err := os.OpenFile(path, os.O_RDWR, 0600)
+	if err != nil { t.Fatal(err) }
+	err = appendJoinAdaptiveDecisionBytes(partialWriteRollbackFile{File: file}, []byte("{\\"interrupted\\":true}\\n"))
+	if err == nil { t.Fatal("expected short append to report an error") }
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil { t.Fatalf("reopen after successful rollback: %v", err) }
+	history, err := reopened.Snapshot(record.WorkloadID)
+	if err != nil { t.Fatal(err) }
+	if len(history) != 1 || history[0] != record {
+		t.Fatalf("history after rollback=%+v, want original record %+v", history, record)
+	}
+}
