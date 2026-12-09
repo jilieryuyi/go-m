@@ -1,3 +1,4 @@
+- [P10-1683 — Signature-cache policy verification](docs/P10-1683.md)
 - [P10-1682 — Repeated-scan signature-cache benchmark](docs/P10-1682.md)
 - [P10-1681 — Bounded signature-cache policy](docs/P10-1681.md)
 - [P10-1680 — Capacity estimator error audit and adoption gate](docs/P10-1680.md)
