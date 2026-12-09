@@ -110,28 +110,33 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 		policy, err = missingFieldPolicy(args[2])
 		if err != nil { return Value{}, err }
 	}
-	// Reserve all index, duplicate-detection, ordering, and output buffers
-	// together before constructing any of them.
+	// One combined index tracks source positions and duplicate requests.
+	// Its capacity includes unknown names so Ignore and UseNull still detect
+	// repeated requests without a second set allocation.
 	if err := reserveRecordOperationStorage(context, "Record.ReorderFields",
-		int64(len(fields)), 64,
-		int64(len(names)), 72,
+		int64(len(fields))+int64(len(names)), 64,
 		int64(len(fields)+len(names)), 32); err != nil {
 		return Value{}, err
 	}
-	index := make(map[string]int, len(fields))
+	type reorderIndexEntry struct {
+		position int
+		hasField bool
+		requested bool
+	}
+	index := make(map[string]reorderIndexEntry, len(fields)+len(names))
 	for i, field := range fields {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		index[field.Name] = i
+		index[field.Name] = reorderIndexEntry{position:i, hasField:true}
 	}
-	seen := make(map[string]struct{}, len(names))
 	positions := make([]int, 0, len(names))
 	ordered := make([]LazyRecordField, 0, len(names))
 	for _, name := range names {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.ReorderFields: duplicate field %q", name) }
-		seen[name] = struct{}{}
-		position, found := index[name]
-		if !found {
+		entry := index[name]
+		if entry.requested { return Value{}, fmt.Errorf("Record.ReorderFields: duplicate field %q", name) }
+		entry.requested = true
+		index[name] = entry
+		if !entry.hasField {
 			switch policy {
 			case "Ignore": continue
 			case "UseNull":
@@ -141,8 +146,8 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 			default: return Value{}, fmt.Errorf("Record.ReorderFields: field %q not found", name)
 			}
 		}
-		positions = append(positions, position)
-		ordered = append(ordered, fields[position])
+		positions = append(positions, entry.position)
+		ordered = append(ordered, fields[entry.position])
 	}
 	// Destination positions are sorted independently from the requested
 	// field sequence. This preserves M's reorder semantics in O(n log n)
