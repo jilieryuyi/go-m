@@ -357,3 +357,151 @@ func TestOptimizeInnerJoinOrderPublishedStatisticsStayWithinCardinality(t *testi
 		}
 	}
 }
+
+
+// TestOptimizeInnerJoinOrderGeneratedExactFrequencyStagesAgainstOracle
+// checks every intermediate cardinality against an independent value-wise
+// product oracle. It varies relation count and skew while allowing the
+// optimizer to choose any connected order along the chain.
+func TestOptimizeInnerJoinOrderGeneratedExactFrequencyStagesAgainstOracle(t *testing.T) {
+	for seed := uint64(1); seed <= 128; seed++ {
+		rng := seed
+		next := func() uint64 {
+			rng = rng*6364136223846793005 + 1442695040888963407
+			return rng
+		}
+		relationCount := 3 + int(next()%5)
+		const valueCount = 7
+		relations := make([]JoinOrderRelation, relationCount)
+		distributions := make([]map[string]uint64, relationCount)
+		for relation := range relations {
+			distribution := make(map[string]uint64, valueCount)
+			var rows, maximum uint64
+			for value := 0; value < valueCount; value++ {
+				count := 1 + next()%12
+				distribution[string(rune('a'+value))] = count
+				rows += count
+				if count > maximum {
+					maximum = count
+				}
+			}
+			distributions[relation] = distribution
+			relations[relation] = JoinOrderRelation{
+				Name: fmt.Sprintf("seed_%03d_r%02d", seed, relation),
+				Rows: rows,
+				DistinctKeys: map[string]uint64{"k": valueCount},
+				MaxKeyFrequency: map[string]uint64{"k": maximum},
+				KeyFrequencyHistogram: map[string][]uint64{"k": func() []uint64 {
+					buckets := make([]uint64, 0, valueCount)
+					for _, count := range distribution {
+						buckets = append(buckets, count)
+					}
+					return buckets
+				}()},
+				KeyFrequencyByValue: map[string]map[string]uint64{"k": distribution},
+			}
+		}
+		predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+		for relation := 1; relation < relationCount; relation++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: relation - 1, RightRelation: relation,
+				LeftKey: "k", RightKey: "k",
+			})
+		}
+
+		plan, err := OptimizeInnerJoinOrder(relations, predicates)
+		if err != nil {
+			t.Fatalf("seed %d: optimize: %v", seed, err)
+		}
+		if len(plan.RelationOrder) != relationCount ||
+			len(plan.EstimatedRowsAfterStep) != relationCount-1 {
+			t.Fatalf("seed %d: incomplete plan: order=%v rows=%v",
+				seed, plan.RelationOrder, plan.EstimatedRowsAfterStep)
+		}
+		if plan.UsedHeuristic {
+			t.Fatalf("seed %d: complete exact distributions fell back to heuristic: %+v", seed, plan)
+		}
+
+		// Independently multiply the per-value frequencies in the exact
+		// order selected by the optimizer and compare every DP stage.
+		for stage := 0; stage < relationCount-1; stage++ {
+			prefix := plan.RelationOrder[:stage+2]
+			var want uint64
+			for value := 0; value < valueCount; value++ {
+				key := string(rune('a' + value))
+				product := uint64(1)
+				for _, relation := range prefix {
+					product *= distributions[relation][key]
+				}
+				want += product
+			}
+			if got := plan.EstimatedRowsAfterStep[stage]; got != want {
+				t.Fatalf("seed %d stage %d order=%v: estimated rows=%d, oracle=%d",
+					seed, stage, prefix, got, want)
+			}
+		}
+	}
+}
+
+var joinOrderExactDistributionBenchmarkSink uint64
+
+func makeJoinOrderExactDistributionBenchmarkInput(relationCount, valueCount int) ([]JoinOrderRelation, []JoinOrderPredicate) {
+	relations := make([]JoinOrderRelation, relationCount)
+	for relation := range relations {
+		distribution := make(map[string]uint64, valueCount)
+		var rows, maximum uint64
+		buckets := make([]uint64, 0, valueCount)
+		for value := 0; value < valueCount; value++ {
+			// Deterministic, non-uniform frequencies make the fixture useful
+			// for exercising exact skew propagation rather than uniform NDV.
+			count := uint64(1 + (relation*17+value*11+relation*value*3)%23)
+			key := fmt.Sprintf("v%02d", value)
+			distribution[key] = count
+			buckets = append(buckets, count)
+			rows += count
+			if count > maximum {
+				maximum = count
+			}
+		}
+		relations[relation] = JoinOrderRelation{
+			Name: fmt.Sprintf("r%02d", relation),
+			Rows: rows,
+			DistinctKeys: map[string]uint64{"k": uint64(valueCount)},
+			MaxKeyFrequency: map[string]uint64{"k": maximum},
+			KeyFrequencyHistogram: map[string][]uint64{"k": buckets},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": distribution},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+	for relation := 1; relation < relationCount; relation++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: relation - 1, RightRelation: relation,
+			LeftKey: "k", RightKey: "k",
+		})
+	}
+	return relations, predicates
+}
+
+// BenchmarkOptimizeInnerJoinOrderExactFrequencyDistributions measures
+// planning with complete skewed value-frequency evidence at increasing graph
+// sizes. Fixture construction is excluded from the timed region.
+func BenchmarkOptimizeInnerJoinOrderExactFrequencyDistributions(b *testing.B) {
+	for _, relationCount := range []int{4, 8, 12} {
+		relations, predicates := makeJoinOrderExactDistributionBenchmarkInput(relationCount, 12)
+		b.Run(fmt.Sprintf("relations=%d/values=12", relationCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			var sink uint64
+			for i := 0; i < b.N; i++ {
+				plan, err := OptimizeInnerJoinOrder(relations, predicates)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if len(plan.EstimatedRowsAfterStep) > 0 {
+					sink += plan.EstimatedRowsAfterStep[len(plan.EstimatedRowsAfterStep)-1]
+				}
+			}
+			joinOrderExactDistributionBenchmarkSink = sink
+		})
+	}
+}
