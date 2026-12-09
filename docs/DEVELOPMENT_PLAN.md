@@ -1672,3 +1672,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Preserve the immutable snapshot histogram backing array and maximum-frequency metadata.
 - [x] Add regression coverage and allocation-reporting finalization benchmarks.
 - [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
+
+
+## P10-1503 — Public no-op statistics delta fast path
+
+- [x] Validate exact add/remove vector coverage for zero-row deltas.
+- [x] Preserve detached public-result semantics with one deep snapshot clone.
+- [x] Bypass per-vector distribution and histogram mutation work for valid no-op deltas.
+- [x] Add deep-isolation and unknown-vector regression tests plus vector-count benchmarks.
+- [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
