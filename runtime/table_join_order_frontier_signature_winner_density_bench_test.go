@@ -585,3 +585,43 @@ func TestJoinOrderContinuationComparatorLawsAcrossGeneratedCandidates(t *testing
 		}
 	}
 }
+
+
+// BenchmarkJoinOrderDiagnosticRankRepresentation measures the diagnostic-only
+// ranking path. Production now sorts indexes to avoid copying ranked DP states.
+func BenchmarkJoinOrderDiagnosticRankRepresentation(b *testing.B) {
+	for _, candidateCount := range []int{128, 512, 2048, 8192} {
+		ranked := make([]joinOrderDPRankedState, candidateCount)
+		for i := range ranked {
+			state := joinOrderDPState{
+				work: uint64((i * 37) % candidateCount),
+				rows: uint64(10000 + i*13),
+				order: []int{i % 16, (i*7 + 3) % 16},
+				distinct: map[string]uint64{"key": uint64(i + 1)},
+			}
+			ranked[i] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+		}
+		compare := func(left, right joinOrderDPRankedState) int {
+			return compareJoinOrderDPRankedState(left, right, nil)
+		}
+		b.Run(fmt.Sprintf("candidates_%04d/copy_ranked_states", candidateCount), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				items := append([]joinOrderDPRankedState(nil), ranked...)
+				slices.SortFunc(items, compare)
+				joinOrderContinuationRankedSink = items
+			}
+		})
+		b.Run(fmt.Sprintf("candidates_%04d/sort_indexes", candidateCount), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				indexes := make([]int, len(ranked))
+				for index := range indexes { indexes[index] = index }
+				slices.SortFunc(indexes, func(left, right int) int {
+					return compare(ranked[left], ranked[right])
+				})
+				joinOrderContinuationIndexesSink = indexes
+			}
+		})
+	}
+}
