@@ -1,3 +1,10 @@
+# P10-1643 — Assert Join reservation permutation invariance
+
+- [x] Compute canonical reservation frontiers from the unshuffled 160-candidate source.
+- [x] Require all 12 shuffled production results to match both the independent full-scan oracle and canonical frontiers.
+- [x] Cover capacities 8/32/64 and baseline reservation on/off.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and high-cardinality benchmarks on a functioning Go runner.
+
 # P10-1642 — Permutation-invariant high-cardinality Join reservation
 
 - [x] Add a 160-candidate / 64-key fixture with distinct NDV and skew winners.
