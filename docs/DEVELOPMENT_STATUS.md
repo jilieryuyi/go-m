@@ -1,3 +1,7 @@
+## P10-1704 — Randomized discarded-signature FIFO differential
+
+Added a deterministic 20,000-operation randomized test against an independent slice-based FIFO model. It covers duplicate hits, better/worse representative updates, eviction, reinsertion after eviction, exact retained representatives, logical ring order, and the 257-entry bound. Production behavior is unchanged. Test execution remains pending because Actions has not returned observable jobs/logs for the latest commits. Details: `docs/P10-1704.md`.
+
 ## P10-1703 — Maximum-capacity discarded-signature FIFO stress
 
 Added a 20,000-insertion stress test at the production 4096-entry discarded-signature cache ceiling. It checks bounded map/ring sizes throughout, exact newest-window retention, duplicate representative improvement without FIFO age refresh, and correct eviction after ring wraparound. The production algorithm is unchanged. Test execution remains pending because recent Actions jobs fail before exposing steps or logs. Details: `docs/P10-1703.md`.
