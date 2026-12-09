@@ -1,3 +1,4 @@
+- [P10-1837 — Randomized and high-cardinality RenameFields verification](docs/P10-1837.md)
 - [P10-1836 — Validate Record shape context handling](docs/P10-1836.md)
 - [P10-1835 — Budget Record shape lookup structures and propagate cancellation](docs/P10-1835.md)
 - [P10-1834 — Reserve Record.RenameFields UseNull growth atomically](docs/P10-1834.md)
