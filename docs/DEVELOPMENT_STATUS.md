@@ -1654,3 +1654,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Duplicate stage fingerprints and malformed entries fail explicitly; input feedback is not mutated.
 - Added tests for sorting, aggregation, multiple independent rejection reasons, duplicate/malformed entries, and empty batches.
 - Go formatting, focused/full tests, race, vet, and benchmarks remain unexecuted; no passing test result is claimed.
+
+
+## P10-1357 — Explainable planner diagnostics for Join stage feedback
+
+- Added DiagnoseJoinOrderStageFeedbackForPlan to compare each evidence fingerprint with the exact prefixes of a supplied plan.
+- Reports applied, decayed, zero-weight, expired, unknown-time, future-time, and unmatched outcomes with original/effective weights, age, and matched stage ordinal.
+- Added deterministic ordering and mutually exclusive summary counters. The projection mirrors the existing linear freshness decay but does not execute DP or claim historical application.
+- Added tests for matching, unmatched feedback, deterministic decay, applied/zero-weight boundaries, immutability, invalid policies, duplicates, and malformed weights.
+- Added a guard for plans with fewer than two relations.
+- Go formatting, focused/full tests, race, vet, and benchmarks remain unexecuted; no passing test result is claimed.
