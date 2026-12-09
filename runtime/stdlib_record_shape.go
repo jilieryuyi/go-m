@@ -260,10 +260,12 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 	// Reserve every retained UseNull output and the final-name validation
 	// workspace before changing the local output shape. This makes all
 	// predictable workspace-budget failures happen before output construction.
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields missing-field output", missingCount, 96); err != nil {
-		return Value{}, err
-	}
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields final-name set", int64(len(fields))+missingCount, 32); err != nil {
+	// Reserve both output growth and final-name validation in one atomic
+	// budget operation. If either workspace cannot fit, neither reservation
+	// is charged and no output construction has started.
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields output and final-name workspace",
+		missingCount, 96,
+		int64(len(fields))+missingCount, 32); err != nil {
 		return Value{}, err
 	}
 	for _, pair := range normalized {
