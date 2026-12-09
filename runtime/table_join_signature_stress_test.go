@@ -92,6 +92,58 @@ func TestJoinOrderStateSignatureEncodingCompatibility(t *testing.T) {
 		t.Fatalf("signature encoding changed: got %q want %q", got, want)
 	}
 }
+
+func TestJoinOrderStateSignatureSharedKeySortPreservesSectionEncoding(t *testing.T) {
+	state := joinOrderDPState{
+		rows: 17,
+		distinct: map[string]uint64{"z-distinct": 3, "a-distinct": 5, "m-distinct": 7},
+		maxFrequency: map[string]uint64{
+			"z-distinct": 11,
+			"a-distinct": 13,
+			"m-distinct": 17,
+			"b-orphan": 19,
+			"y-orphan": 23,
+			"ignored-zero-orphan": 0,
+		},
+	}
+	const want = "17|F0|H0|C0|E0|V0|10:a-distinct=5/13;10:m-distinct=7/17;10:z-distinct=3/11;O2|9:b-orphan=19;8:y-orphan=23;"
+	if got := joinOrderStateSignature(state); got != want {
+		t.Fatalf("shared key sort changed signature encoding:\n got %q\nwant %q", got, want)
+	}
+	workspace := new(joinOrderSignatureWorkspace)
+	for i := 0; i < 20; i++ {
+		if got := workspace.signature(state); got != want {
+			t.Fatalf("workspace iteration %d changed signature: got %q want %q", i, got, want)
+		}
+	}
+}
+
+func BenchmarkJoinOrderStateSignatureOrphanFrequencyKeys(b *testing.B) {
+	for _, orphanCount := range []int{0, 4, 16, 64} {
+		b.Run(fmt.Sprintf("orphans_%02d", orphanCount), func(b *testing.B) {
+			state := joinOrderDPState{
+				rows: 100000,
+				distinct: make(map[string]uint64, 8),
+				maxFrequency: make(map[string]uint64, 8+orphanCount),
+			}
+			for i := 0; i < 8; i++ {
+				key := fmt.Sprintf("distinct-%02d", i)
+				state.distinct[key] = uint64(i + 1)
+				state.maxFrequency[key] = uint64(i + 10)
+			}
+			for i := 0; i < orphanCount; i++ {
+				state.maxFrequency[fmt.Sprintf("orphan-%02d", i)] = uint64(i + 20)
+			}
+			workspace := new(joinOrderSignatureWorkspace)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_ = workspace.signature(state)
+			}
+		})
+	}
+}
+
 func TestWriteJoinOrderSignatureUint(t *testing.T) {
 	values := []uint64{0, 1, 9, 10, 99, 100, 18446744073709551615}
 	for _, value := range values {
