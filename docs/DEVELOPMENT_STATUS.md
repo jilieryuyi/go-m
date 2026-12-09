@@ -1,3 +1,7 @@
+## P10-1728 follow-up — recovery checkpoint and repository invariants
+
+Persisted records now carry the last successful plan-switch timestamp, preserving cooldown after older journal entries are trimmed. Store and restore paths validate checkpoint continuity, promotion classification, distinct plan identities, and acceptance/switch consistency. Repository retries are idempotent for any retained sequence, not only the latest record; conflicting historical retries and duplicate candidate executions are rejected. Added tests for bounded-suffix cooldown recovery and historical retry idempotency. Details: `docs/P10-1728.md`.
+
 ## P10-1728 follow-up — transactional state staging and cooldown recovery
 
 Decision state is now staged in a detached working copy and published only after repository append succeeds; persistence errors no longer mutate the incumbent, streak, sequence, or retained history. Decision records carry a last-switch checkpoint, and restore validates checkpoint continuity so bounded history cannot silently bypass an active cooldown. Added regression coverage for persistence failure retry and cooldown restoration from a bounded suffix. Details: `docs/P10-1728.md`.
