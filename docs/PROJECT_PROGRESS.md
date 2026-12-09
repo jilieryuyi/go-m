@@ -1,10 +1,17 @@
+## P10-1369 — Join Frontier graph concentration metrics
+
+Added largest weak-component size and maximum in/out degree to decision-graph
+statistics. Self-loops contribute to both degree maxima. Extended tests for
+component concentration and degree semantics. CI logs remain unavailable;
+tests are committed but unverified. Details: `docs/P10-1369.md`.
+
 ## P10-1368 — Join Frontier graph component and cycle diagnostics
 
-Extended decision-graph analysis with weakly connected component and directed
-directed back-edge counts (DFS back edges, not distinct mathematical cycles). The analyzer remains opt-in and non-mutating; both traversals
-are O(V+E). Added tests for disconnected components, directed cycles, isolated
-nodes, and self-loops. CI/local execution remains unverified. Details:
-`docs/P10-1368.md`.
+Extended decision-graph analysis with weakly connected component counts and
+directed DFS back-edge counts (not distinct mathematical cycle counts). The
+analyzer remains opt-in and non-mutating, with O(V+E) traversals. Added tests
+for disconnected components, directed cycles, isolated nodes, and self-loops.
+CI jobs failed, but their logs were unavailable. Details: `docs/P10-1368.md`.
 
 ## P10-1367 — Join Frontier decision graph structural analysis
 
