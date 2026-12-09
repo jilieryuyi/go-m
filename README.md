@@ -1,4 +1,5 @@
 - [P10-1697 — Discarded Signature FIFO eviction stress](docs/P10-1697.md)
+- [P10-1698 — Discarded Signature cache capacity bounds](docs/P10-1698.md)
 - [P10-1696 — Bounded Signature Cache differential stress](docs/P10-1696.md)
 - [P10-1695 — Single-pass Signature distribution sizing](docs/P10-1695.md)
 - [P10-1694 — Signature workspace oversized-scratch lifecycle](docs/P10-1694.md)
