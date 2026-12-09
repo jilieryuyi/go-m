@@ -12,18 +12,18 @@ func makeJoinOrderSignatureWorkspaceBenchmarkState(keyCount, bucketCount int) jo
 		rows: uint64(keyCount * 100),
 		distinct: make(map[string]uint64, keyCount),
 		maxFrequency: make(map[string]uint64, keyCount),
-		valueFrequency: make(map[string]map[string]uint64, keyCount),
+		valueFrequency: make(map[string]map[string]uint64, 1),
 	}
 	for i := 0; i < keyCount; i++ {
 		key := fmt.Sprintf("key-%05d", i)
 		state.distinct[key] = uint64(i + 1)
 		state.maxFrequency[key] = uint64(i + 2)
-		buckets := make(map[string]uint64, bucketCount)
-		for j := 0; j < bucketCount; j++ {
-			buckets[fmt.Sprintf("value-%05d", j)] = uint64(j + 1)
-		}
-		state.valueFrequency[key] = buckets
 	}
+	buckets := make(map[string]uint64, bucketCount)
+	for j := 0; j < bucketCount; j++ {
+		buckets[fmt.Sprintf("value-%05d", j)] = uint64(j + 1)
+	}
+	state.valueFrequency["distribution"] = buckets
 	return state
 }
 
