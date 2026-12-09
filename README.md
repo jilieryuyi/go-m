@@ -1,3 +1,4 @@
+- [P10-1769 — Batched Join decision journal append](docs/P10-1769.md)
 - [P10-1768 — Per-workload validation indexes](docs/P10-1768.md)
 - [P10-1767 — Remove full index cloning from file-backed Append](docs/P10-1767.md)
 - [P10-1766 — Reuse the append descriptor for cache metadata](docs/P10-1766.md)
