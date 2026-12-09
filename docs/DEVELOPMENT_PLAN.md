@@ -1228,5 +1228,5 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Include packed evidence lineage in DP state signatures and Pareto dominance compatibility checks.
 - [x] Keep the existing boolean heuristic lineage and history helper call shape compatible.
 - [x] Test history ordering, legacy defaults, evidence-sensitive state identity/dominance, and classification precedence.
-- [ ] Add end-to-end fixtures for feedback-adjusted and compound evidence in public plans.
+- [x] Add end-to-end public-plan fixtures for feedback-adjusted and compound evidence.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
