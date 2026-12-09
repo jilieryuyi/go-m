@@ -1,0 +1,91 @@
+package runtime
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"testing"
+)
+
+type decisionAppendFaultFile struct {
+	data []byte
+	failWrite error
+	shortWrite bool
+	failSyncAt int
+	syncCalls int
+	failTruncate error
+	closeErr error
+	closed bool
+}
+
+func (f *decisionAppendFaultFile) Seek(_ int64, whence int) (int64, error) {
+	if whence != io.SeekEnd { return 0, errors.New("unexpected seek mode") }
+	return int64(len(f.data)), nil
+}
+func (f *decisionAppendFaultFile) Write(p []byte) (int, error) {
+	if f.failWrite != nil { return 0, f.failWrite }
+	if f.shortWrite {
+		n := len(p)/2
+		f.data = append(f.data, p[:n]...)
+		return n, nil
+	}
+	f.data = append(f.data, p...)
+	return len(p), nil
+}
+func (f *decisionAppendFaultFile) Sync() error {
+	f.syncCalls++
+	if f.failSyncAt == f.syncCalls { return errors.New("injected sync failure") }
+	return nil
+}
+func (f *decisionAppendFaultFile) Truncate(size int64) error {
+	if f.failTruncate != nil { return f.failTruncate }
+	f.data = f.data[:size]
+	return nil
+}
+func (f *decisionAppendFaultFile) Close() error {
+	f.closed = true
+	return f.closeErr
+}
+
+func TestAppendJoinAdaptiveDecisionBytesRollsBackWriteFailure(t *testing.T) {
+	original := []byte("durable-record\n")
+	file := &decisionAppendFaultFile{data: append([]byte(nil), original...), failWrite: errors.New("injected write failure")}
+	if err := appendJoinAdaptiveDecisionBytes(file, []byte("new-record\n")); err == nil {
+		t.Fatal("expected injected write failure")
+	}
+	if !bytes.Equal(file.data, original) { t.Fatalf("rollback bytes=%q want=%q", file.data, original) }
+	if file.syncCalls != 1 || !file.closed { t.Fatalf("sync calls=%d closed=%v", file.syncCalls, file.closed) }
+}
+
+func TestAppendJoinAdaptiveDecisionBytesRollsBackShortWrite(t *testing.T) {
+	original := []byte("durable-record\n")
+	file := &decisionAppendFaultFile{data: append([]byte(nil), original...), shortWrite: true}
+	if err := appendJoinAdaptiveDecisionBytes(file, []byte("new-record\n")); err == nil {
+		t.Fatal("expected short write to fail")
+	}
+	if !bytes.Equal(file.data, original) { t.Fatalf("short-write rollback bytes=%q want=%q", file.data, original) }
+	if file.syncCalls != 1 || !file.closed { t.Fatalf("sync calls=%d closed=%v", file.syncCalls, file.closed) }
+}
+
+func TestAppendJoinAdaptiveDecisionBytesRollsBackSyncFailure(t *testing.T) {
+	original := []byte("durable-record\n")
+	file := &decisionAppendFaultFile{data: append([]byte(nil), original...), failSyncAt: 1}
+	if err := appendJoinAdaptiveDecisionBytes(file, []byte("new-record\n")); err == nil {
+		t.Fatal("expected injected sync failure")
+	}
+	if !bytes.Equal(file.data, original) { t.Fatalf("sync-failure rollback bytes=%q want=%q", file.data, original) }
+	if file.syncCalls != 2 || !file.closed { t.Fatalf("sync calls=%d closed=%v", file.syncCalls, file.closed) }
+}
+
+func TestAppendJoinAdaptiveDecisionBytesReportsRollbackFailure(t *testing.T) {
+	file := &decisionAppendFaultFile{
+		data: []byte("durable-record\n"),
+		failWrite: errors.New("injected write failure"),
+		failTruncate: errors.New("injected truncate failure"),
+	}
+	err := appendJoinAdaptiveDecisionBytes(file, []byte("new-record\n"))
+	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("rollback failed")) {
+		t.Fatalf("error=%v, want rollback failure", err)
+	}
+	if !file.closed { t.Fatal("file was not closed after rollback failure") }
+}
