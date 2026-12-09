@@ -45,6 +45,12 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	if record.Switched && (!record.Accepted || !record.OutcomeDecision.AcceptCandidate) {
 		return fmt.Errorf("Join adaptive decision cannot switch a rejected candidate")
 	}
+	if record.Switched && !record.LastSwitchAt.Equal(record.ObservedAt) {
+		return fmt.Errorf("Join adaptive decision switch time must equal its observation time")
+	}
+	if !record.Switched && record.Sequence == 1 && !record.LastSwitchAt.IsZero() {
+		return fmt.Errorf("initial Join adaptive decision cannot reference a prior switch")
+	}
 
 	store.mu.Lock()
 	defer store.mu.Unlock()
@@ -65,6 +71,13 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 		}
 		if record.ObservedAt.Before(latest.ObservedAt) {
 			return fmt.Errorf("Join adaptive decision timestamp precedes stored history")
+		}
+		if record.Switched {
+			if !record.LastSwitchAt.Equal(record.ObservedAt) {
+				return fmt.Errorf("Join adaptive decision switch time must equal its observation time")
+			}
+		} else if !record.LastSwitchAt.Equal(latest.LastSwitchAt) {
+			return fmt.Errorf("Join adaptive decision changed last-switch time without switching")
 		}
 		effectiveIncumbent := latest.IncumbentPlanID
 		if latest.Switched {
