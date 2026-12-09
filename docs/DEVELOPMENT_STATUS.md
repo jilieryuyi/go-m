@@ -159,3 +159,8 @@ Append, Snapshot, and Compact now join shared WAL writer-lifecycle gate release 
 ## P10-1739 — Decision journal gate-release failure propagation
 
 Added an unexported gate-acquisition seam to the file-backed adaptive decision repository and a deterministic regression covering Append, Snapshot, and Compact. Each operation must surface a lifecycle-gate release error even when its underlying file mutation or read succeeded; the test also verifies release callbacks are invoked exactly once and that append/compaction effects remain visible. Production continues to use the platform gate when the seam is unset. Go compilation and test execution remain unverified in this session; inspect Actions for actionable logs. Details: docs/P10-1739.md.
+
+
+## P10-1740 — Explicit interrupted decision-journal tail recovery
+
+Added `RecoverInterruptedAppend` for explicit, gate-serialized JSONL tail recovery. It validates the complete prefix before mutation, restores the newline for a complete valid tail record, truncates an invalid unterminated tail, syncs the file and directory, and rebuilds the index. Ordinary open remains fail-closed; corrupt newline-terminated records are not auto-repaired. Added regression coverage for incomplete tails, complete tails missing only the newline, and corrupt-prefix no-mutation behavior. CI validation is pending/actionable logs unavailable. Details: `docs/P10-1740.md`.
