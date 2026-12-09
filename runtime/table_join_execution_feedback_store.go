@@ -137,3 +137,38 @@ func sortJoinExecutionFeedback(samples []JoinExecutionFeedback) {
 		return left.ObservedAt.Before(right.ObservedAt)
 	})
 }
+
+
+// Calibrate snapshots one plan under a read lock, then performs the relatively
+// expensive median calculation after releasing the lock. Concurrent writers
+// can therefore continue while calibration runs.
+func (store *JoinExecutionFeedbackStore) Calibrate(planID string) (JoinExecutionCalibration, error) {
+	samples, err := store.Snapshot(planID)
+	if err != nil {
+		return JoinExecutionCalibration{}, err
+	}
+	if len(samples) == 0 {
+		return JoinExecutionCalibration{}, fmt.Errorf("Join feedback store has no samples for plan %q", planID)
+	}
+	return CalibrateJoinExecutionFeedback(samples)
+}
+
+// RetainAndCalibrate atomically applies retention to the stored plan evidence,
+// then calibrates the detached retained result without holding the store lock.
+func (store *JoinExecutionFeedbackStore) RetainAndCalibrate(
+	planID string,
+	policy JoinExecutionFeedbackRetentionPolicy,
+) (JoinExecutionCalibration, JoinExecutionFeedbackRetentionResult, error) {
+	retained, err := store.Retain(planID, policy)
+	if err != nil {
+		return JoinExecutionCalibration{}, JoinExecutionFeedbackRetentionResult{}, err
+	}
+	if len(retained.Retained) == 0 {
+		return JoinExecutionCalibration{}, retained, fmt.Errorf("Join feedback retention produced no samples for plan %q", planID)
+	}
+	calibration, err := CalibrateJoinExecutionFeedback(retained.Retained)
+	if err != nil {
+		return JoinExecutionCalibration{}, retained, err
+	}
+	return calibration, retained, nil
+}
