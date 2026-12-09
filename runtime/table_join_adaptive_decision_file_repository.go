@@ -206,10 +206,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 			}
 			repaired = true
 		} else {
-			if err := file.Truncate(int64(lastNewline + 1)); err != nil {
-				return false, fmt.Errorf("discard invalid interrupted Join adaptive decision tail: %w", err)
-			}
-			repaired = true
+			// Syntactically valid JSON is not necessarily a valid journal event.
+			// Do not silently discard a semantically invalid complete record:
+			// that may indicate sequence corruption or a conflicting writer.
+			return false, fmt.Errorf("validate interrupted Join adaptive decision record: %w", err)
 		}
 	} else {
 		if err := file.Truncate(int64(lastNewline + 1)); err != nil {
