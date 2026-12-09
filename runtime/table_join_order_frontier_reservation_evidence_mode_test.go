@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -13,7 +14,7 @@ func TestJoinOrderReservationEvidenceModeBenchmarkFixturesArePaired(t *testing.T
 		{candidates: 256, keys: 32},
 		{candidates: 1024, keys: 128},
 	} {
-		t.Run("candidates_"+itoaJoinOrderTest(dimensions.candidates)+"_keys_"+itoaJoinOrderTest(dimensions.keys), func(t *testing.T) {
+		t.Run(fmt.Sprintf("candidates_%d_keys_%d", dimensions.candidates, dimensions.keys), func(t *testing.T) {
 			ndvOnly := joinOrderFrontierReservationEvidenceModeStates(dimensions.candidates, dimensions.keys, false)
 			withHistogram := joinOrderFrontierReservationEvidenceModeStates(dimensions.candidates, dimensions.keys, true)
 			if len(ndvOnly) != dimensions.candidates || len(withHistogram) != dimensions.candidates {
@@ -38,7 +39,7 @@ func TestJoinOrderReservationEvidenceModeBenchmarkFixturesArePaired(t *testing.T
 			}
 
 			for keyIndex := 0; keyIndex < dimensions.keys; keyIndex++ {
-				key := "evidence-key-" + zeroPadJoinOrderTest(keyIndex, 5)
+				key := fmt.Sprintf("evidence-key-%05d", keyIndex)
 				winnerIndex := (keyIndex*31 + keyIndex/7) % dimensions.candidates
 				winner := withHistogram[winnerIndex]
 				if winner.distinct[key] != winner.rows {
@@ -60,24 +61,3 @@ func TestJoinOrderReservationEvidenceModeBenchmarkFixturesArePaired(t *testing.T
 	}
 }
 
-func itoaJoinOrderTest(value int) string {
-	if value == 0 {
-		return "0"
-	}
-	var buffer [20]byte
-	index := len(buffer)
-	for value > 0 {
-		index--
-		buffer[index] = byte('0' + value%10)
-		value /= 10
-	}
-	return string(buffer[index:])
-}
-
-func zeroPadJoinOrderTest(value, width int) string {
-	text := itoaJoinOrderTest(value)
-	for len(text) < width {
-		text = "0" + text
-	}
-	return text
-}
