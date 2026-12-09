@@ -19,7 +19,7 @@ func TestClassifyJoinOrderKeyStatisticsConfidence(t *testing.T) {
 		{
 			name: "unordered histogram agrees with exact buckets",
 			relation: JoinOrderRelation{Rows: 4, DistinctKeys: map[string]uint64{key: 2}, MaxKeyFrequency: map[string]uint64{key: 3}, KeyFrequencyHistogram: map[string][]uint64{key: {1, 3}}, KeyFrequencyByValue: map[string]map[string]uint64{key: {"A": 3, "B": 1}}},
-			want: JoinStatisticsExact, wantCovered: 4,
+			want: JoinStatisticsExact, wantCovered: 4, wantCoverage: 10000,
 		},
 		{
 			name: "empty relation exact distribution",
