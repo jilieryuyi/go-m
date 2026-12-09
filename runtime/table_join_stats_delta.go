@@ -253,8 +253,8 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 		}
 		if shareUnchanged && workspace != nil && workspace.deferHistograms {
 			// Keep the published histogram untouched throughout the batch.
-			// Scratch frequency slices are reused by the next delta, so append
-			// their values into batch-owned pending multisets.
+			// Accumulate frequency multiplicities and cancel opposing events
+			// immediately, bounding retained event state by distinct frequencies.
 			if workspace.pendingRemovedHistogramCounts == nil {
 				workspace.pendingRemovedHistogramCounts = make(map[string]map[uint64]uint64, len(result.CompleteKeyVectors))
 				workspace.pendingAddedHistogramCounts = make(map[string]map[uint64]uint64, len(result.CompleteKeyVectors))
