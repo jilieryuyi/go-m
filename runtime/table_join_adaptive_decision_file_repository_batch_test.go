@@ -84,8 +84,11 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchSkipsExactRetries(t *testi
 	if err := repository.Append(records[0]); err != nil {
 		t.Fatal(err)
 	}
+	if err := repository.Append(records[1]); err != nil {
+		t.Fatal(err)
+	}
 	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{
-		records[0], records[1], records[2], records[2],
+		records[0], records[2], records[2],
 	}); err != nil {
 		t.Fatalf("append mixed retry batch: %v", err)
 	}
@@ -120,6 +123,31 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchEmptyIsNoop(t *testing.T) 
 	}
 }
 
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRejectsCandidateAlreadyInBaseIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "base-candidate-duplicate.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "base-candidate-duplicate", 2)
+	if err := repository.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	repeated := records[1]
+	repeated.CandidatePlanID = records[0].CandidatePlanID
+	repeated.CandidateExecutionID = records[0].CandidateExecutionID
+	repeated.Comparison.CandidatePlanID = repeated.CandidatePlanID
+	repeated.Comparison.CandidateExecutionID = repeated.CandidateExecutionID
+	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{repeated}); err == nil {
+		t.Fatal("expected batch validation to detect candidate evidence in base index")
+	}
+	history, err := repository.Snapshot(records[0].WorkloadID)
+	if err != nil || len(history) != 1 {
+		t.Fatalf("base history length=%d, want 1; err=%v", len(history), err)
+	}
+}
 
 func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRejectsTooManyRecordsBeforeFileMutation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "oversized-count.jsonl")
@@ -213,4 +241,25 @@ func BenchmarkFileJoinAdaptiveDecisionRepositoryAppendBatchVsSingle(b *testing.B
 			}
 		}
 	})
+}
+
+func BenchmarkFileJoinAdaptiveDecisionRepositoryAppendBatchSizes(b *testing.B) {
+	for _, size := range []int{1, 8, 32, 128, maxJoinAdaptiveDecisionBatchRecords} {
+		b.Run(fmt.Sprintf("records-%d", size), func(b *testing.B) {
+			records := makeAppendCloneFixture(b, fmt.Sprintf("batch-size-%d", size), size)
+			dir := b.TempDir()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				path := filepath.Join(dir, fmt.Sprintf("journal-%d.jsonl", i))
+				repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if err := repository.AppendBatch(records); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }
