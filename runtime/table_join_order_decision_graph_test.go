@@ -235,7 +235,7 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphReportsComponentsAndCycles(t *test
 	}
 }
 
-func TestAnalyzeJoinOrderFrontierDecisionGraphReportsSelfLoop(t *testing.T) {
+func TestAnalyzeJoinOrderFrontierDecisionGraphRejectsSelfLoop(t *testing.T) {
 	graph := JoinOrderFrontierDecisionGraph{
 		SchemaVersion: 1,
 		NodeLimit: joinOrderDecisionGraphNodeLimit,
@@ -247,14 +247,28 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphReportsSelfLoop(t *testing.T) {
 			{FromSignature: "A", ToSignature: "A", Kind: "candidate-parent"},
 		},
 	}
-	stats, err := AnalyzeJoinOrderFrontierDecisionGraph(graph)
-	if err != nil {
-		t.Fatalf("analyze self-loop graph: %v", err)
+	if _, err := AnalyzeJoinOrderFrontierDecisionGraph(graph); err == nil {
+		t.Fatal("expected analyzer to reject self-referential edge")
 	}
-	if stats.DirectedBackEdgeCount != 1 {
-		t.Fatalf("expected self-loop to be counted as a back edge, got %+v", stats)
+}
+
+func TestBuildJoinOrderFrontierDecisionGraphOmitsSelfReferentialEdges(t *testing.T) {
+	graph := BuildJoinOrderFrontierDecisionGraph(JoinOrderFrontierExplainReport{
+		SelectedLineage: []JoinOrderFrontierLineageStep{
+			{Signature: "A", RelationIndex: 0},
+			{Signature: "A", RelationIndex: 0},
+			{Signature: "B", RelationIndex: 1},
+		},
+	})
+	if err := ValidateJoinOrderFrontierDecisionGraph(graph); err != nil {
+		t.Fatalf("builder must produce a valid graph: %v", err)
 	}
-	if stats.MaxInDegree != 1 || stats.MaxOutDegree != 1 {
-		t.Fatalf("self-loop should contribute to both degree maxima: %+v", stats)
+	if graph.OmittedEdges != 1 {
+		t.Fatalf("expected one self-referential edge to be omitted, got %+v", graph)
+	}
+	for _, edge := range graph.Edges {
+		if edge.FromSignature == edge.ToSignature {
+			t.Fatalf("builder emitted self-referential edge: %+v", edge)
+		}
 	}
 }
