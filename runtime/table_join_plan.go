@@ -6,6 +6,7 @@ import (
 	"math/bits"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -3750,12 +3751,16 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		key      string
 	}
 	joinKeyIDs := make(map[joinKeyIdentity]string, joinOrderIdentityCacheCapacity(relations, predicates))
+	relationIdentityPrefixes := make([]string, len(relations))
+	for relationIndex := range relationIdentityPrefixes {
+		relationIdentityPrefixes[relationIndex] = strconv.Itoa(relationIndex) + ":"
+	}
 	joinKeyID := func(relation int, key string) string {
 		identity := joinKeyIdentity{relation: relation, key: key}
 		if id, ok := joinKeyIDs[identity]; ok {
 			return id
 		}
-		id := fmt.Sprintf("%d:%s", relation, key)
+		id := relationIdentityPrefixes[relation] + key
 		joinKeyIDs[identity] = id
 		return id
 	}
