@@ -330,6 +330,37 @@ func TestJoinOrderStatsCopyOnWritePreservesParentState(t *testing.T) {
 	}
 }
 
+
+func TestJoinOrderStatsCopyOnWriteSiblingBranchesRemainIsolated(t *testing.T) {
+	parent := map[string]uint64{"shared": 9, "left": 4, "right": 6}
+	var leftBranch, rightBranch map[string]uint64
+
+	setJoinOrderStatsValue(&leftBranch, parent, "left", 2)
+	setJoinOrderStatsValue(&leftBranch, parent, "left-only", 3)
+	setJoinOrderStatsValue(&rightBranch, parent, "right", 1)
+	setJoinOrderStatsValue(&rightBranch, parent, "right-only", 5)
+
+	if parent["left"] != 4 || parent["right"] != 6 {
+		t.Fatalf("parent mutated by child branch: %#v", parent)
+	}
+	if leftBranch["left"] != 2 || leftBranch["left-only"] != 3 {
+		t.Fatalf("left branch has unexpected values: %#v", leftBranch)
+	}
+	if _, exists := leftBranch["right-only"]; exists {
+		t.Fatalf("right branch leaked into left branch: %#v", leftBranch)
+	}
+	if rightBranch["right"] != 1 || rightBranch["right-only"] != 5 {
+		t.Fatalf("right branch has unexpected values: %#v", rightBranch)
+	}
+	if _, exists := rightBranch["left-only"]; exists {
+		t.Fatalf("left branch leaked into right branch: %#v", rightBranch)
+	}
+	if leftBranch["shared"] != 9 || rightBranch["shared"] != 9 {
+		t.Fatal("unchanged parent values were not preserved in both branches")
+	}
+}
+
+
 func TestOptimizeInnerJoinOrderReducesIntermediateWork(t *testing.T) {
 	relations := []JoinOrderRelation{
 		{Name: "large", Rows: 1000, DistinctKeys: map[string]uint64{"k": 1000}},
