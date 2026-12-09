@@ -439,3 +439,8 @@ Added a Linux-only integration regression in which two repository instances reta
 
 
 P10-1793 follow-up: tightened the concurrent race regression so the earlier contiguous batch must succeed on its first attempt; only the later batch may be retried after a sequence-gap rejection. This prevents an unexpected earlier-writer failure from being hidden by a successful retry. The test remains unexecuted locally.
+
+
+## P10-1794 — Recover JSONL after a writer process dies mid-append
+
+Added a Linux-only child-process regression that acquires the shared writer lifecycle gate, writes and syncs half of a JSON record without its newline, signals readiness, and is forcibly killed by the parent. The recovery path must discard only the unterminated tail, preserve the committed prefix, and allow the remaining ordered batch to be appended and reopened exactly. This is a data-write interruption test, not merely a gate-holder death test. Committed but not yet executed locally; no build, test, race, vet, or fuzz success is claimed. Details: docs/P10-1794.md.
