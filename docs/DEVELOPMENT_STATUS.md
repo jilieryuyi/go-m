@@ -1,3 +1,7 @@
+## P10-1712 — Randomized source-index signature cache lifecycle
+
+Added deterministic 257-candidate cache parity coverage, reverse-order lazy-cache population checks, interleaved workspace-reuse checks, and a cold-versus-warm multi-pass benchmark (16/64/256/1024 candidates; 1/2/4/8 passes). This is test/measurement coverage only; no production cache or Join planning policy changed. CI runner execution remains unverified because recent Actions runs exposed no executed steps or logs. Details: `docs/P10-1712.md`.
+
 ## P10-1711 — Source-index signature cache access-pattern benchmark
 
 Added `BenchmarkJoinOrderFrontierSignatureCacheAccessPatterns` to compare prepared-cache and uncached source reads for hot-index and round-robin access at 16/64/256/1024/4096 candidates. Candidate construction and cache warm-up are outside the timed region; allocation reporting is enabled. This is measurement-only: no cache threshold or retention policy changed. Focused tests and `-benchmem` remain unverified. Latest observed Actions run `48338429913` exposed no job steps or logs, so Go execution remains unverified. Details: `docs/P10-1711.md`.
