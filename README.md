@@ -1,3 +1,4 @@
+- [P10-1685 — Winner signature cache promotion and mixed-statistics coverage](docs/P10-1685.md)
 - [P10-1684 — Reservation winner overlap profiling](docs/P10-1684.md)
 - [P10-1683 — Signature-cache policy verification](docs/P10-1683.md)
 - [P10-1682 — Repeated-scan signature-cache benchmark](docs/P10-1682.md)
