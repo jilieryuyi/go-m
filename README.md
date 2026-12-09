@@ -1,3 +1,4 @@
+- [P10-1674 — Promotion capacity strategy benchmark](docs/P10-1674.md)
 - [P10-1673 — Promotion overlap winner correctness](docs/P10-1673.md)
 - [P10-1672 — NDV-to-histogram promotion overlap](docs/P10-1672.md)
 - [P10-1671 — Reservation winner-map capacity strategy benchmarks](docs/P10-1671.md)
