@@ -1,3 +1,10 @@
+# P10-1455 — Early histogram fingerprint rejection
+
+- [x] Compare precomputed histogram content fingerprints before traversing any exact statistics map in summarized dominance checks.
+- [x] Keep exact nested histogram equality after a fingerprint match; hashes remain rejection filters, never proof of equality.
+- [x] Add regression coverage for fingerprint mismatch, simulated fingerprint collision, and equal exact histograms.
+- [ ] Run summary equivalence/property tests, the Pareto strategy differential suite, runtime tests, race detector, vet, and summary/pruning benchmarks on a functioning runner.
+
 # P10-1454 — Cache candidate states in flat Pareto entries
 
 - [x] Store each candidate's `joinOrderDPState` value beside its key and immutable summary during the single fingerprint traversal.
