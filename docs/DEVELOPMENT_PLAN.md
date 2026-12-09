@@ -1953,3 +1953,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare each production result against the independent full-scan reference at capacities 16 and 64.
 - [ ] Execute the new stress matrix, focused reservation/cache tests, full runtime suite, race detector, and vet on a functioning Go runner.
 - [ ] Add benchmark conclusions only after collecting repeatable benchmark output.
+
+# P10-1575 — Reservation candidate-scale benchmarks
+
+- [x] Add benchmark coverage for 128, 256, 512, and 1024 candidates at a fixed frontier limit of 32.
+- [x] Cross 4/32 future keys, sparse/multiple-winner distributions, and reused-Workspace/no-Workspace signature paths.
+- [x] Keep candidate construction outside the timed region and report allocations.
+- [ ] Run the benchmark matrix with repeated samples and compare ns/op, B/op, and allocs/op before changing cache thresholds or map strategies.
+- [ ] Execute focused differential tests, full runtime tests, race, and vet on a functioning runner.
