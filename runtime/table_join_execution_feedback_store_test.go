@@ -256,3 +256,116 @@ func TestJoinExecutionFeedbackStoreConcurrentRetentionAndAdds(t *testing.T) {
 		t.Fatalf("store count=%d exceeds inserted unique executions", count)
 	}
 }
+
+
+func TestJoinExecutionFeedbackStoreAddBatchIsAtomicAndIdempotent(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	existing := JoinExecutionFeedback{PlanID: "p", ExecutionID: "existing", ActualRowsAfterStep: []uint64{1}}
+	if _, err := store.Add(existing); err != nil { t.Fatal(err) }
+	batch := []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "new-a", ActualRowsAfterStep: []uint64{2}},
+		{PlanID: "p", ExecutionID: "new-a", ActualRowsAfterStep: []uint64{2}},
+		{PlanID: "q", ExecutionID: "new-b", ActualRowsAfterStep: []uint64{3}},
+	}
+	inserted, err := store.AddBatch(batch)
+	if err != nil || inserted != 2 {
+		t.Fatalf("AddBatch = (%d, %v), want (2, nil)", inserted, err)
+	}
+	inserted, err = store.AddBatch(batch)
+	if err != nil || inserted != 0 {
+		t.Fatalf("repeated AddBatch = (%d, %v), want (0, nil)", inserted, err)
+	}
+	conflicting := []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "would-be-new", ActualRowsAfterStep: []uint64{4}},
+		{PlanID: "p", ExecutionID: "existing", ActualRowsAfterStep: []uint64{999}},
+	}
+	if inserted, err = store.AddBatch(conflicting); err == nil || inserted != 0 {
+		t.Fatalf("conflicting batch = (%d, %v), want atomic error", inserted, err)
+	}
+	if count, _ := store.Count("p"); count != 2 {
+		t.Fatalf("conflicting batch partially inserted; p count=%d", count)
+	}
+	if count, _ := store.Count("q"); count != 1 {
+		t.Fatalf("q count=%d, want 1", count)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreAddBatchRejectsConflictingDuplicatesInsideBatch(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	batch := []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "same", ActualRowsAfterStep: []uint64{1}},
+		{PlanID: "p", ExecutionID: "same", ActualRowsAfterStep: []uint64{2}},
+	}
+	if inserted, err := store.AddBatch(batch); err == nil || inserted != 0 {
+		t.Fatalf("conflicting duplicate batch = (%d, %v), want error", inserted, err)
+	}
+	if stats := store.Stats(); stats.PlanCount != 0 || stats.ExecutionCount != 0 {
+		t.Fatalf("invalid batch mutated empty store: %+v", stats)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreDeleteClearAndStats(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	batch := []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "a"},
+		{PlanID: "p", ExecutionID: "b"},
+		{PlanID: "q", ExecutionID: "c"},
+	}
+	if n, err := store.AddBatch(batch); err != nil || n != 3 {
+		t.Fatalf("AddBatch = (%d, %v)", n, err)
+	}
+	if stats := store.Stats(); stats.PlanCount != 2 || stats.ExecutionCount != 3 {
+		t.Fatalf("initial stats = %+v", stats)
+	}
+	if deleted, err := store.Delete("p", "a"); err != nil || !deleted {
+		t.Fatalf("Delete existing = (%v, %v)", deleted, err)
+	}
+	if deleted, err := store.Delete("p", "missing"); err != nil || deleted {
+		t.Fatalf("Delete missing = (%v, %v)", deleted, err)
+	}
+	if n, err := store.ClearPlan("p"); err != nil || n != 1 {
+		t.Fatalf("ClearPlan = (%d, %v), want (1, nil)", n, err)
+	}
+	if stats := store.Stats(); stats.PlanCount != 1 || stats.ExecutionCount != 1 {
+		t.Fatalf("final stats = %+v", stats)
+	}
+	if n, err := store.ClearPlan("q"); err != nil || n != 1 {
+		t.Fatalf("ClearPlan q = (%d, %v)", n, err)
+	}
+	if stats := store.Stats(); stats.PlanCount != 0 || stats.ExecutionCount != 0 {
+		t.Fatalf("empty stats = %+v", stats)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreConcurrentBatchWrites(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	const workers = 16
+	const batchSize = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for worker := 0; worker < workers; worker++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			batch := make([]JoinExecutionFeedback, batchSize)
+			for n := range batch {
+				batch[n] = JoinExecutionFeedback{
+					PlanID: fmt.Sprintf("plan-%d", worker%4),
+					ExecutionID: fmt.Sprintf("worker-%d-exec-%d", worker, n),
+					ActualRowsAfterStep: []uint64{uint64(worker*batchSize+n)},
+				}
+			}
+			if inserted, err := store.AddBatch(batch); err != nil {
+				errs <- err
+			} else if inserted != batchSize {
+				errs <- fmt.Errorf("worker %d inserted %d, want %d", worker, inserted, batchSize)
+			}
+		}(worker)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Error(err) }
+	if stats := store.Stats(); stats.PlanCount != 4 || stats.ExecutionCount != workers*batchSize {
+		t.Fatalf("concurrent batch stats = %+v", stats)
+	}
+}
