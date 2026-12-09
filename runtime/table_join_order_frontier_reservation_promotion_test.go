@@ -20,11 +20,11 @@ func TestJoinOrderReservationPromotionOverlapRetainsBoundaryWinners(t *testing.T
 			sharedKeys := keyCount * overlapPercent / 100
 			states := make([]joinOrderDPState, candidateCount)
 			for index := range states {
-				rows := uint64(1000 + index*100)
+				rows := uint64(2000 + index*100)
 				if index == histogramStart-1 {
 					// The last prefix candidate is also the minimum-row
 					// reservation and the winner for prefix-only keys.
-					rows = 1
+					rows = 1000
 				}
 				state := joinOrderDPState{
 					rows: rows,
