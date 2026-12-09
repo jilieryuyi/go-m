@@ -260,16 +260,26 @@ func joinOrderAccuracyPercentile(sorted []uint64, percentile int) uint64 {
 // without allocating big integers. Overflow saturates at MaxUint64.
 func joinOrderAccuracyErrorPercent(estimated, actual uint64) uint64 {
 	if actual == 0 {
-		if estimated == 0 { return 0 }
+		if estimated == 0 {
+			return 0
+		}
 		return ^uint64(0)
 	}
 	difference := estimated
-	if actual > estimated { difference = actual - estimated } else { difference = estimated - actual }
+	if actual > estimated {
+		difference = actual - estimated
+	} else {
+		difference = estimated - actual
+	}
 	hi, lo := bits.Mul64(difference, 100)
-	if hi >= actual { return ^uint64(0) }
+	if hi >= actual {
+		return ^uint64(0)
+	}
 	quotient, remainder := bits.Div64(hi, lo, actual)
 	if remainder != 0 {
-		if quotient == ^uint64(0) { return ^uint64(0) }
+		if quotient == ^uint64(0) {
+			return ^uint64(0)
+		}
 		quotient++
 	}
 	return quotient
@@ -278,7 +288,9 @@ func joinOrderAccuracyErrorPercent(estimated, actual uint64) uint64 {
 // joinOrderAccuracyMeanPercent computes a conservatively rounded-up mean.
 // The 128-bit accumulator avoids overflow even when every sample is MaxUint64.
 func joinOrderAccuracyMeanPercent(samples []uint64) uint64 {
-	if len(samples) == 0 { return 0 }
+	if len(samples) == 0 {
+		return 0
+	}
 	var hi, lo uint64
 	for _, sample := range samples {
 		var carry uint64
@@ -286,7 +298,9 @@ func joinOrderAccuracyMeanPercent(samples []uint64) uint64 {
 		hi += carry
 	}
 	quotient, remainder := bits.Div64(hi, lo, uint64(len(samples)))
-	if remainder != 0 && quotient != ^uint64(0) { quotient++ }
+	if remainder != 0 && quotient != ^uint64(0) {
+		quotient++
+	}
 	return quotient
 }
 
@@ -295,7 +309,9 @@ func joinOrderAccuracyMeanPercent(samples []uint64) uint64 {
 // and aggregation happen after releasing it so readers do not block writers
 // for O(stages * samples log samples) work.
 func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAccuracy {
-	if tracker == nil { return nil }
+	if tracker == nil {
+		return nil
+	}
 	tracker.mu.RLock()
 	samplesByStage := make(map[string][]uint64, len(tracker.stages))
 	for fingerprint, samples := range tracker.stages {
