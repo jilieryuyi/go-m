@@ -292,28 +292,28 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 			return existing
 		}
 	}
-	retained := make([]uint64, 0, len(existing)-len(removed)+len(added))
-	removeIndex := 0
-	for _, frequency := range existing {
+	// Merge directly into the final backing array. The previous implementation
+	// materialized both a retained slice and a merged slice for every changed
+	// histogram; walking the descending source histogram lets us skip removed
+	// entries and merge additions in one pass with one output allocation.
+	merged := make([]uint64, 0, len(existing)-len(removed)+len(added))
+	removeIndex, addIndex := 0, 0
+	for existingIndex := 0; existingIndex < len(existing); {
+		frequency := existing[existingIndex]
 		if removeIndex < len(removed) && frequency == removed[removeIndex] {
 			removeIndex++
+			existingIndex++
 			continue
 		}
-		retained = append(retained, frequency)
-	}
-	merged := make([]uint64, 0, len(retained)+len(added))
-	i, j := 0, 0
-	for i < len(retained) && j < len(added) {
-		if retained[i] >= added[j] {
-			merged = append(merged, retained[i])
-			i++
-		} else {
-			merged = append(merged, added[j])
-			j++
+		if addIndex < len(added) && added[addIndex] > frequency {
+			merged = append(merged, added[addIndex])
+			addIndex++
+			continue
 		}
+		merged = append(merged, frequency)
+		existingIndex++
 	}
-	merged = append(merged, retained[i:]...)
-	merged = append(merged, added[j:]...)
+	merged = append(merged, added[addIndex:]...)
 	return merged
 }
 
