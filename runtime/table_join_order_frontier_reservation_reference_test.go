@@ -422,3 +422,40 @@ func TestJoinOrderReservationDuplicateWinnersAndSparseStatistics(t *testing.T) {
 		}
 	}
 }
+
+
+// TestJoinOrderReservationRankedSourceWithoutPrecomputedSignatures verifies
+// that sparse signature memoization still produces the independent reference
+// result when ranked candidates arrive without cached signatures.
+func TestJoinOrderReservationRankedSourceWithoutPrecomputedSignatures(t *testing.T) {
+	candidates := make([]joinOrderDPRankedState, 48)
+	for i := range candidates {
+		state := joinOrderDPState{
+			work: uint64(100 + i*7),
+			rows: uint64(1000 + i*19),
+			order: []int{i % 9, (i*5 + 2) % 9},
+			confidenceLineage: uint16(1 + i%6),
+			distinct: map[string]uint64{
+				"customer": uint64(10 + i),
+				"region": uint64(20 + (i*3)%37),
+			},
+			maxFrequency: map[string]uint64{
+				"customer": uint64(3 + i%11),
+				"region": uint64(2 + (i*7)%13),
+			},
+			feedbackApplied: i != 0,
+		}
+		candidates[i] = joinOrderDPRankedState{state: state}
+	}
+	for _, capacity := range []int{3, 6, 12, 32} {
+		for _, baseline := range []bool{false, true} {
+			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: candidates}, capacity, baseline, nil,
+			)
+			want := referenceJoinOrderReservation(candidates, capacity, baseline, nil)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("capacity=%d baseline=%t: ranked source without signatures differs from reference", capacity, baseline)
+			}
+		}
+	}
+}
