@@ -8,7 +8,7 @@ import "fmt"
 // planners can stop pushdown at this node without changing the M surface API.
 func tableStopFolding(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) != 1 {
-		return Value{}, fmt.Errorf("Table.StopFolding requires exactly one table")
+		return Value{}, fmt.Errorf("%w: Table.StopFolding requires exactly one table", ErrInvalidArity)
 	}
 	source, ok := args[0].Table()
 	if !ok || source == nil {
