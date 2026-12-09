@@ -68,3 +68,27 @@ func BenchmarkRecordShapeOperations(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkRecordReorderFields(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		sourceFields := make([]LazyRecordField, count)
+		names := make([]Value, count)
+		for i := 0; i < count; i++ {
+			name := "field_" + strconv.Itoa(i)
+			sourceFields[i] = LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}
+			names[i] = TextValue(name)
+		}
+		for i, j := 0, len(names)-1; i < j; i, j = i+1, j-1 { names[i], names[j] = names[j], names[i] }
+		args := []Value{lazyRecordValue(sourceFields), ListValue(names...)}
+		b.Run(strconv.Itoa(count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result, err := reorderRecordFields(args, NewEvaluationContext())
+				if err != nil { b.Fatal(err) }
+				recordShapeBenchmarkSink = result
+			}
+		})
+	}
+}
