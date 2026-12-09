@@ -114,9 +114,6 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	if store.byWorkload == nil {
-		store.byWorkload = make(map[string][]JoinAdaptiveDecisionRecord)
-	}
 	history := store.byWorkload[record.WorkloadID]
 	duplicate, err := validateJoinAdaptiveDecisionAppend(record, history)
 	if err != nil {
@@ -124,6 +121,9 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	}
 	if duplicate {
 		return nil
+	}
+	if store.byWorkload == nil {
+		store.byWorkload = make(map[string][]JoinAdaptiveDecisionRecord)
 	}
 	store.byWorkload[record.WorkloadID] = append(history, record)
 	return nil
