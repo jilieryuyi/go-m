@@ -1978,6 +1978,7 @@ func buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
 		var vs, vx uint64
 		var histogramMaps, histogramBuckets int
+		var contentSum, contentXOR uint64
 		vs, vx, histogramMaps, histogramBuckets, contentSum, contentXOR = joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
 		if stats != nil {
 			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
@@ -2324,49 +2325,12 @@ func pruneJoinOrderDominatedStatesSummarizedBatch(states map[string]joinOrderDPS
 }
 
 func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
-	if len(states) < 2 {
-		if stats != nil { stats.Candidates = len(states) }
-		return
-	}
-	if len(states) <= joinOrderParetoPartitionThreshold {
-		pruneJoinOrderDominatedStatesPairwise(states, stats)
-		return
-	}
-
-	groups := buildJoinOrderParetoCompatibilityGroupsMeasured(states, stats)
-	if stats != nil {
-		stats.Candidates = len(states)
-		stats.Groups = len(groups.byKey)
-		stats.GroupedCandidates += len(states)
-		for _, keys := range groups.byKey {
-			width := len(keys)
-			if width > stats.MaxGroupWidth { stats.MaxGroupWidth = width }
-			if width == 1 { stats.SingletonGroups++ }
-			stats.GroupSizeSquares += uint64(width * width)
-			stats.WithinGroupPairUpperBound += uint64(width * (width - 1))
-		}
-	}
-
-	// Keep the production batch-pairwise algorithm unchanged. The shared
-	// compatibility builder supplies stable group and candidate order, while
-	// exact dominance checks remain the authority after fingerprint grouping.
-	dominated := make([]string, 0, len(states)/2)
-	for _, group := range groups.ordered {
-		keys := groups.byKey[group]
-		if len(keys) < 2 { continue }
-		for _, candidateKey := range keys {
-			candidate := states[candidateKey]
-			for _, otherKey := range keys {
-				if candidateKey == otherKey { continue }
-				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesMeasured(states[otherKey], candidate, stats) {
-					dominated = append(dominated, candidateKey)
-					break
-				}
-			}
-		}
-	}
-	for _, key := range dominated { delete(states, key) }
+	// Use the flat grouped representation for production pruning. It computes
+	// each candidate's immutable summary alongside its compatibility
+	// fingerprint, then reuses that summary for every comparison in the group.
+	// This also makes the exact-histogram content fingerprint a production
+	// negative filter while retaining exact map comparison as the authority.
+	pruneJoinOrderDominatedStatesFlatPartitioned(states, stats)
 }
 
 func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
