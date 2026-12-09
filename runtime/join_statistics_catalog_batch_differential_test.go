@@ -180,7 +180,7 @@ func TestCancelJoinFrequencyHistogramChanges(t *testing.T) {
 		{name: "cancel duplicate multiplicity", removed: []uint64{7, 7, 2}, added: []uint64{7, 7, 7}, wantRemoved: []uint64{2}, wantAdded: []uint64{7}},
 		{name: "only removals", removed: []uint64{5, 2}, wantRemoved: []uint64{5, 2}},
 		{name: "only additions", added: []uint64{6, 4}, wantAdded: []uint64{6, 4}},
-		{name: "complete cancellation", removed: []uint64{9, 4, 4}, added: []uint64{9, 4, 4}},
+		{name: "complete cancellation", removed: []uint64{9, 4, 4}, added: []uint64{9, 4, 4}, wantRemoved: []uint64{}, wantAdded: []uint64{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
