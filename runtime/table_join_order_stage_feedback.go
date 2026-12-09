@@ -207,8 +207,12 @@ func joinOrderStageFingerprints(
 	}
 
 	fingerprints := make([]string, 0, len(order)-1)
+	// json.Marshal consumes these slices synchronously. Reuse their backing
+	// arrays across stages instead of allocating two new slices per prefix.
+	stagePredicates := make([]joinOrderStagePredicateIdentity, 0, len(predicates))
+	stageRelations := make([]joinOrderStageRelationIdentity, 0, len(order))
 	for end := 1; end < len(order); end++ {
-		stagePredicates := make([]joinOrderStagePredicateIdentity, 0)
+		stagePredicates = stagePredicates[:0]
 		for index, predicate := range predicates {
 			if !predicateIncluded[index] {
 				continue
@@ -223,9 +227,9 @@ func joinOrderStageFingerprints(
 		if len(stagePredicates) == 0 {
 			return nil, fmt.Errorf("Join stage fingerprint has no predicate within its relation prefix")
 		}
-		stageRelations := make([]joinOrderStageRelationIdentity, end+1)
+		stageRelations = stageRelations[:0]
 		for ordinal := 0; ordinal <= end; ordinal++ {
-			stageRelations[ordinal] = identitiesByRelation[order[ordinal]]
+			stageRelations = append(stageRelations, identitiesByRelation[order[ordinal]])
 		}
 		payload := struct {
 			Relations []joinOrderStageRelationIdentity
