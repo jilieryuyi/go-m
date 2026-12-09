@@ -338,19 +338,14 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 	}
 	for key, removedCounts := range workspace.pendingRemovedHistogramCounts {
 		addedCounts := workspace.pendingAddedHistogramCounts[key]
-		// Opposing events were canceled as they arrived, so only net changes
-		// remain. Count first and allocate each final event slice exactly once.
-		removed, err := expandJoinHistogramFrequencyCounts(removedCounts)
-		if err != nil {
-			return fmt.Errorf("expand removed histogram events for key vector %q: %w", key, err)
-		}
-		added, err := expandJoinHistogramFrequencyCounts(addedCounts)
-		if err != nil {
-			return fmt.Errorf("expand added histogram events for key vector %q: %w", key, err)
-		}
-		histogram := mergeJoinFrequencyHistogram(
-			statistics.Relation.KeyFrequencyHistogram[key], removed, added,
+		// Merge compact multiplicities directly. This avoids expanding every
+		// event into temporary slices before the final histogram is built.
+		histogram, err := mergeJoinFrequencyHistogramCounts(
+			statistics.Relation.KeyFrequencyHistogram[key], removedCounts, addedCounts,
 		)
+		if err != nil {
+			return fmt.Errorf("merge histogram events for key vector %q: %w", key, err)
+		}
 		statistics.Relation.KeyFrequencyHistogram[key] = histogram
 		var maximum uint64
 		if len(histogram) > 0 {
@@ -361,6 +356,78 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 	return nil
 }
 
+
+
+// joinHistogramFrequencyCount is a compact sorted-merge input.
+type joinHistogramFrequencyCount struct {
+	frequency uint64
+	count uint64
+}
+
+// mergeJoinFrequencyHistogramCounts applies compact removed/added frequency
+// multiplicities directly to a descending histogram. It allocates one final
+// output slice plus a compact list of distinct added frequencies; it never
+// expands the event multisets into per-event temporary slices.
+func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uint64]uint64) ([]uint64, error) {
+	maxInt := int(^uint(0) >> 1)
+	retained := make([]uint64, 0, len(existing))
+	for _, frequency := range existing {
+		if count := removed[frequency]; count > 0 {
+			if count == 1 {
+				delete(removed, frequency)
+			} else {
+				removed[frequency] = count - 1
+			}
+			continue
+		}
+		retained = append(retained, frequency)
+	}
+	for frequency, count := range removed {
+		if count > 0 {
+			return nil, fmt.Errorf("removal frequency %d exceeds existing histogram multiplicity by %d", frequency, count)
+		}
+	}
+	addedFrequencies := make([]joinHistogramFrequencyCount, 0, len(added))
+	addedTotal := 0
+	for frequency, count := range added {
+		if count == 0 {
+			return nil, fmt.Errorf("addition frequency %d has zero multiplicity", frequency)
+		}
+		if count > uint64(maxInt-addedTotal) {
+			return nil, fmt.Errorf("added histogram event count exceeds maximum slice length")
+		}
+		addedTotal += int(count)
+		addedFrequencies = append(addedFrequencies, joinHistogramFrequencyCount{frequency: frequency, count: count})
+	}
+	if addedTotal > maxInt-len(retained) {
+		return nil, fmt.Errorf("final histogram length exceeds maximum slice length")
+	}
+	slices.SortFunc(addedFrequencies, func(a, b joinHistogramFrequencyCount) int {
+		return compareUint64Descending(a.frequency, b.frequency)
+	})
+	merged := make([]uint64, 0, len(retained)+addedTotal)
+	retainedIndex, addedIndex := 0, 0
+	for retainedIndex < len(retained) && addedIndex < len(addedFrequencies) {
+		if retained[retainedIndex] >= addedFrequencies[addedIndex].frequency {
+			merged = append(merged, retained[retainedIndex])
+			retainedIndex++
+			continue
+		}
+		entry := addedFrequencies[addedIndex]
+		for i := uint64(0); i < entry.count; i++ {
+			merged = append(merged, entry.frequency)
+		}
+		addedIndex++
+	}
+	merged = append(merged, retained[retainedIndex:]...)
+	for ; addedIndex < len(addedFrequencies); addedIndex++ {
+		entry := addedFrequencies[addedIndex]
+		for i := uint64(0); i < entry.count; i++ {
+			merged = append(merged, entry.frequency)
+		}
+	}
+	return merged, nil
+}
 
 // recordJoinHistogramFrequencyEvent records one removed or added frequency
 // while canceling an opposing event immediately. The maps hold multiplicities,
