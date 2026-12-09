@@ -399,18 +399,18 @@ func TestJoinOrderFrontierEvictionHeapRemovesProtectedCandidates(t *testing.T) {
 		return left.signature < right.signature
 	}
 	heap := newJoinOrderFrontierEvictionHeap(states, true, less)
-	if !heap.remove("b") {
-		t.Fatal("removing an indexed candidate failed")
+	if !heap.remove("a") {
+		t.Fatal("removing a non-root indexed candidate failed")
 	}
-	if heap.remove("b") {
+	if heap.remove("a") {
 		t.Fatal("removing the same candidate twice succeeded")
 	}
 	if _, exists := heap.index["baseline"]; exists {
 		t.Fatal("baseline state entered the eviction heap")
 	}
 	got, ok := heap.popWorst()
-	if !ok || got.signature != "c" {
-		t.Fatalf("worst remaining candidate = (%q,%v), want c", got.signature, ok)
+	if !ok || got.signature != "b" {
+		t.Fatalf("worst remaining candidate = (%q,%v), want b", got.signature, ok)
 	}
 	if len(heap.index) != len(heap.items) {
 		t.Fatalf("heap index size = %d, item count = %d", len(heap.index), len(heap.items))
