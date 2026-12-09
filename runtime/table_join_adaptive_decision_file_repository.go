@@ -445,6 +445,18 @@ type joinAdaptiveDecisionCompactionHooks struct {
 }
 
 func replaceJoinAdaptiveDecisionFile(path string, contents []byte, hooks joinAdaptiveDecisionCompactionHooks) (bool, error) {
+	return replaceJoinAdaptiveDecisionFileWithWriter(path, func(writer io.Writer) error {
+		_, err := writer.Write(contents)
+		return err
+	}, hooks)
+}
+
+// replaceJoinAdaptiveDecisionFileWithWriter streams replacement contents into
+// the same-directory temporary file before syncing and atomically renaming it.
+func replaceJoinAdaptiveDecisionFileWithWriter(path string, writeContents func(io.Writer) error, hooks joinAdaptiveDecisionCompactionHooks) (bool, error) {
+	if writeContents == nil {
+		return false, fmt.Errorf("Join adaptive decision replacement writer is nil")
+	}
 	dir := filepath.Dir(path)
 	temp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".compact-*")
 	if err != nil {
@@ -461,7 +473,7 @@ func replaceJoinAdaptiveDecisionFile(path string, contents []byte, hooks joinAda
 		_ = temp.Close()
 		return false, fmt.Errorf("set Join adaptive decision compaction permissions: %w", err)
 	}
-	if _, err := temp.Write(contents); err != nil {
+	if err := writeContents(temp); err != nil {
 		_ = temp.Close()
 		return false, fmt.Errorf("write compacted Join adaptive decision history: %w", err)
 	}
@@ -580,20 +592,21 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 		return 0, nil
 	}
 
-	var encoded bytes.Buffer
-	writer := bufio.NewWriter(&encoded)
-	encoder := json.NewEncoder(writer)
-	for _, workloadID := range workloads {
-		for _, record := range compacted.byWorkload[workloadID] {
-			if err := encoder.Encode(record); err != nil {
-				return 0, fmt.Errorf("encode compacted Join adaptive decision history: %w", err)
+	replaced, err := replaceJoinAdaptiveDecisionFileWithWriter(repository.path, func(destination io.Writer) error {
+		writer := bufio.NewWriter(destination)
+		encoder := json.NewEncoder(writer)
+		for _, workloadID := range workloads {
+			for _, record := range compacted.byWorkload[workloadID] {
+				if err := encoder.Encode(record); err != nil {
+					return fmt.Errorf("encode compacted Join adaptive decision history: %w", err)
+				}
 			}
 		}
-	}
-	if err := writer.Flush(); err != nil {
-		return 0, fmt.Errorf("flush compacted Join adaptive decision history: %w", err)
-	}
-	replaced, err := replaceJoinAdaptiveDecisionFile(repository.path, encoded.Bytes(), repository.compactionHooks)
+		if err := writer.Flush(); err != nil {
+			return fmt.Errorf("flush compacted Join adaptive decision history: %w", err)
+		}
+		return nil
+	}, repository.compactionHooks)
 	if replaced {
 		repository.store = compacted
 	}
