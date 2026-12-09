@@ -1,3 +1,4 @@
+- [P10-1620 — Differentially verify Top-K and baseline retention](docs/P10-1620.md)
 - [P10-1619 — Strengthen baseline reservation semantic invariants](docs/P10-1619.md)
 - [P10-1618 — Benchmark the production retention pipeline end to end](docs/P10-1618.md)
 - [P10-1617 — Benchmark reservation lifecycle with baseline protection](docs/P10-1617.md)
