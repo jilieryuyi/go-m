@@ -1,3 +1,12 @@
+## P10-1374 — Join Explain ancestry identity validation
+
+Strengthened Explain validation: the final retained parent ancestry step
+must match the immediate parent's signature and estimated rows/work; retained
+Pareto dominator ancestry must stay inside the candidate relation subset and
+must not repeat relation indexes. Added mutation-based regression tests for
+both invariants. No optimizer or schema behavior changes. Tests not yet
+executed locally. Details: `docs/P10-1374.md`.
+
 ## P10-1373 — Join Frontier Explain semantic validation
 
 Added opt-in `ValidateJoinOrderFrontierExplainReport` to validate bounded
