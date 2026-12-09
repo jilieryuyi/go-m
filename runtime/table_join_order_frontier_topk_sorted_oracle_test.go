@@ -189,3 +189,52 @@ func TestJoinOrderFrontierTopKPermutationInvariant(t *testing.T) {
 		}
 	}
 }
+
+
+// joinOrderFrontierBenchmarkSink prevents the benchmark result from being
+// optimized away while keeping benchmark allocations representative.
+var joinOrderFrontierBenchmarkSink map[string]joinOrderDPState
+
+func BenchmarkJoinOrderFrontierTopKRetention(b *testing.B) {
+	stableRank := make([]int, 32)
+	for index := range stableRank {
+		stableRank[index] = (index * 29) % 37
+	}
+
+	for _, count := range []int{64, 256, 1024, 4096} {
+		ranked := joinOrderFrontierRetentionOracleFixture(count)
+		states := make([]joinOrderDPState, len(ranked))
+		for index := range ranked {
+			states[index] = ranked[index].state
+		}
+
+		for _, limit := range []int{16, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				name := fmt.Sprintf("n-%d/k-%d/baseline-%t", count, limit, reserveBaseline)
+				b.Run(name+"/ranked", func(b *testing.B) {
+					source := joinOrderFrontierCandidateSource{ranked: ranked}
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						joinOrderFrontierBenchmarkSink = retainJoinOrderDPFrontierGeneratedWithStableRank(
+							source, limit, reserveBaseline, stableRank,
+						)
+					}
+				})
+				b.Run(name+"/state-workspace", func(b *testing.B) {
+					source := joinOrderFrontierCandidateSource{
+						states: states,
+						workspace: new(joinOrderSignatureWorkspace),
+					}
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						joinOrderFrontierBenchmarkSink = retainJoinOrderDPFrontierGeneratedWithStableRank(
+							source, limit, reserveBaseline, stableRank,
+						)
+					}
+				})
+			}
+		}
+	}
+}
