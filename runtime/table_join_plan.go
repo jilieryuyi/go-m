@@ -2921,8 +2921,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			appendUniqueContinuation(winners.highest)
 		}
 	}
-	sort.Slice(continuations, func(i, j int) bool {
-		return less(continuations[i], continuations[j])
+	slices.SortFunc(continuations, func(left, right joinOrderDPRankedState) int {
+		if less(left, right) {
+			return -1
+		}
+		if less(right, left) {
+			return 1
+		}
+		return 0
 	})
 	for _, candidate := range continuations {
 		reserve(candidate)
@@ -2938,8 +2944,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			appendUniqueContinuation(winners.leastSkew)
 		}
 	}
-	sort.Slice(continuations, func(i, j int) bool {
-		return less(continuations[i], continuations[j])
+	slices.SortFunc(continuations, func(left, right joinOrderDPRankedState) int {
+		if less(left, right) {
+			return -1
+		}
+		if less(right, left) {
+			return 1
+		}
+		return 0
 	})
 	for _, candidate := range continuations {
 		reserve(candidate)
