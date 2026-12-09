@@ -1,3 +1,4 @@
+- [P10-1614 — Compare indexed-heap and linear-scan eviction strategies](docs/P10-1614.md)
 - [P10-1613 — Separate eviction-heap operation cost benchmarks](docs/P10-1613.md)
 - [P10-1612 — Mixed-removal scale and ratio benchmark matrix](docs/P10-1612.md)
 - [P10-1611 — Isolate indexed-heap churn benchmark costs](docs/P10-1611.md)
