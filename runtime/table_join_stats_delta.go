@@ -33,8 +33,8 @@ type tableJoinStatisticsDeltaWorkspace struct {
 	ownedDistributions map[string]struct{}
 	ownedHistograms map[string]struct{}
 	deferHistograms bool
-	pendingRemovedHistograms map[string][]uint64
-	pendingAddedHistograms map[string][]uint64
+	pendingRemovedHistogramCounts map[string]map[uint64]uint64
+	pendingAddedHistogramCounts map[string]map[uint64]uint64
 	oldFrequencies []uint64
 	newFrequencies []uint64
 }
@@ -255,12 +255,30 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 			// Keep the published histogram untouched throughout the batch.
 			// Scratch frequency slices are reused by the next delta, so append
 			// their values into batch-owned pending multisets.
-			if workspace.pendingRemovedHistograms == nil {
-				workspace.pendingRemovedHistograms = make(map[string][]uint64, len(result.CompleteKeyVectors))
-				workspace.pendingAddedHistograms = make(map[string][]uint64, len(result.CompleteKeyVectors))
+			if workspace.pendingRemovedHistogramCounts == nil {
+				workspace.pendingRemovedHistogramCounts = make(map[string]map[uint64]uint64, len(result.CompleteKeyVectors))
+				workspace.pendingAddedHistogramCounts = make(map[string]map[uint64]uint64, len(result.CompleteKeyVectors))
 			}
-			workspace.pendingRemovedHistograms[key] = append(workspace.pendingRemovedHistograms[key], oldFrequencies...)
-			workspace.pendingAddedHistograms[key] = append(workspace.pendingAddedHistograms[key], newFrequencies...)
+			removedCounts := workspace.pendingRemovedHistogramCounts[key]
+			if removedCounts == nil {
+				removedCounts = make(map[uint64]uint64)
+				workspace.pendingRemovedHistogramCounts[key] = removedCounts
+			}
+			addedCounts := workspace.pendingAddedHistogramCounts[key]
+			if addedCounts == nil {
+				addedCounts = make(map[uint64]uint64)
+				workspace.pendingAddedHistogramCounts[key] = addedCounts
+			}
+			for _, frequency := range oldFrequencies {
+				if err := recordJoinHistogramFrequencyEvent(removedCounts, addedCounts, frequency); err != nil {
+					return TableJoinStatistics{}, fmt.Errorf("record removed histogram frequency for key vector %q: %w", key, err)
+				}
+			}
+			for _, frequency := range newFrequencies {
+				if err := recordJoinHistogramFrequencyEvent(addedCounts, removedCounts, frequency); err != nil {
+					return TableJoinStatistics{}, fmt.Errorf("record added histogram frequency for key vector %q: %w", key, err)
+				}
+			}
 		} else {
 			var histogram []uint64
 			if shareUnchanged && workspace != nil {
@@ -318,12 +336,12 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 	if statistics == nil || workspace == nil || !workspace.deferHistograms {
 		return
 	}
-	for key, removed := range workspace.pendingRemovedHistograms {
-		added := workspace.pendingAddedHistograms[key]
-		// A frequency introduced by an earlier delta and removed by a later
-		// delta is an intermediate state, not a change to the original
-		// histogram. Cancel matching events before applying the batch net delta.
-		removed, added = cancelJoinFrequencyHistogramChanges(removed, added)
+	for key, removedCounts := range workspace.pendingRemovedHistogramCounts {
+		addedCounts := workspace.pendingAddedHistogramCounts[key]
+		// Opposing events were canceled as they arrived, so only net changes
+		// remain. Materialize the compact frequency counts for the final merge.
+		removed := expandJoinHistogramFrequencyCounts(removedCounts)
+		added := expandJoinHistogramFrequencyCounts(addedCounts)
 		histogram := mergeJoinFrequencyHistogram(
 			statistics.Relation.KeyFrequencyHistogram[key], removed, added,
 		)
@@ -336,6 +354,38 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 	}
 }
 
+
+// recordJoinHistogramFrequencyEvent records one removed or added frequency
+// while canceling an opposing event immediately. The maps hold multiplicities,
+// so repeated intermediate frequencies consume one counter rather than one
+// retained slice element per delta.
+func recordJoinHistogramFrequencyEvent(primary, opposing map[uint64]uint64, frequency uint64) error {
+	if opposing[frequency] > 0 {
+		if opposing[frequency] == 1 {
+			delete(opposing, frequency)
+		} else {
+			opposing[frequency]--
+		}
+		return nil
+	}
+	if primary[frequency] == math.MaxUint64 {
+		return fmt.Errorf("histogram frequency event count overflow for frequency %d", frequency)
+	}
+	primary[frequency]++
+	return nil
+}
+
+// expandJoinHistogramFrequencyCounts materializes the compact net event map
+// for the final sorted histogram merge. Its output is batch-owned scratch data.
+func expandJoinHistogramFrequencyCounts(counts map[uint64]uint64) []uint64 {
+	var values []uint64
+	for frequency, count := range counts {
+		for i := uint64(0); i < count; i++ {
+			values = append(values, frequency)
+		}
+	}
+	return values
+}
 
 // cancelJoinFrequencyHistogramChanges removes equal frequency events from the
 // removed and added multisets. Both inputs are sorted in descending order;
