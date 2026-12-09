@@ -1,3 +1,7 @@
+## P10-1538 — Combine Join frontier reservation scans
+
+The cardinality-reservation phase now collects confidence, smallest-cardinality, per-key NDV, and per-key low-skew candidates in one pass over the candidate source. The actual reservation calls retain their previous order and stable sorting, preserving protected-slot and eviction semantics. Added generated-versus-ranked differential coverage and a 512-candidate benchmark. CI runner allocation still fails before any steps execute; tests and benchmark results remain unverified. Details: docs/P10-1538.md.
+
 ## P10-1537 — Cache generated Join frontier signatures across selection passes
 
 The multi-pass generated Top-K frontier now lazily caches each candidate signature on first access. This avoids repeatedly scanning and sorting identical statistics maps during heap selection and baseline/confidence/cardinality/NDV/skew reservations. The cache is allocated only for generated inputs exceeding the frontier limit; ranked and all-fit paths retain their prior behavior. Added cache stability coverage and a four-pass rebuild-versus-reuse benchmark; existing generated/ranked differential and sorted-reference tests remain applicable. CI runner allocation remains unavailable before execution, so no tests or benchmark gains are claimed. Details: docs/P10-1537.md.
