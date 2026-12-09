@@ -2728,9 +2728,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	reserveBaseline bool,
 	stableRank []int,
 ) map[string]joinOrderDPState {
-	// The first pass needs every candidate signature for exact deduplication,
-	// but the reservation pass only needs signatures for selected winners and
-	// rare ranking ties. Avoid retaining an O(N) second-pass cache.
+	// The first pass needs every candidate signature for exact deduplication.
+	// For a frontier only slightly larger than its limit, retain those already
+	// generated signatures in a bounded source-index cache: the reservation
+	// pass then reuses them without a second map scan and encoding allocation.
+	// Large candidate sets keep the sparse-winner path and avoid O(N) strings.
+	if limit > 0 && source.len() > limit && source.len()-limit <= limit {
+		source.prepareSignatureCache()
+	}
 	kept := retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, reserveBaseline, stableRank)
 	if limit <= 1 || source.len() <= limit || len(kept) == 0 {
 		return kept
@@ -2856,14 +2861,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		if signature, exists := selectedSignatures[index]; exists {
 			return signature
 		}
-		item := source.stateAt(index)
-		if item.signature != "" {
-			return item.signature
-		}
-		if source.workspace != nil {
-			item.signature = source.workspace.signature(item.state)
-		} else {
-			item.signature = joinOrderStateSignature(item.state)
+		item := source.at(index)
+		if item.signature == "" {
+			if source.workspace != nil {
+				item.signature = source.workspace.signature(item.state)
+			} else {
+				item.signature = joinOrderStateSignature(item.state)
+			}
 		}
 		if selectedSignatures == nil {
 			selectedSignatures = make(map[int]string, 4)
