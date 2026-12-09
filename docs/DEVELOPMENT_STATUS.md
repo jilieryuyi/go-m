@@ -484,3 +484,8 @@ Added a multi-instance fail-closed regression: one instance retains a valid cach
 ## P10-1802 — Reject batch append after unrecoverable journal tail
 
 Extended P10-1801's stale-cache fail-closed regression to ordered AppendBatch. After recovery is forced to fail truncating an unterminated malformed tail, an independently cached repository must reject a contiguous two-record batch before writing, preserve the exact journal bytes, and refuse to serve stale Snapshot history. Test committed; local execution and CI validation remain pending. Details: docs/P10-1802.md.
+
+
+## P10-1803 — Cross-process fail-closed after recovery failure
+
+Added Linux subprocess coverage in which one process encounters an injected recovery truncation failure and a second process attempts to append to the same malformed journal. The append must reject the journal, preserve its exact bytes, and leave it unreadable to a fresh repository. This exercises the fail-closed boundary across process boundaries, not merely separate repository instances. See `docs/P10-1803.md`. Local execution remains pending.
