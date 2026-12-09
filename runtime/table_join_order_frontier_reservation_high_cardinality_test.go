@@ -18,9 +18,9 @@ func joinOrderReservationHighCardinalityFixture(
 	keyCount, overlapPercent int,
 	distribution string,
 ) (map[string]uint64, map[string]uint64) {
-	prefix := make(map[string]uint64, keyCount)
+	prefix := make(map[string]uint64, keyCount*20)
 	histogram := make(map[string]uint64, keyCount)
-	for index := 0; index < keyCount*16; index++ {
+	for index := 0; index < keyCount*20; index++ {
 		prefix[fmt.Sprintf("prefix-%08d", index)] = uint64(index + 1)
 	}
 	overlapCount := keyCount * overlapPercent / 100
