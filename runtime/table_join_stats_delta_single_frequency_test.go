@@ -120,3 +120,49 @@ func TestJoinHistogramSingleFrequencyMergeBoundaryCases(t *testing.T) {
 		})
 	}
 }
+
+
+func FuzzJoinHistogramSingleFrequencyMergeMatchesReference(f *testing.F) {
+	f.Add([]byte{3, 7, 2, 7, 1, 4, 4})
+	f.Add([]byte{0, 0, 0})
+	f.Add([]byte{15, 15, 15, 1, 1, 1, 8, 8})
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 512 {
+			data = data[:512]
+		}
+		existing := make([]uint64, len(data))
+		for i, value := range data {
+			existing[i] = uint64(value%16 + 1)
+		}
+		slices.SortFunc(existing, compareUint64Descending)
+
+		removed := make(map[uint64]uint64, 1)
+		added := make(map[uint64]uint64, 1)
+		if len(data) > 0 {
+			removeFrequency := uint64(data[0]%16 + 1)
+			var available uint64
+			for _, frequency := range existing {
+				if frequency == removeFrequency { available++ }
+			}
+			if available > 0 && data[0]&1 == 1 {
+				removed[removeFrequency] = uint64(data[0]>>1)%available + 1
+			}
+			if data[0]&2 != 0 {
+				added[uint64(data[0]>>2%16+1)] = uint64(data[0]>>4%4 + 1)
+			}
+		}
+		got, err := mergeJoinFrequencyHistogramCounts(existing, removed, added)
+		if err != nil {
+			t.Fatalf("specialized merge failed: %v", err)
+		}
+		removedEvents, err := expandJoinHistogramFrequencyCounts(removed)
+		if err != nil { t.Fatal(err) }
+		addedEvents, err := expandJoinHistogramFrequencyCounts(added)
+		if err != nil { t.Fatal(err) }
+		want := mergeJoinFrequencyHistogram(append([]uint64(nil), existing...), removedEvents, addedEvents)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("specialized merge mismatch: existing=%v removed=%v added=%v got=%v want=%v", existing, removed, added, got, want)
+		}
+	})
+}
