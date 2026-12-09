@@ -226,8 +226,10 @@ func TestJoinHistogramFrequencyEventCompressionMatchesBatchCancellation(t *testi
 			append([]uint64(nil), removedEvents...),
 			append([]uint64(nil), addedEvents...),
 		)
-		gotRemoved := expandJoinHistogramFrequencyCounts(removedCounts)
-		gotAdded := expandJoinHistogramFrequencyCounts(addedCounts)
+		gotRemoved, err := expandJoinHistogramFrequencyCounts(removedCounts)
+		if err != nil { t.Fatalf("seed %d: expand removals: %v", seed, err) }
+		gotAdded, err := expandJoinHistogramFrequencyCounts(addedCounts)
+		if err != nil { t.Fatalf("seed %d: expand additions: %v", seed, err) }
 		gotRemoved, gotAdded = cancelJoinFrequencyHistogramChanges(gotRemoved, gotAdded)
 		// A one-sided event stream is intentionally returned without sorting;
 		// normalize both representations before comparing their multisets.
