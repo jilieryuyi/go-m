@@ -134,3 +134,65 @@ func TestJoinOrderParetoSummarizedDominanceMatchesMeasuredAtBoundaries(t *testin
 		}
 	}
 }
+
+
+var joinOrderParetoSummaryBenchmarkSink int
+
+// BenchmarkJoinOrderParetoSummaryAmortization compares repeated measured
+// dominance checks with summary construction plus summarized checks. The
+// comparison workload grows with the candidate count and comparisons/state.
+func BenchmarkJoinOrderParetoSummaryAmortization(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		input := makeFingerprintDensityBenchmarkStates(size, 16)
+		states := make([]joinOrderDPState, 0, len(input))
+		for _, state := range input {
+			states = append(states, state)
+		}
+		for _, comparisonsPerState := range []int{1, 4, 16} {
+			name := fmt.Sprintf("n=%d/comparisons_per_state=%d", size, comparisonsPerState)
+			summaries := make([]joinOrderDPStateSummary, len(states))
+			for i := range states {
+				summaries[i] = summarizeJoinOrderDPState(states[i])
+			}
+			compare := func(measured bool, withBuild bool, b *testing.B) {
+				b.ReportAllocs()
+				sink := 0
+				for iteration := 0; iteration < b.N; iteration++ {
+					currentSummaries := summaries
+					if withBuild {
+						currentSummaries = make([]joinOrderDPStateSummary, len(states))
+						for i := range states {
+							currentSummaries[i] = summarizeJoinOrderDPState(states[i])
+						}
+					}
+					count := 0
+					for left := range states {
+						for offset := 1; offset <= comparisonsPerState; offset++ {
+							right := (left + offset) % len(states)
+							if measured {
+								if joinOrderDPStateDominatesMeasured(states[left], states[right], nil) {
+									count++
+								}
+							} else if joinOrderDPStateDominatesSummarized(
+								states[left], states[right], currentSummaries[left], currentSummaries[right],
+							) {
+								count++
+							}
+						}
+					}
+					sink += count
+				}
+				joinOrderParetoSummaryBenchmarkSink = sink
+			}
+			b.Run(name+"/measured", func(b *testing.B) {
+				compare(true, false, b)
+			})
+			b.Run(name+"/summarized_with_build", func(b *testing.B) {
+				compare(false, true, b)
+			})
+			b.Run(name+"/summarized_prebuilt", func(b *testing.B) {
+				compare(false, false, b)
+			})
+		}
+	}
+}
