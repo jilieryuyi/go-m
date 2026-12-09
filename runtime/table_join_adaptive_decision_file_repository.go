@@ -312,6 +312,24 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 		return false, fmt.Errorf("inspect Join adaptive decision recovery terminator: %w", err)
 	}
 	if lastByte[0] == '\n' {
+		// A previous recovery process may have written/truncated the tail and
+		// then exited before completing its durability barriers. A terminated
+		// journal is structurally valid, but a retry must still repeat Sync
+		// and directory Sync before treating recovery as complete.
+		syncFile := repository.recoverySyncFile
+		if syncFile == nil {
+			syncFile = func(file *os.File) error { return file.Sync() }
+		}
+		if err := syncFile(file); err != nil {
+			return false, fmt.Errorf("sync already-terminated Join adaptive decision journal: %w", err)
+		}
+		syncDir := repository.recoverySyncDir
+		if syncDir == nil {
+			syncDir = syncResourceRecoveryTaskConsumerWALDirectoryV1
+		}
+		if err := syncDir(filepath.Dir(repository.path)); err != nil {
+			return false, fmt.Errorf("sync already-terminated Join adaptive decision directory: %w", err)
+		}
 		if err := repository.refreshAfterRecoveryLocked(); err != nil {
 			return false, err
 		}
