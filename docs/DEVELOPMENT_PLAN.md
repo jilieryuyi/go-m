@@ -1295,3 +1295,15 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Test decay boundaries, unmatched evidence, input immutability, invalid policy, duplicate fingerprints, and malformed weights.
 - [ ] Integrate diagnostics into higher-level plan explain output without changing optimization behavior (P10-1358).
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1358 — Join optimizer explain projection
+
+- [x] Combine logical table plan and selected JoinOrderPlan into a typed explain report.
+- [x] Include deterministic plan fingerprints, relation order, estimated work, heuristic and fallback metadata.
+- [x] Project per-stage estimated rows, cardinality evidence, and statistics coverage.
+- [x] Attach feedback diagnostics only through exact stage fingerprints.
+- [x] Add detached plan cloning and deterministic versioned JSON output.
+- [x] Test mapping, feedback decay, JSON stability, immutability, and invalid plans.
+- [ ] Add Pareto candidate frontier and rejection-reason explain records (P10-1359).
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
