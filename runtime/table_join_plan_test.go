@@ -2065,3 +2065,54 @@ func TestOptimizeInnerJoinOrderExactHistogramAcrossConnectedGraphShapes(t *testi
 		})
 	}
 }
+
+func TestOptimizeInnerJoinOrderIsStableAcrossPredicatePermutations(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "alpha", Rows: 1200, DistinctKeys: map[string]uint64{"k": 120}, MaxKeyFrequency: map[string]uint64{"k": 12}},
+		{Name: "bravo", Rows: 900, DistinctKeys: map[string]uint64{"k": 90}, MaxKeyFrequency: map[string]uint64{"k": 9}},
+		{Name: "charlie", Rows: 1500, DistinctKeys: map[string]uint64{"k": 150}, MaxKeyFrequency: map[string]uint64{"k": 15}},
+		{Name: "delta", Rows: 700, DistinctKeys: map[string]uint64{"k": 70}, MaxKeyFrequency: map[string]uint64{"k": 7}},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 2, RightRelation: 3, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 3, RightRelation: 0, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	}
+	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !shouldUseJoinOrderPredicatePairIndex(len(relations), predicates) {
+		t.Fatal("fixture must exercise the CSR predicate-pair index")
+	}
+
+	for permutation := 0; permutation < len(predicates); permutation++ {
+		reordered := append([]JoinOrderPredicate(nil), predicates...)
+		// Rotate predicate order and alternate endpoint direction. Predicate
+		// semantics remain unchanged while the CSR buckets see a different
+		// insertion sequence.
+		rotated := append([]JoinOrderPredicate(nil), reordered[permutation:]...)
+		rotated = append(rotated, reordered[:permutation]...)
+		for i := range rotated {
+			if (i+permutation)%2 == 0 {
+				rotated[i].LeftRelation, rotated[i].RightRelation = rotated[i].RightRelation, rotated[i].LeftRelation
+				rotated[i].LeftKey, rotated[i].RightKey = rotated[i].RightKey, rotated[i].LeftKey
+			}
+		}
+		got, err := OptimizeInnerJoinOrder(relations, rotated)
+		if err != nil {
+			t.Fatalf("permutation %d: %v", permutation, err)
+		}
+		if !reflect.DeepEqual(got.RelationOrder, baseline.RelationOrder) {
+			t.Fatalf("permutation %d changed relation order: got=%v want=%v", permutation, got.RelationOrder, baseline.RelationOrder)
+		}
+		if got.EstimatedWork != baseline.EstimatedWork {
+			t.Fatalf("permutation %d changed estimated work: got=%d want=%d", permutation, got.EstimatedWork, baseline.EstimatedWork)
+		}
+		if !reflect.DeepEqual(got.EstimatedRowsAfterStep, baseline.EstimatedRowsAfterStep) {
+			t.Fatalf("permutation %d changed row estimates: got=%v want=%v", permutation, got.EstimatedRowsAfterStep, baseline.EstimatedRowsAfterStep)
+		}
+	}
+}
