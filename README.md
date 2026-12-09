@@ -1,3 +1,4 @@
+- [P10-1823 — Journal descriptor creation and inheritance guarantees](docs/P10-1823.md)
 - [P10-1822 — No-follow journal descriptor opens](docs/P10-1822.md)
 - [P10-1821 — Deterministic journal path-replacement races](docs/P10-1821.md)
 - [P10-1820 — Journal path identity and replacement boundaries](docs/P10-1820.md)
