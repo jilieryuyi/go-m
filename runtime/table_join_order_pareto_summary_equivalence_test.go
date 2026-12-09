@@ -220,3 +220,53 @@ func TestJoinOrderSummarizedBatchBuildsOneSummaryPerCandidate(t *testing.T) {
 		}
 	}
 }
+
+
+func TestJoinOrderParetoGroupingAndSummaryFusionMatchesSeparatePasses(t *testing.T) {
+	for _, fixture := range []struct { size, groups int }{
+		{joinOrderParetoPartitionThreshold + 1, 1},
+		{64, 16},
+		{256, 64},
+	} {
+		states := makeFingerprintDensityBenchmarkStates(fixture.size, fixture.groups)
+		wantGroups := buildJoinOrderParetoCompatibilityGroups(states)
+		stats := new(joinOrderParetoPruneStats)
+		gotGroups, summaries := buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(states, stats, true)
+		if !reflect.DeepEqual(gotGroups.ordered, wantGroups.ordered) ||
+			!reflect.DeepEqual(gotGroups.byKey, wantGroups.byKey) {
+			t.Fatalf("n=%d groups=%d: fused grouping differs from standalone grouping", fixture.size, fixture.groups)
+		}
+		if len(summaries) != len(states) || stats.SummaryBuilds != len(states) {
+			t.Fatalf("n=%d groups=%d: summaries=%d builds=%d candidates=%d",
+				fixture.size, fixture.groups, len(summaries), stats.SummaryBuilds, len(states))
+		}
+		var expectedFingerprintEntries, expectedFingerprintBuckets int
+		for key, state := range states {
+			want := summarizeJoinOrderDPState(state)
+			if got := summaries[key]; got != want {
+				t.Fatalf("n=%d groups=%d key=%q: fused summary=%+v separate summary=%+v",
+					fixture.size, fixture.groups, key, got, want)
+			}
+			buckets := 0
+			for _, histogram := range state.valueFrequency { buckets += len(histogram) }
+			expectedFingerprintEntries += len(state.distinct) + len(state.maxFrequency) + len(state.valueFrequency) + buckets
+			expectedFingerprintBuckets += buckets
+		}
+		if stats.FingerprintEntries != expectedFingerprintEntries ||
+			stats.FingerprintBuckets != expectedFingerprintBuckets {
+			t.Fatalf("n=%d groups=%d: fingerprint counters entries=%d/%d buckets=%d/%d",
+				fixture.size, fixture.groups, stats.FingerprintEntries, expectedFingerprintEntries,
+				stats.FingerprintBuckets, expectedFingerprintBuckets)
+		}
+		if stats.SummaryHistogramMapsVisited != expectedFingerprintEntries-fingerprintTopLevelEntryCount(states)-expectedFingerprintBuckets {
+			t.Fatalf("n=%d groups=%d: summary histogram map visits=%d",
+				fixture.size, fixture.groups, stats.SummaryHistogramMapsVisited)
+		}
+	}
+}
+
+func fingerprintTopLevelEntryCount(states map[string]joinOrderDPState) int {
+	total := 0
+	for _, state := range states { total += len(state.distinct) + len(state.maxFrequency) }
+	return total
+}
