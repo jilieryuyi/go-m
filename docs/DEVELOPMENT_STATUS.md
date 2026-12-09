@@ -1745,3 +1745,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added 4,096-node and 8,192-edge hard limits, unique omitted-node/edge counters, omitted ancestry-depth accounting, and deterministic sorting.
 - Tests cover graph connectivity, deterministic output, and node-budget enforcement.
 - Latest Actions jobs continue to expose empty step lists; Go execution validation remains unverified.
+
+## P10-1437 — CSR predicate collection ordering
+
+- Added an explicit ordering contract test for CSR-backed connecting-predicate collection.
+- Verified raw output order across multiple prefix permutations and mixed predicate endpoint orientations: prefix order first, original input order within each pair bucket.
+- The test deliberately avoids sorting results, so it detects accidental ordering changes that the existing set-equivalence test would hide.
+- Test execution remains outstanding; no passing result is claimed.
