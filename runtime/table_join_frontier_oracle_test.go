@@ -761,9 +761,19 @@ func TestJoinOrderCyclicRedundantEqualitiesDoNotApplyExtraSelectivity(t *testing
 			t.Fatalf("budget=%d estimated work %d is below independent optimum %d; plan=%v oracle=%v",
 				budget, plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
 		}
-		if budget == 1<<20 && plan.EstimatedWork != oracleWork {
-			t.Fatalf("cyclic equality edges were double-counted: planner=%d oracle=%d plan=%v oracle=%v",
-				plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+		if budget == 1<<20 {
+			if plan.EstimatedWork != oracleWork {
+				t.Fatalf("cyclic equality edges were double-counted: planner=%d oracle=%d plan=%v oracle=%v",
+					plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+			}
+			last := len(plan.EstimatedRowsAfterStep) - 1
+			if last < 0 || plan.EstimatedCardinalityIsHeuristicAfterStep[last] ||
+				!plan.EstimatedJoinSkewIsExactAfterStep[last] ||
+				plan.CardinalityEvidenceAfterStep[last] != JoinCardinalityEvidenceExact {
+				t.Fatalf("redundant cycle edges degraded exact evidence: heuristic=%v skew_exact=%v evidence=%v",
+					plan.EstimatedCardinalityIsHeuristicAfterStep, plan.EstimatedJoinSkewIsExactAfterStep,
+					plan.CardinalityEvidenceAfterStep)
+			}
 		}
 	}
 }
