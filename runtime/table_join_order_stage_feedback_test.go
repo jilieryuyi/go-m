@@ -212,3 +212,50 @@ func TestJoinOrderStageFeedbackCarriesCalibrationProvenanceAndDiagnostics(t *tes
 		t.Fatalf("stage feedback lost assessment diagnostics: %+v", stage)
 	}
 }
+
+
+// The batched path shares identity preparation and streams JSON directly into
+// SHA-256. Keep it byte-for-byte equivalent to the independent reference path
+// across nontrivial relation orders and predicates that become eligible later.
+func TestJoinOrderStageFingerprintsBatchMatchesIndependentPrefixes(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		key := "k" + strconv.Itoa(i)
+		relations[i] = JoinOrderRelation{
+			Name: "R" + strconv.Itoa(i),
+			Rows: uint64(1000 + i*17),
+			DistinctKeys: map[string]uint64{key: uint64(100 + i)},
+			MaxKeyFrequency: map[string]uint64{key: uint64(20 + i)},
+			KeyFrequencyHistogram: map[string][]uint64{key: {uint64(9 - i%3), uint64(2 + i), 5}},
+			KeyFrequencyByValue: map[string]map[string]uint64{
+				key: {"hot": uint64(i + 1), "cold": uint64(i + 3)},
+			},
+		}
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 4, RightRelation: 3, LeftKey: "k4", RightKey: "k3", ResidualSelectivityNumerator: 2, ResidualSelectivityDenominator: 5, ResidualKeyFrequencyByValue: map[string]uint64{"x": 3}},
+		{LeftRelation: 2, RightRelation: 1, LeftKey: "k2", RightKey: "k1"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k0", RightKey: "k1"},
+		{LeftRelation: 3, RightRelation: 5, LeftKey: "k3", RightKey: "k5"},
+		{LeftRelation: 2, RightRelation: 0, LeftKey: "k2", RightKey: "k0"},
+		{LeftRelation: 1, RightRelation: 4, LeftKey: "k1", RightKey: "k4"},
+	}
+	order := []int{2, 0, 1, 4, 3, 5}
+
+	got, err := joinOrderStageFingerprints(relations, predicates, order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(order)-1 {
+		t.Fatalf("batched fingerprint count=%d, want %d", len(got), len(order)-1)
+	}
+	for stage := 1; stage < len(order); stage++ {
+		want, err := joinOrderStageFingerprint(relations, predicates, order[:stage+1])
+		if err != nil {
+			t.Fatalf("reference stage %d: %v", stage, err)
+		}
+		if got[stage-1] != want {
+			t.Errorf("stage %d batched fingerprint differs from independent reference: got %s, want %s", stage, got[stage-1], want)
+		}
+	}
+}
