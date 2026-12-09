@@ -2338,3 +2338,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `BenchmarkJoinOrderExactHistogramInputSharing` for 64, 1,024, and 8,192 buckets with allocation reporting; measurements still need an executable Go runner.
 - This is a targeted removal of O(total input histogram buckets) startup copying. It does not make the caller's maps safe for concurrent mutation; callers must not mutate relation statistics during planning.
 - Validation remains pending. No CI success or measured performance gain is claimed.
+
+
+## P10-1587 — Measure persistent statistics overlays before adoption
+
+- Kept the production DP-state representation unchanged: `distinct` and `maxFrequency` remain immutable parent maps with a lazy copy-on-first-write branch map. The current implementation already clones at most once per statistics map per transition; replacing it with an overlay would affect direct map iteration, signatures, Pareto grouping, and reservation logic.
+- Added a benchmark-only parent-plus-delta overlay probe with explicit lookup, presence, and materialization operations. The benchmark compares current copy-on-write cloning against overlay lookup and overlay materialization at parent sizes 128, 1,024, and 8,192, with 4 and 16 updates.
+- Added `TestJoinOrderStatsOverlayProbePreservesParentAndZeroValuePresence` to cover overridden values, newly added zero values, inherited zero values, missing keys, materialization, and parent immutability.
+- The probe is intentionally not wired into production. Overlay lookup may avoid cloning, but signature generation and map-wide statistics operations can force materialization or add per-key parent/delta probes. Adoption requires end-to-end planner benchmarks, not an isolated allocation claim.
+- Go tests and benchmark execution remain pending; no performance result is claimed.
