@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -477,11 +478,20 @@ func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
 	return NumberFromInt64(int64(count)), nil
 }
 
-func recordFieldNames(args []Value, _ *EvaluationContext) (Value, error) {
+func recordFieldNames(args []Value, context *EvaluationContext) (Value, error) {
 	backing, ok := args[0].recordBackingValue()
 	if !ok { return Value{}, ErrTypeMismatch }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+
 	count := len(backing.record)
 	if backing.lazyFields != nil { count = len(backing.lazyFields) }
+	// FieldNames creates one retained Value slot per field. Reserve the
+	// complete result before allocating so a rejected operation has no
+	// partially charged prefix or partially built output.
+	if err := reserveRecordOperationStorage(context, "Record.FieldNames", int64(count), int64(unsafe.Sizeof(Value{}))); err != nil {
+		return Value{}, err
+	}
 	names := make([]Value, count)
 	for i := 0; i < count; i++ {
 		if backing.lazyFields != nil {
@@ -490,7 +500,7 @@ func recordFieldNames(args []Value, _ *EvaluationContext) (Value, error) {
 			names[i] = TextValue(backing.record[i].Name)
 		}
 	}
-	return ListValue(names...), nil
+	return listValueOwned(names), nil
 }
 
 // recordHasFields checks field existence without allocating replacement
