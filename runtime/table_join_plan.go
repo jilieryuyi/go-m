@@ -3076,12 +3076,14 @@ func shouldUseJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOr
 	return pairCount*2 >= possiblePairs
 }
 
-// joinOrderExpandableRelationMask returns only unjoined relations adjacent to
-// the current prefix. The DP uses this mask to avoid scanning every relation
-// for every state, which is especially useful for sparse join graphs.
-func joinOrderExpandableRelationMask(mask uint64, order []int, neighborMasks []uint16) uint64 {
+// joinOrderExpandableRelationMask returns only unjoined relations adjacent
+// to a relation subset. Its result depends on the subset, not on the order or
+// statistics of a retained DP state, so callers should compute it once per
+// subset and reuse it across that subset's Pareto states.
+func joinOrderExpandableRelationMask(mask uint64, neighborMasks []uint16) uint64 {
 	var candidates uint64
-	for _, relation := range order {
+	for remaining := mask; remaining != 0; remaining &= remaining - 1 {
+		relation := bits.TrailingZeros64(remaining)
 		candidates |= uint64(neighborMasks[relation])
 	}
 	return candidates &^ mask
@@ -3452,10 +3454,14 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		for signature := range subsetStates { signatures = append(signatures, signature) }
 		sort.Strings(signatures)
 		stateKeysScratch = signatures
+		// Every Pareto state in this bucket has the same relation subset.
+		// Candidate connectivity is therefore shared across all signatures;
+		// compute it once rather than walking each state's order repeatedly.
+		subsetCandidateMask := joinOrderExpandableRelationMask(mask, neighborMasks)
 		for _, signature := range signatures {
 			state := subsetStates[signature]
 			if len(state.order) == len(relations) { continue }
-			candidateMask := joinOrderExpandableRelationMask(mask, state.order, neighborMasks)
+			candidateMask := subsetCandidateMask
 			for candidateMask != 0 {
 			candidate := bits.TrailingZeros64(candidateMask)
 			candidateMask &= candidateMask - 1
