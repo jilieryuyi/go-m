@@ -243,3 +243,7 @@ Added a fault-injection test for a successful append write and file Sync followe
 ## P10-1757 — Concurrent multi-workload repository instances
 
 Added a concurrent integration test with three workload-specific writers and separate compactor/observer instances sharing one JSONL journal. Thirty-six sequential records per workload are appended concurrently while maintenance performs repeated compaction and snapshots. Reopen verifies each workload retains a continuous suffix, the newest sequence, and its independent retention bound. A 30-second deadline bounds deadlock/hang failures. Test is committed but not executed; no test/race success is claimed. Details: `docs/P10-1757.md`.
+
+## P10-1758 — Reuse unchanged file-backed decision indexes
+
+Added a cached journal file stamp (file identity, size, and modification time). After acquiring the existing shared lifecycle gate, Snapshot/Append/Compact reuse the in-memory index when the journal stamp is unchanged and reload only when the journal has observably changed. This preserves refresh-before-operation coordination while avoiding repeated full JSONL scans for stable journals. Added a regression proving stable snapshots reuse the store and a separate instance's append invalidates the cache. Tests/benchmarks/race detector have not been executed in this session. Details: `docs/P10-1758.md`.
