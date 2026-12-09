@@ -144,6 +144,96 @@ func BenchmarkJoinOrderStateSignatureOrphanFrequencyKeys(b *testing.B) {
 	}
 }
 
+
+func TestJoinOrderFrontierCandidateSourceCachesGeneratedSignatures(t *testing.T) {
+	states := []joinOrderDPState{
+		{rows: 10, distinct: map[string]uint64{"b": 2, "a": 3}},
+		{rows: 20, distinct: map[string]uint64{"z": 5}, maxFrequency: map[string]uint64{"orphan": 7}},
+		{rows: 30, valueFrequency: map[string]map[string]uint64{"k": {"x": 2, "y": 4}}},
+	}
+	workspace := new(joinOrderSignatureWorkspace)
+	source := joinOrderFrontierCandidateSource{states: states, workspace: workspace}
+	source.prepareSignatureCache()
+	if len(source.signatureCache) != len(states) {
+		t.Fatalf("signature cache length = %d, want %d", len(source.signatureCache), len(states))
+	}
+	want := make([]string, len(states))
+	for i, state := range states {
+		want[i] = joinOrderStateSignature(state)
+		first := source.at(i)
+		if first.signature != want[i] {
+			t.Fatalf("candidate %d first signature = %q, want %q", i, first.signature, want[i])
+		}
+		cached := source.signatureCache[i]
+		if cached != want[i] {
+			t.Fatalf("candidate %d cache = %q, want %q", i, cached, want[i])
+		}
+		// Reusing the workspace for unrelated signatures must not mutate
+		// strings already stored as frontier map keys.
+		_ = workspace.signature(joinOrderDPState{
+			rows: uint64(1000 + i),
+			distinct: map[string]uint64{"unrelated": uint64(i + 1)},
+			maxFrequency: map[string]uint64{"orphan-unrelated": uint64(i + 2)},
+		})
+		for repeat := 0; repeat < 5; repeat++ {
+			got := source.at(i)
+			if got.signature != want[i] {
+				t.Fatalf("candidate %d repeat %d signature = %q, want %q", i, repeat, got.signature, want[i])
+			}
+			if source.signatureCache[i] != want[i] {
+				t.Fatalf("candidate %d repeat %d mutated cached signature", i, repeat)
+			}
+		}
+	}
+}
+
+var benchmarkJoinFrontierCandidateSink joinOrderDPRankedState
+
+func BenchmarkJoinOrderFrontierCandidateSignatureReuse(b *testing.B) {
+	states := make([]joinOrderDPState, 128)
+	for i := range states {
+		states[i] = joinOrderDPState{
+			rows: uint64(1000 + i),
+			work: uint64(i * 3),
+			distinct: map[string]uint64{"account": uint64(i + 10), "region": uint64(i + 20)},
+			maxFrequency: map[string]uint64{"account": uint64(i + 30), "region": uint64(i + 40), "future": uint64(i + 50)},
+			valueFrequency: map[string]map[string]uint64{"account": {"hot": uint64(i + 1), "cold": uint64(i + 2)}},
+		}
+	}
+	b.Run("rebuild_each_pass", func(b *testing.B) {
+		workspace := new(joinOrderSignatureWorkspace)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for pass := 0; pass < 4; pass++ {
+				for index, state := range states {
+					benchmarkJoinFrontierCandidateSink = joinOrderDPRankedState{
+						state: state,
+						signature: workspace.signature(state),
+					}
+					if index == -1 { b.Fatal("unreachable") }
+				}
+			}
+		}
+	})
+	b.Run("cache_across_passes", func(b *testing.B) {
+		source := joinOrderFrontierCandidateSource{
+			states: states,
+			workspace: new(joinOrderSignatureWorkspace),
+		}
+		source.prepareSignatureCache()
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for pass := 0; pass < 4; pass++ {
+				for index := range states {
+					benchmarkJoinFrontierCandidateSink = source.at(index)
+				}
+			}
+		}
+	})
+}
+
 func TestWriteJoinOrderSignatureUint(t *testing.T) {
 	values := []uint64{0, 1, 9, 10, 99, 100, 18446744073709551615}
 	for _, value := range values {
