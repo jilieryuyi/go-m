@@ -30,11 +30,19 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 		return fmt.Errorf("Join frontier Explain contains Pareto rejections but reports no Pareto pruning")
 	}
 
+	capacityLimitedEvents := 0
+	peakCandidates := 0
 	for index, decision := range report.Decisions {
 		if len(decision.SubsetRelationIndexes) < 2 || decision.CandidateCount < 0 ||
 			decision.ParetoPrunedCandidates < 0 || decision.BaselineBudget < 0 ||
 			decision.FinalBudget < 0 || decision.CapacityTruncatedCandidates < 0 {
 			return fmt.Errorf("Join frontier retention decision %d contains invalid counts", index)
+		}
+		if decision.CandidateCount > peakCandidates {
+			peakCandidates = decision.CandidateCount
+		}
+		if decision.CapacityTruncatedCandidates > 0 {
+			capacityLimitedEvents++
 		}
 		if decision.FinalBudget > decision.CandidateCount ||
 			decision.CapacityTruncatedCandidates != decision.CandidateCount-decision.FinalBudget {
@@ -50,6 +58,12 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 			}
 			seen[relationIndex] = struct{}{}
 		}
+	}
+	if report.CapacityLimitedEvents != capacityLimitedEvents {
+		return fmt.Errorf("Join frontier capacity-limited event count does not match retention decisions")
+	}
+	if report.PeakCandidates < peakCandidates {
+		return fmt.Errorf("Join frontier peak candidate count is below a recorded retention decision")
 	}
 
 	for index, decision := range report.CandidateDecisions {
