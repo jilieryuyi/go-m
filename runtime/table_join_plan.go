@@ -3134,6 +3134,23 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// stable candidate ranking used by the work frontier. Store slice indexes
 	// rather than full ranked states in the signature map: the candidate slice
 	// is the sole owner of these temporary records.
+	// A single equality key has at most one NDV winner and one skew
+	// winner. Process those two reservations directly: allocating a signature
+	// index, continuation slice, and sorting them cannot change their order.
+	// Keep the two calls separate because the first reservation may protect
+	// the candidate from eviction during the second one.
+	if len(byKey) == 1 {
+		for _, winners := range byKey {
+			if winners.highestIndexPlusOne != 0 {
+				reserve(candidateAt(winners.highestIndexPlusOne - 1))
+			}
+			if winners.leastSkewIndexPlusOne != 0 {
+				reserve(candidateAt(winners.leastSkewIndexPlusOne - 1))
+			}
+		}
+		return kept
+	}
+
 	bySignature := make(map[string]int, len(byKey))
 	continuations := make([]joinOrderDPRankedState, 0, len(byKey))
 	appendUniqueContinuation := func(candidate joinOrderDPRankedState) {
