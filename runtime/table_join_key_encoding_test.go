@@ -12,6 +12,8 @@ func TestJoinOrderPredicateKeysRejectAmbiguousSeparator(t *testing.T) {
 		{name: "separator in single right key", predicate: JoinOrderPredicate{LeftKey: "a", RightKey: "b\x1fc"}},
 		{name: "separator in composite left component", predicate: JoinOrderPredicate{LeftKeys: []string{"a\x1fb", "c"}, RightKeys: []string{"x", "y"}}},
 		{name: "separator in composite right component", predicate: JoinOrderPredicate{LeftKeys: []string{"a", "b"}, RightKeys: []string{"x", "y\x1fz"}}},
+		{name: "mixed left scalar and vector", predicate: JoinOrderPredicate{LeftKey: "customer", LeftKeys: []string{"customer"}, RightKey: "customer_id"}},
+		{name: "mixed right scalar and vector", predicate: JoinOrderPredicate{LeftKey: "customer", RightKey: "customer_id", RightKeys: []string{"customer_id"}}},
 		{name: "valid single keys", predicate: JoinOrderPredicate{LeftKey: "customer", RightKey: "customer_id"}, wantValid: true},
 		{name: "valid composite keys", predicate: JoinOrderPredicate{LeftKeys: []string{"customer", "region"}, RightKeys: []string{"customer_id", "region_id"}}, wantValid: true},
 		{name: "mismatched composite arity", predicate: JoinOrderPredicate{LeftKeys: []string{"a", "b"}, RightKeys: []string{"x"}}},
