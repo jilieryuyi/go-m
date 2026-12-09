@@ -5,7 +5,8 @@
 - [x] Reuse the selected index for graph connectivity validation.
 - [x] Expose index-build diagnostics and assert that exactly one index family is built.
 - [ ] Run focused optimizer tests, full tests, race detector, vet, and benchmark matrix on a functioning Go runner.
-- [ ] Measure full build-plus-query cost and repeated-query amortization before changing the density threshold.
+- [x] Add a build-plus-collection benchmark comparing adjacency, CSR, and hybrid dispatch across relation counts, pair coverage, and parallel predicates.
+- [ ] Run repeated benchmark samples and measure repeated-query amortization before changing the density threshold.
 
 # P10-1157 — Fail-closed snapshot load path validation
 
