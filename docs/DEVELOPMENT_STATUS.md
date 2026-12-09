@@ -414,3 +414,7 @@ P10-1787 follow-up: corrected the new regression test's missing `path/filepath` 
 ## P10-1788 — Process-level Compact and AppendBatch serialization
 
 Added a Linux-only regression that runs `Compact(2)` and `AppendBatch` in separate child processes against the same Journal. It accepts only the two serialized outcomes (compact-before-append or append-before-compact) and verifies the reopened history is an exact contiguous suffix, without duplicates, gaps, malformed tail, or sequence reset. The test has not been executed locally. Recent Actions failures still provide no retrievable job steps or artifacts, and the runner smoke failure remains unexplained; no test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1788.md.
+
+## P10-1789 — Independent process batch-writer ordering
+
+Added a Linux-only regression that launches two child processes concurrently: one appends sequences 2–4 and the other sequences 5–8. The earlier range must commit; the later range may either commit afterward or be rejected if it reaches the lifecycle gate first, in which case a retry after the predecessor commits must succeed. Reopen verifies all eight exact records in order and checks the JSONL line count. The test has not been executed locally. Actions still reports failures without retrievable step details or artifacts; no build/test/race/vet/fuzz success is claimed. Details: docs/P10-1789.md.
