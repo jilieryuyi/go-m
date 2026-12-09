@@ -1,3 +1,12 @@
+# P10-1646 — Empty equality-key reservation fast path
+
+- [x] Return immediately after confidence/minimum-row reservations when the candidate set has no equality statistics keys.
+- [x] Avoid constructing winner signature caches, per-key winner structures, continuation buffers, and sorting for this case.
+- [x] Add differential coverage against the independent reservation reference, including unrelated max-frequency-only entries.
+- [x] Add allocation-reporting benchmarks at 256/1024/4096/16384 candidates.
+- [ ] Run focused differential test, full runtime suite, race detector, vet, and the new benchmark on a functioning Go runner.
+- [ ] Record ns/op, B/op, and allocs/op before making further threshold changes.
+
 # P10-1645 — Extend memoized and uniform winner stress coverage
 
 - [x] Extend WinnerMemo to 8192 candidates and 256 equality keys.
