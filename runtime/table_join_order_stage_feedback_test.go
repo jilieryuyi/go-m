@@ -44,6 +44,10 @@ func TestOptimizeInnerJoinOrderWithExecutionFeedbackChangesMatchingDPTransition(
 	if adjusted.EstimatedRowsAfterStep[0] != 1000 { t.Fatalf("feedback rows=%v, want [1000]",adjusted.EstimatedRowsAfterStep) }
 	if adjusted.EstimatedWork <= baseline.EstimatedWork { t.Fatalf("feedback did not affect DP cost: baseline=%d adjusted=%d",baseline.EstimatedWork,adjusted.EstimatedWork) }
 	if !adjusted.UsedHeuristic { t.Fatal("feedback-adjusted plan should disclose heuristic input") }
+	if len(adjusted.CardinalityEvidenceAfterStep) != 1 ||
+		adjusted.CardinalityEvidenceAfterStep[0] != JoinCardinalityEvidenceFeedbackAdjusted {
+		t.Fatalf("feedback evidence lineage=%v, want [feedback-adjusted]", adjusted.CardinalityEvidenceAfterStep)
+	}
 }
 
 func TestOptimizeInnerJoinOrderIgnoresFeedbackForDifferentPrefix(t *testing.T) {
