@@ -475,7 +475,7 @@ func BenchmarkJoinOrderParetoPruningStrategies(b *testing.B) {
 // outside the timed region.
 func BenchmarkJoinOrderParetoFlatEntrySortMatrix(b *testing.B) {
 	for _, size := range []int{64, 256, 1024, 4096} {
-		states := makeFingerprintDensityBenchmarkStates(size, maxInt(1, size/16))
+		states := makeFingerprintDensityBenchmarkStates(size, size/16)
 		base := buildJoinOrderParetoFlatCompatibilityGroups(states, nil).entries
 		for _, ordering := range []string{"sorted", "reversed", "permuted"} {
 			input := append([]joinOrderParetoFlatEntry(nil), base...)
