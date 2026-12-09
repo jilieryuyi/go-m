@@ -1,3 +1,12 @@
+# P10-1637 — Uniform multi-key reservation fast path
+
+- [x] Detect when every populated equality key selects the same candidate for the NDV stage and reserve it directly.
+- [x] Detect the skew stage independently; preserve NDV-before-skew ordering and separate protection semantics.
+- [x] Allocate the signature-index map and continuation slice lazily only when a stage has multiple distinct winner indexes.
+- [x] Differential-test 128-key workloads where both stages share a winner and where NDV/skew select different common winners.
+- [x] Add 256/1024/4096-candidate benchmarks for 4/32/128-key uniform-winner workloads.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and benchmarks on a functioning Go runner.
+
 # P10-1636 — Single-key cardinality reservation fast path
 
 - [x] Bypass per-stage signature-index maps, continuation slices, and sorting when exactly one equality key is present.
