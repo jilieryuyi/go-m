@@ -413,49 +413,57 @@ func TestRecordShapeOperationsPropagateCanceledEvaluationContext(t *testing.T) {
 }
 
 
-func TestRecordRemoveFieldsReservesLookupMapsAtomically(t *testing.T) {
+func TestRecordRemoveFieldsReservesAllWorkspacesAtomically(t *testing.T) {
 	args := []Value{lazyRecordValue(nil), TextValue("missing"), TextValue("Ignore")}
 	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
 	if _, err := recordRemoveFields(args, baseline); err != nil {
 		t.Fatalf("baseline RemoveFields: %v", err)
 	}
-	baseBytes := baseline.BytesConsumed() - 32
-	if baseBytes < 0 {
-		t.Fatalf("baseline consumed fewer than 32 lookup-map bytes: %d", baseline.BytesConsumed())
+	const resultAndMapWorkspaceBytes = int64(32 + 32)
+	beforeWorkspace := baseline.BytesConsumed() - resultAndMapWorkspaceBytes
+	if beforeWorkspace < 0 {
+		t.Fatalf("baseline consumed fewer than %d workspace bytes: %d", resultAndMapWorkspaceBytes, baseline.BytesConsumed())
 	}
-	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+31)
+	limited := NewEvaluationContextWithLimits(nil, 20, beforeWorkspace+resultAndMapWorkspaceBytes-1)
 	if _, err := recordRemoveFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("one-byte-short lookup-map reservation error = %v, want byte limit", err)
+		t.Fatalf("one-byte-short combined workspace error = %v, want byte limit", err)
 	}
-	if got := limited.BytesConsumed(); got != baseBytes {
-		t.Fatalf("bytes consumed after rejected lookup-map reservation = %d, want %d", got, baseBytes)
+	if got := limited.BytesConsumed(); got != beforeWorkspace {
+		t.Fatalf("rejected combined workspace consumed %d bytes, want %d (no partial reservation)", got, beforeWorkspace)
 	}
-	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+32)
+	allowed := NewEvaluationContextWithLimits(nil, 20, beforeWorkspace+resultAndMapWorkspaceBytes)
 	if _, err := recordRemoveFields(args, allowed); err != nil {
-		t.Fatalf("exact-budget RemoveFields: %v", err)
+		t.Fatalf("exact-budget combined workspace: %v", err)
+	}
+	if got := allowed.BytesConsumed(); got != beforeWorkspace+resultAndMapWorkspaceBytes {
+		t.Fatalf("exact-budget RemoveFields consumed %d bytes, want %d", got, beforeWorkspace+resultAndMapWorkspaceBytes)
 	}
 }
 
-func TestRecordSelectFieldsReservesLookupMapsAtomically(t *testing.T) {
+func TestRecordSelectFieldsReservesAllWorkspacesAtomically(t *testing.T) {
 	args := []Value{lazyRecordValue(nil), TextValue("missing"), TextValue("Ignore")}
 	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
 	if _, err := recordSelectFields(args, baseline); err != nil {
 		t.Fatalf("baseline SelectFields: %v", err)
 	}
-	baseBytes := baseline.BytesConsumed() - 32
-	if baseBytes < 0 {
-		t.Fatalf("baseline consumed fewer than 32 lookup-map bytes: %d", baseline.BytesConsumed())
+	const resultAndMapWorkspaceBytes = int64(64 + 32)
+	beforeWorkspace := baseline.BytesConsumed() - resultAndMapWorkspaceBytes
+	if beforeWorkspace < 0 {
+		t.Fatalf("baseline consumed fewer than %d workspace bytes: %d", resultAndMapWorkspaceBytes, baseline.BytesConsumed())
 	}
-	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+31)
+	limited := NewEvaluationContextWithLimits(nil, 20, beforeWorkspace+resultAndMapWorkspaceBytes-1)
 	if _, err := recordSelectFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("one-byte-short lookup-map reservation error = %v, want byte limit", err)
+		t.Fatalf("one-byte-short combined workspace error = %v, want byte limit", err)
 	}
-	if got := limited.BytesConsumed(); got != baseBytes {
-		t.Fatalf("bytes consumed after rejected lookup-map reservation = %d, want %d", got, baseBytes)
+	if got := limited.BytesConsumed(); got != beforeWorkspace {
+		t.Fatalf("rejected combined workspace consumed %d bytes, want %d (no partial reservation)", got, beforeWorkspace)
 	}
-	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+32)
+	allowed := NewEvaluationContextWithLimits(nil, 20, beforeWorkspace+resultAndMapWorkspaceBytes)
 	if _, err := recordSelectFields(args, allowed); err != nil {
-		t.Fatalf("exact-budget SelectFields: %v", err)
+		t.Fatalf("exact-budget combined workspace: %v", err)
+	}
+	if got := allowed.BytesConsumed(); got != beforeWorkspace+resultAndMapWorkspaceBytes {
+		t.Fatalf("exact-budget SelectFields consumed %d bytes, want %d", got, beforeWorkspace+resultAndMapWorkspaceBytes)
 	}
 }
 
