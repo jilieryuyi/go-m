@@ -1,3 +1,4 @@
+- [P10-1426 — Borrow read-only identity maps and extend scale coverage](docs/P10-1426.md)
 - [P10-1425 — Stream Join stage JSON directly into SHA-256](docs/P10-1425.md)
 - [P10-1424 — Generated graph differential tests and density benchmarks](docs/P10-1424.md)
 - [P10-1423 — Index predicates by Join prefix activation](docs/P10-1423.md)
