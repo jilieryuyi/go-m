@@ -196,3 +196,26 @@ func BenchmarkJoinOrderParetoSummaryAmortization(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderSummarizedBatchBuildsOneSummaryPerCandidate(t *testing.T) {
+	for _, fixture := range []struct {
+		size, groups int
+	}{{joinOrderParetoPartitionThreshold + 1, 1}, {64, 16}, {256, 64}} {
+		input := makeFingerprintDensityBenchmarkStates(fixture.size, fixture.groups)
+		want := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesPairwise(want, nil)
+
+		got := cloneJoinOrderParetoTestStates(input)
+		stats := new(joinOrderParetoPruneStats)
+		pruneJoinOrderDominatedStatesSummarizedBatch(got, stats)
+		if actual, expected := joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(want); !reflect.DeepEqual(actual, expected) {
+			t.Fatalf("n=%d groups=%d: summarized batch frontier mismatch: got=%v want=%v",
+				fixture.size, fixture.groups, actual, expected)
+		}
+		if stats.SummaryBuilds != fixture.size {
+			t.Fatalf("n=%d groups=%d: built %d summaries, want exactly one per candidate (%d)",
+				fixture.size, fixture.groups, stats.SummaryBuilds, fixture.size)
+		}
+	}
+}
