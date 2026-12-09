@@ -2882,6 +2882,14 @@ func (heap *joinOrderFrontierEvictionHeap) popWorst() (joinOrderDPRankedState, b
 	return worst, true
 }
 
+// shouldCacheJoinOrderFrontierSignatures bounds the O(candidateCount)
+// signature cache to sources no larger than twice the requested frontier.
+// Near-limit sources revisit enough candidates during reservation to benefit
+// from cached encodings; much larger sources use sparse winner signatures.
+func shouldCacheJoinOrderFrontierSignatures(candidateCount, limit int) bool {
+	return limit > 0 && candidateCount > limit && candidateCount-limit <= limit
+}
+
 func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	source joinOrderFrontierCandidateSource,
 	limit int,
@@ -2893,7 +2901,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// generated signatures in a bounded source-index cache: the reservation
 	// pass then reuses them without a second map scan and encoding allocation.
 	// Large candidate sets keep the sparse-winner path and avoid O(N) strings.
-	if limit > 0 && source.len() > limit && source.len()-limit <= limit {
+	if shouldCacheJoinOrderFrontierSignatures(source.len(), limit) {
 		source.prepareSignatureCache()
 	}
 	kept := retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, reserveBaseline, stableRank)
