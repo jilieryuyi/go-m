@@ -432,6 +432,74 @@ func TestJoinOrderHistogramFingerprintReusesBucketKeyHash(t *testing.T) {
 	}
 }
 
+
+func joinOrderNestedMapKeyFingerprintLegacy(values map[string]map[string]uint64) (sum, xor uint64) {
+	for outerKey, buckets := range values {
+		innerSum, innerXOR := uint64(0), uint64(0)
+		valueSum, valueXOR := uint64(0), uint64(0)
+		for value, frequency := range buckets {
+			keyHash := joinOrderStringKeyFingerprint(value)
+			innerSum += keyHash
+			innerXOR ^= keyHash
+			entry := joinOrderFrequencyEntryFingerprint(value, frequency)
+			valueSum += entry
+			valueXOR ^= entry
+		}
+		hash := joinOrderStringKeyFingerprint(outerKey)
+		hash ^= innerSum + 0x517cc1b727220a95
+		hash ^= innerXOR + uint64(len(buckets))*0x9e3779b97f4a7c15
+		hash ^= hash >> 30
+		hash *= 0xbf58476d1ce4e5b9
+		hash ^= hash >> 27
+		hash *= 0x94d049bb133111eb
+		hash ^= hash >> 31
+		contentHash := hash ^ valueSum ^ (valueXOR + uint64(len(buckets))*0x94d049bb133111eb)
+		contentHash ^= contentHash >> 30
+		contentHash *= 0xbf58476d1ce4e5b9
+		contentHash ^= contentHash >> 27
+		contentHash *= 0x94d049bb133111eb
+		contentHash ^= contentHash >> 31
+		sum += hash
+		xor ^= hash
+		_ = contentHash
+	}
+	return sum, xor
+}
+
+// BenchmarkJoinOrderHistogramFingerprintKeyHashReuse compares the optimized
+// single-hash-per-bucket path with the former repeated bucket-key hashing.
+func BenchmarkJoinOrderHistogramFingerprintKeyHashReuse(b *testing.B) {
+	states := makeFingerprintDensityBenchmarkStates(256, 16)
+	var histograms []map[string]map[string]uint64
+	for _, state := range states {
+		if len(state.valueFrequency) != 0 {
+			histograms = append(histograms, state.valueFrequency)
+		}
+	}
+	b.Run("reused_key_hash", func(b *testing.B) {
+		b.ReportAllocs()
+		var sink uint64
+		for i := 0; i < b.N; i++ {
+			for _, histogram := range histograms {
+				sum, xor, _, _, contentSum, contentXOR := joinOrderNestedMapKeyFingerprintWithCounts(histogram)
+				sink += sum ^ xor ^ contentSum ^ contentXOR
+			}
+		}
+		joinOrderParetoSummaryBenchmarkSink = int(sink)
+	})
+	b.Run("legacy_rehash", func(b *testing.B) {
+		b.ReportAllocs()
+		var sink uint64
+		for i := 0; i < b.N; i++ {
+			for _, histogram := range histograms {
+				sum, xor := joinOrderNestedMapKeyFingerprintLegacy(histogram)
+				sink += sum ^ xor
+			}
+		}
+		joinOrderParetoSummaryBenchmarkSink = int(sink)
+	})
+}
+
 func fingerprintTopLevelEntryCount(states map[string]joinOrderDPState) int {
 	total := 0
 	for _, state := range states { total += len(state.distinct) + len(state.maxFrequency) }
