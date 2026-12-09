@@ -1413,3 +1413,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Ensure differential-test prefixes are unique valid relation permutations.
 - [x] Exercise every density threshold boundary for relation counts 3–12.
 - [ ] Run focused/full/race tests and collect density benchmark results on a functioning runner.
+
+## P10-1441 — Join-size-aware CSR density benchmark matrix
+
+- [x] Expand relation-count coverage to 6, 8, 10, and 12.
+- [x] Cover 25/50/75/100% pair density and 1/4 parallel predicates.
+- [x] Include dispatch and CSR construction costs in the hybrid benchmark case.
+- [ ] Add amortized multi-candidate comparison and collect benchmark data on a functioning runner.
