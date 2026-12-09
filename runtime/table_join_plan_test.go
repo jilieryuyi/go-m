@@ -1173,6 +1173,64 @@ func TestOptimizeInnerJoinOrderPropagatesExactKeyDistributionAcrossStages(t *tes
 	}
 }
 
+func TestOptimizeInnerJoinOrderExactDistributionAcrossPermutedThreeWayPaths(t *testing.T) {
+	makeRelation := func(name string, rows uint64, buckets map[string]uint64) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name, Rows: rows,
+			DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": buckets},
+		}
+	}
+	base := []JoinOrderRelation{
+		makeRelation("a", 3, map[string]uint64{"A": 2, "B": 1}),
+		makeRelation("b", 5, map[string]uint64{"A": 3, "B": 2}),
+		makeRelation("c", 5, map[string]uint64{"A": 1, "B": 4}),
+	}
+	cases := []struct {
+		name string
+		order []int
+		reverse bool
+	}{
+		{name: "forward", order: []int{0, 1, 2}},
+		{name: "reverse relations", order: []int{2, 1, 0}},
+		{name: "middle first", order: []int{1, 0, 2}, reverse: true},
+		{name: "ends first", order: []int{0, 2, 1}, reverse: true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			relations := make([]JoinOrderRelation, len(test.order))
+			oldToNew := make([]int, len(test.order))
+			for newIndex, oldIndex := range test.order {
+				relations[newIndex] = base[oldIndex]
+				oldToNew[oldIndex] = newIndex
+			}
+			predicates := []JoinOrderPredicate{
+				{LeftRelation: oldToNew[0], RightRelation: oldToNew[1], LeftKey: "k", RightKey: "k"},
+				{LeftRelation: oldToNew[1], RightRelation: oldToNew[2], LeftKey: "k", RightKey: "k"},
+			}
+			if test.reverse {
+				for i := range predicates {
+					predicates[i].LeftRelation, predicates[i].RightRelation =
+						predicates[i].RightRelation, predicates[i].LeftRelation
+				}
+			}
+			plan, err := OptimizeInnerJoinOrder(relations, predicates)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(plan.EstimatedRowsAfterStep) != 2 || plan.EstimatedRowsAfterStep[1] != 14 {
+				t.Fatalf("exact three-way distribution should yield 14 rows; order=%v rows=%v", plan.RelationOrder, plan.EstimatedRowsAfterStep)
+			}
+			if plan.EstimatedJoinKeyDistinctAfterStep[1] != 2 {
+				t.Fatalf("exact propagated NDV should remain 2; plan=%+v", plan)
+			}
+			if plan.UsedHeuristic {
+				t.Fatalf("complete histograms must remain exact across the selected prefix path; plan=%+v", plan)
+			}
+		})
+	}
+}
+
 func TestJoinOrderExactFrequencyJoinRejectsIncompleteInput(t *testing.T) {
 	left := map[string]uint64{"A": 4}
 	right := map[string]uint64{"A": 2, "B": 3}
