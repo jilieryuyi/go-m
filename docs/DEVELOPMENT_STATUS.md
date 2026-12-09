@@ -1,3 +1,9 @@
+## P10-1875 — Repeated Nested Expand budget failures remain retryable
+
+Added an M-source regression that subjects one NestedJoin/Expand iterator to three consecutive byte-budget failures and a canceled retry before recovering with a sufficient context. It verifies zero retained byte charges, preservation of the pending row, ordered full traversal, and clean EOF. See `docs/P10-1875.md`.
+
+Validation has not yet been executed locally. No passing CI result is claimed.
+
 ## P10-1874 — Concurrent Nested Expand byte-budget failure isolation
 
 Added an M-source concurrency regression for two independent NestedJoin/Expand consumers: one fails its fixed working-set reservation under a constrained byte budget while the sibling traverses all rows. The test verifies zero retained bytes after failure, uninterrupted sibling ordering and EOF, and complete retry of the failed iterator with a fresh context. See `docs/P10-1874.md`.
