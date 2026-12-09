@@ -199,3 +199,6 @@ Added a regression using two independently opened file-backed repository instanc
 ## P10-1747 — Recovery and append serialization
 
 Added a deterministic two-instance regression: recovery pauses after truncating a torn JSONL tail but before file sync while holding the production lifecycle gate; a second repository instance then attempts the next sequential append. After recovery releases the gate, append refreshes and succeeds, and reopening verifies the two-record history is intact and ordered. This covers in-process cross-instance serialization, not cross-host locking or power-loss durability. Test execution remains unverified because recent Actions jobs fail and hosted logs are unavailable. Details: `docs/P10-1747.md`.
+
+
+P10-1747 test refinement: the append-side gate wrapper now signals immediately before entering the production gate acquisition, ensuring the test releases recovery only after the second instance is actually contending for the held gate.
