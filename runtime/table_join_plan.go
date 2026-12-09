@@ -2758,6 +2758,25 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		}
 		return signatureOf(left) < signatureOf(right)
 	}
+	compare := func(left, right joinOrderDPRankedState) int {
+		if left.state.work < right.state.work {
+			return -1
+		}
+		if left.state.work > right.state.work {
+			return 1
+		}
+		order := compareJoinOrderRelationOrder(left.state.order, right.state.order)
+		if len(stableRank) > 0 {
+			order = compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank)
+		}
+		if order < 0 {
+			return -1
+		}
+		if order > 0 {
+			return 1
+		}
+		return strings.Compare(signatureOf(left), signatureOf(right))
+	}
 
 	// Small frontiers use a protected-set linear scan to avoid allocating a
 	// heap and signature index. Larger frontiers use indexed heap maintenance,
@@ -2921,15 +2940,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			appendUniqueContinuation(winners.highest)
 		}
 	}
-	slices.SortFunc(continuations, func(left, right joinOrderDPRankedState) int {
-		if less(left, right) {
-			return -1
-		}
-		if less(right, left) {
-			return 1
-		}
-		return 0
-	})
+	slices.SortFunc(continuations, compare)
 	for _, candidate := range continuations {
 		reserve(candidate)
 	}
@@ -2944,15 +2955,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			appendUniqueContinuation(winners.leastSkew)
 		}
 	}
-	slices.SortFunc(continuations, func(left, right joinOrderDPRankedState) int {
-		if less(left, right) {
-			return -1
-		}
-		if less(right, left) {
-			return 1
-		}
-		return 0
-	})
+	slices.SortFunc(continuations, compare)
 	for _, candidate := range continuations {
 		reserve(candidate)
 	}
