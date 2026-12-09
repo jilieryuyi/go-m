@@ -95,7 +95,7 @@ func TestPruneJoinOrderDominatedStatesKeepsParetoFrontier(t *testing.T) {
 }
 
 
-func TestJoinOrderParetoFlatPartitionedReusesLargestFrontierBuffer(t *testing.T) {
+func TestJoinOrderParetoFlatPartitionedCompactsFrontierInPlace(t *testing.T) {
 	states := make(map[string]joinOrderDPState, 20)
 	key := 0
 	for group := uint64(1); group <= 4; group++ {
@@ -113,6 +113,6 @@ func TestJoinOrderParetoFlatPartitionedReusesLargestFrontierBuffer(t *testing.T)
 	stats := &joinOrderParetoPruneStats{}
 	pruneJoinOrderDominatedStatesFlatPartitioned(states, stats)
 	if stats.Groups != 4 { t.Fatalf("compatibility groups=%d, want 4", stats.Groups) }
-	if stats.FrontierBufferAllocations != 1 { t.Fatalf("frontier buffer allocations=%d, want 1", stats.FrontierBufferAllocations) }
+	if stats.FrontierBufferAllocations != 0 { t.Fatalf("frontier buffer allocations=%d, want 0 for in-place compaction", stats.FrontierBufferAllocations) }
 	if len(states) != 4 { t.Fatalf("retained states=%d, want one representative per compatibility group", len(states)) }
 }
