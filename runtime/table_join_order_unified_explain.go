@@ -79,6 +79,8 @@ func BuildJoinOrderExplainReportWithFrontier(
 		}
 	}
 	report.Frontier = &frontierCopy
+	graph := BuildJoinOrderFrontierDecisionGraph(frontierCopy)
+	report.DecisionGraph = &graph
 	return report, nil
 }
 
