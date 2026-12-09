@@ -662,3 +662,56 @@ func TestJoinOrderAccuracyTrackerRetainStageFingerprintsRejectsInvalidInputAtomi
 		t.Fatal("nil tracker must be rejected")
 	}
 }
+
+
+func TestJoinOrderAccuracyTrackerFullPruneCanRoundTripAndKeepsExecutionDeduplication(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedback, err := NewJoinExecutionFeedbackForExecution(planID, "full-prune-execution", plan.EstimatedRowsAfterStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := tracker.RetainStageFingerprints(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != len(plan.EstimatedRowsAfterStep) {
+		t.Fatalf("removed %d stage histories, want %d", removed, len(plan.EstimatedRowsAfterStep))
+	}
+	if got := len(tracker.Snapshot()); got != 0 {
+		t.Fatalf("full prune retained %d stage histories, want 0", got)
+	}
+	snapshot, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.ExecutionOrder) != 1 || len(snapshot.StageOrder) != 0 {
+		t.Fatalf("unexpected pruned snapshot state: executions=%v stages=%v", snapshot.ExecutionOrder, snapshot.StageOrder)
+	}
+	restored, err := RestoreJoinOrderAccuracyTracker(snapshot)
+	if err != nil {
+		t.Fatalf("restore fully pruned tracker: %v", err)
+	}
+	if err := restored.Observe(planID, relations, predicates, plan, feedback); err == nil {
+		t.Fatal("full stage pruning must not erase execution-ID deduplication")
+	}
+}
+
+func TestRestoreJoinOrderAccuracyTrackerRejectsStageHistoryWithoutExecutions(t *testing.T) {
+	snapshot := JoinOrderAccuracySnapshot{
+		Version: CurrentJoinOrderAccuracySnapshotVersion,
+		MaxSamples: 2,
+		MaxStageFingerprints: 32,
+		StageSamples: map[string][]uint64{"stage": {1}},
+		StageOrder: []string{"stage"},
+	}
+	if _, err := RestoreJoinOrderAccuracyTracker(snapshot); err == nil {
+		t.Fatal("stage evidence without execution history must be rejected")
+	}
+}
