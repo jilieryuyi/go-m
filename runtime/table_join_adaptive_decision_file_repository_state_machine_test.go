@@ -114,7 +114,7 @@ func TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine(t
 			if openErr != nil {
 				t.Fatalf("seed=%d step=%d open for torn-tail injection: %v", seed, step, openErr)
 			}
-			if _, writeErr := file.Write([]byte("{\\"randomized_torn_tail\\":")); writeErr != nil {
+			if _, writeErr := file.Write([]byte("{\"randomized_torn_tail\":")); writeErr != nil {
 				_ = file.Close()
 				t.Fatalf("seed=%d step=%d inject torn tail: %v", seed, step, writeErr)
 			}
