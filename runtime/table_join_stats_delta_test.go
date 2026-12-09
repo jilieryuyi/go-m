@@ -487,3 +487,43 @@ func TestJoinHistogramCompactCountMergeNoopReturnsDetachedCopy(t *testing.T) {
 		t.Fatalf("empty no-op merge = %v, %v", empty, err)
 	}
 }
+
+
+func TestJoinHistogramCompactCountMergeFullyCanceledEvents(t *testing.T) {
+	existing := []uint64{15, 12, 12, 8, 4}
+	removed := map[uint64]uint64{12: 2, 4: 1}
+	added := map[uint64]uint64{4: 1, 12: 2}
+
+	got, err := mergeJoinFrequencyHistogramCounts(existing, removed, added)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, existing) {
+		t.Fatalf("fully canceled merge = %v, want %v", got, existing)
+	}
+	if len(got) > 0 && &got[0] == &existing[0] {
+		t.Fatal("fully canceled merge shared the input backing array")
+	}
+	got[0] = 99
+	if existing[0] != 15 {
+		t.Fatalf("mutating result changed input: %v", existing)
+	}
+}
+
+func TestJoinHistogramCompactCountMergeFullyCanceledRejectsZeroMultiplicity(t *testing.T) {
+	cases := []struct {
+		name string
+		removed map[uint64]uint64
+		added map[uint64]uint64
+	}{
+		{name: "zero removal", removed: map[uint64]uint64{7: 0}, added: map[uint64]uint64{7: 0}},
+		{name: "zero addition", removed: map[uint64]uint64{7: 1}, added: map[uint64]uint64{7: 0}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := mergeJoinFrequencyHistogramCounts([]uint64{7}, tc.removed, tc.added); err == nil {
+				t.Fatal("expected zero multiplicity error")
+			}
+		})
+	}
+}
