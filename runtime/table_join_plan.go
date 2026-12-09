@@ -282,7 +282,6 @@ func joinOrderRedundantConnectingEqualitiesRollbackInto(dst []bool, workspace *j
 	if first.LeftRelation != candidate && first.RightRelation != candidate { return nil }
 	parentLen, rankLen := len(prefixClosure.parent), len(prefixClosure.rank)
 	workspace.changes = workspace.changes[:0]
-	workspace.addedNodes = workspace.addedNodes[:0]
 	if workspace.nodeIDs == nil {
 		workspace.nodeIDs = make(map[joinOrderEqualityNode]int, len(connecting)*2)
 	}
