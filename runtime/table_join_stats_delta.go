@@ -375,6 +375,32 @@ func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uin
 		return slices.Clone(existing), nil
 	}
 
+	// If every removal is exactly canceled by an addition at the same
+	// frequency, the logical histogram is unchanged. Validate multiplicities
+	// before taking the detached-copy fast path.
+	if len(removed) == len(added) {
+		identical := true
+		for frequency, count := range removed {
+			if count == 0 {
+				return nil, fmt.Errorf("removal frequency %d has zero multiplicity", frequency)
+			}
+			if added[frequency] != count {
+				identical = false
+			}
+		}
+		for frequency, count := range added {
+			if count == 0 {
+				return nil, fmt.Errorf("addition frequency %d has zero multiplicity", frequency)
+				}
+			if removed[frequency] != count {
+				identical = false
+			}
+		}
+		if identical {
+			return slices.Clone(existing), nil
+		}
+	}
+
 	maxInt := int(^uint(0) >> 1)
 	removedFrequencies := make([]joinHistogramFrequencyCount, 0, len(removed))
 	addedFrequencies := make([]joinHistogramFrequencyCount, 0, len(added))
