@@ -91,9 +91,9 @@ func TestFileJoinAdaptiveDecisionRepositoryRejectsCorruptionBetweenValidRecords(
 	if err != nil { t.Fatal(err) }
 	encoded, err := json.Marshal(record)
 	if err != nil { t.Fatal(err) }
-	raw := append(append(append([]byte(nil), encoded...), '\\n'), []byte("{invalid-middle-record}\n")...)
+	raw := append(append(append([]byte(nil), encoded...), 10), []byte("{invalid-middle-record}\n")...)
 	raw = append(raw, encoded...)
-	raw = append(raw, '\\n')
+	raw = append(raw, 10)
 	if err := os.WriteFile(path, raw, 0600); err != nil { t.Fatal(err) }
 	if _, err := NewFileJoinAdaptiveDecisionRepository(path); err == nil {
 		t.Fatal("expected middle-record corruption to fail closed")
