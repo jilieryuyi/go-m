@@ -161,8 +161,7 @@ func TestFileJoinAdaptiveDecisionRepositoryMultiInstanceAppendCompactSnapshot(t 
 
 func TestFileJoinAdaptiveDecisionRepositoryRecoverySerializesWithAppendAcrossInstances(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "recovery-append-race.jsonl")
-	seed, first := makeJoinAdaptiveDecisionJournalLine(t)
-	next, second := makeJoinAdaptiveDecisionJournalLine(t)
+	var first, second JoinAdaptiveDecisionRecord
 	// The helper creates valid records; use the journal to guarantee that the
 	// appended event follows the seed in the same workload sequence.
 	journal := &JoinAdaptiveDecisionJournal{}
@@ -182,8 +181,6 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoverySerializesWithAppendAcrossIns
 	if first.WorkloadID != second.WorkloadID || second.Sequence != first.Sequence+1 {
 		t.Fatalf("fixture records are not consecutive: first=%+v second=%+v", first, second)
 	}
-	_ = seed
-	_ = next
 
 	writer, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
