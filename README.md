@@ -9,6 +9,7 @@
 - [P10-1383 — Guard fingerprint grouping against value conflation](docs/P10-1383.md)
 - [P10-1384 — Validate nested fingerprint ownership and density workloads](docs/P10-1384.md)
 - [P10-1385 — Expand nested fingerprint invariants and scale benchmarks](docs/P10-1385.md)
+- [P10-1414 — Explicitly prune obsolete Join accuracy histories](docs/P10-1414.md)
 - [P10-1413 — Re-enable adaptive feedback after a statistics refresh](docs/P10-1413.md)
 - [P10-1412 — Do not reuse old-statistics feedback for a new plan](docs/P10-1412.md)
 - [P10-1411 — Isolate accuracy histories across statistics generations](docs/P10-1411.md)
