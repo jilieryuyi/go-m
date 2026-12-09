@@ -396,3 +396,8 @@ Added a cross-instance regression where recovery repairs and file-syncs a torn J
 ## P10-1785 — Batch append after recovery directory-sync failure
 
 Added a multi-instance regression covering AppendBatch after recovery repairs a torn JSONL tail but parent-directory synchronization fails. It verifies refresh-before-validation, ordered batch publication, and exact history reconstruction after reopening. The test is committed but has not been executed locally. GitHub Actions jobs continue to fail without accessible step summaries; job-log retrieval returns 404. No test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1785.md.
+
+
+## P10-1786 — Compact after recovery directory-sync failure
+
+Added a cross-instance regression where recovery repairs a torn JSONL tail but parent-directory synchronization reports an error, then a compactor with a stale empty cache applies retention. The test verifies refresh-before-compaction, exact dropped count, newest-record retention, and equivalent state after reopening. Latest Actions run: all five jobs failed, but GitHub returned empty step arrays and job-log retrieval returned 404, so no source-level cause is established. The test has not been executed locally; no test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1786.md.
