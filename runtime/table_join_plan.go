@@ -2769,6 +2769,14 @@ type joinOrderFrontierRetentionEvent struct {
 }
 
 type joinOrderFrontierDiagnostics struct {
+	// Predicate collection counters expose the work performed by the hybrid
+	// edge collector without retaining per-transition diagnostic records.
+	PredicatePairIndexBuilds int
+	AdjacencyCollectionTransitions int
+	PairIndexCollectionTransitions int
+	ConnectingPredicatesCollected int
+	PredicatePriorityEvaluations int
+	CardinalityEstimateAttempts int
 	PruneEvents int
 	// ParetoPrunedCandidates counts states removed by the actual dominance
 	// pruning pass before bounded Top-K retention.
@@ -3131,6 +3139,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	var predicatesByPair [][][]int
 	if usePredicatePairIndex {
 		predicatesByPair = buildJoinOrderPredicatePairIndex(len(relations), predicates)
+		if diagnostics != nil {
+			diagnostics.PredicatePairIndexBuilds++
+		}
 	}
 
 	statisticsEvidence := make([]JoinPredicateStatisticsEvidence, len(predicates))
@@ -3314,15 +3325,27 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			connecting := connectingScratch[:0]
 			if usePredicatePairIndex {
 				connecting = appendJoinOrderConnectingPredicates(connecting, candidate, state.order, predicatesByPair)
+				if diagnostics != nil {
+					diagnostics.PairIndexCollectionTransitions++
+				}
 			} else {
 				connecting = appendJoinOrderConnectingPredicatesFromAdjacency(connecting, candidate, state.order, adjacent, predicates)
+				if diagnostics != nil {
+					diagnostics.AdjacencyCollectionTransitions++
+				}
 			}
 			connectingScratch = connecting
+			if diagnostics != nil {
+				diagnostics.ConnectingPredicatesCollected += len(connecting)
+			}
 			if len(connecting) == 0 { continue }
 			// Compute each predicate's ranking key once. The previous sort
 			// comparator rebuilt formatted identity strings O(n log n) times.
 			ranked := rankedPredicateScratch[:0]
 			for _, predicateIndex := range connecting {
+				if diagnostics != nil {
+					diagnostics.PredicatePriorityEvaluations++
+				}
 				rank, identity := joinOrderPredicatePriority(predicates[predicateIndex], relations, state, candidate)
 				ranked = append(ranked, rankedPredicate{index: predicateIndex, rank: rank, identity: identity})
 			}
@@ -3351,6 +3374,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			}
 			existingNDV := state.distinct[joinKeyID(existing, joinOrderKeyName(existingKeys))]
 			newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(newKeys)], relations[candidate].Rows)
+			if diagnostics != nil {
+				diagnostics.CardinalityEstimateAttempts++
+			}
 			estimate, err := EstimateJoinCardinality(JoinCardinalityInput{
 				Kind: JoinKindInner, LeftRows: state.rows, RightRows: relations[candidate].Rows,
 				LeftDistinctKeys: minUint64(existingNDV, state.rows), RightDistinctKeys: newNDV,
