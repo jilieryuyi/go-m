@@ -157,8 +157,8 @@ func joinOrderFrontierReservationDistinctWinnerStates(count, keyCount int) []joi
 // BenchmarkJoinOrderFrontierReservationDistinctWinners measures the
 // high-cardinality winner path at increasing candidate and key counts.
 func BenchmarkJoinOrderFrontierReservationDistinctWinners(b *testing.B) {
-	for _, count := range []int{256, 1024, 4096} {
-		for _, keyCount := range []int{8, 32, 128} {
+	for _, count := range []int{256, 1024, 4096, 8192, 16384} {
+		for _, keyCount := range []int{8, 32, 128, 256} {
 			states := joinOrderFrontierReservationDistinctWinnerStates(count, keyCount)
 			source := joinOrderFrontierCandidateSource{
 				states: states,
@@ -181,8 +181,8 @@ func BenchmarkJoinOrderFrontierReservationDistinctWinners(b *testing.B) {
 // BenchmarkJoinOrderFrontierReservationPartialOverlap measures the small
 // distinct-winner path under 128-key overlap and increasing candidate counts.
 func BenchmarkJoinOrderFrontierReservationPartialOverlap(b *testing.B) {
-	for _, count := range []int{256, 1024, 4096} {
-		for _, keyCount := range []int{8, 32, 128} {
+	for _, count := range []int{256, 1024, 4096, 8192, 16384} {
+		for _, keyCount := range []int{8, 32, 128, 256} {
 			states := joinOrderFrontierReservationPartialOverlapStates(count, keyCount)
 			b.Run(fmt.Sprintf("states_%04d/keys_%03d", count, keyCount), func(b *testing.B) {
 				source := joinOrderFrontierCandidateSource{
