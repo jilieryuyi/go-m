@@ -521,3 +521,8 @@ Added a Linux subprocess crash-boundary test that kills the compaction process a
 
 
 P10-1807 follow-up: extended the post-rename process-death regression beyond initial reopen. After recovery of the visible compacted journal, the test appends the next sequence, compacts again, and performs a second reopen to verify the newest two-record suffix. This checks that the compacted sequence boundary remains appendable across repeated restarts. See `docs/P10-1807.md`.
+
+
+## P10-1808 — Independent multi-workload compaction across restart
+
+Added an interleaved two-workload regression covering per-workload retention, reopen, independent next-sequence appends, a second compaction, and final reopen/checkpoint verification. See `docs/P10-1808.md`.
