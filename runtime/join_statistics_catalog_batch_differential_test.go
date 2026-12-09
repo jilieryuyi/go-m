@@ -286,3 +286,52 @@ func TestExpandJoinHistogramFrequencyCountsExactCapacityAndOverflow(t *testing.T
 		t.Fatal("expected oversized histogram event count to be rejected")
 	}
 }
+
+
+func TestJoinHistogramCompactCountMergeMatchesExpandedReference(t *testing.T) {
+	rng := rand.New(rand.NewSource(1497))
+	for seed := 0; seed < 4000; seed++ {
+		existing := make([]uint64, rng.Intn(96))
+		for i := range existing {
+			existing[i] = uint64(rng.Intn(16) + 1)
+		}
+		slices.SortFunc(existing, compareUint64Descending)
+		removed := make(map[uint64]uint64)
+		for i := 0; i < rng.Intn(len(existing)+1); i++ {
+			removed[existing[rng.Intn(len(existing))]]++
+		}
+		added := make(map[uint64]uint64)
+		for i := 0; i < rng.Intn(48); i++ {
+			added[uint64(rng.Intn(20)+1)]++
+		}
+		removedEvents, err := expandJoinHistogramFrequencyCounts(removed)
+		if err != nil { t.Fatalf("seed %d: expand removals: %v", seed, err) }
+		addedEvents, err := expandJoinHistogramFrequencyCounts(added)
+		if err != nil { t.Fatalf("seed %d: expand additions: %v", seed, err) }
+		want := mergeJoinFrequencyHistogram(append([]uint64(nil), existing...), removedEvents, addedEvents)
+		got, err := mergeJoinFrequencyHistogramCounts(
+			append([]uint64(nil), existing...),
+			cloneUint64FrequencyCountsForTest(removed),
+			cloneUint64FrequencyCountsForTest(added),
+		)
+		if err != nil { t.Fatalf("seed %d: compact merge: %v", seed, err) }
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("seed %d: compact merge = %v, expanded reference = %v", seed, got, want)
+		}
+	}
+}
+
+func cloneUint64FrequencyCountsForTest(source map[uint64]uint64) map[uint64]uint64 {
+	result := make(map[uint64]uint64, len(source))
+	for frequency, count := range source { result[frequency] = count }
+	return result
+}
+
+func TestJoinHistogramCompactCountMergeRejectsMissingRemovalFrequency(t *testing.T) {
+	if _, err := mergeJoinFrequencyHistogramCounts([]uint64{8, 5, 2}, map[uint64]uint64{7: 1}, nil); err == nil {
+		t.Fatal("expected removal of absent frequency to fail")
+	}
+	if _, err := mergeJoinFrequencyHistogramCounts([]uint64{8, 5, 2}, map[uint64]uint64{5: 2}, nil); err == nil {
+		t.Fatal("expected excessive removal multiplicity to fail")
+	}
+}
