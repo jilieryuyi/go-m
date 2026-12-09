@@ -539,3 +539,62 @@ func TestJoinOrderReservationCapacityIgnoresFrequencyOnlyKeys(t *testing.T) {
 		}
 	}
 }
+
+// TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace exercises
+// the sparse-winner signature path at larger source sizes. The production
+// state-backed source has no workspace or bounded signature cache; the
+// independent reference receives pre-ranked candidates with stable
+// signatures so it does not share the production lookup path.
+func TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace(t *testing.T) {
+	for _, candidateCount := range []int{128, 256, 512, 1024} {
+		t.Run(fmt.Sprintf("candidates_%04d", candidateCount), func(t *testing.T) {
+			states := make([]joinOrderDPState, candidateCount)
+			ranked := make([]joinOrderDPRankedState, candidateCount)
+			for i := range states {
+				rows := uint64(10000 + i*13)
+				state := joinOrderDPState{
+					work: uint64(1 + (i*37)%candidateCount),
+					rows: rows,
+					order: []int{i % 16, (i*7 + 3) % 16},
+					confidenceLineage: uint16(i % 16),
+					distinct: make(map[string]uint64, 12),
+					maxFrequency: make(map[string]uint64, 12),
+					feedbackApplied: i%7 != 0,
+				}
+				for keyIndex := 0; keyIndex < 12; keyIndex++ {
+					key := fmt.Sprintf("stress-key-%02d", keyIndex)
+					state.distinct[key] = uint64(10 + (i*19+keyIndex*23)%candidateCount)
+					state.maxFrequency[key] = uint64(1 + (i*11+keyIndex*5)%97)
+				}
+				// Force deterministic cross-key winner overlap and frequent
+				// stable-rank tie breaks without making every signature equal.
+				if i%53 == 0 {
+					for keyIndex := 0; keyIndex < 12; keyIndex++ {
+						key := fmt.Sprintf("stress-key-%02d", keyIndex)
+						state.distinct[key] = rows
+						state.maxFrequency[key] = 1
+					}
+				}
+				states[i] = state
+				ranked[i] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+			}
+
+			stableRank := make([]int, 16)
+			for i := range stableRank {
+				stableRank[i] = (i*5 + 3) % 16
+			}
+			for _, capacity := range []int{16, 64} {
+				for _, baseline := range []bool{false, true} {
+					got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+						joinOrderFrontierCandidateSource{states: states},
+						capacity, baseline, stableRank,
+					)
+					want := referenceJoinOrderReservation(ranked, capacity, baseline, stableRank)
+					if !reflect.DeepEqual(got, want) {
+						t.Fatalf("capacity=%d baseline=%t: large no-workspace source differs from independent reference", capacity, baseline)
+					}
+				}
+			}
+		})
+	}
+}
