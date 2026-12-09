@@ -120,7 +120,7 @@ func pushJoinAccuracyOrder(order []string, head *int, value string, limit int) (
 	if len(order)-*head == limit {
 		expired = order[*head]
 		order[*head] = ""
-		*head++
+		(*head)++
 	}
 	order = append(order, value)
 	if *head >= 1024 || *head*2 >= len(order) {
@@ -406,7 +406,7 @@ func (tracker *JoinOrderAccuracyTracker) RetainStageFingerprints(keep []string) 
 	defer tracker.mu.Unlock()
 	removed := 0
 	order := make([]string, 0, len(tracker.stageOrder))
-	for _, fingerprint := range tracker.stageOrder {
+	for _, fingerprint := range tracker.stageOrder[tracker.stageOrderHead:] {
 		if _, exists := retained[fingerprint]; !exists {
 			delete(tracker.stages, fingerprint)
 			removed++
