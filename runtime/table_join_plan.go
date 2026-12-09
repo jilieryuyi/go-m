@@ -3021,12 +3021,16 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		if source.signatureCache != nil {
 			return source.at(index).signature
 		}
+		// Large state-backed sources intentionally avoid an O(N) cache.
+		// Memoize only selected winners, regardless of whether their first
+		// signature is produced by the reusable workspace or a fresh encoder.
+		// A winner can be selected by several keys and by both NDV and skew
+		// passes; without this sparse cache the workspace still re-encodes it.
 		if source.workspace != nil {
-			return source.workspace.signature(item.state)
+			item.signature = source.workspace.signature(item.state)
+		} else {
+			item.signature = joinOrderStateSignature(item.state)
 		}
-		// Large state-backed sources intentionally avoid an O(N) cache;
-		// memoize only selected winners for the remainder of this pass.
-		item.signature = joinOrderStateSignature(item.state)
 		if selectedSignatures == nil {
 			selectedSignatures = make(map[int]string, 4)
 		}
