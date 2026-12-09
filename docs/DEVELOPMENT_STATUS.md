@@ -1,3 +1,7 @@
+## P10-1451 — Single-growth CSR candidate collection
+
+CSR candidate collection now counts the selected bucket lengths before appending, ensures destination capacity once, and then appends the same bucket ranges in the same order. Added a regression test requiring zero allocations when the scratch buffer is preallocated for the exact result size. Focused/full execution and benchmarks remain pending because hosted Actions jobs fail before runner startup. No measured speedup is claimed. Details: docs/P10-1451.md.
+
 ## P10-1450 — Mutually exclusive Join predicate indexes
 
 Removed duplicate index construction from dense Join graphs. Predicate validation now counts relation degrees in a fixed-size stack array. After density dispatch, dense graphs build only the CSR pair index; sparse graphs build only adjacency lists. Connectivity validation reuses the selected representation. Added AdjacencyIndexBuilds diagnostics and a regression assertion that exactly one index family is constructed. Added a fair build-plus-collection benchmark comparing adjacency, CSR, and hybrid dispatch across relation counts, pair coverage, and parallel predicate counts. Test and benchmark execution remains pending because GitHub-hosted jobs continue to fail before runner startup; no speedup is claimed. Details: docs/P10-1450.md.
