@@ -71,8 +71,8 @@ func TestJoinStatisticsCatalogConcurrentReplacementAndRevisionInvalidation(t *te
 			if retryErr != nil {
 				t.Fatalf("round %d: retry after invalidation failed: %v", round, retryErr)
 			}
-			if retryRevision <= oldRevision {
-				t.Fatalf("round %d: retry revision %d did not advance past %d", round, retryRevision, oldRevision)
+			if retryRevision != oldRevision+1 {
+				t.Fatalf("round %d: failed CAS consumed a revision: retry revision=%d, want %d", round, retryRevision, oldRevision+1)
 			}
 		}
 
@@ -116,6 +116,9 @@ func TestJoinStatisticsCatalogConcurrentPublishInvalidateRemoveAndEvictionAccoun
 				if version%17 == 0 {
 					catalog.Usage()
 					catalog.SortedNames()
+				}
+				if version%29 == 0 {
+					catalog.Remove(name)
 				}
 			}
 		}(worker)
