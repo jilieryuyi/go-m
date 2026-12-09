@@ -786,3 +786,72 @@ func TestNestedIteratorWrappersPreserveClosePanicCause(t *testing.T) {
 	}
 	if closeCalls != 1 { t.Fatalf("physical source Close calls after replay=%d, want exactly one", closeCalls) }
 }
+
+// P10-1882 covers the full two-resource cleanup matrix. A panic in either
+// owned iterator must not prevent the other Close attempt, and independent
+// returned errors/panics must remain observable from the aggregate result.
+func TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures(t *testing.T) {
+	nestedErr := errors.New("nested resource close error")
+	outerErr := errors.New("outer resource close error")
+	tests := []struct {
+		name string
+		nestedCloseErr error
+		nestedClosePanic any
+		outerCloseErr error
+		outerClosePanic any
+		wantNestedErr bool
+		wantOuterErr bool
+		wantNestedPanic bool
+		wantOuterPanic bool
+	}{
+		{name: "nested panic plus outer error", nestedClosePanic: "nested resource panic", outerCloseErr: outerErr, wantOuterErr: true, wantNestedPanic: true},
+		{name: "nested error plus outer panic", nestedCloseErr: nestedErr, outerClosePanic: "outer resource panic", wantNestedErr: true, wantOuterPanic: true},
+		{name: "both panic", nestedClosePanic: "nested resource panic", outerClosePanic: "outer resource panic", wantNestedPanic: true, wantOuterPanic: true},
+		{name: "both errors", nestedCloseErr: nestedErr, outerCloseErr: outerErr, wantNestedErr: true, wantOuterErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			nestedCalls, outerCalls := 0, 0
+			iterator := &expandTableColumnIterator{
+				nested: &p101876CloseProbeIterator{
+					closeCalls: &nestedCalls,
+					closeErr: test.nestedCloseErr,
+					closePanic: test.nestedClosePanic,
+				},
+				outer: &p101876CloseProbeIterator{
+					closeCalls: &outerCalls,
+					closeErr: test.outerCloseErr,
+					closePanic: test.outerClosePanic,
+				},
+			}
+			firstErr := iterator.Close()
+			if firstErr == nil {
+				t.Fatal("Close returned nil for injected cleanup failures")
+			}
+			if test.wantNestedErr && !errors.Is(firstErr, nestedErr) {
+				t.Errorf("aggregate error %v does not preserve nested error", firstErr)
+			}
+			if test.wantOuterErr && !errors.Is(firstErr, outerErr) {
+				t.Errorf("aggregate error %v does not preserve outer error", firstErr)
+			}
+			if test.wantNestedPanic && !strings.Contains(firstErr.Error(), "nested resource panic") {
+				t.Errorf("aggregate error %v does not preserve nested panic", firstErr)
+			}
+			if test.wantOuterPanic && !strings.Contains(firstErr.Error(), "outer resource panic") {
+				t.Errorf("aggregate error %v does not preserve outer panic", firstErr)
+			}
+			if nestedCalls != 1 || outerCalls != 1 {
+				t.Fatalf("Close calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+			}
+			if iterator.nested != nil || iterator.outer != nil {
+				t.Fatal("Close retained one or more owned iterator references")
+			}
+			if repeated := iterator.Close(); repeated != firstErr {
+				t.Fatalf("repeated Close=%v, want exact cached error %v", repeated, firstErr)
+			}
+			if nestedCalls != 1 || outerCalls != 1 {
+				t.Fatalf("repeated Close calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+			}
+		})
+	}
+}
