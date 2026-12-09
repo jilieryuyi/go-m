@@ -3407,7 +3407,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				appendUniqueWinnerIndex(ndvUniformIndex, 1, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount)
 			}
 			if !ndvUniform {
-				appendUniqueWinnerIndex(indexPlusOne, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount, &ndvSeenIndexes)
+				appendUniqueWinnerIndex(indexPlusOne, 1, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount)
 			}
 		}
 
@@ -3420,7 +3420,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				appendUniqueWinnerIndex(skewUniformIndex, 2, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount)
 			}
 			if !skewUniform {
-				appendUniqueWinnerIndex(indexPlusOne, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
+				appendUniqueWinnerIndex(indexPlusOne, 2, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount)
 			}
 		}
 	})
