@@ -2860,12 +2860,10 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		if item.signature != "" {
 			return item.signature
 		}
-		if item.signature == "" {
-			if source.workspace != nil {
-				item.signature = source.workspace.signature(item.state)
-			} else {
-				item.signature = joinOrderStateSignature(item.state)
-			}
+		if source.workspace != nil {
+			item.signature = source.workspace.signature(item.state)
+		} else {
+			item.signature = joinOrderStateSignature(item.state)
 		}
 		if selectedSignatures == nil {
 			selectedSignatures = make(map[int]string, 4)
