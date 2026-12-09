@@ -224,3 +224,29 @@ func TestJoinOrderFrontierSelectedWinnerSignatureReuseAcrossReservationDimension
 		t.Fatal("selected-winner signature reuse changed the workspace-free frontier")
 	}
 }
+
+
+// The source-index signature cache uses an empty string as its uncomputed
+// sentinel. Even the zero-value DP state must therefore have a non-empty
+// canonical signature, and repeated reads must return the same cached value.
+func TestJoinOrderFrontierSignatureCacheZeroValueSentinel(t *testing.T) {
+	source := joinOrderFrontierCandidateSource{
+		states: []joinOrderDPState{{}, {rows: 1}},
+		workspace: new(joinOrderSignatureWorkspace),
+	}
+	source.prepareSignatureCache()
+	first := source.at(0)
+	if first.signature == "" {
+		t.Fatal("zero-value DP state produced an empty signature")
+	}
+	if source.signatureCache[0] != first.signature {
+		t.Fatal("first access did not populate the source-index cache")
+	}
+	second := source.at(0)
+	if second.signature != first.signature {
+		t.Fatalf("cached signature changed: first=%q second=%q", first.signature, second.signature)
+	}
+	if got := source.at(1).signature; got == "" {
+		t.Fatal("non-zero DP state produced an empty signature")
+	}
+}
