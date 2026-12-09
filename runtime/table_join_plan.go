@@ -2854,37 +2854,39 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			(item.state.rows == smallest.state.rows && less(item, smallest)) {
 			smallest, hasSmallest = item, true
 		}
-		// NDV is useful only relative to the key used by a future equality
-		// join. Keep one strongest continuation for each observed key.
+		// NDV and skew are both keyed by the future equality-join key.
+		// Visit distinct keys once, load the per-key winner record once, and
+		// publish it only when either independent winner changes. A max-
+		// frequency entry without a matching NDV remains ineligible, as it
+		// was in the original skew-only pass.
 		for key, ndv := range item.state.distinct {
 			winners := byKey[key]
+			changed := false
 			if !winners.hasHighest || ndv > winners.highest.state.distinct[key] ||
 				(ndv == winners.highest.state.distinct[key] && less(item, winners.highest)) {
 				winners.highest = item
 				winners.hasHighest = true
-				byKey[key] = winners
+				changed = true
 			}
-		}
-		// Compare maximum-bucket frequency against the key's average bucket
-		// size. Absolute bucket counts alone are not a comparable skew signal.
-		for key, frequency := range item.state.maxFrequency {
-			ndv := item.state.distinct[key]
-			if frequency == 0 || ndv == 0 || item.state.rows == 0 {
-				continue
+
+			frequency := item.state.maxFrequency[key]
+			if frequency != 0 && ndv != 0 && item.state.rows != 0 {
+				comparison := -1
+				if winners.hasLeastSkew {
+					current := winners.leastSkew
+					comparison = compareJoinOrderSkewRatio(
+						frequency, ndv, item.state.rows,
+						current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
+					)
+				}
+				if !winners.hasLeastSkew || comparison < 0 ||
+					(comparison == 0 && less(item, winners.leastSkew)) {
+					winners.leastSkew = item
+					winners.hasLeastSkew = true
+					changed = true
+				}
 			}
-			winners := byKey[key]
-			comparison := -1
-			if winners.hasLeastSkew {
-				current := winners.leastSkew
-				comparison = compareJoinOrderSkewRatio(
-					frequency, ndv, item.state.rows,
-					current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
-				)
-			}
-			if !winners.hasLeastSkew || comparison < 0 ||
-				(comparison == 0 && less(item, winners.leastSkew)) {
-				winners.leastSkew = item
-				winners.hasLeastSkew = true
+			if changed {
 				byKey[key] = winners
 			}
 		}
