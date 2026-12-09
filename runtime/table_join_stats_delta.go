@@ -338,6 +338,12 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 	}
 	for key, removedCounts := range workspace.pendingRemovedHistogramCounts {
 		addedCounts := workspace.pendingAddedHistogramCounts[key]
+		// Online event cancellation can leave an allocated but empty pair of
+		// maps. In that case the snapshot histogram is still exact: keep sharing
+		// its immutable backing array instead of cloning it in the merge helper.
+		if len(removedCounts) == 0 && len(addedCounts) == 0 {
+			continue
+		}
 		// Merge compact multiplicities directly. This avoids expanding every
 		// event into temporary slices before the final histogram is built.
 		histogram, err := mergeJoinFrequencyHistogramCounts(
