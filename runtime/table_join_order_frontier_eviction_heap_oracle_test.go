@@ -399,3 +399,51 @@ func TestJoinOrderFrontierEvictionHeapReservesOnlyEligibleCapacity(t *testing.T)
 		t.Fatalf("unreserved heap capacity = %d, want %d", cap(unreserved.items), len(states))
 	}
 }
+
+
+func TestJoinOrderFrontierEvictionHeapClearsRemovedBackingSlots(t *testing.T) {
+	states := make(map[string]joinOrderDPState, 8)
+	for index := 0; index < 8; index++ {
+		states[fmt.Sprintf("retained-%02d", index)] = joinOrderDPState{
+			work: uint64(index + 1),
+			rows: uint64(index + 10),
+			order: []int{index, index + 1},
+			distinct: map[string]uint64{"key": uint64(index + 1)},
+			maxFrequency: map[string]uint64{"key": uint64(index + 2)},
+			valueFrequency: map[string]map[string]uint64{"key": {"value": uint64(index + 3)}},
+			feedbackApplied: true,
+		}
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		return compareJoinOrderDPRankedState(left, right, nil) < 0
+	}
+	assertTailCleared := func(label string, heap *joinOrderFrontierEvictionHeap) {
+		t.Helper()
+		backing := heap.items[:cap(heap.items)]
+		for index := len(heap.items); index < len(backing); index++ {
+			if item := backing[index]; item.signature != "" || item.state.work != 0 ||
+				item.state.rows != 0 || item.state.order != nil ||
+				item.state.distinct != nil || item.state.maxFrequency != nil ||
+				item.state.valueFrequency != nil {
+				t.Fatalf("%s: removed backing slot %d still retains state: %#v", label, index, item)
+			}
+		}
+	}
+	removedHeap := newJoinOrderFrontierEvictionHeap(states, false, less)
+	if !removedHeap.remove("retained-03") {
+		t.Fatal("arbitrary removal failed")
+	}
+	assertTailCleared("removeAt", removedHeap)
+
+	poppedHeap := newJoinOrderFrontierEvictionHeap(states, false, less)
+	for len(poppedHeap.items) > 1 {
+		if _, ok := poppedHeap.popWorst(); !ok {
+			t.Fatal("popWorst unexpectedly failed")
+		}
+		assertTailCleared("popWorst", poppedHeap)
+	}
+	if _, ok := poppedHeap.popWorst(); !ok {
+		t.Fatal("single-item popWorst unexpectedly failed")
+	}
+	assertTailCleared("popWorst-last", poppedHeap)
+}
