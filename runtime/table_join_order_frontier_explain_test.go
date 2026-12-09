@@ -257,3 +257,53 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInvalidRetentionDecision(t
 		t.Fatal("expected repeated relation index in retention decision to be rejected")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportChecksAncestryIdentity(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{Name: fmt.Sprintf("R%d", i), Rows: uint64(90+i*27), DistinctKeys: map[string]uint64{"k": uint64(9+i)}}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k"})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil { t.Fatal(err) }
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("expected valid report: %v", err)
+	}
+
+	parentMismatch := report
+	parentMismatch.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	for i := range parentMismatch.CandidateDecisions {
+		decision := &parentMismatch.CandidateDecisions[i]
+		if len(decision.ParentAncestry) == 0 { continue }
+		decision.ParentAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.ParentAncestry...)
+		decision.ParentAncestry[len(decision.ParentAncestry)-1].EstimatedRows++
+		if err := ValidateJoinOrderFrontierExplainReport(parentMismatch, relations, predicates); err == nil {
+			t.Fatal("expected mismatched immediate-parent estimates to be rejected")
+		}
+		break
+	}
+
+	dominatorMismatch := report
+	dominatorMismatch.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	foundPareto := false
+	for i := range dominatorMismatch.CandidateDecisions {
+		decision := &dominatorMismatch.CandidateDecisions[i]
+		if decision.Reason != "pareto-dominated" || len(decision.DominatorAncestry) == 0 { continue }
+		foundPareto = true
+		decision.DominatorAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.DominatorAncestry...)
+		decision.DominatorAncestry[len(decision.DominatorAncestry)-1].RelationIndex = len(relations) + 1
+		if err := ValidateJoinOrderFrontierExplainReport(dominatorMismatch, relations, predicates); err == nil {
+			t.Fatal("expected invalid dominator ancestry relation to be rejected")
+		}
+		break
+	}
+	if !foundPareto {
+		t.Fatal("expected generated report to contain a Pareto rejection")
+	}
+}
