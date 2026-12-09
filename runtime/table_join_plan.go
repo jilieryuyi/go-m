@@ -3227,7 +3227,9 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			smallSignatureCacheCount++
 		} else {
 			if signatureByIndex == nil {
-				signatureByIndex = make(map[int]string, len(byKey))
+				// Winner indexes are already unique and bounded by the compact
+				// stage list. Avoid reserving capacity from the full key count.
+				signatureByIndex = make(map[int]string)
 				for cacheIndex := 0; cacheIndex < smallSignatureCacheCount; cacheIndex++ {
 					entry := smallSignatureCache[cacheIndex]
 					signatureByIndex[entry.index] = entry.value
@@ -3241,46 +3243,16 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	var bySignature map[string]int
 	var continuations []joinOrderDPRankedState
 	collectAndReserveWinnerIndexes := func(winnerIndexes []int) {
-		// Most partially-overlapping workloads still have only a handful of
-		// distinct winning candidates. Keep those continuations in a bounded
-		// local array and use linear signature lookup; promote to the reusable
-		// map/slice only when the number of distinct signatures exceeds it.
+		// The shared winner-map scan has already deduplicated source indexes.
+		// Keep this stage focused on Signature deduplication and reservation.
 		var small [smallWinnerLimit]joinOrderDPRankedState
 		smallCount := 0
-		var smallSourceIndexes [smallWinnerLimit]int
-		smallSourceIndexCount := 0
-		var seenSourceIndexes map[int]struct{}
 		promoted := false
 		for _, indexPlusOne := range winnerIndexes {
 			if indexPlusOne == 0 {
 				continue
 			}
 			sourceIndex := indexPlusOne - 1
-			if _, exists := seenSourceIndexes[sourceIndex]; exists {
-				continue
-			}
-			seenSmall := false
-			for index := 0; index < smallSourceIndexCount; index++ {
-				if smallSourceIndexes[index] == sourceIndex {
-					seenSmall = true
-					break
-				}
-			}
-			if seenSmall {
-				continue
-			}
-			if smallSourceIndexCount < len(smallSourceIndexes) {
-				smallSourceIndexes[smallSourceIndexCount] = sourceIndex
-				smallSourceIndexCount++
-			} else if seenSourceIndexes == nil {
-				seenSourceIndexes = make(map[int]struct{}, len(byKey))
-				for index := 0; index < smallSourceIndexCount; index++ {
-					seenSourceIndexes[smallSourceIndexes[index]] = struct{}{}
-				}
-				seenSourceIndexes[sourceIndex] = struct{}{}
-			} else {
-				seenSourceIndexes[sourceIndex] = struct{}{}
-			}
 			candidate := candidateAt(sourceIndex)
 			candidate.signature = winnerSignature(sourceIndex, candidate)
 			if !promoted {
@@ -3303,8 +3275,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				}
 
 				if bySignature == nil {
-					bySignature = make(map[string]int, len(byKey))
-					continuations = make([]joinOrderDPRankedState, 0, len(byKey))
+					bySignature = make(map[string]int, len(winnerIndexes))
+					continuations = make([]joinOrderDPRankedState, 0, len(winnerIndexes))
 				} else {
 					clear(bySignature)
 					continuations = continuations[:0]
