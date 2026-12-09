@@ -19,7 +19,6 @@ type JoinOrderFrontierCandidateAncestryStep struct {
 	RelationIndex int `json:"relationIndex"`
 	RelationName string `json:"relationName"`
 	PredicateIndexes []int `json:"predicateIndexes"`
-	RelationOrder []int `json:"relationOrder"`
 	EstimatedRows uint64 `json:"estimatedRows"`
 	EstimatedWork uint64 `json:"estimatedWork"`
 }
@@ -86,10 +85,6 @@ func buildJoinOrderCandidateAncestry(lineage *joinOrderDPLineage, relations []Jo
 		if node.relationIndex >= 0 && node.relationIndex < len(relations) {
 			step.RelationName = relations[node.relationIndex].Name
 		}
-		prefix := make([]int, 0, depth-start)
-		for cursor := node; cursor != nil; cursor = cursor.parent { prefix = append(prefix, cursor.relationIndex) }
-		step.RelationOrder = make([]int, len(prefix))
-		for j := range prefix { step.RelationOrder[j] = prefix[len(prefix)-1-j] }
 		steps = append(steps, step)
 	}
 	return steps, start
