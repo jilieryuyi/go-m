@@ -2,6 +2,29 @@ package runtime
 
 import "fmt"
 
+
+const joinOrderFrontierExplainCandidateDecisionLimit = 256
+
+// JoinOrderFrontierCandidateDecision describes one actual candidate removal.
+// Signatures are opaque stable DP identities, not user-facing SQL fragments.
+type JoinOrderFrontierCandidateDecision struct {
+	Signature string `json:"signature"`
+	RelationOrder []int `json:"relationOrder"`
+	EstimatedRows uint64 `json:"estimatedRows"`
+	EstimatedWork uint64 `json:"estimatedWork"`
+	Reason string `json:"reason"`
+	DominatedBySignature string `json:"dominatedBySignature,omitempty"`
+}
+
+func recordJoinOrderFrontierCandidateDecision(diagnostics *joinOrderFrontierDiagnostics, decision JoinOrderFrontierCandidateDecision) {
+	if diagnostics == nil { return }
+	if len(diagnostics.CandidateDecisions) >= joinOrderFrontierExplainCandidateDecisionLimit {
+		diagnostics.OmittedCandidateDecisions++
+		return
+	}
+	diagnostics.CandidateDecisions = append(diagnostics.CandidateDecisions, decision)
+}
+
 type JoinOrderFrontierDecision struct {
 	SubsetRelationIndexes []int `json:"subsetRelationIndexes"`
 	CandidateCount int `json:"candidateCount"`
@@ -26,6 +49,9 @@ type JoinOrderFrontierExplainReport struct {
 	LargestCandidateWorkSpread uint64 `json:"largestCandidateWorkSpread"`
 	LargestRetentionBoundaryGap uint64 `json:"largestRetentionBoundaryGap"`
 	Decisions []JoinOrderFrontierDecision `json:"decisions"`
+	CandidateDecisions []JoinOrderFrontierCandidateDecision `json:"candidateDecisions"`
+	OmittedCandidateDecisions int `json:"omittedCandidateDecisions"`
+	CandidateDecisionLimit int `json:"candidateDecisionLimit"`
 }
 
 // OptimizeInnerJoinOrderWithFrontierExplain runs the normal DP optimizer once
@@ -55,6 +81,9 @@ func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, pr
 		LargestCandidateWorkSpread: diagnostics.LargestCandidateWorkSpread,
 		LargestRetentionBoundaryGap: diagnostics.LargestRetentionBoundaryGap,
 		Decisions: make([]JoinOrderFrontierDecision, len(diagnostics.RetentionEvents)),
+		CandidateDecisions: append([]JoinOrderFrontierCandidateDecision(nil), diagnostics.CandidateDecisions...),
+		OmittedCandidateDecisions: diagnostics.OmittedCandidateDecisions,
+		CandidateDecisionLimit: joinOrderFrontierExplainCandidateDecisionLimit,
 	}
 	for index, event := range diagnostics.RetentionEvents {
 		subset := make([]int, 0, len(relations))
