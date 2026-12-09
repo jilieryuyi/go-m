@@ -911,7 +911,6 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	} else if len(state.distinct) > 1 {
 		if cap(keys) < len(state.distinct) { keys = make([]string, 0, len(state.distinct)) }
 		for key := range state.distinct { keys = append(keys, key) }
-		sort.Strings(keys)
 	}
 	valueKeys := workspace.valueKeys[:0]
 	var singleValueKey string
