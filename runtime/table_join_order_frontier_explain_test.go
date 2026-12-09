@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -43,4 +44,58 @@ func TestOptimizeInnerJoinOrderWithFrontierExplainRejectsInvalidInput(t *testing
 	if _,_,err:=OptimizeInnerJoinOrderWithFrontierExplain(relations,predicates,nil,-1); err==nil { t.Fatal("expected negative limit error") }
 	duplicate:=[]JoinOrderStageFeedback{{StageFingerprint:"same",SampleCount:1},{StageFingerprint:"same",SampleCount:2}}
 	if _,_,err:=OptimizeInnerJoinOrderWithFrontierExplain(relations,predicates,duplicate,0); err==nil { t.Fatal("expected duplicate feedback error") }
+}
+
+
+func TestFrontierExplainIncludesBoundedCandidateRejectionReasons(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{Name: string(rune('A'+i)), Rows: uint64(100+i*29), DistinctKeys: map[string]uint64{"k": uint64(8+i*2)}}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left+1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{LeftRelation:left, RightRelation:right, LeftKey:"k", RightKey:"k"})
+		}
+	}
+	_, first, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil { t.Fatal(err) }
+	_, second, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(first.CandidateDecisions, second.CandidateDecisions) {
+		t.Fatal("candidate decisions are not deterministic")
+	}
+	if len(first.CandidateDecisions) > first.CandidateDecisionLimit ||
+		first.CandidateDecisionLimit != joinOrderFrontierExplainCandidateDecisionLimit {
+		t.Fatalf("candidate decision bound violated: %+v", first)
+	}
+	if first.OmittedCandidateDecisions < 0 {
+		t.Fatalf("negative omitted decision count: %+v", first)
+	}
+	for _, decision := range first.CandidateDecisions {
+		if decision.Signature == "" || len(decision.RelationOrder) == 0 || decision.Reason == "" {
+			t.Fatalf("incomplete candidate decision: %+v", decision)
+		}
+		switch decision.Reason {
+		case "pareto-dominated":
+			if decision.DominatedBySignature == "" { t.Fatalf("missing dominance witness: %+v", decision) }
+		case "top-k-rank-cutoff", "reservation-displacement":
+		default:
+			t.Fatalf("unknown candidate rejection reason %q", decision.Reason)
+		}
+	}
+}
+
+func TestRecordFrontierCandidateDecisionEnforcesHardLimit(t *testing.T) {
+	var diagnostics joinOrderFrontierDiagnostics
+	for i:=0; i<joinOrderFrontierExplainCandidateDecisionLimit+7; i++ {
+		recordJoinOrderFrontierCandidateDecision(&diagnostics, JoinOrderFrontierCandidateDecision{
+			Signature: fmt.Sprintf("sig-%04d", i), Reason: "top-k-rank-cutoff",
+		})
+	}
+	if len(diagnostics.CandidateDecisions)!=joinOrderFrontierExplainCandidateDecisionLimit ||
+		diagnostics.OmittedCandidateDecisions!=7 {
+		t.Fatalf("candidate decision limit not enforced: kept=%d omitted=%d",
+			len(diagnostics.CandidateDecisions), diagnostics.OmittedCandidateDecisions)
+	}
 }
