@@ -211,3 +211,7 @@ Added a repository-level fault-injection regression: instance A compacts six rec
 ## P10-1749 — Refresh stale repository state after clean recovery
 
 `RecoverInterruptedAppend` now rebuilds the in-memory index under the shared writer-lifecycle gate when the journal is already clean or absent, not only after repairing a torn tail. This closes a stale-instance gap: a repository opened before another instance's append could previously return from no-op recovery while retaining its old cached history. Added a two-instance regression that requires no-op recovery to refresh the committed record. Tests are committed but not executed in this environment. The latest observed Actions run failed all five jobs before creating steps, so no test or compilation result is claimed. Details: `docs/P10-1749.md`.
+
+## P10-1750 — Bounded-memory decision journal tail recovery
+
+Reworked `RecoverInterruptedAppend` to avoid `io.ReadAll` over the complete journal. Recovery now scans backwards in fixed-size chunks to find the final newline, validates the committed prefix with a streaming scanner, and reads only the bounded unterminated tail. Oversized tails are rejected without mutation; complete semantic validation and existing sync/rollback boundaries are preserved. Added chunk-boundary and oversized-tail no-mutation tests. Tests are committed but not executed; current Actions runs have not yielded usable step logs. Details: `docs/P10-1750.md`.
