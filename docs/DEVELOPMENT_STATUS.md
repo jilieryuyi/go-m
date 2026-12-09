@@ -219,3 +219,7 @@ Reworked `RecoverInterruptedAppend` to avoid `io.ReadAll` over the complete jour
 ## P10-1751 — Recovery and compaction serialization
 
 Added a deterministic two-instance regression for recovery racing with compaction. Recovery pauses after truncating an interrupted tail but before syncing; a separately opened compactor attempts to acquire the shared lifecycle gate. Once recovery completes, compaction must refresh the repaired journal and retain the correct newest sequence checkpoint. Reopen verifies the one-record suffix. Test is committed but not executed; current Actions failures have not exposed actionable step logs. Details: `docs/P10-1751.md`.
+
+## P10-1752 — Three-way recovery, append, and compaction interleaving
+
+Added a deterministic three-instance regression that pauses recovery after tail repair, starts a third-record append and compaction concurrently behind the shared lifecycle gate, then enforces append-before-compaction after recovery releases the gate. Reopen must show exactly the newest third record. Test is committed but not executed; no CI success is claimed. Details: `docs/P10-1752.md`.
