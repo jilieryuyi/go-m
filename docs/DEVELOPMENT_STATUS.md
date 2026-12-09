@@ -678,3 +678,8 @@ Added a two-row M-level `Table.NestedJoin -> Table.ExpandTableColumn` regression
 ## P10-1868 — Per-group aggregation commit across context handoff
 
 Added a Join -> Filter -> streaming Group regression with two groups whose aggregation callbacks each complete and then cancel a different host context. Healthy retries must publish each cached aggregate once, without replaying earlier predicates or aggregations; the second cancellation must not rewind the first group. Details: `docs/P10-1868.md`. Local Go tests, race, and vet were not executed; no passing validation is claimed.
+
+
+## P10-1869 — NestedJoin/Expand/Filter/Group cancellation chain
+
+Added an M-source end-to-end regression that suspends independently during nested payload expansion, filter predicate evaluation, and group aggregation, each under a different host context. Healthy retries must preserve the row and publish one final group without replaying completed callbacks. Details: `docs/P10-1869.md`. Local Go tests, race, and vet were not run; CI runner-backed validation remains pending.
