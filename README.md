@@ -1,3 +1,4 @@
+- [P10-1429 — Prepare Join predicate keys once per optimization](docs/P10-1429.md)
 - [P10-1428 — Batched equality candidate evaluation](docs/P10-1428.md)
 - [P10-1427 — Reuse rollback workspace across candidate shapes](docs/P10-1427.md)
 - [P10-1426 — Borrow read-only identity maps and extend scale coverage](docs/P10-1426.md)
