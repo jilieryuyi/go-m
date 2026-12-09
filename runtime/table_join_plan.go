@@ -2981,11 +2981,13 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			skewRatio := stepSkewRatio
 			if nextDistinct == nil { nextDistinct = state.distinct }
 			if nextMaxFrequency == nil { nextMaxFrequency = state.maxFrequency }
-			stepHeuristic := estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
+			effectiveConnectingPredicates := 1
+			if additionalEqualityFilter { effectiveConnectingPredicates = 2 }
+			stepHeuristic := estimate.UsedHeuristic || additionalEqualityFilter || len(factors) > 0 ||
 				feedbackApplied || (exactFrequencyAttempted && !exactDistributionAvailable) ||
 				(residualDistributionRequested && !residualDistributionApplied)
 			stepEvidence := classifyJoinCardinalityEvidence(
-				stepHeuristic, len(connecting), len(factors), feedbackApplied,
+				stepHeuristic, effectiveConnectingPredicates, len(factors), feedbackApplied,
 				exactFrequencyAttempted && !exactDistributionAvailable,
 				residualDistributionRequested && !residualDistributionApplied,
 			)
