@@ -272,3 +272,80 @@ func BenchmarkJoinOrderFrontierReservationNDVOnly(b *testing.B) {
 		}
 	}
 }
+
+// joinOrderFrontierReservationEvidenceModeStates builds identical NDV data
+// for two evidence modes. Histogram mode adds maxFrequency entries for every
+// key; NDV-only mode leaves that map nil and exercises compact winner values.
+func joinOrderFrontierReservationEvidenceModeStates(count, keyCount int, histogram bool) []joinOrderDPState {
+	states := make([]joinOrderDPState, count)
+	keys := make([]string, keyCount)
+	for keyIndex := range keys {
+		keys[keyIndex] = fmt.Sprintf("evidence-key-%05d", keyIndex)
+	}
+	for index := range states {
+		rows := uint64(1_000_000 + index*97)
+		state := joinOrderDPState{
+			rows: rows,
+			work: uint64(1 + (index*37)%count),
+			order: []int{index % 31, (index*7 + 3) % 31},
+			confidenceLineage: uint16(index % 16),
+			distinct: make(map[string]uint64, keyCount),
+			feedbackApplied: index%13 != 0,
+		}
+		if histogram {
+			state.maxFrequency = make(map[string]uint64, keyCount)
+		}
+		for keyIndex, key := range keys {
+			ndv := uint64(10 + (index*29+keyIndex*17)%count)
+			if index == (keyIndex*31+keyIndex/7)%count {
+				ndv = rows
+			}
+			state.distinct[key] = ndv
+			if histogram {
+				frequency := uint64(1 + (index*19+keyIndex*11)%997)
+				if index == (keyIndex*31+keyIndex/7)%count {
+					frequency = 1
+				}
+				state.maxFrequency[key] = frequency
+			}
+		}
+		states[index] = state
+	}
+	states[0].feedbackApplied = false
+	return states
+}
+
+// BenchmarkJoinOrderFrontierReservationEvidenceMode compares the compact
+// NDV-only winner map with the full NDV/Skew winner map on the same candidate
+// and key dimensions. Run with -benchmem to capture B/op and allocs/op;
+// no benchmark measurements are checked into source control.
+func BenchmarkJoinOrderFrontierReservationEvidenceMode(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		for _, keyCount := range []int{32, 128, 512} {
+			for _, evidenceMode := range []struct {
+				name string
+				histogram bool
+			}{
+				{name: "ndv-only"},
+				{name: "histogram", histogram: true},
+			} {
+				states := joinOrderFrontierReservationEvidenceModeStates(count, keyCount, evidenceMode.histogram)
+				source := joinOrderFrontierCandidateSource{
+					states: states,
+					workspace: new(joinOrderSignatureWorkspace),
+				}
+				name := fmt.Sprintf("states_%04d/keys_%04d/%s", count, keyCount, evidenceMode.name)
+				b.Run(name, func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						joinOrderFrontierReservationWinnerBenchmarkSink =
+							retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+								source, 64, true, nil,
+							)
+					}
+				})
+			}
+		}
+	}
+}
