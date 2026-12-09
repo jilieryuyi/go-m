@@ -1,3 +1,7 @@
+## P10-1498 — Batch publication failure isolation
+
+Corrected the randomized compact-merge differential generator to produce only valid removal multiplicities bounded by the source histogram. Added Catalog atomicity tests proving a malformed second delta cannot publish or mutate the original snapshot/revision/source version, and a stale expected revision cannot replace a newer snapshot. Actions still fails before runner allocation (runner_id=0, steps=0); Go tests/race/vet/benchmarks remain unexecuted. Details: docs/P10-1498.md.
+
 ## P10-1497 — Direct merge from compact histogram multiplicities
 
 Batch histogram finalization now merges compact (frequency, multiplicity) entries directly: it sorts distinct removal/addition entries, streams the immutable source histogram while consuming removals, and builds one final output slice. It no longer expands event-sized removed/added slices or creates a full-size retained-histogram copy. Added 4,000 deterministic randomized comparisons against the expanded reference, invalid-removal regressions, and allocation benchmarks (128/2,048/16,384 events; 8/128 distinct frequencies). Actions runner startup still fails before test execution; tests/race/vet/benchmarks remain pending, with no measured performance claim. Details: docs/P10-1497.md.
