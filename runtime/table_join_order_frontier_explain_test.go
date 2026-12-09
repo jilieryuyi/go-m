@@ -95,13 +95,31 @@ func TestFrontierExplainIncludesBoundedCandidateRejectionReasons(t *testing.T) {
 			if predicateIndex < 0 || predicateIndex >= len(predicates) {
 				t.Fatalf("candidate has invalid predicate index: %+v", decision)
 			}
+			predicate := predicates[predicateIndex]
+			newRelation := decision.AddedRelationIndex
+			if predicate.LeftRelation != newRelation && predicate.RightRelation != newRelation {
+				t.Fatalf("predicate does not reference added relation: %+v", decision)
+			}
+			other := predicate.LeftRelation
+			if other == newRelation { other = predicate.RightRelation }
+			foundParent := false
+			for _, prior := range decision.ParentRelationOrder {
+				if prior == other { foundParent = true; break }
+			}
+			if !foundParent {
+				t.Fatalf("predicate does not connect to parent prefix: %+v", decision)
+			}
 		}
 		switch decision.Reason {
 		case "pareto-dominated":
 			if decision.DominatedBySignature == "" { t.Fatalf("missing dominance witness: %+v", decision) }
-		case "top-k-rank-cutoff", "reservation-displacement":
-			if decision.Rank <= 0 || decision.RetentionBudget <= 0 {
-				t.Fatalf("capacity rejection lacks rank/budget evidence: %+v", decision)
+		case "top-k-rank-cutoff":
+			if decision.Rank <= decision.RetentionBudget || decision.RetentionBudget <= 0 {
+				t.Fatalf("rank-cutoff record has inconsistent rank/budget: %+v", decision)
+			}
+		case "reservation-displacement":
+			if decision.Rank <= 0 || decision.Rank > decision.RetentionBudget || decision.RetentionBudget <= 0 {
+				t.Fatalf("reservation-displacement record has inconsistent rank/budget: %+v", decision)
 			}
 		default:
 			t.Fatalf("unknown candidate rejection reason %q", decision.Reason)
