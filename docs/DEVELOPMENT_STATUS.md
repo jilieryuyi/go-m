@@ -1814,3 +1814,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Rotates predicate order and reverses endpoint/key orientation while asserting stable selected relation order, estimated work, and per-step row estimates.
 - This validates externally visible plan stability without asserting internal collection order or diagnostic-counter identity.
 - Test execution remains pending a functioning CI runner; no pass is claimed.
+
+## P10-1447 — Sparse Adjacency plan stability
+
+- Added a six-relation sparse chain fixture (5 of 15 possible relation pairs) that explicitly asserts Adjacency fallback selection.
+- Each edge includes two key predicates to exercise parallel/composite predicates while rotating input order and endpoint direction.
+- Verifies stable relation order, estimated work, and per-step row estimates. Together with P10-1446, both CSR and Adjacency dispatch paths now have optimizer-level permutation tests.
+- Execution remains pending a functioning CI runner; no pass is claimed.
