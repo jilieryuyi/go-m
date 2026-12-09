@@ -3171,11 +3171,13 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				// Sorting gives a deterministic order and also makes duplicate
 				// detection allocation-free. A composite statistic is valid only
 				// when both sides contribute distinct scalar columns.
-				for i := 1; i < len(pairs); i++ {
-					if pairs[i-1].prior == pairs[i].prior ||
-						pairs[i-1].candidate == pairs[i].candidate {
-						eligible = false
-						break
+				for i := 0; i < len(pairs) && eligible; i++ {
+					for j := i + 1; j < len(pairs); j++ {
+						if pairs[i].prior == pairs[j].prior ||
+							pairs[i].candidate == pairs[j].candidate {
+							eligible = false
+							break
+						}
 					}
 				}
 				jointPriorKeys := make([]string, len(pairs))
