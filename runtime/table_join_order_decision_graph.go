@@ -210,6 +210,9 @@ func ValidateJoinOrderFrontierDecisionGraph(graph JoinOrderFrontierDecisionGraph
 		if edge.FromSignature == "" || edge.ToSignature == "" {
 			return errors.New("Join decision graph contains an empty edge endpoint")
 		}
+		if edge.FromSignature == edge.ToSignature {
+			return errors.New("Join decision graph contains a self-referential edge")
+		}
 		if _, ok := knownKinds[edge.Kind]; !ok {
 			return errors.New("Join decision graph contains an unknown edge kind")
 		}
