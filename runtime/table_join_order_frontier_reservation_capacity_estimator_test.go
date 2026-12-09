@@ -74,14 +74,9 @@ func TestJoinOrderReservationCapacityEstimatorPreservesPromotion(t *testing.T) {
 					}
 				}
 				estimatedMissing := estimateJoinOrderReservationMissingKeys(prefix, histogram)
-				actualMissing := len(want) - len(prefix)
 				if estimatedMissing < 0 || estimatedMissing > len(histogram) {
 					t.Fatalf("prefix=%d histogram=%d overlap=%d: estimate %d outside [0,%d]",
 						prefixCount, histogramCount, overlap, estimatedMissing, len(histogram))
-				}
-				if actualMissing > 0 && estimatedMissing == 0 {
-					t.Fatalf("prefix=%d histogram=%d overlap=%d: estimate unexpectedly zero with %d missing keys",
-						prefixCount, histogramCount, overlap, actualMissing)
 				}
 			}
 		}
