@@ -179,3 +179,8 @@ Recovery now distinguishes torn/invalid JSON fragments from syntactically comple
 ## P10-1743 — Cross-process recovery serialization
 
 Added a Linux subprocess regression that starts two independent recovery processes against the same interrupted journal. The test verifies lifecycle-gate serialization, idempotent second-process behavior, byte-exact retention of the validated prefix, and successful normal reopen with unchanged history. Test execution remains unverified in this environment; recent Actions failures provide no actionable step metadata/logs. Details: `docs/P10-1743.md`.
+
+
+## P10-1744 — Recovery after abrupt append-process termination
+
+Added a Linux subprocess crash simulation: a child process appends and syncs only a prefix of the next valid decision record, then exits without application cleanup. The parent explicitly recovers the journal, verifies the prior committed record is preserved, appends the valid next sequence, and reopens to confirm continuous history. This is not a power-loss/storage-controller test. Compilation and execution remain unverified because recent Actions runs fail without actionable step logs. Details: `docs/P10-1744.md`.
