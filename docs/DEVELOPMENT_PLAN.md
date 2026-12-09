@@ -1772,3 +1772,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Exercise the real bounded-frontier cardinality-reservation path with 128 candidates, eight statistics keys per candidate, and a 48-state frontier.
 - [ ] Run repeated benchmark samples with `-benchmem` on a functioning Go runner.
 - [ ] Use measured stable/heterogeneous results to decide whether a bounded capacity estimator is warranted; do not extrapolate from the first candidate alone.
+
+
+# P10-1555 — Single-lookup NDV and skew signal collection
+
+- [x] Fold skew evaluation into the per-distinct-key pass so each key's winner record is loaded once per candidate.
+- [x] Publish the local winner record only when the NDV or skew representative changes.
+- [x] Preserve the prior rule that max-frequency entries without a matching nonzero NDV are ineligible.
+- [x] Add a regression proving the independent highest-NDV, smallest-row, and least-skew representatives all survive bounded reservation.
+- [ ] Run frontier oracle, cardinality-reservation, and stable/heterogeneous key-shape benchmarks on a functioning Go runner.
+- [ ] Compare allocation and latency samples before claiming a performance improvement.
