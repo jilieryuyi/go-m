@@ -383,6 +383,35 @@ func TestValidateJoinOrderFrontierExplainReportChecksAggregateCounters(t *testin
 	if report.CapacityLimitedEvents == 0 {
 		t.Fatalf("fixture did not produce capacity-limited events: %+v", report)
 	}
+	if len(report.Decisions) == 0 {
+		t.Fatal("fixture did not produce retention decisions")
+	}
+
+	badWorkSpread := report
+	badWorkSpread.Decisions = append([]JoinOrderFrontierDecision(nil), report.Decisions...)
+	badWorkSpread.Decisions[0].WorkSpread = 0
+	if err := ValidateJoinOrderFrontierExplainReport(badWorkSpread, relations, predicates); err == nil {
+		t.Fatal("expected retention event with impossible work spread to be rejected")
+	}
+
+	badLargestSpread := report
+	badLargestSpread.LargestCandidateWorkSpread = 0
+	if err := ValidateJoinOrderFrontierExplainReport(badLargestSpread, relations, predicates); err == nil {
+		t.Fatal("expected global work spread below an event to be rejected")
+	}
+
+	badLargestGap := report
+	badLargestGap.LargestRetentionBoundaryGap = 0
+	if err := ValidateJoinOrderFrontierExplainReport(badLargestGap, relations, predicates); err == nil {
+		t.Fatal("expected global boundary gap below an event to be rejected")
+	}
+
+	badZeroBudget := report
+	badZeroBudget.Decisions = append([]JoinOrderFrontierDecision(nil), report.Decisions...)
+	badZeroBudget.Decisions[0].FinalBudget = 0
+	if err := ValidateJoinOrderFrontierExplainReport(badZeroBudget, relations, predicates); err == nil {
+		t.Fatal("expected zero final budget in a truncation event to be rejected")
+	}
 
 	badCapacityCount := report
 	badCapacityCount.CapacityLimitedEvents--
