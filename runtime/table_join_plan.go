@@ -2998,7 +2998,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		rank uint64
 		identity string
 	}
+	type jointKeyPair struct { prior, candidate string }
 	rankedPredicateScratch := make([]rankedPredicate, 0, len(predicates))
+	jointPairsScratch := make([]jointKeyPair, 0, len(predicates))
+	jointPriorKeysScratch := make([]string, 0, len(predicates))
+	jointCandidateKeysScratch := make([]string, 0, len(predicates))
+	redundantConnectingEqualitiesScratch := make([]bool, 0, len(predicates))
 	// Prefix equality closure depends only on the joined relation subset and
 	// the immutable predicate list, not on a DP state's cardinality/statistics
 	// signature or the order in which that subset was reached. Cache one
@@ -3155,8 +3160,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					prefixEqualityClosures[mask] = prefixEqualityClosure
 					if diagnostics != nil { diagnostics.PrefixEqualityClosureBuilds++ }
 				}
-				redundantConnectingEqualities = joinOrderRedundantConnectingEqualitiesFromPrefix(
-					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
+				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesFromPrefixInto(
+					redundantConnectingEqualitiesScratch[:0], candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
+				redundantConnectingEqualities = redundantConnectingEqualitiesScratch
 			}
 			// When several non-redundant scalar equalities connect the same
 			// relation pair, an explicitly collected joint NDV is stronger
@@ -3171,8 +3177,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					priorRelation = first.RightRelation
 					priorKeys, candidateKeys = rightKeys, leftKeys
 				}
-				type jointKeyPair struct { prior, candidate string }
-				pairs := make([]jointKeyPair, 0, len(connecting))
+				pairs := jointPairsScratch[:0]
 				eligible := len(priorKeys) == 1 && len(candidateKeys) == 1
 				if eligible {
 					pairs = append(pairs, jointKeyPair{prior: priorKeys[0], candidate: candidateKeys[0]})
@@ -3223,11 +3228,15 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						break
 					}
 				}
-				jointPriorKeys := make([]string, len(pairs))
-				jointCandidateKeys := make([]string, len(pairs))
-				for i, pair := range pairs {
-					jointPriorKeys[i], jointCandidateKeys[i] = pair.prior, pair.candidate
+				jointPriorKeys := jointPriorKeysScratch[:0]
+				jointCandidateKeys := jointCandidateKeysScratch[:0]
+				for _, pair := range pairs {
+					jointPriorKeys = append(jointPriorKeys, pair.prior)
+					jointCandidateKeys = append(jointCandidateKeys, pair.candidate)
 				}
+				jointPairsScratch = pairs
+				jointPriorKeysScratch = jointPriorKeys
+				jointCandidateKeysScratch = jointCandidateKeys
 				// The prior-side joint NDV is exact only while that relation
 				// is still a singleton prefix. After another join, filtering
 				// may have changed its joint distribution; a row-capped source
