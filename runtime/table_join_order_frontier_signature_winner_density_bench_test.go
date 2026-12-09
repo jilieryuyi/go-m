@@ -272,8 +272,12 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 			ranked[i] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
 		}
 		compare := func(left, right joinOrderDPRankedState) int {
-			if left.state.work < right.state.work { return -1 }
-			if left.state.work > right.state.work { return 1 }
+			if left.state.work < right.state.work {
+				return -1
+			}
+			if left.state.work > right.state.work {
+				return 1
+			}
 			if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
 				return order
 			}
@@ -291,7 +295,9 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				indexes := make([]int, candidateCount)
-				for j := range indexes { indexes[j] = j }
+				for j := range indexes {
+					indexes[j] = j
+				}
 				slices.SortFunc(indexes, func(left, right int) int {
 					return compare(ranked[left], ranked[right])
 				})
