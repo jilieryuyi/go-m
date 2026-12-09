@@ -530,10 +530,10 @@ func joinOrderStatsHas(current, parent map[string]uint64, key string) bool {
 
 // setJoinOrderStatsValue performs copy-on-write: unchanged values keep sharing
 // the parent map; the first actual mutation creates a branch-owned copy.
-func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64, key string, value uint64) {
+func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64, key string, value uint64, extraCapacity int) {
 	if *current == nil {
 		if prior, ok := parent[key]; ok && prior == value { return }
-		*current = cloneJoinDistinct(parent)
+		*current = cloneJoinDistinctCapacity(parent, extraCapacity)
 	}
 	if (*current)[key] != value { (*current)[key] = value }
 }
@@ -548,8 +548,9 @@ func joinOrderStatsNeedRowCap(state joinOrderDPState, nextRows uint64) bool {
 	return !state.statisticsBoundedByRows || nextRows < state.rows
 }
 
-func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
-	dst := make(map[string]uint64, len(src)+1)
+func cloneJoinDistinctCapacity(src map[string]uint64, extraCapacity int) map[string]uint64 {
+	if extraCapacity < 0 { extraCapacity = 0 }
+	dst := make(map[string]uint64, len(src)+extraCapacity)
 	for key, value := range src { dst[key] = value }
 	return dst
 }
@@ -3258,7 +3259,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			var nextDistinct map[string]uint64
 			getDistinct := func(key string) uint64 { return joinOrderStatsValue(nextDistinct, state.distinct, key) }
 			hasDistinct := func(key string) bool { return joinOrderStatsHas(nextDistinct, state.distinct, key) }
-			setDistinct := func(key string, value uint64) { setJoinOrderStatsValue(&nextDistinct, state.distinct, key, value) }
+			setDistinct := func(key string, value uint64) {
+				setJoinOrderStatsValue(&nextDistinct, state.distinct, key, value, len(relations[candidate].DistinctKeys))
+			}
 			needsRowCap := joinOrderStatsNeedRowCap(state, nextRows)
 			if needsRowCap {
 				for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
@@ -3290,7 +3293,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			}
 			var nextMaxFrequency map[string]uint64
 			getMaxFrequency := func(key string) uint64 { return joinOrderStatsValue(nextMaxFrequency, state.maxFrequency, key) }
-			setMaxFrequency := func(key string, value uint64) { setJoinOrderStatsValue(&nextMaxFrequency, state.maxFrequency, key, value) }
+			setMaxFrequency := func(key string, value uint64) {
+				setJoinOrderStatsValue(&nextMaxFrequency, state.maxFrequency, key, value,
+					len(relations[candidate].MaxKeyFrequency)+len(relations[candidate].KeyFrequencyHistogram))
+			}
 			// Filtering can only reduce a propagated bucket-count upper bound.
 			// Once all entries are bounded by the current row count, a
 			// non-selective transition cannot require another full-map pass.
