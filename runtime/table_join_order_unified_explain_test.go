@@ -46,6 +46,44 @@ func TestBuildJoinOrderExplainReportWithFrontierUnifiesActualOptimizerDecisions(
 	if !reflect.DeepEqual(report.Frontier, &expectedFrontier) {
 		t.Fatalf("frontier explain does not match actual optimizer diagnostics")
 	}
+	lineage := report.Frontier.SelectedLineage
+	if len(lineage) != len(report.RelationOrder) {
+		t.Fatalf("selected lineage has %d steps, want %d: %+v", len(lineage), len(report.RelationOrder), lineage)
+	}
+	prefix := make([]int, 0, len(lineage))
+	for ordinal, step := range lineage {
+		if step.Ordinal != ordinal || step.RelationIndex != report.RelationOrder[ordinal] ||
+			step.RelationName != relations[step.RelationIndex].Name {
+			t.Fatalf("lineage step %d does not match selected plan: %+v", ordinal, step)
+		}
+		prefix = append(prefix, step.RelationIndex)
+		if !reflect.DeepEqual(step.RelationOrder, prefix) {
+			t.Fatalf("lineage prefix at step %d = %v, want %v", ordinal, step.RelationOrder, prefix)
+		}
+		if ordinal == 0 {
+			if len(step.PredicateIndexes) != 0 || step.EstimatedWork != 0 {
+				t.Fatalf("root lineage node must have no predicates and zero work: %+v", step)
+			}
+		} else {
+			if len(step.PredicateIndexes) == 0 {
+				t.Fatalf("non-root lineage step %d has no connecting predicates", ordinal)
+			}
+			for _, predicateIndex := range step.PredicateIndexes {
+				if predicateIndex < 0 || predicateIndex >= len(predicates) {
+					t.Fatalf("lineage step %d has invalid predicate index %d", ordinal, predicateIndex)
+				}
+				predicate := predicates[predicateIndex]
+				priorContains := false
+				for _, prior := range prefix[:len(prefix)-1] {
+					if prior == predicate.LeftRelation || prior == predicate.RightRelation { priorContains = true }
+				}
+				connectsNew := predicate.LeftRelation == step.RelationIndex || predicate.RightRelation == step.RelationIndex
+				if !priorContains || !connectsNew {
+					t.Fatalf("predicate %d does not connect new relation %d to prior prefix %v", predicateIndex, step.RelationIndex, prefix[:len(prefix)-1])
+				}
+			}
+		}
+	}
 	if report.JoinPlanFingerprint == "" || report.TablePlanFingerprint == "" {
 		t.Fatalf("unified report missing fingerprints: %+v", report)
 	}
