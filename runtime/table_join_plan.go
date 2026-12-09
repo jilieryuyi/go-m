@@ -2785,33 +2785,48 @@ func (heap *joinOrderFrontierEvictionHeap) swap(i, j int) {
 }
 
 func (heap *joinOrderFrontierEvictionHeap) up(index int) {
+	if index <= 0 {
+		return
+	}
+	item := heap.items[index]
 	for index > 0 {
 		parent := (index - 1) / 2
-		if !heap.worse(heap.items[index], heap.items[parent]) {
-			return
+		if !heap.worse(item, heap.items[parent]) {
+			break
 		}
-		heap.swap(index, parent)
+		heap.items[index] = heap.items[parent]
+		heap.index[heap.items[index].signature] = index
 		index = parent
 	}
+	heap.items[index] = item
+	heap.index[item.signature] = index
 }
 
 func (heap *joinOrderFrontierEvictionHeap) down(index int) {
+	if index < 0 || index >= len(heap.items) {
+		return
+	}
+	item := heap.items[index]
+	size := len(heap.items)
 	for {
 		left := index*2 + 1
-		if left >= len(heap.items) {
-			return
+		if left >= size {
+			break
 		}
 		worst := left
 		right := left + 1
-		if right < len(heap.items) && heap.worse(heap.items[right], heap.items[left]) {
+		if right < size && heap.worse(heap.items[right], heap.items[left]) {
 			worst = right
 		}
-		if !heap.worse(heap.items[worst], heap.items[index]) {
-			return
+		if !heap.worse(heap.items[worst], item) {
+			break
 		}
-		heap.swap(index, worst)
+		heap.items[index] = heap.items[worst]
+		heap.index[heap.items[index].signature] = index
 		index = worst
 	}
+	heap.items[index] = item
+	heap.index[item.signature] = index
 }
 
 func (heap *joinOrderFrontierEvictionHeap) removeAt(index int) joinOrderDPRankedState {
@@ -2843,10 +2858,22 @@ func (heap *joinOrderFrontierEvictionHeap) remove(signature string) bool {
 }
 
 func (heap *joinOrderFrontierEvictionHeap) popWorst() (joinOrderDPRankedState, bool) {
-	if len(heap.items) == 0 {
+	size := len(heap.items)
+	if size == 0 {
 		return joinOrderDPRankedState{}, false
 	}
-	return heap.removeAt(0), true
+	worst := heap.items[0]
+	delete(heap.index, worst.signature)
+	last := size - 1
+	if last == 0 {
+		heap.items = heap.items[:0]
+		return worst, true
+	}
+	replacement := heap.items[last]
+	heap.items = heap.items[:last]
+	heap.items[0] = replacement
+	heap.down(0)
+	return worst, true
 }
 
 func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
