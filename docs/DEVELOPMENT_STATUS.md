@@ -1,3 +1,7 @@
+## P10-1724 — Join feedback repository boundary and report ingestion
+
+Introduced `JoinExecutionFeedbackRepository` and compile-time conformance for the in-memory store. Added repository-agnostic workflows to validate/store strict execution reports with caller-supplied timestamps and to retain/calibrate bounded history through the interface. Integration tests exercise builder-backed execution, report persistence, idempotency, independent execution samples, and retained calibration. Go test/race execution remains unverified. Details: `docs/P10-1724.md`.
+
 ## P10-1723 — Batch ingestion and feedback-store lifecycle
 
 Added atomic `AddBatch` with preflight validation, deep-copying, idempotent duplicates, all-or-nothing conflict handling, and one-lock commit. Added per-execution deletion, per-plan clearing, and consistent aggregate store statistics. Added concurrent batch tests and benchmarks for single writes, 16-item batches, snapshots, and parallel writes. Go tests/race/benchmarks remain unverified because recent Actions jobs expose no step logs. Details: `docs/P10-1723.md`.
