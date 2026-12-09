@@ -1,3 +1,4 @@
+- [P10-1424 — Generated graph differential tests and density benchmarks](docs/P10-1424.md)
 - [P10-1423 — Index predicates by Join prefix activation](docs/P10-1423.md)
 - [P10-1422 — Reuse Join stage fingerprint scratch buffers](docs/P10-1422.md)
 - [P10-1421 — Reuse batched stage fingerprints across calibration paths](docs/P10-1421.md)
