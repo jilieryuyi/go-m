@@ -1,3 +1,9 @@
+## P10-1879 — Consistent terminal-error replay across iterator wrappers
+
+Fixed repeated-Close behavior in validating, filter, fused filter, project-filter, filter-project, transform, project-distinct, and distinct iterators. They now replay a cached terminal operation-plus-cleanup error consistently with Next after termination. Added source-error plus Close-error regression coverage for validating, filter, and transform wrappers. See `docs/P10-1879.md`.
+
+Local Go tests, race tests, and vet have not yet been run. No passing result is claimed.
+
 ## P10-1878 — Expand repeated Close replays the terminal result
 
 Fixed a lifecycle inconsistency: after Expand had cached a terminal operation-plus-cleanup error, repeated Close returned only the cleanup error. It now replays the complete cached terminal result, matching Next after closure. The P10-1877 nested-EOF cleanup regression covers this path. See `docs/P10-1878.md`.
