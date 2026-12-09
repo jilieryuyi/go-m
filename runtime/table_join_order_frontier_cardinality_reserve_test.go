@@ -217,3 +217,24 @@ func TestJoinOrderFrontierCapacityPrefersBestContinuationAcrossKeys(t *testing.T
 		t.Fatalf("minimum-row continuation must remain protected: %#v", got)
 	}
 }
+
+
+func TestJoinOrderFrontierCardinalityReserveGrowsKeyIndexForLaterCandidates(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{state: joinOrderDPState{work: 1, rows: 1000, order: []int{0}}, signature: "no-statistics"},
+		{state: joinOrderDPState{
+			work: 20,
+			rows: 100,
+			distinct: map[string]uint64{"late-key": 90},
+			maxFrequency: map[string]uint64{"late-key": 2},
+			order: []int{1},
+		}, signature: "late-key-continuation"},
+		{state: joinOrderDPState{work: 30, rows: 200, order: []int{2}}, signature: "ordinary"},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 1, false, nil,
+	)
+	if _, ok := got["late-key-continuation"]; !ok {
+		t.Fatalf("first-candidate capacity hint must not prevent indexing later keys: %#v", got)
+	}
+}
