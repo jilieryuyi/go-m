@@ -125,11 +125,11 @@ func TestJoinFilterGroupCommitsEachCompletedAggregationAcrossContexts(t *testing
 		Function: FunctionValue(&NativeFunction{
 			Name: "P101868CountThenCancel",
 			Parameters: []NativeParameter{{Name: "group"}},
-			Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
 				aggregationCalls++
 				group, ok := args[0].Table()
 				if !ok { return Value{}, ErrTypeMismatch }
-				count, err := group.CountRows(nil)
+				count, err := group.CountRows(ctx)
 				if err != nil { return Value{}, err }
 				if aggregationCalls == 1 { cancelA() }
 				if aggregationCalls == 2 { cancelB() }
