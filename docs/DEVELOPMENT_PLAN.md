@@ -1,3 +1,12 @@
+# P10-1647 — Empty-key fast-path source-mode differential coverage
+
+- [x] Run the no-equality-key reservation fixture through pre-ranked candidates.
+- [x] Run the same fixture through state-backed candidates with a reusable Signature workspace.
+- [x] Run the same fixture through state-backed candidates without a workspace.
+- [x] Compare all modes with the independent reservation reference at capacities 8/32/64 and baseline reservation on/off.
+- [ ] Execute focused tests, full runtime suite, race detector, vet, and empty-key benchmarks on a functioning Go runner.
+- [ ] Record benchmark ns/op, B/op, and allocs/op; do not infer speedups from the fast-path structure alone.
+
 # P10-1646 — Empty equality-key reservation fast path
 
 - [x] Return immediately after confidence/minimum-row reservations when the candidate set has no equality statistics keys.
