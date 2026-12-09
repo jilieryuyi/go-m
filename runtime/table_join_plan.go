@@ -3058,6 +3058,22 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		if len(adjacent[i]) == 0 { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
 	}
 
+	// Index predicates by the unordered relation pair. During DP expansion,
+	// the joined prefix is already available as state.order; looking up only
+	// those pair buckets avoids rescanning every edge incident to a candidate.
+	// Predicate indexes within each bucket retain input order, and the later
+	// priority sort remains the sole ordering decision.
+	predicatesByPair := make([][][]int, len(relations))
+	for i := range predicatesByPair {
+		predicatesByPair[i] = make([][]int, len(relations))
+	}
+	for index, predicate := range predicates {
+		predicatesByPair[predicate.LeftRelation][predicate.RightRelation] =
+			append(predicatesByPair[predicate.LeftRelation][predicate.RightRelation], index)
+		predicatesByPair[predicate.RightRelation][predicate.LeftRelation] =
+			append(predicatesByPair[predicate.RightRelation][predicate.LeftRelation], index)
+	}
+
 	statisticsEvidence := make([]JoinPredicateStatisticsEvidence, len(predicates))
 	for index, predicate := range predicates {
 		keys := preparedPredicateKeys[index]
@@ -3237,11 +3253,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			bit := uint64(1) << candidate
 			if mask&bit != 0 { continue }
 			connecting := connectingScratch[:0]
-			for _, predicateIndex := range adjacent[candidate] {
-				predicate := predicates[predicateIndex]
-				other := predicate.LeftRelation
-				if other == candidate { other = predicate.RightRelation }
-				if mask&(uint64(1)<<other) != 0 { connecting = append(connecting, predicateIndex) }
+			for _, existing := range state.order {
+				connecting = append(connecting, predicatesByPair[candidate][existing]...)
 			}
 			connectingScratch = connecting
 			if len(connecting) == 0 { continue }
