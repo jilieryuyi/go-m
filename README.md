@@ -7,6 +7,7 @@
 - [P10-1381 — Verify Pareto pruning order independence](docs/P10-1381.md)
 - [P10-1382 — Lock Pareto statistics key-set semantics](docs/P10-1382.md)
 - [P10-1383 — Guard fingerprint grouping against value conflation](docs/P10-1383.md)
+- [P10-1384 — Validate nested fingerprint ownership and density workloads](docs/P10-1384.md)
 - [Join optimizer joint-NDV estimation](docs/join-joint-ndv-estimation.md)
 - [Join statistics key-vector validation](docs/join-statistics-key-validation.md)
 - [Join key-vector encoding constraints](docs/join-key-vector-encoding.md)
