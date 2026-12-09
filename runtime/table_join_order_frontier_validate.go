@@ -121,10 +121,24 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 		return fmt.Errorf("Join frontier post-retention aggregate is below recorded retention events")
 	}
 
+	seenCandidateSignatures := make(map[string]struct{}, len(report.CandidateDecisions))
+	visibleParetoDecisions := 0
 	for index, decision := range report.CandidateDecisions {
 		if err := validateJoinOrderFrontierCandidateDecision(decision, relations, predicates); err != nil {
 			return fmt.Errorf("Join frontier candidate decision %d: %w", index, err)
 		}
+		if _, exists := seenCandidateSignatures[decision.Signature]; exists {
+			return fmt.Errorf("Join frontier candidate decisions repeat signature %q", decision.Signature)
+		}
+		seenCandidateSignatures[decision.Signature] = struct{}{}
+		if decision.Reason == "pareto-dominated" {
+			visibleParetoDecisions++
+		}
+	}
+	// Candidate decisions are bounded and may be omitted, so their visible
+	// Pareto count is a lower bound on the global pruning counter.
+	if visibleParetoDecisions > report.ParetoPrunedCandidates {
+		return fmt.Errorf("Join frontier visible Pareto decisions exceed the global pruning counter")
 	}
 	if err := validateJoinOrderFrontierSelectedLineage(report.SelectedLineage, relations, predicates); err != nil {
 		return fmt.Errorf("Join frontier selected lineage: %w", err)
