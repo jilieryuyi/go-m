@@ -304,6 +304,20 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 				joinOrderContinuationIndexesSink = indexes
 			}
 		})
+		source := joinOrderFrontierCandidateSource{ranked: ranked}
+		b.Run(fmt.Sprintf("candidates_%04d/compact_indexes_source_lookup", candidateCount), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				indexes := make([]int, candidateCount)
+				for j := range indexes {
+					indexes[j] = j
+				}
+				slices.SortFunc(indexes, func(left, right int) int {
+					return compare(source.stateAt(left), source.stateAt(right))
+				})
+				joinOrderContinuationIndexesSink = indexes
+			}
+		})
 	}
 }
 
@@ -344,6 +358,82 @@ func TestJoinOrderContinuationIndexSortMatchesRankedSort(t *testing.T) {
 			if got, want := ranked[index].signature, expected[position].signature; got != want {
 				t.Fatalf("candidate count %d position %d: index sort signature %q, ranked sort signature %q", candidateCount, position, got, want)
 			}
+		}
+	}
+}
+
+func TestJoinOrderContinuationIndexSortStableRankAndDuplicateSignatures(t *testing.T) {
+	ranked := make([]joinOrderDPRankedState, 0, 8)
+	appendState := func(work uint64, order []int, distinct uint64) {
+		state := joinOrderDPState{
+			work: work,
+			rows: 1000 + work,
+			order: append([]int(nil), order...),
+			distinct: map[string]uint64{"shared-key": distinct},
+		}
+		ranked = append(ranked, joinOrderDPRankedState{
+			state: state,
+			signature: joinOrderStateSignature(state),
+		})
+	}
+	appendState(4, []int{0, 1}, 10)
+	appendState(2, []int{2, 1}, 20)
+	appendState(2, []int{1, 2}, 30)
+	appendState(3, []int{0, 2}, 40)
+	appendState(2, []int{2, 1}, 20) // duplicate signature
+	appendState(1, []int{1, 0}, 50)
+	appendState(3, []int{2, 0}, 60)
+	appendState(4, []int{0, 1}, 10) // second duplicate signature
+
+	// Stable relation identity intentionally differs from the numeric order
+	// of relation indexes. The production comparator uses this mapping before
+	// falling back to the state signature.
+	stableRank := []int{3, 0, 2}
+	compare := func(left, right joinOrderDPRankedState) int {
+		if left.state.work < right.state.work {
+			return -1
+		}
+		if left.state.work > right.state.work {
+			return 1
+		}
+		if order := compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank); order != 0 {
+			return order
+		}
+		return strings.Compare(left.signature, right.signature)
+	}
+
+	expected := append([]joinOrderDPRankedState(nil), ranked...)
+	slices.SortFunc(expected, compare)
+	indexes := make([]int, len(ranked))
+	for i := range indexes {
+		indexes[i] = i
+	}
+	slices.SortFunc(indexes, func(left, right int) int {
+		return compare(ranked[left], ranked[right])
+	})
+
+	duplicateCounts := make(map[string]int)
+	for _, item := range ranked {
+		duplicateCounts[item.signature]++
+	}
+	gotCounts := make(map[string]int)
+	for position, index := range indexes {
+		got := ranked[index]
+		want := expected[position]
+		if got.signature != want.signature {
+			t.Fatalf("position %d: index sort signature %q, ranked sort signature %q", position, got.signature, want.signature)
+		}
+		gotCounts[got.signature]++
+		if position > 0 && compare(ranked[indexes[position-1]], got) > 0 {
+			t.Fatalf("index sort is not ordered at position %d", position)
+		}
+	}
+	if len(gotCounts) != len(duplicateCounts) {
+		t.Fatalf("signature cardinality changed: got %d, want %d", len(gotCounts), len(duplicateCounts))
+	}
+	for signature, want := range duplicateCounts {
+		if got := gotCounts[signature]; got != want {
+			t.Fatalf("signature %q count = %d, want %d", signature, got, want)
 		}
 	}
 }
