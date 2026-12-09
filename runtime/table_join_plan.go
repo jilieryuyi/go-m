@@ -1526,6 +1526,22 @@ func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderP
 func summarizeJoinOrderDPStateWithHistogramBucketCount(state joinOrderDPState, bucketCount int, contentSum, contentXOR uint64, stats *joinOrderParetoPruneStats) joinOrderDPStateSummary {
 	distinctKeySum, distinctKeyXOR := joinOrderMapKeyFingerprint(state.distinct)
 	maxFrequencyKeySum, maxFrequencyKeyXOR := joinOrderMapKeyFingerprint(state.maxFrequency)
+	return summarizeJoinOrderDPStateWithFingerprints(
+		state, bucketCount, contentSum, contentXOR,
+		distinctKeySum, distinctKeyXOR, maxFrequencyKeySum, maxFrequencyKeyXOR, stats,
+	)
+}
+
+// summarizeJoinOrderDPStateWithFingerprints reuses statistic key fingerprints
+// when the caller already computed them while building compatibility groups.
+func summarizeJoinOrderDPStateWithFingerprints(
+	state joinOrderDPState,
+	bucketCount int,
+	contentSum, contentXOR uint64,
+	distinctKeySum, distinctKeyXOR uint64,
+	maxFrequencyKeySum, maxFrequencyKeyXOR uint64,
+	stats *joinOrderParetoPruneStats,
+) joinOrderDPStateSummary {
 	summary := joinOrderDPStateSummary{
 		distinctEntries: len(state.distinct),
 		maxFrequencyEntries: len(state.maxFrequency),
@@ -2067,7 +2083,10 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 			state.feedbackApplied, len(state.distinct), len(state.maxFrequency),
 			len(state.valueFrequency), ds, dx, ms, mx, vs, vx,
 		}
-		summary := summarizeJoinOrderDPStateWithHistogramBucketCount(state, histogramBuckets, contentSum, contentXOR, stats)
+		summary := summarizeJoinOrderDPStateWithFingerprints(
+			state, histogramBuckets, contentSum, contentXOR,
+			ds, dx, ms, mx, stats,
+		)
 		result.entries = append(result.entries, joinOrderParetoFlatEntry{
 			groupKey: compatibilityKey, key: key, state: state, summary: summary,
 		})
