@@ -240,6 +240,9 @@ type joinOrderEqualityUnionChange struct {
 	oldRank uint8
 }
 
+// Avoid pinning pathological one-off equality-closure scratch buffers.
+const joinOrderEqualityRollbackWorkspaceMaxRetainedEntries = 4096
+
 type joinOrderEqualityRollbackWorkspace struct {
 	changes []joinOrderEqualityUnionChange
 	nodeIDs map[joinOrderEqualityNode]int
@@ -303,10 +306,18 @@ func (closure *joinOrderEqualityClosure) rollback(workspace *joinOrderEqualityRo
 		closure.parent[change.child] = change.child
 		closure.rank[change.parent] = change.oldRank
 	}
+	nodeCount := len(workspace.nodeIDs)
 	clear(workspace.nodeIDs)
+	if nodeCount > joinOrderEqualityRollbackWorkspaceMaxRetainedEntries {
+		workspace.nodeIDs = nil
+	}
 	closure.parent = closure.parent[:parentLen]
 	closure.rank = closure.rank[:rankLen]
-	workspace.changes = workspace.changes[:0]
+	if cap(workspace.changes) > joinOrderEqualityRollbackWorkspaceMaxRetainedEntries {
+		workspace.changes = nil
+	} else {
+		workspace.changes = workspace.changes[:0]
+	}
 }
 
 // joinOrderRedundantConnectingEqualitiesRollbackInto temporarily adds the
