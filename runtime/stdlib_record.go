@@ -122,12 +122,9 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		index[field.Name] = i
 	}
-	type positionedField struct {
-		position int
-		field LazyRecordField
-	}
 	seen := make(map[string]struct{}, len(names))
-	ordered := make([]positionedField, 0, len(names))
+	positions := make([]int, 0, len(names))
+	ordered := make([]LazyRecordField, 0, len(names))
 	for _, name := range names {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.ReorderFields: duplicate field %q", name) }
@@ -137,23 +134,25 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 			switch policy {
 			case "Ignore": continue
 			case "UseNull":
-				position = len(fields) + len(ordered)
-				ordered = append(ordered, positionedField{position: position, field: LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })}})
+				positions = append(positions, len(fields)+len(positions))
+				ordered = append(ordered, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
 				continue
 			default: return Value{}, fmt.Errorf("Record.ReorderFields: field %q not found", name)
 			}
 		}
-		ordered = append(ordered, positionedField{position: position, field: fields[position]})
+		positions = append(positions, position)
+		ordered = append(ordered, fields[position])
 	}
-	// Sorting paired positions and fields avoids the quadratic insertion-sort
-	// path while keeping each requested field attached to its destination.
-	sort.Slice(ordered, func(i, j int) bool { return ordered[i].position < ordered[j].position })
+	// Destination positions are sorted independently from the requested
+	// field sequence. This preserves M's reorder semantics in O(n log n)
+	// rather than the former quadratic insertion-sort implementation.
+	sort.Ints(positions)
 	if err := context.HostContext().Err(); err != nil { return Value{}, err }
 	out := make([]LazyRecordField, len(fields), len(fields)+len(ordered))
 	copy(out, fields)
-	for _, item := range ordered {
+	for i, position := range positions {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		if item.position < len(out) { out[item.position] = item.field } else { out = append(out, item.field) }
+		if position < len(out) { out[position] = ordered[i] } else { out = append(out, ordered[i]) }
 	}
 	return lazyRecordValue(out), nil
 }
