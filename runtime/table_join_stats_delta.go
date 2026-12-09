@@ -400,6 +400,11 @@ func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uin
 		return nil, fmt.Errorf("final histogram length exceeds maximum slice length")
 	}
 	sortCounts := func(values []joinHistogramFrequencyCount) {
+		// A zero- or one-entry frequency set is already ordered. Avoid the
+		// sorting machinery on the common low-cardinality batch path.
+		if len(values) < 2 {
+			return
+		}
 		slices.SortFunc(values, func(a, b joinHistogramFrequencyCount) int {
 			return compareUint64Descending(a.frequency, b.frequency)
 		})
