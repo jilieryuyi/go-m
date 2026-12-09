@@ -831,3 +831,39 @@ func TestValidateJoinOrderFrontierExplainReportRejectsDecreasingLineageWork(t *t
 		}
 	})
 }
+
+
+// BenchmarkValidateJoinOrderFrontierExplainReport measures validation cost
+// with a bounded Explain report containing candidate and ancestry identities.
+func BenchmarkValidateJoinOrderFrontierExplainReport(b *testing.B) {
+	relations := make([]JoinOrderRelation, 8)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("B%d", i),
+			Rows: uint64(100 + i*29),
+			DistinctKeys: map[string]uint64{"k": uint64(10 + i*2)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 28)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		b.Fatalf("benchmark fixture report is invalid: %v", err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
