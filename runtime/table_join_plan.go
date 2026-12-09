@@ -2954,8 +2954,10 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				if limited && diagnostics != nil {
 					diagnostics.CapacityLimitedEvents++
 				}
+				eventCountBefore := 0
+				if diagnostics != nil { eventCountBefore = len(diagnostics.RetentionEvents) }
 				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, baselineBudget, budget, uint16(nextMask), diagnostics)
-				if diagnostics != nil && len(diagnostics.RetentionEvents) > 0 {
+				if diagnostics != nil && len(diagnostics.RetentionEvents) > eventCountBefore {
 					diagnostics.RetentionEvents[len(diagnostics.RetentionEvents)-1].ParetoPrunedCandidates = paretoPruned
 				}
 				if len(frontierCandidates) > budget {
