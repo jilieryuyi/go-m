@@ -160,3 +160,46 @@ func TestJoinExecutionFeedbackStoreConcurrentIndependentWritesAndSnapshots(t *te
 		t.Fatalf("stored count=%d, want %d", count, writers*perWriter)
 	}
 }
+
+
+func TestJoinExecutionFeedbackStoreCalibrateUsesDetachedSnapshot(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	for i, rows := range []uint64{10, 20, 30} {
+		_, err := store.Add(JoinExecutionFeedback{
+			PlanID: "p", ExecutionID: fmt.Sprintf("e%d", i),
+			ActualRowsAfterStep: []uint64{rows},
+		})
+		if err != nil { t.Fatal(err) }
+	}
+	calibration, err := store.Calibrate("p")
+	if err != nil { t.Fatal(err) }
+	if calibration.SampleCount != 3 || calibration.MedianRowsAfterStep[0] != 20 {
+		t.Fatalf("unexpected calibration: %+v", calibration)
+	}
+	if _, err := store.Calibrate("missing"); err == nil {
+		t.Fatal("expected missing plan calibration to fail")
+	}
+}
+
+func TestJoinExecutionFeedbackStoreRetainAndCalibrate(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for i, sample := range []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "expired", ObservedAt: now.Add(-2 * time.Hour), ActualRowsAfterStep: []uint64{900}},
+		{PlanID: "p", ExecutionID: "fresh-a", ObservedAt: now.Add(-2 * time.Minute), ActualRowsAfterStep: []uint64{10}},
+		{PlanID: "p", ExecutionID: "fresh-b", ObservedAt: now.Add(-time.Minute), ActualRowsAfterStep: []uint64{20}},
+	} {
+		_ = i
+		if _, err := store.Add(sample); err != nil { t.Fatal(err) }
+	}
+	calibration, retained, err := store.RetainAndCalibrate("p", JoinExecutionFeedbackRetentionPolicy{
+		Now: now, MaxAge: time.Hour, MaxSamples: 2,
+	})
+	if err != nil { t.Fatal(err) }
+	if retained.DroppedExpired != 1 || calibration.SampleCount != 2 || calibration.MedianRowsAfterStep[0] != 15 {
+		t.Fatalf("unexpected retained calibration: retained=%+v calibration=%+v", retained, calibration)
+	}
+	if count, _ := store.Count("p"); count != 2 {
+		t.Fatalf("post-retention store count=%d, want 2", count)
+	}
+}
