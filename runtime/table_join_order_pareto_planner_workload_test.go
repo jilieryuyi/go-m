@@ -102,3 +102,77 @@ func BenchmarkJoinOrderParetoRealPlannerWorkloads(b *testing.B) {
 		}
 	}
 }
+
+// TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan verifies that enabling
+// frontier diagnostics is observational: it must not alter the chosen plan.
+func TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan(t *testing.T) {
+	for _, fixture := range []struct {
+		name string
+		count int
+		dense bool
+	}{
+		{name: "small_sparse", count: 6},
+		{name: "medium_dense", count: 8, dense: true},
+		{name: "large_sparse", count: 10},
+		{name: "large_dense", count: 12, dense: true},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			relations, predicates := makeJoinOrderParetoPlannerWorkload(fixture.count, fixture.dense)
+			plain, err := OptimizeInnerJoinOrder(relations, predicates)
+			if err != nil {
+				t.Fatalf("optimize without diagnostics: %v", err)
+			}
+			diagnostics := new(joinOrderFrontierDiagnostics)
+			observed, err := optimizeInnerJoinOrderWithFrontierDiagnostics(relations, predicates, nil, 0, diagnostics)
+			if err != nil {
+				t.Fatalf("optimize with diagnostics: %v", err)
+			}
+			if !reflect.DeepEqual(observed, plain) {
+				t.Fatalf("diagnostics changed the plan: with=%#v without=%#v", observed, plain)
+			}
+			if diagnostics.ParetoPrunedCandidates < 0 || diagnostics.PeakCandidates < 0 {
+				t.Fatalf("diagnostics contain negative counters: %+v", diagnostics)
+			}
+		})
+	}
+}
+
+// BenchmarkJoinOrderParetoDiagnosticsOverhead compares the public optimizer
+// path with the same real planner path instrumented for frontier diagnostics.
+// Workload construction is outside the timed region.
+func BenchmarkJoinOrderParetoDiagnosticsOverhead(b *testing.B) {
+	for _, relationCount := range []int{6, 8, 10, 12} {
+		for _, dense := range []bool{false, true} {
+			name := fmt.Sprintf("relations_%02d/dense_%t", relationCount, dense)
+			relations, predicates := makeJoinOrderParetoPlannerWorkload(relationCount, dense)
+			b.Run(name+"/without_diagnostics", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					plan, err := OptimizeInnerJoinOrder(relations, predicates)
+					if err != nil {
+						b.Fatal(err)
+					}
+					if len(plan.RelationOrder) != relationCount {
+						b.Fatalf("plan has %d relations, want %d", len(plan.RelationOrder), relationCount)
+					}
+				}
+			})
+			b.Run(name+"/with_diagnostics", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					diagnostics := new(joinOrderFrontierDiagnostics)
+					plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(relations, predicates, nil, 0, diagnostics)
+					if err != nil {
+						b.Fatal(err)
+					}
+					if len(plan.RelationOrder) != relationCount {
+						b.Fatalf("plan has %d relations, want %d", len(plan.RelationOrder), relationCount)
+					}
+				}
+			})
+		}
+	}
+}
+
