@@ -208,3 +208,60 @@ func BenchmarkJoinOrderStageFingerprintBatch(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkJoinOrderStageFingerprintsByDensity(b *testing.B) {
+	for _, size := range []int{8, 24} {
+		relations := make([]JoinOrderRelation, size)
+		order := make([]int, size)
+		for i := range relations {
+			key := "k" + strconv.Itoa(i)
+			relations[i] = JoinOrderRelation{
+				Name: "R" + strconv.Itoa(i),
+				Rows: uint64(100000 - i),
+				DistinctKeys: map[string]uint64{key: uint64(1000 - i)},
+			}
+			order[i] = i
+		}
+		for _, density := range []string{"sparse", "medium", "dense"} {
+			var predicates []JoinOrderPredicate
+			add := func(left, right int) {
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: left, RightRelation: right,
+					LeftKey: "k" + strconv.Itoa(left), RightKey: "k" + strconv.Itoa(right),
+				})
+			}
+			for i := 1; i < size; i++ {
+				add(i-1, i)
+			}
+			if density != "sparse" {
+				for i := 0; i < size; i++ {
+					for j := i + 2; j < size; j++ {
+						if density == "dense" || (j-i)%3 == 0 {
+							add(i, j)
+						}
+					}
+				}
+			}
+			name := strconv.Itoa(size) + "/" + density
+			b.Run(name+"/batched", func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					if _, err := joinOrderStageFingerprints(relations, predicates, order); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+			b.Run(name+"/independent-prefix", func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					for stage := 1; stage < size; stage++ {
+						if _, err := joinOrderStageFingerprint(relations, predicates, order[:stage+1]); err != nil {
+							b.Fatal(err)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
