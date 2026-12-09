@@ -3129,6 +3129,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		reserve(candidateAt(smallestIndex))
 	}
 
+	// With no equality statistics keys there can be no NDV or skew
+	// reservation. Confidence and minimum-row reservations above are the
+	// complete reservation set, so skip winner maps, signature caches,
+	// deduplication, and continuation sorting entirely.
+	if len(byKey) == 0 {
+		return kept
+	}
+
 	// A bounded frontier may not have room for every key's preferred NDV
 	// continuation. Deduplicate per-key winners, then admit them by the same
 	// stable candidate ranking used by the work frontier. Store slice indexes
