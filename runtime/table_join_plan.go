@@ -3164,20 +3164,27 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				// Statistics vectors have an explicit column order. Sort the
 				// paired columns by the prefix-side name so predicate input
 				// order cannot change the composite-statistics lookup.
+				// Sort once by each side to detect duplicate columns in
+				// O(k log k) without allocating the two temporary seen-key maps.
+				// Restore prefix-side ordering before constructing statistics keys.
+				sort.Slice(pairs, func(i, j int) bool {
+					if pairs[i].candidate == pairs[j].candidate { return pairs[i].prior < pairs[j].prior }
+					return pairs[i].candidate < pairs[j].candidate
+				})
+				for i := 1; i < len(pairs); i++ {
+					if pairs[i-1].candidate == pairs[i].candidate {
+						eligible = false
+						break
+					}
+				}
 				sort.Slice(pairs, func(i, j int) bool {
 					if pairs[i].prior == pairs[j].prior { return pairs[i].candidate < pairs[j].candidate }
 					return pairs[i].prior < pairs[j].prior
 				})
-				// Sorting gives a deterministic order and also makes duplicate
-				// detection allocation-free. A composite statistic is valid only
-				// when both sides contribute distinct scalar columns.
-				for i := 0; i < len(pairs) && eligible; i++ {
-					for j := i + 1; j < len(pairs); j++ {
-						if pairs[i].prior == pairs[j].prior ||
-							pairs[i].candidate == pairs[j].candidate {
-							eligible = false
-							break
-						}
+				for i := 1; i < len(pairs); i++ {
+					if pairs[i-1].prior == pairs[i].prior {
+						eligible = false
+						break
 					}
 				}
 				jointPriorKeys := make([]string, len(pairs))
