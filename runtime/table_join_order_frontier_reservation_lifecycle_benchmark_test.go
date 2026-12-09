@@ -143,3 +143,40 @@ func BenchmarkJoinOrderFrontierReservationLifecycle(b *testing.B) {
 		}
 	}
 }
+
+func TestJoinOrderFrontierReservationBenchmarkStrategiesMatch(t *testing.T) {
+	for _, size := range []int{16, 32, 64, 128} {
+		for _, operations := range []int{1, size / 4, size / 2} {
+			workload := newJoinOrderFrontierReservationBenchmarkWorkload(size, operations)
+			heapKept := runJoinOrderFrontierReservationHeap(workload)
+			linearKept := runJoinOrderFrontierReservationLinear(workload)
+			if len(heapKept) != len(linearKept) {
+				t.Fatalf("size=%d operations=%d: heap kept %d, linear kept %d",
+					size, operations, len(heapKept), len(linearKept))
+			}
+			for signature, state := range heapKept {
+				other, exists := linearKept[signature]
+				if !exists {
+					t.Fatalf("size=%d operations=%d: linear strategy lost %q",
+						size, operations, signature)
+				}
+				if compareJoinOrderDPStateRank(state, other, nil) != 0 ||
+					state.heuristic != other.heuristic ||
+					state.feedbackApplied != other.feedbackApplied {
+					t.Fatalf("size=%d operations=%d: state mismatch for %q",
+						size, operations, signature)
+				}
+			}
+			for signature, state := range workload.states {
+				if !state.feedbackApplied {
+					if _, exists := heapKept[signature]; !exists {
+						t.Fatalf("heap strategy evicted reserved baseline %q", signature)
+					}
+					if _, exists := linearKept[signature]; !exists {
+						t.Fatalf("linear strategy evicted reserved baseline %q", signature)
+					}
+				}
+			}
+		}
+	}
+}
