@@ -1439,10 +1439,11 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 }
 
 // joinOrderDiscardedSignatureCacheInitialCapacity estimates the maximum
-// number of distinct signatures that can be rejected in this scan. Every
-// candidate beyond the first frontier-sized set can contribute at most one
-// new rejected signature, so the estimate is bounded by both the cache limit
-// and candidateCount-frontierCapacity. The cache remains lazily allocated.
+// number of distinct signatures remembered in this scan. Each candidate
+// beyond the initial frontier fill can add its own rejected signature and,
+// when it enters the heap, the signature of the evicted root. The estimate
+// therefore allows two insertions per excess candidate and is capped before
+// multiplication to avoid integer overflow. The cache remains lazy.
 func joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, frontierCapacity, cacheLimit int) int {
 	if cacheLimit <= 0 {
 		return 0
@@ -1450,8 +1451,15 @@ func joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, frontierCap
 	initialCapacity := 8
 	if candidateCount > frontierCapacity {
 		excess := candidateCount - frontierCapacity
-		if excess > initialCapacity {
-			initialCapacity = excess
+		// Saturating 2*excess at cacheLimit avoids overflow for extreme
+		// candidate counts while reserving for both an incoming rejection
+		// and a heap eviction per scan iteration.
+		estimate := cacheLimit
+		if excess <= cacheLimit/2 {
+			estimate = excess * 2
+		}
+		if estimate > initialCapacity {
+			initialCapacity = estimate
 		}
 	}
 	if initialCapacity > cacheLimit {
