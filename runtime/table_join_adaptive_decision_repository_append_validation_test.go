@@ -78,11 +78,12 @@ func TestJoinAdaptiveDecisionValidateAppendRecognizesExactRetry(t *testing.T) {
 func BenchmarkJoinAdaptiveDecisionValidateAppendHighCardinality(b *testing.B) {
 	const workloadCount = 10000
 	store := &JoinAdaptiveDecisionStore{byWorkload: make(map[string][]JoinAdaptiveDecisionRecord, workloadCount)}
-	var target JoinAdaptiveDecisionRecord
+	target := makeAppendCloneFixture(b, "benchmark-seed", 1)[0]
 	for i := 0; i < workloadCount; i++ {
 		workloadID := fmt.Sprintf("benchmark-workload-%d", i)
-		record := makeAppendCloneFixture(b, workloadID, 1)[0]
-		store.byWorkload[record.WorkloadID] = []JoinAdaptiveDecisionRecord{record}
+		record := target
+		record.WorkloadID = workloadID
+		store.byWorkload[workloadID] = []JoinAdaptiveDecisionRecord{record}
 		if i == workloadCount-1 {
 			target = record
 		}
