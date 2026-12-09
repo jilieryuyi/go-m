@@ -424,12 +424,11 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentStaleBatchesAfterGateHolder
 	close(start)
 	wg.Wait()
 
-	// If the later batch wins the gate, sequence validation must reject its
-	// gap. Retry in sequence order after both racing attempts have completed.
+	// The earlier batch has no sequence gap and must always commit. If the
+	// later batch wins the gate, it must be rejected for the missing prefix;
+	// retry it only after the earlier batch is confirmed durable.
 	if errs[0] != nil {
-		if err := earlier.AppendBatch(records[1:3]); err != nil {
-			t.Fatalf("earlier batch failed initially (%v) and on retry: %v", errs[0], err)
-		}
+		t.Fatalf("earlier contiguous batch unexpectedly failed: %v", errs[0])
 	}
 	if errs[1] != nil {
 		if err := later.AppendBatch(records[3:]); err != nil {
