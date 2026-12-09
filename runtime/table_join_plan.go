@@ -213,6 +213,7 @@ type joinOrderEqualityUnionChange struct {
 type joinOrderEqualityRollbackWorkspace struct {
 	changes []joinOrderEqualityUnionChange
 	addedNodes []joinOrderEqualityNode
+	nodeIDs map[joinOrderEqualityNode]int
 }
 
 func (closure *joinOrderEqualityClosure) findRootWithoutCompression(id int) int {
@@ -222,16 +223,19 @@ func (closure *joinOrderEqualityClosure) findRootWithoutCompression(id int) int 
 	return id
 }
 
-func (closure *joinOrderEqualityClosure) nodeIDTracked(relation int, key string, added *[]joinOrderEqualityNode) int {
+func (closure *joinOrderEqualityClosure) nodeIDTracked(relation int, key string, workspace *joinOrderEqualityRollbackWorkspace) int {
 	node := joinOrderEqualityNode{relation: relation, key: key}
 	if id, ok := closure.nodeIDs[node]; ok {
 		return id
 	}
+	if id, ok := workspace.nodeIDs[node]; ok {
+		return id
+	}
 	id := len(closure.parent)
-	closure.nodeIDs[node] = id
+	workspace.nodeIDs[node] = id
 	closure.parent = append(closure.parent, id)
 	closure.rank = append(closure.rank, 0)
-	*added = append(*added, node)
+	workspace.addedNodes = append(workspace.addedNodes, node)
 	return id
 }
 
@@ -239,8 +243,8 @@ func (closure *joinOrderEqualityClosure) addPredicateTracked(predicate JoinOrder
 	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
 	if !valid { return false }
 	for i := range leftKeys {
-		left := closure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], &workspace.addedNodes)
-		right := closure.nodeIDTracked(predicate.RightRelation, rightKeys[i], &workspace.addedNodes)
+		left := closure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], workspace)
+		right := closure.nodeIDTracked(predicate.RightRelation, rightKeys[i], workspace)
 		leftRoot, rightRoot := closure.findRootWithoutCompression(left), closure.findRootWithoutCompression(right)
 		if leftRoot == rightRoot { continue }
 		if closure.rank[leftRoot] < closure.rank[rightRoot] {
@@ -263,9 +267,7 @@ func (closure *joinOrderEqualityClosure) rollback(workspace *joinOrderEqualityRo
 		closure.parent[change.child] = change.child
 		closure.rank[change.parent] = change.oldRank
 	}
-	for i := len(workspace.addedNodes)-1; i >= 0; i-- {
-		delete(closure.nodeIDs, workspace.addedNodes[i])
-	}
+	clear(workspace.nodeIDs)
 	closure.parent = closure.parent[:parentLen]
 	closure.rank = closure.rank[:rankLen]
 	workspace.changes = workspace.changes[:0]
@@ -284,6 +286,9 @@ func joinOrderRedundantConnectingEqualitiesRollbackInto(dst []bool, workspace *j
 	parentLen, rankLen := len(prefixClosure.parent), len(prefixClosure.rank)
 	workspace.changes = workspace.changes[:0]
 	workspace.addedNodes = workspace.addedNodes[:0]
+	if workspace.nodeIDs == nil {
+		workspace.nodeIDs = make(map[joinOrderEqualityNode]int, len(connecting)*2)
+	}
 	if !prefixClosure.addPredicateTracked(first, workspace) {
 		prefixClosure.rollback(workspace, parentLen, rankLen)
 		return nil
@@ -301,8 +306,8 @@ func joinOrderRedundantConnectingEqualitiesRollbackInto(dst []bool, workspace *j
 		if !valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) { continue }
 		implied := true
 		for i := range leftKeys {
-			left := prefixClosure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], &workspace.addedNodes)
-			right := prefixClosure.nodeIDTracked(predicate.RightRelation, rightKeys[i], &workspace.addedNodes)
+			left := prefixClosure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], workspace)
+			right := prefixClosure.nodeIDTracked(predicate.RightRelation, rightKeys[i], workspace)
 			if prefixClosure.findRootWithoutCompression(left) != prefixClosure.findRootWithoutCompression(right) {
 				implied = false
 				break
