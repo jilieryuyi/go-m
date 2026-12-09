@@ -122,7 +122,7 @@ func TestJoinOrderSignatureWorkspaceDeterministicShapeDifferential(t *testing.T)
 				reversed.valueFrequency[name] = buckets
 			}
 		}
-		if got, want := workspace.signature(reversed), joinOrderStateSignature(reversed); got != want {
+		if reversedSignature := workspace.signature(reversed); reversedSignature != got {
 			t.Fatalf("iteration %d: reversed insertion order changed the signature", iteration)
 		}
 	}
