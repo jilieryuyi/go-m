@@ -525,4 +525,55 @@ func TestAccuracyTrackerDoesNotApplyOldStatisticsFeedbackToNewPlan(t *testing.T)
 	if got.FeedbackRejectedReason != "" {
 		t.Fatalf("unmatched old feedback should be ignored, not reported as a rejected candidate: %q", got.FeedbackRejectedReason)
 	}
+
+	// Once the new statistics generation has its own measured executions,
+	// matching feedback becomes eligible again. Isolation must not permanently
+	// disable adaptation after a statistics refresh.
+	actualRows := append([]uint64(nil), changedPlan.EstimatedRowsAfterStep...)
+	for i := range actualRows {
+		actualRows[i] *= 2
+	}
+	for execution := 0; execution < 3; execution++ {
+		measured, feedbackErr := NewJoinExecutionFeedbackForExecution(
+			planID+"-statistics-v2",
+			fmt.Sprintf("new-statistics-execution-%d", execution),
+			actualRows,
+		)
+		if feedbackErr != nil {
+			t.Fatal(feedbackErr)
+		}
+		if observeErr := tracker.Observe(
+			planID+"-statistics-v2", changed, predicates, changedPlan, measured,
+		); observeErr != nil {
+			t.Fatal(observeErr)
+		}
+	}
+	newStages := make([]JoinOrderStageFeedback, len(changedPlan.EstimatedRowsAfterStep))
+	for stage := range newStages {
+		fingerprint, fingerprintErr := joinOrderStageFingerprint(
+			changed, predicates, changedPlan.RelationOrder[:stage+2],
+		)
+		if fingerprintErr != nil {
+			t.Fatal(fingerprintErr)
+		}
+		newStages[stage] = JoinOrderStageFeedback{
+			StageFingerprint: fingerprint,
+			SampleCount:      3,
+			ObservedRows:     actualRows[stage],
+			WeightPercent:    100,
+			ObservedAt:       now,
+		}
+	}
+	adapted, err := OptimizeInnerJoinOrderWithAccuracyTracker(
+		changed, predicates, newStages, tracker, freshness, policy,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !adapted.UsedHeuristic {
+		t.Fatal("fresh feedback from the new statistics generation should be eligible")
+	}
+	if fmt.Sprint(adapted.EstimatedRowsAfterStep) == fmt.Sprint(changedPlan.EstimatedRowsAfterStep) {
+		t.Fatalf("fresh matching feedback did not alter stage estimates: got %v", adapted.EstimatedRowsAfterStep)
+	}
 }
