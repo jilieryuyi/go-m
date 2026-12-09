@@ -33,19 +33,14 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		return TableJoinStatistics{}, fmt.Errorf("current join statistics are invalid: %w", err)
 	}
 
-	result := TableJoinStatistics{
-		Relation: JoinOrderRelation{
-			Name: current.Relation.Name,
-			Rows: current.Relation.Rows,
-		},
-	}
+	var result TableJoinStatistics
 	if shareUnchanged {
-		result.CompleteKeyVectors = current.CompleteKeyVectors
-	} else {
-		result.CompleteKeyVectors = make([][]string, len(current.CompleteKeyVectors))
-		for i := range current.CompleteKeyVectors {
-			result.CompleteKeyVectors[i] = append([]string(nil), current.CompleteKeyVectors[i]...)
+		result = TableJoinStatistics{
+			Relation: JoinOrderRelation{Name: current.Relation.Name, Rows: current.Relation.Rows},
+			CompleteKeyVectors: current.CompleteKeyVectors,
 		}
+	} else {
+		result = cloneTableJoinStatistics(current)
 	}
 	cloneCounts := func(source map[string]uint64) map[string]uint64 {
 		if source == nil { return nil }
@@ -70,8 +65,6 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		result.Relation.MaxKeyFrequency = cloneCounts(current.Relation.MaxKeyFrequency)
 		result.Relation.KeyFrequencyHistogram = cloneHistograms(current.Relation.KeyFrequencyHistogram)
 		result.Relation.KeyFrequencyByValue = cloneDistributions(current.Relation.KeyFrequencyByValue)
-	} else {
-		result = cloneTableJoinStatistics(current)
 	}
 
 	if delta.RowsRemoved > result.Relation.Rows {
