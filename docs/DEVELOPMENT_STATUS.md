@@ -513,3 +513,8 @@ Added a Linux process-boundary regression running recovery, ordered batch append
 
 
 CI follow-up for P10-1806: Actions run 48409618275 completed with all five jobs marked failed. The Jobs API again returned no step summaries or log URLs. The available metadata cannot distinguish workflow/environment failure from a source-level regression. Local Go test, race detection, and vet have not been run in this session.
+
+
+## P10-1807 — Process death after atomic compaction rename
+
+Added a Linux subprocess crash-boundary test that kills the compaction process after atomic rename but before directory Sync, while it still owns the shared lifecycle gate. A fresh repository must reopen the replaced journal and recover the expected newest two-record suffix. The test explicitly covers process death/visibility, not power-loss durability. See `docs/P10-1807.md`. Local test/race/vet execution remains pending.
