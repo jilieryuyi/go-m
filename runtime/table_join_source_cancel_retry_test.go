@@ -95,3 +95,67 @@ func TestStreamJoinRetainsSourceRowWhenSourceCancelsDuringNext(t *testing.T) {
 		t.Fatalf("source Close calls = %d, want exactly 1", source.closed)
 	}
 }
+
+
+func TestStreamJoinSourceCancellationResumesAcrossEveryJoinKind(t *testing.T) {
+	cases := []struct {
+		name string
+		kind JoinKind
+		wantRows int
+	}{
+		{name: "inner", kind: JoinKindInner, wantRows: 1},
+		{name: "left outer", kind: JoinKindLeftOuter, wantRows: 1},
+		{name: "right outer", kind: JoinKindRightOuter, wantRows: 1},
+		{name: "full outer", kind: JoinKindFullOuter, wantRows: 1},
+		{name: "left anti", kind: JoinKindLeftAnti, wantRows: 0},
+		{name: "right anti", kind: JoinKindRightAnti, wantRows: 0},
+		{name: "left semi", kind: JoinKindLeftSemi, wantRows: 1},
+		{name: "right semi", kind: JoinKindRightSemi, wantRows: 1},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+			source := &cancelAfterRowJoinIterator{row: leftRow, cancel: cancel}
+			right, err := TableFromRecords([]Value{
+				mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}, RecordField{Name: "tag", Value: TextValue("matched")}),
+			})
+			if err != nil { t.Fatal(err) }
+			iterator := &streamJoinIterator{
+				left: source,
+				right: right,
+				leftKeys: []string{"id"},
+				rightKeys: []string{"key"},
+				kind: test.kind,
+				leftColumns: []TableColumn{{Name: "id"}},
+			}
+
+			if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled Next=(ok=%t, err=%v), want context.Canceled", ok, err)
+			}
+			if source.calls != 1 || source.closed != 0 || !iterator.haveLeft || iterator.leftIndex != 1 {
+				t.Fatalf("suspended checkpoint: source Next=%d Close=%d haveLeft=%t leftIndex=%d",
+					source.calls, source.closed, iterator.haveLeft, iterator.leftIndex)
+			}
+
+			rows := 0
+			for {
+				_, ok, err := iterator.Next(NewEvaluationContext())
+				if err != nil { t.Fatalf("healthy retry Next: %v", err) }
+				if !ok { break }
+				rows++
+			}
+			if rows != test.wantRows {
+				t.Fatalf("rows after retry=%d, want %d", rows, test.wantRows)
+			}
+			if source.calls != 2 || source.closed != 1 {
+				t.Fatalf("source lifecycle after EOF: Next=%d Close=%d, want 2/1", source.calls, source.closed)
+			}
+			if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+			if source.closed != 1 {
+				t.Fatalf("source Close calls after terminal Close=%d, want exactly 1", source.closed)
+			}
+		})
+	}
+}
