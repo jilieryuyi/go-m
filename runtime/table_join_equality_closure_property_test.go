@@ -238,6 +238,59 @@ func TestJoinOrderRedundantEqualityClosureReusesPrefixAcrossCandidates(t *testin
 }
 
 
+
+var benchmarkJoinEqualityClosureReuseResult []bool
+
+// BenchmarkJoinOrderRedundantEqualityClosurePrefixReuse compares rebuilding
+// the same prefix closure for every candidate with building it once per state.
+func BenchmarkJoinOrderRedundantEqualityClosurePrefixReuse(b *testing.B) {
+	const prefixSize = 8
+	const candidateCount = 4
+	prefix := make([]int, prefixSize)
+	predicates := make([]JoinOrderPredicate, 0, prefixSize+candidateCount*2)
+	for i := range prefix { prefix[i] = i }
+	for relation := 0; relation+1 < prefixSize; relation++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: relation, RightRelation: relation + 1,
+			LeftKey: "id", RightKey: "id",
+		})
+	}
+	candidateIndexes := make([][]int, candidateCount)
+	firstIndexes := make([]int, candidateCount)
+	for candidate := 0; candidate < candidateCount; candidate++ {
+		relation := prefixSize + candidate
+		firstIndexes[candidate] = len(predicates)
+		candidateIndexes[candidate] = append(candidateIndexes[candidate], len(predicates))
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: 0, RightRelation: relation, LeftKey: "id", RightKey: "id",
+		})
+		candidateIndexes[candidate] = append(candidateIndexes[candidate], len(predicates))
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: prefixSize - 1, RightRelation: relation, LeftKey: "id", RightKey: "id",
+		})
+	}
+	b.Run("rebuild_per_candidate", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			for candidate := 0; candidate < candidateCount; candidate++ {
+				benchmarkJoinEqualityClosureReuseResult = joinOrderRedundantConnectingEqualities(
+					prefixSize+candidate, firstIndexes[candidate], candidateIndexes[candidate], prefix, predicates)
+			}
+		}
+	})
+	b.Run("reuse_prefix_per_state", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			shared := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+			for candidate := 0; candidate < candidateCount; candidate++ {
+				benchmarkJoinEqualityClosureReuseResult = joinOrderRedundantConnectingEqualitiesFromPrefix(
+					prefixSize+candidate, firstIndexes[candidate], candidateIndexes[candidate], shared, predicates)
+			}
+		}
+	})
+}
+
+
 func TestJoinOrderRedundantEqualityClosureRejectsInvalidFirstPredicate(t *testing.T) {
 	predicates := []JoinOrderPredicate{{
 		LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id",
