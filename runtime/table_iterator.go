@@ -1378,6 +1378,9 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
+		// An upstream iterator may cancel the consumer while returning a row.
+		// Keep the row pending and defer key extraction/index mutation until retry.
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		keep, err := it.accept(it.pendingRow, context)
 		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 		row := it.pendingRow
@@ -1571,6 +1574,8 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			it.hasPendingRow = true
 			if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
 		}
+		// Do not begin projection or distinct-key work after source-side cancellation.
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasProjected {
 			if it.pendingFields == nil {
 				it.pendingFields = make([]RecordField, 0, len(it.names))
