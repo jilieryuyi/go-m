@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -110,6 +111,14 @@ func TestJoinOrderParetoFlatPartitionedCompactsFrontierInPlace(t *testing.T) {
 		}
 	}
 	if key <= joinOrderParetoPartitionThreshold { t.Fatalf("fixture has %d states; want more than threshold %d", key, joinOrderParetoPartitionThreshold) }
+	flat := buildJoinOrderParetoFlatCompatibilityGroups(states, nil)
+	for _, entry := range flat.entries {
+		original, ok := states[entry.key]
+		if !ok { t.Fatalf("flat entry references missing candidate %q", entry.key) }
+		if !reflect.DeepEqual(entry.state, original) {
+			t.Fatalf("cached state for %q differs from source map state", entry.key)
+		}
+	}
 	stats := &joinOrderParetoPruneStats{}
 	pruneJoinOrderDominatedStatesFlatPartitioned(states, stats)
 	if stats.Groups != 4 { t.Fatalf("compatibility groups=%d, want 4", stats.Groups) }
