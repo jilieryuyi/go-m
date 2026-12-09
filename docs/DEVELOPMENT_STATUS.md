@@ -1724,3 +1724,14 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Unified Explain deep-copies new nested slices.
 - Tests assert predicate connectivity, parent-prefix identity, and rank/budget semantics.
 - Go test execution remains unverified pending a functioning Actions runner.
+
+
+## P10-1364 — Bounded rejected-candidate ancestry
+
+- Added ordered ancestry snapshots for rejected candidates, capped at eight parent states per record.
+- Pareto decisions additionally include the actual dominator's bounded ancestry and omitted-depth count.
+- Ancestry is materialized only when a candidate decision slot remains; the 256-decision limit is unchanged.
+- Avoided repeated growing relation-order prefixes in ancestry nodes; parent order plus ordered steps preserve context.
+- Unified Explain deep-copies nested ancestry predicate slices.
+- Tests cover ancestry ordering, signatures, estimates, dominator linkage, and depth truncation.
+- Actions job steps were empty and log downloads returned BlobNotFound; Go execution validation remains unverified.
