@@ -260,7 +260,7 @@ func BenchmarkJoinOrderFrontierReservationCandidateScale(b *testing.B) {
 // perform the same stable candidate comparison and produce the same order.
 // This isolates representation cost without changing production behavior.
 func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
-	for _, candidateCount := range []int{128, 512, 1024} {
+	for _, candidateCount := range []int{128, 512, 1024, 2048, 4096, 8192} {
 		ranked := make([]joinOrderDPRankedState, candidateCount)
 		for i := range ranked {
 			state := joinOrderDPState{
@@ -272,16 +272,7 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 			ranked[i] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
 		}
 		compare := func(left, right joinOrderDPRankedState) int {
-			if left.state.work < right.state.work {
-				return -1
-			}
-			if left.state.work > right.state.work {
-				return 1
-			}
-			if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
-				return order
-			}
-			return strings.Compare(left.signature, right.signature)
+			return compareJoinOrderDPRankedState(left, right, nil)
 		}
 		b.Run(fmt.Sprintf("candidates_%04d/full_ranked_state", candidateCount), func(b *testing.B) {
 			b.ReportAllocs()
@@ -390,16 +381,7 @@ func TestJoinOrderContinuationIndexSortStableRankAndDuplicateSignatures(t *testi
 	// falling back to the state signature.
 	stableRank := []int{3, 0, 2}
 	compare := func(left, right joinOrderDPRankedState) int {
-		if left.state.work < right.state.work {
-			return -1
-		}
-		if left.state.work > right.state.work {
-			return 1
-		}
-		if order := compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank); order != 0 {
-			return order
-		}
-		return strings.Compare(left.signature, right.signature)
+		return compareJoinOrderDPRankedState(left, right, stableRank)
 	}
 
 	expected := append([]joinOrderDPRankedState(nil), ranked...)
