@@ -89,7 +89,7 @@ func makeJoinOrderEqualityClosureBenchmarkInput(prefixCount int) ([]int, []int, 
 
 func BenchmarkJoinOrderEqualityClosureCandidate(b *testing.B) {
 	for _, prefixCount := range []int{4, 8, 12, 16} {
-		prefix, connecting, predicates, prefixClosure := makeJoinOrderEqualityClosureBenchmarkInput(prefixCount)
+		_, connecting, predicates, prefixClosure := makeJoinOrderEqualityClosureBenchmarkInput(prefixCount)
 		candidate := prefixCount
 		firstIndex := connecting[0]
 		b.Run(fmt.Sprintf("prefix_%02d/clone", prefixCount), func(b *testing.B) {
