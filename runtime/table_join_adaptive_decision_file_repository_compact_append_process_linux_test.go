@@ -50,6 +50,47 @@ func TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper(t *testing.T) 
 		if err := repository.AppendBatch(records); err != nil {
 			os.Exit(115)
 		}
+	case "partial-append":
+		var records []JoinAdaptiveDecisionRecord
+		if err := json.Unmarshal([]byte(os.Getenv(joinAdaptiveDecisionProcessCompactAppendBatchEnvV1)), &records); err != nil || len(records) != 1 {
+			os.Exit(118)
+		}
+		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(filepath.Dir(path))
+		if err != nil {
+			os.Exit(119)
+		}
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		if err != nil {
+			_ = release()
+			os.Exit(120)
+		}
+		encoded, err := json.Marshal(records[0])
+		if err != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(121)
+		}
+		// Persist an intentionally incomplete record while holding the same
+		// lifecycle gate used by production appenders, then remain alive so
+		// the parent can terminate this process without running cleanup.
+		partial := encoded[:len(encoded)/2]
+		if _, err := file.Write(partial); err != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(122)
+		}
+		if err := file.Sync(); err != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(123)
+		}
+		ready := os.Getenv("GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1")
+		if ready == "" || os.WriteFile(ready, []byte("ready"), 0600) != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(124)
+		}
+		select {}
 	default:
 		os.Exit(116)
 	}
@@ -439,6 +480,77 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentStaleBatchesAfterGateHolder
 	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
 		t.Fatalf("reopen after concurrent stale batches: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], record)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != len(records) {
+		t.Fatalf("journal has %d JSONL records, want %d", got, len(records))
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryRecoversAfterProcessDiesMidAppend(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "process-mid-append.jsonl")
+	records := makeAppendCloneFixture(t, "process-mid-append", 3)
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal([]JoinAdaptiveDecisionRecord{records[1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := filepath.Join(dir, "partial-append.ready")
+	command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+	command.Env = append(os.Environ(),
+		joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"=partial-append",
+		joinAdaptiveDecisionProcessCompactAppendBatchEnvV1+"="+string(payload),
+		"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		"GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1="+ready,
+	)
+	if err := command.Start(); err != nil {
+		t.Fatalf("start partial append process: %v", err)
+	}
+	waitForWALJournalPathV1(t, ready, 5*time.Second)
+	if err := command.Process.Kill(); err != nil {
+		t.Fatalf("kill process during partial append: %v", err)
+	}
+	if err := command.Wait(); err == nil {
+		t.Fatal("partially appending process unexpectedly exited successfully")
+	}
+
+	recovery := &FileJoinAdaptiveDecisionRepository{path: path}
+	repaired, err := recovery.RecoverInterruptedAppend()
+	if err != nil {
+		t.Fatalf("recover interrupted process append: %v", err)
+	}
+	if !repaired {
+		t.Fatal("recovery reported no repair for unterminated partial record")
+	}
+	if err := recovery.AppendBatch(records[1:]); err != nil {
+		t.Fatalf("append expected records after recovery: %v", err)
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after process-death recovery: %v", err)
 	}
 	history, err := reopened.Snapshot(records[0].WorkloadID)
 	if err != nil {
