@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -159,5 +160,34 @@ func TestRecordRenameFieldsAcceptsSinglePairShorthand(t *testing.T) {
 	got := evalWithStandardLibrary(t, `Record.RenameFields([old = 1, keep = 2], {"old", "new"})`).String()
 	if want := `[new = 1, keep = 2]`; got != want {
 		t.Fatalf("single-pair RenameFields = %s, want %s", got, want)
+	}
+}
+
+
+func TestRecordRenameFieldsUseNullBudgetsAppendedField(t *testing.T) {
+	source := lazyRecordValue(nil)
+	renames := ListValue(ListValue(TextValue("missing"), TextValue("added")))
+	args := []Value{source, renames, TextValue("UseNull")}
+	valueBytes := int64(unsafe.Sizeof(Value{}))
+	baseBytes := 3*valueBytes + 64 + 32
+	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+95)
+	if _, err := recordRenameFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short missing-field reservation error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != baseBytes {
+		t.Fatalf("bytes consumed after rejected append = %d, want pre-append reservation %d", got, baseBytes)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+96)
+	result, err := recordRenameFields(args, allowed)
+	if err != nil {
+		t.Fatalf("exact-budget missing-field rename: %v", err)
+	}
+	field, found, err := result.FieldWithContext("added", NewEvaluationContext())
+	if err != nil || !found || field.Kind() != KindNull {
+		t.Fatalf("added field = %v, found=%v, err=%v; want null", field, found, err)
+	}
+	if got := allowed.BytesConsumed(); got != baseBytes+96 {
+		t.Fatalf("bytes consumed = %d, want %d", got, baseBytes+96)
 	}
 }
