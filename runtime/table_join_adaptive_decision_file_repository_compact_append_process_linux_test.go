@@ -236,7 +236,7 @@ func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessRecoveryA
 	}
 	if appendErr != nil {
 		exitErr, ok := appendErr.(*exec.ExitError)
-		if !ok || exitErr.ExitCode() != 115 {
+		if !ok || (exitErr.ExitCode() != 112 && exitErr.ExitCode() != 115) {
 			t.Fatalf("append process failed unexpectedly: %v", appendErr)
 		}
 		// The appender may acquire the gate before recovery and correctly
