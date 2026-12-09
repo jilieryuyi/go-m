@@ -1,10 +1,10 @@
 package runtime
 
 import (
-	"unsafe"
 	"errors"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
