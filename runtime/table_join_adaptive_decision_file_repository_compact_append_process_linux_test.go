@@ -908,11 +908,13 @@ func TestFileJoinAdaptiveDecisionRepositoryCompactsMultipleWorkloadsIndependentl
 	alphaNext.ObservedAt = alphaNext.ObservedAt.Add(time.Minute)
 	alphaNext.CandidateExecutionID += "-after-restart"
 	alphaNext.Comparison.CandidateExecutionID = alphaNext.CandidateExecutionID
+	alphaNext.Comparison.BaselineExecutionID = alphaNext.IncumbentExecutionID
 	betaNext := beta[3]
 	betaNext.Sequence++
 	betaNext.ObservedAt = betaNext.ObservedAt.Add(time.Minute)
 	betaNext.CandidateExecutionID += "-after-restart"
 	betaNext.Comparison.CandidateExecutionID = betaNext.CandidateExecutionID
+	betaNext.Comparison.BaselineExecutionID = betaNext.IncumbentExecutionID
 	if err := reopened.AppendBatch([]JoinAdaptiveDecisionRecord{alphaNext, betaNext}); err != nil {
 		t.Fatalf("append next checkpoint for both workloads: %v", err)
 	}
