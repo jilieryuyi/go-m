@@ -1307,3 +1307,15 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Test mapping, feedback decay, JSON stability, immutability, and invalid plans.
 - [ ] Add Pareto candidate frontier and rejection-reason explain records (P10-1359).
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1359 — Pareto frontier decision diagnostics
+
+- [x] Instrument actual DP dominance-pruning counts.
+- [x] Separate Pareto-pruned candidates from capacity-truncated candidates.
+- [x] Expose per-subset retention decisions and aggregate counters.
+- [x] Return the exact plan selected by the instrumented optimizer.
+- [x] Test plan equivalence, feedback mode, event accounting, and invalid input.
+- [ ] Preserve bounded candidate signatures and explain individual retained/rejected candidates without changing selection (P10-1360).
+- [ ] Integrate frontier decisions into the combined Join Explain JSON report.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
