@@ -2890,11 +2890,11 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		item := source.stateAt(i)
 		itemConfidenceRank := bits.OnesCount16(item.state.confidenceLineage)
 		if !hasStrongestConfidence || itemConfidenceRank < strongestConfidenceRank ||
-			(itemConfidenceRank == strongestConfidenceRank && less(item, source.stateAt(strongestConfidenceIndex))) {
+			(itemConfidenceRank == strongestConfidenceRank && less(candidateAt(i), candidateAt(strongestConfidenceIndex))) {
 			strongestConfidenceIndex, strongestConfidenceRank, hasStrongestConfidence = i, itemConfidenceRank, true
 		}
 		if !hasSmallest || item.state.rows < source.stateAt(smallestIndex).state.rows ||
-			(item.state.rows == source.stateAt(smallestIndex).state.rows && less(item, source.stateAt(smallestIndex))) {
+			(item.state.rows == source.stateAt(smallestIndex).state.rows && less(candidateAt(i), candidateAt(smallestIndex))) {
 			smallestIndex, hasSmallest = i, true
 		}
 		// NDV and skew share the future equality-join key. Keep source
@@ -2903,7 +2903,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			winners := byKey[key]
 			changed := false
 			if !winners.hasHighest || ndv > source.stateAt(winners.highestIndex).state.distinct[key] ||
-				(ndv == source.stateAt(winners.highestIndex).state.distinct[key] && less(item, source.stateAt(winners.highestIndex))) {
+				(ndv == source.stateAt(winners.highestIndex).state.distinct[key] && less(candidateAt(i), candidateAt(winners.highestIndex))) {
 				winners.highestIndex = i
 				winners.hasHighest = true
 				changed = true
@@ -2920,7 +2920,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 					)
 				}
 				if !winners.hasLeastSkew || comparison < 0 ||
-					(comparison == 0 && less(item, source.stateAt(winners.leastSkewIndex))) {
+					(comparison == 0 && less(candidateAt(i), candidateAt(winners.leastSkewIndex))) {
 					winners.leastSkewIndex = i
 					winners.hasLeastSkew = true
 					changed = true
