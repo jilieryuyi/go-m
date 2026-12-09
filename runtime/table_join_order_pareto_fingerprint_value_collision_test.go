@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"slices"
+	"sort"
 	"fmt"
 	"reflect"
 	"testing"
@@ -232,6 +234,41 @@ func TestJoinOrderParetoFlatGroupsUseDeterministicTypedOrdering(t *testing.T) {
 			}
 		}
 	}
+}
+
+func BenchmarkJoinOrderParetoFlatEntrySort(b *testing.B) {
+	states := makeFingerprintDensityBenchmarkStates(1024, 64)
+	base := buildJoinOrderParetoFlatCompatibilityGroups(states, nil).entries
+	unsorted := append([]joinOrderParetoFlatEntry(nil), base...)
+	for left, right := 0, len(unsorted)-1; left < right; left, right = left+1, right-1 {
+		unsorted[left], unsorted[right] = unsorted[right], unsorted[left]
+	}
+	less := func(a, other joinOrderParetoFlatEntry) bool {
+		if a.groupKey != other.groupKey {
+			return joinOrderParetoCompatibilityKeyLess(a.groupKey, other.groupKey)
+		}
+		return a.key < other.key
+	}
+	b.Run("reflection_sort_slice", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			entries := append([]joinOrderParetoFlatEntry(nil), unsorted...)
+			sort.Slice(entries, func(i, j int) bool { return less(entries[i], entries[j]) })
+			joinOrderParetoPruningBenchmarkSink = len(entries)
+		}
+	})
+	b.Run("typed_slices_sort_func", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			entries := append([]joinOrderParetoFlatEntry(nil), unsorted...)
+			slices.SortFunc(entries, func(a, other joinOrderParetoFlatEntry) int {
+				if less(a, other) { return -1 }
+				if less(other, a) { return 1 }
+				return 0
+			})
+			joinOrderParetoPruningBenchmarkSink = len(entries)
+		}
+	})
 }
 
 func TestJoinOrderParetoNestedFingerprintKeepsEquivalentKeySetsTogether(t *testing.T) {
