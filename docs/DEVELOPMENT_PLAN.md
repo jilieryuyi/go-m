@@ -1,3 +1,11 @@
+# P10-1644 — Extend Join winner benchmarks to stress-scale frontiers
+
+- [x] Extend distinct-winner benchmarks from 256/1024/4096 to 256/1024/4096/8192/16384 candidates.
+- [x] Extend partial-overlap benchmarks to the same candidate scales.
+- [x] Add 256-key workloads alongside 8/32/128-key cases to expose high-cardinality collection and deduplication costs.
+- [ ] Execute benchmark matrix with benchmem on a functioning Go runner; compare ns/op, B/op, and allocs/op before changing production thresholds.
+- [ ] Run focused reservation differential tests, full runtime tests, race detector, and vet.
+
 # P10-1643 — Assert Join reservation permutation invariance
 
 - [x] Compute canonical reservation frontiers from the unshuffled 160-candidate source.
