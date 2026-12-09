@@ -2449,6 +2449,24 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 	adaptiveBudget bool,
 	diagnostics *joinOrderFrontierDiagnostics,
 ) (JoinOrderPlan, error) {
+	return optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+		relations, predicates, feedbackByStage, frontierLimit, stageLimits,
+		adaptiveBudget, diagnostics, 0)
+}
+
+// optimizeInnerJoinOrderWithFrontierPolicyAndBudget permits tests to raise
+// the normal per-subset exploration budget and construct a small-graph oracle.
+// A positive override retains every candidate up to that explicit budget.
+func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	feedbackByStage map[string]JoinOrderStageFeedback,
+	frontierLimit int,
+	stageLimits map[int]int,
+	adaptiveBudget bool,
+	diagnostics *joinOrderFrontierDiagnostics,
+	frontierBudgetOverride int,
+) (JoinOrderPlan, error) {
 	const maxRelations = 12
 	if len(relations) < 2 || len(relations) > maxRelations {
 		return JoinOrderPlan{}, fmt.Errorf("inner join ordering requires 2 to %d relations", maxRelations)
@@ -2981,6 +2999,9 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 					}
 				}
 				budget := joinOrderDPFrontierBudgetForSubsetCounts(feedbackByStage, len(frontierCandidates), matchedFeedback)
+				if frontierBudgetOverride > 0 && budget < frontierBudgetOverride {
+					budget = frontierBudgetOverride
+				}
 				if diagnostics != nil {
 					diagnostics.PruneEvents++
 					diagnostics.CandidatesBeforeRetention += len(frontierCandidates)
