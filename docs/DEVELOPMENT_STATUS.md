@@ -2272,3 +2272,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `BenchmarkJoinOrderContinuationRepresentation` to compare full `joinOrderDPRankedState` continuation slices against compact `int` source-index slices at 128/512/1024 candidates. Both use the same stable candidate comparator; fixtures and signatures are prepared outside the timed region and both report allocations.
 - This is an isolated representation benchmark, not a production change. The index variant reads the same precomputed ranked record by index during comparisons, so the benchmark exposes storage/sort costs without conflating signature generation.
 - No winner is selected until repeated benchmark results are available. Existing high-key independent-reference tests remain the correctness gate for any future production change.
+
+## P10-1579 — Continuation index-sort equivalence
+
+- Added `TestJoinOrderContinuationIndexSortMatchesRankedSort` alongside the isolated benchmark. It compares the sorted signature sequence from full ranked records and compact source indexes for 1, 2, 128, 512, and 1024 candidates, using the same work/order/signature comparator.
+- The fixture deliberately gives each candidate a unique signature so the test checks exact ordering rather than relying on unspecified ordering among comparator-equal elements. Existing reservation differential tests remain responsible for duplicate-winner and stable-rank semantics.
+- No production representation change was made. CI/benchmark evidence is still required before selecting an implementation.
