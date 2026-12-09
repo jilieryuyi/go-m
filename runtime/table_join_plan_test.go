@@ -379,6 +379,32 @@ func TestJoinOrderStatsCopyOnWritePreservesParentState(t *testing.T) {
 }
 
 
+func TestJoinOrderStatsCopyOnWritePreservesZeroValuePresence(t *testing.T) {
+	parent := map[string]uint64{"present-zero": 0}
+	var branch map[string]uint64
+
+	if !joinOrderStatsHas(branch, parent, "present-zero") {
+		t.Fatal("present zero-valued parent key was reported absent")
+	}
+	if joinOrderStatsHas(branch, parent, "missing") {
+		t.Fatal("missing parent key was reported present")
+	}
+	setJoinOrderStatsValue(&branch, parent, "present-zero", 0, 0)
+	if branch != nil {
+		t.Fatal("writing an unchanged zero value unexpectedly copied the parent")
+	}
+	setJoinOrderStatsValue(&branch, parent, "new-zero", 0, 0)
+	if branch == nil || !joinOrderStatsHas(branch, parent, "new-zero") {
+		t.Fatal("new zero-valued key was not retained in the branch")
+	}
+	if _, exists := parent["new-zero"]; exists {
+		t.Fatal("new zero-valued key leaked into the parent")
+	}
+	if !joinOrderStatsHas(branch, parent, "present-zero") || joinOrderStatsValue(branch, parent, "present-zero") != 0 {
+		t.Fatal("branch copy lost inherited zero-valued key")
+	}
+}
+
 func TestJoinOrderStatsCopyOnWriteSiblingBranchesRemainIsolated(t *testing.T) {
 	parent := map[string]uint64{"shared": 9, "left": 4, "right": 6}
 	var leftBranch, rightBranch map[string]uint64
