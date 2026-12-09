@@ -591,3 +591,81 @@ func BenchmarkJoinOrderFrontierReservationCapacityStrategies(b *testing.B) {
 		}
 	}
 }
+
+
+// joinOrderFrontierReservationPromotionOverlapStates models the precise
+// boundary that sizes the NDV-to-histogram promotion map: an NDV-only prefix
+// owns prefix keys, while the first histogram candidate overlaps a controlled
+// fraction of those keys and introduces the remainder as new keys.
+func joinOrderFrontierReservationPromotionOverlapStates(count, keyCount, histogramStart, overlapPercent int) []joinOrderDPState {
+	if overlapPercent < 0 {
+		overlapPercent = 0
+	}
+	if overlapPercent > 100 {
+		overlapPercent = 100
+	}
+	if histogramStart < 0 {
+		histogramStart = 0
+	}
+	if histogramStart > count {
+		histogramStart = count
+	}
+	sharedKeys := keyCount * overlapPercent / 100
+	states := make([]joinOrderDPState, count)
+	for index := range states {
+		rows := uint64(1_000_000 + index*97)
+		state := joinOrderDPState{
+			rows: rows,
+			work: uint64(index + 1),
+			order: []int{index},
+			distinct: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := ""
+			if index < histogramStart || keyIndex < sharedKeys {
+				key = fmt.Sprintf("promotion-prefix-key-%03d", keyIndex)
+			} else {
+				key = fmt.Sprintf("promotion-histogram-key-%03d", keyIndex)
+			}
+			state.distinct[key] = rows
+		}
+		if index >= histogramStart {
+			state.maxFrequency = make(map[string]uint64, keyCount)
+			for key := range state.distinct {
+				state.maxFrequency[key] = uint64(1 + (index*19+len(key))%997)
+			}
+		}
+		states[index] = state
+	}
+	return states
+}
+
+// BenchmarkJoinOrderFrontierReservationPromotionOverlap varies overlap
+// specifically between the NDV-only prefix and the first histogram-bearing
+// candidate. This targets the initial capacity expression used at promotion,
+// unlike an all-candidate overlap sweep.
+func BenchmarkJoinOrderFrontierReservationPromotionOverlap(b *testing.B) {
+	for _, count := range []int{1024, 4096} {
+		for _, keyCount := range []int{16, 64, 256} {
+			for _, histogramPercent := range []int{25, 50, 75} {
+				histogramStart := count * histogramPercent / 100
+				for _, overlapPercent := range []int{0, 25, 50, 75, 100} {
+					states := joinOrderFrontierReservationPromotionOverlapStates(count, keyCount, histogramStart, overlapPercent)
+					source := joinOrderFrontierCandidateSource{
+						states: states,
+						workspace: new(joinOrderSignatureWorkspace),
+					}
+					name := fmt.Sprintf("states_%05d/keys_%03d/histogram_after_%02d_percent/prefix_overlap_%03d", count, keyCount, histogramPercent, overlapPercent)
+					b.Run(name, func(b *testing.B) {
+						b.ReportAllocs()
+						b.ResetTimer()
+						for iteration := 0; iteration < b.N; iteration++ {
+							joinOrderFrontierReservationWinnerBenchmarkSink =
+								retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 64, true, nil)
+						}
+					})
+				}
+			}
+		}
+	}
+}
