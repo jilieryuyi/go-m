@@ -1,3 +1,7 @@
+## P10-1728 — Repository-backed adaptive Join decision journal
+
+Added `JoinAdaptiveDecisionRepository` and zero-value-ready in-memory `JoinAdaptiveDecisionStore` with ordered append, idempotent retries, sequence/timestamp validation, incumbent lineage, and duplicate execution protection. Added `ObserveAndPersist`, which persists before mutating journal state, plus `Restore`/`RestoreFromRepository` to recover incumbent, cooldown, sequence, pending streak, and history after process recreation. Restore handles bounded retained history and empty repositories. Added tests for persistence failures, retry, restart continuation, bounded restore, malformed history, and lineage. The repository is an extension point; no disk/database adapter is included yet. Local Go test/race remain unverified. Details: `docs/P10-1728.md`.
+
 ## P10-1727 follow-up — decision evidence validation
 
 Hardened the measured-outcome decision boundary to reject classification/sign mismatches, non-zero numeric values for undefined percentages, and unrepresentable negative percentages. Added regression tests for malformed caller-constructed comparisons. Journal workload validation also checks exact stage-to-introduced-relation mapping, monotonic timestamps, and duplicate candidate execution evidence within retained history. Details: `docs/P10-1727.md`.
