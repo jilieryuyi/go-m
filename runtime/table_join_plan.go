@@ -728,6 +728,17 @@ func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64
 // joinOrderStatsNeedRowCap reports whether a transition must revisit every
 // inherited statistic to enforce the output-row upper bound. Initial singleton
 // states carry statistics for all relations and are not yet globally bounded.
+// joinOrderMaxFrequencyStatsCapacity counts distinct candidate keys across
+// both frequency metadata sources. The maps commonly describe the same keys;
+// summing their lengths over-reserves the branch-local statistics map.
+func joinOrderMaxFrequencyStatsCapacity(relation JoinOrderRelation) int {
+	capacity := len(relation.MaxKeyFrequency)
+	for key := range relation.KeyFrequencyHistogram {
+		if _, exists := relation.MaxKeyFrequency[key]; !exists { capacity++ }
+	}
+	return capacity
+}
+
 func joinOrderStatsNeedRowCap(state joinOrderDPState, nextRows uint64) bool {
 	if len(state.distinct) == 0 && len(state.maxFrequency) == 0 {
 		return false
@@ -4095,7 +4106,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			getMaxFrequency := func(key string) uint64 { return joinOrderStatsValue(nextMaxFrequency, state.maxFrequency, key) }
 			setMaxFrequency := func(key string, value uint64) {
 				setJoinOrderStatsValue(&nextMaxFrequency, state.maxFrequency, key, value,
-					len(relations[candidate].MaxKeyFrequency)+len(relations[candidate].KeyFrequencyHistogram))
+					joinOrderMaxFrequencyStatsCapacity(relations[candidate]))
 			}
 			// Filtering can only reduce a propagated bucket-count upper bound.
 			// Once all entries are bounded by the current row count, a
