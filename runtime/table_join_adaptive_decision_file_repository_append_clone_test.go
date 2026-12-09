@@ -17,6 +17,9 @@ func makeAppendCloneFixture(t testing.TB, workloadID string, count int) []JoinAd
 	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: count + 1}
 	base := outcomeTestReport("clone-base-"+workloadID, "base-"+workloadID+"-0", []int{0, 1, 2}, []uint64{100, 0})
 	candidate := outcomeTestReport("clone-candidate-"+workloadID, "candidate-"+workloadID+"-0", []int{2, 0, 1}, []uint64{80, 0})
+	predicateID := int(workloadID[0]) + 1
+	base.Stages[1].PredicateIndexes = []int{predicateID}
+	candidate.Stages[1].PredicateIndexes = []int{predicateID}
 	first, err := journal.Observe(base, candidate, now, policy)
 	if err != nil {
 		t.Fatalf("prepare first record: %v", err)
@@ -49,6 +52,9 @@ func TestCloneJoinAdaptiveDecisionStoreForAppendCopiesOnlyTargetHistory(t *testi
 		}
 	}
 
+	if target[0].WorkloadID == other[0].WorkloadID {
+		t.Fatal("fixture workloads unexpectedly share a fingerprint")
+	}
 	clone := cloneJoinAdaptiveDecisionStoreForAppend(store, target[0].WorkloadID)
 	if &clone.byWorkload[target[0].WorkloadID][0] == &store.byWorkload[target[0].WorkloadID][0] {
 		t.Fatal("target workload history shares its backing array")
