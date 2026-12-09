@@ -174,3 +174,8 @@ Fixed `RecoverInterruptedAppend` result semantics across file and directory sync
 ## P10-1742 — Fail-closed semantic journal-tail recovery
 
 Recovery now distinguishes torn/invalid JSON fragments from syntactically complete JSON records that violate journal invariants. Incomplete tails may be truncated to the validated prefix; complete but semantically invalid records are preserved and cause recovery to fail closed. Added regression coverage for semantic corruption preservation and repeated-recovery idempotency. CI remains unverified because Actions jobs fail without actionable step metadata/logs. Details: `docs/P10-1742.md`.
+
+
+## P10-1743 — Cross-process recovery serialization
+
+Added a Linux subprocess regression that starts two independent recovery processes against the same interrupted journal. The test verifies lifecycle-gate serialization, idempotent second-process behavior, byte-exact retention of the validated prefix, and successful normal reopen with unchanged history. Test execution remains unverified in this environment; recent Actions failures provide no actionable step metadata/logs. Details: `docs/P10-1743.md`.
