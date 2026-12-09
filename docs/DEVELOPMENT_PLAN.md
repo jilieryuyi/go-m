@@ -1343,3 +1343,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add end-to-end integration and deterministic JSON tests.
 - [ ] Persist final-stage-to-intermediate-candidate parent lineage in DP states.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1362 — Selected Join DP lineage
+
+- [x] Add immutable parent-linked lineage nodes to diagnostic DP states.
+- [x] Record relation additions, connecting predicate indexes, prefix order, rows, and cumulative work.
+- [x] Export only the final selected lineage in Frontier Explain.
+- [x] Avoid lineage allocations in ordinary optimizer runs without diagnostics.
+- [x] Validate selected lineage against plan order and predicate connectivity.
+- [ ] Add a bounded, opt-in trace of selected rejected-candidate ancestry.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
