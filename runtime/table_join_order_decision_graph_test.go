@@ -87,3 +87,52 @@ func TestBuildJoinOrderFrontierDecisionGraphEnforcesNodeLimit(t *testing.T) {
 		t.Fatalf("node limit not enforced: nodes=%d omitted=%d edges=%d", len(graph.Nodes), graph.OmittedNodes, len(graph.Edges))
 	}
 }
+
+
+func TestValidateJoinOrderFrontierDecisionGraphAcceptsBuilderOutput(t *testing.T) {
+	graph := BuildJoinOrderFrontierDecisionGraph(JoinOrderFrontierExplainReport{
+		SelectedLineage: []JoinOrderFrontierLineageStep{
+			{Signature: "A", RelationIndex: 0},
+			{Signature: "B", RelationIndex: 1},
+		},
+	})
+	if err := ValidateJoinOrderFrontierDecisionGraph(graph); err != nil {
+		t.Fatalf("builder produced an invalid graph: %v", err)
+	}
+}
+
+func TestValidateJoinOrderFrontierDecisionGraphRejectsMalformedGraphs(t *testing.T) {
+	valid := BuildJoinOrderFrontierDecisionGraph(JoinOrderFrontierExplainReport{
+		SelectedLineage: []JoinOrderFrontierLineageStep{
+			{Signature: "A", RelationIndex: 0},
+			{Signature: "B", RelationIndex: 1},
+			{Signature: "C", RelationIndex: 2},
+		},
+	})
+	tests := []struct {
+		name string
+		mutate func(*JoinOrderFrontierDecisionGraph)
+	}{
+		{name: "schema", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.SchemaVersion++ }},
+		{name: "limits", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.NodeLimit++ }},
+		{name: "negative omitted count", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.OmittedEdges = -1 }},
+		{name: "empty node signature", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Nodes[0].Signature = "" }},
+		{name: "unsorted nodes", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Nodes[0], g.Nodes[1] = g.Nodes[1], g.Nodes[0] }},
+		{name: "invalid relation index", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Nodes[0].RelationIndex = -2 }},
+		{name: "dangling edge", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges[0].ToSignature = "missing" }},
+		{name: "unknown edge kind", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges[0].Kind = "unknown" }},
+		{name: "duplicate edge", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges = append(g.Edges, g.Edges[0]) }},
+		{name: "unsorted edges", mutate: func(g *JoinOrderFrontierDecisionGraph) { g.Edges[0], g.Edges[1] = g.Edges[1], g.Edges[0] }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			graph := valid
+			graph.Nodes = append([]JoinOrderFrontierDecisionGraphNode(nil), valid.Nodes...)
+			graph.Edges = append([]JoinOrderFrontierDecisionGraphEdge(nil), valid.Edges...)
+			tt.mutate(&graph)
+			if err := ValidateJoinOrderFrontierDecisionGraph(graph); err == nil {
+				t.Fatal("expected malformed graph to be rejected")
+			}
+		})
+	}
+}
