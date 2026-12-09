@@ -17,6 +17,9 @@ func openJoinAdaptiveDecisionJournalFile(path string, flag int, perm os.FileMode
 	if path == "" {
 		return nil, fmt.Errorf("open Join adaptive decision journal: empty path")
 	}
+	if len(path) > 1 && strings.HasSuffix(path, "/") {
+		return nil, fmt.Errorf("open Join adaptive decision journal: trailing path separator")
+	}
 
 	start := "."
 	if strings.HasPrefix(path, "/") {
