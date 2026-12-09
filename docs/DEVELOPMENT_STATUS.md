@@ -1,3 +1,7 @@
+## P10-1726 follow-up — conservative outcome comparison
+
+Hardened workload identity checks against duplicate/negative relation indexes. Whole-percent outcome changes now round regressions upward and improvements downward, preventing optimistic rounding from hiding added work or overstating savings. Added boundary tests for both rounding directions and malformed relation orders. Details: `docs/P10-1726.md`.
+
 ## P10-1726 — Measured Join execution outcome and rollback policy
 
 Added strict report-to-work aggregation with mandatory per-stage candidate-pair telemetry and checked counter accumulation. Added same-workload/different-plan execution comparison based on measured candidate pairs, with explicit undefined percentage semantics for zero-work baselines. Added configurable minimum-improvement and maximum-regression decision thresholds that return a side-effect-free keep/rollback recommendation. Regression tests cover classifications, missing telemetry, workload mismatch, overflow, identity validation, and threshold boundaries. Local Go test/race remain unverified; recent Actions failures expose no actionable step logs. Details: `docs/P10-1726.md`.
