@@ -3023,6 +3023,12 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	inlineSelectedSignatureCount := 0
 	var selectedSignatures map[int]string
 	signatureForItem := func(index int, item joinOrderDPRankedState) string {
+		// Ranked sources already carry their signature. Check that before
+		// consulting the sparse index cache so the precomputed path stays
+		// free of cache probes.
+		if item.signature != "" {
+			return item.signature
+		}
 		// Once promoted, every inline entry has been copied into the map.
 		// Avoid probing the same four inline slots before every map lookup.
 		if selectedSignatures != nil {
@@ -3037,12 +3043,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				}
 			}
 		}
-		// Prefer signatures already owned by the source. In particular,
-		// the bounded source-index cache is populated during the first
-		// retention pass and must remain reusable here.
-		if item.signature != "" {
-			return item.signature
-		}
+		// State-backed sources may reuse the bounded source-index cache
+		// populated during the first retention pass.
 		if source.signatureCache != nil {
 			return source.at(index).signature
 		}
