@@ -1,3 +1,4 @@
+- [P10-1482 — Concurrent-writer guarantees for atomic delta batches](docs/P10-1482.md)
 - [P10-1481 — Atomic publication of ordered Join statistics delta batches](docs/P10-1481.md)
 - [P10-1480 — Zero-copy publication for no-op Join statistics deltas](docs/P10-1480.md)
 - [P10-1468 — Join statistics payload accounting](docs/P10-1468.md)
