@@ -134,6 +134,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 	info, err := os.Lstat(repository.path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			if err := repository.refreshAfterRecoveryLocked(); err != nil {
+				return false, err
+			}
 			return false, nil
 		}
 		return false, fmt.Errorf("stat Join adaptive decision journal for recovery: %w", err)
@@ -158,6 +161,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 		return false, fmt.Errorf("read Join adaptive decision journal for recovery: %w", err)
 	}
 	if len(data) == 0 || data[len(data)-1] == '\n' {
+		if err := repository.refreshAfterRecoveryLocked(); err != nil {
+			return false, err
+		}
 		return false, nil
 	}
 	lastNewline := bytes.LastIndexByte(data, '\n')
