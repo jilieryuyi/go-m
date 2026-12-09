@@ -131,6 +131,27 @@ func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T)
 		if got == nil {
 			t.Fatalf("trial %d: expected a valid closure", trial)
 		}
+		sharedClosure := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+		rollbackWorkspace := &joinOrderEqualityRollbackWorkspace{
+			changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+			addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
+		}
+		rollbackGot := joinOrderRedundantConnectingEqualitiesRollbackInto(
+			nil, rollbackWorkspace, candidate, first, connecting, sharedClosure, predicates)
+		if len(rollbackGot) != len(got) {
+			t.Fatalf("trial %d: rollback result length %d, want %d", trial, len(rollbackGot), len(got))
+		}
+		for i := range got {
+			if rollbackGot[i] != got[i] {
+				t.Fatalf("trial %d predicate %d: rollback=%v, clone=%v", trial, i, rollbackGot[i], got[i])
+			}
+		}
+		if len(rollbackWorkspace.changes) != 0 || len(rollbackWorkspace.addedNodes) != 0 {
+			t.Fatalf("trial %d: rollback workspace was not reset", trial)
+		}
+		if len(sharedClosure.parent) != len(sharedClosure.nodeIDs) {
+			t.Fatalf("trial %d: rollback left prefix closure nodes behind", trial)
+		}
 		for _, index := range connecting[1:] {
 			predicate := predicates[index]
 			want := true
