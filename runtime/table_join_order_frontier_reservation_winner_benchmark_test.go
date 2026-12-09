@@ -448,3 +448,64 @@ func BenchmarkJoinOrderFrontierReservationDisjointKeyGrowth(b *testing.B) {
 		}
 	}
 }
+
+
+// joinOrderFrontierReservationOverlapRatioStates creates a controlled key
+// overlap ratio. sharedKeys are present in every candidate; remaining keys
+// are candidate-local, making the union size deterministic.
+func joinOrderFrontierReservationOverlapRatioStates(count, keysPerCandidate, overlapPercent int) []joinOrderDPState {
+	if overlapPercent < 0 {
+		overlapPercent = 0
+	}
+	if overlapPercent > 100 {
+		overlapPercent = 100
+	}
+	sharedKeys := keysPerCandidate * overlapPercent / 100
+	states := make([]joinOrderDPState, count)
+	for index := range states {
+		rows := uint64(1000 + index)
+		state := joinOrderDPState{
+			rows: rows,
+			work: uint64(index + 1),
+			order: []int{index},
+			distinct: make(map[string]uint64, keysPerCandidate),
+		}
+		for keyIndex := 0; keyIndex < sharedKeys; keyIndex++ {
+			key := fmt.Sprintf("shared-overlap-key-%03d", keyIndex)
+			state.distinct[key] = rows
+		}
+		for keyIndex := sharedKeys; keyIndex < keysPerCandidate; keyIndex++ {
+			key := fmt.Sprintf("candidate-%05d-overlap-key-%03d", index, keyIndex)
+			state.distinct[key] = rows
+		}
+		states[index] = state
+	}
+	return states
+}
+
+// BenchmarkJoinOrderFrontierReservationKeyOverlapSweep compares disjoint,
+// partially shared, and fully shared key namespaces. The overlap percentage
+// applies to each candidate's key set; the remainder is candidate-local.
+func BenchmarkJoinOrderFrontierReservationKeyOverlapSweep(b *testing.B) {
+	for _, count := range []int{1024, 4096} {
+		for _, keysPerCandidate := range []int{4, 16} {
+			for _, overlapPercent := range []int{0, 25, 50, 75, 100} {
+				states := joinOrderFrontierReservationOverlapRatioStates(count, keysPerCandidate, overlapPercent)
+				source := joinOrderFrontierCandidateSource{
+					states: states,
+					workspace: new(joinOrderSignatureWorkspace),
+				}
+				b.Run(fmt.Sprintf("states_%05d/keys_%02d/overlap_%03d", count, keysPerCandidate, overlapPercent), func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						joinOrderFrontierReservationWinnerBenchmarkSink =
+							retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+								source, 64, true, nil,
+							)
+					}
+				})
+			}
+		}
+	}
+}
