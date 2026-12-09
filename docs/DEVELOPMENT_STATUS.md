@@ -99,3 +99,8 @@ Added `BenchmarkJoinOrderFrontierSignatureCacheAccessPatterns` to compare prepar
 
 Added the original 512-state deterministic differential with reverse map-insertion reconstruction, plus a separate 2,048-state lifecycle stress test that reuses one workspace across unrelated state shapes and compares every result with a fresh encoder. The lifecycle test checks scratch slices are empty after each call and retained capacities stay within the configured bound. This is regression coverage only; signature encoding and cache policy are unchanged. Latest observed push run `48338429913` exposed no job steps or logs: unit, fuzz, runner-smoke, and Unicode jobs failed, while static-analysis/race remained queued at inspection. Go execution remains unverified. Details: `docs/P10-1710.md`.
 
+
+
+## P10-1729 — Bounded file-backed adaptive decision journal
+
+Added explicit `FileJoinAdaptiveDecisionRepository.Compact(maxRecordsPerWorkload)`. Compaction keeps a bounded newest suffix per workload, preserves original sequence/cooldown/lineage data, writes a deterministic JSONL replacement in the same directory, fsyncs it, atomically renames it, and syncs the directory. The in-memory index follows the replaced file even if the final directory sync reports an error. Added tests for suffix retention, restart restoration, sequence continuation, and invalid-limit failure atomicity. Single-instance-per-file remains required; cross-process locking and database persistence are not included. Go test/race execution remains unverified. Details: `docs/P10-1729.md`.
