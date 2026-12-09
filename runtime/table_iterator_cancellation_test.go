@@ -110,3 +110,53 @@ func TestTablePipelineChecksCancellationAfterSourceAcquisition(t *testing.T) {
 		})
 	}
 }
+
+
+type cancelAfterRowValidationIterator struct {
+	row Value
+	cancel context.CancelFunc
+	calls int
+}
+
+func (it *cancelAfterRowValidationIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if it.calls == 1 {
+		it.cancel()
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *cancelAfterRowValidationIterator) Close() error { return nil }
+
+func TestValidatingIteratorRetainsRowWhenSourceCancelsBeforePublish(t *testing.T) {
+	row := retryTestRow(912)
+	host, cancel := context.WithCancel(context.Background())
+	source := &cancelAfterRowValidationIterator{row: row, cancel: cancel}
+	iterator := &validatingTableIterator{
+		inner: source,
+		normalizeRows: false,
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || got.IsValid() || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (%v, %t, %v), want invalid row, false, context.Canceled", got, ok, err)
+	}
+	if !iterator.hasPendingRow || iterator.pendingRow.String() != row.String() {
+		t.Fatal("validating iterator did not retain the row acquired before cancellation")
+	}
+	if source.calls != 1 {
+		t.Fatalf("source Next calls after cancellation = %d, want 1", source.calls)
+	}
+
+	got, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || got.String() != row.String() {
+		t.Fatalf("retry Next = (%v, %t, %v), want the retained source row", got, ok, err)
+	}
+	if source.calls != 1 {
+		t.Fatalf("retry advanced source again: calls=%d, want 1", source.calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
