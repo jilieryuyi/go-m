@@ -391,7 +391,7 @@ func mergeJoinFrequencyHistogramCounts(existing []uint64, removed, added map[uin
 		for frequency, count := range added {
 			if count == 0 {
 				return nil, fmt.Errorf("addition frequency %d has zero multiplicity", frequency)
-				}
+			}
 			if removed[frequency] != count {
 				identical = false
 			}
