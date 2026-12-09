@@ -1,3 +1,4 @@
+- [P10-1518 — Frontier Explain aggregate-counter validation](docs/P10-1518.md)
 - [P10-1517 — Generated signal-retention regret benchmark](docs/P10-1517.md)
 - [P10-1516 — Generated frontier signal-allocation oracle](docs/P10-1516.md)
 - [P10-1515 — Frontier budget diagnostics consistency matrix](docs/P10-1515.md)
