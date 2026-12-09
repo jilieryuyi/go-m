@@ -1,3 +1,11 @@
+# P10-1451 — Single-growth CSR candidate collection
+
+- [x] Count candidate predicates across selected CSR buckets before appending.
+- [x] Ensure scratch capacity once and then append the contiguous bucket ranges.
+- [x] Preserve existing bucket traversal and predicate ordering semantics.
+- [x] Add a zero-allocation regression test for a sufficiently preallocated scratch slice.
+- [ ] Execute focused tests, full runtime tests, race detector, vet, and build-plus-collect benchmarks on a functioning runner.
+
 # P10-1450 — Mutually exclusive Join predicate indexes
 
 - [x] Count relation degrees during predicate validation without allocating adjacency slices.
