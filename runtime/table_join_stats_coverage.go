@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"math"
+	"math/bits"
 	"sort"
 )
 
@@ -23,7 +24,25 @@ type JoinStatisticsCoverage struct {
 	Rows       uint64
 	CoveredRows uint64
 	DistinctKeys uint64
+	// CoverageBasisPoints is the fraction of relation rows represented by
+	// supplied per-value frequencies, in the range [0, 10000].
+	// It measures row coverage only; Confidence separately captures validity
+	// and agreement with aggregate statistics.
+	CoverageBasisPoints uint16
 	Reason     string
+}
+
+// joinStatisticsCoverageBasisPoints converts covered rows to basis points
+// without overflowing uint64 during multiplication. A complete distribution
+// is 100% covered, including the empty relation case.
+func joinStatisticsCoverageBasisPoints(coveredRows, rows uint64, complete bool) uint16 {
+	if complete { return 10000 }
+	if rows == 0 || coveredRows == 0 { return 0 }
+	if coveredRows > rows { coveredRows = rows }
+	hi, lo := bits.Mul64(coveredRows, 10000)
+	quotient, _ := bits.Div64(hi, lo, rows)
+	if quotient > 10000 { quotient = 10000 }
+	return uint16(quotient)
 }
 
 // ClassifyJoinOrderKeyStatistics classifies the statistics for an ordered key
@@ -76,10 +95,12 @@ func ClassifyJoinOrderKeyStatistics(relation JoinOrderRelation, keys []string) J
 			}
 		}
 		if valid && total == relation.Rows {
+			coverage.CoverageBasisPoints = joinStatisticsCoverageBasisPoints(total, relation.Rows, true)
 			coverage.Confidence = JoinStatisticsExact
 			coverage.Reason = "positive per-value frequencies cover every row and agree with available aggregate statistics"
 			return coverage
 		}
+		coverage.CoverageBasisPoints = joinStatisticsCoverageBasisPoints(total, relation.Rows, false)
 		coverage.Confidence = JoinStatisticsEstimated
 		coverage.Reason = "per-value frequencies are partial, invalid, or conflict with aggregate statistics"
 		return coverage
