@@ -259,13 +259,14 @@ func JoinOrderStageFeedbackFromCalibration(
 	if len(plan.RelationOrder) != len(relations) || len(calibration.MedianRowsAfterStep) != len(relations)-1 {
 		return nil, JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration stage count does not match relation order")
 	}
+	fingerprints, fingerprintErr := joinOrderStageFingerprints(relations, predicates, plan.RelationOrder)
+	if fingerprintErr != nil {
+		return nil, JoinExecutionCalibrationAssessment{}, fingerprintErr
+	}
 	feedback := make([]JoinOrderStageFeedback, len(calibration.MedianRowsAfterStep))
 	for stage := range feedback {
-		prefix := plan.RelationOrder[:stage+2]
-		fingerprint, fingerprintErr := joinOrderStageFingerprint(relations, predicates, prefix)
-		if fingerprintErr != nil { return nil, JoinExecutionCalibrationAssessment{}, fingerprintErr }
 		feedback[stage] = JoinOrderStageFeedback{
-			StageFingerprint: fingerprint,
+			StageFingerprint: fingerprints[stage],
 			SampleCount: calibration.SampleCount,
 			ObservedRows: calibration.MedianRowsAfterStep[stage],
 			WeightPercent: blended.ObservedWeightPercent,
