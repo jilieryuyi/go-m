@@ -568,8 +568,7 @@ func TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace(t *testing.T)
 	for _, candidateCount := range []int{128, 256, 512, 1024} {
 		t.Run(fmt.Sprintf("candidates_%04d", candidateCount), func(t *testing.T) {
 			states := make([]joinOrderDPState, candidateCount)
-			ranked := make([]joinOrderDPRankedState, candidateCount)
-			for i := range states {
+					for i := range states {
 				rows := uint64(10000 + i*13)
 				state := joinOrderDPState{
 					work: uint64(1 + (i*37)%candidateCount),
@@ -707,13 +706,8 @@ func TestJoinOrderReservationSkewWinnerUsesIndependentBigIntOracle(t *testing.T)
 			maxFrequency: map[string]uint64{"future-key": frequency},
 			feedbackApplied: true,
 		}
-		ranked[index] = joinOrderDPRankedState{
-			state: states[index],
-			signature: fmt.Sprintf("skew-oracle-%02d", index),
-		}
 	}
 	states[0].confidenceLineage = 0
-	ranked[0].state = states[0]
 
 	// Independently identify the minimum exact ratio by cross multiplication.
 	best := -1
