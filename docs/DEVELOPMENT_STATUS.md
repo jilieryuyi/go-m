@@ -2186,3 +2186,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Extended the generated independent-reference fixtures so some candidates have NDV data without a corresponding max-frequency observation; these candidates remain valid NDV winners but are ineligible for skew reservations.
 - Added deterministic input shuffles for each scenario/capacity/baseline combination. The optimized reservation result must match the unshuffled result and the independent reference run over the permuted input.
 - The matrix still spans both the linear and indexed-heap eviction implementations. Test execution remains pending: GitHub Actions jobs are failing before runner allocation (runner ID 0, zero steps), and this environment cannot resolve github.com for a local clone. No correctness result is claimed yet.
+
+
+## P10-1566 — Event-level eviction heap oracle
+
+- Added `runtime/table_join_order_frontier_eviction_heap_oracle_test.go`. For 48 deterministic candidate sets and both baseline modes, the test compares every heap `popWorst` event against a fresh linear scan of eligible candidates.
+- The test also exercises explicit signature removals (modeling a reservation becoming protected), confirms baseline candidates are excluded from eviction, checks missing and empty removals, and validates heap ordering plus the signature-to-index map after every mutation.
+- This supplements the end-to-end Reservation Reference differential: it isolates heap maintenance and identifies the exact event if the heap diverges from the simple oracle. Execution remains pending because current Actions jobs fail before runner allocation (runner ID 0, zero steps); no test pass is claimed.
