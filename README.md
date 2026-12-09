@@ -1,3 +1,4 @@
+- [P10-1512 — FIFO eviction heap versus sorted oracle benchmark](docs/P10-1512.md)
 - [P10-1511 — Randomized Catalog lifecycle model](docs/P10-1511.md)
 - [P10-1510 — FIFO refresh semantics and eviction planner differential](docs/P10-1510.md)
 - [P10-1509 — Atomic publication at catalog counter exhaustion](docs/P10-1509.md)
