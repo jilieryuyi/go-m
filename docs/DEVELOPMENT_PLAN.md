@@ -2299,3 +2299,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Run focused regression and full Go test suite on a functioning runner.
 - [ ] Run race detector and vet; inspect actionable CI logs before diagnosing failures.
 - [ ] Extend fault injection to overlap compaction with concurrent batch append.
+
+
+# P10-1813 — Concurrent compaction and append across workloads
+
+- [x] Seed independent alpha and beta workload checkpoints.
+- [x] Race compaction against alpha's two-record continuation using separate repository instances.
+- [x] Accept either legal gate ordering without scheduler-dependent assertions.
+- [x] Reopen and verify beta's unchanged checkpoint and alpha's exact retained suffix ending at sequence three.
+- [ ] Run focused test and full runtime suite on a functioning Go runner.
+- [ ] Run race detector and vet; obtain actionable CI logs before diagnosing failures.
+- [ ] Extend the same race to post-rename failure injection and verify refresh behavior.
