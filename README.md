@@ -4,6 +4,7 @@
 - [P10-1378 — Validate bounded Pareto dominator ancestry](docs/P10-1378.md)
 - [P10-1379 — Exercise truncated Pareto dominator ancestry](docs/P10-1379.md)
 - [P10-1380 — Differential-test sparse Pareto statistic domains](docs/P10-1380.md)
+- [P10-1381 — Verify Pareto pruning order independence](docs/P10-1381.md)
 - [Join optimizer joint-NDV estimation](docs/join-joint-ndv-estimation.md)
 - [Join statistics key-vector validation](docs/join-statistics-key-validation.md)
 - [Join key-vector encoding constraints](docs/join-key-vector-encoding.md)
