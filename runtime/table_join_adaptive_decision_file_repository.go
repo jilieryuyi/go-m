@@ -192,7 +192,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) markLoadedFileCurrentFromI
 }
 
 func (repository *FileJoinAdaptiveDecisionRepository) markLoadedFileCurrentLocked() {
-	file, err := os.Open(repository.path)
+	file, err := openJoinAdaptiveDecisionJournalFile(repository.path, os.O_RDONLY, 0)
 	if err != nil {
 		repository.invalidateLoadedMetadataLocked()
 		return
@@ -716,7 +716,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 		return nil
 	}
 
-	file, err := os.OpenFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
+	file, err := openJoinAdaptiveDecisionJournalFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return fmt.Errorf("open Join adaptive decision file for batch append: %w", err)
 	}
