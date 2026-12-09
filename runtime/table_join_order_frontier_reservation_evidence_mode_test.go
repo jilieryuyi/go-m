@@ -262,6 +262,7 @@ func TestJoinOrderReservationMixedEvidenceBenchmarkFixturesPromoteAtRequestedBou
 		t.Run(fmt.Sprintf("histogram_after_%d_percent", histogramPercent), func(t *testing.T) {
 			histogramStart := candidates * histogramPercent / 100
 			states := joinOrderFrontierReservationMixedEvidenceStates(candidates, keys, histogramStart)
+			baselineStates := joinOrderFrontierReservationEvidenceModeStates(candidates, keys, false)
 			for index, state := range states {
 				if len(state.distinct) != keys {
 					t.Fatalf("candidate %d has %d NDV keys, want %d", index, len(state.distinct), keys)
@@ -272,7 +273,7 @@ func TestJoinOrderReservationMixedEvidenceBenchmarkFixturesPromoteAtRequestedBou
 				if index >= histogramStart && len(state.maxFrequency) != keys {
 					t.Fatalf("candidate %d has %d histogram keys after boundary, want %d", index, len(state.maxFrequency), keys)
 				}
-				baseline := joinOrderFrontierReservationEvidenceModeStates(candidates, keys, false)[index]
+				baseline := baselineStates[index]
 				if state.rows != baseline.rows || state.work != baseline.work ||
 					!reflect.DeepEqual(state.order, baseline.order) ||
 					!reflect.DeepEqual(state.distinct, baseline.distinct) {
