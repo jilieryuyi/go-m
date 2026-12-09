@@ -811,3 +811,65 @@ func TestRecordRenameFieldsReservesMissingOutputWithReusedNameIndex(t *testing.T
 		t.Fatalf("exact-budget RenameFields consumed %d bytes, want %d", got, beforeWorkspace+workspaceBytes)
 	}
 }
+
+
+func TestRecordRenameFieldsRandomizedMissingPolicyDifferential(t *testing.T) {
+	rng := mathrand.New(mathrand.NewSource(1850))
+	for iteration := 0; iteration < 120; iteration++ {
+		fieldCount := 1 + rng.Intn(40)
+		operationCount := rng.Intn(48)
+		fields := make([]LazyRecordField, fieldCount)
+		sourceNames := make([]string, fieldCount)
+		calls := 0
+		for i := range fields {
+			name := "Field_" + strconv.Itoa(i)
+			sourceNames[i] = name
+			value := int64(i + 100)
+			fields[i] = LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+				calls++
+				return NumberFromInt64(value), nil
+			})}
+		}
+		pairs := make([]Value, 0, operationCount)
+		wantNames := append([]string(nil), sourceNames...)
+		wantValues := make([]int64, fieldCount)
+		for i := range wantValues { wantValues[i] = int64(i + 100) }
+		seenOld := make(map[string]bool, operationCount)
+		for i := 0; i < operationCount; i++ {
+			oldName := "absent_" + strconv.Itoa(rng.Intn(60))
+			if fieldCount > 0 && rng.Intn(2) == 0 { oldName = sourceNames[rng.Intn(fieldCount)] }
+			if seenOld[oldName] { oldName = "unique_absent_" + strconv.Itoa(i) }
+			seenOld[oldName] = true
+			newName := "renamed_" + strconv.Itoa(iteration) + "_" + strconv.Itoa(i)
+			pairs = append(pairs, ListValue(TextValue(oldName), TextValue(newName)))
+			found := false
+			for fieldIndex, name := range wantNames {
+				if name == oldName {
+					wantNames[fieldIndex] = newName
+					found = true
+					break
+				}
+			}
+			if !found && iteration%2 == 0 {
+				wantNames = append(wantNames, newName)
+				wantValues = append(wantValues, 0)
+			}
+		}
+		policy := "Ignore"
+		if iteration%2 == 0 { policy = "UseNull" }
+		result, err := recordRenameFields([]Value{lazyRecordValue(fields), ListValue(pairs...), TextValue(policy)}, NewEvaluationContextWithLimits(nil, 10000, 1<<30))
+		if err != nil { t.Fatalf("iteration %d policy %s: %v", iteration, policy, err) }
+		if calls != 0 { t.Fatalf("iteration %d: RenameFields forced %d source thunks", iteration, calls) }
+		if got, ok := result.RecordFieldCount(); !ok || got != int64(len(wantNames)) {
+			t.Fatalf("iteration %d: field count=(%d,%v), want %d", iteration, got, ok, len(wantNames))
+		}
+		for i, wantName := range wantNames {
+			field, fieldErr := result.RecordFieldAtWithContext(int64(i), NewEvaluationContext())
+			if fieldErr != nil { t.Fatalf("iteration %d field %d: %v", iteration, i, fieldErr) }
+			if field.Name != wantName { t.Fatalf("iteration %d field %d name=%q, want %q", iteration, i, field.Name, wantName) }
+			if got, want := field.Value.String(), strconv.FormatInt(wantValues[i], 10); got != want {
+				t.Fatalf("iteration %d field %d value=%s, want %s", iteration, i, got, want)
+			}
+		}
+	}
+}
