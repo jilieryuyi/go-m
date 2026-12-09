@@ -780,12 +780,12 @@ func mustMarshalJoinAdaptiveDecisionRecord(t *testing.T, record JoinAdaptiveDeci
 func TestFileJoinAdaptiveDecisionRepositoryRecoversAfterProcessDeathImmediatelyAfterCompactRename(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "process-compact-rename-crash.jsonl")
-	records := makeAppendCloneFixture(t, "process-compact-rename-crash", 4)
+	records := makeAppendCloneFixture(t, "process-compact-rename-crash", 5)
 	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, record := range records {
+	for _, record := range records[:4] {
 		if err := seed.Append(record); err != nil {
 			t.Fatal(err)
 		}
@@ -821,6 +821,25 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoversAfterProcessDeathImmediatelyA
 	}
 	if len(history) != 2 || history[0] != records[2] || history[1] != records[3] {
 		t.Fatalf("history after post-rename process death=%+v, want retained suffix [%d,%d]", history, records[2].Sequence, records[3].Sequence)
+	}
+	// Continue mutating after restart, compact a second time, then reopen once
+	// more to verify that the retained sequence boundary remains appendable.
+	if err := reopened.Append(records[4]); err != nil {
+		t.Fatalf("append after post-rename restart: %v", err)
+	}
+	if dropped, err := reopened.Compact(2); err != nil || dropped != 1 {
+		t.Fatalf("second compact dropped=%d err=%v, want one dropped record", dropped, err)
+	}
+	final, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("final reopen after second compact: %v", err)
+	}
+	history, err = final.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 2 || history[0] != records[3] || history[1] != records[4] {
+		t.Fatalf("final history=%+v, want suffix [%d,%d]", history, records[3].Sequence, records[4].Sequence)
 	}
 	contents, err := os.ReadFile(path)
 	if err != nil {
