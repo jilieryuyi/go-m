@@ -62,6 +62,7 @@ func TestAssessJoinExecutionCalibrationRejectsMalformedEvidence(t *testing.T) {
 		{"duplicate execution", func(c *JoinExecutionCalibration) { c.ExecutionIDs[1] = c.ExecutionIDs[0] }},
 		{"empty execution", func(c *JoinExecutionCalibration) { c.ExecutionIDs[0] = "" }},
 		{"sample mismatch", func(c *JoinExecutionCalibration) { c.SampleCount++ }},
+		{"timestamped sample overflow", func(c *JoinExecutionCalibration) { c.TimestampedSampleCount = c.SampleCount + 1 }},
 		{"stage mismatch", func(c *JoinExecutionCalibration) { c.MedianRowsAfterStep = c.MedianRowsAfterStep[:1] }},
 		{"inconsistent range", func(c *JoinExecutionCalibration) { c.MinRowsAfterStep[0] = 101 }},
 	}
