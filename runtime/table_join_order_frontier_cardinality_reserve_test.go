@@ -398,12 +398,6 @@ func BenchmarkJoinOrderFrontierContinuationSort(b *testing.B) {
 				signature: fmt.Sprintf("candidate-%04d", i),
 			}
 		}
-		less := func(left, right joinOrderDPRankedState) bool {
-			if left.state.work != right.state.work {
-				return left.state.work < right.state.work
-			}
-			return left.signature < right.signature
-		}
 		compare := func(left, right joinOrderDPRankedState) int {
 			if left.state.work < right.state.work {
 				return -1
@@ -411,7 +405,13 @@ func BenchmarkJoinOrderFrontierContinuationSort(b *testing.B) {
 			if left.state.work > right.state.work {
 				return 1
 			}
+			if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
+				return order
+			}
 			return strings.Compare(left.signature, right.signature)
+		}
+		less := func(left, right joinOrderDPRankedState) bool {
+			return compare(left, right) < 0
 		}
 		b.Run(fmt.Sprintf("n=%d/sort.Slice", count), func(b *testing.B) {
 			b.ReportAllocs()
