@@ -472,7 +472,7 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 	operations := ListValue(ListValue(TextValue("a"), NumberFromInt64(2)))
 	args := []Value{record, operations}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 383)
+	limited := NewEvaluationContextWithLimits(nil, 10, 367)
 	if _, err := transformRecordFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short transform error = %v, want byte limit", err)
 	}
@@ -480,12 +480,12 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 		t.Fatalf("rejected transform consumed %d bytes, want only field snapshot reservation 32", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 384)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 368)
 	if _, err := transformRecordFields(args, allowed); err == nil || errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("exact-budget transform error = %v, want later function-type validation error", err)
 	}
-	if got := allowed.BytesConsumed(); got != 384 {
-		t.Fatalf("transform workspace consumed %d bytes, want 384", got)
+	if got := allowed.BytesConsumed(); got != 368 {
+		t.Fatalf("transform workspace consumed %d bytes, want 368", got)
 	}
 }
 
@@ -927,5 +927,20 @@ func TestRecordShapeOperationsHonorCanceledContext(t *testing.T) {
 	}
 	if _, err := transformRecordFields([]Value{record, ListValue(ListValue(TextValue("a"), evalWithStandardLibrary(t, "each _")))}, ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("TransformFields canceled error = %v, want context.Canceled", err)
+	}
+}
+
+
+func TestRecordTransformFieldsCombinedIndexPreservesUseNullOrder(t *testing.T) {
+	got := evalWithStandardLibrary(t, `Record.TransformFields([present = 9], {{"missingB", each _ + 2}, {"missingA", each _ + 1}}, MissingField.UseNull)`).String()
+	if want := `[present = 9, missingB = 2, missingA = 1]`; got != want {
+		t.Fatalf("TransformFields UseNull order = %s, want %s", got, want)
+	}
+}
+
+func TestRecordTransformFieldsCombinedIndexRejectsDuplicateNames(t *testing.T) {
+	_, err := evalWithStandardLibrary(t, `Record.TransformFields([a = 1], {{"a", each _ + 1}, {"a", each _ + 2}})`)
+	if err == nil {
+		t.Fatal("TransformFields accepted duplicate operations for one field")
 	}
 }
