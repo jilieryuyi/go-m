@@ -38,6 +38,29 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		}
 	}
 
+	// A catalog no-op still advances the source version and catalog revision,
+	// but its immutable statistics payload can be shared wholesale. Validate
+	// the complete delta shape before returning so missing or extra vectors do
+	// not become silently accepted merely because all row changes are zero.
+	if shareUnchanged && delta.RowsAdded == 0 && delta.RowsRemoved == 0 {
+		vectorCount := len(current.CompleteKeyVectors)
+		if len(delta.AddedKeyFrequencyByValue) != vectorCount || len(delta.RemovedKeyFrequencyByValue) != vectorCount {
+			return TableJoinStatistics{}, fmt.Errorf("statistics delta must contain exactly %d complete key vectors", vectorCount)
+		}
+		for _, vector := range current.CompleteKeyVectors {
+			key := joinOrderKeyName(vector)
+			added, hasAdded := delta.AddedKeyFrequencyByValue[key]
+			removed, hasRemoved := delta.RemovedKeyFrequencyByValue[key]
+			if !hasAdded || !hasRemoved {
+				return TableJoinStatistics{}, fmt.Errorf("statistics delta must include add and remove distributions for complete key vector %q", key)
+			}
+			if len(added) != 0 || len(removed) != 0 {
+				return TableJoinStatistics{}, fmt.Errorf("zero-row statistics delta contains frequency changes for complete key vector %q", key)
+			}
+		}
+		return current, nil
+	}
+
 	var result TableJoinStatistics
 	if shareUnchanged {
 		result = TableJoinStatistics{
