@@ -1,3 +1,7 @@
+## P10-1726 — Measured Join execution outcome and rollback policy
+
+Added strict report-to-work aggregation with mandatory per-stage candidate-pair telemetry and checked counter accumulation. Added same-workload/different-plan execution comparison based on measured candidate pairs, with explicit undefined percentage semantics for zero-work baselines. Added configurable minimum-improvement and maximum-regression decision thresholds that return a side-effect-free keep/rollback recommendation. Regression tests cover classifications, missing telemetry, workload mismatch, overflow, identity validation, and threshold boundaries. Local Go test/race remain unverified; recent Actions failures expose no actionable step logs. Details: `docs/P10-1726.md`.
+
 ## P10-1725 follow-up — final accuracy-gate diagnostics
 
 Extended stage feedback diagnostics with the post-accuracy optimizer weight and an explicit accuracy-rejection flag. Repository orchestration now counts only stages with a non-zero final optimizer weight, rather than counting freshness-matched feedback that may subsequently fail the adaptive accuracy gate. Added regression assertions for accepted weights and minimum-sample accuracy rejection. Details: `docs/P10-1725.md`.
