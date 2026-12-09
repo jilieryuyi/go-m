@@ -83,13 +83,12 @@ func TestCloneJoinAdaptiveDecisionStoreForAppendCopiesOnlyTargetHistory(t *testi
 func BenchmarkCloneJoinAdaptiveDecisionStoreForAppend(b *testing.B) {
 	const historySize = 10000
 	records := makeAppendCloneFixture(b, "benchmark", historySize)
-	store := &JoinAdaptiveDecisionStore{}
-	for _, record := range records {
-		if err := store.Append(record); err != nil {
-			b.Fatal(err)
-		}
-	}
 	workloadID := records[0].WorkloadID
+	store := &JoinAdaptiveDecisionStore{
+		byWorkload: map[string][]JoinAdaptiveDecisionRecord{
+			workloadID: records,
+		},
+	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
