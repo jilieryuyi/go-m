@@ -1,3 +1,7 @@
+## P10-1530 — Histogram merge boundary coverage and benchmarks
+
+Added explicit descending-order boundary tests for the single-frequency path (prepend, middle insert, append, equal bucket, full replacement, empty source, and full removal), plus a benchmark comparing the specialized path with expanded-event reference merging at 256/4,096/65,536 buckets. The benchmark reports allocations and throughput but makes no performance claim until executed. Tests/race/vet/benchmarks remain pending a functioning Go runner. Details: docs/P10-1530.md.
+
 ## P10-1529 — Single-frequency histogram delta merge
 
 Histogram deltas with at most one distinct removed and one distinct added frequency now use a dedicated one-pass merge path. It validates multiplicities and output-length bounds, and avoids temporary compact frequency slices plus the general sorting setup. Added 2,000 randomized differential cases against the expanded-event reference and invalid-input/immutability coverage. CI tests remain pending because hosted runner allocation is failing before steps begin; no measured speedup is claimed. Details: docs/P10-1529.md.
