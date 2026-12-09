@@ -1677,3 +1677,60 @@ func TestJoinOrderSignatureWorkspaceReuseAcrossChangingShapes(t *testing.T) {
 		}
 	}
 }
+
+
+func BenchmarkJoinOrderSignatureWorkspaceShapeTransitions(b *testing.B) {
+	makeState := func(keyCount, valueCount int) joinOrderDPState {
+		state := joinOrderDPState{
+			rows: 987654,
+			work: 123456,
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount+2),
+			valueFrequency: make(map[string]map[string]uint64, keyCount),
+		}
+		for i := 0; i < keyCount; i++ {
+			key := fmt.Sprintf("transition-key-%03d", i)
+			state.distinct[key] = uint64(100 + i)
+			state.maxFrequency[key] = uint64(7 + i)
+			bucketCount := valueCount
+			if bucketCount > 0 {
+				buckets := make(map[string]uint64, bucketCount)
+				for j := 0; j < bucketCount; j++ {
+					buckets[fmt.Sprintf("value-%03d", j)] = uint64(i + j + 1)
+				}
+				state.valueFrequency[key] = buckets
+			}
+		}
+		state.maxFrequency["orphan-transition-a"] = 31
+		state.maxFrequency["orphan-transition-b"] = 47
+		return state
+	}
+	states := []joinOrderDPState{
+		makeState(0, 0),
+		makeState(1, 1),
+		makeState(4, 8),
+		makeState(16, 32),
+		makeState(2, 0),
+		makeState(0, 0),
+	}
+
+	b.Run("fresh_workspace_each_state", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for _, state := range states {
+				joinOrderSignatureBenchmarkSink = joinOrderStateSignature(state)
+			}
+		}
+	})
+	b.Run("single_reused_workspace", func(b *testing.B) {
+		workspace := new(joinOrderSignatureWorkspace)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for _, state := range states {
+				joinOrderSignatureBenchmarkSink = workspace.signature(state)
+			}
+		}
+	})
+}
