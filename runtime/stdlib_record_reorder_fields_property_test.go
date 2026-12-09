@@ -131,3 +131,25 @@ func TestRecordReorderFieldsRejectsMissingArgumentsWithoutPanic(t *testing.T) {
 		}
 	}
 }
+
+
+func TestRecordOperationsRejectMissingArgumentsWithoutPanic(t *testing.T) {
+	tests := []struct {
+		name string
+		call func([]Value) (Value, error)
+	}{
+		{"TransformFields", func(args []Value) (Value, error) { return transformRecordFields(args, NewEvaluationContext()) }},
+		{"FromList", func(args []Value) (Value, error) { return recordFromList(args, NewEvaluationContext()) }},
+		{"FieldCount", func(args []Value) (Value, error) { return recordFieldCount(args, NewEvaluationContext()) }},
+		{"FieldNames", func(args []Value) (Value, error) { return recordFieldNames(args, NewEvaluationContext()) }},
+		{"HasFields", func(args []Value) (Value, error) { return recordHasFieldsValue(args, NewEvaluationContext()) }},
+		{"FieldValues", func(args []Value) (Value, error) { return recordFieldValues(args, NewEvaluationContext()) }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := test.call(nil); err == nil {
+				t.Fatal("missing arguments returned nil error")
+			}
+		})
+	}
+}
