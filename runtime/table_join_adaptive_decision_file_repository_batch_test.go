@@ -140,7 +140,8 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRejectsCandidateAlreadyInB
 	repeated.CandidateExecutionID = records[0].CandidateExecutionID
 	repeated.Comparison.CandidatePlanID = repeated.CandidatePlanID
 	repeated.Comparison.CandidateExecutionID = repeated.CandidateExecutionID
-	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{repeated}); err == nil {
+	other := makeAppendCloneFixture(t, "base-candidate-other", 1)[0]
+	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{repeated, other}); err == nil {
 		t.Fatal("expected batch validation to detect candidate evidence in base index")
 	}
 	history, err := repository.Snapshot(records[0].WorkloadID)
