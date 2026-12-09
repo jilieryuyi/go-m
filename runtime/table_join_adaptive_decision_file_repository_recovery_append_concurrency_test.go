@@ -73,6 +73,11 @@ func TestFileJoinAdaptiveDecisionRecoverySerializesConcurrentMultiWorkloadAppend
 	// this point recovery still owns the shared writer lifecycle gate.
 	recoveryAtBarrier := make(chan struct{})
 	releaseRecovery := make(chan struct{})
+	appendGateAttempted := make(chan struct{})
+	appender.acquireGate = func(dir string) (func() error, error) {
+		close(appendGateAttempted)
+		return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+	}
 	recovery.recoverySyncDir = func(string) error {
 		close(recoveryAtBarrier)
 		<-releaseRecovery
@@ -96,6 +101,7 @@ func TestFileJoinAdaptiveDecisionRecoverySerializesConcurrentMultiWorkloadAppend
 		appendDone <- appender.AppendBatch(next)
 	}()
 	<-appendStarted
+	<-appendGateAttempted
 
 	// Releasing the barrier lets recovery refresh its cache and release the
 	// lifecycle gate. AppendBatch must then refresh its own stale cache before
