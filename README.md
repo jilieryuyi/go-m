@@ -9,6 +9,7 @@
 - [P10-1383 — Guard fingerprint grouping against value conflation](docs/P10-1383.md)
 - [P10-1384 — Validate nested fingerprint ownership and density workloads](docs/P10-1384.md)
 - [P10-1385 — Expand nested fingerprint invariants and scale benchmarks](docs/P10-1385.md)
+- [P10-1386 — Isolate Pareto optimizer stage costs](docs/P10-1386.md)
 - [Join optimizer joint-NDV estimation](docs/join-joint-ndv-estimation.md)
 - [Join statistics key-vector validation](docs/join-statistics-key-validation.md)
 - [Join key-vector encoding constraints](docs/join-key-vector-encoding.md)
