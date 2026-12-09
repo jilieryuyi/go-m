@@ -31,6 +31,7 @@ func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 type tableJoinStatisticsDeltaWorkspace struct {
 	initialized bool
 	ownedDistributions map[string]struct{}
+	ownedHistograms map[string]struct{}
 	oldFrequencies []uint64
 	newFrequencies []uint64
 }
@@ -122,6 +123,9 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 	}
 	if workspace != nil && workspace.ownedDistributions == nil {
 		workspace.ownedDistributions = make(map[string]struct{}, len(result.CompleteKeyVectors))
+	}
+	if workspace != nil && workspace.ownedHistograms == nil {
+		workspace.ownedHistograms = make(map[string]struct{}, len(result.CompleteKeyVectors))
 	}
 	if result.Relation.DistinctKeys == nil { result.Relation.DistinctKeys = make(map[string]uint64) }
 	if result.Relation.MaxKeyFrequency == nil { result.Relation.MaxKeyFrequency = make(map[string]uint64) }
@@ -244,9 +248,26 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 			workspace.oldFrequencies = oldFrequencies
 			workspace.newFrequencies = newFrequencies
 		}
-		histogram := mergeJoinFrequencyHistogram(
-			result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
-		)
+		var histogram []uint64
+		if shareUnchanged && workspace != nil {
+			// The first change to a vector detaches its immutable snapshot
+			// histogram. Later deltas in this batch compact and merge directly
+			// into that private backing array when its capacity permits.
+			if _, owned := workspace.ownedHistograms[key]; !owned {
+				existing := result.Relation.KeyFrequencyHistogram[key]
+				detached := make([]uint64, len(existing), len(existing)+len(newFrequencies))
+				copy(detached, existing)
+				result.Relation.KeyFrequencyHistogram[key] = detached
+				workspace.ownedHistograms[key] = struct{}{}
+			}
+			histogram = mergeJoinFrequencyHistogramInPlace(
+				result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
+			)
+		} else {
+			histogram = mergeJoinFrequencyHistogram(
+				result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
+			)
+		}
 		var maximum uint64
 		if len(histogram) > 0 { maximum = histogram[0] }
 		result.Relation.KeyFrequencyHistogram[key] = histogram
@@ -351,6 +372,79 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 	}
 	merged = append(merged, added[addIndex:]...)
 	return merged
+}
+
+
+// mergeJoinFrequencyHistogramInPlace updates a batch-owned descending
+// histogram without allocating a replacement slice when its capacity suffices.
+// The caller must have detached existing from every published snapshot.
+func mergeJoinFrequencyHistogramInPlace(existing, removed, added []uint64) []uint64 {
+	if len(removed) == 0 && len(added) == 0 {
+		return existing
+	}
+	if !isUint64Descending(removed) {
+		slices.SortFunc(removed, compareUint64Descending)
+	}
+	if !isUint64Descending(added) {
+		slices.SortFunc(added, compareUint64Descending)
+	}
+	if len(removed) == len(added) {
+		equal := true
+		for i := range removed {
+			if removed[i] != added[i] {
+				equal = false
+				break
+			}
+		}
+		if equal {
+			return existing
+		}
+	}
+
+	// Compact retained frequencies toward the front. This is safe in-place:
+	// the write cursor never advances beyond the read cursor.
+	removeIndex, retained := 0, 0
+	for _, frequency := range existing {
+		if removeIndex < len(removed) && frequency == removed[removeIndex] {
+			removeIndex++
+			continue
+		}
+		existing[retained] = frequency
+		retained++
+	}
+
+	total := retained + len(added)
+	if cap(existing) < total {
+		grown := make([]uint64, total)
+		copy(grown, existing[:retained])
+		existing = grown
+	} else {
+		existing = existing[:total]
+	}
+
+	// Merge from the tail so writes never overwrite unread retained values.
+	left, right, output := retained-1, len(added)-1, total-1
+	for left >= 0 && right >= 0 {
+		if existing[left] < added[right] {
+			existing[output] = existing[left]
+			left--
+		} else {
+			existing[output] = added[right]
+			right--
+		}
+		output--
+	}
+	for left >= 0 {
+		existing[output] = existing[left]
+		left--
+		output--
+	}
+	for right >= 0 {
+		existing[output] = added[right]
+		right--
+		output--
+	}
+	return existing
 }
 
 // CollectTableJoinStatisticsDelta derives an exact delta by scanning the
