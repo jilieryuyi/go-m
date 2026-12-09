@@ -801,3 +801,53 @@ func TestJoinOrderAccuracyArithmeticMatchesBigIntOracle(t *testing.T) {
 		}
 	}
 }
+
+
+// TestJoinAccuracyBoundedOrderMaintainsFIFOAcrossCompaction verifies eviction
+// order, active-window snapshots, and repeated geometric compaction.
+func TestJoinAccuracyBoundedOrderMaintainsFIFOAcrossCompaction(t *testing.T) {
+	var order []string
+	head := 0
+	const capacity = 7
+	for i := 0; i < 10000; i++ {
+		value := fmt.Sprintf("item-%d", i)
+		var expired string
+		order, expired = pushJoinAccuracyOrder(order, &head, value, capacity)
+		if i < capacity {
+			if expired != "" {
+				t.Fatalf("unexpected eviction at %d: %q", i, expired)
+			}
+		} else if want := fmt.Sprintf("item-%d", i-capacity); expired != want {
+			t.Fatalf("evicted %q at %d, want %q", expired, i, want)
+		}
+		active := orderedJoinAccuracyStrings(order, head)
+		if len(active) > capacity {
+			t.Fatalf("active queue length %d exceeds capacity %d", len(active), capacity)
+		}
+		for j, got := range active {
+			want := fmt.Sprintf("item-%d", i-len(active)+1+j)
+			if got != want {
+				t.Fatalf("active[%d]=%q, want %q at iteration %d", j, got, want, i)
+			}
+		}
+	}
+	if head != 0 {
+		t.Fatalf("queue head should periodically compact to zero; got %d", head)
+	}
+}
+
+func TestJoinAccuracyBoundedOrderCapacityOne(t *testing.T) {
+	var order []string
+	head := 0
+	order, expired := pushJoinAccuracyOrder(order, &head, "first", 1)
+	if expired != "" {
+		t.Fatalf("first append unexpectedly evicted %q", expired)
+	}
+	order, expired = pushJoinAccuracyOrder(order, &head, "second", 1)
+	if expired != "first" {
+		t.Fatalf("evicted %q, want first", expired)
+	}
+	if got := orderedJoinAccuracyStrings(order, head); fmt.Sprint(got) != "[second]" {
+		t.Fatalf("active queue = %v, want [second]", got)
+	}
+}
