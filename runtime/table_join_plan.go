@@ -2913,24 +2913,24 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	}
 	byKey := make(map[string]keyWinners, keyCapacity)
 
+	lessScannedCandidate := func(index int, candidate *joinOrderDPRankedState, otherIndex int) bool {
+		if candidate.signature == "" {
+			*candidate = candidateForIndex(index, *candidate)
+		}
+		return less(*candidate, candidateAt(otherIndex))
+	}
 	for i := 0; i < source.len(); i++ {
 		item := source.stateAt(i)
 		// Several reservation dimensions can tie for this same candidate.
 		// Resolve its signature lazily once, then reuse the local ranked item
 		// across all confidence/row/key comparisons in this iteration.
-		withSignature := func() joinOrderDPRankedState {
-			if item.signature == "" {
-				item = candidateForIndex(i, item)
-			}
-			return item
-		}
 		itemConfidenceRank := bits.OnesCount16(item.state.confidenceLineage)
 		if !hasStrongestConfidence || itemConfidenceRank < strongestConfidenceRank ||
-			(itemConfidenceRank == strongestConfidenceRank && less(withSignature(), candidateAt(strongestConfidenceIndex))) {
+			(itemConfidenceRank == strongestConfidenceRank && lessScannedCandidate(i, &item, strongestConfidenceIndex)) {
 			strongestConfidenceIndex, strongestConfidenceRank, hasStrongestConfidence = i, itemConfidenceRank, true
 		}
 		if !hasSmallest || item.state.rows < smallestRows ||
-			(item.state.rows == smallestRows && less(withSignature(), candidateAt(smallestIndex))) {
+			(item.state.rows == smallestRows && lessScannedCandidate(i, &item, smallestIndex)) {
 			smallestIndex, smallestRows, hasSmallest = i, item.state.rows, true
 		}
 		// NDV and skew share the future equality-join key. Keep source
@@ -2939,7 +2939,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			winners := byKey[key]
 			changed := false
 			if !winners.hasHighest || ndv > winners.highestNDV ||
-				(ndv == winners.highestNDV && less(withSignature(), candidateAt(winners.highestIndex))) {
+				(ndv == winners.highestNDV && lessScannedCandidate(i, &item, winners.highestIndex)) {
 				winners.highestIndex = i
 				winners.highestNDV = ndv
 				winners.hasHighest = true
@@ -2956,7 +2956,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 					)
 				}
 				if !winners.hasLeastSkew || comparison < 0 ||
-					(comparison == 0 && less(withSignature(), candidateAt(winners.leastSkewIndex))) {
+					(comparison == 0 && lessScannedCandidate(i, &item, winners.leastSkewIndex)) {
 					winners.leastSkewIndex = i
 					winners.leastSkewFrequency = frequency
 					winners.leastSkewNDV = ndv
