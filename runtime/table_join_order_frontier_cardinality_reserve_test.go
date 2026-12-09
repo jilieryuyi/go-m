@@ -238,3 +238,52 @@ func TestJoinOrderFrontierCardinalityReserveGrowsKeyIndexForLaterCandidates(t *t
 		t.Fatalf("first-candidate capacity hint must not prevent indexing later keys: %#v", got)
 	}
 }
+
+
+func BenchmarkJoinOrderFrontierCardinalityReserveKeyShapes(b *testing.B) {
+	makeCandidates := func(candidateCount, keyCount int, heterogeneous bool) []joinOrderDPRankedState {
+		candidates := make([]joinOrderDPRankedState, candidateCount)
+		for i := range candidates {
+			distinct := make(map[string]uint64, keyCount)
+			maxFrequency := make(map[string]uint64, keyCount)
+			for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+				key := fmt.Sprintf("shared-key-%02d", keyIndex)
+				if heterogeneous {
+					key = fmt.Sprintf("candidate-%03d-key-%02d", i, keyIndex)
+				}
+				distinct[key] = uint64(100 + i + keyIndex)
+				maxFrequency[key] = uint64(2 + keyIndex)
+			}
+			candidates[i] = joinOrderDPRankedState{
+				state: joinOrderDPState{
+					work: uint64(i + 1),
+					rows: uint64(1000 + i),
+					distinct: distinct,
+					maxFrequency: maxFrequency,
+					order: []int{i},
+				},
+				signature: fmt.Sprintf("candidate-signature-%03d", i),
+			}
+		}
+		return candidates
+	}
+	for _, shape := range []struct {
+		name string
+		heterogeneous bool
+	}{
+		{name: "stable_keys"},
+		{name: "heterogeneous_keys", heterogeneous: true},
+	} {
+		b.Run(shape.name, func(b *testing.B) {
+			candidates := makeCandidates(128, 8, shape.heterogeneous)
+			source := joinOrderFrontierCandidateSource{ranked: candidates}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				joinOrderFrontierBenchmarkSink = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					source, 48, false, nil,
+				)
+			}
+		})
+	}
+}
