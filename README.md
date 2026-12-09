@@ -1,3 +1,4 @@
+- [P10-1431 — Index Join predicates by relation pair](docs/P10-1431.md)
 - [P10-1430 — Reuse prepared keys throughout Join transitions](docs/P10-1430.md)
 - [P10-1429 — Prepare Join predicate keys once per optimization](docs/P10-1429.md)
 - [P10-1428 — Batched equality candidate evaluation](docs/P10-1428.md)
