@@ -507,23 +507,12 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
 	if err != nil { return err }
 	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
-	if record.WorkloadID != "" && record.Sequence > 0 {
-		existing, err := repository.store.Snapshot(record.WorkloadID)
-		if err != nil {
-			return err
-		}
-		for _, previous := range existing {
-			if previous.Sequence == record.Sequence {
-				if record == previous {
-					return nil
-				}
-				return fmt.Errorf("Join adaptive decision sequence %d conflicts with file-backed history", record.Sequence)
-			}
-		}
-	}
-	nextStore := cloneJoinAdaptiveDecisionStoreForAppend(repository.store, record.WorkloadID)
-	if err := nextStore.Append(record); err != nil {
+	duplicate, err := repository.store.validateAppend(record)
+	if err != nil {
 		return err
+	}
+	if duplicate {
+		return nil
 	}
 	encoded, err := json.Marshal(record)
 	if err != nil {
@@ -542,7 +531,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	if err != nil {
 		return err
 	}
-	repository.store = nextStore
+	if err := repository.store.Append(record); err != nil {
+		repository.invalidateLoadedMetadataLocked()
+		return fmt.Errorf("Join adaptive decision was durably appended but in-memory index update failed: %w", err)
+	}
 	repository.markLoadedFileCurrentFromInfoLocked(info)
 	return nil
 }
