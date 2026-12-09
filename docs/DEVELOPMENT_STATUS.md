@@ -406,3 +406,6 @@ Added a cross-instance regression where recovery repairs a torn JSONL tail but p
 ## P10-1787 — AppendBatch after compaction directory-sync failure
 
 Added a cross-instance regression for the post-rename compaction failure boundary followed by AppendBatch from a stale repository. It verifies the compactor retains sequences 4–5 before reporting an injected parent-directory sync failure, then the stale writer refreshes the replacement and appends sequences 6–7 as a batch. Reopen must show exactly the continuous suffix 4–7. The test has not been executed locally; recent Actions failures still lack retrievable job steps/logs, so no test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1787.md.
+
+
+P10-1787 follow-up: corrected the new regression test's missing `path/filepath` import in commit `15f348103bd1c21c8b69f8009f66ddb4d9a984c5`. The subsequent Actions run still reports all five jobs failed and publishes no artifacts; job-step arrays remain empty, so this does not establish whether the failure is runner initialization or a separate workflow-level problem. No local test execution is available in this session.
