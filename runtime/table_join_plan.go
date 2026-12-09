@@ -3071,7 +3071,10 @@ func buildJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOrderP
 	for cell := 1; cell < len(index.offsets); cell++ {
 		index.offsets[cell] += index.offsets[cell-1]
 	}
-	cursor := append([]int(nil), index.offsets[:cellCount]...)
+	// The optimizer validates relationCount <= 12 before building this index.
+	// Keep the per-cell write cursors on the stack to avoid a third heap allocation.
+	var cursor [12 * 12]int
+	copy(cursor[:cellCount], index.offsets[:cellCount])
 	for predicateID, predicate := range predicates {
 		leftCell := predicate.LeftRelation*relationCount + predicate.RightRelation
 		rightCell := predicate.RightRelation*relationCount + predicate.LeftRelation
