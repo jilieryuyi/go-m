@@ -1,3 +1,4 @@
+- [P10-1618 — Benchmark the production retention pipeline end to end](docs/P10-1618.md)
 - [P10-1617 — Benchmark reservation lifecycle with baseline protection](docs/P10-1617.md)
 - [P10-1616 — Measure full setup-to-reservation amortization](docs/P10-1616.md)
 - [P10-1615 — Lock eviction strategy equivalence to a linear event oracle](docs/P10-1615.md)
