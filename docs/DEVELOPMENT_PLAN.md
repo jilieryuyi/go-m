@@ -1207,5 +1207,5 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Measure bounded-plan work regret against the independent exhaustive connected-order oracle.
 - [x] Report per-step heuristic cardinality count and confidence coverage alongside plan regret.
 - [x] Verify repeated optimization is deterministic for both relation order and confidence lineage.
-- [ ] Extend the matrix with complete exact-frequency distributions and compare confidence profiles under mixed exact/heuristic evidence.
+- [x] Compare complete exact-frequency distributions with missing-frequency fixtures and verify the resulting confidence lineage.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
