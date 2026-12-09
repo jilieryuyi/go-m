@@ -354,6 +354,7 @@ func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records [
 		state.lastSwitchAt = record.LastSwitchAt
 		if record.Switched {
 			if !record.Accepted || !record.OutcomeDecision.AcceptCandidate ||
+				record.Comparison.Classification != "improvement" ||
 				record.CandidatePlanID == record.IncumbentPlanID {
 				return fmt.Errorf("Join adaptive decision history has invalid switch at sequence %d", record.Sequence)
 			}
