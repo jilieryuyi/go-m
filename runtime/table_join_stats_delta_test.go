@@ -401,10 +401,7 @@ func TestMergeJoinFrequencyHistogramInPlaceMatchesAllocatingReference(t *testing
 			append([]uint64(nil), removed...),
 			append([]uint64(nil), added...),
 		)
-		capacity := len(existing) + len(added)
-		if capacity > 0 {
-			capacity = rng.Intn(capacity+1)
-		}
+		capacity := len(existing) + rng.Intn(len(added)+1)
 		storage := make([]uint64, len(existing), capacity)
 		copy(storage, existing)
 		got := mergeJoinFrequencyHistogramInPlace(storage, append([]uint64(nil), removed...), append([]uint64(nil), added...))
