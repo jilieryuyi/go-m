@@ -120,6 +120,32 @@ func (journal *JoinAdaptiveDecisionJournal) Observe(
 	observedAt time.Time,
 	policy JoinAdaptiveDecisionJournalPolicy,
 ) (JoinAdaptiveDecisionRecord, error) {
+	return journal.observe(incumbent, candidate, observedAt, policy, nil)
+}
+
+// ObserveAndPersist records the decision through the repository before
+// mutating in-memory incumbent state. Repository failure leaves the journal
+// unchanged and safe to retry with the same execution evidence.
+func (journal *JoinAdaptiveDecisionJournal) ObserveAndPersist(
+	incumbent JoinExecutionReport,
+	candidate JoinExecutionReport,
+	observedAt time.Time,
+	policy JoinAdaptiveDecisionJournalPolicy,
+	repository JoinAdaptiveDecisionRepository,
+) (JoinAdaptiveDecisionRecord, error) {
+	if repository == nil {
+		return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join adaptive decision repository is nil")
+	}
+	return journal.observe(incumbent, candidate, observedAt, policy, repository.Append)
+}
+
+func (journal *JoinAdaptiveDecisionJournal) observe(
+	incumbent JoinExecutionReport,
+	candidate JoinExecutionReport,
+	observedAt time.Time,
+	policy JoinAdaptiveDecisionJournalPolicy,
+	persist func(JoinAdaptiveDecisionRecord) error,
+) (JoinAdaptiveDecisionRecord, error) {
 	if journal == nil {
 		return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join adaptive decision journal is nil")
 	}
@@ -206,6 +232,11 @@ func (journal *JoinAdaptiveDecisionJournal) Observe(
 			state.lastSwitchAt = observedAt
 			state.pendingCandidateID = ""
 			state.consecutiveWins = 0
+		}
+	}
+	if persist != nil {
+		if err := persist(record); err != nil {
+			return JoinAdaptiveDecisionRecord{}, fmt.Errorf("persist Join adaptive decision: %w", err)
 		}
 	}
 	state.nextSequence = record.Sequence
