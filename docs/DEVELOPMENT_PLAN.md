@@ -1,3 +1,12 @@
+# P10-1660 — NDV-only high-key-cardinality stress coverage
+
+- [x] Add differential coverage for 4,096 and 8,192 equality-statistics keys.
+- [x] Exercise two candidate/key aspect ratios: 128×4,096 and 64×8,192.
+- [x] Keep histogram maps absent to force the compact NDV-only Winner representation.
+- [x] Compare retained frontiers against the independent full-scan reference at capacities 16 and 32, with baseline reservation both enabled and disabled.
+- [ ] Run focused and full Go tests on a functioning runner.
+- [ ] Capture benchmem and heap profiles for NDV-only versus histogram-bearing workloads before claiming runtime memory savings.
+
 # P10-1659 — Compact NDV-only Join reservation winners
 
 - [x] Store NDV-only per-key winners in a compact value containing only the winner index and NDV.
