@@ -220,6 +220,12 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphReportsComponentsAndCycles(t *test
 	if stats.ConnectedComponentCount != 2 {
 		t.Fatalf("expected two weakly connected components, got %+v", stats)
 	}
+	if stats.LargestComponentNodeCount != 2 {
+		t.Fatalf("expected largest component size two, got %+v", stats)
+	}
+	if stats.MaxInDegree != 1 || stats.MaxOutDegree != 1 {
+		t.Fatalf("unexpected maximum degrees: %+v", stats)
+	}
 	if stats.DirectedBackEdgeCount != 1 {
 		t.Fatalf("expected one directed back edge, got %+v", stats)
 	}
@@ -246,5 +252,8 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphReportsSelfLoop(t *testing.T) {
 	}
 	if stats.DirectedBackEdgeCount != 1 {
 		t.Fatalf("expected self-loop to be counted as a back edge, got %+v", stats)
+	}
+	if stats.MaxInDegree != 1 || stats.MaxOutDegree != 1 {
+		t.Fatalf("self-loop should contribute to both degree maxima: %+v", stats)
 	}
 }
