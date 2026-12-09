@@ -2090,15 +2090,19 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 		return
 	}
 	groups := buildJoinOrderParetoFlatCompatibilityGroups(states, stats)
-	var frontier []joinOrderDPFrontierEntry
+	// Group ordering is based on compatibility keys, not group width. Reserve
+	// the largest frontier once so a later, wider group cannot force another
+	// backing-array allocation after earlier groups have already been pruned.
+	maxGroupWidth := 0
 	for _, group := range groups.groups {
-		width := group.end - group.start
-		if cap(frontier) < width {
-			frontier = make([]joinOrderDPFrontierEntry, 0, width)
-			if stats != nil { stats.FrontierBufferAllocations++ }
-		} else {
-			frontier = frontier[:0]
+		if width := group.end - group.start; width > maxGroupWidth {
+			maxGroupWidth = width
 		}
+	}
+	frontier := make([]joinOrderDPFrontierEntry, 0, maxGroupWidth)
+	if stats != nil && maxGroupWidth > 0 { stats.FrontierBufferAllocations++ }
+	for _, group := range groups.groups {
+		frontier = frontier[:0]
 		for index := group.start; index < group.end; index++ {
 			candidate := groups.entries[index]
 			dominated := false
