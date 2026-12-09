@@ -1,4 +1,4 @@
-- [P10-1781 — Snapshot waits for cross-instance recovery](docs/P10-1781.md)
+- [P10-1802 — Reject batch append after unrecoverable journal tail](docs/P10-1802.md)\n- [P10-1781 — Snapshot waits for cross-instance recovery](docs/P10-1781.md)
 - [P10-1780 — Concurrent snapshots during multi-workload appends](docs/P10-1780.md)
 - [P10-1779 — Append refresh after recovery sync failure](docs/P10-1779.md)
 - [P10-1778 — Concurrent recovery across instances](docs/P10-1778.md)
