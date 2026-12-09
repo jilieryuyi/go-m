@@ -2837,10 +2837,12 @@ func (heap *joinOrderFrontierEvictionHeap) removeAt(index int) joinOrderDPRanked
 	last := len(heap.items) - 1
 	delete(heap.index, removed.signature)
 	if index == last {
+		heap.items[last] = joinOrderDPRankedState{}
 		heap.items = heap.items[:last]
 		return removed
 	}
 	heap.items[index] = heap.items[last]
+	heap.items[last] = joinOrderDPRankedState{}
 	heap.items = heap.items[:last]
 	if index > 0 && heap.worse(heap.items[index], heap.items[(index-1)/2]) {
 		heap.up(index)
@@ -2868,10 +2870,12 @@ func (heap *joinOrderFrontierEvictionHeap) popWorst() (joinOrderDPRankedState, b
 	delete(heap.index, worst.signature)
 	last := size - 1
 	if last == 0 {
+		heap.items[0] = joinOrderDPRankedState{}
 		heap.items = heap.items[:0]
 		return worst, true
 	}
 	replacement := heap.items[last]
+	heap.items[last] = joinOrderDPRankedState{}
 	heap.items = heap.items[:last]
 	heap.items[0] = replacement
 	heap.down(0)
