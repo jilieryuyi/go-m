@@ -1,3 +1,4 @@
+- [P10-1844 — Atomically reserve RenameFields pair-processing workspaces](docs/P10-1844.md)
 - [P10-1843 — Atomically reserve RenameFields output and validation workspaces](docs/P10-1843.md)
 - [P10-1842 — Reserve RenameFields validation workspace before output construction](docs/P10-1842.md)
 - [P10-1841 — Atomic RenameFields pair-value budgeting](docs/P10-1841.md)
