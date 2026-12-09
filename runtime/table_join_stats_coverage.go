@@ -64,7 +64,14 @@ func ClassifyJoinOrderKeyStatistics(relation JoinOrderRelation, keys []string) J
 		var total uint64
 		valid := true
 		for _, count := range buckets {
-			if count == 0 || math.MaxUint64-total < count {
+			if count == 0 {
+				valid = false
+				break
+			}
+			if math.MaxUint64-total < count {
+				// Saturate rather than wrap: the reported coverage is still
+				// capped at 100%, while confidence remains Estimated.
+				total = math.MaxUint64
 				valid = false
 				break
 			}
