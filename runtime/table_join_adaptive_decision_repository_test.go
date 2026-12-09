@@ -139,3 +139,41 @@ func TestJoinAdaptiveDecisionStoreRejectsIncumbentLineageBreak(t *testing.T) {
 	wrong.WorkloadID=record.WorkloadID
 	if err:=store.Append(wrong);err==nil { t.Fatal("expected incumbent lineage break to be rejected") }
 }
+
+
+func TestJoinAdaptiveDecisionRestorePreservesCooldownCheckpointInBoundedSuffix(t *testing.T) {
+	start:=time.Date(2026,12,10,19,0,0,0,time.UTC)
+	journal:=&JoinAdaptiveDecisionJournal{}
+	policy:=JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:1,Cooldown:time.Hour,MaxHistory:2}
+	firstBase:=outcomeTestReport("base","base-1",[]int{0,1,2},[]uint64{100,0})
+	firstCandidate:=outcomeTestReport("candidate-a","candidate-a-1",[]int{2,0,1},[]uint64{80,0})
+	first,err:=journal.Observe(firstBase,firstCandidate,start,policy)
+	if err!=nil || !first.Switched { t.Fatalf("initial promotion: %+v %v",first,err) }
+	observeChallenger:=func(baseExec,candidateExec string,at time.Time) JoinAdaptiveDecisionRecord {
+		t.Helper()
+		base:=outcomeTestReport("candidate-a",baseExec,[]int{0,1,2},[]uint64{80,0})
+		candidate:=outcomeTestReport("candidate-b",candidateExec,[]int{2,0,1},[]uint64{60,0})
+		record,err:=journal.Observe(base,candidate,at,policy)
+		if err!=nil { t.Fatal(err) }
+		return record
+	}
+	observeChallenger("base-2","candidate-b-2",start.Add(10*time.Minute))
+	observeChallenger("base-3","candidate-b-3",start.Add(20*time.Minute))
+	history,err:=journal.Snapshot(first.WorkloadID)
+	if err!=nil || len(history)!=2 || history[0].LastSwitchAt!=start { t.Fatalf("bounded suffix lost cooldown checkpoint: %+v %v",history,err) }
+
+	restored:=&JoinAdaptiveDecisionJournal{}
+	if err:=restored.Restore(first.WorkloadID,history);err!=nil { t.Fatal(err) }
+	stillCooling:=func(at time.Time,baseExec,candidateExec string) JoinAdaptiveDecisionRecord {
+		t.Helper()
+		base:=outcomeTestReport("candidate-a",baseExec,[]int{0,1,2},[]uint64{80,0})
+		candidate:=outcomeTestReport("candidate-b",candidateExec,[]int{2,0,1},[]uint64{60,0})
+		record,err:=restored.Observe(base,candidate,at,policy)
+		if err!=nil { t.Fatal(err) }
+		return record
+	}
+	record:=stillCooling(start.Add(30*time.Minute),"base-4","candidate-b-4")
+	if record.Switched { t.Fatalf("restore bypassed active cooldown: %+v",record) }
+	record=stillCooling(start.Add(61*time.Minute),"base-5","candidate-b-5")
+	if !record.Switched { t.Fatalf("restored cooldown did not expire: %+v",record) }
+}
