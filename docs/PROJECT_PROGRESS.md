@@ -1,3 +1,13 @@
+## P10-1363 — Candidate rejection source lineage
+
+Enriched bounded Frontier rejection decisions with their generating parent
+state, relation-order prefix, added relation, connecting predicate indexes,
+and parent estimates. Capacity rejections include deterministic rank and
+retention budget; Pareto decisions retain the actual dominance witness. The
+256-decision hard cap remains, and unified Explain deep-copies the new slices.
+Tests cover ancestry, predicate connectivity, and capacity semantics. See
+`docs/P10-1363.md`. Go execution validation remains pending runner availability.
+
 ## P10-1362 — Selected Join DP lineage
 
 Added immutable parent-linked DP lineage for diagnostic optimizer runs. The
