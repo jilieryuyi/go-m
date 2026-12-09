@@ -1831,3 +1831,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Add explicit coverage for the lazy-cache boundary: no cache materialization when all candidates already carry signatures, and no eager O(candidate-count) signature array when only a small subset wins reservations.
 - [ ] Keep the existing 128-candidate / 4-256-key benchmark and add sparse-winner versus many-winner workloads; report allocations.
 - [ ] Run focused tests, full tests, race detector, vet, and repeated benchmarks on a functioning Go runner before claiming correctness or performance results.
+
+
+# P10-1561 — Signature workspace reuse regression coverage
+
+- [x] Add deterministic mixed-statistics fixtures with overlapping keys, candidate-specific keys, missing statistics, and duplicate states.
+- [x] Compare reused-workspace, fresh-workspace, and no-workspace reservation outputs across alternating NDV/Skew modes and frontier capacities.
+- [x] Add a source mutation regression case to detect stale signature entries when the same source index changes between calls.
+- [ ] Run focused tests and full CI; resolve any failures before extending the benchmark matrix.
