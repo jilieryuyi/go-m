@@ -91,6 +91,44 @@ func TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper(t *testing.T) 
 			os.Exit(124)
 		}
 		select {}
+	case "durable-before-publish":
+		var records []JoinAdaptiveDecisionRecord
+		if err := json.Unmarshal([]byte(os.Getenv(joinAdaptiveDecisionProcessCompactAppendBatchEnvV1)), &records); err != nil || len(records) != 1 {
+			os.Exit(125)
+		}
+		release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(filepath.Dir(path))
+		if err != nil {
+			os.Exit(126)
+		}
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		if err != nil {
+			_ = release()
+			os.Exit(127)
+		}
+		encoded, err := json.Marshal(records[0])
+		if err != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(128)
+		}
+		encoded = append(encoded, '\\n')
+		if _, err := file.Write(encoded); err != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(129)
+		}
+		if err := file.Sync(); err != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(130)
+		}
+		ready := os.Getenv("GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1")
+		if ready == "" || os.WriteFile(ready, []byte("ready"), 0600) != nil {
+			_ = file.Close()
+			_ = release()
+			os.Exit(131)
+		}
+		select {}
 	default:
 		os.Exit(116)
 	}
@@ -570,5 +608,82 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoversAfterProcessDiesMidAppend(t *
 	}
 	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != len(records) {
 		t.Fatalf("journal has %d JSONL records, want %d", got, len(records))
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryKeepsSyncedRecordAfterWriterDiesBeforePublish(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "process-durable-before-publish.jsonl")
+	records := makeAppendCloneFixture(t, "process-durable-before-publish", 3)
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal([]JoinAdaptiveDecisionRecord{records[1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := filepath.Join(dir, "durable-before-publish.ready")
+	command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+	command.Env = append(os.Environ(),
+		joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"=durable-before-publish",
+		joinAdaptiveDecisionProcessCompactAppendBatchEnvV1+"="+string(payload),
+		"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		"GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1="+ready,
+	)
+	if err := command.Start(); err != nil {
+		t.Fatalf("start durable append process: %v", err)
+	}
+	waitForWALJournalPathV1(t, ready, 5*time.Second)
+	if err := command.Process.Kill(); err != nil {
+		t.Fatalf("kill process after journal sync: %v", err)
+	}
+	if err := command.Wait(); err == nil {
+		t.Fatal("killed durable append process unexpectedly exited successfully")
+	}
+
+	recovery := &FileJoinAdaptiveDecisionRepository{path: path}
+	for attempt := 1; attempt <= 2; attempt++ {
+		repaired, err := recovery.RecoverInterruptedAppend()
+		if err != nil {
+			t.Fatalf("recovery attempt %d: %v", attempt, err)
+		}
+		if repaired {
+			t.Fatalf("recovery attempt %d unexpectedly modified a newline-terminated journal", attempt)
+		}
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after durable append process death: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 2 || history[0] != records[0] || history[1] != records[1] {
+		t.Fatalf("durable prefix after recovery=%+v, want first two records %+v", history, records[:2])
+	}
+	if err := reopened.Append(records[2]); err != nil {
+		t.Fatalf("append after durable-before-publish recovery: %v", err)
+	}
+	final, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("final reopen: %v", err)
+	}
+	history, err = final.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("final history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("final history[%d]=%+v, want %+v", i, history[i], record)
+		}
 	}
 }
