@@ -1,3 +1,4 @@
+- [P10-1693 — Reservation benchmark across Signature duplicate spreads](docs/P10-1693.md)
 - [P10-1692 — Differential verification of precomputed Signature spreads](docs/P10-1692.md)
 - [P10-1691 — Signature deduplication pressure benchmark](docs/P10-1691.md)
 - [P10-1690 — Remove small Winner index materialization](docs/P10-1690.md)
