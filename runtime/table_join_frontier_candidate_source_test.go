@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestJoinOrderFrontierCandidateSourceValueCopySharesBackingData(t *testing.T) {
 	states := []joinOrderDPState{{rows: 1, work: 10, order: []int{0, 1}}}
@@ -21,6 +24,40 @@ func TestJoinOrderFrontierCandidateSourceValueCopySharesBackingData(t *testing.T
 	}
 	if copied.workspace != source.workspace {
 		t.Fatal("value copy must retain the shared signature workspace")
+	}
+}
+
+func TestJoinOrderFrontierCandidateSourceWithoutWorkspace(t *testing.T) {
+	state := joinOrderDPState{
+		rows: 17,
+		work: 23,
+		order: []int{2, 1},
+		distinct: map[string]uint64{"customer": 7},
+		maxFrequency: map[string]uint64{"customer": 3},
+	}
+	source := joinOrderFrontierCandidateSource{states: []joinOrderDPState{state}}
+	got := source.at(0).signature
+	if want := joinOrderStateSignature(state); got != want {
+		t.Fatalf("source without workspace signature = %q, want %q", got, want)
+	}
+
+	// Exercise the adaptive bounded-cache branch without a workspace. It must
+	// remain equivalent to the direct path and must not require a scratch object.
+	states := make([]joinOrderDPState, 6)
+	for index := range states {
+		states[index] = state
+		states[index].rows += uint64(index)
+		states[index].work += uint64(index)
+		states[index].order = []int{index}
+	}
+	cached := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: states}, 4, false, nil,
+	)
+	uncached := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}, 4, false, nil,
+	)
+	if !reflect.DeepEqual(cached, uncached) {
+		t.Fatalf("bounded signature cache changed retention result: cached=%v uncached=%v", cached, uncached)
 	}
 }
 
