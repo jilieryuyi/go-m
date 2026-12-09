@@ -45,12 +45,13 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.RemoveFields record: %w", err)
 	}
-	if err := reserveRecordOperationStorage(context, "Record.RemoveFields",
+	// Reserve result-shape and lookup-map workspaces together so a
+	// rejected operation cannot retain only the first part of its budget.
+	if err := reserveRecordOperationStorage(context, "Record.RemoveFields workspaces",
 		int64(len(names)), 32,
-		int64(len(fields)), 64); err != nil {
-		return Value{}, err
-	}
-	if err := reserveRecordOperationStorage(context, "Record.RemoveFields lookup maps", int64(len(fields)), 32, int64(len(names)), 32); err != nil {
+		int64(len(fields)), 64,
+		int64(len(fields)), 32,
+		int64(len(names)), 32); err != nil {
 		return Value{}, err
 	}
 	present := make(map[string]struct{}, len(fields))
@@ -101,12 +102,14 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.SelectFields record: %w", err)
 	}
-	if err := reserveRecordOperationStorage(context, "Record.SelectFields",
+	// Reserve output-shape and lookup-map workspaces as one budget
+	// transaction. Missing-field output is counted and reserved separately
+	// after the index is built, but before result construction.
+	if err := reserveRecordOperationStorage(context, "Record.SelectFields workspaces",
 		int64(len(fields)), 48,
-		int64(len(names)), 64); err != nil {
-		return Value{}, err
-	}
-	if err := reserveRecordOperationStorage(context, "Record.SelectFields lookup maps", int64(len(fields)), 32, int64(len(names)), 32); err != nil {
+		int64(len(names)), 64,
+		int64(len(fields)), 32,
+		int64(len(names)), 32); err != nil {
 		return Value{}, err
 	}
 	byName := make(map[string]LazyRecordField, len(fields))
