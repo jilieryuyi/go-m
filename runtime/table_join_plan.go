@@ -2610,13 +2610,15 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 		}
 		state := joinOrderDPState{
 			rows: relation.Rows, order: []int{start},
-			lineage: &joinOrderDPLineage{relationIndex: start, rows: relation.Rows},
 			// Singleton states share immutable initial statistics maps.
 			// Transitions use copy-on-write, so branches only clone a map when
 			// a statistic actually changes.
 			distinct: initialDistinct,
 			maxFrequency: initialMaxFrequency,
 			valueFrequency: initialValueFrequency,
+		}
+		if diagnostics != nil {
+			state.lineage = &joinOrderDPLineage{relationIndex: start, rows: relation.Rows}
 		}
 		states[mask] = map[string]joinOrderDPState{signatureWorkspace.signature(state): state}
 	}
@@ -2885,11 +2887,13 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
 				history: appendJoinOrderDPHistoryWithCoverage(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence, stepCoverage),
-				lineage: &joinOrderDPLineage{
+			}
+			if diagnostics != nil {
+				next.lineage = &joinOrderDPLineage{
 					relationIndex: candidate,
 					predicateIndexes: append([]int(nil), connecting...),
 					rows: nextRows, work: nextWork, parent: state.lineage,
-				},
+				}
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
