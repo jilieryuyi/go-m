@@ -1,3 +1,7 @@
+## P10-1539 — Exact fixed-width Join skew comparison
+
+Replaced per-comparison `math/big.Int` cross multiplication for Join skew ratios with exact 192-bit arithmetic built from `bits.Mul64` and `bits.Add64`. Three uint64 factors fit in 192 bits, so lexicographic limb comparison preserves full-width ordering without overflow or big-integer allocations. Confidence popcount is also computed once per candidate during the combined P10-1538 scan. Added a 20,000-case big.Int oracle test and comparison benchmarks. CI still fails before runner allocation; tests and measurements remain unverified. Details: docs/P10-1539.md.
+
 ## P10-1538 — Combine Join frontier reservation scans
 
 The cardinality-reservation phase now collects confidence, smallest-cardinality, per-key NDV, and per-key low-skew candidates in one pass over the candidate source. The actual reservation calls retain their previous order and stable sorting, preserving protected-slot and eviction semantics. Added generated-versus-ranked differential coverage and a 512-candidate benchmark. CI runner allocation still fails before any steps execute; tests and benchmark results remain unverified. Details: docs/P10-1538.md.
