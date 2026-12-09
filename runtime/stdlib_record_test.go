@@ -939,7 +939,12 @@ func TestRecordTransformFieldsCombinedIndexPreservesUseNullOrder(t *testing.T) {
 }
 
 func TestRecordTransformFieldsCombinedIndexRejectsDuplicateNames(t *testing.T) {
-	_, err := evalWithStandardLibrary(t, `Record.TransformFields([a = 1], {{"a", each _ + 1}, {"a", each _ + 2}})`)
+	transform := evalWithStandardLibrary(t, "each _")
+	operations := ListValue(
+		ListValue(TextValue("a"), transform),
+		ListValue(TextValue("a"), transform),
+	)
+	_, err := transformRecordFields([]Value{lazyRecordValue([]LazyRecordField{{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}}), operations}, NewEvaluationContext())
 	if err == nil {
 		t.Fatal("TransformFields accepted duplicate operations for one field")
 	}
