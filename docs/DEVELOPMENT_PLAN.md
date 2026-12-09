@@ -1,3 +1,11 @@
+# P10-1631 — Validate reservation overlap benchmark matrix
+
+- [x] Verify every configured equality-key cardinality (4, 32, 128).
+- [x] Verify requested winner counts (1, 4, 16, 64), including clamping when winners exceed keys.
+- [x] Independently scan every key and confirm both maximum-NDV and minimum-skew winners match the fixture's designated candidate.
+- [x] Assert the number of distinct winners matches the intended overlap level.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and benchmark samples on a functioning Go runner.
+
 # P10-1499 — Skip sorting singleton histogram frequency sets
 
 - [x] Skip generic sorting for zero- and one-entry compact frequency lists.
