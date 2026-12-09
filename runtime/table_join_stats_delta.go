@@ -29,8 +29,13 @@ func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 // key vectors remain shared with current; changed distributions are detached
 // before mutation. The caller must ensure current is an immutable catalog view.
 func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinStatisticsDelta, shareUnchanged bool) (TableJoinStatistics, error) {
-	if err := ValidateTableJoinStatistics(current); err != nil {
-		return TableJoinStatistics{}, fmt.Errorf("current join statistics are invalid: %w", err)
+	// Catalog snapshots have already passed full validation at publication
+	// and are immutable. The private copy-on-write path validates only changed
+	// distributions; the public path must validate arbitrary caller input.
+	if !shareUnchanged {
+		if err := ValidateTableJoinStatistics(current); err != nil {
+			return TableJoinStatistics{}, fmt.Errorf("current join statistics are invalid: %w", err)
+		}
 	}
 
 	var result TableJoinStatistics
@@ -97,6 +102,9 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 			return TableJoinStatistics{}, fmt.Errorf("statistics delta must include add and remove distributions for complete key vector %q", key)
 		}
 		if shareUnchanged && len(added) == 0 && len(removed) == 0 {
+			if newRows != current.Relation.Rows {
+				return TableJoinStatistics{}, fmt.Errorf("statistics delta changes row count from %d to %d but leaves complete key vector %q unchanged", current.Relation.Rows, newRows, key)
+			}
 			continue
 		}
 		buckets := result.Relation.KeyFrequencyByValue[key]
@@ -163,8 +171,15 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		result.Relation.MaxKeyFrequency[key] = maximum
 	}
 	result.Relation.Rows = newRows
-	if err := ValidateTableJoinStatistics(result); err != nil {
-		return TableJoinStatistics{}, fmt.Errorf("updated join statistics are invalid: %w", err)
+	// Every changed vector has had its bucket totals, histogram, distinct
+	// count, and maximum recomputed above. Unchanged vectors are safe to reuse
+	// only when the relation row count is unchanged. Thus the trusted catalog
+	// path preserves the validated snapshot invariants without a second
+	// whole-snapshot histogram sort.
+	if !shareUnchanged {
+		if err := ValidateTableJoinStatistics(result); err != nil {
+			return TableJoinStatistics{}, fmt.Errorf("updated join statistics are invalid: %w", err)
+		}
 	}
 	return result, nil
 }
