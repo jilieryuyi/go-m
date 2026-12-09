@@ -86,12 +86,11 @@ func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, b
 func joinOrderKeyName(keys []string) string { return strings.Join(keys, "\x1f") }
 
  
-// joinOrderPredicateEqualityIsRedundant reports whether every equality pair
-// in predicate is already implied by equalities inside the joined prefix plus
-// the first predicate that admits candidate. Residual filters are deliberately
-// excluded: they remain independent predicates even when their key equality
-// is transitively implied.
-func joinOrderPredicateEqualityIsRedundant(candidate, firstIndex, predicateIndex int, prefix []int, predicates []JoinOrderPredicate) bool {
+// joinOrderRedundantConnectingEqualities builds the equality closure for the
+// joined prefix plus the first edge admitting candidate. It identifies extra
+// connecting edges whose equality conditions are already implied. Residual
+// filters remain independent and are never classified as redundant here.
+func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connecting, prefix []int, predicates []JoinOrderPredicate) map[int]bool {
 	parent := make(map[string]string)
 	var find func(string) string
 	find = func(value string) string {
@@ -119,32 +118,49 @@ func joinOrderPredicateEqualityIsRedundant(candidate, firstIndex, predicateIndex
 		return fmt.Sprintf("%d:%s", relation, key)
 	}
 	inPrefix := make(map[int]bool, len(prefix))
-	for _, relation := range prefix { inPrefix[relation] = true }
+	for _, relation := range prefix {
+		inPrefix[relation] = true
+	}
 	addPredicate := func(predicate JoinOrderPredicate) bool {
 		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
-		if !valid { return false }
+		if !valid {
+			return false
+		}
 		for i := range leftKeys {
 			union(keyID(predicate.LeftRelation, leftKeys[i]), keyID(predicate.RightRelation, rightKeys[i]))
 		}
 		return true
 	}
 	for index, predicate := range predicates {
-		if index == firstIndex { continue }
+		if index == firstIndex {
+			continue
+		}
 		if inPrefix[predicate.LeftRelation] && inPrefix[predicate.RightRelation] {
-			if !addPredicate(predicate) { return false }
+			if !addPredicate(predicate) {
+				return nil
+			}
 		}
 	}
-	if !addPredicate(predicates[firstIndex]) { return false }
-	predicate := predicates[predicateIndex]
-	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
-	if !valid { return false }
-	if predicate.LeftRelation != candidate && predicate.RightRelation != candidate { return false }
-	for i := range leftKeys {
-		if find(keyID(predicate.LeftRelation, leftKeys[i])) != find(keyID(predicate.RightRelation, rightKeys[i])) {
-			return false
-		}
+	if !addPredicate(predicates[firstIndex]) {
+		return nil
 	}
-	return true
+	redundant := make(map[int]bool, len(connecting)-1)
+	for _, predicateIndex := range connecting[1:] {
+		predicate := predicates[predicateIndex]
+		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+		if !valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) {
+			continue
+		}
+		implied := true
+		for i := range leftKeys {
+			if find(keyID(predicate.LeftRelation, leftKeys[i])) != find(keyID(predicate.RightRelation, rightKeys[i])) {
+				implied = false
+				break
+			}
+		}
+		redundant[predicateIndex] = implied
+	}
+	return redundant
 }
 
 func joinOrderPredicatePriority(predicate JoinOrderPredicate, relations []JoinOrderRelation, state joinOrderDPState, candidate int) (uint64, string) {
@@ -2814,11 +2830,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				joinOrderEstimatedDistinct(state.rows, existingNDV),
 				joinOrderEstimatedDistinct(relations[candidate].Rows, newNDV),
 			)
+			redundantConnectingEqualities := joinOrderRedundantConnectingEqualities(
+				candidate, connecting[0], connecting, state.order, predicates)
 			additionalEqualityFilter := false
 			for _, predicateIndex := range connecting[1:] {
 				predicate := predicates[predicateIndex]
-				redundantEquality := joinOrderPredicateEqualityIsRedundant(
-					candidate, connecting[0], predicateIndex, state.order, predicates)
+				redundantEquality := redundantConnectingEqualities[predicateIndex]
 				if !redundantEquality { additionalEqualityFilter = true }
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
 				priorRelation := predicate.LeftRelation
@@ -2838,6 +2855,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					factors = append(factors, joinSelectivityFactor{predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator})
 				}
 				joinedNDV = minUint64(joinedNDV, minUint64(estimatedPriorNDV, estimatedCandidateNDV))
+			}
+			if exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 {
+				joinedNDV = uint64(len(exactDistribution))
 			}
 			nextRows := applyJoinSelectivityFactors(estimate.Rows, factors)
 			if residualDistributionApplied && len(connecting) == 1 && len(factors) == 0 { nextRows = estimate.Rows }
