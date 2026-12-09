@@ -1,3 +1,5 @@
+P10-1775 follow-up: extended append lifecycle fault coverage to multi-record batches. A short write without an explicit error must become `io.ErrShortWrite` and roll back the entire batch; a post-sync close error must remain visible while an exact batch retry reloads disk state and avoids duplicate records. Details: `docs/P10-1775.md`.
+
 CI follow-up for P10-1775: Actions run 48399459160 reports all five jobs failed. The GitHub Jobs API returned no step details or log URLs for any job, so the failure cause remains unavailable. This does not establish that the new Go tests failed; local `go test`, `go test -race`, and static analysis remain necessary.
 
 ## P10-1775 — Append sync and close failure semantics
