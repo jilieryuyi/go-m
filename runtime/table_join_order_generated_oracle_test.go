@@ -9,17 +9,17 @@ import (
 // connected graph topologies with deterministic statistics and compares the
 // bounded DP against an independently enumerated complete-order oracle.
 // Keeping relation counts at six or below makes exhaustive enumeration cheap
-// while varying graph density, cardinalities, NDVs, and residual selectivity.
+// while varying graph density, cardinalities, NDVs, and residual selectivity. The expanded campaign includes seven-relation cases.
 func TestOptimizeInnerJoinOrderGeneratedAgainstExhaustiveOracle(t *testing.T) {
 	next := func(state *uint64) uint64 {
 		*state = *state*6364136223846793005 + 1442695040888963407
 		return *state
 	}
 
-	for seed := uint64(1); seed <= 48; seed++ {
+	for seed := uint64(1); seed <= 96; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
 			rng := seed
-			relationCount := 3 + int(next(&rng)%4)
+			relationCount := 3 + int(next(&rng)%5)
 			relations := make([]JoinOrderRelation, relationCount)
 			for i := range relations {
 				rows := uint64(80 + next(&rng)%920)
