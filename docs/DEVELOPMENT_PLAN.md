@@ -1,3 +1,13 @@
+# P10-1652 — Deduplicate winner indexes during shared Join scan
+
+- [x] Deduplicate NDV and Skew source indexes during the shared per-key winner-map traversal.
+- [x] Keep up to four distinct indexes in stack-local arrays; promote to a map and slice only after the fifth distinct winner.
+- [x] Size promoted storage from observed distinct winners rather than the total equality-key count.
+- [x] Preserve the first winner when a stage transitions from uniform to non-uniform.
+- [x] Extend independent-reference coverage across three-, four-, and five-winner cases to test both sides of the promotion threshold.
+- [ ] Run focused reservation differential tests, full runtime tests, race detector, vet, and winner benchmark matrix on a functioning Go runner.
+- [ ] Record ns/op, B/op, and allocs/op for partial-overlap and distinct-winner workloads before claiming a measured improvement.
+
 # P10-1651 — Share NDV and Skew winner-key traversal
 
 - [x] Traverse the per-key winner map once to classify NDV and Skew stages as uniform or non-uniform.
