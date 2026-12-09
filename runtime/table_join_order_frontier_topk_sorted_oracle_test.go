@@ -115,7 +115,7 @@ func TestJoinOrderFrontierTopKMatchesSortedOracle(t *testing.T) {
 	for index := range stableRank {
 		stableRank[index] = (index * 29) % 37
 	}
-	for _, count := range []int{3, 16, 33, 64, 129, 257} {
+	for _, count := range []int{3, 17, 33, 65, 129, 257} {
 		candidates := joinOrderFrontierRetentionOracleFixture(count)
 		for _, limit := range []int{1, 4, 16, 32, 64} {
 			for _, reserveBaseline := range []bool{false, true} {
