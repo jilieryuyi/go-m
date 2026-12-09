@@ -1,3 +1,4 @@
+- [P10-1598 — Preserve shared exact frequency distributions](docs/P10-1598.md)
 - [P10-1597 — Verify Join-order statistics copy-on-write](docs/P10-1597.md)
 - [P10-1596 — Retire completed Join-order DP states](docs/P10-1596.md)
 - [P10-1595 — Bound prefix equality closure cache growth](docs/P10-1595.md)
