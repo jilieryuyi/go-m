@@ -1,3 +1,12 @@
+# P10-1650 — Split NDV-only and histogram-backed winner scans
+
+- [x] Branch once per candidate on histogram availability.
+- [x] Keep the NDV-only key loop free of the per-key histogram-presence branch and frequency-map access.
+- [x] Preserve the histogram-backed NDV/Skew comparison path and its changed-value write behavior.
+- [x] Reuse the existing NDV-only three-source differential fixture and allocation benchmark matrix.
+- [ ] Execute differential tests, full runtime tests, race detector, vet, and benchmark matrix on a functioning Go runner.
+- [ ] Compare NDV-only and histogram-backed workloads before claiming a performance improvement.
+
 # P10-1649 — Hoist histogram detection out of the equality-key loop
 
 - [x] Load the candidate's maxFrequency map and evaluate its presence once per candidate.
