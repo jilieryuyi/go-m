@@ -2124,16 +2124,22 @@ func TestOptimizeInnerJoinOrderSparseAdjacencyIsStableAcrossPredicatePermutation
 		relations[i] = JoinOrderRelation{
 			Name: fmt.Sprintf("sparse_%02d", i),
 			Rows: uint64(800 + i*137),
-			DistinctKeys: map[string]uint64{"k": uint64(80 + i*11)},
-			MaxKeyFrequency: map[string]uint64{"k": uint64(6 + i)},
+			DistinctKeys: map[string]uint64{"k": uint64(80 + i*11), "k2": uint64(60 + i*7)},
+			MaxKeyFrequency: map[string]uint64{"k": uint64(6 + i), "k2": uint64(4 + i)},
 		}
 	}
 	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
 	for relation := 1; relation < relationCount; relation++ {
-		predicates = append(predicates, JoinOrderPredicate{
-			LeftRelation: relation - 1, RightRelation: relation,
-			LeftKey: "k", RightKey: "k",
-		})
+		predicates = append(predicates,
+			JoinOrderPredicate{
+				LeftRelation: relation - 1, RightRelation: relation,
+				LeftKey: "k", RightKey: "k",
+			},
+			JoinOrderPredicate{
+				LeftRelation: relation - 1, RightRelation: relation,
+				LeftKey: "k2", RightKey: "k2",
+			},
+		)
 	}
 	if shouldUseJoinOrderPredicatePairIndex(relationCount, predicates) {
 		t.Fatal("sparse chain fixture must exercise the adjacency fallback")
