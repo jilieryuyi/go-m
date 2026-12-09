@@ -1779,3 +1779,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Covers 25%, 50%, 75%, and 100% pair coverage, with one and four parallel predicates per represented pair.
 - Compares adjacency collection with hybrid selection including density check and CSR build cost; the benchmark explicitly does not claim to model amortization across multiple DP expansions.
 - Benchmark execution is pending because current Actions runs fail before job steps start.
+
+## P10-1442 — Amortized CSR index reuse benchmark
+
+- Added an amortized benchmark comparing adjacency collection with CSR construction once per simulated optimizer invocation and repeated index reuse.
+- Matrix covers relation counts 6/8/10/12, pair densities 25/50/75/100%, parallel predicate counts 1/4, and 1/4/16 collection expansions.
+- Benchmark setup includes CSR build in the timed invocation and reuses the same index for subsequent expansions; no timing result is claimed before runner execution.
+- Recent Actions failures include the runner smoke job with zero reported steps, so CI startup remains an infrastructure blocker requiring investigation.
