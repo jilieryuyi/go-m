@@ -160,9 +160,16 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 		if decision.DominatedBySignature == "" || len(decision.DominatorAncestry) == 0 {
 			return fmt.Errorf("Pareto rejection is missing its dominator witness")
 		}
+		if decision.DominatedBySignature == decision.Signature {
+			return fmt.Errorf("Pareto rejection cannot dominate itself")
+		}
 		last := decision.DominatorAncestry[len(decision.DominatorAncestry)-1]
 		if last.Signature != decision.DominatedBySignature {
 			return fmt.Errorf("dominator ancestry does not terminate at the dominator")
+		}
+		if last.EstimatedRows > decision.EstimatedRows || last.EstimatedWork > decision.EstimatedWork ||
+			(last.EstimatedRows == decision.EstimatedRows && last.EstimatedWork == decision.EstimatedWork) {
+			return fmt.Errorf("Pareto dominator estimates do not strictly dominate the candidate")
 		}
 		if len(decision.DominatorAncestry) > joinOrderFrontierExplainAncestryDepthLimit {
 			return fmt.Errorf("dominator ancestry exceeds its depth limit")
