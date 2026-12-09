@@ -979,9 +979,15 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 		capacity += len(singleKey) + 24
 	}
 	for _, key := range keys { capacity += len(key) + 24 }
+	// Derive the largest sortable distribution while estimating encoded
+	// capacity. This avoids a second full map traversal before value sorting.
+	maxValueCount := 0
 	for key, buckets := range state.valueFrequency {
 		capacity += len(key) + 24
 		for value := range buckets { capacity += len(value) + 24 }
+		if len(buckets) > maxValueCount && len(buckets) > 1 {
+			maxValueCount = len(buckets)
+		}
 	}
 	var encoded strings.Builder
 	encoded.Grow(capacity)
@@ -1061,12 +1067,6 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	// Singleton buckets are encoded directly below and never use the
 	// sorting scratch slice. Do not allocate that slice unless at least one
 	// distribution actually needs sorting.
-	maxValueCount := 0
-	for _, buckets := range state.valueFrequency {
-		if len(buckets) > maxValueCount && len(buckets) > 1 {
-			maxValueCount = len(buckets)
-		}
-	}
 	values := workspace.values[:0]
 	if cap(values) < maxValueCount { values = make([]string, 0, maxValueCount) }
 	appendValueDistribution := func(key string) {
