@@ -1250,11 +1250,10 @@ func compareJoinOrderDPStateRank(left, right joinOrderDPState, stableRank []int)
 	if left.work > right.work {
 		return 1
 	}
-	order := compareJoinOrderRelationOrder(left.order, right.order)
 	if len(stableRank) > 0 {
-		order = compareJoinOrderByStableRank(left.order, right.order, stableRank)
+		return compareJoinOrderByStableRank(left.order, right.order, stableRank)
 	}
-	return order
+	return compareJoinOrderRelationOrder(left.order, right.order)
 }
 
 // compareJoinOrderDPRankedState is the canonical total ordering for ranked
