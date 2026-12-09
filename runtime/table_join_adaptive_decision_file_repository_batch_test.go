@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -116,6 +117,57 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchEmptyIsNoop(t *testing.T) 
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("empty batch created journal: stat err=%v", err)
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRejectsTooManyRecordsBeforeFileMutation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oversized-count.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := make([]JoinAdaptiveDecisionRecord, maxJoinAdaptiveDecisionBatchRecords+1)
+	if err := repository.AppendBatch(records); err == nil {
+		t.Fatal("expected oversized batch record count to be rejected")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("oversized batch created journal: stat err=%v", err)
+	}
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRejectsEncodedByteLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oversized-bytes.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := makeAppendCloneFixture(t, "oversized-bytes-a", 1)[0]
+	second := makeAppendCloneFixture(t, "oversized-bytes-b", 1)[0]
+	payload := strings.Repeat("x", maxJoinAdaptiveDecisionBatchBytes/2+1024)
+	first.Reason = payload
+	second.Reason = payload
+	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{first, second}); err == nil {
+		t.Fatal("expected combined encoded batch byte limit to be enforced")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("oversized batch created journal: stat err=%v", err)
+	}
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendRejectsOversizedRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oversized-record.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := makeAppendCloneFixture(t, "oversized-single", 1)[0]
+	record.Reason = strings.Repeat("x", maxJoinAdaptiveDecisionRecordBytes+1)
+	if err := repository.Append(record); err == nil {
+		t.Fatal("expected oversized single record to be rejected")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("oversized record created journal: stat err=%v", err)
 	}
 }
 
