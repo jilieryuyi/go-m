@@ -131,10 +131,7 @@ func TestFileJoinAdaptiveDecisionRepositoryFailsClosedAcrossProcessesAfterRecove
 		t.Fatalf("recovery process should report the injected rollback failure without crashing: %v; output=%s", err, output)
 	}
 
-	next := record
-	next.Sequence++
-	next.ExecutionID = record.ExecutionID + "-after-recovery-failure"
-	raw, err := json.Marshal(next)
+	raw, err := json.Marshal(record)
 	if err != nil {
 		t.Fatal(err)
 	}
