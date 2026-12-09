@@ -190,6 +190,9 @@ type recordTransformOperation struct {
 }
 
 func transformRecordFields(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("Record.TransformFields requires record and transform operations")
+	}
 	if context == nil { context = NewEvaluationContext() }
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
@@ -505,6 +508,7 @@ func recordFieldOrDefault(args []Value, context *EvaluationContext) (Value, erro
 }
 
 func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
+	if len(args) < 1 { return Value{}, fmt.Errorf("Record.FieldCount requires record") }
 	record := args[0]
 	backing, ok := record.recordBackingValue()
 	if !ok { return Value{}, ErrTypeMismatch }
@@ -514,6 +518,7 @@ func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
 }
 
 func recordFieldNames(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 1 { return Value{}, fmt.Errorf("Record.FieldNames requires record") }
 	backing, ok := args[0].recordBackingValue()
 	if !ok { return Value{}, ErrTypeMismatch }
 	if context == nil { context = NewEvaluationContext() }
@@ -541,6 +546,7 @@ func recordFieldNames(args []Value, context *EvaluationContext) (Value, error) {
 // recordHasFields checks field existence without allocating replacement
 // thunks or forcing any field value. M accepts one name or a list of names.
 func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 2 { return Value{}, fmt.Errorf("Record.HasFields requires record and field names") }
 	backing, ok := args[0].recordBackingValue()
 	if !ok { return Value{}, ErrTypeMismatch }
 	if context == nil { context = NewEvaluationContext() }
@@ -585,6 +591,7 @@ func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, erro
 }
 
 func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 1 { return Value{}, fmt.Errorf("Record.FieldValues requires record") }
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
 	if context == nil { context = NewEvaluationContext() }
@@ -597,6 +604,9 @@ func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) 
 }
 
 func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("Record.FromList requires list and fields")
+	}
 	list := args[0]
 	if list.Kind() != KindList { return Value{}, fmt.Errorf("Record.FromList list: %w", ErrTypeMismatch) }
 	if context == nil { context = NewEvaluationContext() }
