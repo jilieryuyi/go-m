@@ -1435,3 +1435,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Benchmark CSR build-once/reuse-many across the full expansion sweep.
 - [ ] Run focused tests and repeated benchmarks on a functioning Go runner.
 - [ ] Use measured results to decide whether density dispatch should account for expected expansion count.
+
+## P10-1444 — CSR storage accounting and allocation benchmark
+
+- [x] Assert CSR offset and predicate-ID array lengths and capacities.
+- [x] Cover relation counts 3–12 and parallel-edge multiplicities 1/4/16.
+- [x] Add build/allocation benchmark across relation count, density, and parallel predicates.
+- [ ] Collect repeated benchmark results on a functioning runner; use measured allocations before changing index policy.
