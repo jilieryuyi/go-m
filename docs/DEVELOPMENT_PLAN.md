@@ -1,3 +1,11 @@
+# P10-1458 — Reuse histogram bucket key hashes
+
+- [x] Reuse the bucket key hash when computing the frequency-sensitive histogram entry fingerprint.
+- [x] Preserve the existing frequency fingerprint mixing sequence and final compatibility/content fingerprints.
+- [x] Add a reference-equivalence regression test for histogram key-set and content fingerprints.
+- [x] Extend fused grouping/summary equivalence fixtures to 512 and 1024 candidates.
+- [ ] Run Pareto tests, differential suites, race detector, vet, and benchmarks on a functioning runner.
+
 # P10-1457 — Reuse compatibility key fingerprints
 
 - [x] Reuse NDV and MaxFrequency key-set fingerprints already computed during flat compatibility-group construction.
