@@ -242,6 +242,37 @@ func TestRecordSelectFieldsUseNullBudgetsAppendedField(t *testing.T) {
 }
 
 
+func TestRecordSelectFieldsReservesMissingOutputBeforeConstructingSelectedOutput(t *testing.T) {
+	calls := 0
+	source := lazyRecordValue([]LazyRecordField{
+		{Name: "present", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(1), nil
+		})},
+	})
+	args := []Value{source, ListValue(TextValue("present"), TextValue("missing")), TextValue("UseNull")}
+	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
+	if _, err := recordSelectFields(args, baseline); err != nil {
+		t.Fatalf("baseline SelectFields: %v", err)
+	}
+	const missingOutputBytes = int64(96)
+	beforeOutput := baseline.BytesConsumed() - missingOutputBytes
+	if beforeOutput < 0 {
+		t.Fatalf("baseline consumed fewer than %d missing-output bytes: %d", missingOutputBytes, baseline.BytesConsumed())
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 20, beforeOutput+missingOutputBytes-1)
+	if _, err := recordSelectFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short missing-output reservation = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != beforeOutput {
+		t.Fatalf("rejected missing-output reservation consumed %d bytes, want %d", got, beforeOutput)
+	}
+	if calls != 0 {
+		t.Fatalf("SelectFields forced %d source values during preflight, want 0", calls)
+	}
+}
+
 func TestRecordSelectFieldsUseNullReservesAllMissingOutputsAtomically(t *testing.T) {
 	source := lazyRecordValue([]LazyRecordField{{Name: "present", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 		return NumberFromInt64(1), nil
