@@ -1,3 +1,12 @@
+# P10-1635 — Large randomized reservation differential matrix
+
+- [x] Add 192-candidate randomized frontiers with 16 sparse equality-key dimensions.
+- [x] Force frequent work/order rank ties to exercise lazy lexical-signature tie-breaks.
+- [x] Include exact duplicate states, sparse/zero frequency data, and uint64-boundary frequencies.
+- [x] Compare ranked, reused-workspace, and no-workspace sources against the independent full-scan reference.
+- [x] Cover frontier capacities 8/32/64 and baseline reservation on/off across 18 deterministic scenarios.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and reservation benchmarks on a functioning Go runner.
+
 # P10-1634 — Defer signature generation in reservation tie-breaks
 
 - [x] Compare stable scalar state rank before generating candidate signatures.
