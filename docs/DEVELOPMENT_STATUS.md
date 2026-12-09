@@ -1,3 +1,5 @@
+CI follow-up for P10-1777: Actions run 48400249061 completed with all five jobs marked failed. The Jobs API returned no step details or log URLs. The run therefore provides no actionable failure diagnostics. Local tests and race detection have not been executed in this session; do not interpret the CI result as a verified source-level regression.
+
 ## P10-1777 — Append and recovery serialization
 
 Added cross-instance coverage proving an append waits while interrupted-tail recovery owns the journal lifecycle gate, then appends against the repaired committed prefix. Added a recovery-sync-failure retry test proving the already-truncated prefix remains stable and a subsequent recovery is idempotent. See `docs/P10-1777.md`.
