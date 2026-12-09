@@ -1,3 +1,4 @@
+- [P10-1653 — Remove redundant Join winner deduplication](docs/P10-1653.md)
 - [P10-1652 — Deduplicate winner indexes during shared Join scan](docs/P10-1652.md)
 - [P10-1630 — Reservation winner-overlap benchmark](docs/P10-1630.md)
 - [P10-1629 — Isolate Skew Winner numerator reuse](docs/P10-1629.md)
