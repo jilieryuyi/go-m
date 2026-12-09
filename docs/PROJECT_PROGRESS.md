@@ -1,3 +1,13 @@
+## P10-1360 — Bounded candidate-level Frontier explanations
+
+Added individual candidate-level removal records at the real DP Pareto and
+Top-K boundaries. Pareto removals include a deterministic dominance witness;
+capacity removals distinguish rank cutoff from reservation displacement.
+Records include stable signature, relation order, rows/work, and reason, and
+are sorted deterministically. A hard 256-record cap bounds memory and omitted
+records are counted. Tests were authored; Go execution validation remains
+unverified. See `docs/P10-1360.md`.
+
 ## P10-1359 — Pareto frontier decision diagnostics
 
 Instrumented the real Join DP path to distinguish dominance pruning from
