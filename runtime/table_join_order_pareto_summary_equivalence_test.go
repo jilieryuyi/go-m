@@ -1,0 +1,79 @@
+package runtime
+
+import (
+	"fmt"
+	"testing"
+)
+
+// TestJoinOrderParetoSummarizedDominanceMatchesMeasured exercises the
+// summary-assisted predicate against the measured implementation over a
+// deterministic population with sparse and dense statistics domains.
+func TestJoinOrderParetoSummarizedDominanceMatchesMeasured(t *testing.T) {
+	seed := uint64(0x6d2b79f5a4c31e87)
+	next := func() uint64 {
+		seed = seed*6364136223846793005 + 1442695040888963407
+		return seed
+	}
+
+	const stateCount = 128
+	states := make([]joinOrderDPState, stateCount)
+	for i := range states {
+		state := joinOrderDPState{
+			rows:            next()%10000 + 1,
+			work:            next()%50000 + 1,
+			feedbackApplied: next()%2 == 0,
+			distinct:        make(map[string]uint64),
+			maxFrequency:    make(map[string]uint64),
+			valueFrequency:  make(map[string]map[string]uint64),
+		}
+		for key := 0; key < 12; key++ {
+			if next()%4 != 0 {
+				state.distinct[fmt.Sprintf("d%d", key)] = next() % 1000
+			}
+			if next()%4 != 0 {
+				state.maxFrequency[fmt.Sprintf("m%d", key)] = next() % 1000
+			}
+		}
+		for histogram := 0; histogram < 6; histogram++ {
+			if next()%4 == 0 {
+				continue
+			}
+			buckets := make(map[string]uint64)
+			for bucket := 0; bucket < 8; bucket++ {
+				if next()%3 != 0 {
+					buckets[fmt.Sprintf("b%d", bucket)] = next() % 1000
+				}
+			}
+			state.valueFrequency[fmt.Sprintf("h%d", histogram)] = buckets
+		}
+		states[i] = state
+	}
+
+	summaries := make([]joinOrderDPStateSummary, len(states))
+	for i := range states {
+		summaries[i] = summarizeJoinOrderDPState(states[i])
+	}
+
+	comparisons := 0
+	for left := range states {
+		for right := range states {
+			if left == right {
+				continue
+			}
+			measured := joinOrderDPStateDominatesMeasured(states[left], states[right], nil)
+			summarized := joinOrderDPStateDominatesSummarized(
+				states[left], states[right], summaries[left], summaries[right],
+			)
+			comparisons++
+			if measured != summarized {
+				t.Fatalf(
+					"dominance disagreement for pair (%d,%d): measured=%t summarized=%t left=%+v right=%+v",
+					left, right, measured, summarized, summaries[left], summaries[right],
+				)
+			}
+		}
+	}
+	if comparisons != stateCount*(stateCount-1) {
+		t.Fatalf("performed %d comparisons, want %d", comparisons, stateCount*(stateCount-1))
+	}
+}
