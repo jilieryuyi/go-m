@@ -198,8 +198,8 @@ func TestJoinAdaptiveDecisionRepositoryProcessAppendSnapshotHelper(t *testing.T)
 func TestFileJoinAdaptiveDecisionRepositoryCrossProcessRecoveryAppendSnapshotLifecycle(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "process-recovery-append-snapshot.jsonl")
 	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
-	committed := append(append([]byte(nil), encoded...), '\\n')
-	interrupted := append(append([]byte(nil), committed...), []byte("{\\"interrupted\\":")...)
+	committed := append(append([]byte(nil), encoded...), '\n')
+	interrupted := append(append([]byte(nil), committed...), []byte("{\"interrupted\":")...)
 	if err := os.WriteFile(path, interrupted, 0600); err != nil {
 		t.Fatal(err)
 	}
