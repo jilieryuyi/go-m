@@ -239,3 +239,7 @@ Added a repository-level test for a directory-sync failure after the compaction 
 ## P10-1756 — Append close failure after successful sync
 
 Added a fault-injection test for a successful append write and file Sync followed by a Close error. It verifies the helper reports the close error without implying the already-synced record was rolled back, and checks the durable bytes and close/sync counts. This is a lower-level helper test; end-to-end OS-backed retry injection remains outside this test. Test is committed but not executed; Actions has no actionable step logs. Details: `docs/P10-1756.md`.
+
+## P10-1757 — Concurrent multi-workload repository instances
+
+Added a concurrent integration test with three workload-specific writers and separate compactor/observer instances sharing one JSONL journal. Thirty-six sequential records per workload are appended concurrently while maintenance performs repeated compaction and snapshots. Reopen verifies each workload retains a continuous suffix, the newest sequence, and its independent retention bound. A 30-second deadline bounds deadlock/hang failures. Test is committed but not executed; no test/race success is claimed. Details: `docs/P10-1757.md`.
