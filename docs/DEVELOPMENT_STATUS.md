@@ -2310,3 +2310,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The comparator-law test now exercises the production comparator instead of a test-local duplicate, so future ordering changes are checked against the same code used by frontier retention.
 - Production ordering was refactored without changing its intended precedence: estimated work, stable relation order (when supplied; otherwise local relation order), then signature.
 - Validation and performance measurements remain pending; GitHub Actions must execute the Go jobs before this change is treated as verified. No performance improvement is claimed without benchmark results.
+
+
+## P10-1584 — Diagnostic frontier ranking uses compact indexes
+
+- Replaced the diagnostics-only shallow copy of the full `[]joinOrderDPRankedState` candidate slice with a `[]int` index slice sorted through the original candidate storage.
+- The rank-by-signature map and candidate-decision emission retain the same ordering and first-rank semantics, including duplicate signatures; the production comparator is reused directly.
+- This removes O(N) ranked-state struct copying from the explain/diagnostics path. It still allocates O(N) integer indexes and the rank map, so this is a representation/traffic reduction rather than a zero-allocation claim.
+- Added `BenchmarkJoinOrderDiagnosticRankRepresentation` at 128, 512, 2,048, and 8,192 candidates to compare copied-state sorting against index sorting with allocation reporting.
+- Validation and benchmark measurements remain pending. The implementation is not considered verified until Go tests, race checks, and the benchmark execute successfully in CI or a local Go environment.
