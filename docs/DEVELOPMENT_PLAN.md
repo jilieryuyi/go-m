@@ -1319,3 +1319,16 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Preserve bounded candidate signatures and explain individual retained/rejected candidates without changing selection (P10-1360).
 - [ ] Integrate frontier decisions into the combined Join Explain JSON report.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1360 — Bounded candidate-level Frontier explanations
+
+- [x] Capture actual Pareto-pruned candidate signatures and deterministic dominance witnesses.
+- [x] Capture actual capacity-rejected candidate signatures and stable reasons.
+- [x] Distinguish Top-K rank cutoff from reservation displacement.
+- [x] Add candidate relation order, estimated rows, and estimated work.
+- [x] Sort candidate decisions deterministically.
+- [x] Bound per-run candidate diagnostics to 256 and report omissions.
+- [x] Add tests for determinism, witness/reason integrity, cap enforcement, and plan equivalence.
+- [ ] Integrate candidate decisions into the unified Join Explain report.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
