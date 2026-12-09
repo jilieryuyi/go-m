@@ -1991,3 +1991,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare the complete sorted signature sequence under the same work/order/signature comparator.
 - [ ] Extend the fixture with stable-rank and duplicate-signature cases if a production index-backed representation is pursued.
 - [ ] Obtain runner-backed test and benchmark results before choosing a production representation.
+
+# P10-1580 — Stable-rank and duplicate-signature continuation coverage
+
+- [x] Add index-sort differential coverage using the same stable-rank comparison policy as production.
+- [x] Include repeated candidates with identical signatures and verify sorted order plus signature multiplicity.
+- [x] Extend the representation benchmark with a source-backed `stateAt` lookup comparator path.
+- [ ] Run unit tests and repeated benchmark samples on an allocated CI runner.
+- [ ] Use measured source-lookup overhead and allocation differences to decide whether an index-backed production representation is worthwhile.
