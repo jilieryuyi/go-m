@@ -495,9 +495,48 @@ func appendJoinAdaptiveDecisionBytesWithInfo(file joinAdaptiveDecisionAppendFile
 	return info, nil
 }
 
-// Append is the single-record convenience form of AppendBatch.
-func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptiveDecisionRecord) error {
-	return repository.AppendBatch([]JoinAdaptiveDecisionRecord{record})
+// Append validates, durably writes, and publishes one decision. The indexed
+// validation path avoids copying a retained workload history for single writes.
+func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptiveDecisionRecord) (retErr error) {
+	if repository == nil {
+		return fmt.Errorf("Join adaptive decision file repository is nil")
+	}
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
+	duplicate, err := repository.store.validateAppend(record)
+	if err != nil {
+		return err
+	}
+	if duplicate {
+		return nil
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		return fmt.Errorf("encode Join adaptive decision: %w", err)
+	}
+	encoded = append(encoded, '\n')
+	file, err := os.OpenFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return fmt.Errorf("open Join adaptive decision file for append: %w", err)
+	}
+	if _, err := verifyJoinAdaptiveDecisionJournalFile(repository.path, file); err != nil {
+		return errors.Join(err, file.Close())
+	}
+	info, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded)
+	if err != nil {
+		return err
+	}
+	if err := repository.store.Append(record); err != nil {
+		repository.invalidateLoadedMetadataLocked()
+		return fmt.Errorf("Join adaptive decision was durably appended but in-memory index update failed: %w", err)
+	}
+	repository.markLoadedFileCurrentFromInfoLocked(info)
+	return nil
 }
 
 // AppendBatch validates an ordered batch before touching the journal, writes
@@ -510,6 +549,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 	}
 	if len(records) == 0 {
 		return nil
+	}
+	if len(records) == 1 {
+		return repository.Append(records[0])
 	}
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
