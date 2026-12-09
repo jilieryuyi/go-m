@@ -621,6 +621,66 @@ func TestJoinOrderStateSignatureDistinguishesPathDependentStatistics(t *testing.
 }
 
 
+func TestJoinOrderStateSignatureIncludesAllPathDependentStatistics(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 100,
+		distinct: map[string]uint64{"0:id": 10},
+		maxFrequency: map[string]uint64{"0:id": 20, "1:untracked": 7},
+		valueFrequency: map[string]map[string]uint64{
+			"0:id": {"a": 6, "b": 4},
+		},
+	}
+	baseSignature := joinOrderStateSignature(base)
+	cases := []struct {
+		name string
+		mutate func(*joinOrderDPState)
+	}{
+		{name: "tracked maximum frequency", mutate: func(state *joinOrderDPState) {
+			state.maxFrequency["0:id"] = 19
+		}},
+		{name: "untracked maximum frequency", mutate: func(state *joinOrderDPState) {
+			state.maxFrequency["1:untracked"] = 6
+		}},
+		{name: "value frequency", mutate: func(state *joinOrderDPState) {
+			state.valueFrequency["0:id"]["a"] = 5
+		}},
+		{name: "feedback lineage", mutate: func(state *joinOrderDPState) {
+			state.feedbackApplied = true
+		}},
+		{name: "heuristic lineage", mutate: func(state *joinOrderDPState) {
+			state.heuristic = true
+		}},
+		{name: "confidence lineage", mutate: func(state *joinOrderDPState) {
+			state.confidenceLineage = 1
+		}},
+		{name: "evidence lineage", mutate: func(state *joinOrderDPState) {
+			state.evidenceLineage = 1
+		}},
+		{name: "coverage lineage", mutate: func(state *joinOrderDPState) {
+			state.coverageLineage = "01"
+		}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			state := joinOrderDPState{
+				rows: base.rows,
+				heuristic: base.heuristic,
+				confidenceLineage: base.confidenceLineage,
+				evidenceLineage: base.evidenceLineage,
+				coverageLineage: base.coverageLineage,
+				feedbackApplied: base.feedbackApplied,
+				distinct: map[string]uint64{"0:id": 10},
+				maxFrequency: map[string]uint64{"0:id": 20, "1:untracked": 7},
+				valueFrequency: map[string]map[string]uint64{"0:id": {"a": 6, "b": 4}},
+			}
+			test.mutate(&state)
+			if got := joinOrderStateSignature(state); got == baseSignature {
+				t.Fatalf("state signature did not distinguish changed %s", test.name)
+			}
+		})
+	}
+}
+
 func TestOptimizeInnerJoinOrderIsIndependentOfPredicateInputOrder(t *testing.T) {
 	relations := []JoinOrderRelation{
 		{Name: "orders", Rows: 10000, DistinctKeys: map[string]uint64{
