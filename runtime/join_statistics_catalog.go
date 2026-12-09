@@ -133,7 +133,7 @@ func (catalog *JoinStatisticsCatalog) Get(name string, sourceVersion uint64) (Jo
 		catalog.mu.RUnlock()
 		return JoinStatisticsSnapshot{}, false
 	}
-	 snapshot := entry.snapshot
+	snapshot := entry.snapshot
 	catalog.mu.RUnlock()
 	// Published snapshots are immutable inside the catalog. Clone after
 	// releasing the lock so large statistics maps do not block publishers.
@@ -534,7 +534,7 @@ func (catalog *JoinStatisticsCatalog) GetByRevision(name string, revision uint64
 		return JoinStatisticsSnapshot{}, false
 	}
 	snapshot := entry.snapshot
-	catalog.mu.Unlock()
+	catalog.mu.RUnlock()
 	return cloneJoinStatisticsSnapshot(snapshot), true
 }
 
