@@ -1,3 +1,4 @@
+- [P10-1603 — Lock down DP state signature identity](docs/P10-1603.md)
 - [P10-1602 — Isolate Join-order identity cache lifecycle](docs/P10-1602.md)
 - [P10-1601 — Verify Join-order identity encoding equivalence](docs/P10-1601.md)
 - [P10-1600 — Precompute Join-order relation identity prefixes](docs/P10-1600.md)
