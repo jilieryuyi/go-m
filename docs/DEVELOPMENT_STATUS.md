@@ -2278,3 +2278,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderContinuationIndexSortMatchesRankedSort` alongside the isolated benchmark. It compares the sorted signature sequence from full ranked records and compact source indexes for 1, 2, 128, 512, and 1024 candidates, using the same work/order/signature comparator.
 - The fixture deliberately gives each candidate a unique signature so the test checks exact ordering rather than relying on unspecified ordering among comparator-equal elements. Existing reservation differential tests remain responsible for duplicate-winner and stable-rank semantics.
 - No production representation change was made. CI/benchmark evidence is still required before selecting an implementation.
+
+## P10-1580 — Stable-rank and duplicate-signature continuation coverage
+
+- Added `TestJoinOrderContinuationIndexSortStableRankAndDuplicateSignatures`. It uses a non-identity stable-rank mapping, repeated identical candidate states/signatures, and verifies index-sorted output against ranked-record sorting, including signature multiplicity and comparator monotonicity.
+- Extended `BenchmarkJoinOrderContinuationRepresentation` with `compact_indexes_source_lookup`, which sorts indexes while retrieving ranked candidates through `joinOrderFrontierCandidateSource.stateAt`. This adds the source indirection absent from the direct-index microbenchmark.
+- Production reservation code remains unchanged. No benchmark winner or performance claim is made until runner-backed measurements are available.
