@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"sync/atomic"
 	"fmt"
 	"strconv"
 	"testing"
