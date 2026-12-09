@@ -77,3 +77,59 @@ func TestJoinOrderParetoSummarizedDominanceMatchesMeasured(t *testing.T) {
 		t.Fatalf("performed %d comparisons, want %d", comparisons, stateCount*(stateCount-1))
 	}
 }
+
+
+// TestJoinOrderParetoSummarizedDominanceMatchesMeasuredAtBoundaries covers
+// nil/empty maps, empty nested histograms, zero-valued statistics, and uint64
+// boundaries that are easy to miss in randomized fixtures.
+func TestJoinOrderParetoSummarizedDominanceMatchesMeasuredAtBoundaries(t *testing.T) {
+	states := []joinOrderDPState{
+		{},
+		{rows: 1, work: 1},
+		{rows: math.MaxUint64, work: math.MaxUint64},
+		{distinct: map[string]uint64{}},
+		{maxFrequency: map[string]uint64{}},
+		{valueFrequency: map[string]map[string]uint64{}},
+		{valueFrequency: map[string]map[string]uint64{"empty": {}}},
+		{
+			rows: math.MaxUint64, work: 0,
+			distinct: map[string]uint64{"zero": 0, "max": math.MaxUint64},
+			maxFrequency: map[string]uint64{"zero": 0, "max": math.MaxUint64},
+			valueFrequency: map[string]map[string]uint64{
+				"empty": {},
+				"limits": {"zero": 0, "max": math.MaxUint64},
+			},
+		},
+		{
+			rows: 0, work: math.MaxUint64, feedbackApplied: true,
+			distinct: map[string]uint64{"k": 1},
+			maxFrequency: map[string]uint64{"k": 1},
+			valueFrequency: map[string]map[string]uint64{"h": {"b": 1}},
+		},
+		{
+			rows: 0, work: math.MaxUint64, feedbackApplied: false,
+			distinct: map[string]uint64{"k": 1},
+			maxFrequency: map[string]uint64{"k": 1},
+			valueFrequency: map[string]map[string]uint64{"h": {"b": 1}},
+		},
+	}
+
+	summaries := make([]joinOrderDPStateSummary, len(states))
+	for i := range states {
+		summaries[i] = summarizeJoinOrderDPState(states[i])
+	}
+	for left := range states {
+		for right := range states {
+			if left == right {
+				continue
+			}
+			measured := joinOrderDPStateDominatesMeasured(states[left], states[right], nil)
+			summarized := joinOrderDPStateDominatesSummarized(
+				states[left], states[right], summaries[left], summaries[right],
+			)
+			if measured != summarized {
+				t.Errorf("boundary pair (%d,%d): measured=%t summarized=%t", left, right, measured, summarized)
+			}
+		}
+	}
+}
