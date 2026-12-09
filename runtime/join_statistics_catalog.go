@@ -556,6 +556,38 @@ func (catalog *JoinStatisticsCatalog) ApplyDeltaAndPublish(name string, expected
 	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
 }
 
+// ApplyDeltasAndPublish applies an ordered batch of exact row deltas to one
+// immutable snapshot and publishes only the final result. Intermediate states
+// remain private; any invalid delta aborts the batch without changing Catalog.
+// The batch is fenced by expectedRevision and advances the source version once.
+func (catalog *JoinStatisticsCatalog) ApplyDeltasAndPublish(
+	name string,
+	expectedRevision uint64,
+	newSourceVersion uint64,
+	deltas []TableJoinStatisticsDelta,
+) (uint64, bool, error) {
+	if len(deltas) == 0 {
+		return 0, false, fmt.Errorf("statistics delta batch must not be empty")
+	}
+	snapshot, ok := catalog.snapshotByRevision(name, expectedRevision)
+	if !ok {
+		return 0, false, nil
+	}
+	if newSourceVersion <= snapshot.SourceVersion {
+		return 0, false, fmt.Errorf("delta publication requires a newer source version than %d", snapshot.SourceVersion)
+	}
+
+	updated := snapshot.Statistics
+	for index, delta := range deltas {
+		next, err := applyTableJoinStatisticsDelta(updated, delta, true)
+		if err != nil {
+			return 0, false, fmt.Errorf("apply statistics delta %d/%d: %w", index+1, len(deltas), err)
+		}
+		updated = next
+	}
+	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
+}
+
 // GetByRevision returns a detached snapshot only when its catalog revision
 // matches the requested revision.
 func (catalog *JoinStatisticsCatalog) GetByRevision(name string, revision uint64) (JoinStatisticsSnapshot, bool) {
