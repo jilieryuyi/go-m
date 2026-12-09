@@ -166,6 +166,10 @@ func referenceJoinOrderReservation(
 }
 
 func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T) {
+	// Reuse one workspace across changing source permutations, capacities,
+	// and reservation settings. This exercises scratch-buffer lifecycle and
+	// source-index signature memoization independently of candidate order.
+	reusedWorkspace := new(joinOrderSignatureWorkspace)
 	for scenario := 0; scenario < 64; scenario++ {
 		candidateCount := 42 + scenario%7
 		candidates := make([]joinOrderDPRankedState, candidateCount)
@@ -245,6 +249,20 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 				permutedWant := referenceJoinOrderReservation(permuted, capacity, baseline, stableRank)
 				if !reflect.DeepEqual(permutedGot, permutedWant) {
 					t.Fatalf("scenario=%d capacity=%d baseline=%t: permuted optimized reservation differs from reference", scenario, capacity, baseline)
+				}
+				permutedStates := make([]joinOrderDPState, len(permuted))
+				for index := range permuted {
+					permutedStates[index] = permuted[index].state
+				}
+				reusedStateSource := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{
+						states: permutedStates,
+						workspace: reusedWorkspace,
+					}, capacity, baseline, stableRank,
+				)
+				if !reflect.DeepEqual(reusedStateSource, permutedWant) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: reused-workspace state-source reservation differs from permuted reference",
+						scenario, capacity, baseline)
 				}
 
 			}
