@@ -80,7 +80,7 @@ func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *Evalu
 
 func tableView(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) != 2 {
-		return Value{}, fmt.Errorf("Table.View requires a table and handlers record")
+		return Value{}, fmt.Errorf("%w: Table.View requires a table and handlers record", ErrInvalidArity)
 	}
 	source, ok := args[0].Table()
 	if !ok || source == nil {
