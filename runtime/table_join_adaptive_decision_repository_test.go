@@ -45,19 +45,25 @@ func TestJoinAdaptiveDecisionObserveAndPersistSurvivesJournalRecreation(t *testi
 func TestJoinAdaptiveDecisionStoreAppendIsIdempotentAndRejectsConflicts(t *testing.T) {
 	now:=time.Date(2026,12,10,14,0,0,0,time.UTC)
 	journal:=&JoinAdaptiveDecisionJournal{}
-	base:=outcomeTestReport("base","base-exec",[]int{0,1,2},[]uint64{100,0})
-	candidate:=outcomeTestReport("candidate","candidate-exec",[]int{2,0,1},[]uint64{80,0})
-	record,err:=journal.Observe(base,candidate,now,JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:2})
+	policy:=JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:3}
+	base1:=outcomeTestReport("base","base-exec-1",[]int{0,1,2},[]uint64{100,0})
+	candidate1:=outcomeTestReport("candidate","candidate-exec-1",[]int{2,0,1},[]uint64{80,0})
+	first,err:=journal.Observe(base1,candidate1,now,policy)
+	if err!=nil { t.Fatal(err) }
+	base2:=outcomeTestReport("base","base-exec-2",[]int{0,1,2},[]uint64{100,0})
+	candidate2:=outcomeTestReport("candidate","candidate-exec-2",[]int{2,0,1},[]uint64{80,0})
+	second,err:=journal.Observe(base2,candidate2,now.Add(time.Minute),policy)
 	if err!=nil { t.Fatal(err) }
 	store:=&JoinAdaptiveDecisionStore{}
-	if err:=store.Append(record);err!=nil { t.Fatal(err) }
-	if err:=store.Append(record);err!=nil { t.Fatalf("identical retry: %v",err) }
-	conflict:=record
+	if err:=store.Append(first);err!=nil { t.Fatal(err) }
+	if err:=store.Append(second);err!=nil { t.Fatal(err) }
+	if err:=store.Append(first);err!=nil { t.Fatalf("older identical retry: %v",err) }
+	conflict:=first
 	conflict.Reason="different record at same sequence"
 	if err:=store.Append(conflict);err==nil { t.Fatal("expected conflicting sequence to fail") }
-	duplicate:=record
-	duplicate.Sequence=2
-	duplicate.ObservedAt=now.Add(time.Minute)
+	duplicate:=first
+	duplicate.Sequence=3
+	duplicate.ObservedAt=now.Add(2*time.Minute)
 	if err:=store.Append(duplicate);err==nil { t.Fatal("expected duplicate execution evidence to fail") }
 }
 
