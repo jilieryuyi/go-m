@@ -98,95 +98,107 @@ type joinOrderEqualityNode struct {
 // joined prefix plus the first edge admitting candidate. It identifies extra
 // connecting edges whose equality conditions are already implied. Residual
 // filters remain independent and are never classified as redundant here.
-func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connecting, prefix []int, predicates []JoinOrderPredicate) []bool {
-	nodeIDs := make(map[joinOrderEqualityNode]int, 2*len(predicates))
-	parent := make([]int, 0, 2*len(predicates))
-	rank := make([]uint8, 0, 2*len(predicates))
-	nodeID := func(relation int, key string) int {
-		node := joinOrderEqualityNode{relation: relation, key: key}
-		if id, ok := nodeIDs[node]; ok {
-			return id
-		}
-		id := len(parent)
-		nodeIDs[node] = id
-		parent = append(parent, id)
-		rank = append(rank, 0)
-		return id
+type joinOrderEqualityClosure struct {
+	nodeIDs map[joinOrderEqualityNode]int
+	parent  []int
+	rank    []uint8
+}
+
+func newJoinOrderEqualityClosure(capacity int) *joinOrderEqualityClosure {
+	if capacity < 0 { capacity = 0 }
+	return &joinOrderEqualityClosure{
+		nodeIDs: make(map[joinOrderEqualityNode]int, capacity),
+		parent: make([]int, 0, capacity),
+		rank: make([]uint8, 0, capacity),
 	}
-	var find func(int) int
-	find = func(id int) int {
-		if parent[id] != id {
-			parent[id] = find(parent[id])
-		}
-		return parent[id]
+}
+
+func (closure *joinOrderEqualityClosure) clone() *joinOrderEqualityClosure {
+	if closure == nil { return nil }
+	copy := &joinOrderEqualityClosure{
+		nodeIDs: make(map[joinOrderEqualityNode]int, len(closure.nodeIDs)),
+		parent: append([]int(nil), closure.parent...),
+		rank: append([]uint8(nil), closure.rank...),
 	}
-	union := func(left, right int) {
-		leftRoot, rightRoot := find(left), find(right)
-		if leftRoot == rightRoot {
-			return
-		}
-		if rank[leftRoot] < rank[rightRoot] {
-			leftRoot, rightRoot = rightRoot, leftRoot
-		}
-		parent[rightRoot] = leftRoot
-		if rank[leftRoot] == rank[rightRoot] {
-			rank[leftRoot]++
-		}
+	for node, id := range closure.nodeIDs { copy.nodeIDs[node] = id }
+	return copy
+}
+
+func (closure *joinOrderEqualityClosure) nodeID(relation int, key string) int {
+	node := joinOrderEqualityNode{relation: relation, key: key}
+	if id, ok := closure.nodeIDs[node]; ok { return id }
+	id := len(closure.parent)
+	closure.nodeIDs[node] = id
+	closure.parent = append(closure.parent, id)
+	closure.rank = append(closure.rank, 0)
+	return id
+}
+
+func (closure *joinOrderEqualityClosure) find(id int) int {
+	if closure.parent[id] != id { closure.parent[id] = closure.find(closure.parent[id]) }
+	return closure.parent[id]
+}
+
+func (closure *joinOrderEqualityClosure) union(left, right int) {
+	leftRoot, rightRoot := closure.find(left), closure.find(right)
+	if leftRoot == rightRoot { return }
+	if closure.rank[leftRoot] < closure.rank[rightRoot] { leftRoot, rightRoot = rightRoot, leftRoot }
+	closure.parent[rightRoot] = leftRoot
+	if closure.rank[leftRoot] == closure.rank[rightRoot] { closure.rank[leftRoot]++ }
+}
+
+func (closure *joinOrderEqualityClosure) addPredicate(predicate JoinOrderPredicate) bool {
+	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+	if !valid { return false }
+	for i := range leftKeys {
+		closure.union(
+			closure.nodeID(predicate.LeftRelation, leftKeys[i]),
+			closure.nodeID(predicate.RightRelation, rightKeys[i]),
+		)
 	}
-	// The optimizer caps relation count at 12, so a compact membership
-	// mask avoids allocating a map for every candidate transition.
-	if firstIndex < 0 || firstIndex >= len(predicates) {
-		return nil
-	}
+	return true
+}
+
+// newJoinOrderPrefixEqualityClosure builds only the equalities internal to an
+// already joined prefix. The returned closure is read-only when shared by DP
+// candidates; each candidate clones it before adding its admission edge.
+func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredicate) *joinOrderEqualityClosure {
 	var prefixMask uint16
 	for _, relation := range prefix {
-		if relation < 0 || relation >= 16 {
-			return nil
-		}
+		if relation < 0 || relation >= 16 { return nil }
 		prefixMask |= uint16(1) << relation
 	}
 	inPrefix := func(relation int) bool {
 		return relation >= 0 && relation < 16 && prefixMask&(uint16(1)<<relation) != 0
 	}
-	addPredicate := func(predicate JoinOrderPredicate) bool {
-		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
-		if !valid {
-			return false
-		}
-		for i := range leftKeys {
-			union(
-				nodeID(predicate.LeftRelation, leftKeys[i]),
-				nodeID(predicate.RightRelation, rightKeys[i]),
-			)
-		}
-		return true
-	}
-	for index, predicate := range predicates {
-		if index == firstIndex {
-			continue
-		}
+	closure := newJoinOrderEqualityClosure(2 * len(predicates))
+	for _, predicate := range predicates {
 		if inPrefix(predicate.LeftRelation) && inPrefix(predicate.RightRelation) {
-			if !addPredicate(predicate) {
-				return nil
-			}
+			if !closure.addPredicate(predicate) { return nil }
 		}
 	}
-	if !addPredicate(predicates[firstIndex]) {
-		return nil
-	}
+	return closure
+}
+
+// joinOrderRedundantConnectingEqualitiesFromPrefix adds the candidate's first
+// edge to a private copy of the shared prefix closure, then checks which
+// additional candidate equalities are already implied.
+func joinOrderRedundantConnectingEqualitiesFromPrefix(candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
+	if firstIndex < 0 || firstIndex >= len(predicates) || prefixClosure == nil { return nil }
+	first := predicates[firstIndex]
+	if first.LeftRelation != candidate && first.RightRelation != candidate { return nil }
+	closure := prefixClosure.clone()
+	if !closure.addPredicate(first) { return nil }
 	redundant := make([]bool, len(predicates))
 	for _, predicateIndex := range connecting[1:] {
-		if predicateIndex < 0 || predicateIndex >= len(predicates) {
-			continue
-		}
+		if predicateIndex < 0 || predicateIndex >= len(predicates) { continue }
 		predicate := predicates[predicateIndex]
 		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
-		if !valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) {
-			continue
-		}
+		if !valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) { continue }
 		implied := true
 		for i := range leftKeys {
-			if find(nodeID(predicate.LeftRelation, leftKeys[i])) != find(nodeID(predicate.RightRelation, rightKeys[i])) {
+			if closure.find(closure.nodeID(predicate.LeftRelation, leftKeys[i])) !=
+				closure.find(closure.nodeID(predicate.RightRelation, rightKeys[i])) {
 				implied = false
 				break
 			}
@@ -194,6 +206,14 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 		redundant[predicateIndex] = implied
 	}
 	return redundant
+}
+
+// joinOrderRedundantConnectingEqualities retains the standalone entry point
+// used by tests and benchmarks; the optimizer reuses the prefix closure.
+func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connecting, prefix []int, predicates []JoinOrderPredicate) []bool {
+	if firstIndex < 0 || firstIndex >= len(predicates) { return nil }
+	prefixClosure := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+	return joinOrderRedundantConnectingEqualitiesFromPrefix(candidate, firstIndex, connecting, prefixClosure, predicates)
 }
 
 func joinOrderPredicatePriority(predicate JoinOrderPredicate, relations []JoinOrderRelation, state joinOrderDPState, candidate int) (uint64, string) {
@@ -2763,6 +2783,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		for _, signature := range signatures {
 			state := subsetStates[signature]
 			if len(state.order) == len(relations) { continue }
+			var prefixEqualityClosure *joinOrderEqualityClosure
+			prefixEqualityClosureBuilt := false
 			for candidate := range relations {
 			bit := uint64(1) << candidate
 			if mask&bit != 0 { continue }
@@ -2863,8 +2885,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			)
 			var redundantConnectingEqualities []bool
 			if len(connecting) > 1 {
-				redundantConnectingEqualities = joinOrderRedundantConnectingEqualities(
-					candidate, connecting[0], connecting, state.order, predicates)
+				if !prefixEqualityClosureBuilt {
+					prefixEqualityClosure = newJoinOrderPrefixEqualityClosure(state.order, predicates)
+					prefixEqualityClosureBuilt = true
+				}
+				redundantConnectingEqualities = joinOrderRedundantConnectingEqualitiesFromPrefix(
+					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
 			}
 			additionalEqualityFilter := false
 			for _, predicateIndex := range connecting[1:] {
