@@ -66,3 +66,53 @@ func TestFileJoinAdaptiveDecisionRepositoryCompactRejectsInvalidLimitWithoutMuta
 func fmtDecisionID(prefix string, index int) string {
 	return prefix + "-" + string(rune('a'+index))
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryIndexesSurviveReloadAndCompaction(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "indexed-decisions.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "file-index-reload", 4)
+	for _, record := range records {
+		if err := repository.Append(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	workloadID := records[0].WorkloadID
+	if got := len(repository.store.workloadIndexes[workloadID].bySequence); got != 4 {
+		t.Fatalf("live sequence index size=%d, want 4", got)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(reopened.store.workloadIndexes[workloadID].candidateExecutions); got != 4 {
+		t.Fatalf("reloaded candidate index size=%d, want 4", got)
+	}
+	dropped, err := reopened.Compact(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dropped != 2 {
+		t.Fatalf("compacted records=%d, want 2", dropped)
+	}
+	index := reopened.store.workloadIndexes[workloadID]
+	if index == nil || len(index.bySequence) != 2 || len(index.candidateExecutions) != 2 {
+		t.Fatalf("compacted workload index = %+v, want two sequence and candidate entries", index)
+	}
+
+	next := records[len(records)-1]
+	next.Sequence++
+	next.ObservedAt = next.ObservedAt.Add(1)
+	next.CandidateExecutionID = "file-index-after-compact"
+	next.Comparison.CandidateExecutionID = next.CandidateExecutionID
+	if err := reopened.Append(next); err != nil {
+		t.Fatalf("append after compact: %v", err)
+	}
+	if got := len(reopened.store.workloadIndexes[workloadID].bySequence); got != 3 {
+		t.Fatalf("post-compact sequence index size=%d, want 3", got)
+	}
+}
