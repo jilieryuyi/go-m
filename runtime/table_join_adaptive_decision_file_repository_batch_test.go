@@ -1197,3 +1197,110 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendRefreshesAfterRecoverySyncFailu
 		t.Fatalf("reopened snapshot=%+v err=%v, want both committed records", history, err)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentSnapshotsObserveOrderedPrefixesAcrossWorkloads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "concurrent-snapshot-workloads.jsonl")
+	firstWriter, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondWriter, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const recordsPerWorkload = 24
+	firstRecords := makeAppendCloneFixture(t, "snapshot-concurrent-workload-a", recordsPerWorkload)
+	secondRecords := makeAppendCloneFixture(t, "snapshot-concurrent-workload-b", recordsPerWorkload)
+
+	start := make(chan struct{})
+	writerErrors := make(chan error, 2)
+	var writers sync.WaitGroup
+	writers.Add(2)
+	for _, item := range []struct {
+		repository *FileJoinAdaptiveDecisionRepository
+		records []JoinAdaptiveDecisionRecord
+	}{
+		{firstWriter, firstRecords},
+		{secondWriter, secondRecords},
+	} {
+		item := item
+		go func() {
+			defer writers.Done()
+			<-start
+			for _, record := range item.records {
+				if err := item.repository.Append(record); err != nil {
+					writerErrors <- err
+					return
+				}
+			}
+			writerErrors <- nil
+		}()
+	}
+	close(start)
+
+	finished := make(chan struct{})
+	go func() {
+		writers.Wait()
+		close(finished)
+	}()
+	checkPrefix := func(workloadID string, expected []JoinAdaptiveDecisionRecord) {
+		t.Helper()
+		got, err := observer.Snapshot(workloadID)
+		if err != nil {
+			t.Fatalf("snapshot workload %q: %v", workloadID, err)
+		}
+		if len(got) > len(expected) {
+			t.Fatalf("snapshot workload %q has %d records, maximum %d", workloadID, len(got), len(expected))
+		}
+		for i := range got {
+			if got[i] != expected[i] {
+				t.Fatalf("snapshot workload %q is not an ordered prefix at index %d", workloadID, i)
+			}
+		}
+	}
+	for {
+		checkPrefix(firstRecords[0].WorkloadID, firstRecords)
+		checkPrefix(secondRecords[0].WorkloadID, secondRecords)
+		select {
+		case <-finished:
+			goto writersFinished
+		default:
+		}
+	}
+writersFinished:
+	for i := 0; i < 2; i++ {
+		if err := <-writerErrors; err != nil {
+			t.Fatalf("concurrent writer failed: %v", err)
+		}
+	}
+	checkPrefix(firstRecords[0].WorkloadID, firstRecords)
+	checkPrefix(secondRecords[0].WorkloadID, secondRecords)
+
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := countJoinAdaptiveDecisionJSONLLines(contents), 2*recordsPerWorkload; got != want {
+		t.Fatalf("journal line count=%d, want %d", got, want)
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range [][]JoinAdaptiveDecisionRecord{firstRecords, secondRecords} {
+		got, err := reopened.Snapshot(expected[0].WorkloadID)
+		if err != nil || len(got) != len(expected) {
+			t.Fatalf("reopened workload %q history length=%d err=%v", expected[0].WorkloadID, len(got), err)
+		}
+		for i := range expected {
+			if got[i] != expected[i] {
+				t.Fatalf("reopened workload %q history differs at index %d", expected[0].WorkloadID, i)
+			}
+		}
+	}
+}
