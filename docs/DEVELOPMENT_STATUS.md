@@ -2112,3 +2112,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The previous skew eligibility rule is retained: zero frequency, zero NDV, or zero rows cannot produce a skew candidate. Max-frequency-only keys without a corresponding NDV remain ignored.
 - Added a bounded-frontier regression that forces the highest-NDV and least-skew representatives to differ, while also protecting the smallest-row candidate.
 - This is an algorithmic reduction in per-key map accesses, not a measured speedup claim. Runtime tests and allocation/latency benchmarks remain pending a functioning Go runner.
+
+
+## P10-1556 — Compact continuation signature index
+
+- Replaced the temporary `map[string]joinOrderDPRankedState` with `map[string]int`. The reusable continuation slice now owns the candidate records; duplicate signatures update the existing indexed slot, preserving the previous last-winner behavior.
+- The same index and slice are cleared/reused between NDV and Skew stages. Their independent sorting and reservation order remain unchanged.
+- Added a regression where one candidate provides the preferred continuation for multiple future keys, ensuring it is retained once and can displace ordinary Top-K while preserving the minimum-row candidate.
+- This reduces the size of temporary map values and removes the map-to-slice copy pass by construction; actual allocation/latency impact remains unmeasured pending a functioning Go runner.
