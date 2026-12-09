@@ -69,6 +69,9 @@ func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutio
 	if calibration.SampleCount <= 0 || calibration.SampleCount != len(calibration.ExecutionIDs) {
 		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration sample count does not match execution identities")
 	}
+	if calibration.TimestampedSampleCount < 0 || calibration.TimestampedSampleCount > calibration.SampleCount {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration timestamped sample count is outside the sample count")
+	}
 	seen := make(map[string]struct{}, len(calibration.ExecutionIDs))
 	for _, id := range calibration.ExecutionIDs {
 		if id == "" {
