@@ -1250,7 +1250,7 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add an optional maximum median-relative-error guardrail to calibration assessment.
 - [x] Use overflow-safe integer arithmetic and saturate unrepresentable percentages at uint64 max.
 - [x] Test over/under-estimation, opt-in rejection, and uint64 boundary behavior.
-- [ ] Add per-stage evidence provenance to public assessment and feedback lineage.
+- [x] Add per-stage evidence provenance to public assessment and feedback lineage (implemented in P10-1354).
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
 
 
