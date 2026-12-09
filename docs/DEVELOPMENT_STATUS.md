@@ -1,3 +1,9 @@
+## P10-1874 — Concurrent Nested Expand byte-budget failure isolation
+
+Added an M-source concurrency regression for two independent NestedJoin/Expand consumers: one fails its fixed working-set reservation under a constrained byte budget while the sibling traverses all rows. The test verifies zero retained bytes after failure, uninterrupted sibling ordering and EOF, and complete retry of the failed iterator with a fresh context. See `docs/P10-1874.md`.
+
+Validation has not yet been executed locally. No passing CI result is claimed.
+
 CI follow-up for P10-1781: Actions run 48401295465 reports all five jobs failed. The Jobs API returned no step details or log URLs, so the failure cause cannot be established from available metadata. Local unit tests, fuzz campaigns, static analysis, and race detection have not been executed in this session.
 
 ## P10-1781 — Snapshot waits for cross-instance recovery
