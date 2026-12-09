@@ -38,33 +38,59 @@ func TestJoinOrderIdentityCacheCapacityEmptyInput(t *testing.T) {
 	}
 }
 
-func BenchmarkJoinOrderIdentityCacheCapacity(b *testing.B) {
+func BenchmarkJoinOrderIdentityCacheAllocation(b *testing.B) {
+	type identity struct { relation int; key string }
 	for _, width := range []int{8, 64, 256, 1024} {
-		b.Run(strconv.Itoa(width)+"_keys", func(b *testing.B) {
-			relation := JoinOrderRelation{
-				DistinctKeys: make(map[string]uint64, width),
-				MaxKeyFrequency: make(map[string]uint64, width/2),
-				KeyFrequencyHistogram: make(map[string][]uint64, width/4),
-				KeyFrequencyByValue: make(map[string]map[string]uint64, width/4),
+		relation := JoinOrderRelation{
+			DistinctKeys: make(map[string]uint64, width),
+			MaxKeyFrequency: make(map[string]uint64, width/2),
+			KeyFrequencyHistogram: make(map[string][]uint64, width/4),
+			KeyFrequencyByValue: make(map[string]map[string]uint64, width/4),
+		}
+		for i := 0; i < width; i++ {
+			key := "key-" + strconv.Itoa(i)
+			relation.DistinctKeys[key] = uint64(i + 1)
+			if i%2 == 0 { relation.MaxKeyFrequency[key] = uint64(i + 1) }
+			if i%4 == 0 {
+				relation.KeyFrequencyHistogram[key] = []uint64{uint64(i + 1)}
+				relation.KeyFrequencyByValue[key] = map[string]uint64{"v": uint64(i + 1)}
 			}
-			for i := 0; i < width; i++ {
-				key := "key-" + strconv.Itoa(i)
-				relation.DistinctKeys[key] = uint64(i + 1)
-				if i%2 == 0 { relation.MaxKeyFrequency[key] = uint64(i + 1) }
-				if i%4 == 0 {
-					relation.KeyFrequencyHistogram[key] = []uint64{uint64(i + 1)}
-					relation.KeyFrequencyByValue[key] = map[string]uint64{"v": uint64(i + 1)}
-				}
-			}
-			relations := []JoinOrderRelation{relation}
-			predicates := make([]JoinOrderPredicate, width/4)
-			for i := range predicates {
-				predicates[i] = JoinOrderPredicate{LeftRelation: 0, RightRelation: 0, LeftKeys: []string{"key-" + strconv.Itoa(i*4)}, RightKeys: []string{"key-" + strconv.Itoa(i*4+1)}}
-			}
+		}
+		relations := []JoinOrderRelation{relation}
+		predicates := make([]JoinOrderPredicate, width/4)
+		for i := range predicates {
+			predicates[i] = JoinOrderPredicate{LeftRelation: 0, RightRelation: 0, LeftKeys: []string{"key-" + strconv.Itoa(i*4)}, RightKeys: []string{"key-" + strconv.Itoa(i*4+1)}}
+		}
+		b.Run(strconv.Itoa(width)+"_keys/legacy_hint", func(b *testing.B) {
 			b.ReportAllocs()
-			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				_ = joinOrderIdentityCacheCapacity(relations, predicates)
+				cache := make(map[identity]string, len(predicates)*4)
+				for key := range relation.DistinctKeys { cache[identity{0,key}] = key }
+				for key := range relation.MaxKeyFrequency { cache[identity{0,key}] = key }
+				for key := range relation.KeyFrequencyHistogram { cache[identity{0,key}] = key }
+				for key := range relation.KeyFrequencyByValue { cache[identity{0,key}] = key }
+				for _, predicate := range predicates {
+					left, right, _ := joinOrderPredicateKeys(predicate)
+					for _, key := range left { cache[identity{predicate.LeftRelation,key}] = key }
+					for _, key := range right { cache[identity{predicate.RightRelation,key}] = key }
+				}
+				if len(cache) == 0 { b.Fatal("cache unexpectedly empty") }
+			}
+		})
+		b.Run(strconv.Itoa(width)+"_keys/metadata_hint", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				cache := make(map[identity]string, joinOrderIdentityCacheCapacity(relations, predicates))
+				for key := range relation.DistinctKeys { cache[identity{0,key}] = key }
+				for key := range relation.MaxKeyFrequency { cache[identity{0,key}] = key }
+				for key := range relation.KeyFrequencyHistogram { cache[identity{0,key}] = key }
+				for key := range relation.KeyFrequencyByValue { cache[identity{0,key}] = key }
+				for _, predicate := range predicates {
+					left, right, _ := joinOrderPredicateKeys(predicate)
+					for _, key := range left { cache[identity{predicate.LeftRelation,key}] = key }
+					for _, key := range right { cache[identity{predicate.RightRelation,key}] = key }
+				}
+				if len(cache) == 0 { b.Fatal("cache unexpectedly empty") }
 			}
 		})
 	}
