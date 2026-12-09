@@ -67,6 +67,28 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 	// but its immutable statistics payload can be shared wholesale. Validate
 	// the complete delta shape before returning so missing or extra vectors do
 	// not become silently accepted merely because all row changes are zero.
+	if !shareUnchanged && delta.RowsAdded == 0 && delta.RowsRemoved == 0 {
+		vectorCount := len(current.CompleteKeyVectors)
+		if len(delta.AddedKeyFrequencyByValue) != vectorCount || len(delta.RemovedKeyFrequencyByValue) != vectorCount {
+			return TableJoinStatistics{}, fmt.Errorf("statistics delta must contain exactly %d complete key vectors", vectorCount)
+		}
+		for _, vector := range current.CompleteKeyVectors {
+			key := joinOrderKeyName(vector)
+			added, hasAdded := delta.AddedKeyFrequencyByValue[key]
+			removed, hasRemoved := delta.RemovedKeyFrequencyByValue[key]
+			if !hasAdded || !hasRemoved {
+				return TableJoinStatistics{}, fmt.Errorf("statistics delta must include add and remove distributions for complete key vector %q", key)
+			}
+			if len(added) != 0 || len(removed) != 0 {
+				return TableJoinStatistics{}, fmt.Errorf("zero-row statistics delta contains frequency changes for complete key vector %q", key)
+			}
+		}
+		// The public API promises a detached result. Clone once after validating
+		// the complete no-op shape instead of entering the per-vector mutation
+		// and histogram maintenance loop.
+		return cloneTableJoinStatistics(current), nil
+	}
+
 	if shareUnchanged && delta.RowsAdded == 0 && delta.RowsRemoved == 0 {
 		vectorCount := len(current.CompleteKeyVectors)
 		if len(delta.AddedKeyFrequencyByValue) != vectorCount || len(delta.RemovedKeyFrequencyByValue) != vectorCount {
