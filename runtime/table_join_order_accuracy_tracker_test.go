@@ -294,3 +294,71 @@ func TestJoinOrderAccuracyTrackerConcurrentDuplicateExecutionHasSingleWinner(t *
 		}
 	}
 }
+
+
+func TestJoinOrderAccuracyTrackerRejectsZeroCardinalityEvidenceBeforePlanBias(t *testing.T) {
+	relations, predicates, baseline, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(8)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A non-zero estimate against an observed zero cardinality is represented
+	// by MaxUint64 error. It must never pass an ordinary finite accuracy gate.
+	actual := make([]uint64, len(baseline.EstimatedRowsAfterStep))
+	for execution := 0; execution < 3; execution++ {
+		feedback, feedbackErr := NewJoinExecutionFeedbackForExecution(
+			planID, fmt.Sprintf("zero-cardinality-%d", execution), actual,
+		)
+		if feedbackErr != nil {
+			t.Fatal(feedbackErr)
+		}
+		if observeErr := tracker.Observe(planID, relations, predicates, baseline, feedback); observeErr != nil {
+			t.Fatal(observeErr)
+		}
+	}
+
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	stageFeedback := make([]JoinOrderStageFeedback, len(baseline.EstimatedRowsAfterStep))
+	for stage := range stageFeedback {
+		fingerprint, fingerprintErr := joinOrderStageFingerprint(
+			relations, predicates, baseline.RelationOrder[:stage+2],
+		)
+		if fingerprintErr != nil {
+			t.Fatal(fingerprintErr)
+		}
+		stageFeedback[stage] = JoinOrderStageFeedback{
+			StageFingerprint: fingerprint,
+			SampleCount:      3,
+			ObservedRows:     1,
+			WeightPercent:    100,
+			ObservedAt:       now,
+		}
+	}
+
+	got, err := OptimizeInnerJoinOrderWithAccuracyTracker(
+		relations, predicates, stageFeedback, tracker,
+		JoinOrderStageFeedbackPolicy{Now: now, MaxAge: time.Hour},
+		JoinOrderAdaptiveFeedbackPolicy{
+			MinAccuracySamples:                 3,
+			MaxMeanAbsoluteErrorPercent:        1000,
+			MaxP95AbsoluteErrorPercent:         1000,
+			MaxMaximumAbsoluteErrorPercent:     1000,
+			MaxEstimatedWorkRegressionPercent:  0,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.EstimatedWork != baseline.EstimatedWork {
+		t.Fatalf("zero-cardinality feedback changed baseline work: got %d want %d", got.EstimatedWork, baseline.EstimatedWork)
+	}
+	if fmt.Sprint(got.RelationOrder) != fmt.Sprint(baseline.RelationOrder) {
+		t.Fatalf("zero-cardinality feedback changed baseline order: got %v want %v", got.RelationOrder, baseline.RelationOrder)
+	}
+	for fingerprint, accuracy := range tracker.Snapshot() {
+		if accuracy.MaxAbsoluteErrorPercent != ^uint64(0) {
+			t.Fatalf("stage %s lost infinite zero-cardinality error: %+v", fingerprint, accuracy)
+		}
+	}
+}
