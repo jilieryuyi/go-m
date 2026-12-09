@@ -126,3 +126,51 @@ func TestOptimizeInnerJoinOrderMaterializesCompoundEvidence(t *testing.T) {
 		t.Fatalf("compound plan evidence=%v, want [compound]", plan.CardinalityEvidenceAfterStep)
 	}
 }
+
+
+func TestJoinOrderEvidenceCoverageHistoryMaterializesInExecutionOrder(t *testing.T) {
+	history := appendJoinOrderDPHistoryWithCoverage(nil, 100, 10, 1, true, false, JoinCardinalityEvidenceExact, 10000)
+	history = appendJoinOrderDPHistoryWithCoverage(history, 40, 8, 2, false, true, JoinCardinalityEvidenceUnavailable, 5000)
+	history = appendJoinOrderDPHistoryWithCoverage(history, 20, 4, 1, false, true, JoinCardinalityEvidenceCompound, 0)
+	got := materializeJoinOrderEvidenceCoverage(history)
+	want := []uint16{10000, 5000, 0}
+	if len(got) != len(want) {
+		t.Fatalf("coverage lineage length=%d, want %d: %v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("coverage[%d]=%d, want %d", i, got[i], want[i])
+		}
+	}
+}
+
+func TestJoinOrderCoverageLineageParticipatesInStateIdentityAndDominance(t *testing.T) {
+	base := joinOrderDPState{
+		rows: 100, work: 200, order: []int{0, 1},
+		distinct: map[string]uint64{"k": 10},
+		confidenceLineage: 1,
+		evidenceLineage: uint64(JoinCardinalityEvidenceEstimated),
+		coverageLineage: string([]byte{0x13, 0x88}), // 50.00%
+	}
+	otherCoverage := base
+	otherCoverage.coverageLineage = string([]byte{0x27, 0x10}) // 100.00%
+	if joinOrderStateSignature(base) == joinOrderStateSignature(otherCoverage) {
+		t.Fatal("different evidence coverage collapsed to one state signature")
+	}
+	if joinOrderDPStateDominates(base, otherCoverage) || joinOrderDPStateDominates(otherCoverage, base) {
+		t.Fatal("states with different evidence coverage must not dominate one another")
+	}
+}
+
+func TestJoinOrderTransitionEvidenceCoverageUsesConservativeInputMinimum(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "prior", Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{"id": {"a": 5}}},
+		{Name: "candidate", Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{"id": {"a": 7}}},
+	}
+	state := joinOrderDPState{rows: 10, order: []int{0}}
+	got := joinOrderTransitionEvidenceCoverage(state, 1, []int{0},
+		[]JoinOrderPredicate{{LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id"}}, relations)
+	if got != 5000 {
+		t.Fatalf("coverage=%d bp, want 5000 bp (minimum of 50%% and 70%%)", got)
+	}
+}
