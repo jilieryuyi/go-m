@@ -42,6 +42,19 @@ func TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper(t *testing.T) 
 		if _, err := repository.Compact(2); err != nil {
 			os.Exit(113)
 		}
+	case "compact-crash-after-rename":
+		ready := os.Getenv("GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1")
+		repository.compactionHooks.afterRename = func() error {
+			if ready == "" || os.WriteFile(ready, []byte("renamed"), 0600) != nil {
+				os.Exit(132)
+			}
+			// Hold the lifecycle gate after atomic rename but before the
+			// directory Sync. The parent kills this process to model a crash.
+			select {}
+		}
+		if _, err := repository.Compact(2); err != nil {
+			os.Exit(133)
+		}
 	case "append-batch":
 		var records []JoinAdaptiveDecisionRecord
 		if err := json.Unmarshal([]byte(os.Getenv(joinAdaptiveDecisionProcessCompactAppendBatchEnvV1)), &records); err != nil {
@@ -761,4 +774,59 @@ func mustMarshalJoinAdaptiveDecisionRecord(t *testing.T, record JoinAdaptiveDeci
 		t.Fatal(err)
 	}
 	return encoded
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryRecoversAfterProcessDeathImmediatelyAfterCompactRename(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "process-compact-rename-crash.jsonl")
+	records := makeAppendCloneFixture(t, "process-compact-rename-crash", 4)
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range records {
+		if err := seed.Append(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ready := filepath.Join(dir, "compact-renamed.ready")
+	command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+	command.Env = append(os.Environ(),
+		joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"=compact-crash-after-rename",
+		"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		"GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1="+ready,
+	)
+	if err := command.Start(); err != nil {
+		t.Fatalf("start compaction process: %v", err)
+	}
+	waitForWALJournalPathV1(t, ready, 5*time.Second)
+	if err := command.Process.Kill(); err != nil {
+		t.Fatalf("kill process after atomic rename: %v", err)
+	}
+	if err := command.Wait(); err == nil {
+		t.Fatal("killed post-rename compaction process unexpectedly exited successfully")
+	}
+
+	// A fresh process-equivalent repository must load the atomically replaced
+	// journal even though the prior process never reached directory Sync.
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after post-rename process death: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 2 || history[0] != records[2] || history[1] != records[3] {
+		t.Fatalf("history after post-rename process death=%+v, want retained suffix [%d,%d]", history, records[2].Sequence, records[3].Sequence)
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 2 {
+		t.Fatalf("journal after post-rename process death has %d lines, want 2", got)
+	}
 }
