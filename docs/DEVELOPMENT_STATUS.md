@@ -617,3 +617,8 @@ Added a deterministic differential test across record sizes 0–48 and the Error
 ## P10-1856 — ReorderFields argument validation
 
 Hardened the internal `reorderRecordFields` entry point against zero- and one-argument calls. It now returns a descriptive error instead of panicking on direct internal invocation. Added regression coverage for both malformed arities. Valid M semantics are unchanged. Details: `docs/P10-1856.md`. Tests remain unexecuted in this session because recent Actions jobs terminate with runner_id=0 before any steps run.
+
+
+## P10-1857 — Record operation argument-boundary hardening
+
+Added minimum-arity guards to TransformFields, FromList, FieldCount, FieldNames, HasFields, and FieldValues. Direct internal calls with missing arguments now return descriptive errors rather than panicking. Added table-driven regression coverage. Valid-call semantics and lazy evaluation are unchanged. Details: `docs/P10-1857.md`. Tests have not been executed locally in this session.
