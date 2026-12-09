@@ -380,3 +380,41 @@ func BenchmarkJoinHistogramCompactCountMerge(b *testing.B) {
 	}
 }
 
+
+// BenchmarkJoinHistogramFinalizeEmptyPendingEvents measures the finalization
+// path after all pending frequency events have canceled online.
+func BenchmarkJoinHistogramFinalizeEmptyPendingEvents(b *testing.B) {
+	for _, cardinality := range []int{1, 8, 128, 1024} {
+		statistics := TableJoinStatistics{
+			Relation: JoinOrderRelation{
+				Rows: uint64(cardinality),
+				KeyFrequencyHistogram: make(map[string][]uint64, cardinality),
+				MaxKeyFrequency: make(map[string]uint64, cardinality),
+			},
+		}
+		removed := make(map[string]map[uint64]uint64, cardinality)
+		added := make(map[string]map[uint64]uint64, cardinality)
+		for i := 0; i < cardinality; i++ {
+			key := fmt.Sprintf("key-%d", i)
+			statistics.Relation.KeyFrequencyHistogram[key] = []uint64{1}
+			statistics.Relation.MaxKeyFrequency[key] = 1
+			removed[key] = map[uint64]uint64{}
+			added[key] = map[uint64]uint64{}
+		}
+		workspace := &tableJoinStatisticsDeltaWorkspace{
+			deferHistograms: true,
+			pendingRemovedHistogramCounts: removed,
+			pendingAddedHistogramCounts: added,
+		}
+		b.Run(fmt.Sprintf("vectors-%d", cardinality), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if err := finalizeTableJoinStatisticsDeltaWorkspaceHistograms(&statistics, workspace); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
