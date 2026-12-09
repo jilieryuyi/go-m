@@ -465,7 +465,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) appendJournalBytesLocked(f
 }
 
 func appendJoinAdaptiveDecisionBytes(file joinAdaptiveDecisionAppendFile, encoded []byte) error {
-	_, err := repository.appendJournalBytesLocked(file, encoded)
+	_, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded)
 	return err
 }
 
@@ -543,7 +543,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	if _, err := verifyJoinAdaptiveDecisionJournalFile(repository.path, file); err != nil {
 		return errors.Join(err, file.Close())
 	}
-	info, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded)
+	info, err := repository.appendJournalBytesLocked(file, encoded)
 	if err != nil {
 		return err
 	}
