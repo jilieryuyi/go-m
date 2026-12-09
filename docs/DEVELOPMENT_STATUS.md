@@ -2319,3 +2319,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - This removes O(N) ranked-state struct copying from the explain/diagnostics path. It still allocates O(N) integer indexes and the rank map, so this is a representation/traffic reduction rather than a zero-allocation claim.
 - Added `BenchmarkJoinOrderDiagnosticRankRepresentation` at 128, 512, 2,048, and 8,192 candidates to compare copied-state sorting against index sorting with allocation reporting.
 - Validation and benchmark measurements remain pending. The implementation is not considered verified until Go tests, race checks, and the benchmark execute successfully in CI or a local Go environment.
+
+
+## P10-1585 — Isolated compact diagnostic rank construction
+
+- Extracted diagnostic candidate ranking into `rankJoinOrderFrontierCandidateIndexes`, keeping the compact `[]int` ordering and first-rank-per-signature behavior in one production helper.
+- The explain path now consumes the helper's signature-rank map directly and discards the index ordering after rank construction; this makes the actual memory lifetime explicit and avoids retaining a second ordered view while emitting candidate decisions.
+- Added `TestJoinOrderDiagnosticCompactRankHelperPreservesFirstDuplicateRank`: validates index coverage/uniqueness, comparator monotonicity under a non-identity stable-rank map, and exact first-rank behavior for duplicate signatures.
+- The preceding push workflow for P10-1584 was reported failed, but GitHub returned empty step lists for all five jobs and its log download endpoint returned 404. This indicates the failure cannot currently be attributed to a Go compilation or test assertion; it remains unresolved and must not be described as a passing CI run.
+- No performance result is claimed. Benchmark and Go validation remain pending.
