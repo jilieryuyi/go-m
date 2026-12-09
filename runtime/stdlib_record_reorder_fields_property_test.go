@@ -119,3 +119,15 @@ func TestRecordReorderFieldsDeterministicDifferential(t *testing.T) {
 		}
 	}
 }
+
+
+func TestRecordReorderFieldsRejectsMissingArgumentsWithoutPanic(t *testing.T) {
+	for _, args := range [][]Value{
+		nil,
+		{lazyRecordValue(nil)},
+	} {
+		if _, err := reorderRecordFields(args, NewEvaluationContext()); err == nil {
+			t.Fatalf("ReorderFields(%d args) returned nil error", len(args))
+		}
+	}
+}
