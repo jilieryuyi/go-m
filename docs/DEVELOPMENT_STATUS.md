@@ -1,3 +1,7 @@
+## P10-1490 — Disjoint-range fast paths for histogram additions
+
+mergeJoinFrequencyHistogram now handles additions with no removals as two contiguous copies when the sorted addition range lies wholly before or after the existing descending histogram. Equal boundary frequencies are preserved. The fast path returns detached storage and leaves immutable source histograms untouched; overlapping ranges and removals retain the general merge. Added prepend/append/equal-boundary ownership regressions and allocation-reporting benchmarks at 256/4,096/65,536 buckets with 1/8/64/512 additions. Tests, race tests, and benchmarks remain unexecuted because Actions jobs still fail before runner startup (runner_id=0, steps=[]); no performance gain is claimed. Details: docs/P10-1490.md.
+
 ## P10-1479 — Histogram reuse and zero-net delta invariant
 
 Corrected the trusted COW fast path so an unchanged vector is reusable only when both RowsAdded and RowsRemoved are zero. Equal net row count is insufficient: a zero-net mutation still requires every complete key vector to account for both additions and removals. Added a regression test. The incremental histogram merge now returns the existing histogram storage when sorted removed and added frequency multisets are identical, avoiding retained/merged slice allocation for token replacements that preserve the frequency distribution. Added storage-reuse coverage. Tests/race tests/benchmarks remain unexecuted; no measured performance claim is made. Details: docs/P10-1479.md.
