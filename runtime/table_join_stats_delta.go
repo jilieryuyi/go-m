@@ -66,6 +66,10 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		result.Relation.KeyFrequencyHistogram = cloneHistograms(current.Relation.KeyFrequencyHistogram)
 		result.Relation.KeyFrequencyByValue = cloneDistributions(current.Relation.KeyFrequencyByValue)
 	}
+	if result.Relation.DistinctKeys == nil { result.Relation.DistinctKeys = make(map[string]uint64) }
+	if result.Relation.MaxKeyFrequency == nil { result.Relation.MaxKeyFrequency = make(map[string]uint64) }
+	if result.Relation.KeyFrequencyHistogram == nil { result.Relation.KeyFrequencyHistogram = make(map[string][]uint64) }
+	if result.Relation.KeyFrequencyByValue == nil { result.Relation.KeyFrequencyByValue = make(map[string]map[string]uint64) }
 
 	if delta.RowsRemoved > result.Relation.Rows {
 		return TableJoinStatistics{}, fmt.Errorf("statistics delta removes %d rows from relation with %d rows", delta.RowsRemoved, result.Relation.Rows)
