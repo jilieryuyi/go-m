@@ -206,7 +206,7 @@ func TestApplyTableJoinStatisticsDeltaRejectsInvalidCurrentSnapshot(t *testing.T
 		{
 			name: "reserved separator in vector",
 			mutate: func(stats *TableJoinStatistics) {
-				stats.CompleteKeyVectors = [][]string{{"tenant\\x1faccount"}}
+				stats.CompleteKeyVectors = [][]string{{"tenant\x1faccount"}}
 			},
 		},
 	}
