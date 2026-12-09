@@ -1807,3 +1807,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - This captures validation, statistics preparation, index selection/build, DP search, and plan construction together; it complements lower-level CSR collection/build benchmarks and does not claim to isolate CSR's causal contribution.
 - 25% density is excluded from this end-to-end matrix because the smallest generated graphs are disconnected at that density.
 - Benchmark execution remains pending a functioning Actions runner; no performance claims are made.
+
+## P10-1446 — Predicate permutation stability
+
+- Added an optimizer-level regression test using a connected four-relation graph above the CSR density threshold.
+- Rotates predicate order and reverses endpoint/key orientation while asserting stable selected relation order, estimated work, and per-step row estimates.
+- This validates externally visible plan stability without asserting internal collection order or diagnostic-counter identity.
+- Test execution remains pending a functioning CI runner; no pass is claimed.
