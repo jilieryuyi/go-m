@@ -252,8 +252,8 @@ func TestJoinExecutionFeedbackStoreConcurrentRetentionAndAdds(t *testing.T) {
 	wg.Wait()
 	close(errs)
 	for err := range errs { t.Errorf("concurrent retention/add: %v", err) }
-	if count, _ := store.Count("p"); count > writers*perWriter {
-		t.Fatalf("store count=%d exceeds inserted unique executions", count)
+	if count, _ := store.Count("p"); count != writers*perWriter {
+		t.Fatalf("store count=%d, want all %d concurrent inserts retained", count, writers*perWriter)
 	}
 }
 
