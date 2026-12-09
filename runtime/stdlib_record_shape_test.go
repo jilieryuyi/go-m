@@ -191,3 +191,48 @@ func TestRecordRenameFieldsUseNullBudgetsAppendedField(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want %d", got, baseBytes+96)
 	}
 }
+
+
+func TestRecordSelectFieldsUseNullBudgetsAppendedField(t *testing.T) {
+	calls := 0
+	source := lazyRecordValue([]LazyRecordField{
+		{Name: "present", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(1), nil
+		})},
+	})
+	args := []Value{source, ListValue(TextValue("missing")), TextValue("UseNull")}
+
+	baseline := NewEvaluationContextWithLimits(nil, 20, 1<<20)
+	result, err := recordSelectFields(args, baseline)
+	if err != nil {
+		t.Fatalf("baseline SelectFields UseNull: %v", err)
+	}
+	field, found, err := result.FieldWithContext("missing", NewEvaluationContext())
+	if err != nil || !found || field.Kind() != KindNull {
+		t.Fatalf("missing field = %v, found=%v, err=%v; want null", field, found, err)
+	}
+	baseBytes := baseline.BytesConsumed() - 96
+	if baseBytes < 0 {
+		t.Fatalf("baseline consumed fewer than the 96-byte appended-field reservation: %d", baseline.BytesConsumed())
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 20, baseBytes+95)
+	if _, err := recordSelectFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short SelectFields UseNull error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != baseBytes {
+		t.Fatalf("bytes consumed after rejected append = %d, want %d", got, baseBytes)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 20, baseBytes+96)
+	if _, err := recordSelectFields(args, allowed); err != nil {
+		t.Fatalf("exact-budget SelectFields UseNull: %v", err)
+	}
+	if got := allowed.BytesConsumed(); got != baseBytes+96 {
+		t.Fatalf("bytes consumed = %d, want %d", got, baseBytes+96)
+	}
+	if calls != 0 {
+		t.Fatalf("SelectFields UseNull forced %d source values, want 0", calls)
+	}
+}
