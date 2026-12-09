@@ -1,3 +1,4 @@
+- [P10-1435 — Compressed predicate-pair index](docs/P10-1435.md)
 - [P10-1434 — Predicate density and parallel-edge benchmark matrix](docs/P10-1434.md)
 - [P10-1433 — Join transition work diagnostics](docs/P10-1433.md)
 - [P10-1432 — Hybrid Join predicate edge collection](docs/P10-1432.md)
