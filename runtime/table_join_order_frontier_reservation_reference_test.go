@@ -265,9 +265,9 @@ func TestJoinOrderReservationCrossStageWinnerPrecedence(t *testing.T) {
 		state.distinct["skew-shared"] = uint64(5 + (i*7)%31)
 		state.maxFrequency["skew-shared"] = uint64(1 + (i*11)%43)
 		state.distinct[fmt.Sprintf("sparse-%d", i%4)] = uint64(2 + i%9)
-		// Candidate 7 wins confidence, smallest rows, shared-key NDV, and
-		// has valid skew evidence. Other candidates provide independent
-		// per-key winners and tie opportunities.
+		// Candidate 7 wins confidence and smallest rows; candidates 11
+		// and 19 create distinct NDV and skew winners. Other candidates
+		// provide independent per-key winners and tie opportunities.
 		switch i {
 		case 7:
 			state.confidenceLineage = 0
