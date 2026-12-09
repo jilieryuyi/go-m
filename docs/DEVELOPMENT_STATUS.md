@@ -247,3 +247,7 @@ Added a concurrent integration test with three workload-specific writers and sep
 ## P10-1758 — Reuse unchanged file-backed decision indexes
 
 Added a cached journal file stamp (file identity, size, and modification time). After acquiring the existing shared lifecycle gate, Snapshot/Append/Compact reuse the in-memory index when the journal stamp is unchanged and reload only when the journal has observably changed. This preserves refresh-before-operation coordination while avoiding repeated full JSONL scans for stable journals. Added a regression proving stable snapshots reuse the store and a separate instance's append invalidates the cache. Tests/benchmarks/race detector have not been executed in this session. Details: `docs/P10-1758.md`.
+
+## P10-1759 — Targeted copy-on-append index preparation
+
+Changed file-backed Append's detached-index preparation to copy the index map and only the appended workload's history slice, reusing unrelated immutable workload histories. This avoids copying every retained record on each append while preserving isolation of the target history and publish-after-sync semantics. Added a regression test and a 10,000-record allocation benchmark for the clone operation. Tests and benchmark have not been executed in this session. Details: `docs/P10-1759.md`.
