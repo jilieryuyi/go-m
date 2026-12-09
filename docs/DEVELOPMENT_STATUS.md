@@ -652,3 +652,14 @@ Fixed a retry-safety gap in Table.View initialization. Successful OnAccess and G
 ## P10-1863 — Validating iterator cancellation boundary
 
 Fixed a missing cancellation check after the upstream iterator returns a row. The validating wrapper now retains the acquired row and returns cancellation to the current caller rather than publishing the row into a canceled turn. A retry with a healthy context receives the retained row without advancing the source again. Regression coverage: `TestValidatingIteratorRetainsRowWhenSourceCancelsBeforePublish`. Details: `docs/P10-1863.md`.
+
+
+## P10-1864 — Distinct iterator cancellation boundary
+
+Added post-acquisition cancellation checks to ordinary Distinct and fused Project + Distinct. Rows acquired from an upstream iterator are retained when that source cancels the consumer; key extraction, projection, and index mutation are deferred until a healthy retry. Added regression coverage for both paths. Details: `docs/P10-1864.md`.
+
+## P10-1865 — Cross-operator cancellation-boundary audit
+
+Audited the validating, transform, filter, fused filter, Project + Filter, Filter + Project, Distinct, and Project + Distinct iterator paths. Confirmed explicit post-acquisition cancellation boundaries and pending-state continuation coverage across the pipeline; inspected Distinct fallback-comparison cursor handling for retry safety. Details: `docs/P10-1865.md`.
+
+CI run 48431115861 reports five failed jobs with `runner_id=0` and no steps, indicating failure before runner allocation rather than a reported Go test failure. The log endpoint is unavailable (BlobNotFound). Local Go tests, race detector, and vet remain unexecuted; no passing validation is claimed.
