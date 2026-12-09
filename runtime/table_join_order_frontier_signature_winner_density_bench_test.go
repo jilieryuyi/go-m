@@ -312,6 +312,59 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 	}
 }
 
+func TestJoinOrderDiagnosticCompactRankHelperPreservesFirstDuplicateRank(t *testing.T) {
+	ranked := make([]joinOrderDPRankedState, 0, 8)
+	appendState := func(work uint64, order []int, distinct uint64) {
+		state := joinOrderDPState{
+			work: work,
+			rows: 1000 + work,
+			order: append([]int(nil), order...),
+			distinct: map[string]uint64{"shared-key": distinct},
+		}
+		ranked = append(ranked, joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)})
+	}
+	appendState(4, []int{0, 1}, 10)
+	appendState(2, []int{2, 1}, 20)
+	appendState(2, []int{1, 2}, 30)
+	appendState(3, []int{0, 2}, 40)
+	appendState(2, []int{2, 1}, 20) // duplicate of candidate 1
+	appendState(1, []int{1, 0}, 50)
+	appendState(3, []int{2, 0}, 60)
+	appendState(4, []int{0, 1}, 10) // duplicate of candidate 0
+
+	stableRank := []int{3, 0, 2}
+	indexes, rankBySignature := rankJoinOrderFrontierCandidateIndexes(ranked, stableRank)
+	if len(indexes) != len(ranked) {
+		t.Fatalf("ranked index count = %d, want %d", len(indexes), len(ranked))
+	}
+	seen := make([]bool, len(ranked))
+	for position, index := range indexes {
+		if index < 0 || index >= len(ranked) || seen[index] {
+			t.Fatalf("invalid or duplicate source index %d at position %d", index, position)
+		}
+		seen[index] = true
+		if position > 0 && compareJoinOrderDPRankedState(ranked[indexes[position-1]], ranked[index], stableRank) > 0 {
+			t.Fatalf("indexes are not ordered at position %d", position)
+		}
+	}
+	for index, ok := range seen {
+		if !ok { t.Fatalf("source index %d was omitted", index) }
+	}
+	firstRank := make(map[string]int)
+	for rank, index := range indexes {
+		signature := ranked[index].signature
+		if _, exists := firstRank[signature]; !exists { firstRank[signature] = rank + 1 }
+	}
+	if len(rankBySignature) != len(firstRank) {
+		t.Fatalf("rank signature count = %d, want %d", len(rankBySignature), len(firstRank))
+	}
+	for signature, want := range firstRank {
+		if got := rankBySignature[signature]; got != want {
+			t.Fatalf("signature %q first rank = %d, want %d", signature, got, want)
+		}
+	}
+}
+
 func TestJoinOrderContinuationIndexSortMatchesRankedSort(t *testing.T) {
 	for _, candidateCount := range []int{1, 2, 128, 512, 1024} {
 		ranked := make([]joinOrderDPRankedState, candidateCount)
