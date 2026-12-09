@@ -1,3 +1,7 @@
+## P10-1494 — Defer ordered-batch histogram maintenance
+
+The ordered Catalog batch path now accumulates per-vector removed/added frequency events while applying exact bucket updates in order, then normalizes the net event multisets and merges each affected original histogram once immediately before publication. Matching intermediate frequency events are canceled first, preventing an intermediate value introduced and removed inside the batch from leaking into the final histogram. Max frequency is refreshed from the finalized histogram; source snapshot storage remains immutable. Added targeted cancellation and sequential-equivalence tests; the existing 32 × 96 deterministic batch differential suite remains in place. CI/test/race/vet/benchmarks remain pending because hosted runners fail before startup (runner_id=0, steps=[]). Details: docs/P10-1494.md.
+
 ## P10-1493 — Reuse batch-owned frequency histograms
 
 Ordered delta batches now detach each changed vector's histogram once and then compact/merge subsequent histogram updates in-place. Capacity is reused where possible and grown amortized with slices.Grow. Public detached updates and single-delta catalog updates retain the allocation-returning path. Added 3,000 deterministic differential cases plus multi-delta backing-array reuse and source-snapshot isolation coverage. Tests/race/vet/benchmarks remain pending due to hosted runner startup failures (runner_id=0, steps=[]); no measured performance claim is made. Details: docs/P10-1493.md.
