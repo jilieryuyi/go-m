@@ -340,35 +340,38 @@ func TestJoinFrontierCombinedReservationScanMatchesRankedSource(t *testing.T) {
 }
 
 func BenchmarkJoinFrontierCombinedReservationScan(b *testing.B) {
-	const count = 512
-	states := make([]joinOrderDPState, count)
-	for i := range states {
-		keyA := fmt.Sprintf("key-%02d", i%24)
-		keyB := fmt.Sprintf("key-%02d", (i*7+3)%32)
-		states[i] = joinOrderDPState{
-			rows: uint64(1000 + (i*97)%100000),
-			work: uint64((i*7919)%1000000),
-			order: []int{i % 16, (i*5 + 3) % 16, (i*7 + 1) % 16},
-			distinct: map[string]uint64{
-				keyA: uint64(1 + (i*13)%997),
-				keyB: uint64(1 + (i*19)%991),
-			},
-			maxFrequency: map[string]uint64{
-				keyA: uint64(1 + (i*17)%401),
-				keyB: uint64(1 + (i*23)%409),
-			},
-			feedbackApplied: i%5 != 0,
-			confidenceLineage: uint16((i*37)%1024),
-		}
-	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		source := joinOrderFrontierCandidateSource{
-			states: states,
-			workspace: new(joinOrderSignatureWorkspace),
-		}
-		_ = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 96, true, nil)
+	for _, count := range []int{512, 1024, 4096} {
+		b.Run(fmt.Sprintf("candidates_%d", count), func(b *testing.B) {
+			states := make([]joinOrderDPState, count)
+			for i := range states {
+				keyA := fmt.Sprintf("key-%02d", i%24)
+				keyB := fmt.Sprintf("key-%02d", (i*7+3)%32)
+				states[i] = joinOrderDPState{
+					rows: uint64(1000 + (i*97)%100000),
+					work: uint64((i*7919)%1000000),
+					order: []int{i % 16, (i*5 + 3) % 16, (i*7 + 1) % 16},
+					distinct: map[string]uint64{
+						keyA: uint64(1 + (i*13)%997),
+						keyB: uint64(1 + (i*19)%991),
+					},
+					maxFrequency: map[string]uint64{
+						keyA: uint64(1 + (i*17)%401),
+						keyB: uint64(1 + (i*23)%409),
+					},
+					feedbackApplied: i%5 != 0,
+					confidenceLineage: uint16((i*37)%1024),
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				source := joinOrderFrontierCandidateSource{
+					states: states,
+					workspace: new(joinOrderSignatureWorkspace),
+				}
+				_ = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 96, true, nil)
+			}
+		})
 	}
 }
 
