@@ -184,12 +184,11 @@ func TestJoinExecutionFeedbackStoreCalibrateUsesDetachedSnapshot(t *testing.T) {
 func TestJoinExecutionFeedbackStoreRetainAndCalibrate(t *testing.T) {
 	var store JoinExecutionFeedbackStore
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	for i, sample := range []JoinExecutionFeedback{
+	for _, sample := range []JoinExecutionFeedback{
 		{PlanID: "p", ExecutionID: "expired", ObservedAt: now.Add(-2 * time.Hour), ActualRowsAfterStep: []uint64{900}},
 		{PlanID: "p", ExecutionID: "fresh-a", ObservedAt: now.Add(-2 * time.Minute), ActualRowsAfterStep: []uint64{10}},
 		{PlanID: "p", ExecutionID: "fresh-b", ObservedAt: now.Add(-time.Minute), ActualRowsAfterStep: []uint64{20}},
 	} {
-		_ = i
 		if _, err := store.Add(sample); err != nil { t.Fatal(err) }
 	}
 	calibration, retained, err := store.RetainAndCalibrate("p", JoinExecutionFeedbackRetentionPolicy{
