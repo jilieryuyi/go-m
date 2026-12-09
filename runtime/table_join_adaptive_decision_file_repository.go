@@ -110,11 +110,20 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 	return nil
 }
 
+// refreshAfterRecoveryLocked discards any cached view and reloads the journal
+// while the caller holds the repository mutex and shared writer gate.
+func (repository *FileJoinAdaptiveDecisionRepository) refreshAfterRecoveryLocked() error {
+	repository.loaded = false
+	repository.store = nil
+	if err := repository.loadLocked(); err != nil {
+		return fmt.Errorf("refresh Join adaptive decision journal after recovery: %w", err)
+	}
+	return nil
+}
+
 // RecoverInterruptedAppend repairs only the final unterminated JSONL record.
-// A complete, valid JSON record is preserved by adding its missing newline;
-// an invalid partial tail is discarded. All preceding newline-terminated
-// records must validate before any mutation is made. The operation is explicit
-// so ordinary open continues to fail closed on unexpected journal damage.
+// A complete valid tail is terminated; an invalid partial tail is discarded.
+// The validated prefix must be sound before any mutation is made.
 func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend() (repaired bool, retErr error) {
 	if repository == nil {
 		return false, fmt.Errorf("Join adaptive decision file repository is nil")
