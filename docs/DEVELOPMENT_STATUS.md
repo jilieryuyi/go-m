@@ -1,3 +1,9 @@
+## P10-1881 — Nested iterator wrapper error propagation
+
+Added a composed `Distinct -> Filter -> Transform -> Validating -> source` regression. It injects independent source-operation and source-cleanup errors, verifies both causes reach the outer iterator, confirms all wrapper layers terminate and the physical source closes exactly once, then checks repeated outer Next/Close replay the cached terminal result. No production change was justified. Details: docs/P10-1881.md.
+
+Local Go tests, race detector, and vet have not been executed; no passing validation is claimed.
+
 ## P10-1880 — EOF and panic-boundary lifecycle consistency
 
 Added cross-wrapper regressions for EOF cleanup failures and upstream Next panics across validating, filter, fused filter, project-filter, filter-project, transform, distinct, and project-distinct iterators. Tests verify stable terminal-error replay through Next and Close, preserve cleanup causes, and assert upstream Close runs exactly once. No production change was justified by this audit. Details: docs/P10-1880.md.
