@@ -1,3 +1,12 @@
+## P10-1373 — Join Frontier Explain semantic validation
+
+Added opt-in `ValidateJoinOrderFrontierExplainReport` to validate bounded
+Explain reports against their source relations and predicates. It checks
+candidate parent prefixes, retained ancestry, predicate connectivity,
+retention counters, rejection reasons, and strict Pareto estimate dominance.
+No optimizer selection or Explain schema changes. Tests are committed but
+not yet executed locally. Details: `docs/P10-1373.md`.
+
 ## P10-1372 — Complete decision graph self-edge regression coverage
 
 Expanded builder regression coverage to all five edge kinds: selected path,
