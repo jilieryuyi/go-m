@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func BenchmarkPlanJoinStatisticsCatalogEvictionsHeapVsSort(b *testing.B) {
+func BenchmarkPlanJoinStatisticsCatalogEvictionsHeap(b *testing.B) {
 	for _, size := range []int{256, 4096, 16384} {
 		for _, fraction := range []int{1, 10, 50, 90} {
 			b.Run(fmt.Sprintf("heap/n=%d/k=%d", size, size*fraction/100+1), func(b *testing.B) {
