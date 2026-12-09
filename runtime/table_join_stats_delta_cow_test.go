@@ -41,6 +41,9 @@ func TestApplyTableJoinStatisticsDeltaCopyOnWriteDetachesChangedVector(t *testin
 		current.Relation.KeyFrequencyHistogram[key][0] != 2 {
 		t.Fatal("changed histogram was not detached and recomputed")
 	}
+	if err := ValidateTableJoinStatistics(updated); err != nil {
+		t.Fatalf("copy-on-write result is invalid: %v", err)
+	}
 }
 
 func TestApplyTableJoinStatisticsDeltaCopyOnWriteSupportsNoOpDelta(t *testing.T) {
@@ -62,6 +65,22 @@ func TestApplyTableJoinStatisticsDeltaCopyOnWriteSupportsNoOpDelta(t *testing.T)
 	}
 	if err := ValidateTableJoinStatistics(updated); err != nil {
 		t.Fatalf("no-op copy-on-write result invalid: %v", err)
+	}
+}
+
+
+func TestApplyTableJoinStatisticsDeltaCopyOnWriteRejectsUnchangedVectorWhenRowsChange(t *testing.T) {
+	current := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	empty := map[string]map[string]uint64{key: {}, composite: {}}
+	_, err := applyTableJoinStatisticsDelta(current, TableJoinStatisticsDelta{
+		RowsAdded: 1,
+		AddedKeyFrequencyByValue: empty,
+		RemovedKeyFrequencyByValue: empty,
+	}, true)
+	if err == nil {
+		t.Fatal("copy-on-write accepted a row-count change with unchanged distributions")
 	}
 }
 
