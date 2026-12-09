@@ -578,8 +578,9 @@ func (catalog *JoinStatisticsCatalog) ApplyDeltasAndPublish(
 	}
 
 	updated := snapshot.Statistics
+	workspace := &tableJoinStatisticsDeltaWorkspace{}
 	for index, delta := range deltas {
-		next, err := applyTableJoinStatisticsDelta(updated, delta, true)
+		next, err := applyTableJoinStatisticsDeltaWithWorkspace(updated, delta, true, workspace)
 		if err != nil {
 			return 0, false, fmt.Errorf("apply statistics delta %d/%d: %w", index+1, len(deltas), err)
 		}
