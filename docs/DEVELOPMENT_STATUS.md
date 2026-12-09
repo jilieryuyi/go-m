@@ -576,6 +576,6 @@ Local Go tests, race detector, and vet have not been executed in this session; G
 
 ## P10-1818 — Deterministic randomized Journal state machine
 
-Added a fixed-seed, three-workload state-machine test with 420 randomized steps. Operations include append, exact retry, bounded compaction, clean recovery, and injected torn-tail recovery. An independent per-workload model is checked against repository snapshots after every operation; remaining source records are appended and final histories are verified after reopen. Failure messages include the seed and step for reproduction. Details: docs/P10-1818.md.
+Added a fixed-seed, three-workload state-machine test with 420 randomized steps. Operations include single append, cross-workload AppendBatch, exact retry, bounded compaction, clean recovery, and injected torn-tail recovery. An independent per-workload model is checked against repository snapshots after every operation; remaining source records are appended and final histories are verified after reopen. Failure messages include the seed and step for reproduction. Details: docs/P10-1818.md.
 
 Local Go tests, race detector, and vet have not been executed in this session; GitHub Actions failures remain without usable step logs.
