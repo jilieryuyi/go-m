@@ -125,35 +125,45 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 			return Value{}, fmt.Errorf("Record.SelectFields: field %q not found", name)
 		}
 	}
-	// Power Query M preserves the input record's field order, not the order
-	// of the requested names.
-	out := make([]LazyRecordField, 0, len(names))
-	for _, field := range fields {
-		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		if _, selected := requested[field.Name]; selected {
-			out = append(out, field)
-			delete(requested, field.Name)
-		}
-	}
+	// Count UseNull fields before constructing the output. In particular,
+	// do not append selected source fields and only then discover that the
+	// missing-field output reservation cannot fit the evaluation budget.
+	missingCount := int64(0)
 	if policy == "UseNull" {
-		missingCount := int64(0)
 		for _, name := range names {
-			if _, missing := requested[name]; missing {
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, err
+			}
+			if _, found := byName[name]; !found {
 				missingCount++
 			}
 		}
-		// Reserve all retained missing-field output before the first append.
-		// This keeps a rejected multi-field operation from partially charging
-		// its output budget.
 		if err := reserveRecordOperationStorage(context, "Record.SelectFields missing-field output", missingCount, 96); err != nil {
 			return Value{}, err
 		}
+	}
+
+	// Power Query M preserves the input record's field order, not the order
+	// of the requested names. All predictable output reservations have
+	// succeeded before this first append.
+	out := make([]LazyRecordField, 0, len(names))
+	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, err
+		}
+		if _, selected := requested[field.Name]; selected {
+			out = append(out, field)
+		}
+	}
+	if policy == "UseNull" {
 		for _, name := range names {
-			if _, missing := requested[name]; missing {
-				if err := context.HostContext().Err(); err != nil {
-					return Value{}, err
-				}
-				out = append(out, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, err
+			}
+			if _, found := byName[name]; !found {
+				out = append(out, LazyRecordField{Name: name, Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					return NullValue(), nil
+				})})
 			}
 		}
 	}
@@ -256,11 +266,7 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		normalized = append(normalized, renamePair{oldName: oldName, newName: newName})
 	}
 	// Reserve every retained UseNull output and the final-name validation
-	// workspace before changing the local output shape. This makes all
-	// predictable workspace-budget failures happen before output construction.
-	// Reserve both output growth and final-name validation in one atomic
-	// budget operation. If either workspace cannot fit, neither reservation
-	// is charged and no output construction has started.
+	// workspace together, before changing the local output shape.
 	if err := reserveRecordOperationStorage(context, "Record.RenameFields output and final-name workspace",
 		missingCount, 96,
 		int64(len(fields))+missingCount, 32); err != nil {
