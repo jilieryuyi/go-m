@@ -227,7 +227,9 @@ func joinOrderStageFingerprints(
 	// arrays across stages instead of allocating two new slices per prefix.
 	stagePredicates := make([]joinOrderStagePredicateIdentity, 0, len(predicates))
 	stageRelations := make([]joinOrderStageRelationIdentity, 0, len(order))
-	activePredicateIndexes := make([]int, 0, len(predicates))
+	activePredicateIndexes := append(
+		make([]int, 0, len(predicates)), predicateIndexesByLastPosition[0]...,
+	)
 	nextPredicateIndexes := make([]int, 0, len(predicates))
 	for end := 1; end < len(order); end++ {
 		// Merge newly eligible indexes into the active source-ordered set.
