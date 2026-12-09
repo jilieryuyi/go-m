@@ -1382,6 +1382,20 @@ func retainJoinOrderDPFrontierGenerated(
 	return retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, reserveBaseline, nil)
 }
 
+// joinOrderDiscardedSignatureCacheLimit bounds the FIFO of signatures
+// rejected from the Top-K heap. Keep a small minimum for useful short-range
+// duplicate suppression while preventing the cache from scaling without bound.
+func joinOrderDiscardedSignatureCacheLimit(capacity int) int {
+	limit := capacity * 4
+	if limit < 64 {
+		limit = 64
+	}
+	if limit > 4096 {
+		limit = 4096
+	}
+	return limit
+}
+
 func retainJoinOrderDPFrontierGeneratedWithStableRank(
 	source joinOrderFrontierCandidateSource,
 	limit int,
@@ -1474,13 +1488,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 	// not retain one additional map entry for every distinct candidate.
 	// A small FIFO window still captures adjacent/repeated paths, while the
 	// Top-K heap remains the authoritative set of retained representatives.
-	cacheLimit := capacity * 4
-	if cacheLimit < 64 {
-		cacheLimit = 64
-	}
-	if cacheLimit > 4096 {
-		cacheLimit = 4096
-	}
+	cacheLimit := joinOrderDiscardedSignatureCacheLimit(capacity)
 	var discarded map[string]joinOrderDPRankedState
 	var discardedOrder []string
 	discardedNext := 0
