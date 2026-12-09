@@ -326,6 +326,9 @@ func BenchmarkJoinOrderParetoPruningStrategies(b *testing.B) {
 		{name: "summarized_batch", prune: pruneJoinOrderDominatedStatesSummarizedBatch},
 		{name: "incremental", prune: pruneJoinOrderDominatedStatesIncremental},
 		{name: "partitioned_incremental", prune: pruneJoinOrderDominatedStatesIncrementalPartitioned},
+		{name: "flat_partitioned", prune: func(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+			pruneJoinOrderDominatedStatesFlatPartitioned(states, stats)
+		}},
 		{name: "adaptive", prune: func(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 			pruneJoinOrderDominatedStatesAdaptive(states, stats)
 		}},
