@@ -1354,3 +1354,15 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Validate selected lineage against plan order and predicate connectivity.
 - [ ] Add a bounded, opt-in trace of selected rejected-candidate ancestry.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1363 — Candidate rejection source lineage
+
+- [x] Attach parent DP signature and relation-order prefix to bounded candidate decisions.
+- [x] Include newly added relation and exact connecting predicate indexes.
+- [x] Include parent estimated rows/work and capacity rank/budget evidence.
+- [x] Preserve Pareto dominance witness and existing candidate decision cap.
+- [x] Deep-copy new lineage slices in unified Explain.
+- [x] Add ancestry, predicate-connectivity, and rank/budget assertions.
+- [ ] Add opt-in bounded multi-level rejected-candidate ancestry expansion.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
