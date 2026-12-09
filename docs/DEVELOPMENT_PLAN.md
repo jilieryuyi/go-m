@@ -1216,5 +1216,6 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a mixed-evidence Join graph with complete frequency distributions on some keys and incomplete row coverage on another key.
 - [x] Verify the incomplete distribution is not promoted to exact confidence.
 - [x] Verify the selected plan preserves both exact and heuristic per-step lineage rather than collapsing the entire plan to one confidence bit.
-- [ ] Extend confidence lineage beyond binary exact/heuristic to distinguish estimated, unavailable, and feedback-adjusted evidence.
+- [x] Document the next step: replace binary confidence with evidence classes for exact, estimated, unavailable, feedback-adjusted, and compound estimates.
+- [ ] Implement evidence-class lineage and preserve it through DP history, state identity, Pareto dominance, and public plan materialization.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
