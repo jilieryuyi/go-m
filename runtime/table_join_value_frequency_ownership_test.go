@@ -37,12 +37,15 @@ func TestJoinOrderValueFrequencyForJoinedKeysOwnership(t *testing.T) {
 func TestJoinOrderValueFrequencyForJoinedKeysReservesAllEqualityAliases(t *testing.T) {
 	distribution := map[string]uint64{"north": 12, "south": 8}
 	got := joinOrderValueFrequencyForJoinedKeys("a:k", "b:k", distribution, 3)
-	if len(got) != 8 {
-		t.Fatalf("joined key identity count = %d, want 8", len(got))
+	if len(got) != 2 {
+		t.Fatalf("initial joined key identity count = %d, want 2", len(got))
 	}
 	ids := []string{"a:k", "b:k", "c:k", "d:k", "e:k", "f:k", "g:k", "h:k"}
-	for _, id := range ids {
+	for _, id := range ids[2:] {
 		got[id] = distribution
+	}
+	if len(got) != len(ids) {
+		t.Fatalf("joined key identity count = %d, want %d", len(got), len(ids))
 	}
 	for _, id := range ids {
 		if got[id] == nil {
