@@ -1,3 +1,4 @@
+- [P10-1765 — Keep the journal cache metadata current after writes](docs/P10-1765.md)
 - [P10-1764 — Enforce regular-file identity for decision journals](docs/P10-1764.md)
 - [P10-1763 — Verify bounded recovery scan chunk boundaries](docs/P10-1763.md)
 - [P10-1762 — Restore bounded recovery scanner compilation](docs/P10-1762.md)
