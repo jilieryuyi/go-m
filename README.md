@@ -1,3 +1,4 @@
+- [P10-1670 — Join reservation key-overlap sweep](docs/P10-1670.md)
 - [P10-1669 — Disjoint equality-key cardinality growth](docs/P10-1669.md)
 - [P10-1668 — Sparse histogram winner permutation coverage](docs/P10-1668.md)
 - [P10-1667 — High-cardinality mixed-evidence benchmark](docs/P10-1667.md)
