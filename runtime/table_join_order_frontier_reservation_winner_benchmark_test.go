@@ -34,7 +34,7 @@ func joinOrderFrontierReservationWinnerStates(count, keyCount int) []joinOrderDP
 // to recur across both NDV and skew reservation passes.
 func BenchmarkJoinOrderFrontierReservationWinnerMemo(b *testing.B) {
 	for _, count := range []int{256, 1024, 4096} {
-		for _, keyCount := range []int{4, 32, 128} {
+		for _, keyCount := range []int{1, 4, 32, 128} {
 			states := joinOrderFrontierReservationWinnerStates(count, keyCount)
 			for _, workspaceMode := range []string{"reused", "none"} {
 				b.Run(fmt.Sprintf("states_%04d/keys_%03d/%s", count, keyCount, workspaceMode), func(b *testing.B) {
