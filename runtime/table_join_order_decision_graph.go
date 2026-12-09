@@ -235,3 +235,50 @@ func joinOrderDecisionGraphEdgeLess(left, right JoinOrderFrontierDecisionGraphEd
 	}
 	return left.Kind < right.Kind
 }
+
+
+// JoinOrderFrontierDecisionGraphStats contains structural counts derived from
+// a validated decision graph. Edge-kind counts are keyed by the stable schema
+// edge kind strings.
+type JoinOrderFrontierDecisionGraphStats struct {
+	NodeCount int `json:"nodeCount"`
+	EdgeCount int `json:"edgeCount"`
+	RootNodeCount int `json:"rootNodeCount"`
+	LeafNodeCount int `json:"leafNodeCount"`
+	IsolatedNodeCount int `json:"isolatedNodeCount"`
+	EdgeKindCounts map[string]int `json:"edgeKindCounts"`
+	OmittedNodes int `json:"omittedNodes"`
+	OmittedEdges int `json:"omittedEdges"`
+	OmittedAncestrySteps int `json:"omittedAncestrySteps"`
+}
+
+// AnalyzeJoinOrderFrontierDecisionGraph validates graph invariants and returns
+// deterministic structural statistics without modifying the input graph.
+func AnalyzeJoinOrderFrontierDecisionGraph(graph JoinOrderFrontierDecisionGraph) (JoinOrderFrontierDecisionGraphStats, error) {
+	stats := JoinOrderFrontierDecisionGraphStats{
+		NodeCount: len(graph.Nodes),
+		EdgeCount: len(graph.Edges),
+		EdgeKindCounts: make(map[string]int),
+		OmittedNodes: graph.OmittedNodes,
+		OmittedEdges: graph.OmittedEdges,
+		OmittedAncestrySteps: graph.OmittedAncestrySteps,
+	}
+	if err := ValidateJoinOrderFrontierDecisionGraph(graph); err != nil {
+		return stats, err
+	}
+
+	inDegree := make(map[string]int, len(graph.Nodes))
+	outDegree := make(map[string]int, len(graph.Nodes))
+	for _, edge := range graph.Edges {
+		outDegree[edge.FromSignature]++
+		inDegree[edge.ToSignature]++
+		stats.EdgeKindCounts[edge.Kind]++
+	}
+	for _, node := range graph.Nodes {
+		in, out := inDegree[node.Signature], outDegree[node.Signature]
+		if in == 0 { stats.RootNodeCount++ }
+		if out == 0 { stats.LeafNodeCount++ }
+		if in == 0 && out == 0 { stats.IsolatedNodeCount++ }
+	}
+	return stats, nil
+}
