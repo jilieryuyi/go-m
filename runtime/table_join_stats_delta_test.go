@@ -464,3 +464,26 @@ func TestJoinStatisticsDeltaWorkspaceReusesDetachedHistogramAcrossBatch(t *testi
 		t.Fatalf("workspace result is invalid: %v", err)
 	}
 }
+
+
+func TestJoinHistogramCompactCountMergeNoopReturnsDetachedCopy(t *testing.T) {
+	existing := []uint64{12, 9, 9, 3}
+	got, err := mergeJoinFrequencyHistogramCounts(existing, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, existing) {
+		t.Fatalf("no-op merge = %v, want %v", got, existing)
+	}
+	if len(got) > 0 && &got[0] == &existing[0] {
+		t.Fatal("no-op merge returned the original backing array")
+	}
+	got[0] = 99
+	if existing[0] != 12 {
+		t.Fatalf("mutating no-op result changed input: %v", existing)
+	}
+
+	if empty, err := mergeJoinFrequencyHistogramCounts(nil, nil, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("empty no-op merge = %v, %v", empty, err)
+	}
+}
