@@ -48,4 +48,7 @@ func TestJoinOrderDiscardedSignatureCacheInitialCapacityIsLazy(t *testing.T) {
 		t.Fatalf("first insertion sizes entries=%d order=%d, want 1",
 			len(cache.entries), len(cache.order))
 	}
+	if cap(cache.order) != 512 {
+		t.Fatalf("FIFO capacity=%d, want hinted capacity 512", cap(cache.order))
+	}
 }
