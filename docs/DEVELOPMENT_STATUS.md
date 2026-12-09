@@ -1,3 +1,7 @@
+## P10-1714 — End-to-end Join Frontier retention differential
+
+Added an end-to-end oracle differential using the established mixed-evidence retention fixture. The matrix covers frontier limits 8/16/32/64, candidate multipliers 2×/4×/8×, baseline reservation on/off, and workspace-backed versus workspace-free signature paths. Complete retained maps are compared with the independent linear reservation oracle. Go execution remains pending usable CI logs. Details: `docs/P10-1714.md`.
+
 ## P10-1713 — Randomized bounded signature-cache policy differential
 
 Added a deterministic randomized integration differential around the production source-index cache policy boundary. Limits 4/8/16/32 and candidate counts at, above, and beyond the threshold are checked against the independent reservation oracle, with mixed statistics, duplicates, baseline reservation toggles, and workspace-free parity. Test execution remains unverified pending usable Actions step logs. Details: `docs/P10-1713.md`.
