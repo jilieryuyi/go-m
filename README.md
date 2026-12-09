@@ -1,3 +1,4 @@
+- [P10-1671 — Reservation winner-map capacity strategy benchmarks](docs/P10-1671.md)
 - [P10-1670 — Join reservation key-overlap sweep](docs/P10-1670.md)
 - [P10-1669 — Disjoint equality-key cardinality growth](docs/P10-1669.md)
 - [P10-1668 — Sparse histogram winner permutation coverage](docs/P10-1668.md)
