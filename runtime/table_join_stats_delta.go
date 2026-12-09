@@ -28,7 +28,26 @@ func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 // snapshots. When shareUnchanged is true, unchanged nested distributions and
 // key vectors remain shared with current; changed distributions are detached
 // before mutation. The caller must ensure current is an immutable catalog view.
+type tableJoinStatisticsDeltaWorkspace struct {
+	initialized bool
+	ownedDistributions map[string]struct{}
+}
+
 func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinStatisticsDelta, shareUnchanged bool) (TableJoinStatistics, error) {
+	return applyTableJoinStatisticsDeltaWithWorkspace(current, delta, shareUnchanged, nil)
+}
+
+// applyTableJoinStatisticsDeltaWithWorkspace reuses the private mutable payload
+// accumulated by one ordered Catalog batch. The first successful non-no-op
+// delta detaches the outer maps; each distribution is detached only on its
+// first change. The workspace must never escape the batch or be published
+// before the final result is complete.
+func applyTableJoinStatisticsDeltaWithWorkspace(
+	current TableJoinStatistics,
+	delta TableJoinStatisticsDelta,
+	shareUnchanged bool,
+	workspace *tableJoinStatisticsDeltaWorkspace,
+) (TableJoinStatistics, error) {
 	// Catalog snapshots have already passed full validation at publication
 	// and are immutable. The private copy-on-write path validates only changed
 	// distributions; the public path must validate arbitrary caller input.
@@ -62,7 +81,12 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 	}
 
 	var result TableJoinStatistics
-	if shareUnchanged {
+	reuseWorkspace := shareUnchanged && workspace != nil && workspace.initialized
+	if reuseWorkspace {
+		// All mutable maps and changed distributions in current belong to this
+		// batch workspace; no catalog snapshot or external caller can observe it.
+		result = current
+	} else if shareUnchanged {
 		result = TableJoinStatistics{
 			Relation: JoinOrderRelation{Name: current.Relation.Name, Rows: current.Relation.Rows},
 			CompleteKeyVectors: current.CompleteKeyVectors,
@@ -88,11 +112,14 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		for key, values := range source { result[key] = values }
 		return result
 	}
-	if shareUnchanged {
+	if shareUnchanged && !reuseWorkspace {
 		result.Relation.DistinctKeys = cloneCounts(current.Relation.DistinctKeys)
 		result.Relation.MaxKeyFrequency = cloneCounts(current.Relation.MaxKeyFrequency)
 		result.Relation.KeyFrequencyHistogram = cloneHistograms(current.Relation.KeyFrequencyHistogram)
 		result.Relation.KeyFrequencyByValue = cloneDistributions(current.Relation.KeyFrequencyByValue)
+	}
+	if workspace != nil && workspace.ownedDistributions == nil {
+		workspace.ownedDistributions = make(map[string]struct{}, len(result.CompleteKeyVectors))
 	}
 	if result.Relation.DistinctKeys == nil { result.Relation.DistinctKeys = make(map[string]uint64) }
 	if result.Relation.MaxKeyFrequency == nil { result.Relation.MaxKeyFrequency = make(map[string]uint64) }
@@ -135,9 +162,15 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 			return TableJoinStatistics{}, fmt.Errorf("complete key vector %q has no current frequency map", key)
 		}
 		if shareUnchanged {
-			detached := make(map[string]uint64, len(buckets)+len(added))
-			for token, count := range buckets { detached[token] = count }
-			buckets = detached
+			_, alreadyOwned := struct{}{}, false
+			if workspace != nil {
+				_, alreadyOwned = workspace.ownedDistributions[key]
+			}
+			if !alreadyOwned {
+				detached := make(map[string]uint64, len(buckets)+len(added))
+				for token, count := range buckets { detached[token] = count }
+				buckets = detached
+			}
 		}
 		// Capture old frequencies without building a union set. Tokens present
 		// in both maps are visited once through added; removed-only tokens are
@@ -183,6 +216,9 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 			return TableJoinStatistics{}, fmt.Errorf("statistics delta for key vector %q removes/adds %d/%d rows; expected %d/%d", key, removedTotal, addedTotal, delta.RowsRemoved, delta.RowsAdded)
 		}
 		result.Relation.KeyFrequencyByValue[key] = buckets
+		if workspace != nil {
+			workspace.ownedDistributions[key] = struct{}{}
+		}
 		result.Relation.DistinctKeys[key] = uint64(len(buckets))
 		newFrequencies := make([]uint64, 0, len(added)+len(removed))
 		for token := range added {
@@ -201,6 +237,9 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		result.Relation.MaxKeyFrequency[key] = maximum
 	}
 	result.Relation.Rows = newRows
+	if workspace != nil {
+		workspace.initialized = true
+	}
 	// Every changed vector has had its bucket totals, histogram, distinct
 	// count, and maximum recomputed above. Unchanged vectors are safe to reuse
 	// only when the relation row count is unchanged. Thus the trusted catalog
