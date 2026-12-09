@@ -76,3 +76,46 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoveryIsIdempotentAfterProcessExitB
 		t.Fatalf("history after repeated recovery=%+v, want original record", history)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryCompletesValidTailAfterRecoveryProcessDiesBeforeSync(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery-crash-after-terminator.jsonl")
+	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+	if err := os.WriteFile(path, encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryCrashBeforeRecoverySyncHelper$")
+	cmd.Env = append(os.Environ(),
+		joinAdaptiveDecisionCrashRecoverySyncEnvV1+"=1",
+		"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+	)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("recovery-crash subprocess failed: %v: %s", err, output)
+	}
+
+	afterCrash, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := append(append([]byte(nil), encoded...), '\n')
+	if string(afterCrash) != string(want) {
+		t.Fatalf("journal after recovery process exit=%q, want completed valid record %q", afterCrash, want)
+	}
+
+	repository := &FileJoinAdaptiveDecisionRepository{path: path}
+	repaired, err := repository.RecoverInterruptedAppend()
+	if err != nil {
+		t.Fatalf("retry recovery after process exit: %v", err)
+	}
+	if repaired {
+		t.Fatal("retry should only complete durability barriers, not structurally repair again")
+	}
+	history, err := repository.Snapshot(record.WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 1 || history[0] != record {
+		t.Fatalf("history after recovery retry=%+v, want the completed record", history)
+	}
+}
