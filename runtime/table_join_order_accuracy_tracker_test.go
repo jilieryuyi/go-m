@@ -773,16 +773,28 @@ func TestJoinOrderAccuracyArithmeticMatchesBigIntOracle(t *testing.T) {
 		estimated, actual := next(), next()
 		var want uint64
 		if actual == 0 {
-			if estimated != 0 { want = max }
+			if estimated != 0 {
+				want = max
+			}
 		} else {
 			difference := estimated
-			if actual > estimated { difference = actual - estimated } else { difference = estimated - actual }
+			if actual > estimated {
+				difference = actual - estimated
+			} else {
+				difference = estimated - actual
+			}
 			value := new(big.Int).Mul(new(big.Int).SetUint64(difference), big.NewInt(100))
 			denominator := new(big.Int).SetUint64(actual)
 			remainder := new(big.Int)
 			value.QuoRem(value, denominator, remainder)
-			if remainder.Sign() > 0 { value.Add(value, big.NewInt(1)) }
-			if !value.IsUint64() { want = max } else { want = value.Uint64() }
+			if remainder.Sign() > 0 {
+				value.Add(value, big.NewInt(1))
+			}
+			if !value.IsUint64() {
+				want = max
+			} else {
+				want = value.Uint64()
+			}
 		}
 		if got := joinOrderAccuracyErrorPercent(estimated, actual); got != want {
 			t.Fatalf("case %d: estimated=%d actual=%d got=%d want=%d", i, estimated, actual, got, want)
