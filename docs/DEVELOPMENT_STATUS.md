@@ -1966,3 +1966,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Zero multiplicities are rejected before the fast path can return, preserving existing validation behavior.
 - Added regression coverage for detached ownership, unchanged values, and zero-count rejection, plus allocation benchmarks at 1/8/128/1024 distinct frequencies.
 - Tests and benchmarks have not yet been executed successfully on a functioning Go runner; no pass or performance gain is claimed.
+
+
+## P10-1502 — Empty pending histogram finalization
+
+- Batch event cancellation may leave allocated but empty per-vector removal/addition maps. Finalization now skips those entries instead of invoking the detached-copy merge fast path.
+- This preserves the original immutable histogram backing array and avoids a full histogram clone when all batch events cancel online.
+- Added a regression test for backing-array identity, maximum-frequency stability, and statistics validity; added allocation benchmarks for 1/8/128/1024 vectors.
+- CI execution remains unverified; no pass or measured performance gain is claimed.
