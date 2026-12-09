@@ -605,3 +605,61 @@ func TestApplyTableJoinStatisticsDeltaNoopRejectsUnknownVector(t *testing.T) {
 		t.Fatal("no-op delta with an unknown vector was accepted")
 	}
 }
+
+
+func TestJoinStatisticsCatalogDeltaBatchFailureIsAtomic(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := deltaFixture()
+	revision, err := catalog.Publish("events", 10, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	valid := TableJoinStatisticsDelta{
+		RowsAdded: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"C": 1}, composite: {"tenant-C/account-3": 1},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {}, composite: {},
+		},
+	}
+	// The first vector is valid and mutates the private batch workspace. The
+	// second vector then fails, forcing the batch to discard partial work.
+	invalid := TableJoinStatisticsDelta{
+		RowsAdded: 1, RowsRemoved: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"D": 1}, composite: {"tenant-D/account-4": 1},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"A": 1}, composite: {"missing-token": 1},
+		},
+	}
+	if _, published, err := catalog.ApplyDeltasAndPublish("events", revision, 12, []TableJoinStatisticsDelta{valid, invalid}); err == nil || published {
+		t.Fatalf("invalid batch should abort without publication: published=%v err=%v", published, err)
+	}
+	after, ok := catalog.GetByRevision("events", revision)
+	if !ok {
+		t.Fatal("original revision disappeared after failed batch")
+	}
+	if after.SourceVersion != 10 || !reflect.DeepEqual(after.Statistics, initial) {
+		t.Fatalf("failed batch changed catalog snapshot: %+v", after)
+	}
+	if _, ok := catalog.Get("events", 12); ok {
+		t.Fatal("failed batch published the requested source version")
+	}
+
+	// A fresh valid batch against the same revision must still succeed.
+	newRevision, published, err := catalog.ApplyDeltasAndPublish("events", revision, 11, []TableJoinStatisticsDelta{valid})
+	if err != nil || !published || newRevision <= revision {
+		t.Fatalf("catalog was not reusable after aborted batch: revision=%d published=%v err=%v", newRevision, published, err)
+	}
+	updated, ok := catalog.Get("events", 11)
+	if !ok || updated.Statistics.Relation.Rows != 4 {
+		t.Fatalf("valid retry missing after aborted batch: %+v", updated)
+	}
+}
