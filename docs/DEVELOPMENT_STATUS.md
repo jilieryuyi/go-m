@@ -612,3 +612,8 @@ Local Go tests, race detector, and vet remain unexecuted in this session.
 ## P10-1855 — Differential coverage for ReorderFields ordering
 
 Added a deterministic differential test across record sizes 0–48 and the Error, Ignore, and UseNull missing-field policies. The oracle checks the complete output field order under M's rule of sorting destination slots while preserving request order. See `docs/P10-1855.md`. The test is committed but has not been executed locally. Actions runs for the test and documentation commits failed before runner allocation; all five jobs reported no steps and runner_id=0. No passing test, race, vet, or benchmark result is claimed.
+
+
+## P10-1856 — ReorderFields argument validation
+
+Hardened the internal `reorderRecordFields` entry point against zero- and one-argument calls. It now returns a descriptive error instead of panicking on direct internal invocation. Added regression coverage for both malformed arities. Valid M semantics are unchanged. Details: `docs/P10-1856.md`. Tests remain unexecuted in this session because recent Actions jobs terminate with runner_id=0 before any steps run.
