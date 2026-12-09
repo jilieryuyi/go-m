@@ -339,7 +339,7 @@ func TestJoinOrderParetoGroupingAndSummaryFusionMatchesSeparatePasses(t *testing
 	for _, fixture := range []struct { size, groups int }{
 		{joinOrderParetoPartitionThreshold + 1, 1},
 		{64, 16},
-		{256, 64},
+		{256, 64}, {512, 128}, {1024, 256},
 	} {
 		states := makeFingerprintDensityBenchmarkStates(fixture.size, fixture.groups)
 		wantGroups := buildJoinOrderParetoCompatibilityGroups(states)
@@ -375,6 +375,60 @@ func TestJoinOrderParetoGroupingAndSummaryFusionMatchesSeparatePasses(t *testing
 			t.Fatalf("n=%d groups=%d: summary histogram map visits=%d",
 				fixture.size, fixture.groups, stats.SummaryHistogramMapsVisited)
 		}
+	}
+}
+
+
+func TestJoinOrderHistogramFingerprintReusesBucketKeyHash(t *testing.T) {
+	values := map[string]map[string]uint64{
+		"region": {"east": 4, "west": 6},
+		"channel": {"web": 3, "store": 7},
+	}
+	gotSum, gotXOR, gotMaps, gotBuckets, gotContentSum, gotContentXOR :=
+		joinOrderNestedMapKeyFingerprintWithCounts(values)
+
+	// Reference the pre-optimization composition: hash each bucket key once
+	// for the key-set fingerprint, then hash it again inside the frequency
+	// entry fingerprint. The optimized path must preserve these exact values.
+	var wantSum, wantXOR, wantContentSum, wantContentXOR uint64
+	wantMaps, wantBuckets := 0, 0
+	for outerKey, buckets := range values {
+		wantMaps++
+		wantBuckets += len(buckets)
+		var innerSum, innerXOR, valueSum, valueXOR uint64
+		for value, frequency := range buckets {
+			keyHash := joinOrderStringKeyFingerprint(value)
+			innerSum += keyHash
+			innerXOR ^= keyHash
+			entry := joinOrderFrequencyEntryFingerprint(value, frequency)
+			valueSum += entry
+			valueXOR ^= entry
+		}
+		hash := joinOrderStringKeyFingerprint(outerKey)
+		hash ^= innerSum + 0x517cc1b727220a95
+		hash ^= innerXOR + uint64(len(buckets))*0x9e3779b97f4a7c15
+		hash ^= hash >> 30
+		hash *= 0xbf58476d1ce4e5b9
+		hash ^= hash >> 27
+		hash *= 0x94d049bb133111eb
+		hash ^= hash >> 31
+		wantSum += hash
+		wantXOR ^= hash
+		contentHash := hash ^ valueSum ^ (valueXOR + uint64(len(buckets))*0x94d049bb133111eb)
+		contentHash ^= contentHash >> 30
+		contentHash *= 0xbf58476d1ce4e5b9
+		contentHash ^= contentHash >> 27
+		contentHash *= 0x94d049bb133111eb
+		contentHash ^= contentHash >> 31
+		wantContentSum += contentHash
+		wantContentXOR ^= contentHash
+	}
+	if gotSum != wantSum || gotXOR != wantXOR ||
+		gotMaps != wantMaps || gotBuckets != wantBuckets ||
+		gotContentSum != wantContentSum || gotContentXOR != wantContentXOR {
+		t.Fatalf("optimized histogram fingerprints differ from reference: got=(%d,%d,%d,%d,%d,%d) want=(%d,%d,%d,%d,%d,%d)",
+			gotSum, gotXOR, gotMaps, gotBuckets, gotContentSum, gotContentXOR,
+			wantSum, wantXOR, wantMaps, wantBuckets, wantContentSum, wantContentXOR)
 	}
 }
 
