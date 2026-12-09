@@ -1,3 +1,4 @@
+- [P10-1461 — Large-frontier Pareto pruning benchmark](docs/P10-1461.md)
 - [P10-1460 — Differential verification of optimized histogram fingerprints](docs/P10-1460.md)
 - [P10-1459 — Nested histogram fingerprint invariants and scale coverage](docs/P10-1459.md)
 - [P10-1448 — Sparse topology plan stability matrix](docs/P10-1448.md)\n- [P10-1436 — Remove the CSR construction cursor allocation](docs/P10-1436.md)
