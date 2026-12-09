@@ -1,3 +1,4 @@
+- [P10-1875 — Repeated Nested Expand budget failures remain retryable](docs/P10-1875.md)
 - [P10-1874 — Concurrent Nested Expand byte-budget failure isolation](docs/P10-1874.md)
 - [P10-1854 — Restore ReorderFields request-order semantics](docs/P10-1854.md)
 - [P10-1853 — Pair ReorderFields destinations with lazy fields](docs/P10-1853.md)
