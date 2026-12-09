@@ -137,6 +137,30 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 	return nil
 }
 
+// markLoadedFileCurrentLocked refreshes the metadata snapshot after a
+// successful mutation. FileInfo values are snapshots, not live handles: if
+// they are left at the pre-append size, the next operation treats our own
+// append as an external change and replays the entire JSONL journal.
+func (repository *FileJoinAdaptiveDecisionRepository) markLoadedFileCurrentLocked() {
+	file, err := os.Open(repository.path)
+	if err != nil {
+		repository.loaded = false
+		repository.store = nil
+		repository.loadedFileInfo = nil
+		return
+	}
+	info, verifyErr := verifyJoinAdaptiveDecisionJournalFile(repository.path, file)
+	closeErr := file.Close()
+	if verifyErr != nil || closeErr != nil {
+		repository.loaded = false
+		repository.store = nil
+		repository.loadedFileInfo = nil
+		return
+	}
+	repository.loadedFileInfo = info
+	repository.loaded = true
+}
+
 // refreshIfChangedLocked reuses the in-memory index while the journal's file
 // identity, size, and modification time remain unchanged. The caller must
 // hold the shared lifecycle gate as well as repository.mu.
@@ -487,6 +511,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 		return err
 	}
 	repository.store = nextStore
+	repository.markLoadedFileCurrentLocked()
 	return nil
 }
 
@@ -676,6 +701,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 	}, repository.compactionHooks)
 	if replaced {
 		repository.store = compacted
+		repository.markLoadedFileCurrentLocked()
 	}
 	if err != nil {
 		if replaced {
