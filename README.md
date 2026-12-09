@@ -1,3 +1,4 @@
+- [P10-1657 — Reuse the first Join reservation scan record](docs/P10-1657.md)
 - [P10-1656 — Unify Join reservation signature lookup](docs/P10-1656.md)
 - [P10-1655 — Inline cache for sparse Join reservation signatures](docs/P10-1655.md)
 - [P10-1654 — Remove obsolete Join uniform-winner helper](docs/P10-1654.md)
