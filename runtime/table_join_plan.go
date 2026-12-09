@@ -2749,9 +2749,18 @@ func newJoinOrderFrontierEvictionHeapWithComparator(
 	less func(joinOrderDPRankedState, joinOrderDPRankedState) bool,
 	stableRank []int,
 ) *joinOrderFrontierEvictionHeap {
+eligible := len(states)
+	if reserveBaseline {
+		eligible = 0
+		for _, state := range states {
+			if state.feedbackApplied {
+				eligible++
+			}
+		}
+	}
 	heap := &joinOrderFrontierEvictionHeap{
-		items: make([]joinOrderDPRankedState, 0, len(states)),
-		index: make(map[string]int, len(states)),
+		items: make([]joinOrderDPRankedState, 0, eligible),
+		index: make(map[string]int, eligible),
 		less: less,
 		stableRank: stableRank,
 	}
@@ -2776,12 +2785,6 @@ func (heap *joinOrderFrontierEvictionHeap) worse(left, right joinOrderDPRankedSt
 		return order < 0
 	}
 	return right.signature < left.signature
-}
-
-func (heap *joinOrderFrontierEvictionHeap) swap(i, j int) {
-	heap.items[i], heap.items[j] = heap.items[j], heap.items[i]
-	heap.index[heap.items[i].signature] = i
-	heap.index[heap.items[j].signature] = j
 }
 
 func (heap *joinOrderFrontierEvictionHeap) up(index int) {
@@ -2839,7 +2842,6 @@ func (heap *joinOrderFrontierEvictionHeap) removeAt(index int) joinOrderDPRanked
 	}
 	heap.items[index] = heap.items[last]
 	heap.items = heap.items[:last]
-	heap.index[heap.items[index].signature] = index
 	if index > 0 && heap.worse(heap.items[index], heap.items[(index-1)/2]) {
 		heap.up(index)
 	} else {
