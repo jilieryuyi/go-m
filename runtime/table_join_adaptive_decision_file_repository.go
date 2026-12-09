@@ -176,18 +176,35 @@ func (repository *FileJoinAdaptiveDecisionRepository) Snapshot(workloadID string
 }
 
 
-// Compact atomically rewrites the JSONL journal, retaining only the newest
-// maxRecordsPerWorkload records for each workload. Sequence numbers are not
-// renumbered: a compacted suffix remains restorable and the next append must
-// continue from its original sequence. The replacement is built and synced
-// beside the target before rename, so a failed write leaves the old journal
-// intact. Use a single repository instance for a file within a process.
+// JoinAdaptiveDecisionCompactionPolicy bounds retained history independently
+// for each workload. KeepAfter is inclusive; a zero value disables the age
+// cutoff. MaxRecordsPerWorkload is a hard count limit; zero disables it.
+// At least one bound must be configured.
+type JoinAdaptiveDecisionCompactionPolicy struct {
+	KeepAfter time.Time
+	MaxRecordsPerWorkload int
+}
+
+// Compact is the count-only convenience form of CompactWithPolicy.
 func (repository *FileJoinAdaptiveDecisionRepository) Compact(maxRecordsPerWorkload int) (int, error) {
+	return repository.CompactWithPolicy(JoinAdaptiveDecisionCompactionPolicy{
+		MaxRecordsPerWorkload: maxRecordsPerWorkload,
+	})
+}
+
+// CompactWithPolicy atomically rewrites the journal, retaining a continuous
+// suffix for each workload. The time boundary is inclusive. If both bounds
+// are configured, both must be satisfied. Original sequence numbers and
+// decision checkpoints are preserved.
+func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy JoinAdaptiveDecisionCompactionPolicy) (int, error) {
 	if repository == nil {
 		return 0, fmt.Errorf("Join adaptive decision file repository is nil")
 	}
-	if maxRecordsPerWorkload <= 0 {
-		return 0, fmt.Errorf("Join adaptive decision compaction limit must be positive")
+	if policy.MaxRecordsPerWorkload < 0 {
+		return 0, fmt.Errorf("Join adaptive decision compaction record limit cannot be negative")
+	}
+	if policy.KeepAfter.IsZero() && policy.MaxRecordsPerWorkload == 0 {
+		return 0, fmt.Errorf("Join adaptive decision compaction requires an age or record limit")
 	}
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
@@ -205,9 +222,14 @@ func (repository *FileJoinAdaptiveDecisionRepository) Compact(maxRecordsPerWorkl
 	dropped := 0
 	for _, workloadID := range workloads {
 		history := repository.store.byWorkload[workloadID]
-		start := len(history) - maxRecordsPerWorkload
-		if start < 0 {
-			start = 0
+		start := 0
+		if !policy.KeepAfter.IsZero() {
+			for start < len(history) && history[start].ObservedAt.Before(policy.KeepAfter) {
+				start++
+			}
+		}
+		if policy.MaxRecordsPerWorkload > 0 && len(history)-start > policy.MaxRecordsPerWorkload {
+			start = len(history) - policy.MaxRecordsPerWorkload
 		}
 		dropped += start
 		for _, record := range history[start:] {
@@ -239,8 +261,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Compact(maxRecordsPerWorkl
 	writer := bufio.NewWriter(temp)
 	encoder := json.NewEncoder(writer)
 	for _, workloadID := range workloads {
-		history := compacted.byWorkload[workloadID]
-		for _, record := range history {
+		for _, record := range compacted.byWorkload[workloadID] {
 			if err := encoder.Encode(record); err != nil {
 				_ = temp.Close()
 				return 0, fmt.Errorf("encode compacted Join adaptive decision history: %w", err)
