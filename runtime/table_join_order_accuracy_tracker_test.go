@@ -955,6 +955,37 @@ func TestJoinOrderStageHashWriterMatchesMarshalBytes(t *testing.T) {
 	}
 }
 
+func TestJoinOrderStageHashWriterHandlesChunkBoundaries(t *testing.T) {
+	payload := []byte("{\"alpha\":\"世界 & <M>\",\"numbers\":[1,2,3]}")
+	encoded := append(append([]byte(nil), payload...), '\\n')
+	hasher := sha256.New()
+	writer := &joinOrderStageHashWriter{target: hasher}
+	chunks := [][]byte{
+		encoded[:1],
+		{},
+		encoded[1:7],
+		encoded[7 : len(encoded)-1],
+		encoded[len(encoded)-1:],
+	}
+	for index, chunk := range chunks {
+		written, err := writer.Write(chunk)
+		if err != nil {
+			t.Fatalf("write chunk %d: %v", index, err)
+		}
+		if written != len(chunk) {
+			t.Fatalf("write chunk %d: wrote %d bytes, want %d", index, written, len(chunk))
+		}
+	}
+	if err := writer.finishRecord(); err != nil {
+		t.Fatal(err)
+	}
+	got := hasher.Sum(nil)
+	want := sha256.Sum256(payload)
+	if !bytes.Equal(got, want[:]) {
+		t.Fatalf("chunked hash %x differs from payload hash %x", got, want)
+	}
+}
+
 func TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle(t *testing.T) {
 	relations, predicates, plan, _ := accuracyFixture(t)
 	// Exercise every statistics-bearing identity field, including unordered
