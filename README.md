@@ -1,3 +1,4 @@
+- [P10-1489 — Skip redundant histogram sorting](docs/P10-1489.md)
 - [P10-1488 — Standard-library sorting and histogram ownership](docs/P10-1488.md)
 - [P10-1487 — High-cardinality histogram merge benchmark](docs/P10-1487.md)
 - [P10-1486 — Single-allocation frequency histogram merge](docs/P10-1486.md)
