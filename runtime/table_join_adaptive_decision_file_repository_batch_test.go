@@ -92,7 +92,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchSkipsExactRetries(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := countNewlines(contents); got != 3 {
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 3 {
 		t.Fatalf("journal contains %d records, want 3", got)
 	}
 	history, err := repository.Snapshot(records[0].WorkloadID)
@@ -119,7 +119,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchEmptyIsNoop(t *testing.T) 
 	}
 }
 
-func countNewlines(contents []byte) int {
+func countJoinAdaptiveDecisionJSONLLines(contents []byte) int {
 	count := 0
 	for _, value := range contents {
 		if value == '\n' {
