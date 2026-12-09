@@ -289,10 +289,11 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *t
 			break
 		}
 	}
-	if foundSharedParent {
-		if err := ValidateJoinOrderFrontierExplainReport(sharedParentConflict, relations, predicates); err == nil {
-			t.Fatal("expected conflicting cross-record parent identity to be rejected")
-		}
+	if !foundSharedParent {
+		t.Fatal("fixture did not expose two candidate decisions with a shared parent signature")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(sharedParentConflict, relations, predicates); err == nil {
+		t.Fatal("expected conflicting cross-record parent identity to be rejected")
 	}
 }
 
