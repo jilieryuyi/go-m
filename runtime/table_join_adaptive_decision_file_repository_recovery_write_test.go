@@ -15,7 +15,7 @@ func TestFileJoinAdaptiveDecisionRecoveryRollsBackFailedTerminatorWrite(t *testi
 		}
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "terminator-write-failure.jsonl")
-			encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+			encoded, _ := makeJoinAdaptiveDecisionJournalLine(t)
 			if err := os.WriteFile(path, encoded, 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -80,7 +80,6 @@ func TestFileJoinAdaptiveDecisionRecoveryRollsBackFailedTerminatorWrite(t *testi
 			if _, err := NewFileJoinAdaptiveDecisionRepository(path); err == nil {
 				t.Fatal("normal open must continue rejecting the unterminated record after rollback")
 			}
-			_ = record
 		})
 	}
 }
@@ -101,7 +100,7 @@ func TestFileJoinAdaptiveDecisionRecoveryRollsBackZeroByteShortWrite(t *testing.
 		},
 	}
 	repaired, err := repository.RecoverInterruptedAppend()
-	if !errors.Is(err, os.ErrInvalid) && err == nil {
+	if err == nil {
 		t.Fatal("expected zero-byte short write to fail")
 	}
 	if repaired {
