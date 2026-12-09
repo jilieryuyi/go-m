@@ -252,3 +252,32 @@ func TestJoinOrderReservationMixedEvidenceWinnerSetIsPermutationStable(t *testin
 		t.Fatalf("rotating mixed-evidence candidates changed retained signatures: got %v, want %v", got, want)
 	}
 }
+
+
+func TestJoinOrderReservationMixedEvidenceBenchmarkFixturesPromoteAtRequestedBoundary(t *testing.T) {
+	const candidates = 32
+	const keys = 17
+	for _, histogramPercent := range []int{25, 50, 75} {
+		t.Run(fmt.Sprintf("histogram_after_%d_percent", histogramPercent), func(t *testing.T) {
+			histogramStart := candidates * histogramPercent / 100
+			states := joinOrderFrontierReservationMixedEvidenceStates(candidates, keys, histogramStart)
+			for index, state := range states {
+				if len(state.distinct) != keys {
+					t.Fatalf("candidate %d has %d NDV keys, want %d", index, len(state.distinct), keys)
+				}
+				if index < histogramStart && state.maxFrequency != nil {
+					t.Fatalf("candidate %d has histogram evidence before boundary %d", index, histogramStart)
+				}
+				if index >= histogramStart && len(state.maxFrequency) != keys {
+					t.Fatalf("candidate %d has %d histogram keys after boundary, want %d", index, len(state.maxFrequency), keys)
+				}
+				baseline := joinOrderFrontierReservationEvidenceModeStates(candidates, keys, false)[index]
+				if state.rows != baseline.rows || state.work != baseline.work ||
+					!reflect.DeepEqual(state.order, baseline.order) ||
+					!reflect.DeepEqual(state.distinct, baseline.distinct) {
+					t.Fatalf("candidate %d changed outside histogram evidence", index)
+				}
+			}
+		})
+	}
+}
