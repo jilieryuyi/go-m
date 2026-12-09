@@ -176,3 +176,73 @@ func validateSameJoinWorkload(left, right JoinExecutionReport) error {
 	}
 	return nil
 }
+
+
+// JoinExecutionOutcomePolicy defines when measured execution work is strong
+// enough to keep an adaptive candidate. A zero minimum-improvement threshold
+// accepts neutral outcomes; regression tolerance is always explicit.
+type JoinExecutionOutcomePolicy struct {
+	MaxRegressionPercent uint64
+	MinImprovementPercent uint64
+}
+
+// JoinExecutionOutcomeDecision turns a measured comparison into an explicit
+// keep-or-rollback recommendation. It does not mutate the optimizer or store.
+type JoinExecutionOutcomeDecision struct {
+	AcceptCandidate bool
+	RollbackToBaseline bool
+	Reason string
+}
+
+// DecideJoinExecutionOutcome applies conservative, caller-configured outcome
+// thresholds. Undefined percentage comparisons fail closed when candidate
+// work is non-zero and the baseline work is zero.
+func DecideJoinExecutionOutcome(
+	comparison JoinExecutionOutcomeComparison,
+	policy JoinExecutionOutcomePolicy,
+) (JoinExecutionOutcomeDecision, error) {
+	if policy.MaxRegressionPercent > 10000 || policy.MinImprovementPercent > 10000 {
+		return JoinExecutionOutcomeDecision{}, fmt.Errorf("Join execution outcome thresholds cannot exceed 10000 percent")
+	}
+	decision := JoinExecutionOutcomeDecision{AcceptCandidate: true}
+	if comparison.Classification == "" {
+		return JoinExecutionOutcomeDecision{}, fmt.Errorf("Join execution outcome comparison has no classification")
+	}
+	if !comparison.ChangePercentDefined {
+		if comparison.Classification == "regression" {
+			decision.AcceptCandidate = false
+			decision.RollbackToBaseline = true
+			decision.Reason = "candidate increased measured work from a zero-work baseline; percentage tolerance is undefined"
+			return decision, nil
+		}
+		if comparison.Classification != "neutral" {
+			return JoinExecutionOutcomeDecision{}, fmt.Errorf("undefined Join outcome percentage has unsupported classification %q", comparison.Classification)
+		}
+		decision.Reason = "both plans have equal zero measured candidate-pair work"
+		return decision, nil
+	}
+	switch comparison.Classification {
+	case "improvement":
+		improvement := uint64(-comparison.ChangePercent)
+		if improvement < policy.MinImprovementPercent {
+			decision.AcceptCandidate = false
+			decision.RollbackToBaseline = true
+			decision.Reason = fmt.Sprintf("measured improvement %d%% is below required %d%%", improvement, policy.MinImprovementPercent)
+			return decision, nil
+		}
+		decision.Reason = "measured candidate-pair work improvement meets the configured threshold"
+	case "regression":
+		if uint64(comparison.ChangePercent) > policy.MaxRegressionPercent {
+			decision.AcceptCandidate = false
+			decision.RollbackToBaseline = true
+			decision.Reason = fmt.Sprintf("measured regression %d%% exceeds allowed %d%%", comparison.ChangePercent, policy.MaxRegressionPercent)
+			return decision, nil
+		}
+		decision.Reason = "measured regression remains within the configured tolerance"
+	case "neutral":
+		decision.Reason = "measured candidate-pair work is unchanged"
+	default:
+		return JoinExecutionOutcomeDecision{}, fmt.Errorf("unknown Join execution outcome classification %q", comparison.Classification)
+	}
+	return decision, nil
+}
