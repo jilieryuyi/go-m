@@ -45,3 +45,45 @@ func TestJoinOrderSignatureWorkspaceFindsLargestDistributionDuringSizing(t *test
 		t.Fatalf("value scratch was not reset: len=%d", len(workspace.values))
 	}
 }
+
+
+func BenchmarkJoinOrderSignatureDistributionSizing(b *testing.B) {
+	for _, shape := range []struct {
+		name string
+		distributions int
+		buckets int
+	}{
+		{name: "single_small", distributions: 1, buckets: 4},
+		{name: "many_small", distributions: 32, buckets: 4},
+		{name: "many_medium", distributions: 32, buckets: 64},
+		{name: "many_wide", distributions: 32, buckets: 512},
+	} {
+		state := joinOrderDPState{
+			rows: 100000,
+			valueFrequency: make(map[string]map[string]uint64, shape.distributions),
+		}
+		for i := 0; i < shape.distributions; i++ {
+			key := fmt.Sprintf("distribution-%02d", i)
+			buckets := make(map[string]uint64, shape.buckets)
+			for j := 0; j < shape.buckets; j++ {
+				buckets[fmt.Sprintf("value-%04d", j)] = uint64(j + 1)
+			}
+			state.valueFrequency[key] = buckets
+		}
+		b.Run(shape.name+"/reused", func(b *testing.B) {
+			workspace := new(joinOrderSignatureWorkspace)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				joinOrderSignatureWorkspaceBenchmarkSink = workspace.signature(state)
+			}
+		})
+		b.Run(shape.name+"/fresh", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				joinOrderSignatureWorkspaceBenchmarkSink = joinOrderStateSignature(state)
+			}
+		})
+	}
+}
