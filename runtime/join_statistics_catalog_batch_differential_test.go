@@ -296,9 +296,21 @@ func TestJoinHistogramCompactCountMergeMatchesExpandedReference(t *testing.T) {
 			existing[i] = uint64(rng.Intn(16) + 1)
 		}
 		slices.SortFunc(existing, compareUint64Descending)
+		available := make(map[uint64]uint64)
+		for _, frequency := range existing {
+			available[frequency]++
+		}
 		removed := make(map[uint64]uint64)
-		for i := 0; i < rng.Intn(len(existing)+1); i++ {
-			removed[existing[rng.Intn(len(existing))]]++
+		removalBudget := rng.Intn(len(existing)+1)
+		for i := 0; i < removalBudget; i++ {
+			candidates := make([]uint64, 0, len(available))
+			for frequency, count := range available {
+				if count > 0 { candidates = append(candidates, frequency) }
+			}
+			if len(candidates) == 0 { break }
+			frequency := candidates[rng.Intn(len(candidates))]
+			removed[frequency]++
+			available[frequency]--
 		}
 		added := make(map[uint64]uint64)
 		for i := 0; i < rng.Intn(48); i++ {
@@ -333,5 +345,62 @@ func TestJoinHistogramCompactCountMergeRejectsMissingRemovalFrequency(t *testing
 	}
 	if _, err := mergeJoinFrequencyHistogramCounts([]uint64{8, 5, 2}, map[uint64]uint64{5: 2}, nil); err == nil {
 		t.Fatal("expected excessive removal multiplicity to fail")
+	}
+}
+
+
+func TestJoinStatisticsCatalogBatchFailureDoesNotPublishPartialWorkspace(t *testing.T) {
+	initial := deltaFixture()
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil { t.Fatal(err) }
+	revision, err := catalog.Publish("atomic", 10, initial)
+	if err != nil { t.Fatal(err) }
+	before, ok := catalog.GetByRevision("atomic", revision)
+	if !ok { t.Fatal("initial snapshot missing") }
+
+	first := deltaForTokenChangesForTest(map[string]uint64{"C": 1}, map[string]uint64{"A": 1})
+	invalidSecond := deltaForTokenChangesForTest(map[string]uint64{"D": 1}, map[string]uint64{"B": 1})
+	delete(invalidSecond.AddedKeyFrequencyByValue, joinOrderKeyName([]string{"tenant", "account"}))
+	if _, published, err := catalog.ApplyDeltasAndPublish(
+		"atomic", revision, 11, []TableJoinStatisticsDelta{first, invalidSecond},
+	); err == nil {
+		t.Fatal("expected second delta validation to fail")
+	} else if published {
+		t.Fatal("invalid batch unexpectedly published")
+	}
+
+	after, ok := catalog.GetByRevision("atomic", revision)
+	if !ok { t.Fatal("original snapshot disappeared after failed batch") }
+	if !reflect.DeepEqual(after, before) {
+		t.Fatal("failed batch changed the original catalog snapshot")
+	}
+	if after.SourceVersion != 10 || after.Revision != revision {
+		t.Fatalf("failed batch changed version/revision: source=%d revision=%d", after.SourceVersion, after.Revision)
+	}
+	if err := ValidateTableJoinStatistics(after.Statistics); err != nil {
+		t.Fatalf("original snapshot became invalid: %v", err)
+	}
+}
+
+func TestJoinStatisticsCatalogBatchRevisionConflictDoesNotPublish(t *testing.T) {
+	initial := deltaFixture()
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil { t.Fatal(err) }
+	firstRevision, err := catalog.Publish("conflict", 1, initial)
+	if err != nil { t.Fatal(err) }
+	secondRevision, err := catalog.PublishIfRevision("conflict", firstRevision, 2, initial)
+	if err != nil || !secondRevision {
+		t.Fatalf("advance snapshot: revision=%d published=%v err=%v", secondRevision, err == nil, err)
+	}
+	delta := deltaForTokenChangesForTest(map[string]uint64{"C": 1}, map[string]uint64{"A": 1})
+	if _, published, err := catalog.ApplyDeltasAndPublish("conflict", firstRevision, 3, []TableJoinStatisticsDelta{delta}); err != nil {
+		t.Fatalf("stale batch should be rejected without error: %v", err)
+	} else if published {
+		t.Fatal("stale batch unexpectedly published")
+	}
+	current, ok := catalog.GetByRevision("conflict", secondRevision)
+	if !ok { t.Fatal("newer snapshot missing after stale batch") }
+	if current.SourceVersion != 2 || current.Revision != secondRevision {
+		t.Fatalf("stale batch changed current snapshot: source=%d revision=%d", current.SourceVersion, current.Revision)
 	}
 }
