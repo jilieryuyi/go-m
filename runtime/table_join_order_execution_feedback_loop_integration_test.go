@@ -135,7 +135,7 @@ func TestJoinExecutionFeedbackReentersAdaptiveOptimizer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("diagnose feedback application: %v", err)
 			}
-			if diagnosticSummary.Applied != relationCount-1 || diagnosticSummary.Unmatched != 0 {
+			if diagnosticSummary.Decayed != relationCount-1 || diagnosticSummary.Unmatched != 0 {
 				t.Fatalf("feedback diagnostics = %+v; items=%+v", diagnosticSummary, diagnostics)
 			}
 
