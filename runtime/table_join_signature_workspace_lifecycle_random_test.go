@@ -16,12 +16,12 @@ func TestJoinOrderSignatureWorkspaceRandomizedLifecycleMatchesFresh(t *testing.T
 
 	for iteration := 0; iteration < 2048; iteration++ {
 		state := joinOrderDPState{
-			rows:             uint64(rng.Intn(1_000_000) + 1),
-			feedbackApplied:  rng.Intn(2) == 0,
-			heuristic:        rng.Intn(2) == 0,
+			rows:              uint64(rng.Intn(1_000_000) + 1),
+			feedbackApplied:   rng.Intn(2) == 0,
+			heuristic:         rng.Intn(2) == 0,
 			confidenceLineage: uint16(rng.Intn(1 << 16)),
-			evidenceLineage:  uint64(rng.Intn(1_000_000)),
-			coverageLineage:  fmt.Sprintf("coverage-%d-%d", iteration%17, rng.Intn(31)),
+			evidenceLineage:   uint64(rng.Intn(1_000_000)),
+			coverageLineage:   fmt.Sprintf("coverage-%d-%d", iteration%17, rng.Intn(31)),
 		}
 
 		distinctCount := rng.Intn(33)
