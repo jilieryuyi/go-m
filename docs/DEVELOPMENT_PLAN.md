@@ -2320,3 +2320,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Reopen and verify each exact retained checkpoint plus continuation and total JSONL cardinality.
 - [ ] Run focused test, full suite, race detector, and vet on a functioning Go runner.
 - [ ] Extend stale-cache refresh coverage to recovery directory-sync failures across multiple workloads.
+
+
+# P10-1815 — Multi-workload refresh after recovery directory-sync failure
+
+- [x] Cache empty histories for two independent workloads.
+- [x] Append two committed records per workload and introduce an invalid unterminated tail.
+- [x] Inject recovery directory-sync failure after visible repair.
+- [x] Verify both workload caches refresh despite the returned error.
+- [x] Verify retry repeats the durability barrier without reporting another repair.
+- [x] Reopen and verify exact histories and JSONL cardinality.
+- [ ] Run focused Go test, full suite, race detector, and vet on a functioning runner.
