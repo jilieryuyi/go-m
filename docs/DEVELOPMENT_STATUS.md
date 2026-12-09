@@ -1,3 +1,7 @@
+## P10-1449 — Dense CSR topology plan stability
+
+Added end-to-end stability coverage for dense chain, star, and branched Join graphs. Each fixture explicitly verifies CSR dispatch and records CSR collection transitions with no adjacency fallback transitions. Predicate rotations and endpoint/key reversals must preserve the selected relation order, estimated work, per-step row estimates, and per-step Join-key NDV estimates. The test and plan entry are committed; Go execution is still pending because the hosted runner has previously failed before startup. No test pass or performance gain is claimed until a functioning runner executes the focused/full suite and benchmarks. Details: docs/P10-1449.md.
+
 ## P10-1345 — Join statistics freshness and generation conflicts
 
 Added explicit statistics/current data-generation metadata and freshness states (unknown/current/stale/conflict). Cost estimation discards NDV and hot-bucket evidence when the recorded generation differs from the current generation, while preserving independent row and candidate observations. Operator-stat aggregation now detects mixed data generations and marks the result conflicted instead of silently combining counters. Added freshness classification, stale-statistics fallback, and mixed-generation merge regressions. Version values are caller-supplied; the runtime does not invent a table mutation counter. Local Go tests/race/vet were not run. Details: docs/P10-1345.md.
