@@ -3070,12 +3070,17 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	}
 	// Candidate states at one DP stage usually share the same statistics
 	// key shape. Seed the per-key winner map from the first candidate.
+	sourceLen := source.len()
 	keyCapacity := 0
-	if source.len() > 0 {
+	var firstItem joinOrderDPRankedState
+	if sourceLen > 0 {
+		// Reuse the first scan record rather than fetching index zero once
+		// for capacity and again when the reservation scan begins.
+		firstItem = source.stateAt(0)
 		// byKey is populated exclusively by iterating distinct. maxFrequency
 		// is only probed for those keys, so its unrelated entries must not
 		// inflate the map's initial allocation.
-		keyCapacity = len(source.stateAt(0).state.distinct)
+		keyCapacity = len(firstItem.state.distinct)
 	}
 	byKey := make(map[string]keyWinners, keyCapacity)
 
@@ -3094,8 +3099,11 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		other = candidateForIndex(otherIndex, other)
 		return strings.Compare(candidate.signature, other.signature) < 0
 	}
-	for i := 0; i < source.len(); i++ {
-		item := source.stateAt(i)
+	for i := 0; i < sourceLen; i++ {
+		item := firstItem
+		if i != 0 {
+			item = source.stateAt(i)
+		}
 		// Several reservation dimensions can tie for this same candidate.
 		// Resolve its signature lazily once, then reuse the local ranked item
 		// across all confidence/row/key comparisons in this iteration.
