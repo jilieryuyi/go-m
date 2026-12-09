@@ -1,3 +1,12 @@
+# P10-1636 — Single-key cardinality reservation fast path
+
+- [x] Bypass per-stage signature-index maps, continuation slices, and sorting when exactly one equality key is present.
+- [x] Preserve NDV-before-skew reservation order and keep the calls separate so protection/eviction semantics remain unchanged.
+- [x] Differential-test 72-candidate one-key frontiers against the independent full-scan reference across 12 deterministic scenarios.
+- [x] Cover frontier capacities 3/8/24/64 and baseline reservation on/off.
+- [x] Extend the winner benchmark matrix to include one-key workloads at 256/1024/4096 candidate scales.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and benchmarks on a functioning Go runner.
+
 # P10-1635 — Large randomized reservation differential matrix
 
 - [x] Add 192-candidate randomized frontiers with 16 sparse equality-key dimensions.
