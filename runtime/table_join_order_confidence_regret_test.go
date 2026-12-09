@@ -143,3 +143,66 @@ func TestJoinOrderConfidenceLineageTracksExactFrequencyEvidence(t *testing.T) {
 			heuristicPlan.EstimatedCardinalityIsHeuristicAfterStep)
 	}
 }
+
+
+func TestJoinOrderConfidenceLineageTracksPartialFrequencyCoverage(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{
+			Name: "partial_r0", Rows: 100,
+			DistinctKeys: map[string]uint64{"k01": 10},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k01": {"a": 60, "b": 40}},
+		},
+		{
+			Name: "partial_r1", Rows: 120,
+			DistinctKeys: map[string]uint64{"k01": 10, "k12": 8},
+			KeyFrequencyByValue: map[string]map[string]uint64{
+				"k01": {"a": 70, "b": 50},
+				"k12": {"c": 60, "d": 60},
+			},
+		},
+		{
+			Name: "partial_r2", Rows: 140,
+			DistinctKeys: map[string]uint64{"k12": 8, "k23": 7},
+			// k12 covers only 130 of 140 rows and must not be treated as exact.
+			KeyFrequencyByValue: map[string]map[string]uint64{
+				"k12": {"c": 70, "d": 60},
+				"k23": {"e": 70, "f": 70},
+			},
+		},
+		{
+			Name: "partial_r3", Rows: 160,
+			DistinctKeys: map[string]uint64{"k23": 7},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k23": {"e": 80, "f": 80}},
+		},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k01", RightKey: "k01"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k12", RightKey: "k12"},
+		{LeftRelation: 2, RightRelation: 3, LeftKey: "k23", RightKey: "k23"},
+	}
+
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("optimize partial-coverage graph: %v", err)
+	}
+	if len(plan.EstimatedCardinalityIsHeuristicAfterStep) != len(relations)-1 {
+		t.Fatalf("confidence lineage length=%d, want %d: %+v",
+			len(plan.EstimatedCardinalityIsHeuristicAfterStep), len(relations)-1,
+			plan.EstimatedCardinalityIsHeuristicAfterStep)
+	}
+	heuristicSteps, exactSteps := 0, 0
+	for _, heuristic := range plan.EstimatedCardinalityIsHeuristicAfterStep {
+		if heuristic {
+			heuristicSteps++
+		} else {
+			exactSteps++
+		}
+	}
+	if heuristicSteps == 0 || exactSteps == 0 {
+		t.Fatalf("mixed evidence should preserve both exact and heuristic steps, got exact=%d heuristic=%d lineage=%v",
+			exactSteps, heuristicSteps, plan.EstimatedCardinalityIsHeuristicAfterStep)
+	}
+	if !plan.UsedHeuristic {
+		t.Fatalf("partial frequency coverage must mark the overall plan heuristic: %+v", plan)
+	}
+}
