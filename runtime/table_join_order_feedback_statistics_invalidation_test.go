@@ -110,6 +110,29 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("expired feedback", func(t *testing.T) {
+		// Keep the statistics fingerprint unchanged and reject the observation
+		// solely because its execution timestamp is outside the freshness window.
+		expiredPolicy := JoinOrderStageFeedbackPolicy{
+			Now: now.Add(2 * time.Hour),
+			MaxAge: time.Hour,
+		}
+		got, err := OptimizeInnerJoinOrderWithAdaptiveFeedback(
+			baseRelations, predicates, feedback, accuracy, expiredPolicy, policy,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.UsedHeuristic {
+			t.Fatal("expired execution feedback was applied")
+		}
+		for stage, evidence := range got.CardinalityEvidenceAfterStep {
+			if evidence == JoinCardinalityEvidenceFeedbackAdjusted {
+				t.Fatalf("stage %d consumed expired feedback", stage)
+			}
+		}
+	})
 }
 
 func cloneJoinOrderRelationsForFeedbackTest(relations []JoinOrderRelation) []JoinOrderRelation {
