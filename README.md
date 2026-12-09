@@ -1,3 +1,4 @@
+- [P10-1814 — Multi-workload refresh after post-rename compaction failure](docs/P10-1814.md)
 - [P10-1813 — Concurrent compaction and append across workloads](docs/P10-1813.md)
 - [P10-1812 — Concurrent stale batch appends across workloads](docs/P10-1812.md)
 - [P10-1811 — Multi-workload recovery after process death mid-append](docs/P10-1811.md)
