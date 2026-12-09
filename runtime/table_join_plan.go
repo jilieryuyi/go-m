@@ -212,7 +212,6 @@ type joinOrderEqualityUnionChange struct {
 
 type joinOrderEqualityRollbackWorkspace struct {
 	changes []joinOrderEqualityUnionChange
-	addedNodes []joinOrderEqualityNode
 	nodeIDs map[joinOrderEqualityNode]int
 }
 
@@ -235,7 +234,6 @@ func (closure *joinOrderEqualityClosure) nodeIDTracked(relation int, key string,
 	workspace.nodeIDs[node] = id
 	closure.parent = append(closure.parent, id)
 	closure.rank = append(closure.rank, 0)
-	workspace.addedNodes = append(workspace.addedNodes, node)
 	return id
 }
 
@@ -271,7 +269,6 @@ func (closure *joinOrderEqualityClosure) rollback(workspace *joinOrderEqualityRo
 	closure.parent = closure.parent[:parentLen]
 	closure.rank = closure.rank[:rankLen]
 	workspace.changes = workspace.changes[:0]
-	workspace.addedNodes = workspace.addedNodes[:0]
 }
 
 // joinOrderRedundantConnectingEqualitiesRollbackInto temporarily adds the
