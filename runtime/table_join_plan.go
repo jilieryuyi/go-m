@@ -2671,12 +2671,18 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		protected[candidate.signature] = struct{}{}
 	}
 
-	// Preserve the strongest statistics-confidence lineage independently
-	// from work/cardinality reservations. Otherwise a cheap heuristic prefix
-	// can crowd out the only fully evidenced continuation before later joins.
+	// Collect every reservation signal in one candidate pass. These
+	// statistics are independent, while the reservation calls below retain
+	// their historical order so protected-slot and eviction semantics do not
+	// change.
 	var strongestConfidence joinOrderDPRankedState
 	hasStrongestConfidence := false
+	var smallest joinOrderDPRankedState
+	hasSmallest := false
+	highestByKey := make(map[string]joinOrderDPRankedState)
+	leastSkewByKey := make(map[string]joinOrderDPRankedState)
 	confidenceRank := func(lineage uint16) int { return bits.OnesCount16(lineage) }
+
 	for i := 0; i < source.len(); i++ {
 		item := source.at(i)
 		if !hasStrongestConfidence ||
@@ -2684,31 +2690,12 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			(confidenceRank(item.state.confidenceLineage) == confidenceRank(strongestConfidence.state.confidenceLineage) && less(item, strongestConfidence)) {
 			strongestConfidence, hasStrongestConfidence = item, true
 		}
-	}
-	if hasStrongestConfidence {
-		reserve(strongestConfidence)
-	}
-
-	var smallest joinOrderDPRankedState
-	hasSmallest := false
-	for i := 0; i < source.len(); i++ {
-		item := source.at(i)
 		if !hasSmallest || item.state.rows < smallest.state.rows ||
 			(item.state.rows == smallest.state.rows && less(item, smallest)) {
 			smallest, hasSmallest = item, true
 		}
-	}
-	if hasSmallest {
-		reserve(smallest)
-	}
-
-	// NDV is useful only relative to the key used by a future equality join.
-	// A global maximum can belong to an unrelated key and hide a valuable
-	// continuation for another key, so select one candidate independently
-	// for every observed key in deterministic key order.
-	highestByKey := make(map[string]joinOrderDPRankedState)
-	for i := 0; i < source.len(); i++ {
-		item := source.at(i)
+		// NDV is useful only relative to the key used by a future equality
+		// join. Keep one strongest continuation for each observed key.
 		for key, ndv := range item.state.distinct {
 			current, exists := highestByKey[key]
 			if !exists || ndv > current.state.distinct[key] ||
@@ -2716,33 +2703,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				highestByKey[key] = item
 			}
 		}
-	}
-	// A bounded frontier may not have room for every key's preferred
-	// continuation. Do not let lexical key order decide which keys survive:
-	// deduplicate the per-key winners, then admit them by the same stable
-	// candidate ranking used by the work frontier.
-	bySignature := make(map[string]joinOrderDPRankedState, len(highestByKey))
-	for _, candidate := range highestByKey {
-		bySignature[candidate.signature] = candidate
-	}
-	continuations := make([]joinOrderDPRankedState, 0, len(bySignature))
-	for _, candidate := range bySignature {
-		continuations = append(continuations, candidate)
-	}
-	sort.Slice(continuations, func(i, j int) bool {
-		return less(continuations[i], continuations[j])
-	})
-	for _, candidate := range continuations {
-		reserve(candidate)
-	}
-
-	// Preserve one low-skew continuation per future equality key. Compare
-	// maximum-bucket frequency against the key's average bucket size:
-	// maxFrequency*NDV/rows. Absolute bucket counts alone favor smaller
-	// relations and are not a comparable skew signal.
-	leastSkewByKey := make(map[string]joinOrderDPRankedState)
-	for i := 0; i < source.len(); i++ {
-		item := source.at(i)
+		// Compare maximum-bucket frequency against the key's average bucket
+		// size. Absolute bucket counts alone are not a comparable skew signal.
 		for key, frequency := range item.state.maxFrequency {
 			ndv := item.state.distinct[key]
 			if frequency == 0 || ndv == 0 || item.state.rows == 0 {
@@ -2761,6 +2723,33 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			}
 		}
 	}
+	if hasStrongestConfidence {
+		reserve(strongestConfidence)
+	}
+	if hasSmallest {
+		reserve(smallest)
+	}
+
+	// A bounded frontier may not have room for every key's preferred NDV
+	// continuation. Deduplicate per-key winners, then admit them by the same
+	// stable candidate ranking used by the work frontier.
+	bySignature := make(map[string]joinOrderDPRankedState, len(highestByKey))
+	for _, candidate := range highestByKey {
+		bySignature[candidate.signature] = candidate
+	}
+	continuations := make([]joinOrderDPRankedState, 0, len(bySignature))
+	for _, candidate := range bySignature {
+		continuations = append(continuations, candidate)
+	}
+	sort.Slice(continuations, func(i, j int) bool {
+		return less(continuations[i], continuations[j])
+	})
+	for _, candidate := range continuations {
+		reserve(candidate)
+	}
+
+	// Preserve one low-skew continuation per future equality key. A key may
+	// have no usable skew observation when rows, NDV, or frequency is zero.
 	bySkewSignature := make(map[string]joinOrderDPRankedState, len(leastSkewByKey))
 	for _, candidate := range leastSkewByKey {
 		bySkewSignature[candidate.signature] = candidate
