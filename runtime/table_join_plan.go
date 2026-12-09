@@ -3023,14 +3023,19 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	inlineSelectedSignatureCount := 0
 	var selectedSignatures map[int]string
 	signatureForItem := func(index int, item joinOrderDPRankedState) string {
-		for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
-			entry := inlineSelectedSignatures[cacheIndex]
-			if entry.index == index {
-				return entry.value
+		// Once promoted, every inline entry has been copied into the map.
+		// Avoid probing the same four inline slots before every map lookup.
+		if selectedSignatures != nil {
+			if signature, exists := selectedSignatures[index]; exists {
+				return signature
 			}
-		}
-		if signature, exists := selectedSignatures[index]; exists {
-			return signature
+		} else {
+			for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
+				entry := inlineSelectedSignatures[cacheIndex]
+				if entry.index == index {
+					return entry.value
+				}
+			}
 		}
 		// Prefer signatures already owned by the source. In particular,
 		// the bounded source-index cache is populated during the first
