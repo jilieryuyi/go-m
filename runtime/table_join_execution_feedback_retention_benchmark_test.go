@@ -69,3 +69,36 @@ func BenchmarkCalibrateRetainedJoinExecutionFeedback(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkJoinExecutionFeedbackStoreRetainAndCalibrate measures the store
+// path after its initial capacity trim. The timed iterations therefore measure
+// steady-state retention, snapshot replacement, and calibration at a bounded
+// retained-window size rather than repeatedly paying fixture setup costs.
+func BenchmarkJoinExecutionFeedbackStoreRetainAndCalibrate(b *testing.B) {
+	for _, retainedCount := range []int{8, 128, 512} {
+		b.Run(fmt.Sprintf("retained-%d", retainedCount), func(b *testing.B) {
+			now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+			var store JoinExecutionFeedbackStore
+			initial := benchmarkRetainedJoinFeedback(retainedCount * 2)
+			if _, err := store.AddBatch(initial); err != nil {
+				b.Fatal(err)
+			}
+			policy := JoinExecutionFeedbackRetentionPolicy{
+				Now: now,
+				MaxAge: 24 * time.Hour,
+				MaxSamples: retainedCount,
+			}
+			if _, _, err := store.RetainAndCalibrate("benchmark-plan", policy); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, _, err := store.RetainAndCalibrate("benchmark-plan", policy); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
