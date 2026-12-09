@@ -1166,16 +1166,29 @@ func TestJoinOrderReservationWithoutEqualityKeysMatchesReference(t *testing.T) {
 	candidates[0].state.feedbackApplied = false
 	candidates[0].signature = joinOrderStateSignature(candidates[0].state)
 
-	for _, capacity := range []int{8, 32, 64} {
-		for _, reserveBaseline := range []bool{false, true} {
-			want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
-			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-				joinOrderFrontierCandidateSource{ranked: candidates},
-				capacity, reserveBaseline, nil,
-			)
-			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("capacity=%d baseline=%t: empty-key fast path differs from independent reference",
-					capacity, reserveBaseline)
+	states := make([]joinOrderDPState, candidateCount)
+	for index := range candidates {
+		states[index] = candidates[index].state
+	}
+	sources := []struct {
+		name string
+		source joinOrderFrontierCandidateSource
+	}{
+		{name: "ranked", source: joinOrderFrontierCandidateSource{ranked: candidates}},
+		{name: "state-workspace", source: joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}},
+		{name: "state-no-workspace", source: joinOrderFrontierCandidateSource{states: states}},
+	}
+	for _, candidateSource := range sources {
+		for _, capacity := range []int{8, 32, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					candidateSource.source, capacity, reserveBaseline, nil,
+				)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("source=%s capacity=%d baseline=%t: empty-key fast path differs from independent reference",
+						candidateSource.name, capacity, reserveBaseline)
+				}
 			}
 		}
 	}
