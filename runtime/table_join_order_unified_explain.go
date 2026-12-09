@@ -60,7 +60,6 @@ func BuildJoinOrderExplainReportWithFrontier(
 			copy(out, source)
 			for j := range source {
 				out[j].PredicateIndexes = append([]int(nil), source[j].PredicateIndexes...)
-				out[j].RelationOrder = append([]int(nil), source[j].RelationOrder...)
 			}
 			return out
 		}
