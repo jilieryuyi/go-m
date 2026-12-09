@@ -6,6 +6,17 @@ import (
 	"testing"
 )
 
+func compositeTokenForBatchTest(token string) string {
+	switch token {
+	case "A":
+		return "tenant-A/account-1"
+	case "B":
+		return "tenant-B/account-2"
+	default:
+		return "tenant-" + token + "/account-" + token
+	}
+}
+
 func deltaForTokenChangesForTest(added, removed map[string]uint64) TableJoinStatisticsDelta {
 	key := joinOrderKeyName([]string{"key"})
 	composite := joinOrderKeyName([]string{"tenant", "account"})
@@ -18,11 +29,11 @@ func deltaForTokenChangesForTest(added, removed map[string]uint64) TableJoinStat
 	}
 	addedComposite := make(map[string]uint64, len(added))
 	for token, count := range added {
-		addedComposite["tenant-"+token+"/account-"+token] = count
+		addedComposite[compositeTokenForBatchTest(token)] = count
 	}
 	removedComposite := make(map[string]uint64, len(removed))
 	for token, count := range removed {
-		removedComposite["tenant-"+token+"/account-"+token] = count
+		removedComposite[compositeTokenForBatchTest(token)] = count
 	}
 	var rowsAdded, rowsRemoved uint64
 	for _, count := range added { rowsAdded += count }
