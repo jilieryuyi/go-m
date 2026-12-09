@@ -3276,7 +3276,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			}
 			sort.Slice(ranked, func(i, j int) bool {
 				if ranked[i].rank != ranked[j].rank { return ranked[i].rank < ranked[j].rank }
-				return ranked[i].identity < ranked[j].identity
+				if ranked[i].identity != ranked[j].identity { return ranked[i].identity < ranked[j].identity }
+				// Multiple predicates can share the same relation/key identity
+				// while carrying different residual evidence. Preserve their
+				// original input order explicitly rather than depending on the
+				// incidental order of an unstable sort.
+				return ranked[i].index < ranked[j].index
 			})
 			rankedPredicateScratch = ranked
 			connecting = connecting[:0]
