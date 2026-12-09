@@ -716,3 +716,89 @@ func TestJoinOrderMeasuredCompatibilityGroupingCountersMatchBuiltGroups(t *testi
 		t.Fatal("measured group builder did not count ordering comparisons")
 	}
 }
+
+
+func TestJoinOrderFlatCompatibilityGroupsMatchMapBackedGroups(t *testing.T) {
+	for _, fixture := range []struct { size, groupCount int }{
+		{64, 1}, {96, 4}, {192, 16}, {257, 64},
+	} {
+		states := makeJoinOrderParetoPartitionedBenchmarkStates(fixture.size, fixture.groupCount)
+		want := buildJoinOrderParetoCompatibilityGroups(states)
+		stats := new(joinOrderParetoPruneStats)
+		got := buildJoinOrderParetoFlatCompatibilityGroups(states, stats)
+		if len(got.groups) != len(want.ordered) || len(got.entries) != len(states) {
+			t.Fatalf("n=%d groups=%d: flat groups=%d entries=%d; map groups=%d candidates=%d",
+				fixture.size, fixture.groupCount, len(got.groups), len(got.entries), len(want.ordered), len(states))
+		}
+		for groupIndex, flatGroup := range got.groups {
+			if flatGroup.key != want.ordered[groupIndex] {
+				t.Fatalf("n=%d groups=%d: group %d key differs: got=%+v want=%+v",
+					fixture.size, fixture.groupCount, groupIndex, flatGroup.key, want.ordered[groupIndex])
+			}
+			wantKeys := want.byKey[flatGroup.key]
+			if flatGroup.end-flatGroup.start != len(wantKeys) {
+				t.Fatalf("n=%d groups=%d: group %d width=%d want=%d",
+					fixture.size, fixture.groupCount, groupIndex, flatGroup.end-flatGroup.start, len(wantKeys))
+			}
+			for offset, wantKey := range wantKeys {
+				gotEntry := got.entries[flatGroup.start+offset]
+				if gotEntry.key != wantKey || gotEntry.groupKey != flatGroup.key {
+					t.Fatalf("n=%d groups=%d: group %d member %d got=(%q,%+v) want=%q",
+						fixture.size, fixture.groupCount, groupIndex, offset, gotEntry.key, gotEntry.groupKey, wantKey)
+				}
+			}
+		}
+		if stats.Candidates != len(states) || stats.Groups != len(want.ordered) ||
+			stats.GroupedCandidates != len(states) || stats.SummaryBuilds != len(states) {
+			t.Fatalf("n=%d groups=%d: unexpected flat build stats: %+v", fixture.size, fixture.groupCount, stats)
+		}
+	}
+}
+
+func TestJoinOrderFlatPartitionedPruningMatchesPairwiseOracle(t *testing.T) {
+	for _, fixture := range []struct { size, groupCount int }{
+		{64, 1}, {96, 4}, {192, 16}, {257, 64},
+	} {
+		input := makeJoinOrderParetoPartitionedBenchmarkStates(fixture.size, fixture.groupCount)
+		want := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesPairwise(want, nil)
+		got := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesFlatPartitioned(got, nil)
+		if !reflect.DeepEqual(joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(want)) {
+			t.Fatalf("n=%d groups=%d: flat frontier differs from pairwise oracle: got=%v want=%v",
+				fixture.size, fixture.groupCount, joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(want))
+		}
+	}
+}
+
+func BenchmarkJoinOrderParetoFlatPartitionedPruning(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		for _, groupCount := range []int{1, 16, 64} {
+			input := makeJoinOrderParetoPartitionedBenchmarkStates(size, groupCount)
+			for _, strategy := range []struct {
+				name string
+				prune func(map[string]joinOrderDPState)
+			}{
+				{name: "map_partitioned", prune: func(states map[string]joinOrderDPState) {
+					pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+				}},
+				{name: "flat_partitioned", prune: func(states map[string]joinOrderDPState) {
+					pruneJoinOrderDominatedStatesFlatPartitioned(states, nil)
+				}},
+			} {
+				b.Run(fmt.Sprintf("n=%d/groups=%d/%s", size, groupCount, strategy.name), func(b *testing.B) {
+					b.ReportAllocs()
+					sink := 0
+					for i := 0; i < b.N; i++ {
+						b.StopTimer()
+						states := cloneJoinOrderParetoTestStates(input)
+						b.StartTimer()
+						strategy.prune(states)
+						sink += len(states)
+					}
+					joinOrderParetoPruningBenchmarkSink = sink
+				})
+			}
+		}
+	}
+}
