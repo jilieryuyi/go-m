@@ -1219,3 +1219,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Document the next step: replace binary confidence with evidence classes for exact, estimated, unavailable, feedback-adjusted, and compound estimates.
 - [ ] Implement evidence-class lineage and preserve it through DP history, state identity, Pareto dominance, and public plan materialization.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmark on a functioning runner.
+
+
+## P10-1351 — Multi-class cardinality evidence lineage
+
+- [x] Add public per-step evidence classes: exact, estimated, unavailable, feedback-adjusted, compound, and compound-with-feedback.
+- [x] Preserve evidence classes in immutable DP history and materialize them in JoinOrderPlan.
+- [x] Include packed evidence lineage in DP state signatures and Pareto dominance compatibility checks.
+- [x] Keep the existing boolean heuristic lineage and history helper call shape compatible.
+- [x] Test history ordering, legacy defaults, evidence-sensitive state identity/dominance, and classification precedence.
+- [ ] Add end-to-end fixtures for feedback-adjusted and compound evidence in public plans.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
