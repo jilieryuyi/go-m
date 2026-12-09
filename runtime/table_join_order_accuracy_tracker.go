@@ -333,3 +333,37 @@ func OptimizeInnerJoinOrderWithAccuracyTracker(
 		relations, predicates, feedback, tracker.Snapshot(), freshness, policy,
 	)
 }
+
+ 
+// RetainStageFingerprints removes stage histories that are not present in the
+// caller's active statistics generation. Execution IDs are deliberately kept:
+// pruning estimation evidence must not make a previously observed execution
+// eligible for ingestion again. The returned count is the number of removed
+// stage fingerprints. An empty keep list explicitly clears all stage history.
+func (tracker *JoinOrderAccuracyTracker) RetainStageFingerprints(keep []string) (int, error) {
+	if tracker == nil {
+		return 0, fmt.Errorf("Join accuracy tracker is nil")
+	}
+	retained := make(map[string]struct{}, len(keep))
+	for _, fingerprint := range keep {
+		if fingerprint == "" {
+			return 0, fmt.Errorf("Join accuracy stage retention contains an empty fingerprint")
+		}
+		retained[fingerprint] = struct{}{}
+	}
+
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	removed := 0
+	order := make([]string, 0, len(tracker.stageOrder))
+	for _, fingerprint := range tracker.stageOrder {
+		if _, exists := retained[fingerprint]; !exists {
+			delete(tracker.stages, fingerprint)
+			removed++
+			continue
+		}
+		order = append(order, fingerprint)
+	}
+	tracker.stageOrder = order
+	return removed, nil
+}
