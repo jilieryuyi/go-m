@@ -342,6 +342,81 @@ func TestJoinFrontierCombinedReservationScanMatchesRankedSource(t *testing.T) {
 	}
 }
 
+func TestJoinOrderFrontierEvictionHeapMatchesSortedReference(t *testing.T) {
+	const count = 513
+	states := make(map[string]joinOrderDPState, count)
+	want := make([]joinOrderDPRankedState, 0, count)
+	for i := 0; i < count; i++ {
+		signature := fmt.Sprintf("sig-%04d", i)
+		state := joinOrderDPState{
+			work: uint64((i * 7919) % 997),
+			feedbackApplied: i%7 != 0,
+		}
+		states[signature] = state
+		if state.feedbackApplied {
+			want = append(want, joinOrderDPRankedState{state: state, signature: signature})
+		}
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		return left.signature < right.signature
+	}
+	sort.Slice(want, func(i, j int) bool {
+		return less(want[j], want[i])
+	})
+	heap := newJoinOrderFrontierEvictionHeap(states, true, less)
+	for i, expected := range want {
+		got, ok := heap.popWorst()
+		if !ok {
+			t.Fatalf("pop %d unexpectedly found an empty heap", i)
+		}
+		if got.signature != expected.signature || got.state.work != expected.state.work {
+			t.Fatalf("pop %d = (%s,%d), want (%s,%d)",
+				i, got.signature, got.state.work, expected.signature, expected.state.work)
+		}
+		if _, exists := heap.index[got.signature]; exists {
+			t.Fatalf("popped signature %q remains indexed", got.signature)
+		}
+	}
+	if _, ok := heap.popWorst(); ok {
+		t.Fatal("pop from empty heap succeeded")
+	}
+}
+
+func TestJoinOrderFrontierEvictionHeapRemovesProtectedCandidates(t *testing.T) {
+	states := map[string]joinOrderDPState{
+		"a": {work: 1, feedbackApplied: true},
+		"b": {work: 9, feedbackApplied: true},
+		"c": {work: 5, feedbackApplied: true},
+		"baseline": {work: 100, feedbackApplied: false},
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		return left.signature < right.signature
+	}
+	heap := newJoinOrderFrontierEvictionHeap(states, true, less)
+	if !heap.remove("b") {
+		t.Fatal("removing an indexed candidate failed")
+	}
+	if heap.remove("b") {
+		t.Fatal("removing the same candidate twice succeeded")
+	}
+	if _, exists := heap.index["baseline"]; exists {
+		t.Fatal("baseline state entered the eviction heap")
+	}
+	got, ok := heap.popWorst()
+	if !ok || got.signature != "c" {
+		t.Fatalf("worst remaining candidate = (%q,%v), want c", got.signature, ok)
+	}
+	if len(heap.index) != len(heap.items) {
+		t.Fatalf("heap index size = %d, item count = %d", len(heap.index), len(heap.items))
+	}
+}
+
 func TestJoinFrontierReservationScratchReuseMatchesRankedSources(t *testing.T) {
 	const count = 256
 	for _, keyCount := range []int{4, count} {
