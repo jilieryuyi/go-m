@@ -482,10 +482,12 @@ type p101876CloseProbeIterator struct {
 	closeCalls *int
 	closeErr error
 	nextErr error
+	nextPanic any
 	closePanic any
 }
 
 func (it *p101876CloseProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.nextPanic != nil { panic(it.nextPanic) }
 	if it.nextErr != nil { return Value{}, false, it.nextErr }
 	return Value{}, false, nil
 }
@@ -675,6 +677,41 @@ func TestIteratorWrappersEOFCloseFailureIsStable(t *testing.T) {
 			if closeCalls != 1 {
 				t.Fatalf("upstream Close calls=%d, want exactly one", closeCalls)
 			}
+		})
+	}
+}
+
+func TestIteratorWrappersNextPanicAndCloseFailureAreStable(t *testing.T) {
+	closeErr := errors.New("panic-path close failure")
+	tests := []struct {
+		name string
+		newIterator func(TableRowIterator) TableRowIterator
+	}{
+		{name: "validating", newIterator: func(inner TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: inner} }},
+		{name: "filter", newIterator: func(inner TableRowIterator) TableRowIterator { return &filterTableIterator{inner: inner} }},
+		{name: "fused-filter", newIterator: func(inner TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: inner} }},
+		{name: "project-filter", newIterator: func(inner TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: inner} }},
+		{name: "filter-project", newIterator: func(inner TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: inner} }},
+		{name: "transform", newIterator: func(inner TableRowIterator) TableRowIterator { return &transformTableIterator{inner: inner, label: "test"} }},
+		{name: "distinct", newIterator: func(inner TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: inner} }},
+		{name: "project-distinct", newIterator: func(inner TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: inner} }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			closeCalls := 0
+			probe := &p101876CloseProbeIterator{closeCalls: &closeCalls, nextPanic: "source next panic", closeErr: closeErr}
+			iterator := test.newIterator(probe)
+			_, ok, firstErr := iterator.Next(NewEvaluationContext())
+			if ok || firstErr == nil || !strings.Contains(firstErr.Error(), "source next panic") || !errors.Is(firstErr, closeErr) {
+				t.Fatalf("Next=(%t,%v), want contained Next panic and cleanup failure", ok, firstErr)
+			}
+			if repeatedErr := iterator.Close(); repeatedErr != firstErr {
+				t.Fatalf("repeated Close=%v, want stable terminal error %v", repeatedErr, firstErr)
+			}
+			if _, nextOK, nextErr := iterator.Next(NewEvaluationContext()); nextOK || nextErr != firstErr {
+				t.Fatalf("repeated Next=(%t,%v), want stable terminal error %v", nextOK, nextErr, firstErr)
+			}
+			if closeCalls != 1 { t.Fatalf("upstream Close calls=%d, want exactly one", closeCalls) }
 		})
 	}
 }
