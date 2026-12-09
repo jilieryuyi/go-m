@@ -3,6 +3,7 @@ package runtime
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestCalibrateJoinExecutionFeedbackUsesPerStageMedian(t *testing.T) {
@@ -74,5 +75,22 @@ func TestCalibrateJoinExecutionFeedbackDoesNotAliasInputs(t *testing.T) {
 	samples[0].ActualRowsAfterStep[1] = 777
 	if !reflect.DeepEqual(got.MedianRowsAfterStep, []uint64{8, 4}) {
 		t.Fatalf("calibration aliases input observations: %+v", got)
+	}
+}
+
+
+func TestCalibrateJoinExecutionFeedbackReportsPartialTimestampCoverage(t *testing.T) {
+	base := time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
+	got, err := CalibrateJoinExecutionFeedback([]JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "e1", ActualRowsAfterStep: []uint64{10}, ObservedAt: base},
+		{PlanID: "p", ExecutionID: "e2", ActualRowsAfterStep: []uint64{12}},
+		{PlanID: "p", ExecutionID: "e3", ActualRowsAfterStep: []uint64{11}, ObservedAt: base.Add(time.Hour)},
+	})
+	if err != nil { t.Fatal(err) }
+	if got.TimestampedSampleCount != 2 {
+		t.Fatalf("timestamped sample count=%d, want 2", got.TimestampedSampleCount)
+	}
+	if !got.OldestObservedAt.IsZero() || !got.LatestObservedAt.IsZero() {
+		t.Fatal("partial timestamp coverage must not publish a complete time window")
 	}
 }
