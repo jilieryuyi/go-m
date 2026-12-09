@@ -104,7 +104,16 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoversMultiWorkloadAfterProcessDies
 		for i := 0; i < 2; i++ {
 			base := outcomeTestReport("base-"+workload.name, fmtDecisionID("base-"+workload.name, i), relationOrder, []uint64{100, 0})
 			candidate := outcomeTestReport("candidate-"+workload.name, fmtDecisionID("candidate-"+workload.name, i), candidateOrder, []uint64{80, 0})
-			record, err := workload.journal.ObserveAndPersist(base, candidate, now.Add(time.Duration(i)*time.Minute), policy, repository)
+			observedAt := now.Add(time.Duration(i) * time.Minute)
+			var record JoinAdaptiveDecisionRecord
+			var err error
+			if i == 0 {
+				record, err = workload.journal.ObserveAndPersist(base, candidate, observedAt, policy, repository)
+			} else {
+				// Keep sequence two only in memory so the child process is the
+				// first writer to attempt that record on disk.
+				record, err = workload.journal.Observe(base, candidate, observedAt, policy)
+			}
 			if err != nil {
 				t.Fatalf("workload %s observation %d: %v", workload.name, i, err)
 			}
