@@ -1,3 +1,4 @@
+- [Join statistics row-cap fast path](docs/join-statistics-row-cap-fast-path.md)
 - [P10-1329 — Unify measured and production Pareto grouping](docs/P10-1329.md)
 - [P10-1328 — Sort Pareto candidate keys inside compatibility groups](docs/P10-1328.md)
 - [P10-1327 — Separate Pareto grouping and pruning costs](docs/P10-1327.md)
