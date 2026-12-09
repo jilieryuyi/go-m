@@ -1,3 +1,4 @@
+- [P10-1811 — Multi-workload recovery after process death mid-append](docs/P10-1811.md)
 - [P10-1810 — Multi-workload recovery after post-rename process death](docs/P10-1810.md)
 - [P10-1809 — Cross-process multi-workload journal lifecycle](docs/P10-1809.md)
 - [P10-1808 — Independent multi-workload compaction across restart](docs/P10-1808.md)
