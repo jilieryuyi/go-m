@@ -1,3 +1,7 @@
+## P10-1728 follow-up — file-backed decision persistence
+
+Added `FileJoinAdaptiveDecisionRepository`, a standard-library JSONL adapter implementing the repository contract. It validates existing history on open, serializes writes within one instance, validates each append against a detached index, fsyncs records before publishing state, avoids duplicate appends on retries, and attempts rollback of failed partial writes. Added tests for process-restart recovery and continued sequence, duplicate append, conflicting sequence without file mutation, corrupt-history rejection, and nil/empty inputs. Cross-process locking and database storage remain out of scope. Details: `docs/P10-1728.md`.
+
 ## P10-1728 follow-up — recovery checkpoint and repository invariants
 
 Persisted records now carry the last successful plan-switch timestamp, preserving cooldown after older journal entries are trimmed. Store and restore paths validate checkpoint continuity, promotion classification, distinct plan identities, and acceptance/switch consistency. Repository retries are idempotent for any retained sequence, not only the latest record; conflicting historical retries and duplicate candidate executions are rejected. Added tests for bounded-suffix cooldown recovery and historical retry idempotency. Details: `docs/P10-1728.md`.
