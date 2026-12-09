@@ -455,8 +455,16 @@ type joinAdaptiveDecisionAppendFile interface {
 
 // appendJoinAdaptiveDecisionBytes writes one complete JSONL record. On write or
 // sync failure it attempts to restore the original length and sync that rollback.
+func (repository *FileJoinAdaptiveDecisionRepository) appendJournalBytesLocked(file joinAdaptiveDecisionAppendFile, encoded []byte) (os.FileInfo, error) {
+	appendBytes := repository.appendJournalBytes
+	if appendBytes == nil {
+		appendBytes = appendJoinAdaptiveDecisionBytesWithInfo
+	}
+	return appendBytes(file, encoded)
+}
+
 func appendJoinAdaptiveDecisionBytes(file joinAdaptiveDecisionAppendFile, encoded []byte) error {
-	_, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded)
+	_, err := repository.appendJournalBytesLocked(file, encoded)
 	return err
 }
 
@@ -642,7 +650,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 	if _, err := verifyJoinAdaptiveDecisionJournalFile(repository.path, file); err != nil {
 		return errors.Join(err, file.Close())
 	}
-	info, err := appendJoinAdaptiveDecisionBytesWithInfo(file, encoded.Bytes())
+	info, err := repository.appendJournalBytesLocked(file, encoded.Bytes())
 	if err != nil {
 		return err
 	}
