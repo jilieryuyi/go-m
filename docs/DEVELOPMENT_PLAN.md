@@ -1,3 +1,12 @@
+# P10-1658 — Very-large Join reservation candidate stress coverage
+
+- [x] Add independent-reference differential coverage for 16,384 and 32,768 candidate sources.
+- [x] Keep the equality-key domain small and fixed so candidate-count scaling is isolated from key-cardinality scaling.
+- [x] Exercise NDV and Skew winner collection, duplicate/signature handling, baseline reservation on/off, and capacities 16/64.
+- [x] Preserve the independent full-scan reservation oracle as the expected-result source.
+- [ ] Execute the focused test and full Go test suite on a functioning runner.
+- [ ] Run race, vet, fuzz, and repeated benchmem measurements; do not infer performance gains from stress coverage alone.
+
 # P10-1657 — Reuse the first Join reservation scan record
 
 - [x] Cache the source length for the reservation scan.
