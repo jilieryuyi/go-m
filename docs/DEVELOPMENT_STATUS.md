@@ -1,3 +1,7 @@
+## P10-1723 — Batch ingestion and feedback-store lifecycle
+
+Added atomic `AddBatch` with preflight validation, deep-copying, idempotent duplicates, all-or-nothing conflict handling, and one-lock commit. Added per-execution deletion, per-plan clearing, and consistent aggregate store statistics. Added concurrent batch tests and benchmarks for single writes, 16-item batches, snapshots, and parallel writes. Go tests/race/benchmarks remain unverified because recent Actions jobs expose no step logs. Details: `docs/P10-1723.md`.
+
 ## P10-1722 — Concurrent Join execution feedback store
 
 Added zero-value-ready `JoinExecutionFeedbackStore` with plan-scoped idempotent insertion, conflicting-duplicate rejection, deterministic detached snapshots, counts, atomic retention, and snapshot-based calibration outside the lock. Regression coverage includes concurrent writes, snapshots, duplicate insertion, retention races, plan isolation, and failed-retention atomicity. Local Go tests were not executed in this session; see `docs/P10-1722.md`.
