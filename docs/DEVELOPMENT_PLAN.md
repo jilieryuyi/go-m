@@ -1,3 +1,11 @@
+# P10-1640 — Source-index deduplication before Signature work
+
+- [x] Deduplicate repeated source candidate indexes within each NDV/Skew winner pass before copying candidates or consulting Signature memoization.
+- [x] Use a four-index local buffer and lazily promote to an index set for wider winner sets.
+- [x] Keep source-index deduplication stage-local while retaining the cross-stage Signature cache.
+- [x] Reuse partial-overlap differential fixtures and benchmarks that converge 128 keys onto three winner indexes.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and benchmarks on a functioning Go runner.
+
 # P10-1639 — Cross-stage winner Signature memoization
 
 - [x] Cache winner signatures by source candidate index across NDV and skew reservation stages.
