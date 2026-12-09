@@ -1,3 +1,9 @@
+## P10-1774 — Recovery durability failure and retry semantics
+
+Added table-driven fault coverage for file-sync and directory-sync failures after an interrupted JSONL tail has been repaired. Tests assert that repair visibility is reported separately from confirmed durability, the injected error is preserved, and a later retry reloads the intact committed prefix without repeating the repair. Details: `docs/P10-1774.md`.
+
+Validation remains pending; the new regression has not been executed locally or confirmed by CI.
+
 ## P10-1773 — Batch append rollback-failure recovery
 
 Added a repository-boundary regression for the compound failure where a batch append partially writes and truncation rollback also fails. The test verifies that both errors are surfaced, the malformed journal is not exposed as valid history, and explicit interrupted-append recovery restores the exact pre-batch bytes and committed snapshot. Details: `docs/P10-1773.md`.
