@@ -1282,5 +1282,16 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Expose stable, independent rejection reasons and aggregate per-reason counts.
 - [x] Reject duplicate fingerprints and malformed entries without mutating input.
 - [x] Test sorting, aggregation, independent reasons, invalid entries, and empty input.
-- [ ] Add planner-diagnostic projection for matched, unmatched, decayed, ignored, and applied feedback without changing planner behavior (P10-1357).
+- [x] Add planner-diagnostic projection for matched, unmatched, decayed, ignored, and applicable feedback without changing planner behavior (P10-1357).
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1357 — Explainable planner diagnostics for Join stage feedback
+
+- [x] Project feedback onto exact stage fingerprints of an explicit candidate plan.
+- [x] Report mutually exclusive applied, decayed, zero-weight, expired, unknown-time, future-time, and unmatched outcomes.
+- [x] Include original/effective weights, age, and matched stage ordinal.
+- [x] Provide deterministic ordering and aggregate outcome counts.
+- [x] Test decay boundaries, unmatched evidence, input immutability, invalid policy, duplicate fingerprints, and malformed weights.
+- [ ] Integrate diagnostics into higher-level plan explain output without changing optimization behavior (P10-1358).
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
