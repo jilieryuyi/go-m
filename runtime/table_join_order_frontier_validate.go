@@ -32,15 +32,34 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 
 	capacityLimitedEvents := 0
 	peakCandidates := 0
+	paretoPrunedTotal := 0
+	candidatesBeforeRetentionTotal := 0
+	candidatesAfterRetentionTotal := 0
+	seenSubsets := make(map[string]struct{}, len(report.Decisions))
+	maxInt := int(^uint(0) >> 1)
 	for index, decision := range report.Decisions {
 		if len(decision.SubsetRelationIndexes) < 2 || decision.CandidateCount < 0 ||
 			decision.ParetoPrunedCandidates < 0 || decision.BaselineBudget < 0 ||
 			decision.FinalBudget < 0 || decision.CapacityTruncatedCandidates < 0 {
 			return fmt.Errorf("Join frontier retention decision %d contains invalid counts", index)
 		}
+		subsetKey := fmt.Sprint(decision.SubsetRelationIndexes)
+		if _, exists := seenSubsets[subsetKey]; exists {
+			return fmt.Errorf("Join frontier retention decision %d repeats a subset", index)
+		}
+		seenSubsets[subsetKey] = struct{}{}
 		if decision.CandidateCount > peakCandidates {
 			peakCandidates = decision.CandidateCount
 		}
+		retained := decision.CandidateCount - decision.CapacityTruncatedCandidates
+		if decision.ParetoPrunedCandidates > maxInt-paretoPrunedTotal ||
+			decision.CandidateCount > maxInt-candidatesBeforeRetentionTotal ||
+			retained > maxInt-candidatesAfterRetentionTotal {
+			return fmt.Errorf("Join frontier aggregate counters overflow")
+		}
+		paretoPrunedTotal += decision.ParetoPrunedCandidates
+		candidatesBeforeRetentionTotal += decision.CandidateCount
+		candidatesAfterRetentionTotal += retained
 		if decision.CapacityTruncatedCandidates > 0 {
 			capacityLimitedEvents++
 		}
@@ -69,6 +88,15 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	}
 	if report.PeakCandidates < peakCandidates {
 		return fmt.Errorf("Join frontier peak candidate count is below a recorded retention decision")
+	}
+	if report.ParetoPrunedCandidates != paretoPrunedTotal {
+		return fmt.Errorf("Join frontier Pareto-pruned aggregate does not match retention decisions")
+	}
+	if report.CandidatesBeforeRetention != candidatesBeforeRetentionTotal {
+		return fmt.Errorf("Join frontier pre-retention aggregate does not match retention decisions")
+	}
+	if report.CandidatesAfterRetention != candidatesAfterRetentionTotal {
+		return fmt.Errorf("Join frontier post-retention aggregate does not match retention decisions")
 	}
 
 	for index, decision := range report.CandidateDecisions {
