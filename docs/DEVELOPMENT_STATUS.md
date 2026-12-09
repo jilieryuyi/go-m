@@ -693,3 +693,8 @@ Added an M-source regression opening two iterators over the same NestedJoin-prod
 ## P10-1871 — Expand consumer cancellation and context isolation
 
 Added an M-source regression for two independent traversals of the same NestedJoin/Expand plan. It cancels one consumer, advances and later resumes the other, closes one traversal, and verifies the surviving traversal continues through EOF. Code inspection confirms each Table.Iterate opens a fresh factory iterator and Expand owns fresh outer/nested iterators per traversal; no production change was justified. Details: `docs/P10-1871.md`. Local Go tests, race, and vet were not run.
+
+
+## P10-1872 — Concurrent NestedJoin/Expand consumers
+
+Added an M-source concurrency regression running two independent iterators over the same NestedJoin/Expand plan. Both concurrently demand the shared lazy nested field, independently read the ordered nested rows, and reach EOF with independent cleanup. This connects existing lazy-thunk concurrency coverage to the complete M pipeline. Details: `docs/P10-1872.md`. Local tests, race detector, and vet were not run; no CI pass is claimed.
