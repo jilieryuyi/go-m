@@ -71,12 +71,15 @@ func TestBuildJoinOrderFrontierDecisionGraphConnectsSelectedAndRejectedPaths(t *
 
 func TestBuildJoinOrderFrontierDecisionGraphEnforcesNodeLimit(t *testing.T) {
 	frontier := JoinOrderFrontierExplainReport{
-		SelectedLineage: make([]JoinOrderFrontierLineageStep, joinOrderDecisionGraphNodeLimit+1),
+		SelectedLineage: make([]JoinOrderFrontierLineageStep, joinOrderDecisionGraphNodeLimit+2),
 	}
-	for i := range frontier.SelectedLineage {
+	for i := 0; i < joinOrderDecisionGraphNodeLimit+1; i++ {
 		frontier.SelectedLineage[i] = JoinOrderFrontierLineageStep{
 			Signature: string(rune(0x1000+i)), RelationIndex: i,
 		}
+	}
+	frontier.SelectedLineage[joinOrderDecisionGraphNodeLimit+1] = JoinOrderFrontierLineageStep{
+		Signature: string(rune(0x1000+joinOrderDecisionGraphNodeLimit)), RelationIndex: joinOrderDecisionGraphNodeLimit+1,
 	}
 	graph := BuildJoinOrderFrontierDecisionGraph(frontier)
 	if len(graph.Nodes) != joinOrderDecisionGraphNodeLimit ||
