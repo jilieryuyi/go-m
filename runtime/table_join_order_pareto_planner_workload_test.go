@@ -163,18 +163,10 @@ func BenchmarkJoinOrderParetoDiagnosticsOverhead(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					plan, err := OptimizeInnerJoinOrder(relations, predicates)
-					if err != nil {
-						b.Fatal(err)
-					}
+					if err != nil { b.Fatal(err) }
 					if len(plan.RelationOrder) != relationCount {
 						b.Fatalf("plan has %d relations, want %d", len(plan.RelationOrder), relationCount)
 					}
-					closureBuilds += diagnostics.PrefixEqualityClosureBuilds
-					closureHits += diagnostics.PrefixEqualityClosureCacheHits
-				}
-				if b.N > 0 {
-					b.ReportMetric(float64(closureBuilds)/float64(b.N), "closure-builds/op")
-					b.ReportMetric(float64(closureHits)/float64(b.N), "closure-cache-hits/op")
 				}
 			})
 			b.Run(name+"/with_diagnostics", func(b *testing.B) {
@@ -184,12 +176,16 @@ func BenchmarkJoinOrderParetoDiagnosticsOverhead(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					diagnostics := new(joinOrderFrontierDiagnostics)
 					plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(relations, predicates, nil, 0, diagnostics)
-					if err != nil {
-						b.Fatal(err)
-					}
+					if err != nil { b.Fatal(err) }
 					if len(plan.RelationOrder) != relationCount {
 						b.Fatalf("plan has %d relations, want %d", len(plan.RelationOrder), relationCount)
 					}
+					closureBuilds += diagnostics.PrefixEqualityClosureBuilds
+					closureHits += diagnostics.PrefixEqualityClosureCacheHits
+				}
+				if b.N > 0 {
+					b.ReportMetric(float64(closureBuilds)/float64(b.N), "closure-builds/op")
+					b.ReportMetric(float64(closureHits)/float64(b.N), "closure-cache-hits/op")
 				}
 			})
 		}
