@@ -1682,3 +1682,14 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Decisions include subset relation indexes, candidate count, preceding Pareto removals, baseline/final budgets, capacity-truncated count, work spread, and boundary gaps.
 - Added plan-equivalence, feedback-mode, event-accounting, and invalid-input tests.
 - Candidate-level identities/reasons are intentionally not claimed yet: the current production Top-K path discards candidate identities. Go test execution remains unverified due CI runner allocation failures.
+
+
+## P10-1360 — Bounded candidate-level Frontier explanations
+
+- Added individual candidate decisions at the actual DP dominance-pruning and Top-K retention boundaries.
+- Pareto decisions include the removed candidate signature and a deterministic pre-prune dominance witness.
+- Capacity decisions distinguish stable rank cutoff from displacement by protected continuation reservations.
+- Candidate records expose relation order, estimated rows/work, and reason; records are sorted deterministically.
+- Enforced a hard 256-record per-run cap and expose the omitted count.
+- Added tests for repeat-run determinism, reason/witness integrity, cap enforcement, and existing optimizer-plan equivalence.
+- Go test execution remains unverified because GitHub Actions runner allocation has not completed; no test pass is claimed.
