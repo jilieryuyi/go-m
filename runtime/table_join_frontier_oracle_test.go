@@ -537,3 +537,89 @@ func TestJoinOrderIndependentOracleAcrossTreeTopologies(t *testing.T) {
 		}
 	}
 }
+
+
+// TestJoinOrderExactFrequencyValidationRejectsIncompleteAndOverflowingStats
+// protects the boundary between exact cardinality evidence and heuristic
+// fallback. Invalid distributions must never be accepted as exact inputs.
+func TestJoinOrderExactFrequencyValidationRejectsIncompleteAndOverflowingStats(t *testing.T) {
+	tests := []struct {
+		name string
+		buckets map[string]uint64
+		rows uint64
+		want bool
+	}{
+		{"complete", map[string]uint64{"a": 3, "b": 2}, 5, true},
+		{"empty_relation", map[string]uint64{}, 0, true},
+		{"missing_rows", map[string]uint64{"a": 3}, 5, false},
+		{"extra_rows", map[string]uint64{"a": 6}, 5, false},
+		{"zero_bucket", map[string]uint64{"a": 5, "b": 0}, 5, false},
+		{"empty_nonempty_relation", map[string]uint64{}, 5, false},
+		{"sum_overflow", map[string]uint64{"a": ^uint64(0), "b": 1}, ^uint64(0), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := completeJoinValueFrequencyMap(tc.buckets, tc.rows); got != tc.want {
+				t.Fatalf("completeJoinValueFrequencyMap(%v, %d)=%v, want %v",
+					tc.buckets, tc.rows, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestJoinOrderExactFrequencyJoinOverflowAndResidualBounds(t *testing.T) {
+	if rows, distribution, ok := joinOrderExactFrequencyJoin(
+		map[string]uint64{"x": ^uint64(0)}, ^uint64(0),
+		map[string]uint64{"x": 2}, 2,
+	); ok || rows != 0 || distribution != nil {
+		t.Fatalf("overflowing exact join accepted: rows=%d distribution=%v ok=%v", rows, distribution, ok)
+	}
+
+	raw := map[string]uint64{"a": 6, "b": 4}
+	if rows, filtered, ok := joinOrderApplyExactResidualDistribution(raw, map[string]uint64{"a": 3, "b": 2}); !ok || rows != 5 || len(filtered) != 2 {
+		t.Fatalf("valid residual distribution rejected: rows=%d filtered=%v ok=%v", rows, filtered, ok)
+	}
+	for _, invalid := range []map[string]uint64{
+		{"a": 7},             // exceeds the raw bucket
+		{"missing": 1},       // introduces an impossible key
+		{"a": 1, "b": 0},     // zero buckets are not evidence
+	} {
+		if rows, filtered, ok := joinOrderApplyExactResidualDistribution(raw, invalid); ok || rows != 0 || filtered != nil {
+			t.Fatalf("invalid residual distribution accepted: input=%v rows=%d filtered=%v", invalid, rows, filtered)
+		}
+	}
+}
+
+// TestJoinOrderCyclicGraphProducesStableConnectedPlans exercises cyclic
+// equality graphs separately from the tree-only exact oracle. Multiple
+// predicates may constrain one transition, so this test checks legal,
+// deterministic planning without asserting the tree oracle's recurrence.
+func TestJoinOrderCyclicGraphProducesStableConnectedPlans(t *testing.T) {
+	relations, predicates := exactTreeJoinFixture("chain", 7, 2)
+	predicates = append(predicates,
+		JoinOrderPredicate{LeftRelation: 0, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		JoinOrderPredicate{LeftRelation: 2, RightRelation: 5, LeftKey: "k", RightKey: "k"},
+		JoinOrderPredicate{LeftRelation: 0, RightRelation: 6, LeftKey: "k", RightKey: "k"},
+	)
+	first, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+		relations, predicates, nil, 0, nil, false, nil, 1<<20)
+	if err != nil {
+		t.Fatalf("cyclic graph planning: %v", err)
+	}
+	if len(first.RelationOrder) != len(relations) {
+		t.Fatalf("cyclic graph returned incomplete order: %v", first.RelationOrder)
+	}
+	reversed := append([]JoinOrderPredicate(nil), predicates...)
+	for left, right := 0, len(reversed)-1; left < right; left, right = left+1, right-1 {
+		reversed[left], reversed[right] = reversed[right], reversed[left]
+	}
+	second, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+		relations, reversed, nil, 0, nil, false, nil, 1<<20)
+	if err != nil {
+		t.Fatalf("reversed cyclic graph planning: %v", err)
+	}
+	if len(second.RelationOrder) != len(relations) || first.EstimatedWork != second.EstimatedWork {
+		t.Fatalf("predicate order changed cyclic plan quality: first=%d/%v second=%d/%v",
+			first.EstimatedWork, first.RelationOrder, second.EstimatedWork, second.RelationOrder)
+	}
+}
