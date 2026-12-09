@@ -1,3 +1,7 @@
+## P10-1725 — Repository-driven adaptive Join optimization
+
+Added `OptimizeInnerJoinOrderWithRepositoryFeedback` to orchestrate exact plan fingerprinting, bounded repository retention, execution calibration, calibration assessment, stage projection, per-execution accuracy statistics, freshness diagnostics, and adaptive re-optimization. Missing history and rejected calibration fail closed to the baseline plan with a reason. Added builder-backed end-to-end tests for repository ingestion and optimizer consumption, empty-history fallback, and shared clock enforcement. Local Go tests/race remain unverified; recent Actions failures expose no step logs. Details: `docs/P10-1725.md`.
+
 ## P10-1724 — Join feedback repository boundary and report ingestion
 
 Introduced `JoinExecutionFeedbackRepository` and compile-time conformance for the in-memory store. Added repository-agnostic workflows to validate/store strict execution reports with caller-supplied timestamps and to retain/calibrate bounded history through the interface. Integration tests exercise builder-backed execution, report persistence, idempotency, independent execution samples, and retained calibration. Go test/race execution remains unverified. Details: `docs/P10-1724.md`.
