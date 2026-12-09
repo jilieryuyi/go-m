@@ -2906,11 +2906,10 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// key shape. Seed the per-key winner map from the first candidate.
 	keyCapacity := 0
 	if source.len() > 0 {
-		first := source.stateAt(0).state
-		keyCapacity = len(first.distinct)
-		if len(first.maxFrequency) > keyCapacity {
-			keyCapacity = len(first.maxFrequency)
-		}
+		// byKey is populated exclusively by iterating distinct. maxFrequency
+		// is only probed for those keys, so its unrelated entries must not
+		// inflate the map's initial allocation.
+		keyCapacity = len(source.stateAt(0).state.distinct)
 	}
 	byKey := make(map[string]keyWinners, keyCapacity)
 
