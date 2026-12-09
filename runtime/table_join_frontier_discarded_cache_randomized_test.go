@@ -70,11 +70,15 @@ func TestJoinOrderDiscardedSignatureCacheRandomizedReference(t *testing.T) {
 						iteration, signature, actual, exists, expected)
 				}
 			}
-			for _, signature := range order {
-				if _, exists := cache.get(signature); !exists {
-					t.Fatalf("iteration %d: model FIFO signature %q missing from cache",
-						iteration, signature)
-				}
+			actualOrder := make([]string, 0, len(cache.order))
+			if len(cache.order) < limit {
+				actualOrder = append(actualOrder, cache.order...)
+			} else {
+				actualOrder = append(actualOrder, cache.order[cache.next:]...)
+				actualOrder = append(actualOrder, cache.order[:cache.next]...)
+			}
+			if !reflect.DeepEqual(actualOrder, order) {
+				t.Fatalf("iteration %d: FIFO order differs from reference model", iteration)
 			}
 		}
 	}
