@@ -1,3 +1,7 @@
+## P10-1715 — Real optimizer-to-pipeline execution integration
+
+Added a production-path integration test for three-, four-, and five-relation equality graphs. The test obtains the plan from `OptimizeInnerJoinOrder`, verifies exact-once predicate-to-stage assignment, builds the lazy pipeline from that plan, checks the builder descriptor, and executes it against matching three-row tables. Added a complete plan-to-pipeline-to-row-consumption benchmark with allocation reporting. Validation remains pending usable GitHub Actions output; no local Go test result is claimed. Details: `docs/P10-1715.md`.
+
 ## P10-1714 — End-to-end Join Frontier retention differential
 
 Added an end-to-end oracle differential using the established mixed-evidence retention fixture. The matrix covers frontier limits 8/16/32/64, candidate multipliers 2×/4×/8×, baseline reservation on/off, and workspace-backed versus workspace-free signature paths. Complete retained maps are compared with the independent linear reservation oracle. Go execution remains pending usable CI logs. Details: `docs/P10-1714.md`.
