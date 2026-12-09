@@ -1,3 +1,7 @@
+## P10-1475 — Copy-on-write for exact Join-statistics deltas
+
+Introduced private `applyTableJoinStatisticsDelta(..., shareUnchanged)` for immutable catalog snapshots. Public `ApplyTableJoinStatisticsDelta` retains full detached-copy semantics. Catalog delta workflows now copy aggregate outer maps, share unchanged nested distributions/histograms/key-vector metadata, and clone only changed key-vector buckets before mutation. Empty add/remove distributions reuse unchanged buckets and histograms without rebuilding/sorting them. Added mixed-delta isolation and no-op tests plus full-clone-vs-COW allocation benchmarks at 16/256/2,048 vectors. Tests/benchmarks have not been executed; no performance claim is made. Details: docs/P10-1475.md.
+
 ## P10-1474 — Owned publication for exact Join-statistics deltas
 
 Removed redundant full-snapshot copies from the delta workflows. A private `snapshotByRevision` captures an immutable shallow snapshot view; public `GetByRevision` still deep-clones before returning. A private `publishIfRevision` accepts ownership only for fresh `ApplyTableJoinStatisticsDelta` results, while public `PublishIfRevision` always retains defensive cloning. Both `ApplyDeltaAndPublish` and `CollectDeltaAndPublish` now use this internal path, preserving revision CAS and snapshot immutability. Added detached-read regression coverage and an allocation benchmark. Tests/race/benchmarks have not been run; no speedup is claimed. Details: docs/P10-1474.md.
