@@ -320,6 +320,10 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 	}
 	for key, removed := range workspace.pendingRemovedHistograms {
 		added := workspace.pendingAddedHistograms[key]
+		// A frequency introduced by an earlier delta and removed by a later
+		// delta is an intermediate state, not a change to the original
+		// histogram. Cancel matching events before applying the batch net delta.
+		removed, added = cancelJoinFrequencyHistogramChanges(removed, added)
 		histogram := mergeJoinFrequencyHistogram(
 			statistics.Relation.KeyFrequencyHistogram[key], removed, added,
 		)
@@ -330,6 +334,48 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 		}
 		statistics.Relation.MaxKeyFrequency[key] = maximum
 	}
+}
+
+
+// cancelJoinFrequencyHistogramChanges removes equal frequency events from the
+// removed and added multisets. Both inputs are sorted in descending order;
+// returned slices reuse their input storage.
+func cancelJoinFrequencyHistogramChanges(removed, added []uint64) ([]uint64, []uint64) {
+	if !isUint64Descending(removed) {
+		slices.SortFunc(removed, compareUint64Descending)
+	}
+	if !isUint64Descending(added) {
+		slices.SortFunc(added, compareUint64Descending)
+	}
+	removedWrite, addedWrite := 0, 0
+	for removedRead, addedRead := 0, 0; removedRead < len(removed) && addedRead < len(added); {
+		switch {
+		case removed[removedRead] == added[addedRead]:
+			removedRead++
+			addedRead++
+		case removed[removedRead] > added[addedRead]:
+			removed[removedWrite] = removed[removedRead]
+			removedWrite++
+			removedRead++
+		default:
+			added[addedWrite] = added[addedRead]
+			addedWrite++
+			addedRead++
+		}
+		if removedRead == len(removed) {
+			for ; addedRead < len(added); addedRead++ {
+				added[addedWrite] = added[addedRead]
+				addedWrite++
+			}
+		}
+		if addedRead == len(added) {
+			for ; removedRead < len(removed); removedRead++ {
+				removed[removedWrite] = removed[removedRead]
+				removedWrite++
+			}
+		}
+	}
+	return removed[:removedWrite], added[:addedWrite]
 }
 
 // isUint64Descending avoids invoking the comparison sort when frequency
