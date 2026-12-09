@@ -1639,7 +1639,7 @@ func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicatePermutationAndOrien
 			Name: name,
 			Rows: 100,
 			DistinctKeys: map[string]uint64{
-				"x": 10, "y": 10, "x\\x1fy": 50,
+				"x": 10, "y": 10, "x" + string([]byte{31}) + "y": 50,
 			},
 		}
 	}
