@@ -32,10 +32,19 @@ func NewFileJoinAdaptiveDecisionRepository(path string) (*FileJoinAdaptiveDecisi
 	}
 	repository := &FileJoinAdaptiveDecisionRepository{path: path}
 	repository.mu.Lock()
-	err := repository.loadLocked()
+	releaseGate, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(filepath.Dir(path))
+	if err != nil {
+		repository.mu.Unlock()
+		return nil, fmt.Errorf("acquire Join adaptive decision file gate during open: %w", err)
+	}
+	err = repository.loadLocked()
+	releaseErr := releaseGate()
 	repository.mu.Unlock()
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, releaseErr)
+	}
+	if releaseErr != nil {
+		return nil, fmt.Errorf("release Join adaptive decision file gate after open: %w", releaseErr)
 	}
 	return repository, nil
 }
