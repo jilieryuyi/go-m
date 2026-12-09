@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+)
 
 
 const joinOrderFrontierExplainCandidateDecisionLimit = 256
@@ -72,6 +75,13 @@ func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, pr
 	var diagnostics joinOrderFrontierDiagnostics
 	plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(relations, predicates, byStage, frontierLimit, &diagnostics)
 	if err != nil { return JoinOrderPlan{}, JoinOrderFrontierExplainReport{}, err }
+	candidateDecisions := append([]JoinOrderFrontierCandidateDecision(nil), diagnostics.CandidateDecisions...)
+	sort.Slice(candidateDecisions, func(i, j int) bool {
+		if candidateDecisions[i].Signature != candidateDecisions[j].Signature {
+			return candidateDecisions[i].Signature < candidateDecisions[j].Signature
+		}
+		return candidateDecisions[i].Reason < candidateDecisions[j].Reason
+	})
 	report := JoinOrderFrontierExplainReport{
 		SchemaVersion: 1, DominancePruningEnabled: len(byStage) == 0,
 		ParetoPrunedCandidates: diagnostics.ParetoPrunedCandidates,
@@ -81,7 +91,7 @@ func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, pr
 		LargestCandidateWorkSpread: diagnostics.LargestCandidateWorkSpread,
 		LargestRetentionBoundaryGap: diagnostics.LargestRetentionBoundaryGap,
 		Decisions: make([]JoinOrderFrontierDecision, len(diagnostics.RetentionEvents)),
-		CandidateDecisions: append([]JoinOrderFrontierCandidateDecision(nil), diagnostics.CandidateDecisions...),
+		CandidateDecisions: candidateDecisions,
 		OmittedCandidateDecisions: diagnostics.OmittedCandidateDecisions,
 		CandidateDecisionLimit: joinOrderFrontierExplainCandidateDecisionLimit,
 	}
