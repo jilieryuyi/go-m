@@ -1,3 +1,11 @@
+# P10-1499 — Skip sorting singleton histogram frequency sets
+
+- [x] Skip generic sorting for zero- and one-entry compact frequency lists.
+- [x] Preserve sorting behavior for multi-entry frequency lists.
+- [x] Test singleton removal/addition merge semantics and input immutability.
+- [x] Include cardinality 1 in compact-vs-expanded allocation benchmarks.
+- [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning runner.
+
 # P10-1498 — Batch publication failure isolation
 
 - [x] Generate valid removal multisets in compact-merge differential tests.
