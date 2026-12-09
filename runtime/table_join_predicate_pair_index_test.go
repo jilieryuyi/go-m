@@ -151,3 +151,35 @@ func BenchmarkJoinOrderConnectingPredicateCollection(b *testing.B) {
 		}
 	}
 }
+
+func TestJoinOrderPredicateCollectionDiagnostics(t *testing.T) {
+	for _, dense := range []bool{false, true} {
+		t.Run(map[bool]string{false: "sparse", true: "dense"}[dense], func(t *testing.T) {
+			relations, predicates := makeJoinOrderCompositeBenchmarkInput(12, dense)
+			diagnostics := &joinOrderFrontierDiagnostics{}
+			_, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+				relations, predicates, nil, 0, nil, false, diagnostics, 0,
+			)
+			if err != nil {
+				t.Fatalf("optimizeInnerJoinOrderWithFrontierPolicyAndBudget: %v", err)
+			}
+			if diagnostics.PredicatePairIndexBuilds != map[bool]int{false: 0, true: 1}[dense] {
+				t.Fatalf("pair index builds = %d, dense=%v", diagnostics.PredicatePairIndexBuilds, dense)
+			}
+			if diagnostics.AdjacencyCollectionTransitions == 0 && !dense {
+				t.Fatal("sparse graph did not record adjacency collection transitions")
+			}
+			if diagnostics.PairIndexCollectionTransitions == 0 && dense {
+				t.Fatal("dense graph did not record pair-index collection transitions")
+			}
+			if diagnostics.ConnectingPredicatesCollected == 0 ||
+				diagnostics.PredicatePriorityEvaluations == 0 ||
+				diagnostics.CardinalityEstimateAttempts == 0 {
+				t.Fatalf("missing transition work counters: %+v", diagnostics)
+			}
+			if diagnostics.PredicatePriorityEvaluations > diagnostics.ConnectingPredicatesCollected {
+				t.Fatalf("priority evaluations exceed collected predicates: %+v", diagnostics)
+			}
+		})
+	}
+}
