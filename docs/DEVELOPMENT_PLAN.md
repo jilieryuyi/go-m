@@ -1,3 +1,11 @@
+# P10-1639 — Cross-stage winner Signature memoization
+
+- [x] Cache winner signatures by source candidate index across NDV and skew reservation stages.
+- [x] Use a four-entry local cache before promoting sparse winner-index memoization to a map.
+- [x] Preserve the existing four-entry Signature-deduplication path and its promotion behavior independently.
+- [x] Reuse the existing independent-reference partial-overlap and uniform-stage fixtures to validate retained frontier equality.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and winner benchmarks on a functioning Go runner.
+
 # P10-1638 — Bounded Join winner deduplication
 
 - [x] Add a four-entry local winner buffer with linear Signature lookup for partially overlapping NDV/Skew winner sets.
