@@ -9,6 +9,7 @@
 - [P10-1383 — Guard fingerprint grouping against value conflation](docs/P10-1383.md)
 - [P10-1384 — Validate nested fingerprint ownership and density workloads](docs/P10-1384.md)
 - [P10-1385 — Expand nested fingerprint invariants and scale benchmarks](docs/P10-1385.md)
+- [P10-1409 — Reject inconsistent accuracy-history snapshots](docs/P10-1409.md)
 - [P10-1408 — Concurrent accuracy-observation safety](docs/P10-1408.md)
 - [P10-1407 — Differential verification of typed Pareto sorting](docs/P10-1407.md)
 - [P10-1406 — Pareto typed-sort benchmark matrix](docs/P10-1406.md)
