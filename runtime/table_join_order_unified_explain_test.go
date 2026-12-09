@@ -107,8 +107,11 @@ func TestExplainJoinOrderWithFrontierJSONIsStableAndVersioned(t *testing.T) {
 	if !reflect.DeepEqual(first, second) { t.Fatal("unified explain JSON is not deterministic") }
 	var decoded JoinOrderExplainReport
 	if err := json.Unmarshal(first, &decoded); err != nil { t.Fatal(err) }
-	if decoded.SchemaVersion != 2 || decoded.Frontier == nil {
-		t.Fatalf("decoded report missing unified frontier section: %+v", decoded)
+	if decoded.SchemaVersion != 2 || decoded.Frontier == nil || decoded.DecisionGraph == nil {
+		t.Fatalf("decoded report missing unified frontier or decision graph: %+v", decoded)
+	}
+	if decoded.DecisionGraph.SchemaVersion != 1 || len(decoded.DecisionGraph.Nodes) == 0 {
+		t.Fatalf("decoded decision graph is missing or invalid: %+v", decoded.DecisionGraph)
 	}
 }
 
