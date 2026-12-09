@@ -2358,3 +2358,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare every workload snapshot with an independent retained-suffix model after each operation.
 - [x] Exhaust remaining source records and verify reopened final histories.
 - [ ] Run focused test, full suite, race detector, and vet on a functioning Go runner.
+
+
+# P10-1819 — Multi-instance, multi-workload maintenance stress
+
+- [x] Open five independent repository instances against one journal.
+- [x] Run three ordered multi-workload batch producers concurrently.
+- [x] Interleave bounded compaction and clean recovery from a fourth instance.
+- [x] Observe snapshots from a fifth instance during concurrent updates.
+- [x] Reopen and verify exact retained suffixes and physical JSONL row count.
+- [ ] Run repeated stress iterations, focused test, full suite, and race detector on a functioning Linux Go runner.
