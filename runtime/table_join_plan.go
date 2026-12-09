@@ -524,6 +524,13 @@ func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64
 	if (*current)[key] != value { (*current)[key] = value }
 }
 
+// joinOrderStatsNeedRowCap reports whether a transition must revisit every
+// inherited statistic to enforce the output-row upper bound. Initial singleton
+// states carry statistics for all relations and are not yet globally bounded.
+func joinOrderStatsNeedRowCap(state joinOrderDPState, nextRows uint64) bool {
+	return !state.statisticsBoundedByRows || nextRows < state.rows
+}
+
 func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
 	dst := make(map[string]uint64, len(src)+1)
 	for key, value := range src { dst[key] = value }
@@ -2946,7 +2953,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			getDistinct := func(key string) uint64 { return joinOrderStatsValue(nextDistinct, state.distinct, key) }
 			hasDistinct := func(key string) bool { return joinOrderStatsHas(nextDistinct, state.distinct, key) }
 			setDistinct := func(key string, value uint64) { setJoinOrderStatsValue(&nextDistinct, state.distinct, key, value) }
-			if !state.statisticsBoundedByRows || nextRows < state.rows {
+			if joinOrderStatsNeedRowCap(state, nextRows) {
 				for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
 			}
 			for key, ndv := range relations[candidate].DistinctKeys {
