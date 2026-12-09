@@ -1233,8 +1233,10 @@ func compareJoinOrderByStableRank(left, right, stableRank []int) int {
 	common := len(left)
 	if len(right) < common { common = len(right) }
 	for i := 0; i < common; i++ {
-		if stableRank[left[i]] < stableRank[right[i]] { return -1 }
-		if stableRank[left[i]] > stableRank[right[i]] { return 1 }
+		leftRank := stableRank[left[i]]
+		rightRank := stableRank[right[i]]
+		if leftRank < rightRank { return -1 }
+		if leftRank > rightRank { return 1 }
 	}
 	if len(left) < len(right) { return -1 }
 	if len(left) > len(right) { return 1 }
