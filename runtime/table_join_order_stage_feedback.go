@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"hash"
 	"math/big"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -122,7 +122,7 @@ func joinOrderStageFingerprint(relations []JoinOrderRelation, predicates []JoinO
 		histograms := make(map[string][]uint64, len(relation.KeyFrequencyHistogram))
 		for key, buckets := range relation.KeyFrequencyHistogram {
 			canonical := append([]uint64(nil), buckets...)
-			sort.Slice(canonical, func(i, j int) bool { return canonical[i] < canonical[j] })
+			slices.Sort(canonical)
 			histograms[key] = canonical
 		}
 		stageRelations[ordinal] = joinOrderStageRelationIdentity{
@@ -205,7 +205,7 @@ func joinOrderStageFingerprints(
 		histograms := make(map[string][]uint64, len(relation.KeyFrequencyHistogram))
 		for key, buckets := range relation.KeyFrequencyHistogram {
 			canonical := append([]uint64(nil), buckets...)
-			sort.Slice(canonical, func(i, j int) bool { return canonical[i] < canonical[j] })
+			slices.Sort(canonical)
 			histograms[key] = canonical
 		}
 		// These maps are borrowed read-only for the duration of this call.
