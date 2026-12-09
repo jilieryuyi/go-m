@@ -117,3 +117,84 @@ func BenchmarkHistogramDeltaSortPreparation(b *testing.B) {
 		})
 	}
 }
+
+
+// highCardinalityBatchFixture builds two complete frequency distributions
+// with a large, stable base so the benchmark measures sparse updates against
+// realistic retained catalog state rather than the tiny unit-test fixture.
+func highCardinalityBatchFixture(cardinality int) TableJoinStatistics {
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	keyBuckets := make(map[string]uint64, cardinality)
+	compositeBuckets := make(map[string]uint64, cardinality)
+	histogram := make([]uint64, cardinality)
+	for i := 0; i < cardinality; i++ {
+		token := fmt.Sprintf("K%08d", i)
+		keyBuckets[token] = 1
+		compositeBuckets[compositeTokenForBatchTest(token)] = 1
+		histogram[i] = 1
+	}
+	return TableJoinStatistics{
+		Relation: JoinOrderRelation{
+			Name: "events", Rows: uint64(cardinality),
+			DistinctKeys: map[string]uint64{key: uint64(cardinality), composite: uint64(cardinality)},
+			MaxKeyFrequency: map[string]uint64{key: 1, composite: 1},
+			KeyFrequencyHistogram: map[string][]uint64{key: histogram, composite: append([]uint64(nil), histogram...)},
+			KeyFrequencyByValue: map[string]map[string]uint64{key: keyBuckets, composite: compositeBuckets},
+		},
+		CompleteKeyVectors: [][]string{{"key"}, {"tenant", "account"}},
+	}
+}
+
+// BenchmarkJoinStatisticsDeltaBatchHighCardinality compares repeated detached
+// public updates with the private batch workspace over the same sparse changes.
+// It intentionally reports allocations rather than asserting an unmeasured
+// speedup; run with -benchmem on a functioning Go runner.
+func BenchmarkJoinStatisticsDeltaBatchHighCardinality(b *testing.B) {
+	const cardinality = 10000
+	initial := highCardinalityBatchFixture(cardinality)
+	if err := ValidateTableJoinStatistics(initial); err != nil {
+		b.Fatal(err)
+	}
+	for _, batchSize := range []int{1, 8, 32} {
+		deltas := make([]TableJoinStatisticsDelta, batchSize)
+		for i := range deltas {
+			deltas[i] = batchDeltaForTest(fmt.Sprintf("new-%08d", i))
+		}
+		b.Run(fmt.Sprintf("batch-%d/sequential-detached", batchSize), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				current := initial
+				for _, delta := range deltas {
+					var err error
+					current, err = ApplyTableJoinStatisticsDelta(current, delta)
+					if err != nil {
+						b.Fatal(err)
+					}
+				}
+				if current.Relation.Rows != uint64(cardinality+batchSize) {
+					b.Fatalf("unexpected row count: %d", current.Relation.Rows)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("batch-%d/reused-workspace", batchSize), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				current := initial
+				workspace := &tableJoinStatisticsDeltaWorkspace{}
+				var err error
+				for _, delta := range deltas {
+					current, err = applyTableJoinStatisticsDeltaWithWorkspace(current, delta, true, workspace)
+					if err != nil {
+						b.Fatal(err)
+					}
+				}
+				if current.Relation.Rows != uint64(cardinality+batchSize) {
+					b.Fatalf("unexpected row count: %d", current.Relation.Rows)
+				}
+			}
+		})
+	}
+}
