@@ -1936,3 +1936,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Extend the independent reservation differential matrix to state-backed sources without Workspace.
 - [ ] Validate focused reservation tests, full runtime suite, race detector, vet, and allocation benchmarks on a functioning Go runner.
 - [ ] Confirm benchmark deltas before claiming measured performance gains.
+
+# P10-1573 — Preserve bounded signature-cache reuse during reservation
+
+- [x] Make reservation signature lookup consult the source's prepared bounded index cache before falling back to Workspace or sparse winner-local encoding.
+- [x] Preserve precomputed ranked signatures and Workspace-owned memoization.
+- [x] Keep the large-source path winner-sparse and avoid allocating a second O(N) signature array.
+- [x] Reuse the existing no-Workspace independent-reference matrix at capacities that exercise both bounded-cache and sparse-cache thresholds.
+- [ ] Execute focused reservation differential/cache tests, full runtime suite, race detector, vet, and bounded-vs-sparse allocation benchmarks on a functioning Go runner.
+- [ ] Confirm benchmark deltas before claiming measured performance gains.
