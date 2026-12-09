@@ -1,3 +1,4 @@
+- [P10-1667 — High-cardinality mixed-evidence benchmark](docs/P10-1667.md)
 - [P10-1666 — Mixed-evidence winner permutation stability](docs/P10-1666.md)
 - [P10-1665 — Partial per-key histogram evidence promotion](docs/P10-1665.md)
 - [P10-1664 — Mixed reservation evidence promotion correctness](docs/P10-1664.md)
