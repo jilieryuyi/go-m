@@ -290,6 +290,30 @@ func BenchmarkJoinHistogramEventExpansion(b *testing.B) {
 }
 
 
+// BenchmarkJoinHistogramCompactCountMergeNoop isolates the unchanged-histogram
+// path used when a batch has no net frequency events.
+func BenchmarkJoinHistogramCompactCountMergeNoop(b *testing.B) {
+	for _, size := range []int{0, 1, 128, 4096} {
+		existing := make([]uint64, size)
+		for i := range existing {
+			existing[i] = uint64(size - i)
+		}
+		b.Run(fmt.Sprintf("buckets-%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result, err := mergeJoinFrequencyHistogramCounts(existing, nil, nil)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if len(result) != size {
+					b.Fatalf("result length = %d, want %d", len(result), size)
+				}
+			}
+		})
+	}
+}
+
 // BenchmarkJoinHistogramCompactCountMerge compares direct multiplicity-map
 // merging with expansion into per-event slices followed by the legacy merge.
 func BenchmarkJoinHistogramCompactCountMerge(b *testing.B) {
