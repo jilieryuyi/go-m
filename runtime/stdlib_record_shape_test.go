@@ -5,6 +5,7 @@ import (
 	"errors"
 	mathrand "math/rand"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"unsafe"
 
@@ -596,5 +597,109 @@ func TestRecordRemoveAndSelectFieldsRandomizedDifferential(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+
+// cancelAfterErrContext makes cancellation deterministic at an Err checkpoint,
+// including checkpoints inside large Record shape-operation loops.
+type cancelAfterErrContext struct {
+	stdcontext.Context
+	cancel context.CancelFunc
+	checks int32
+	after int32
+}
+
+func (c *cancelAfterErrContext) Err() error {
+	if atomic.AddInt32(&c.checks, 1) >= c.after {
+		c.cancel()
+	}
+	return c.Context.Err()
+}
+
+func TestRecordShapeOperationsPropagateMidOperationCancellation(t *testing.T) {
+	const fieldCount = 256
+	fields := make([]LazyRecordField, fieldCount)
+	names := make([]Value, fieldCount)
+	renames := make([]Value, fieldCount)
+	for i := 0; i < fieldCount; i++ {
+		name := "field_" + strconv.Itoa(i)
+		fields[i] = LazyRecordField{Name: name, Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})}
+		names[i] = TextValue(name)
+		renames[i] = ListValue(TextValue(name), TextValue("renamed_"+strconv.Itoa(i)))
+	}
+	source := lazyRecordValue(fields)
+	operations := []struct {
+		name string
+		run func(*EvaluationContext) (Value, error)
+	}{
+		{name: "RemoveFields", run: func(ctx *EvaluationContext) (Value, error) {
+			return recordRemoveFields([]Value{source, ListValue(names...), TextValue("Ignore")}, ctx)
+		}},
+		{name: "SelectFields", run: func(ctx *EvaluationContext) (Value, error) {
+			return recordSelectFields([]Value{source, ListValue(names...), TextValue("Ignore")}, ctx)
+		}},
+		{name: "RenameFields", run: func(ctx *EvaluationContext) (Value, error) {
+			return recordRenameFields([]Value{source, ListValue(renames...)}, ctx)
+		}},
+	}
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			host, cancel := stdcontext.WithCancel(stdcontext.Background())
+			defer cancel()
+			checkpoint := &cancelAfterErrContext{Context: host, cancel: cancel, after: 24}
+			ctx := NewEvaluationContextWithContext(checkpoint)
+			if _, err := operation.run(ctx); !errors.Is(err, stdcontext.Canceled) {
+				t.Fatalf("operation error = %v, want context.Canceled", err)
+			}
+			if got := atomic.LoadInt32(&checkpoint.checks); got < checkpoint.after {
+				t.Fatalf("observed %d cancellation checkpoints, want at least %d", got, checkpoint.after)
+			}
+		})
+	}
+}
+
+func TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases(t *testing.T) {
+	source := recordValueMustForP10682(
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	tests := []struct {
+		name string
+		run func() (Value, error)
+		want string
+		wantErr bool
+	}{
+		{name: "remove duplicate missing ignored", run: func() (Value, error) {
+			return recordRemoveFields([]Value{source, ListValue(TextValue("missing"), TextValue("missing")), TextValue("Ignore")}, NewEvaluationContext())
+		}, want: "[a = 1, b = 2]"},
+		{name: "remove duplicate existing ignored", run: func() (Value, error) {
+			return recordRemoveFields([]Value{source, ListValue(TextValue("a"), TextValue("a")), TextValue("Ignore")}, NewEvaluationContext())
+		}, want: "[b = 2]"},
+		{name: "select duplicate rejected even Ignore", run: func() (Value, error) {
+			return recordSelectFields([]Value{source, ListValue(TextValue("a"), TextValue("a")), TextValue("Ignore")}, NewEvaluationContext())
+		}, wantErr: true},
+		{name: "rename duplicate target collision", run: func() (Value, error) {
+			return recordRenameFields([]Value{source, ListValue(ListValue(TextValue("a"), TextValue("x")), ListValue(TextValue("b"), TextValue("x")))}, NewEvaluationContext())
+		}, wantErr: true},
+		{name: "rename missing UseNull target collision", run: func() (Value, error) {
+			return recordRenameFields([]Value{source, ListValue(ListValue(TextValue("missing"), TextValue("a"))), TextValue("UseNull")}, NewEvaluationContext())
+		}, wantErr: true},
+		{name: "rename valid cycle with ignored missing source", run: func() (Value, error) {
+			return recordRenameFields([]Value{source, ListValue(ListValue(TextValue("a"), TextValue("b")), ListValue(TextValue("b"), TextValue("a")), ListValue(TextValue("absent"), TextValue("ignored"))), TextValue("Ignore")}, NewEvaluationContext())
+		}, want: "[b = 1, a = 2]"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := test.run()
+			if test.wantErr {
+				if err == nil { t.Fatalf("got %s, want error", got) }
+				return
+			}
+			if err != nil { t.Fatal(err) }
+			if got.String() != test.want { t.Fatalf("got %s, want %s", got, test.want) }
+		})
 	}
 }
