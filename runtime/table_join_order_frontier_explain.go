@@ -115,6 +115,7 @@ type JoinOrderFrontierDecision struct {
 // DP path. Predicate indexes refer to the predicates supplied to the optimizer.
 type JoinOrderFrontierLineageStep struct {
 	Ordinal int `json:"ordinal"`
+	Signature string `json:"signature"`
 	RelationIndex int `json:"relationIndex"`
 	RelationName string `json:"relationName"`
 	PredicateIndexes []int `json:"predicateIndexes"`
@@ -191,6 +192,7 @@ func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, pr
 		ordinal := len(lineageNodes)-1-index
 		report.SelectedLineage[ordinal] = JoinOrderFrontierLineageStep{
 			Ordinal: ordinal,
+			Signature: node.signature,
 			RelationIndex: node.relationIndex,
 			RelationName: relations[node.relationIndex].Name,
 			PredicateIndexes: append([]int(nil), node.predicateIndexes...),
