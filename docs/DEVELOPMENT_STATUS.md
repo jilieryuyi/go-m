@@ -1,3 +1,7 @@
+## P10-1727 — Adaptive Join decision journal and anti-oscillation
+
+Added a thread-safe, workload-scoped in-memory decision journal with canonical relation/predicate workload identity, incumbent-plan tracking, measured outcome records, consecutive-improvement hysteresis, post-switch cooldown, monotonic observation timestamps, duplicate execution replay rejection, bounded audit history, detached snapshots, and incumbent lookup. Candidate promotion requires repeated measured wins; neutral/rejected outcomes reset the streak; stale incumbent comparisons fail closed. Tests cover promotion, reset, cooldown, stale plan/workload, duplicate/out-of-order evidence, invalid stage mapping, bounded history, snapshot isolation, and concurrent readers. The journal is currently in-memory and does not yet persist across restarts or orchestrate paired physical executions. Local Go test/race remain unverified. Details: `docs/P10-1727.md`.
+
 ## P10-1726 follow-up — conservative outcome comparison
 
 Hardened workload identity checks against duplicate/negative relation indexes. Whole-percent outcome changes now round regressions upward and improvements downward, preventing optimistic rounding from hiding added work or overstating savings. Added boundary tests for both rounding directions and malformed relation orders. Details: `docs/P10-1726.md`.
