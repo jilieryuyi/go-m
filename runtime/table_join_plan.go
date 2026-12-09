@@ -2697,8 +2697,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	hasStrongestConfidence := false
 	var smallest joinOrderDPRankedState
 	hasSmallest := false
-	highestByKey := make(map[string]joinOrderDPRankedState)
-	leastSkewByKey := make(map[string]joinOrderDPRankedState)
+	type keyWinners struct {
+		highest     joinOrderDPRankedState
+		hasHighest  bool
+		leastSkew   joinOrderDPRankedState
+		hasLeastSkew bool
+	}
+	byKey := make(map[string]keyWinners)
 
 	for i := 0; i < source.len(); i++ {
 		item := source.stateAt(i)
@@ -2714,10 +2719,12 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		// NDV is useful only relative to the key used by a future equality
 		// join. Keep one strongest continuation for each observed key.
 		for key, ndv := range item.state.distinct {
-			current, exists := highestByKey[key]
-			if !exists || ndv > current.state.distinct[key] ||
-				(ndv == current.state.distinct[key] && less(item, current)) {
-				highestByKey[key] = item
+			winners := byKey[key]
+			if !winners.hasHighest || ndv > winners.highest.state.distinct[key] ||
+				(ndv == winners.highest.state.distinct[key] && less(item, winners.highest)) {
+				winners.highest = item
+				winners.hasHighest = true
+				byKey[key] = winners
 			}
 		}
 		// Compare maximum-bucket frequency against the key's average bucket
@@ -2727,16 +2734,20 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if frequency == 0 || ndv == 0 || item.state.rows == 0 {
 				continue
 			}
-			current, exists := leastSkewByKey[key]
+			winners := byKey[key]
 			comparison := -1
-			if exists {
+			if winners.hasLeastSkew {
+				current := winners.leastSkew
 				comparison = compareJoinOrderSkewRatio(
 					frequency, ndv, item.state.rows,
 					current.state.maxFrequency[key], current.state.distinct[key], current.state.rows,
 				)
 			}
-			if !exists || comparison < 0 || (comparison == 0 && less(item, current)) {
-				leastSkewByKey[key] = item
+			if !winners.hasLeastSkew || comparison < 0 ||
+				(comparison == 0 && less(item, winners.leastSkew)) {
+				winners.leastSkew = item
+				winners.hasLeastSkew = true
+				byKey[key] = winners
 			}
 		}
 	}
@@ -2750,8 +2761,12 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// A bounded frontier may not have room for every key's preferred NDV
 	// continuation. Deduplicate per-key winners, then admit them by the same
 	// stable candidate ranking used by the work frontier.
-	bySignature := make(map[string]joinOrderDPRankedState, len(highestByKey))
-	for _, candidate := range highestByKey {
+	bySignature := make(map[string]joinOrderDPRankedState, len(byKey))
+	for _, winners := range byKey {
+		if !winners.hasHighest {
+			continue
+		}
+		candidate := winners.highest
 		candidate.signature = signatureOf(candidate)
 		bySignature[candidate.signature] = candidate
 	}
@@ -2771,7 +2786,11 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// allocating a second map/slice pair for the skew pass.
 	clear(bySignature)
 	continuations = continuations[:0]
-	for _, candidate := range leastSkewByKey {
+	for _, winners := range byKey {
+		if !winners.hasLeastSkew {
+			continue
+		}
+		candidate := winners.leastSkew
 		candidate.signature = signatureOf(candidate)
 		bySignature[candidate.signature] = candidate
 	}
