@@ -1,3 +1,7 @@
+## P10-1537 — Cache generated Join frontier signatures across selection passes
+
+The multi-pass generated Top-K frontier now lazily caches each candidate signature on first access. This avoids repeatedly scanning and sorting identical statistics maps during heap selection and baseline/confidence/cardinality/NDV/skew reservations. The cache is allocated only for generated inputs exceeding the frontier limit; ranked and all-fit paths retain their prior behavior. Added cache stability coverage and a four-pass rebuild-versus-reuse benchmark; existing generated/ranked differential and sorted-reference tests remain applicable. CI runner allocation remains unavailable before execution, so no tests or benchmark gains are claimed. Details: docs/P10-1537.md.
+
 ## P10-1536 — Merge Join DP signature key sorting
 
 State-signature generation now gathers distinct-statistic keys and non-zero max-frequency-only keys into one reusable workspace and sorts their disjoint union once. It emits the original two independently ordered signature sections by filtering the shared order, preserving exact encoding and zero-orphan semantics. Added an exact interleaved-key fixture, repeated-workspace determinism checks, and allocation benchmarks for 0/4/16/64 orphan keys. CI runner allocation remains unavailable before execution; no tests or benchmark gains are claimed. Details: docs/P10-1536.md.
