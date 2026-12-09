@@ -154,6 +154,25 @@ func (repository *FileJoinAdaptiveDecisionRepository) invalidateLoadedMetadataLo
 	repository.loadedFileInfo = nil
 }
 
+
+// verifyJoinAdaptiveDecisionPathIdentity confirms that the journal path still
+// names the inode whose append has just been synced. This closes the
+// open/verify-to-write replacement window for callers that publish an append
+// only after the descriptor write completes.
+func verifyJoinAdaptiveDecisionPathIdentity(path string, openedInfo os.FileInfo) error {
+	if openedInfo == nil {
+		return fmt.Errorf("Join adaptive decision append returned no opened-file identity")
+	}
+	pathInfo, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("inspect Join adaptive decision path after append: %w", err)
+	}
+	if pathInfo.Mode()&os.ModeSymlink != 0 || !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
+		return fmt.Errorf("Join adaptive decision journal path changed during append; synced bytes may belong to a detached file")
+	}
+	return nil
+}
+
 // markLoadedFileCurrentFromInfoLocked records metadata from the descriptor
 // used for the durable append, avoiding a second open/stat cycle. Lstat still
 // verifies that the path names that same regular, non-symlink file.
@@ -579,6 +598,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	if err != nil {
 		return err
 	}
+	if err := verifyJoinAdaptiveDecisionPathIdentity(repository.path, info); err != nil {
+		repository.invalidateLoadedMetadataLocked()
+		return err
+	}
 	if err := repository.store.Append(record); err != nil {
 		repository.invalidateLoadedMetadataLocked()
 		return fmt.Errorf("Join adaptive decision was durably appended but in-memory index update failed: %w", err)
@@ -685,6 +708,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 	}
 	info, err := repository.appendJournalBytesLocked(file, encoded.Bytes())
 	if err != nil {
+		return err
+	}
+	if err := verifyJoinAdaptiveDecisionPathIdentity(repository.path, info); err != nil {
+		repository.invalidateLoadedMetadataLocked()
 		return err
 	}
 	if err := repository.store.publishValidatedBatch(newRecords); err != nil {
