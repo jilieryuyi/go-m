@@ -1,3 +1,4 @@
+- [P10-1679 — Mixed-evidence end-to-end Join optimizer regressions](docs/P10-1679.md)
 - [P10-1678 — Promotion memory and GC lifecycle benchmarks](docs/P10-1678.md)
 - [P10-1677 — High-cardinality and hash-skew stress coverage](docs/P10-1677.md)
 - [P10-1676 — Deterministic sampled capacity estimation](docs/P10-1676.md)
