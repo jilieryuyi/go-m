@@ -474,3 +474,71 @@ func TestMSourceNestedJoinExpandRepeatedBudgetFailuresRemainRetryable(t *testing
 		t.Fatalf("recovered iterator EOF=(%t,%v), want clean EOF", hasRow, nextErr)
 	}
 }
+
+// closeProbeIterator records ownership release and can expose a deterministic
+// cleanup failure without involving a table factory or external resources.
+type p101876CloseProbeIterator struct {
+	closeCalls *int
+	closeErr error
+}
+
+func (it *p101876CloseProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p101876CloseProbeIterator) Close() error {
+	*it.closeCalls++
+	return it.closeErr
+}
+
+// P10-1876 verifies Expand closes both owned iterator layers exactly once,
+// preserves independent cleanup errors, and replays the stable result.
+func TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce(t *testing.T) {
+	nestedCloseErr := errors.New("nested close failure")
+	outerCloseErr := errors.New("outer close failure")
+	nestedCalls, outerCalls := 0, 0
+	iterator := &expandTableColumnIterator{
+		outer: &p101876CloseProbeIterator{closeCalls: &outerCalls, closeErr: outerCloseErr},
+		nested: &p101876CloseProbeIterator{closeCalls: &nestedCalls, closeErr: nestedCloseErr},
+		pendingOuter: RecordValueMustForTest("outer"),
+		pendingSourceRow: RecordValueMustForTest("source"),
+		hasPendingSourceRow: true,
+		pendingNestedRow: RecordValueMustForTest("nested"),
+		hasPendingNestedRow: true,
+		fields: []string{"value"},
+		outputNames: []string{"expanded"},
+		optionalFields: map[string]bool{"value": true},
+		column: "nested",
+		outerColumnCount: 2,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, nestedCloseErr) || !errors.Is(firstErr, outerCloseErr) {
+		t.Fatalf("Close error=%v, want both nested and outer cleanup causes", firstErr)
+	}
+	if nestedCalls != 1 || outerCalls != 1 {
+		t.Fatalf("Close calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+	}
+	if iterator.nested != nil || iterator.outer != nil {
+		t.Fatalf("Close retained owned iterators: nested=%v outer=%v", iterator.nested, iterator.outer)
+	}
+	if iterator.hasPendingSourceRow || iterator.hasPendingNestedRow || !iterator.pendingOuter.IsNull() {
+		t.Fatalf("Close retained pending expansion state")
+	}
+	if secondErr := iterator.Close(); secondErr != firstErr {
+		t.Fatalf("second Close error=%v, want stable first error %v", secondErr, firstErr)
+	}
+	if nestedCalls != 1 || outerCalls != 1 {
+		t.Fatalf("repeated Close calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+	}
+}
+
+// RecordValueMustForTest creates a minimal record and fails fast only if the
+// runtime's record constructor unexpectedly rejects a fixed test field.
+func RecordValueMustForTest(name string) Value {
+	value, err := RecordValue(RecordField{Name: name, Value: NullValue()})
+	if err != nil {
+		panic(err)
+	}
+	return value
+}
