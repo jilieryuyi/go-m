@@ -1,3 +1,5 @@
+P10-1881 follow-up: added a second nested-wrapper regression where the source Close panics instead of returning an error. The outer iterator must preserve the original Next error and the contained Close-panic diagnostic, close each layer, and replay the cached result without a second physical cleanup. Details: docs/P10-1881.md.
+
 ## P10-1881 — Nested iterator wrapper error propagation
 
 Added a composed `Distinct -> Filter -> Transform -> Validating -> source` regression. It injects independent source-operation and source-cleanup errors, verifies both causes reach the outer iterator, confirms all wrapper layers terminate and the physical source closes exactly once, then checks repeated outer Next/Close replay the cached terminal result. No production change was justified. Details: docs/P10-1881.md.
