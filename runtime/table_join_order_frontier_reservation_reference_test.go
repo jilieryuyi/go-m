@@ -1400,3 +1400,69 @@ func TestJoinOrderReservationMixedNDVAndHistogramSourcesMatchReference(t *testin
 		})
 	}
 }
+
+// TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference scales
+// the compact NDV-only path independently along candidate and key dimensions.
+// It deliberately omits maxFrequency maps so every per-key winner uses the
+// compact storage representation.
+func TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference(t *testing.T) {
+	for _, dimensions := range []struct {
+		candidates int
+		keys int
+	}{
+		{candidates: 128, keys: 4096},
+		{candidates: 64, keys: 8192},
+	} {
+		t.Run(fmt.Sprintf("candidates_%d_keys_%d", dimensions.candidates, dimensions.keys), func(t *testing.T) {
+			keys := make([]string, dimensions.keys)
+			for keyIndex := range keys {
+				keys[keyIndex] = fmt.Sprintf("ndv-only-wide-key-%05d", keyIndex)
+			}
+			states := make([]joinOrderDPState, dimensions.candidates)
+			ranked := make([]joinOrderDPRankedState, dimensions.candidates)
+			for candidateIndex := range states {
+				rows := uint64(1_000_000 + candidateIndex*101)
+				state := joinOrderDPState{
+					work: uint64(1 + (candidateIndex*37)%dimensions.candidates),
+					rows: rows,
+					order: []int{candidateIndex % 19, (candidateIndex*7 + 3) % 19},
+					confidenceLineage: uint16(candidateIndex % 16),
+					distinct: make(map[string]uint64, len(keys)),
+					feedbackApplied: candidateIndex%11 != 0,
+				}
+				for keyIndex, key := range keys {
+					ndv := uint64(10 + (candidateIndex*29+keyIndex*17)%dimensions.candidates)
+					// Assign deterministic high-NDV winners across the key
+					// domain, with repeated winner indexes to exercise inline
+					// deduplication as well as map promotion.
+					if candidateIndex == (keyIndex*31+keyIndex/7)%dimensions.candidates {
+						ndv = rows
+					}
+					state.distinct[key] = ndv
+				}
+				states[candidateIndex] = state
+				ranked[candidateIndex] = joinOrderDPRankedState{
+					state: state,
+					signature: joinOrderStateSignature(state),
+				}
+			}
+			states[0].feedbackApplied = false
+			ranked[0].state.feedbackApplied = false
+			ranked[0].signature = joinOrderStateSignature(ranked[0].state)
+
+			for _, capacity := range []int{16, 32} {
+				for _, reserveBaseline := range []bool{false, true} {
+					got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+						joinOrderFrontierCandidateSource{states: states},
+						capacity, reserveBaseline, nil,
+					)
+					want := referenceJoinOrderReservation(ranked, capacity, reserveBaseline, nil)
+					if !reflect.DeepEqual(got, want) {
+						t.Fatalf("capacity=%d baseline=%t: NDV-only high-key source differs from independent reference",
+							capacity, reserveBaseline)
+					}
+				}
+			}
+		})
+	}
+}
