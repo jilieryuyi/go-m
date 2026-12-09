@@ -214,3 +214,59 @@ func TestJoinOrderParetoNestedFingerprintKeepsEquivalentKeySetsTogether(t *testi
 		}
 	}
 }
+func BenchmarkJoinOrderParetoFingerprintAndSummaryStages(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		input := makeFingerprintDensityBenchmarkStates(size, 16)
+		states := make([]joinOrderDPState, 0, len(input))
+		for _, state := range input { states = append(states, state) }
+		summaries := make([]joinOrderDPStateSummary, len(states))
+		for i, state := range states { summaries[i] = summarizeJoinOrderDPState(state) }
+		pairCount := len(states)
+		if pairCount > 32 { pairCount = 32 }
+		b.Run(fmt.Sprintf("n=%d/fingerprint", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				var checksum uint64
+				for _, state := range states {
+					a, x := joinOrderMapKeyFingerprint(state.distinct)
+					c, y := joinOrderMapKeyFingerprint(state.maxFrequency)
+					e, z := joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+					checksum ^= a ^ x ^ c ^ y ^ e ^ z
+				}
+				if checksum == ^uint64(0) { b.Fatal("unreachable fingerprint checksum") }
+			}
+		})
+		b.Run(fmt.Sprintf("n=%d/summary", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				var buckets int
+				for _, state := range states { buckets += summarizeJoinOrderDPState(state).histogramBuckets }
+				if buckets < 0 { b.Fatal("unreachable summary count") }
+			}
+		})
+		b.Run(fmt.Sprintf("n=%d/dominance_measured", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				var dominated int
+				for left := 0; left < pairCount; left++ {
+					for right := 0; right < pairCount; right++ {
+						if left != right && joinOrderDPStateDominatesMeasured(states[left], states[right], nil) { dominated++ }
+					}
+				}
+				if dominated < 0 { b.Fatal("unreachable dominance count") }
+			}
+		})
+		b.Run(fmt.Sprintf("n=%d/dominance_summarized", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				var dominated int
+				for left := 0; left < pairCount; left++ {
+					for right := 0; right < pairCount; right++ {
+						if left != right && joinOrderDPStateDominatesSummarized(states[left], states[right], summaries[left], summaries[right]) { dominated++ }
+					}
+				}
+				if dominated < 0 { b.Fatal("unreachable dominance count") }
+			}
+		})
+	}
+}
