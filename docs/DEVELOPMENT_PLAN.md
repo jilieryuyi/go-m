@@ -1420,3 +1420,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Cover 25/50/75/100% pair density and 1/4 parallel predicates.
 - [x] Include dispatch and CSR construction costs in the hybrid benchmark case.
 - [ ] Add amortized multi-candidate comparison and collect benchmark data on a functioning runner.
+
+## P10-1442 — Amortized CSR index reuse benchmark
+
+- [x] Compare adjacency collection with CSR build-once/reuse-many behavior.
+- [x] Cover 1, 4, and 16 expansions across relation count, density, and parallel-edge dimensions.
+- [ ] Execute repeated benchmark runs and use measured amortization crossover to inform dispatch policy.
+- [ ] Resolve or isolate GitHub Actions runner startup failures before treating CI as validation.
