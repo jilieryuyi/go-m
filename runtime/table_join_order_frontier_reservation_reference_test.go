@@ -459,3 +459,42 @@ func TestJoinOrderReservationRankedSourceWithoutPrecomputedSignatures(t *testing
 		}
 	}
 }
+
+
+func TestJoinOrderReservationPerKeyWinnerAtSourceIndexZero(t *testing.T) {
+	candidates := make([]joinOrderDPRankedState, 40)
+	for i := range candidates {
+		state := joinOrderDPState{
+			work: uint64(i + 1),
+			rows:  uint64(100 + i),
+			order: []int{i % 7, (i + 2) % 7},
+			distinct: map[string]uint64{"shared-key": 10},
+			maxFrequency: map[string]uint64{"shared-key": uint64(100 + i)},
+			feedbackApplied: true,
+		}
+		if i == 0 {
+			// Index zero must remain representable after switching the map's
+			// zero value to mean "no per-key winner".
+			state.work = 10000
+			state.rows = 10000
+			state.distinct["shared-key"] = 10000
+			state.maxFrequency["shared-key"] = 1
+			state.confidenceLineage = 0
+		} else {
+			state.confidenceLineage = uint16(i % 8)
+		}
+		candidates[i] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+	}
+	for _, baseline := range []bool{false, true} {
+		got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{ranked: candidates}, 3, baseline, nil,
+		)
+		want := referenceJoinOrderReservation(candidates, 3, baseline, nil)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("baseline=%t: index-zero per-key winner differs from reference", baseline)
+		}
+		if _, exists := got[candidates[0].signature]; !exists {
+			t.Fatalf("baseline=%t: index-zero NDV/skew winner was not reserved", baseline)
+		}
+	}
+}
