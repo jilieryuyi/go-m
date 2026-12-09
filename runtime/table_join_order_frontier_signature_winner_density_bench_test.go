@@ -514,3 +514,92 @@ func TestJoinOrderContinuationSourceLookupMatchesRankedSort(t *testing.T) {
 		}
 	}
 }
+
+
+func TestJoinOrderContinuationComparatorLawsAcrossGeneratedCandidates(t *testing.T) {
+	const candidateCount = 257
+	stableRank := make([]int, 19)
+	for i := range stableRank {
+		stableRank[i] = (i * 7) % len(stableRank)
+	}
+
+	states := make([]joinOrderDPState, candidateCount)
+	ranked := make([]joinOrderDPRankedState, candidateCount)
+	for i := range states {
+		order := []int{
+			(i*11 + 3) % len(stableRank),
+			(i*17 + 5) % len(stableRank),
+			(i*23 + 7) % len(stableRank),
+		}
+		state := joinOrderDPState{
+			work: uint64((i * 29) % 31),
+			rows: uint64(100 + (i*37)%1009),
+			order: order,
+			distinct: map[string]uint64{
+				"customer": uint64(1 + (i*13)%97),
+				"region": uint64(1 + (i*19)%53),
+			},
+		}
+		states[i] = state
+		ranked[i] = joinOrderDPRankedState{
+			state: state,
+			signature: joinOrderStateSignature(state),
+		}
+	}
+
+	compare := func(left, right joinOrderDPRankedState) int {
+		if left.state.work < right.state.work {
+			return -1
+		}
+		if left.state.work > right.state.work {
+			return 1
+		}
+		if order := compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank); order != 0 {
+			return order
+		}
+		return strings.Compare(left.signature, right.signature)
+	}
+
+	// Exhaustive pair checks catch asymmetric tie-breaking and accidental
+	// dependence on the order in which a comparator receives its operands.
+	for i := range ranked {
+		if compare(ranked[i], ranked[i]) != 0 {
+			t.Fatalf("candidate %d does not compare equal to itself", i)
+		}
+		for j := range ranked {
+			forward := compare(ranked[i], ranked[j])
+			reverse := compare(ranked[j], ranked[i])
+			if (forward < 0 && reverse <= 0) || (forward > 0 && reverse >= 0) || (forward == 0 && reverse != 0) {
+				t.Fatalf("antisymmetry violated for candidates %d and %d: forward=%d reverse=%d", i, j, forward, reverse)
+			}
+		}
+	}
+
+	// Deterministic triples cover transitivity without introducing random
+	// seeds or making test failures difficult to reproduce.
+	for i := 0; i < len(ranked); i += 3 {
+		for j := 1; j < len(ranked); j += 7 {
+			for k := 2; k < len(ranked); k += 11 {
+				ij := compare(ranked[i], ranked[j])
+				jk := compare(ranked[j], ranked[k])
+				ik := compare(ranked[i], ranked[k])
+				if ij <= 0 && jk <= 0 && ik > 0 {
+					t.Fatalf("transitivity violated for candidates %d, %d, %d", i, j, k)
+				}
+			}
+		}
+	}
+
+	// The source-backed view must expose the same comparator relation as the
+	// pre-ranked view for every pair, not merely produce one matching sort.
+	source := joinOrderFrontierCandidateSource{states: states}
+	for i := range ranked {
+		for j := range ranked {
+			got := compare(source.stateAt(i), source.stateAt(j))
+			want := compare(ranked[i], ranked[j])
+			if got != want {
+				t.Fatalf("source comparator differs for candidates %d and %d: got=%d want=%d", i, j, got, want)
+			}
+		}
+	}
+}
