@@ -347,31 +347,38 @@ func TestJoinOrderFrontierCombinedSignalCollectionKeepsIndependentNDVAndSkewWinn
 func TestJoinOrderFrontierContinuationSignatureDedupAcrossKeys(t *testing.T) {
 	candidates := []joinOrderDPRankedState{
 		{
-			state: joinOrderDPState{
-				work: 1, rows: 100,
-				distinct: map[string]uint64{"key-a": 90, "key-b": 80},
-				maxFrequency: map[string]uint64{"key-a": 2, "key-b": 2},
-				order: []int{0},
-			},
-			signature: "multi-key-winner",
+			state: joinOrderDPState{work: 1, rows: 1, order: []int{0}},
+			signature: "small-row",
 		},
 		{
 			state: joinOrderDPState{
-				work: 2, rows: 1000,
+				work: 2, rows: 100,
 				distinct: map[string]uint64{"key-a": 10, "key-b": 10},
 				maxFrequency: map[string]uint64{"key-a": 9, "key-b": 9},
 				order: []int{1},
 			},
 			signature: "ordinary",
 		},
+		{
+			state: joinOrderDPState{
+				work: 100, rows: 1000,
+				distinct: map[string]uint64{"key-a": 90, "key-b": 80},
+				maxFrequency: map[string]uint64{"key-a": 1, "key-b": 1},
+				order: []int{2},
+			},
+			signature: "multi-key-winner",
+		},
 	}
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-		joinOrderFrontierCandidateSource{ranked: candidates}, 1, false, nil,
+		joinOrderFrontierCandidateSource{ranked: candidates}, 2, false, nil,
 	)
-	if len(got) != 1 {
-		t.Fatalf("same candidate selected by multiple keys must be deduplicated: %#v", got)
+	if len(got) != 2 {
+		t.Fatalf("frontier size=%d, want 2: %#v", len(got), got)
 	}
 	if _, exists := got["multi-key-winner"]; !exists {
 		t.Fatalf("multi-key NDV/skew winner was not retained: %#v", got)
+	}
+	if _, exists := got["small-row"]; !exists {
+		t.Fatalf("small-row baseline should remain retained: %#v", got)
 	}
 }
