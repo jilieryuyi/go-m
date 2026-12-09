@@ -72,10 +72,11 @@ func (file partialWriteNoRollbackFile) Truncate(int64) error {
 
 func TestAppendPartialWriteRollbackFailureIsRejectedOnReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "partial-append.jsonl")
-	if err := os.WriteFile(path, []byte("existing-record\n"), 0600); err != nil { t.Fatal(err) }
+	baseline, _ := makeJoinAdaptiveDecisionJournalLine(t)
+	if err := os.WriteFile(path, append(append([]byte(nil), baseline...), '\n'), 0600); err != nil { t.Fatal(err) }
 	file, err := os.OpenFile(path, os.O_RDWR, 0600)
 	if err != nil { t.Fatal(err) }
-	err = appendJoinAdaptiveDecisionBytes(partialWriteNoRollbackFile{File: file}, []byte("new-record-that-will-be-truncated\n"))
+	err = appendJoinAdaptiveDecisionBytes(partialWriteNoRollbackFile{File: file}, []byte("{\"partial\":true}\n"))
 	if err == nil { t.Fatal("expected append rollback failure") }
 	if !strings.Contains(err.Error(), "rollback failed") {
 		t.Fatalf("error=%v, want rollback failure", err)
