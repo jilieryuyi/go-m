@@ -579,3 +579,10 @@ Local Go tests, race detector, and vet have not been executed in this session; G
 Added a fixed-seed, three-workload state-machine test with 420 randomized steps. Operations include single append, cross-workload AppendBatch, exact retry, bounded compaction, clean recovery, and injected torn-tail recovery. An independent per-workload model is checked against repository snapshots after every operation; remaining source records are appended and final histories are verified after reopen. Failure messages include the seed and step for reproduction. Details: docs/P10-1818.md.
 
 Local Go tests, race detector, and vet have not been executed in this session; GitHub Actions failures remain without usable step logs.
+
+
+## P10-1819 — Multi-instance, multi-workload maintenance stress
+
+Added a Linux-scoped stress test with five independently opened repository instances and three workloads of 48 records each. Three producers append ordered batches concurrently; a maintenance instance alternates bounded compaction and recovery; an observer instance snapshots all workloads during writes and atomic replacement. A final compaction and reopen verify each workload's latest nine records and the physical JSONL row count. Details: docs/P10-1819.md.
+
+Local Go tests, race detector, and vet have not been executed in this session; recent GitHub Actions runs have failed without usable step logs.
