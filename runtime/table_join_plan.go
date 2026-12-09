@@ -2997,6 +2997,49 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 		adaptiveBudget, diagnostics, 0)
 }
 
+func shouldUseJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOrderPredicate) bool {
+	if relationCount < 3 {
+		return false
+	}
+	var seen [12][12]bool
+	pairCount := 0
+	for _, predicate := range predicates {
+		left, right := predicate.LeftRelation, predicate.RightRelation
+		if left > right {
+			left, right = right, left
+		}
+		if !seen[left][right] {
+			seen[left][right] = true
+			pairCount++
+		}
+	}
+	possiblePairs := relationCount * (relationCount - 1) / 2
+	// The pair index is worthwhile only when at least half of all possible
+	// relation pairs are represented. Sparse graphs keep the cheaper adjacency
+	// scan and avoid allocating the pair matrix and its per-edge buckets.
+	return pairCount*2 >= possiblePairs
+}
+
+func appendJoinOrderConnectingPredicatesFromAdjacency(
+	dst []int, candidate int, prefix []int, adjacent [][]int, predicates []JoinOrderPredicate,
+) []int {
+	var prefixMask uint64
+	for _, relation := range prefix {
+		prefixMask |= uint64(1) << relation
+	}
+	for _, predicateIndex := range adjacent[candidate] {
+		predicate := predicates[predicateIndex]
+		other := predicate.LeftRelation
+		if other == candidate {
+			other = predicate.RightRelation
+		}
+		if prefixMask&(uint64(1)<<other) != 0 {
+			dst = append(dst, predicateIndex)
+		}
+	}
+	return dst
+}
+
 func buildJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOrderPredicate) [][][]int {
 	byPair := make([][][]int, relationCount)
 	for i := range byPair {
@@ -3084,7 +3127,11 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	// those pair buckets avoids rescanning every edge incident to a candidate.
 	// Predicate indexes within each bucket retain input order, and the later
 	// priority sort remains the sole ordering decision.
-	predicatesByPair := buildJoinOrderPredicatePairIndex(len(relations), predicates)
+	usePredicatePairIndex := shouldUseJoinOrderPredicatePairIndex(len(relations), predicates)
+	var predicatesByPair [][][]int
+	if usePredicatePairIndex {
+		predicatesByPair = buildJoinOrderPredicatePairIndex(len(relations), predicates)
+	}
 
 	statisticsEvidence := make([]JoinPredicateStatisticsEvidence, len(predicates))
 	for index, predicate := range predicates {
@@ -3264,7 +3311,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			for candidate := range relations {
 			bit := uint64(1) << candidate
 			if mask&bit != 0 { continue }
-			connecting := appendJoinOrderConnectingPredicates(connectingScratch[:0], candidate, state.order, predicatesByPair)
+			connecting := connectingScratch[:0]
+			if usePredicatePairIndex {
+				connecting = appendJoinOrderConnectingPredicates(connecting, candidate, state.order, predicatesByPair)
+			} else {
+				connecting = appendJoinOrderConnectingPredicatesFromAdjacency(connecting, candidate, state.order, adjacent, predicates)
+			}
 			connectingScratch = connecting
 			if len(connecting) == 0 { continue }
 			// Compute each predicate's ranking key once. The previous sort
