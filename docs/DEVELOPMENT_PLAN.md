@@ -1,3 +1,13 @@
+# P10-1496 — Exact-capacity histogram event materialization
+
+- [x] Count pending frequency multiplicities before materialization.
+- [x] Allocate expanded removed/added slices at exact capacity.
+- [x] Reject event totals that exceed the platform's maximum slice length.
+- [x] Propagate finalization errors and prevent publication after expansion failure.
+- [x] Add exact-capacity, multiset, empty, and oversized-count regression tests.
+- [x] Benchmark exact-capacity expansion against geometric append growth.
+- [ ] Run focused/full tests, race detector, vet, and allocation benchmarks on a functioning runner.
+
 # P10-1495 — Compress pending batch histogram events
 
 - [x] Replace per-event pending slices with per-vector frequency multiplicity maps.
