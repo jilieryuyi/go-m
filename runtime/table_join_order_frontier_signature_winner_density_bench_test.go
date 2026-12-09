@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -247,5 +248,52 @@ func BenchmarkJoinOrderFrontierReservationCandidateScale(b *testing.B) {
 				}
 			}
 		}
+	}
+}
+
+// BenchmarkJoinOrderContinuationRepresentation compares sorting the current
+// ranked-state continuation slice with sorting compact source indexes. The
+// ranked records and signatures are prepared before timing; both variants
+// perform the same stable candidate comparison and produce the same order.
+// This isolates representation cost without changing production behavior.
+func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
+	for _, candidateCount := range []int{128, 512, 1024} {
+		ranked := make([]joinOrderDPRankedState, candidateCount)
+		for i := range ranked {
+			state := joinOrderDPState{
+				work: uint64(1 + (i*37)%candidateCount),
+				rows: uint64(10000 + i*13),
+				order: []int{i % 16, (i*7 + 3) % 16},
+				distinct: map[string]uint64{"key": uint64(i + 1)},
+			}
+			ranked[i] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+		}
+		compare := func(left, right joinOrderDPRankedState) int {
+			if left.state.work < right.state.work { return -1 }
+			if left.state.work > right.state.work { return 1 }
+			if order := compareJoinOrderRelationOrder(left.state.order, right.state.order); order != 0 {
+				return order
+			}
+			return strings.Compare(left.signature, right.signature)
+		}
+		b.Run(fmt.Sprintf("candidates_%04d/full_ranked_state", candidateCount), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				items := append([]joinOrderDPRankedState(nil), ranked...)
+				slices.SortFunc(items, compare)
+				joinOrderReservationWinnerDensitySink = nil
+			}
+		})
+		b.Run(fmt.Sprintf("candidates_%04d/compact_indexes", candidateCount), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				indexes := make([]int, candidateCount)
+				for j := range indexes { indexes[j] = j }
+				slices.SortFunc(indexes, func(left, right int) int {
+					return compare(ranked[left], ranked[right])
+				})
+				joinOrderReservationWinnerDensitySink = nil
+			}
+		})
 	}
 }
