@@ -111,7 +111,7 @@ func TestJoinOrderNestedFingerprintPreservesOuterBucketOwnership(t *testing.T) {
 func BenchmarkJoinOrderParetoPruningByCompatibilityDensity(b *testing.B) {
 	for _, size := range []int{64, 256} {
 		for _, groups := range []int{1, 16, 64} {
-			input := makeJoinOrderParetoPartitionedBenchmarkStates(size, groups)
+			input := makeFingerprintDensityBenchmarkStates(size, groups)
 			b.Run(fmt.Sprintf("n=%d/groups=%d/pairwise", size, groups), func(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					states := cloneJoinOrderParetoTestStates(input)
@@ -126,4 +126,31 @@ func BenchmarkJoinOrderParetoPruningByCompatibilityDensity(b *testing.B) {
 			})
 		}
 	}
+}
+
+func makeFingerprintDensityBenchmarkStates(size, groupCount int) map[string]joinOrderDPState {
+	states := make(map[string]joinOrderDPState, size)
+	for i := 0; i < size; i++ {
+		group := i % groupCount
+		state := joinOrderDPState{
+			rows: uint64(1000 + i),
+			work: uint64(2000 + (size - i)),
+			distinct: make(map[string]uint64, 4),
+			maxFrequency: make(map[string]uint64, 4),
+			valueFrequency: make(map[string]map[string]uint64, 2),
+		}
+		for key := 0; key < 4; key++ {
+			state.distinct[fmt.Sprintf("g%d-d%d", group, key)] = uint64(i + key + 1)
+			state.maxFrequency[fmt.Sprintf("g%d-m%d", group, key)] = uint64(i + key + 1)
+		}
+		for histogram := 0; histogram < 2; histogram++ {
+			buckets := make(map[string]uint64, 8)
+			for bucket := 0; bucket < 8; bucket++ {
+				buckets[fmt.Sprintf("g%d-h%d-b%d", group, histogram, bucket)] = uint64(i + bucket + 1)
+			}
+			state.valueFrequency[fmt.Sprintf("g%d-h%d", group, histogram)] = buckets
+		}
+		states[fmt.Sprintf("candidate-%04d", i)] = state
+	}
+	return states
 }
