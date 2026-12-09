@@ -24,6 +24,13 @@ func TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper(t *testing.T) 
 	if path == "" {
 		os.Exit(111)
 	}
+	if mode == "recover" {
+		repository := &FileJoinAdaptiveDecisionRepository{path: path}
+		if _, err := repository.RecoverInterruptedAppend(); err != nil {
+			os.Exit(117)
+		}
+		os.Exit(0)
+	}
 	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
 		os.Exit(112)
@@ -32,10 +39,6 @@ func TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper(t *testing.T) 
 	case "compact":
 		if _, err := repository.Compact(2); err != nil {
 			os.Exit(113)
-		}
-	case "recover":
-		if _, err := repository.RecoverInterruptedAppend(); err != nil {
-			os.Exit(117)
 		}
 	case "append-batch":
 		var records []JoinAdaptiveDecisionRecord
