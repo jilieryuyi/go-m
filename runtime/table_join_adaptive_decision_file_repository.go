@@ -107,6 +107,110 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 	return nil
 }
 
+// RecoverInterruptedAppend repairs only the final unterminated JSONL record.
+// A complete, valid JSON record is preserved by adding its missing newline;
+// an invalid partial tail is discarded. All preceding newline-terminated
+// records must validate before any mutation is made. The operation is explicit
+// so ordinary open continues to fail closed on unexpected journal damage.
+func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend() (repaired bool, retErr error) {
+	if repository == nil {
+		return false, fmt.Errorf("Join adaptive decision file repository is nil")
+	}
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	acquireGate := repository.acquireGate
+	if acquireGate == nil {
+		acquireGate = acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1
+	}
+	release, err := acquireGate(filepath.Dir(repository.path))
+	if err != nil {
+		return false, fmt.Errorf("acquire Join adaptive decision recovery gate: %w", err)
+	}
+	defer func() { retErr = errors.Join(retErr, release()) }()
+
+	info, err := os.Lstat(repository.path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("stat Join adaptive decision journal for recovery: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return false, fmt.Errorf("Join adaptive decision recovery requires a regular non-symlink file")
+	}
+	file, err := os.OpenFile(repository.path, os.O_RDWR, 0600)
+	if err != nil {
+		return false, fmt.Errorf("open Join adaptive decision journal for recovery: %w", err)
+	}
+	defer file.Close()
+	openedInfo, err := file.Stat()
+	if err != nil || !os.SameFile(info, openedInfo) {
+		if err != nil {
+			return false, fmt.Errorf("verify opened Join adaptive decision journal: %w", err)
+		}
+		return false, fmt.Errorf("Join adaptive decision journal path changed during recovery")
+	}
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return false, fmt.Errorf("read Join adaptive decision journal for recovery: %w", err)
+	}
+	if len(data) == 0 || data[len(data)-1] == '\n' {
+		return false, nil
+	}
+	lastNewline := bytes.LastIndexByte(data, '\n')
+	prefix := data[:lastNewline+1]
+	store := &JoinAdaptiveDecisionStore{}
+	scanner := bufio.NewScanner(bytes.NewReader(prefix))
+	scanner.Buffer(make([]byte, 64*1024), maxJoinAdaptiveDecisionRecordBytes)
+	lineNumber := 0
+	for scanner.Scan() {
+		lineNumber++
+		var record JoinAdaptiveDecisionRecord
+		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
+			return false, fmt.Errorf("validate recovery prefix line %d: %w", lineNumber, err)
+		}
+		if err := store.Append(record); err != nil {
+			return false, fmt.Errorf("validate recovery prefix line %d: %w", lineNumber, err)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return false, fmt.Errorf("scan recovery prefix: %w", err)
+	}
+
+	tail := data[lastNewline+1:]
+	var complete JoinAdaptiveDecisionRecord
+	if err := json.Unmarshal(tail, &complete); err == nil {
+		if err := store.Append(complete); err == nil {
+			if _, err := file.Seek(0, io.SeekEnd); err != nil {
+				return false, fmt.Errorf("seek recovered Join adaptive decision journal: %w", err)
+			}
+			if _, err := file.Write([]byte{'\n'}); err != nil {
+				return false, fmt.Errorf("terminate recovered Join adaptive decision record: %w", err)
+			}
+		} else {
+			if err := file.Truncate(int64(lastNewline + 1)); err != nil {
+				return false, fmt.Errorf("discard invalid interrupted Join adaptive decision tail: %w", err)
+			}
+		}
+	} else {
+		if err := file.Truncate(int64(lastNewline + 1)); err != nil {
+			return false, fmt.Errorf("discard incomplete Join adaptive decision tail: %w", err)
+		}
+	}
+	if err := file.Sync(); err != nil {
+		return false, fmt.Errorf("sync recovered Join adaptive decision journal: %w", err)
+	}
+	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(repository.path)); err != nil {
+		return false, fmt.Errorf("sync recovered Join adaptive decision directory: %w", err)
+	}
+	repository.loaded = false
+	repository.store = nil
+	if err := repository.loadLocked(); err != nil {
+		return true, fmt.Errorf("reload recovered Join adaptive decision journal: %w", err)
+	}
+	return true, nil
+}
+
 // acquireFileGateAndRefreshLocked coordinates this repository operation with
 // other instances/processes that use the same journal directory, then rebuilds
 // the in-memory index from the current file contents. Call with repository.mu held.
