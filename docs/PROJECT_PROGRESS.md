@@ -1,3 +1,14 @@
+## P10-1364 — Bounded rejected-candidate ancestry
+
+Added ordered ancestry snapshots for rejected Join candidates and their actual
+Pareto dominators. Each path is capped at eight steps with omitted-depth
+accounting; the 256-record decision budget remains unchanged. Ancestry is
+materialized only for retained diagnostic records and unified Explain deep
+copies nested predicate slices. Tests cover ordering, identity, estimates,
+dominator linkage, and truncation. Actions exposed no job steps and log
+downloads returned BlobNotFound, so Go execution validation remains pending.
+Details: `docs/P10-1364.md`.
+
 ## P10-1363 — Candidate rejection source lineage
 
 Enriched bounded Frontier rejection decisions with their generating parent
