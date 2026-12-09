@@ -1,0 +1,81 @@
+package runtime
+
+import (
+	"fmt"
+	"testing"
+)
+
+var joinOrderFrontierReservationOverlapBenchmarkSink map[string]joinOrderDPState
+
+// joinOrderFrontierReservationOverlapStates creates controlled reservation
+// winner overlap. For each equality key, one designated candidate has both
+// the greatest NDV and the lowest max-frequency/rows ratio. winnerCount
+// controls how many distinct candidates win across all keys.
+func joinOrderFrontierReservationOverlapStates(count, keyCount, winnerCount int) []joinOrderDPState {
+	if winnerCount < 1 {
+		winnerCount = 1
+	}
+	if winnerCount > keyCount {
+		winnerCount = keyCount
+	}
+	states := make([]joinOrderDPState, count)
+	for index := range states {
+		state := joinOrderDPState{
+			rows:         100000,
+			work:         uint64((index*104729)%1000003 + 1),
+			order:        []int{index % 31, (index * 7) % 31, (index * 13) % 31},
+			distinct:     make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("join-key-%03d", keyIndex)
+			winnerIndex := keyIndex % winnerCount
+			if index == winnerIndex {
+				state.distinct[key] = 4093
+				state.maxFrequency[key] = 1
+				continue
+			}
+			// Keep every non-winner strictly below the designated NDV
+			// winner and strictly above its skew ratio.
+			state.distinct[key] = uint64(1 + (index*3571+keyIndex*7919)%4092)
+			state.maxFrequency[key] = 5000
+		}
+		states[index] = state
+	}
+	return states
+}
+
+// BenchmarkJoinOrderFrontierReservationWinnerOverlap measures the reservation
+// path while varying how many distinct candidates win across the key set.
+// One winner means maximal overlap; keyCount winners means no overlap.
+func BenchmarkJoinOrderFrontierReservationWinnerOverlap(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		for _, keyCount := range []int{4, 32, 128} {
+			for _, requestedWinners := range []int{1, 4, 16, 64} {
+				winnerCount := requestedWinners
+				if winnerCount > keyCount {
+					winnerCount = keyCount
+				}
+				states := joinOrderFrontierReservationOverlapStates(count, keyCount, winnerCount)
+				for _, workspaceMode := range []string{"reused", "none"} {
+					name := fmt.Sprintf("states_%04d/keys_%03d/winners_%03d/%s",
+						count, keyCount, winnerCount, workspaceMode)
+					b.Run(name, func(b *testing.B) {
+						source := joinOrderFrontierCandidateSource{states: states}
+						if workspaceMode == "reused" {
+							source.workspace = new(joinOrderSignatureWorkspace)
+						}
+						b.ReportAllocs()
+						b.ResetTimer()
+						for iteration := 0; iteration < b.N; iteration++ {
+							joinOrderFrontierReservationOverlapBenchmarkSink =
+								retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+									source, 64, true, nil,
+								)
+						}
+					})
+				}
+			}
+		}
+	}
+}
