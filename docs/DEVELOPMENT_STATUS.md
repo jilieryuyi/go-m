@@ -129,3 +129,8 @@ File-backed decision repository construction, Append, Snapshot, and Compact now 
 ## P10-1734 — Process-level journal coordination and corruption boundaries
 
 Added a Linux subprocess test that starts two independent processes appending distinct workload records to one decision journal, then verifies both records after reopening. Updated the repository contract comment to state the Linux-only cross-process guarantee. Added a corruption-boundary test proving that an invalid interior JSONL record causes fail-closed loading without modifying the file. Tests are committed but execution remains unverified. Details: `docs/P10-1734.md`.
+
+
+## P10-1735 — Append durability fault boundaries
+
+Extracted the append write/short-write/Sync/rollback/close sequence behind a narrow injectable file interface. Production Append now uses this helper and publishes the in-memory index only after success. Added deterministic fault tests for write failure, short write, initial Sync failure with successful rollback, and rollback truncate failure. The documentation calls out the ambiguous durability state when rollback itself fails. Tests are committed but not locally executed; CI must be checked independently. Details: `docs/P10-1735.md`.
