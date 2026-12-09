@@ -39,7 +39,10 @@ func TestJoinOrderIdentityCacheCapacityEmptyInput(t *testing.T) {
 }
 
 func BenchmarkJoinOrderIdentityCacheAllocation(b *testing.B) {
-	type identity struct { relation int; key string }
+	type identity struct {
+		relation int
+		key string
+	}
 	for _, width := range []int{8, 64, 256, 1024} {
 		relation := JoinOrderRelation{
 			DistinctKeys: make(map[string]uint64, width),
@@ -50,7 +53,9 @@ func BenchmarkJoinOrderIdentityCacheAllocation(b *testing.B) {
 		for i := 0; i < width; i++ {
 			key := "key-" + strconv.Itoa(i)
 			relation.DistinctKeys[key] = uint64(i + 1)
-			if i%2 == 0 { relation.MaxKeyFrequency[key] = uint64(i + 1) }
+			if i%2 == 0 {
+				relation.MaxKeyFrequency[key] = uint64(i + 1)
+			}
 			if i%4 == 0 {
 				relation.KeyFrequencyHistogram[key] = []uint64{uint64(i + 1)}
 				relation.KeyFrequencyByValue[key] = map[string]uint64{"v": uint64(i + 1)}
@@ -65,14 +70,14 @@ func BenchmarkJoinOrderIdentityCacheAllocation(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				cache := make(map[identity]string, len(predicates)*4)
-				for key := range relation.DistinctKeys { cache[identity{0,key}] = key }
-				for key := range relation.MaxKeyFrequency { cache[identity{0,key}] = key }
+				for key := range relation.DistinctKeys { cache[identity{relation: 0, key: key}] = key }
+				for key := range relation.MaxKeyFrequency { cache[identity{relation: 0, key: key}] = key }
 				for key := range relation.KeyFrequencyHistogram { cache[identity{0,key}] = key }
 				for key := range relation.KeyFrequencyByValue { cache[identity{0,key}] = key }
 				for _, predicate := range predicates {
 					left, right, _ := joinOrderPredicateKeys(predicate)
-					for _, key := range left { cache[identity{predicate.LeftRelation,key}] = key }
-					for _, key := range right { cache[identity{predicate.RightRelation,key}] = key }
+					for _, key := range left { cache[identity{relation: predicate.LeftRelation, key: key}] = key }
+					for _, key := range right { cache[identity{relation: predicate.RightRelation, key: key}] = key }
 				}
 				if len(cache) == 0 { b.Fatal("cache unexpectedly empty") }
 			}
