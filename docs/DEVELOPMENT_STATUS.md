@@ -1,3 +1,9 @@
+## P10-1878 — Expand repeated Close replays the terminal result
+
+Fixed a lifecycle inconsistency: after Expand had cached a terminal operation-plus-cleanup error, repeated Close returned only the cleanup error. It now replays the complete cached terminal result, matching Next after closure. The P10-1877 nested-EOF cleanup regression covers this path. See `docs/P10-1878.md`.
+
+Local Go tests, race tests, and vet have not yet been run. No passing result is claimed.
+
 ## P10-1877 — Nested Expand implicit cleanup failures
 
 Added regressions for nested iterator EOF followed by a failing Close, and for a panic from nested Close. They verify outer cleanup still runs, both independent errors are preserved, panic containment works, and terminal cleanup is stable across repeated Close. See `docs/P10-1877.md`.
