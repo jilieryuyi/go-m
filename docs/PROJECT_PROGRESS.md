@@ -1,3 +1,13 @@
+## P10-1357 — Explainable planner diagnostics for Join stage feedback
+
+Added a side-effect-free diagnostic projection from feedback evidence onto an
+explicit candidate plan. It classifies exact matches as applicable, decayed,
+zero-weight, expired, unknown-time, or future-time, and separates unmatched
+fingerprints. Each record carries age, stage ordinal, and original/effective
+weights; summary counters are deterministic and mutually exclusive. This is a
+what-would-apply projection, not a claim about historical execution. Tests were
+authored; Go execution validation remains unverified. See `docs/P10-1357.md`.
+
 ## P10-1356 — Deterministic batch Join feedback quality assessment
 
 Added a side-effect-free batch API for stage feedback quality. Per-stage assessments
