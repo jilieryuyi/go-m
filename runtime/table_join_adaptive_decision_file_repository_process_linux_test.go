@@ -54,8 +54,8 @@ func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcesses(t *tes
 		commands = append(commands, cmd)
 	}
 	for i, cmd := range commands {
-		if output, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("writer process %d failed: %v; output=%s", i, err, output)
+		if err := cmd.Wait(); err != nil {
+			t.Fatalf("writer process %d failed: %v", i, err)
 		}
 	}
 
