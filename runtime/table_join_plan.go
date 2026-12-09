@@ -3367,12 +3367,12 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			return
 		}
 		for i := 0; i < *smallCount; i++ {
-			if small[i] == index {
+			if small[i] == indexPlusOne {
 				return
 			}
 		}
 		if *smallCount < len(small) {
-			small[*smallCount] = index
+			small[*smallCount] = indexPlusOne
 			(*smallCount)++
 			return
 		}
@@ -3384,13 +3384,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		skewWinnerIndexes = make([]int, 0, skewSmallCount)
 		for i := 0; i < ndvSmallCount; i++ {
 			previous := ndvSmallIndexes[i]
-			seenWinnerIndexes[previous] |= 1
-			ndvWinnerIndexes = append(ndvWinnerIndexes, previous+1)
+			seenWinnerIndexes[previous-1] |= 1
+			ndvWinnerIndexes = append(ndvWinnerIndexes, previous)
 		}
 		for i := 0; i < skewSmallCount; i++ {
 			previous := skewSmallIndexes[i]
-			seenWinnerIndexes[previous] |= 2
-			skewWinnerIndexes = append(skewWinnerIndexes, previous+1)
+			seenWinnerIndexes[previous-1] |= 2
+			skewWinnerIndexes = append(skewWinnerIndexes, previous)
 		}
 		seenWinnerIndexes[index] |= stageMask
 		*indexes = append(*indexes, indexPlusOne)
@@ -3424,22 +3424,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			}
 		}
 	})
-	if !ndvUniform && seenWinnerIndexes == nil {
-		ndvWinnerIndexes = make([]int, ndvSmallCount)
-		for i := 0; i < ndvSmallCount; i++ {
-			ndvWinnerIndexes[i] = ndvSmallIndexes[i] + 1
-		}
-	}
-	if !skewUniform && seenWinnerIndexes == nil {
-		skewWinnerIndexes = make([]int, skewSmallCount)
-		for i := 0; i < skewSmallCount; i++ {
-			skewWinnerIndexes[i] = skewSmallIndexes[i] + 1
-		}
-	}
+
 	if ndvUniform {
 		if ndvUniformIndex != 0 {
 			reserve(candidateAt(ndvUniformIndex - 1))
 		}
+	} else if seenWinnerIndexes == nil {
+		collectAndReserveWinnerIndexes(ndvSmallIndexes[:ndvSmallCount])
 	} else {
 		collectAndReserveWinnerIndexes(ndvWinnerIndexes)
 	}
@@ -3447,6 +3438,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		if skewUniformIndex != 0 {
 			reserve(candidateAt(skewUniformIndex - 1))
 		}
+	} else if seenWinnerIndexes == nil {
+		collectAndReserveWinnerIndexes(skewSmallIndexes[:skewSmallCount])
 	} else {
 		collectAndReserveWinnerIndexes(skewWinnerIndexes)
 	}
