@@ -362,3 +362,97 @@ func TestJoinOrderAccuracyTrackerRejectsZeroCardinalityEvidenceBeforePlanBias(t 
 		}
 	}
 }
+
+
+func TestJoinOrderAccuracyTrackerSeparatesStatisticsGenerations(t *testing.T) {
+	relations, predicates, originalPlan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalFeedback, err := NewJoinExecutionFeedbackForExecution(
+		planID, "statistics-generation-old", originalPlan.EstimatedRowsAfterStep,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.Observe(planID, relations, predicates, originalPlan, originalFeedback); err != nil {
+		t.Fatal(err)
+	}
+
+	originalFingerprints := make([]string, len(originalPlan.EstimatedRowsAfterStep))
+	for stage := range originalFingerprints {
+		originalFingerprints[stage], err = joinOrderStageFingerprint(
+			relations, predicates, originalPlan.RelationOrder[:stage+2],
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Change base cardinality and key statistics without changing the logical
+	// relation/predicate graph. Historical accuracy must remain attached only
+	// to the old statistics generation.
+	updatedRelations := make([]JoinOrderRelation, len(relations))
+	for i, relation := range relations {
+		updatedRelations[i] = relation
+		updatedRelations[i].DistinctKeys = cloneJoinDistinct(relation.DistinctKeys)
+		updatedRelations[i].Rows += uint64(1000 + i*137)
+	}
+	updatedRelations[0].DistinctKeys["a"] += 3
+	updatedPlan, err := OptimizeInnerJoinOrder(updatedRelations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedPlanID := planID + "-statistics-v2"
+	updatedFeedback, err := NewJoinExecutionFeedbackForExecution(
+		updatedPlanID, "statistics-generation-new", updatedPlan.EstimatedRowsAfterStep,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.Observe(updatedPlanID, updatedRelations, predicates, updatedPlan, updatedFeedback); err != nil {
+		t.Fatal(err)
+	}
+
+	oldSnapshot := tracker.Snapshot()
+	for stage, oldFingerprint := range originalFingerprints {
+		newFingerprint, fingerprintErr := joinOrderStageFingerprint(
+			updatedRelations, predicates, updatedPlan.RelationOrder[:stage+2],
+		)
+		if fingerprintErr != nil {
+			t.Fatal(fingerprintErr)
+		}
+		if oldFingerprint == newFingerprint {
+			t.Fatalf("stage %d fingerprint did not change after statistics update: %s", stage, oldFingerprint)
+		}
+		if oldSnapshot[oldFingerprint].SampleCount != 1 {
+			t.Fatalf("stage %d old generation accuracy was overwritten: %+v", stage, oldSnapshot[oldFingerprint])
+		}
+		if oldSnapshot[newFingerprint].SampleCount != 1 {
+			t.Fatalf("stage %d new generation did not start an independent history: %+v", stage, oldSnapshot[newFingerprint])
+		}
+	}
+
+	exported, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := RestoreJoinOrderAccuracyTracker(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoredSnapshot := restored.Snapshot()
+	if fmt.Sprint(oldSnapshot) != fmt.Sprint(restoredSnapshot) {
+		t.Fatalf("statistics-generation histories changed across restore: before=%v after=%v", oldSnapshot, restoredSnapshot)
+	}
+	duplicate, err := NewJoinExecutionFeedbackForExecution(
+		updatedPlanID, "statistics-generation-new", updatedPlan.EstimatedRowsAfterStep,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restored.Observe(updatedPlanID, updatedRelations, predicates, updatedPlan, duplicate); err == nil {
+		t.Fatal("restored tracker accepted a duplicate execution ID")
+	}
+}
