@@ -1,3 +1,4 @@
+- [P10-1808 — Independent multi-workload compaction across restart](docs/P10-1808.md)
 - [P10-1807 — Process death after atomic compaction rename](docs/P10-1807.md)
 - [P10-1806 — Cross-process recovery, append, and compaction lifecycle](docs/P10-1806.md)
 - [P10-1805 — Cross-process recovery, append, and snapshot lifecycle](docs/P10-1805.md)
