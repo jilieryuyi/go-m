@@ -957,3 +957,53 @@ func TestJoinOrderReservationUniformWinnerStagesMatchReference(t *testing.T) {
 	}
 }
 
+// TestJoinOrderReservationSmallDistinctWinnerSetMatchesReference forces
+// 128 equality keys to select only three distinct candidate indexes. It
+// exercises the bounded linear-deduplication path rather than the uniform
+// winner shortcut, and checks both reservation stages against the oracle.
+func TestJoinOrderReservationSmallDistinctWinnerSetMatchesReference(t *testing.T) {
+	const (
+		candidateCount = 96
+		keyCount = 128
+	)
+	candidates := make([]joinOrderDPRankedState, candidateCount)
+	for index := range candidates {
+		state := joinOrderDPState{
+			work: uint64(1 + index%19),
+			rows: math.MaxUint64,
+			order: []int{index % 17, (index*7 + 2) % 17},
+			confidenceLineage: uint16(index % 8),
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+			feedbackApplied: index != 0,
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("partial-key-%03d", keyIndex)
+			state.distinct[key] = uint64(100 + index)
+			state.maxFrequency[key] = math.MaxUint64
+			if index == keyIndex%3 {
+				state.distinct[key] = 1 << 40
+				state.maxFrequency[key] = 1
+			}
+		}
+		candidates[index] = joinOrderDPRankedState{state: state}
+		candidates[index].signature = joinOrderStateSignature(state)
+	}
+	candidates[0].state.feedbackApplied = false
+	candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+	for _, capacity := range []int{8, 32, 64} {
+		for _, reserveBaseline := range []bool{false, true} {
+			want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: candidates},
+				capacity, reserveBaseline, nil,
+			)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("capacity=%d baseline=%t: three-winner bounded path differs from independent reference",
+					capacity, reserveBaseline)
+			}
+		}
+	}
+}
+
