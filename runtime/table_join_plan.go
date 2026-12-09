@@ -1565,6 +1565,13 @@ func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSumma
 		return false
 	}
 	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
+	// The content fingerprint is a constant-time rejection filter. Check it
+	// before traversing any exact statistics map; matching fingerprints still
+	// require the exact histogram comparison below because hashes can collide.
+	if leftSummary.histogramContentSum != rightSummary.histogramContentSum ||
+		leftSummary.histogramContentXOR != rightSummary.histogramContentXOR {
+		return false
+	}
 	// The exact-check order is precomputed in the immutable candidate
 	// summary, avoiding a sort for every pairwise comparison.
 	for _, kind := range rightSummary.dominanceCheckOrder {
@@ -1576,10 +1583,6 @@ func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSumma
 			dominates, improved := joinOrderMaxFrequencyDominates(left.maxFrequency, right.maxFrequency)
 			if !dominates { return false }; strict = strict || improved
 		case 2:
-			if leftSummary.histogramContentSum != rightSummary.histogramContentSum ||
-				leftSummary.histogramContentXOR != rightSummary.histogramContentXOR {
-				return false
-			}
 			if !joinOrderHistogramsEqual(left.valueFrequency, right.valueFrequency) { return false }
 		}
 	}
