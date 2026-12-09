@@ -168,6 +168,9 @@ func TestJoinOrderPredicateCollectionDiagnostics(t *testing.T) {
 			if diagnostics.PredicatePairIndexBuilds != map[bool]int{false: 0, true: 1}[dense] {
 				t.Fatalf("pair index builds = %d, dense=%v", diagnostics.PredicatePairIndexBuilds, dense)
 			}
+			if diagnostics.AdjacencyIndexBuilds != map[bool]int{false: 1, true: 0}[dense] {
+				t.Fatalf("adjacency index builds = %d, dense=%v", diagnostics.AdjacencyIndexBuilds, dense)
+			}
 			if diagnostics.AdjacencyCollectionTransitions == 0 && !dense {
 				t.Fatal("sparse graph did not record adjacency collection transitions")
 			}
