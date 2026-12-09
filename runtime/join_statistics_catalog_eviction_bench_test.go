@@ -13,10 +13,10 @@ func BenchmarkPlanJoinStatisticsCatalogEvictions(b *testing.B) {
 		maxBytes int64
 		incoming int64
 	}{
-		{name: "no-eviction-256", count: 256, maxEntries: 512, maxBytes: 1 << 30, incoming: 128},
-		{name: "one-eviction-256", count: 256, maxEntries: 256, maxBytes: 1 << 30, incoming: 128},
-		{name: "many-evictions-256", count: 256, maxEntries: 256, maxBytes: 1 << 30, incoming: 256 * 128},
-		{name: "many-evictions-4096", count: 4096, maxEntries: 4096, maxBytes: 1 << 30, incoming: 4096 * 128},
+		{name: "no-eviction-256", count: 256, maxEntries: 512, maxBytes: 256 * 128 + 128, incoming: 128},
+		{name: "one-eviction-256", count: 256, maxEntries: 512, maxBytes: 256 * 128, incoming: 128},
+		{name: "many-evictions-256", count: 256, maxEntries: 512, maxBytes: 256 * 128, incoming: 128 * 128},
+		{name: "many-evictions-4096", count: 4096, maxEntries: 8192, maxBytes: 4096 * 128, incoming: 4096 * 64},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			entries := make(map[string]joinStatisticsCatalogEntry, tc.count)
