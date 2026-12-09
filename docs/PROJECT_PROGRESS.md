@@ -5,7 +5,7 @@ selected DP lineage, rejected-candidate ancestry, Pareto dominator ancestry,
 and Top-K generation paths. Nodes deduplicate by stable state signature;
 typed directed edges distinguish selected path, candidate ancestry,
 dominator ancestry, candidate generation, and Pareto dominance. Graph size
-is capped at 4,096 nodes and 8,192 edges with omitted counters. Legacy
+is capped at 4,096 nodes and 8,192 edges with unique omitted-item and ancestry-depth counters. Legacy
 schema-v1 APIs remain unchanged. Added graph connectivity, determinism, and
 node-budget tests. Details: `docs/P10-1365.md`. Go execution validation
 remains unverified because Actions job steps are not exposed.
