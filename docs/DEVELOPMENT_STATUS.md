@@ -1,3 +1,9 @@
+## P10-1781 — Snapshot waits for cross-instance recovery
+
+Added a deterministic cross-instance test that pauses recovery while it owns the shared lifecycle gate, starts an observer Snapshot, verifies it cannot complete prematurely, then checks that it refreshes and returns exactly the committed history after recovery. Exact journal prefix preservation and removal of the interrupted tail are asserted. See `docs/P10-1781.md`.
+
+Validation has not yet been executed locally in this session.
+
 CI follow-up for P10-1780: Actions run 48401043724 reports all five jobs failed. The Jobs API returned no step details or log URLs, so the failure cause is not diagnosable from available metadata. Local unit tests, fuzz campaigns, static analysis, and race detection have not been executed in this session.
 
 ## P10-1780 — Concurrent snapshots during multi-workload appends
