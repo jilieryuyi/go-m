@@ -1792,3 +1792,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a regression where one candidate wins multiple future keys and must be retained only once outside ordinary Top-K.
 - [ ] Run cardinality-reservation correctness tests and stable/heterogeneous allocation benchmarks on a functioning Go runner.
 - [ ] Confirm allocation and latency effects before claiming a measured improvement.
+
+
+# P10-1557 — Generic continuation sorting
+
+- [x] Replace the two reflection-based `sort.Slice` calls for frontier continuation candidates with Go 1.22 generic `slices.SortFunc`.
+- [x] Preserve the existing `less` ordering, including work, stable relation order, and canonical signature tie-breaks.
+- [x] Add a 1,024-candidate benchmark comparing `sort.Slice` and `slices.SortFunc`, reporting allocations.
+- [ ] Run correctness tests and the sorting benchmark on a functioning Go runner.
+- [ ] Keep or revert the implementation based on measured latency and allocation results.
