@@ -1427,3 +1427,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Cover 1, 4, and 16 expansions across relation count, density, and parallel-edge dimensions.
 - [ ] Execute repeated benchmark runs and use measured amortization crossover to inform dispatch policy.
 - [ ] Resolve or isolate GitHub Actions runner startup failures before treating CI as validation.
+
+## P10-1443 — Realistic candidate expansion matrix
+
+- [x] Generate candidate expansions for every relation with unique short/intermediate/full prefixes.
+- [x] Differentially verify CSR and adjacency result sets across the benchmark matrix.
+- [x] Benchmark CSR build-once/reuse-many across the full expansion sweep.
+- [ ] Run focused tests and repeated benchmarks on a functioning Go runner.
+- [ ] Use measured results to decide whether density dispatch should account for expected expansion count.
