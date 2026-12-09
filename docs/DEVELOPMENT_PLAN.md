@@ -1811,3 +1811,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Align both benchmark variants to the same work/relation-order/signature ordering.
 - [ ] Run correctness tests and size-scaled sorting benchmarks on a functioning Go runner.
 - [ ] Compare latency and allocations before deciding whether the generic sort path should remain.
+
+
+# P10-1559 — Reservation winner signature reuse
+
+- [x] Store per-key NDV and skew winners as source indexes instead of copying full ranked states into every key record.
+- [x] Lazily cache signatures only for selected reservation candidates, keyed by source index; avoid a second O(N) signature cache.
+- [x] Reuse the selected signature for candidate tie-breaks, NDV/Skew continuation deduplication, and reservation admission.
+- [x] Add a state-source regression covering one multi-key winner and the minimum-row baseline.
+- [x] Add an allocation-reporting benchmark for 128 candidates with 4/16/64/256 future equality keys.
+- [ ] Run correctness tests and benchmark on a functioning Go runner; verify the signature cache's allocation/latency trade-off.
