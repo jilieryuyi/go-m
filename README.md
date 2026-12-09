@@ -1,3 +1,4 @@
+- [P10-1840 — Mid-operation cancellation and Record policy edge cases](docs/P10-1840.md)
 - [P10-1839 — Concurrent lazy reads and Record shape benchmarks](docs/P10-1839.md)
 - [P10-1838 — Randomized differential coverage for Record shape operations](docs/P10-1838.md)
 - [P10-1837 — Randomized and high-cardinality RenameFields verification](docs/P10-1837.md)
