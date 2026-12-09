@@ -2998,6 +2998,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		leastSkewFrequency uint64
 		leastSkewNDV uint64
 		leastSkewRows uint64
+		leastSkewProductHigh uint64
+		leastSkewProductLow uint64
 	}
 	// Only candidates selected as reservation winners need a signature in
 	// this phase. Cache those signatures by source index so one state winning
@@ -3091,11 +3093,12 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 
 			frequency := item.state.maxFrequency[key]
 			if frequency != 0 && ndv != 0 && item.state.rows != 0 {
+				productHigh, productLow := bits.Mul64(frequency, ndv)
 				comparison := -1
 				if winners.leastSkewIndexPlusOne != 0 {
-					comparison = compareJoinOrderSkewRatio(
-						frequency, ndv, item.state.rows,
-						winners.leastSkewFrequency, winners.leastSkewNDV, winners.leastSkewRows,
+					comparison = compareJoinOrderSkewProducts(
+						productHigh, productLow, item.state.rows,
+						winners.leastSkewProductHigh, winners.leastSkewProductLow, winners.leastSkewRows,
 					)
 				}
 				if winners.leastSkewIndexPlusOne == 0 || comparison < 0 ||
@@ -3104,6 +3107,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 					winners.leastSkewFrequency = frequency
 					winners.leastSkewNDV = ndv
 					winners.leastSkewRows = item.state.rows
+					winners.leastSkewProductHigh = productHigh
+					winners.leastSkewProductLow = productLow
 					changed = true
 				}
 			}
@@ -3169,8 +3174,23 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 // compare their exact 192-bit representations instead of allocating big.Ints.
 // A lower ratio indicates a largest bucket closer to (or below) average.
 func compareJoinOrderSkewRatio(leftFrequency, leftNDV, leftRows, rightFrequency, rightNDV, rightRows uint64) int {
-	leftHigh, leftMiddle, leftLow := multiplyJoinOrderSkewProduct(leftFrequency, leftNDV, rightRows)
-	rightHigh, rightMiddle, rightLow := multiplyJoinOrderSkewProduct(rightFrequency, rightNDV, leftRows)
+	leftProductHigh, leftProductLow := bits.Mul64(leftFrequency, leftNDV)
+	rightProductHigh, rightProductLow := bits.Mul64(rightFrequency, rightNDV)
+	return compareJoinOrderSkewProducts(
+		leftProductHigh, leftProductLow, leftRows,
+		rightProductHigh, rightProductLow, rightRows,
+	)
+}
+
+// compareJoinOrderSkewProducts compares (leftProduct*rightRows) with
+// (rightProduct*leftRows). Each product is an exact 128-bit frequency*NDV
+// value; cross multiplication produces exact 192-bit values without overflow.
+func compareJoinOrderSkewProducts(
+	leftProductHigh, leftProductLow, leftRows uint64,
+	rightProductHigh, rightProductLow, rightRows uint64,
+) int {
+	leftHigh, leftMiddle, leftLow := multiplyJoinOrderSkewProduct128(leftProductHigh, leftProductLow, rightRows)
+	rightHigh, rightMiddle, rightLow := multiplyJoinOrderSkewProduct128(rightProductHigh, rightProductLow, leftRows)
 	if leftHigh < rightHigh {
 		return -1
 	}
@@ -3196,6 +3216,12 @@ func compareJoinOrderSkewRatio(leftFrequency, leftNDV, leftRows, rightFrequency,
 // three big-endian uint64 limbs. bits.Mul64 and bits.Add64 avoid overflow.
 func multiplyJoinOrderSkewProduct(a, b, c uint64) (high, middle, low uint64) {
 	productHigh, productLow := bits.Mul64(a, b)
+	return multiplyJoinOrderSkewProduct128(productHigh, productLow, c)
+}
+
+// multiplyJoinOrderSkewProduct128 multiplies an existing 128-bit value by a
+// uint64 and returns the exact 192-bit result in big-endian limbs.
+func multiplyJoinOrderSkewProduct128(productHigh, productLow, c uint64) (high, middle, low uint64) {
 	upperHigh, upperLow := bits.Mul64(productHigh, c)
 	lowerHigh, lowerLow := bits.Mul64(productLow, c)
 	middle, carry := bits.Add64(upperLow, lowerHigh, 0)
