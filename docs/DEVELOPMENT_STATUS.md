@@ -1597,3 +1597,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added a four-relation chain with complete frequency distributions on two edges and a deliberately incomplete distribution on the middle edge.
 - The regression requires the chosen plan to contain both exact and heuristic steps and to mark the overall plan heuristic, ensuring partial frequency coverage is not silently promoted to exact evidence.
 - This extends P10-1349's paired all-exact/all-missing fixtures to mixed evidence within one plan. Local tests remain unexecuted; CI runner assignment is still unavailable. Design and next steps: `docs/P10-1350.md`.
+
+
+## P10-1351 — Multi-class cardinality evidence lineage
+
+- Added the public JoinCardinalityEvidence classification and JoinOrderPlan.CardinalityEvidenceAfterStep while retaining EstimatedCardinalityIsHeuristicAfterStep for compatibility.
+- DP history now stores and replays evidence classes in execution order. DP state identity and Pareto dominance both include a packed three-bit-per-step evidence lineage so states with different evidence provenance cannot silently collapse.
+- Classification distinguishes exact, estimated, unavailable frequency/residual evidence, feedback-adjusted, compound, and compound-with-feedback transitions.
+- Added unit coverage for classification, immutable-history materialization, legacy history defaults, and evidence-sensitive state identity/dominance. The mixed partial-frequency regression now checks public evidence classes.
+- End-to-end feedback/compound fixtures and executable Go validation remain outstanding. GitHub Actions continues to fail before runner assignment; no tests are claimed as passing.
