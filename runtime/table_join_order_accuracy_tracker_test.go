@@ -955,6 +955,47 @@ func TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle(t *testing.T) {
 	}
 }
 
+// TestJoinOrderStageFingerprintsMatchOracleAcrossRelationPermutations checks
+// that batching preserves the legacy ordered-prefix semantics regardless of
+// relation order and predicate input order.
+func TestJoinOrderStageFingerprintsMatchOracleAcrossRelationPermutations(t *testing.T) {
+	relations, predicates, _, _ := accuracyFixture(t)
+	predicates = append(predicates, JoinOrderPredicate{
+		LeftRelation: 0, RightRelation: 2, LeftKey: "a", RightKey: "c",
+	})
+	orders := [][]int{
+		{0, 1, 2}, {0, 2, 1}, {1, 0, 2},
+		{1, 2, 0}, {2, 0, 1}, {2, 1, 0},
+	}
+	for orderIndex, order := range orders {
+		for reverse := 0; reverse < 2; reverse++ {
+			orderedPredicates := append([]JoinOrderPredicate(nil), predicates...)
+			if reverse == 1 {
+				for left, right := 0, len(orderedPredicates)-1; left < right; left, right = left+1, right-1 {
+					orderedPredicates[left], orderedPredicates[right] = orderedPredicates[right], orderedPredicates[left]
+				}
+			}
+			got, err := joinOrderStageFingerprints(relations, orderedPredicates, order)
+			if err != nil {
+				t.Fatalf("order %v reverse=%d: %v", order, reverse, err)
+			}
+			for stage := range got {
+				want, oracleErr := joinOrderStageFingerprint(
+					relations, orderedPredicates, order[:stage+2],
+				)
+				if oracleErr != nil {
+					t.Fatalf("order %v stage %d: %v", order, stage, oracleErr)
+				}
+				if got[stage] != want {
+					t.Fatalf("order %v reverse=%d stage %d: got %s want %s",
+						order, reverse, stage, got[stage], want)
+				}
+			}
+		}
+		_ = orderIndex
+	}
+}
+
 func TestJoinOrderStageFingerprintsRejectInvalidOrder(t *testing.T) {
 	relations, predicates, plan, _ := accuracyFixture(t)
 	duplicate := append([]int(nil), plan.RelationOrder...)
