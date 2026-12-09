@@ -2610,6 +2610,113 @@ func pruneJoinOrderDominatedStatesMeasured(states map[string]joinOrderDPState, s
 	pruneJoinOrderDominatedStatesFlatPartitioned(states, stats)
 }
 
+// joinOrderFrontierEvictionHeap keeps the worst currently evictable
+// frontier state at the root. Selected reservations are removed from the heap
+// and become protected, so reserve operations do not rescan the whole frontier.
+type joinOrderFrontierEvictionHeap struct {
+	items []joinOrderDPRankedState
+	index map[string]int
+	less  func(joinOrderDPRankedState, joinOrderDPRankedState) bool
+}
+
+func newJoinOrderFrontierEvictionHeap(
+	states map[string]joinOrderDPState,
+	reserveBaseline bool,
+	less func(joinOrderDPRankedState, joinOrderDPRankedState) bool,
+) *joinOrderFrontierEvictionHeap {
+	heap := &joinOrderFrontierEvictionHeap{
+		items: make([]joinOrderDPRankedState, 0, len(states)),
+		index: make(map[string]int, len(states)),
+		less:  less,
+	}
+	for signature, state := range states {
+		if reserveBaseline && !state.feedbackApplied {
+			continue
+		}
+		heap.index[signature] = len(heap.items)
+		heap.items = append(heap.items, joinOrderDPRankedState{state: state, signature: signature})
+	}
+	for i := len(heap.items)/2 - 1; i >= 0; i-- {
+		heap.down(i)
+	}
+	return heap
+}
+
+func (heap *joinOrderFrontierEvictionHeap) worse(left, right joinOrderDPRankedState) bool {
+	return heap.less(right, left)
+}
+
+func (heap *joinOrderFrontierEvictionHeap) swap(i, j int) {
+	heap.items[i], heap.items[j] = heap.items[j], heap.items[i]
+	heap.index[heap.items[i].signature] = i
+	heap.index[heap.items[j].signature] = j
+}
+
+func (heap *joinOrderFrontierEvictionHeap) up(index int) {
+	for index > 0 {
+		parent := (index - 1) / 2
+		if !heap.worse(heap.items[index], heap.items[parent]) {
+			return
+		}
+		heap.swap(index, parent)
+		index = parent
+	}
+}
+
+func (heap *joinOrderFrontierEvictionHeap) down(index int) {
+	for {
+		left := index*2 + 1
+		if left >= len(heap.items) {
+			return
+		}
+		worst := left
+		right := left + 1
+		if right < len(heap.items) && heap.worse(heap.items[right], heap.items[left]) {
+			worst = right
+		}
+		if !heap.worse(heap.items[worst], heap.items[index]) {
+			return
+		}
+		heap.swap(index, worst)
+		index = worst
+	}
+}
+
+func (heap *joinOrderFrontierEvictionHeap) removeAt(index int) joinOrderDPRankedState {
+	removed := heap.items[index]
+	last := len(heap.items) - 1
+	delete(heap.index, removed.signature)
+	if index == last {
+		heap.items = heap.items[:last]
+		return removed
+	}
+	heap.items[index] = heap.items[last]
+	heap.items = heap.items[:last]
+	heap.index[heap.items[index].signature] = index
+	if index > 0 && heap.worse(heap.items[index], heap.items[(index-1)/2]) {
+		heap.up(index)
+	} else {
+		heap.down(index)
+	}
+	return removed
+}
+
+func (heap *joinOrderFrontierEvictionHeap) remove(signature string) bool {
+	index, exists := heap.index[signature]
+	if !exists {
+		return false
+	}
+	heap.removeAt(index)
+	return true
+}
+
+func (heap *joinOrderFrontierEvictionHeap) popWorst() (joinOrderDPRankedState, bool) {
+	if len(heap.items) == 0 {
+		return joinOrderDPRankedState{}, false
+	}
+	return heap.removeAt(0), true
+}
+
 func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	source joinOrderFrontierCandidateSource,
 	limit int,
@@ -2647,45 +2754,26 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return signatureOf(left) < signatureOf(right)
 	}
 
-	// Keep the baseline and each selected continuation signal protected
-	// while composing reservations. Otherwise a later signal can evict an
-	// earlier one and silently turn independent reserves back into last-wins.
-	protected := make(map[string]struct{}, len(kept))
-	if reserveBaseline {
-		for signature, state := range kept {
-			if !state.feedbackApplied {
-				protected[signature] = struct{}{}
-			}
-		}
-	}
+	// Baseline states and previously selected reservations are protected by
+	// excluding them from the eviction heap. This replaces an O(frontier)
+	// worst-candidate scan on every reservation with O(log frontier) updates.
+	evictable := newJoinOrderFrontierEvictionHeap(kept, reserveBaseline, less)
 	reserve := func(candidate joinOrderDPRankedState) {
 		candidate.signature = signatureOf(candidate)
 		if _, exists := kept[candidate.signature]; exists {
-			protected[candidate.signature] = struct{}{}
+			// Existing states are protected once selected. If the state was
+			// still evictable, remove it from the heap; otherwise it is already
+			// protected (baseline or an earlier reservation).
+			evictable.remove(candidate.signature)
 			return
 		}
-		worstSignature := ""
-		var worst joinOrderDPRankedState
-		hasWorst := false
-		for signature, state := range kept {
-			if _, reserved := protected[signature]; reserved {
-				continue
-			}
-			if reserveBaseline && !state.feedbackApplied {
-				continue
-			}
-			item := joinOrderDPRankedState{state: state, signature: signature}
-			if !hasWorst || less(worst, item) {
-				worst, worstSignature, hasWorst = item, signature, true
-			}
-		}
-		if !hasWorst {
+		worst, exists := evictable.popWorst()
+		if !exists {
 			return
 		}
-		delete(kept, worstSignature)
+		delete(kept, worst.signature)
 		candidate.state.heuristic = true
 		kept[candidate.signature] = candidate.state
-		protected[candidate.signature] = struct{}{}
 	}
 
 	// Collect every reservation signal in one candidate pass. These
