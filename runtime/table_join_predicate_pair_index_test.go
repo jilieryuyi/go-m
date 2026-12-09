@@ -753,3 +753,25 @@ func BenchmarkJoinOrderPredicateIndexBuildAndCollect(b *testing.B) {
 }
 
 var joinOrderPredicateCollectionBenchmarkSink []int
+
+
+func TestJoinOrderPredicatePairIndexCollectionReusesPreallocatedScratch(t *testing.T) {
+	const relationCount = 12
+	_, predicates := makeJoinOrderPredicateDensityInput(relationCount, 100, 4)
+	index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+	prefix := make([]int, 0, relationCount-1)
+	for relation := 1; relation < relationCount; relation++ { prefix = append(prefix, relation) }
+	wantCount := 0
+	for _, existing := range prefix {
+		cell := existing
+		wantCount += index.offsets[cell+1] - index.offsets[cell]
+	}
+	scratch := make([]int, 2, 2+wantCount)
+	allocations := testing.AllocsPerRun(100, func() {
+		scratch = appendJoinOrderConnectingPredicates(scratch[:2], 0, prefix, index)
+	})
+	if allocations != 0 { t.Fatalf("preallocated CSR collection allocated %.2f objects/op, want 0", allocations) }
+	if len(scratch) != 2+wantCount || scratch[0] != 0 || scratch[1] != 0 {
+		t.Fatalf("unexpected append result: len=%d prefix=%v", len(scratch), scratch[:2])
+	}
+}
