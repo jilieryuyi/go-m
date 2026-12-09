@@ -290,8 +290,8 @@ func exactStarJoinFixture(count int) ([]JoinOrderRelation, []JoinOrderPredicate)
 }
 
 func TestJoinOrderMatchesIndependentExactStarEnumeration(t *testing.T) {
-	for _, count := range []int{4, 5, 6, 7} {
-		t.Run("relations_"+string(rune('0'+count)), func(t *testing.T) {
+	for _, count := range []int{4, 5, 6, 7, 8} {
+		t.Run("relations_"+string(rune('0'+count/10))+string(rune('0'+count%10)), func(t *testing.T) {
 			relations, predicates := exactStarJoinFixture(count)
 			oracleWork, oracleOrder := exactStarJoinOracle(relations, 0)
 			plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
@@ -303,6 +303,18 @@ func TestJoinOrderMatchesIndependentExactStarEnumeration(t *testing.T) {
 			}
 			if len(plan.RelationOrder) != count || len(oracleOrder) != count {
 				t.Fatalf("incomplete result: planner=%v oracle=%v", plan.RelationOrder, oracleOrder)
+			}
+
+			reversed := append([]JoinOrderPredicate(nil), predicates...)
+			for left, right := 0, len(reversed)-1; left < right; left, right = left+1, right-1 {
+				reversed[left], reversed[right] = reversed[right], reversed[left]
+			}
+			permuted, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+				relations, reversed, nil, 0, nil, false, nil, 1<<20)
+			if err != nil { t.Fatal(err) }
+			if permuted.EstimatedWork != oracleWork {
+				t.Fatalf("predicate permutation diverged from independent oracle: planner=%d oracle=%d",
+					permuted.EstimatedWork, oracleWork)
 			}
 		})
 	}
