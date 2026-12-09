@@ -264,6 +264,7 @@ func TestJoinOrderReservationCrossStageWinnerPrecedence(t *testing.T) {
 		state.distinct["ndv-shared"] = uint64(10 + i)
 		state.distinct["skew-shared"] = uint64(5 + (i*7)%31)
 		state.maxFrequency["skew-shared"] = uint64(1 + (i*11)%43)
+		state.distinct["skew-exclusive"] = uint64(1 + i)
 		state.distinct[fmt.Sprintf("sparse-%d", i%4)] = uint64(2 + i%9)
 		// Candidate 7 wins confidence and smallest rows; candidates 11
 		// and 19 create distinct NDV and skew winners. Other candidates
@@ -282,6 +283,7 @@ func TestJoinOrderReservationCrossStageWinnerPrecedence(t *testing.T) {
 			state.distinct["skew-shared"] = 200
 			state.maxFrequency["skew-shared"] = 1
 			state.rows = 10000
+			state.maxFrequency["skew-exclusive"] = 1
 		case 23:
 			state.maxFrequency["skew-shared"] = 0 // NDV only; not a skew winner.
 		}
@@ -304,7 +306,11 @@ func TestJoinOrderReservationCrossStageWinnerPrecedence(t *testing.T) {
 				t.Fatalf("capacity=%d baseline=%t: cross-stage winner reservation differs from reference", capacity, baseline)
 			}
 			permuted := append([]joinOrderDPRankedState(nil), candidates...)
-			rand.New(rand.NewSource(int64(capacity*100 + boolInt(baseline)))).Shuffle(len(permuted), func(i, j int) {
+			seed := int64(capacity * 100)
+			if baseline {
+				seed++
+			}
+			rand.New(rand.NewSource(seed)).Shuffle(len(permuted), func(i, j int) {
 				permuted[i], permuted[j] = permuted[j], permuted[i]
 			})
 			permutedGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
@@ -320,9 +326,3 @@ func TestJoinOrderReservationCrossStageWinnerPrecedence(t *testing.T) {
 	}
 }
 
-func boolInt(value bool) int {
-	if value {
-		return 1
-	}
-	return 0
-}
