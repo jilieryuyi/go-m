@@ -510,3 +510,6 @@ CI follow-up for P10-1805: Actions run 48409284179 completed with all five jobs 
 ## P10-1806 — Cross-process recovery, append, and compaction lifecycle
 
 Added a Linux process-boundary regression running recovery, ordered batch append, and compaction in three independent child processes. Each process reconstructs repository state from the shared JSONL journal. The parent verifies the final two-record sequence suffix and exact JSONL line count after reopening. See `docs/P10-1806.md`. Local test/race/vet execution remains pending.
+
+
+CI follow-up for P10-1806: Actions run 48409618275 completed with all five jobs marked failed. The Jobs API again returned no step summaries or log URLs. The available metadata cannot distinguish workflow/environment failure from a source-level regression. Local Go test, race detection, and vet have not been run in this session.
