@@ -1,3 +1,4 @@
+- [P10-1696 — Bounded Signature Cache differential stress](docs/P10-1696.md)
 - [P10-1695 — Single-pass Signature distribution sizing](docs/P10-1695.md)
 - [P10-1694 — Signature workspace oversized-scratch lifecycle](docs/P10-1694.md)
 - [P10-1693 — Reservation benchmark across Signature duplicate spreads](docs/P10-1693.md)
