@@ -19,6 +19,31 @@ type JoinAdaptiveDecisionRepository interface {
 type JoinAdaptiveDecisionStore struct {
 	mu sync.RWMutex
 	byWorkload map[string][]JoinAdaptiveDecisionRecord
+	workloadIndexes map[string]*joinAdaptiveDecisionWorkloadIndex
+}
+
+type joinAdaptiveDecisionCandidateKey struct {
+	planID string
+	executionID string
+}
+
+type joinAdaptiveDecisionWorkloadIndex struct {
+	bySequence map[uint64]JoinAdaptiveDecisionRecord
+	candidateExecutions map[joinAdaptiveDecisionCandidateKey]struct{}
+}
+
+func newJoinAdaptiveDecisionWorkloadIndex(history []JoinAdaptiveDecisionRecord) *joinAdaptiveDecisionWorkloadIndex {
+	index := &joinAdaptiveDecisionWorkloadIndex{
+		bySequence: make(map[uint64]JoinAdaptiveDecisionRecord, len(history)),
+		candidateExecutions: make(map[joinAdaptiveDecisionCandidateKey]struct{}, len(history)),
+	}
+	for _, record := range history {
+		index.bySequence[record.Sequence] = record
+		index.candidateExecutions[joinAdaptiveDecisionCandidateKey{
+			planID: record.CandidatePlanID, executionID: record.CandidateExecutionID,
+		}] = struct{}{}
+	}
+	return index
 }
 
 var _ JoinAdaptiveDecisionRepository = (*JoinAdaptiveDecisionStore)(nil)
@@ -27,6 +52,10 @@ var _ JoinAdaptiveDecisionRepository = (*JoinAdaptiveDecisionStore)(nil)
 // workload history. It returns duplicate=true for an exact retry without
 // allocating or modifying the history.
 func validateJoinAdaptiveDecisionAppend(record JoinAdaptiveDecisionRecord, history []JoinAdaptiveDecisionRecord) (duplicate bool, err error) {
+	return validateJoinAdaptiveDecisionAppendIndexed(record, history, nil)
+}
+
+func validateJoinAdaptiveDecisionAppendIndexed(record JoinAdaptiveDecisionRecord, history []JoinAdaptiveDecisionRecord, index *joinAdaptiveDecisionWorkloadIndex) (duplicate bool, err error) {
 	if record.WorkloadID == "" || record.Sequence == 0 ||
 		record.IncumbentPlanID == "" || record.CandidatePlanID == "" ||
 		record.IncumbentPlanID == record.CandidatePlanID ||
@@ -56,12 +85,21 @@ func validateJoinAdaptiveDecisionAppend(record JoinAdaptiveDecisionRecord, histo
 	}
 	latest := history[len(history)-1]
 	if record.Sequence <= latest.Sequence {
-		for _, previous := range history {
-			if previous.Sequence == record.Sequence {
+		if index != nil {
+			if previous, ok := index.bySequence[record.Sequence]; ok {
 				if record == previous {
 					return true, nil
 				}
 				return false, fmt.Errorf("Join adaptive decision sequence %d conflicts with stored record", record.Sequence)
+			}
+		} else {
+			for _, previous := range history {
+				if previous.Sequence == record.Sequence {
+					if record == previous {
+						return true, nil
+					}
+					return false, fmt.Errorf("Join adaptive decision sequence %d conflicts with stored record", record.Sequence)
+				}
 			}
 		}
 		return false, fmt.Errorf("Join adaptive decision sequence %d is older than retained repository history", record.Sequence)
@@ -86,10 +124,17 @@ func validateJoinAdaptiveDecisionAppend(record JoinAdaptiveDecisionRecord, histo
 	if record.IncumbentPlanID != effectiveIncumbent {
 		return false, fmt.Errorf("Join adaptive decision does not use the stored incumbent plan")
 	}
-	for _, previous := range history {
-		if previous.CandidatePlanID == record.CandidatePlanID &&
-			previous.CandidateExecutionID == record.CandidateExecutionID {
+	key := joinAdaptiveDecisionCandidateKey{planID: record.CandidatePlanID, executionID: record.CandidateExecutionID}
+	if index != nil {
+		if _, exists := index.candidateExecutions[key]; exists {
 			return false, fmt.Errorf("Join adaptive decision repeats candidate execution evidence")
+		}
+	} else {
+		for _, previous := range history {
+			if previous.CandidatePlanID == record.CandidatePlanID &&
+				previous.CandidateExecutionID == record.CandidateExecutionID {
+				return false, fmt.Errorf("Join adaptive decision repeats candidate execution evidence")
+			}
 		}
 	}
 	return false, nil
@@ -101,7 +146,7 @@ func (store *JoinAdaptiveDecisionStore) validateAppend(record JoinAdaptiveDecisi
 		return false, fmt.Errorf("Join adaptive decision store is nil")
 	}
 	store.mu.RLock()
-	duplicate, err := validateJoinAdaptiveDecisionAppend(record, store.byWorkload[record.WorkloadID])
+	duplicate, err := validateJoinAdaptiveDecisionAppendIndexed(record, store.byWorkload[record.WorkloadID], store.workloadIndexes[record.WorkloadID])
 	store.mu.RUnlock()
 	return duplicate, err
 }
@@ -115,7 +160,11 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	history := store.byWorkload[record.WorkloadID]
-	duplicate, err := validateJoinAdaptiveDecisionAppend(record, history)
+	index := store.workloadIndexes[record.WorkloadID]
+	if index == nil && len(history) > 0 {
+		index = newJoinAdaptiveDecisionWorkloadIndex(history)
+	}
+	duplicate, err := validateJoinAdaptiveDecisionAppendIndexed(record, history, index)
 	if err != nil {
 		return err
 	}
@@ -125,6 +174,17 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	if store.byWorkload == nil {
 		store.byWorkload = make(map[string][]JoinAdaptiveDecisionRecord)
 	}
+	if store.workloadIndexes == nil {
+		store.workloadIndexes = make(map[string]*joinAdaptiveDecisionWorkloadIndex)
+	}
+	if index == nil {
+		index = newJoinAdaptiveDecisionWorkloadIndex(nil)
+	}
+	index.bySequence[record.Sequence] = record
+	index.candidateExecutions[joinAdaptiveDecisionCandidateKey{
+		planID: record.CandidatePlanID, executionID: record.CandidateExecutionID,
+	}] = struct{}{}
+	store.workloadIndexes[record.WorkloadID] = index
 	store.byWorkload[record.WorkloadID] = append(history, record)
 	return nil
 }
