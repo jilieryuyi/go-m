@@ -1,3 +1,4 @@
+- [P10-1659 — Compact NDV-only Join reservation winners](docs/P10-1659.md)
 - [P10-1658 — Very-large Join reservation candidate stress coverage](docs/P10-1658.md)
 - [P10-1657 — Reuse the first Join reservation scan record](docs/P10-1657.md)
 - [P10-1656 — Unify Join reservation signature lookup](docs/P10-1656.md)
