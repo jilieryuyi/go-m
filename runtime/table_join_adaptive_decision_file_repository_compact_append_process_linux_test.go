@@ -111,7 +111,7 @@ func TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper(t *testing.T) 
 			_ = release()
 			os.Exit(128)
 		}
-		encoded = append(encoded, '\\n')
+		encoded = append(encoded, '\n')
 		if _, err := file.Write(encoded); err != nil {
 			_ = file.Close()
 			_ = release()
