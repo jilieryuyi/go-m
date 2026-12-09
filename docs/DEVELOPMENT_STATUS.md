@@ -698,3 +698,8 @@ Added an M-source regression for two independent traversals of the same NestedJo
 ## P10-1872 — Concurrent NestedJoin/Expand consumers
 
 Added an M-source concurrency regression running two independent iterators over the same NestedJoin/Expand plan. Both concurrently demand the shared lazy nested field, independently read the ordered nested rows, and reach EOF with independent cleanup. This connects existing lazy-thunk concurrency coverage to the complete M pipeline. Details: `docs/P10-1872.md`. Local tests, race detector, and vet were not run; no CI pass is claimed.
+
+
+## P10-1873 — Nested Expand byte-budget isolation
+
+Added an M-source regression with two independent NestedJoin/Expand consumers using different EvaluationContexts. One consumer fails a 48-byte working-set reservation with a 47-byte budget, must retain no partial charge, then retries successfully with a fresh context while its sibling independently advances. This covers budget isolation, retryability, cursor independence, and EOF. Details: `docs/P10-1873.md`. Local Go tests, race detector, and vet were not run; no CI pass is claimed.
