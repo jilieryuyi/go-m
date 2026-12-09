@@ -957,7 +957,7 @@ func TestJoinOrderStageHashWriterMatchesMarshalBytes(t *testing.T) {
 
 func TestJoinOrderStageHashWriterHandlesChunkBoundaries(t *testing.T) {
 	payload := []byte("{\"alpha\":\"世界 & <M>\",\"numbers\":[1,2,3]}")
-	encoded := append(append([]byte(nil), payload...), '\\n')
+	encoded := append(append([]byte(nil), payload...), '\n')
 	hasher := sha256.New()
 	writer := &joinOrderStageHashWriter{target: hasher}
 	chunks := [][]byte{
