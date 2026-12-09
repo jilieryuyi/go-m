@@ -3367,7 +3367,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		}
 		if *smallCount < len(small) {
 			small[*smallCount] = index
-			*smallCount++
+			(*smallCount)++
 			return
 		}
 		// Promote only after more than four distinct winners are observed.
@@ -3391,6 +3391,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				ndvUniformIndex = indexPlusOne
 			} else if ndvUniformIndex != indexPlusOne {
 				ndvUniform = false
+				appendUniqueWinnerIndex(ndvUniformIndex, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount, &ndvSeenIndexes)
 			}
 			if !ndvUniform {
 				appendUniqueWinnerIndex(indexPlusOne, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount, &ndvSeenIndexes)
@@ -3403,6 +3404,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				skewUniformIndex = indexPlusOne
 			} else if skewUniformIndex != indexPlusOne {
 				skewUniform = false
+				appendUniqueWinnerIndex(skewUniformIndex, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
 			}
 			if !skewUniform {
 				appendUniqueWinnerIndex(indexPlusOne, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
