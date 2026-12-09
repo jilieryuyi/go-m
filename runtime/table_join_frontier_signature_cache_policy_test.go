@@ -237,3 +237,64 @@ func TestJoinOrderReservationPrecomputedRankedSignaturesMatchReference(t *testin
 		}
 	}
 }
+
+
+func TestJoinOrderReservationSharedWinnerIndexMembershipMatchesReference(t *testing.T) {
+	const candidateCount = 16
+	const keyCount = 24
+	const winnerSpread = 4
+	states := make([]joinOrderDPState, candidateCount)
+	for candidateIndex := range states {
+		rows := uint64(1000)
+		if candidateIndex < winnerSpread {
+			rows = 1_000_000_000
+		}
+		state := joinOrderDPState{
+			rows: rows,
+			work: uint64(1 + candidateIndex*97),
+			order: []int{candidateIndex % 7, (candidateIndex*3 + 1) % 7},
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("shared-winner-key-%02d", keyIndex)
+			ndvWinner := keyIndex % winnerSpread
+			skewWinner := ndvWinner
+			if keyIndex%3 != 0 {
+				skewWinner = (keyIndex + 1) % winnerSpread
+			}
+			ndv := uint64(10)
+			if candidateIndex == ndvWinner {
+				ndv = 1_000_000
+			}
+			frequency := uint64(100)
+			if candidateIndex == skewWinner {
+				frequency = 1
+			}
+			state.distinct[key] = ndv
+			state.maxFrequency[key] = frequency
+		}
+		states[candidateIndex] = state
+	}
+
+	ranked := make([]joinOrderDPRankedState, len(states))
+	for index, state := range states {
+		ranked[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+	}
+	const limit = 8
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)},
+		limit, true, nil,
+	)
+	want := referenceJoinOrderReservation(ranked, limit, true, nil)
+	if len(got) != len(want) {
+		t.Fatalf("retained count=%d, reference=%d", len(got), len(want))
+	}
+	for signature, expected := range want {
+		actual, exists := got[signature]
+		if !exists || actual.rows != expected.rows || actual.work != expected.work ||
+			actual.heuristic != expected.heuristic {
+			t.Fatalf("shared NDV/Skew winner membership mismatch for signature %q", signature)
+		}
+	}
+}
