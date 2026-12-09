@@ -1,3 +1,7 @@
+## P10-1703 — Maximum-capacity discarded-signature FIFO stress
+
+Added a 20,000-insertion stress test at the production 4096-entry discarded-signature cache ceiling. It checks bounded map/ring sizes throughout, exact newest-window retention, duplicate representative improvement without FIFO age refresh, and correct eviction after ring wraparound. The production algorithm is unchanged. Test execution remains pending because recent Actions jobs fail before exposing steps or logs. Details: `docs/P10-1703.md`.
+
 ## P10-1702 validation update
 
 Push runs `48333942626`, `48333953958`, and `48334023173` all failed in all five jobs with null step lists and no log URLs, including the runner smoke job. The code and boundary tests therefore remain unexecuted; this is not evidence of a Go compile/test regression. Details: `docs/P10-1702.md`.
