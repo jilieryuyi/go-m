@@ -2721,9 +2721,10 @@ const joinOrderFrontierEvictionHeapThreshold = 32
 // frontier state at the root. Selected reservations are removed from the heap
 // and become protected, so reserve operations do not rescan the whole frontier.
 type joinOrderFrontierEvictionHeap struct {
-	items []joinOrderDPRankedState
-	index map[string]int
-	less  func(joinOrderDPRankedState, joinOrderDPRankedState) bool
+	items      []joinOrderDPRankedState
+	index      map[string]int
+	less       func(joinOrderDPRankedState, joinOrderDPRankedState) bool
+	stableRank []int
 }
 
 func newJoinOrderFrontierEvictionHeap(
@@ -2731,10 +2732,28 @@ func newJoinOrderFrontierEvictionHeap(
 	reserveBaseline bool,
 	less func(joinOrderDPRankedState, joinOrderDPRankedState) bool,
 ) *joinOrderFrontierEvictionHeap {
+	return newJoinOrderFrontierEvictionHeapWithComparator(states, reserveBaseline, less, nil)
+}
+
+func newJoinOrderFrontierEvictionHeapWithStableRank(
+	states map[string]joinOrderDPState,
+	reserveBaseline bool,
+	stableRank []int,
+) *joinOrderFrontierEvictionHeap {
+	return newJoinOrderFrontierEvictionHeapWithComparator(states, reserveBaseline, nil, stableRank)
+}
+
+func newJoinOrderFrontierEvictionHeapWithComparator(
+	states map[string]joinOrderDPState,
+	reserveBaseline bool,
+	less func(joinOrderDPRankedState, joinOrderDPRankedState) bool,
+	stableRank []int,
+) *joinOrderFrontierEvictionHeap {
 	heap := &joinOrderFrontierEvictionHeap{
 		items: make([]joinOrderDPRankedState, 0, len(states)),
 		index: make(map[string]int, len(states)),
-		less:  less,
+		less: less,
+		stableRank: stableRank,
 	}
 	for signature, state := range states {
 		if reserveBaseline && !state.feedbackApplied {
@@ -2750,7 +2769,13 @@ func newJoinOrderFrontierEvictionHeap(
 }
 
 func (heap *joinOrderFrontierEvictionHeap) worse(left, right joinOrderDPRankedState) bool {
-	return heap.less(right, left)
+	if heap.less != nil {
+		return heap.less(right, left)
+	}
+	if order := compareJoinOrderDPStateRank(right.state, left.state, heap.stableRank); order != 0 {
+		return order < 0
+	}
+	return right.signature < left.signature
 }
 
 func (heap *joinOrderFrontierEvictionHeap) swap(i, j int) {
@@ -2871,7 +2896,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	var evictable *joinOrderFrontierEvictionHeap
 	var protected map[string]struct{}
 	if len(kept) > joinOrderFrontierEvictionHeapThreshold {
-		evictable = newJoinOrderFrontierEvictionHeap(kept, reserveBaseline, less)
+		evictable = newJoinOrderFrontierEvictionHeapWithStableRank(kept, reserveBaseline, stableRank)
 	} else {
 		protected = make(map[string]struct{}, 4)
 	}
