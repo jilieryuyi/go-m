@@ -208,6 +208,54 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	return nil
 }
 
+// publishValidatedBatch publishes records that were already validated against a
+// detached batch view and durably appended to the journal. It holds the store
+// write lock once for the entire batch, pre-grows each touched history, and
+// updates all workload indexes before releasing the lock.
+func (store *JoinAdaptiveDecisionStore) publishValidatedBatch(records []JoinAdaptiveDecisionRecord) error {
+	if store == nil {
+		return fmt.Errorf("Join adaptive decision store is nil")
+	}
+	if len(records) == 0 {
+		return nil
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.byWorkload == nil {
+		store.byWorkload = make(map[string][]JoinAdaptiveDecisionRecord)
+	}
+	if store.workloadIndexes == nil {
+		store.workloadIndexes = make(map[string]*joinAdaptiveDecisionWorkloadIndex)
+	}
+	counts := make(map[string]int)
+	for _, record := range records {
+		counts[record.WorkloadID]++
+	}
+	for workloadID, count := range counts {
+		history := store.byWorkload[workloadID]
+		if store.workloadIndexes[workloadID] == nil && len(history) > 0 {
+			store.workloadIndexes[workloadID] = newJoinAdaptiveDecisionWorkloadIndex(history)
+		}
+		if cap(history)-len(history) < count {
+			grown := make([]JoinAdaptiveDecisionRecord, len(history), len(history)+count)
+			copy(grown, history)
+			store.byWorkload[workloadID] = grown
+		}
+		if store.workloadIndexes[workloadID] == nil {
+			store.workloadIndexes[workloadID] = newJoinAdaptiveDecisionWorkloadIndex(nil)
+		}
+	}
+	for _, record := range records {
+		index := store.workloadIndexes[record.WorkloadID]
+		index.bySequence[record.Sequence] = record
+		index.candidateExecutions[joinAdaptiveDecisionCandidateKey{
+			planID: record.CandidatePlanID, executionID: record.CandidateExecutionID,
+		}] = struct{}{}
+		store.byWorkload[record.WorkloadID] = append(store.byWorkload[record.WorkloadID], record)
+	}
+	return nil
+}
+
 // Snapshot returns a detached decision history ordered by sequence.
 func (store *JoinAdaptiveDecisionStore) Snapshot(workloadID string) ([]JoinAdaptiveDecisionRecord, error) {
 	if store == nil || workloadID == "" {
