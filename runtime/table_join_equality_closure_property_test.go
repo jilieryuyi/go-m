@@ -226,3 +226,17 @@ func TestJoinOrderRedundantEqualityClosureIgnoresInvalidAdditionalIndexes(t *tes
 		t.Fatalf("out-of-range additional index must be ignored: %v", got)
 	}
 }
+
+
+func TestJoinOrderRedundantEqualityClosureRejectsInvalidPrefixRelation(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "id", RightKey: "id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "id", RightKey: "id"},
+	}
+	if got := joinOrderRedundantConnectingEqualities(2, 0, []int{0, 1}, []int{0, 16}, predicates); got != nil {
+		t.Fatalf("out-of-range prefix relation: got %v, want nil", got)
+	}
+	if got := joinOrderRedundantConnectingEqualities(2, 0, []int{0, 1}, []int{0, -1}, predicates); got != nil {
+		t.Fatalf("negative prefix relation: got %v, want nil", got)
+	}
+}
