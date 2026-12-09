@@ -125,3 +125,60 @@ func TestValidateJoinOrderFrontierExplainRequiresCompleteAncestryPredicateCovera
 		t.Fatal("parent ancestry with an omitted join predicate was accepted")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainRequiresCompleteDominatorAncestry(t *testing.T) {
+	relations, predicates := denseJoinExplainFixture()
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("valid optimizer report rejected: %v", err)
+	}
+
+	decisionIndex := -1
+	stepIndex := -1
+	for index, decision := range report.CandidateDecisions {
+		if decision.Reason != "pareto-dominated" {
+			continue
+		}
+		for candidateStep := range decision.DominatorAncestry {
+			if len(decision.DominatorAncestry[candidateStep].PredicateIndexes) > 0 {
+				decisionIndex, stepIndex = index, candidateStep
+				break
+			}
+		}
+		if decisionIndex >= 0 {
+			break
+		}
+	}
+	if decisionIndex < 0 {
+		t.Fatalf("dense fixture did not produce a Pareto dominator ancestry witness")
+	}
+
+	mutated := report
+	mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	decision := mutated.CandidateDecisions[decisionIndex]
+	decision.DominatorAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.DominatorAncestry...)
+	step := decision.DominatorAncestry[stepIndex]
+	if len(step.PredicateIndexes) > 1 {
+		step.PredicateIndexes = append([]int(nil), step.PredicateIndexes[:len(step.PredicateIndexes)-1]...)
+	} else {
+		step.PredicateIndexes = append(step.PredicateIndexes, step.PredicateIndexes[0])
+	}
+	decision.DominatorAncestry[stepIndex] = step
+	mutated.CandidateDecisions[decisionIndex] = decision
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("dominator ancestry with incomplete or duplicated predicate coverage was accepted")
+	}
+
+	mutated = report
+	mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	decision = mutated.CandidateDecisions[decisionIndex]
+	decision.OmittedDominatorAncestrySteps++
+	mutated.CandidateDecisions[decisionIndex] = decision
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("dominator ancestry with an inconsistent omitted-step count was accepted")
+	}
+}
