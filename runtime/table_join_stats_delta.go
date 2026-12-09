@@ -32,6 +32,9 @@ type tableJoinStatisticsDeltaWorkspace struct {
 	initialized bool
 	ownedDistributions map[string]struct{}
 	ownedHistograms map[string]struct{}
+	deferHistograms bool
+	pendingRemovedHistograms map[string][]uint64
+	pendingAddedHistograms map[string][]uint64
 	oldFrequencies []uint64
 	newFrequencies []uint64
 }
@@ -248,30 +251,41 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 			workspace.oldFrequencies = oldFrequencies
 			workspace.newFrequencies = newFrequencies
 		}
-		var histogram []uint64
-		if shareUnchanged && workspace != nil {
-			// The first change to a vector detaches its immutable snapshot
-			// histogram. Later deltas in this batch compact and merge directly
-			// into that private backing array when its capacity permits.
-			if _, owned := workspace.ownedHistograms[key]; !owned {
-				existing := result.Relation.KeyFrequencyHistogram[key]
-				detached := make([]uint64, len(existing), len(existing)+len(newFrequencies))
-				copy(detached, existing)
-				result.Relation.KeyFrequencyHistogram[key] = detached
-				workspace.ownedHistograms[key] = struct{}{}
+		if shareUnchanged && workspace != nil && workspace.deferHistograms {
+			// Keep the published histogram untouched throughout the batch.
+			// Scratch frequency slices are reused by the next delta, so append
+			// their values into batch-owned pending multisets.
+			if workspace.pendingRemovedHistograms == nil {
+				workspace.pendingRemovedHistograms = make(map[string][]uint64, len(result.CompleteKeyVectors))
+				workspace.pendingAddedHistograms = make(map[string][]uint64, len(result.CompleteKeyVectors))
 			}
-			histogram = mergeJoinFrequencyHistogramInPlace(
-				result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
-			)
+			workspace.pendingRemovedHistograms[key] = append(workspace.pendingRemovedHistograms[key], oldFrequencies...)
+			workspace.pendingAddedHistograms[key] = append(workspace.pendingAddedHistograms[key], newFrequencies...)
 		} else {
-			histogram = mergeJoinFrequencyHistogram(
-				result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
-			)
+			var histogram []uint64
+			if shareUnchanged && workspace != nil {
+				// The first change to a vector detaches its immutable snapshot
+				// histogram. Later deltas compact and merge in that private array.
+				if _, owned := workspace.ownedHistograms[key]; !owned {
+					existing := result.Relation.KeyFrequencyHistogram[key]
+					detached := make([]uint64, len(existing), len(existing)+len(newFrequencies))
+					copy(detached, existing)
+					result.Relation.KeyFrequencyHistogram[key] = detached
+					workspace.ownedHistograms[key] = struct{}{}
+				}
+				histogram = mergeJoinFrequencyHistogramInPlace(
+					result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
+				)
+			} else {
+				histogram = mergeJoinFrequencyHistogram(
+					result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
+				)
+			}
+			var maximum uint64
+			if len(histogram) > 0 { maximum = histogram[0] }
+			result.Relation.KeyFrequencyHistogram[key] = histogram
+			result.Relation.MaxKeyFrequency[key] = maximum
 		}
-		var maximum uint64
-		if len(histogram) > 0 { maximum = histogram[0] }
-		result.Relation.KeyFrequencyHistogram[key] = histogram
-		result.Relation.MaxKeyFrequency[key] = maximum
 	}
 	result.Relation.Rows = newRows
 	if workspace != nil {
@@ -291,6 +305,32 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 }
 
 
+
+
+// finalizeTableJoinStatisticsDeltaWorkspaceHistograms applies all frequency
+// changes accumulated by an ordered catalog batch in one merge per key vector.
+// Until this function runs, the workspace result's histograms still reference
+// the original immutable snapshot and must not be published.
+func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
+	statistics *TableJoinStatistics,
+	workspace *tableJoinStatisticsDeltaWorkspace,
+) {
+	if statistics == nil || workspace == nil || !workspace.deferHistograms {
+		return
+	}
+	for key, removed := range workspace.pendingRemovedHistograms {
+		added := workspace.pendingAddedHistograms[key]
+		histogram := mergeJoinFrequencyHistogram(
+			statistics.Relation.KeyFrequencyHistogram[key], removed, added,
+		)
+		statistics.Relation.KeyFrequencyHistogram[key] = histogram
+		var maximum uint64
+		if len(histogram) > 0 {
+			maximum = histogram[0]
+		}
+		statistics.Relation.MaxKeyFrequency[key] = maximum
+	}
+}
 
 // isUint64Descending avoids invoking the comparison sort when frequency
 // buckets are already ordered. This is common for pre-normalized histogram
