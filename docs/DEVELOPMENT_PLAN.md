@@ -2288,3 +2288,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Run the focused regression and full runtime suite on a functioning Go runner.
 - [ ] Run race detection and vet; retain CI logs before attributing any failure.
 - [ ] Keep process-death recovery claims separate from power-loss durability claims.
+
+
+# P10-1812 — Concurrent stale batch appends across workloads
+
+- [x] Seed two distinct workload fingerprints with one durable record each.
+- [x] Open independent repository instances from the same journal prefix.
+- [x] Concurrently append two-record continuations for separate workload sequence streams.
+- [x] Reopen and verify both exact three-record histories and six complete JSONL records.
+- [ ] Run focused regression and full Go test suite on a functioning runner.
+- [ ] Run race detector and vet; inspect actionable CI logs before diagnosing failures.
+- [ ] Extend fault injection to overlap compaction with concurrent batch append.
