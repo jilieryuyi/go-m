@@ -26,9 +26,11 @@ type JoinExecutionOutcomeComparison struct {
 	CandidateExecutionID string
 	Baseline JoinExecutionWork
 	Candidate JoinExecutionWork
-	// ChangePercent is the absolute whole-percent change in candidate pairs.
-	// Positive means regression; negative means improvement.
+	// ChangePercent is the whole-percent change in candidate pairs when defined.
+	// Positive means regression; negative means improvement. A zero-work baseline
+	// makes a percentage undefined, which is reported explicitly.
 	ChangePercent int64
+	ChangePercentDefined bool
 	Classification string
 	Reason string
 }
@@ -102,7 +104,6 @@ func CompareJoinExecutionOutcomes(
 			return result, nil
 		}
 		result.Classification = "regression"
-		result.ChangePercent = 100
 		result.Reason = "candidate introduced candidate-pair work from a zero-work baseline"
 		return result, nil
 	}
@@ -118,6 +119,7 @@ func CompareJoinExecutionOutcomes(
 	change := absolute.Int64()
 	if delta.Sign() < 0 { change = -change }
 	result.ChangePercent = change
+	result.ChangePercentDefined = true
 	switch {
 	case delta.Sign() < 0:
 		result.Classification = "improvement"
