@@ -145,6 +145,82 @@ func BenchmarkJoinOrderStateSignatureOrphanFrequencyKeys(b *testing.B) {
 }
 
 
+
+func TestJoinFrontierCombinedReservationScanMatchesRankedSource(t *testing.T) {
+	const count = 160
+	states := make([]joinOrderDPState, count)
+	ranked := make([]joinOrderDPRankedState, count)
+	for i := range states {
+		feedback := i%4 != 0
+		keyA := fmt.Sprintf("key-%02d", i%7)
+		keyB := fmt.Sprintf("key-%02d", (i*3+2)%9)
+		states[i] = joinOrderDPState{
+			rows: uint64(500 + (i*97)%1300),
+			work: uint64((i*7919)%17000),
+			order: []int{i % 11, (i*5 + 3) % 11, (i*7 + 1) % 11},
+			distinct: map[string]uint64{
+				keyA: uint64(1 + (i*13)%97),
+				keyB: uint64(1 + (i*19)%113),
+			},
+			maxFrequency: map[string]uint64{
+				keyA: uint64(1 + (i*17)%61),
+				keyB: uint64(1 + (i*23)%73),
+			},
+			feedbackApplied: feedback,
+			confidenceLineage: uint16((i*37)%1024),
+		}
+		ranked[i] = joinOrderDPRankedState{
+			state: states[i],
+			signature: joinOrderStateSignature(states[i]),
+		}
+	}
+	const limit = 32
+	generated := joinOrderFrontierCandidateSource{
+		states: states,
+		workspace: new(joinOrderSignatureWorkspace),
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		generated, limit, true, nil)
+	want := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: ranked}, limit, true, nil)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("generated source differs from ranked source: got %d states, want %d", len(got), len(want))
+	}
+}
+
+func BenchmarkJoinFrontierCombinedReservationScan(b *testing.B) {
+	const count = 512
+	states := make([]joinOrderDPState, count)
+	for i := range states {
+		keyA := fmt.Sprintf("key-%02d", i%24)
+		keyB := fmt.Sprintf("key-%02d", (i*7+3)%32)
+		states[i] = joinOrderDPState{
+			rows: uint64(1000 + (i*97)%100000),
+			work: uint64((i*7919)%1000000),
+			order: []int{i % 16, (i*5 + 3) % 16, (i*7 + 1) % 16},
+			distinct: map[string]uint64{
+				keyA: uint64(1 + (i*13)%997),
+				keyB: uint64(1 + (i*19)%991),
+			},
+			maxFrequency: map[string]uint64{
+				keyA: uint64(1 + (i*17)%401),
+				keyB: uint64(1 + (i*23)%409),
+			},
+			feedbackApplied: i%5 != 0,
+			confidenceLineage: uint16((i*37)%1024),
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		source := joinOrderFrontierCandidateSource{
+			states: states,
+			workspace: new(joinOrderSignatureWorkspace),
+		}
+		_ = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 96, true, nil)
+	}
+}
+
 func TestJoinOrderFrontierCandidateSourceCachesGeneratedSignatures(t *testing.T) {
 	states := []joinOrderDPState{
 		{rows: 10, distinct: map[string]uint64{"b": 2, "a": 3}},
