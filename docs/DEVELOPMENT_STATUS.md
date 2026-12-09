@@ -2144,3 +2144,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The cached signature is reused by candidate tie-breaks, continuation deduplication, and reservation admission. The change deliberately avoids a second O(N) signature array.
 - Added TestJoinOrderFrontierReservationCachesSelectedStateSignatures and BenchmarkJoinOrderFrontierReservationSelectedSignatures with 128 candidates and 4/16/64/256 future keys.
 - This structurally prevents repeated signature encoding when the same candidate wins multiple key reservations. Runtime and allocation effects remain unmeasured pending a functioning CI runner.
+
+
+## P10-1560 — Reservation signature cache lifecycle and differential coverage
+
+- Next, validate the P10-1559 selected-source-index signature cache against an independent reference reservation implementation across generated overlapping/disjoint key domains, empty-statistics candidates, duplicate signatures, and tie cases.
+- Explicitly test the lazy-cache boundary and workspace reuse across NDV/Skew phases; benchmark sparse-winner and many-winner workloads to quantify the allocation trade-off.
+- No production behavior or performance claim is changed by this planning entry. Focused/full tests, race detector, vet, and repeated benchmarks remain unverified until a functioning Go runner is available.
