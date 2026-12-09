@@ -11,6 +11,9 @@ import (
 func listElementFunctions() []*NativeFunction {
 	return []*NativeFunction{
 		stdlibFunctionWithOptional("List.First", []string{"list", "default"}, []int{1}, func(args []Value, context *EvaluationContext) (Value, error) {
+			if len(args) < 1 {
+				return Value{}, fmt.Errorf("%w: List.First got %d argument(s), want 1..2", ErrInvalidArity, len(args))
+			}
 			if args[0].Kind() != KindList {
 				return Value{}, fmt.Errorf("List.First: %w", ErrTypeMismatch)
 			}
@@ -27,6 +30,9 @@ func listElementFunctions() []*NativeFunction {
 			return Value{}, fmt.Errorf("List.First: %w", err)
 		}),
 		stdlibFunctionWithOptional("List.Last", []string{"list", "default"}, []int{1}, func(args []Value, context *EvaluationContext) (Value, error) {
+			if len(args) < 1 {
+				return Value{}, fmt.Errorf("%w: List.Last got %d argument(s), want 1..2", ErrInvalidArity, len(args))
+			}
 			if args[0].Kind() != KindList {
 				return Value{}, fmt.Errorf("List.Last: %w", ErrTypeMismatch)
 			}
@@ -50,6 +56,9 @@ func listElementFunctions() []*NativeFunction {
 			return item, nil
 		}),
 		stdlibFunction("List.Item", []string{"list", "index"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
+			if len(args) < 2 {
+				return Value{}, fmt.Errorf("%w: List.Item got %d argument(s), want 2", ErrInvalidArity, len(args))
+			}
 			if args[0].Kind() != KindList {
 				return Value{}, fmt.Errorf("List.Item list: %w", ErrTypeMismatch)
 			}
