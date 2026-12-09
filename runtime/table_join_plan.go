@@ -3339,7 +3339,49 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// Inspect the key-winner records once and materialize an index list only
 	// for a stage that is not uniform. This shares the map traversal between
 	// NDV and Skew while retaining their independent reservation order.
+	// Partial-overlap workloads often map hundreds of keys onto only a few
+	// candidate indexes. Deduplicate those indexes while collecting so the
+	// temporary lists scale with distinct winners rather than key cardinality.
+	const inlineWinnerIndexLimit = 4
 	var ndvWinnerIndexes, skewWinnerIndexes []int
+	var ndvSmallIndexes, skewSmallIndexes [inlineWinnerIndexLimit]int
+	ndvSmallCount, skewSmallCount := 0, 0
+	var ndvSeenIndexes, skewSeenIndexes map[int]struct{}
+	appendUniqueWinnerIndex := func(indexPlusOne int, indexes *[]int, small *[inlineWinnerIndexLimit]int, smallCount *int, seen *map[int]struct{}) {
+		if indexPlusOne == 0 {
+			return
+		}
+		index := indexPlusOne - 1
+		if *seen != nil {
+			if _, exists := (*seen)[index]; exists {
+				return
+			}
+			(*seen)[index] = struct{}{}
+			*indexes = append(*indexes, indexPlusOne)
+			return
+		}
+		for i := 0; i < *smallCount; i++ {
+			if small[i] == index {
+				return
+			}
+		}
+		if *smallCount < len(small) {
+			small[*smallCount] = index
+			*smallCount++
+			return
+		}
+		// Promote only after more than four distinct winners are observed.
+		// Keep the slice and membership map proportional to actual winners.
+		*seen = make(map[int]struct{}, *smallCount+1)
+		*indexes = make([]int, 0, *smallCount+1)
+		for i := 0; i < *smallCount; i++ {
+			previous := small[i]
+			(*seen)[previous] = struct{}{}
+			*indexes = append(*indexes, previous+1)
+		}
+		(*seen)[index] = struct{}{}
+		*indexes = append(*indexes, indexPlusOne)
+	}
 	ndvUniformIndex, skewUniformIndex := 0, 0
 	ndvUniform, skewUniform := true, true
 	for _, winners := range byKey {
@@ -3348,14 +3390,10 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if ndvUniformIndex == 0 {
 				ndvUniformIndex = indexPlusOne
 			} else if ndvUniformIndex != indexPlusOne {
-				if ndvUniform {
-					ndvWinnerIndexes = make([]int, 0, len(byKey))
-					ndvWinnerIndexes = append(ndvWinnerIndexes, ndvUniformIndex)
-				}
 				ndvUniform = false
 			}
 			if !ndvUniform {
-				ndvWinnerIndexes = append(ndvWinnerIndexes, indexPlusOne)
+				appendUniqueWinnerIndex(indexPlusOne, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount, &ndvSeenIndexes)
 			}
 		}
 
@@ -3364,15 +3402,23 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if skewUniformIndex == 0 {
 				skewUniformIndex = indexPlusOne
 			} else if skewUniformIndex != indexPlusOne {
-				if skewUniform {
-					skewWinnerIndexes = make([]int, 0, len(byKey))
-					skewWinnerIndexes = append(skewWinnerIndexes, skewUniformIndex)
-				}
 				skewUniform = false
 			}
 			if !skewUniform {
-				skewWinnerIndexes = append(skewWinnerIndexes, indexPlusOne)
+				appendUniqueWinnerIndex(indexPlusOne, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
 			}
+		}
+	}
+	if !ndvUniform && ndvSeenIndexes == nil {
+		ndvWinnerIndexes = make([]int, ndvSmallCount)
+		for i := 0; i < ndvSmallCount; i++ {
+			ndvWinnerIndexes[i] = ndvSmallIndexes[i] + 1
+		}
+	}
+	if !skewUniform && skewSeenIndexes == nil {
+		skewWinnerIndexes = make([]int, skewSmallCount)
+		for i := 0; i < skewSmallCount; i++ {
+			skewWinnerIndexes[i] = skewSmallIndexes[i] + 1
 		}
 	}
 	if ndvUniform {
