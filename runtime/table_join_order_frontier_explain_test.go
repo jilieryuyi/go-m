@@ -307,3 +307,50 @@ func TestValidateJoinOrderFrontierExplainReportChecksAncestryIdentity(t *testing
 		t.Fatal("expected generated report to contain a Pareto rejection")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportChecksSelectedLineage(t *testing.T) {
+	relations := make([]JoinOrderRelation, 5)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{Name: fmt.Sprintf("T%d", i), Rows: uint64(120+i*19), DistinctKeys: map[string]uint64{"k": uint64(11+i)}}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 10)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k"})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil { t.Fatal(err) }
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("expected optimizer selected lineage to validate: %v", err)
+	}
+
+	badName := report
+	badName.SelectedLineage = append([]JoinOrderFrontierLineageStep(nil), report.SelectedLineage...)
+	badName.SelectedLineage[0].RelationName = "not-the-relation"
+	if err := ValidateJoinOrderFrontierExplainReport(badName, relations, predicates); err == nil {
+		t.Fatal("expected selected lineage relation-name mismatch to be rejected")
+	}
+
+	badPrefix := report
+	badPrefix.SelectedLineage = append([]JoinOrderFrontierLineageStep(nil), report.SelectedLineage...)
+	badPrefix.SelectedLineage[1].RelationOrder = append([]int(nil), report.SelectedLineage[1].RelationOrder...)
+	badPrefix.SelectedLineage[1].RelationOrder[0] = len(relations) + 2
+	if err := ValidateJoinOrderFrontierExplainReport(badPrefix, relations, predicates); err == nil {
+		t.Fatal("expected selected lineage prefix mismatch to be rejected")
+	}
+
+	badPredicate := report
+	badPredicate.SelectedLineage = append([]JoinOrderFrontierLineageStep(nil), report.SelectedLineage...)
+	badPredicate.SelectedLineage[1].PredicateIndexes = []int{len(predicates)}
+	if err := ValidateJoinOrderFrontierExplainReport(badPredicate, relations, predicates); err == nil {
+		t.Fatal("expected selected lineage predicate index to be rejected")
+	}
+
+	badLength := report
+	badLength.SelectedLineage = append([]JoinOrderFrontierLineageStep(nil), report.SelectedLineage[:len(report.SelectedLineage)-1]...)
+	if err := ValidateJoinOrderFrontierExplainReport(badLength, relations, predicates); err == nil {
+		t.Fatal("expected incomplete selected lineage to be rejected")
+	}
+}
