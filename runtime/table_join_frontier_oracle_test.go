@@ -383,10 +383,10 @@ func TestJoinOrderIndependentOracleAcrossExactFrequencySeeds(t *testing.T) {
 }
 
 
-// exactConnectedTreeJoinOracle enumerates every connected left-deep order for
-// a tree-shaped equality graph. A connected prefix has exactly one edge to
-// each newly admitted node, so the shared-key bucket recurrence is exact.
-func exactConnectedTreeJoinOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (uint64, []int) {
+// exactSharedKeyGraphJoinOracle independently enumerates connected left-deep
+// orders for graphs whose predicates all equate the same logical key. Cycles
+// add redundant equality edges, so the shared-key bucket recurrence remains exact.
+func exactSharedKeyGraphJoinOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (uint64, []int) {
 	adjacent := make([][]bool, len(relations))
 	for i := range adjacent {
 		adjacent[i] = make([]bool, len(relations))
@@ -513,7 +513,7 @@ func TestJoinOrderIndependentOracleAcrossTreeTopologies(t *testing.T) {
 				name := topology + "/n" + string(rune('0'+count)) + "/seed" + string(rune('0'+seed))
 				t.Run(name, func(t *testing.T) {
 					relations, predicates := exactTreeJoinFixture(topology, count, seed)
-					oracleWork, oracleOrder := exactConnectedTreeJoinOracle(relations, predicates)
+					oracleWork, oracleOrder := exactSharedKeyGraphJoinOracle(relations, predicates)
 					for _, budget := range []int{1, 4, 16, 1 << 20} {
 						plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 							relations, predicates, nil, 0, nil, false, nil, budget)
@@ -734,4 +734,86 @@ func equalIntSlices(left, right []int) bool {
 	if len(left) != len(right) { return false }
 	for i := range left { if left[i] != right[i] { return false } }
 	return true
+}
+
+
+// TestJoinOrderCyclicRedundantEqualitiesDoNotApplyExtraSelectivity verifies
+// that a cycle of transitive equalities does not shrink the result repeatedly.
+// The independent enumerator applies the shared-key equality only once per
+// relation, while the optimizer must recognize cycle edges as implied.
+func TestJoinOrderCyclicRedundantEqualitiesDoNotApplyExtraSelectivity(t *testing.T) {
+	relations, predicates := exactTreeJoinFixture("chain", 6, 1)
+	predicates = append(predicates,
+		JoinOrderPredicate{LeftRelation: 0, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		JoinOrderPredicate{LeftRelation: 1, RightRelation: 3, LeftKey: "k", RightKey: "k"},
+		JoinOrderPredicate{LeftRelation: 2, RightRelation: 5, LeftKey: "k", RightKey: "k"},
+		JoinOrderPredicate{LeftRelation: 0, RightRelation: 5, LeftKey: "k", RightKey: "k"},
+	)
+	oracleWork, oracleOrder := exactSharedKeyGraphJoinOracle(relations, predicates)
+	for _, budget := range []int{1, 8, 1 << 20} {
+		plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+			relations, predicates, nil, 0, nil, false, nil, budget)
+		if err != nil { t.Fatalf("budget=%d: %v", budget, err) }
+		if len(plan.RelationOrder) != len(relations) {
+			t.Fatalf("budget=%d incomplete plan: %v", budget, plan.RelationOrder)
+		}
+		if plan.EstimatedWork < oracleWork {
+			t.Fatalf("budget=%d estimated work %d is below independent optimum %d; plan=%v oracle=%v",
+				budget, plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+		}
+		if budget == 1<<20 && plan.EstimatedWork != oracleWork {
+			t.Fatalf("cyclic equality edges were double-counted: planner=%d oracle=%d plan=%v oracle=%v",
+				plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+		}
+	}
+}
+
+// TestJoinOrderCompositeKeyExactFrequencyPropagation checks exact frequency
+// matching for a composite equality key, including reversed input orientation.
+func TestJoinOrderCompositeKeyExactFrequencyPropagation(t *testing.T) {
+	leftBuckets := map[string]uint64{"north\x1fretail": 3, "south\fwholesale": 2}
+	rightBuckets := map[string]uint64{"north\x1fretail": 4, "south\fwholesale": 5}
+	makeRelation := func(name string, buckets map[string]uint64) JoinOrderRelation {
+		var rows, maxFrequency uint64
+		for _, frequency := range buckets {
+			rows += frequency
+			if frequency > maxFrequency { maxFrequency = frequency }
+		}
+		return JoinOrderRelation{
+			Name: name, Rows: rows,
+			DistinctKeys: map[string]uint64{"region\x1fchannel": uint64(len(buckets))},
+			MaxKeyFrequency: map[string]uint64{"region\x1fchannel": maxFrequency},
+			KeyFrequencyByValue: map[string]map[string]uint64{"region\x1fchannel": buckets},
+		}
+	}
+	left := makeRelation("left", leftBuckets)
+	right := makeRelation("right", rightBuckets)
+	cases := []struct {
+		name string
+		relations []JoinOrderRelation
+		predicate JoinOrderPredicate
+	}{
+		{
+			name: "left_to_right",
+			relations: []JoinOrderRelation{left, right},
+			predicate: JoinOrderPredicate{LeftRelation: 0, RightRelation: 1, LeftKeys: []string{"region", "channel"}, RightKeys: []string{"region", "channel"}},
+		},
+		{
+			name: "right_to_left",
+			relations: []JoinOrderRelation{right, left},
+			predicate: JoinOrderPredicate{LeftRelation: 1, RightRelation: 0, LeftKeys: []string{"region", "channel"}, RightKeys: []string{"region", "channel"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, err := OptimizeInnerJoinOrder(tc.relations, []JoinOrderPredicate{tc.predicate})
+			if err != nil { t.Fatal(err) }
+			if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 22 {
+				t.Fatalf("composite exact join rows=%v, want [22]", plan.EstimatedRowsAfterStep)
+			}
+			if len(plan.EstimatedJoinSkewIsExactAfterStep) != 1 || !plan.EstimatedJoinSkewIsExactAfterStep[0] {
+				t.Fatalf("composite exact distribution lost confidence: %+v", plan.EstimatedJoinSkewIsExactAfterStep)
+			}
+		})
+	}
 }
