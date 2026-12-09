@@ -116,6 +116,15 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 	if policy == "UseNull" {
 		for _, name := range names {
 			if _, missing := requested[name]; missing {
+				// MissingField.UseNull adds retained output fields after the
+				// initial workspace reservation. Charge each appended field and
+				// thunk before growing the result slice.
+				if err := reserveRecordOperationStorage(context, "Record.SelectFields missing-field output", 1, 96); err != nil {
+					return Value{}, err
+				}
+				if err := context.HostContext().Err(); err != nil {
+					return Value{}, err
+				}
 				out = append(out, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
 			}
 		}
