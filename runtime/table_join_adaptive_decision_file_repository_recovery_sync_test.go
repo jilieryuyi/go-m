@@ -91,3 +91,69 @@ func TestFileJoinAdaptiveDecisionRepositoryRetriesFileSyncForTerminatedJournal(t
 		t.Fatalf("history after sync retry=%+v, want committed record", history)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryRetriesSyncAfterTerminatingCompleteTail(t *testing.T) {
+	for _, failedStage := range []string{"file-sync", "directory-sync"} {
+		t.Run(failedStage, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "complete-tail-sync-retry.jsonl")
+			encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+			if err := os.WriteFile(path, encoded, 0600); err != nil {
+				t.Fatal(err)
+			}
+			failure := errors.New("injected " + failedStage + " failure")
+			fileSyncCalls, dirSyncCalls := 0, 0
+			repository := &FileJoinAdaptiveDecisionRepository{
+				path: path,
+				acquireGate: func(string) (func() error, error) {
+					return func() error { return nil }, nil
+				},
+				recoverySyncFile: func(file *os.File) error {
+					fileSyncCalls++
+					if failedStage == "file-sync" && fileSyncCalls == 1 {
+						return failure
+					}
+					return file.Sync()
+				},
+				recoverySyncDir: func(string) error {
+					dirSyncCalls++
+					if failedStage == "directory-sync" && dirSyncCalls == 1 {
+						return failure
+					}
+					return nil
+				},
+			}
+
+			repaired, err := repository.RecoverInterruptedAppend()
+			if !repaired || !errors.Is(err, failure) {
+				t.Fatalf("first recovery=(%v, %v), want repaired=true and injected failure", repaired, err)
+			}
+			terminated, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := append(append([]byte(nil), encoded...), '\n')
+			if string(terminated) != string(want) {
+				t.Fatalf("journal after first recovery=%q, want completed record %q", terminated, want)
+			}
+
+			repaired, err = repository.RecoverInterruptedAppend()
+			if err != nil {
+				t.Fatalf("retry recovery: %v", err)
+			}
+			if repaired {
+				t.Fatal("retry recovery reported a second structural repair")
+			}
+			if fileSyncCalls != 2 || dirSyncCalls != 2 {
+				t.Fatalf("sync calls after retry: file=%d dir=%d, want file=2 dir=2", fileSyncCalls, dirSyncCalls)
+			}
+			history, err := repository.Snapshot(record.WorkloadID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(history) != 1 || history[0] != record {
+				t.Fatalf("history after retry=%+v, want the completed record", history)
+			}
+		})
+	}
+}
