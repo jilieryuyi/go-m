@@ -705,7 +705,7 @@ func TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases(t *test
 }
 
 
-func TestRecordRenameFieldsReservesAllPairValueSnapshotsAtomically(t *testing.T) {
+func TestRecordRenameFieldsReservesPairProcessingWorkspaceAtomically(t *testing.T) {
 	source := lazyRecordValue(nil)
 	renames := ListValue(
 		ListValue(TextValue("missingA"), TextValue("addedA")),
@@ -716,26 +716,28 @@ func TestRecordRenameFieldsReservesAllPairValueSnapshotsAtomically(t *testing.T)
 	if _, err := recordRenameFields(args, baseline); err != nil {
 		t.Fatalf("baseline RenameFields: %v", err)
 	}
+	const normalizedPairWorkspaceBytes = int64(2 * 64)
 	const pairValueBytes = int64(2 * 32)
-	beforePairValues := baseline.BytesConsumed() - pairValueBytes
-	if beforePairValues < 0 {
-		t.Fatalf("baseline consumed fewer than %d pair-value bytes: %d", pairValueBytes, baseline.BytesConsumed())
+	workspaceBytes := normalizedPairWorkspaceBytes + pairValueBytes
+	beforeWorkspace := baseline.BytesConsumed() - workspaceBytes
+	if beforeWorkspace < 0 {
+		t.Fatalf("baseline consumed fewer than %d pair-workspace bytes: %d", workspaceBytes, baseline.BytesConsumed())
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 100, beforePairValues+pairValueBytes-1)
+	limited := NewEvaluationContextWithLimits(nil, 100, beforeWorkspace+workspaceBytes-1)
 	if _, err := recordRenameFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("one-byte-short pair-value reservation error = %v, want byte limit", err)
+		t.Fatalf("one-byte-short pair-processing workspace error = %v, want byte limit", err)
 	}
-	if got := limited.BytesConsumed(); got != beforePairValues {
-		t.Fatalf("rejected pair-value reservation consumed %d bytes, want %d", got, beforePairValues)
+	if got := limited.BytesConsumed(); got != beforeWorkspace {
+		t.Fatalf("rejected pair-processing workspace consumed %d bytes, want %d (no partial reservation)", got, beforeWorkspace)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 100, beforePairValues+pairValueBytes)
+	allowed := NewEvaluationContextWithLimits(nil, 100, beforeWorkspace+workspaceBytes)
 	if _, err := recordRenameFields(args, allowed); err != nil {
-		t.Fatalf("exact-budget pair-value reservation: %v", err)
+		t.Fatalf("exact-budget pair-processing workspace: %v", err)
 	}
-	if got := allowed.BytesConsumed(); got != beforePairValues+pairValueBytes {
-		t.Fatalf("exact-budget RenameFields consumed %d bytes, want %d", got, beforePairValues+pairValueBytes)
+	if got := allowed.BytesConsumed(); got != beforeWorkspace+workspaceBytes {
+		t.Fatalf("exact-budget RenameFields consumed %d bytes, want %d", got, beforeWorkspace+workspaceBytes)
 	}
 }
 
