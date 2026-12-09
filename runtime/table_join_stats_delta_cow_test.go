@@ -84,6 +84,27 @@ func TestApplyTableJoinStatisticsDeltaCopyOnWriteRejectsUnchangedVectorWhenRowsC
 	}
 }
 
+
+func TestApplyTableJoinStatisticsDeltaRejectsPerVectorRowDeltaMismatch(t *testing.T) {
+	current := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	composite := joinOrderKeyName([]string{"tenant", "account"})
+	_, err := ApplyTableJoinStatisticsDelta(current, TableJoinStatisticsDelta{
+		RowsAdded: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {"C": 1},
+			composite: {},
+		},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+			key: {},
+			composite: {},
+		},
+	})
+	if err == nil {
+		t.Fatal("delta with inconsistent per-vector row totals was accepted")
+	}
+}
+
 func benchmarkJoinStatisticsDeltaFixture(vectorCount int) (TableJoinStatistics, TableJoinStatisticsDelta) {
 	stats := TableJoinStatistics{
 		Relation: JoinOrderRelation{
