@@ -3145,6 +3145,34 @@ func multiplyJoinOrderSkewProduct(a, b, c uint64) (high, middle, low uint64) {
 // states, deduplicating equivalent row-count/NDV signatures. The bounded
 // frontier is a planning heuristic, not a proof of global optimality.
 // OptimizeInnerJoinOrder computes a plan without historical execution feedback.
+// joinOrderIdentityCacheCapacity estimates an upper bound for the per-plan
+// relation/key identity cache. Statistics and predicate keys are counted
+// separately because their names may overlap; a modest overestimate is
+// preferable to repeated map growth in the transition hot path.
+func joinOrderIdentityCacheCapacity(relations []JoinOrderRelation, predicates []JoinOrderPredicate) int {
+	capacity := 0
+	add := func(n int) {
+		if n <= 0 { return }
+		maxInt := int(^uint(0) >> 1)
+		if n > maxInt-capacity { capacity = maxInt; return }
+		capacity += n
+	}
+	for _, relation := range relations {
+		add(len(relation.DistinctKeys))
+		add(len(relation.MaxKeyFrequency))
+		add(len(relation.KeyFrequencyHistogram))
+		add(len(relation.KeyFrequencyByValue))
+	}
+	for _, predicate := range predicates {
+		left, right, valid := joinOrderPredicateKeys(predicate)
+		if valid {
+			add(len(left))
+			add(len(right))
+		}
+	}
+	return capacity
+}
+
 func OptimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (JoinOrderPlan, error) {
 	return optimizeInnerJoinOrder(relations, predicates, nil)
 }
@@ -3721,7 +3749,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		relation int
 		key      string
 	}
-	joinKeyIDs := make(map[joinKeyIdentity]string, len(predicates)*4)
+	joinKeyIDs := make(map[joinKeyIdentity]string, joinOrderIdentityCacheCapacity(relations, predicates))
 	joinKeyID := func(relation int, key string) string {
 		identity := joinKeyIdentity{relation: relation, key: key}
 		if id, ok := joinKeyIDs[identity]; ok {
