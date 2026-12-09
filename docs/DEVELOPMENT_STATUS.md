@@ -632,3 +632,8 @@ Guarded both the delimiter constructor and its returned combiner function agains
 ## P10-1859 — List element accessor argument-boundary hardening
 
 Added defensive arity checks to the direct implementations of `List.First`, `List.Last`, and `List.Item`. Direct calls with missing required arguments now return `ErrInvalidArity` instead of risking an index panic. Added table-driven regression coverage. Existing public invocation validation, optional defaults, and lazy list evaluation are unchanged. Details: `docs/P10-1859.md`. Tests have not been executed in this session.
+
+
+## P10-1860 — Table argument validation consistency
+
+Standardized missing-required-argument handling in eight Table standard-library implementations. Missing arguments now return errors wrapping `ErrInvalidArity`; invalid supplied value types continue to return `ErrTypeMismatch`. Added direct-call regression coverage for all eight implementations. Optional arguments and lazy/table conversion behavior are unchanged. Details: `docs/P10-1860.md`. Tests have not been executed in this session.
