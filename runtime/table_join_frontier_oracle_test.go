@@ -623,3 +623,115 @@ func TestJoinOrderCyclicGraphProducesStableConnectedPlans(t *testing.T) {
 			first.EstimatedWork, first.RelationOrder, second.EstimatedWork, second.RelationOrder)
 	}
 }
+
+
+func cloneJoinOrderRelationsForTest(relations []JoinOrderRelation) []JoinOrderRelation {
+	cloned := make([]JoinOrderRelation, len(relations))
+	for i, relation := range relations {
+		cloned[i] = relation
+		cloned[i].DistinctKeys = make(map[string]uint64, len(relation.DistinctKeys))
+		for key, value := range relation.DistinctKeys { cloned[i].DistinctKeys[key] = value }
+		cloned[i].MaxKeyFrequency = make(map[string]uint64, len(relation.MaxKeyFrequency))
+		for key, value := range relation.MaxKeyFrequency { cloned[i].MaxKeyFrequency[key] = value }
+		cloned[i].KeyFrequencyHistogram = make(map[string][]uint64, len(relation.KeyFrequencyHistogram))
+		for key, values := range relation.KeyFrequencyHistogram {
+			cloned[i].KeyFrequencyHistogram[key] = append([]uint64(nil), values...)
+		}
+		cloned[i].KeyFrequencyByValue = make(map[string]map[string]uint64, len(relation.KeyFrequencyByValue))
+		for key, values := range relation.KeyFrequencyByValue {
+			copyValues := make(map[string]uint64, len(values))
+			for value, count := range values { copyValues[value] = count }
+			cloned[i].KeyFrequencyByValue[key] = copyValues
+		}
+	}
+	return cloned
+}
+
+// TestJoinOrderDegradedStatisticsRemainSafeAndDeterministic perturbs the
+// optimizer's evidence in independent ways: incomplete exact maps, stale NDV,
+// underestimated skew bounds, and reordered histograms. The test deliberately
+// checks plan validity/stability, not estimated cost against the true oracle,
+// because the supplied metadata is no longer exact.
+func TestJoinOrderDegradedStatisticsRemainSafeAndDeterministic(t *testing.T) {
+	baseRelations, predicates := exactTreeJoinFixture("chain", 7, 3)
+	variants := []struct {
+		name string
+		mutate func([]JoinOrderRelation)
+	}{
+		{
+			name: "incomplete_exact_buckets",
+			mutate: func(relations []JoinOrderRelation) {
+				buckets := relations[3].KeyFrequencyByValue["k"]
+				buckets["a"]--
+			},
+		},
+		{
+			name: "stale_ndv",
+			mutate: func(relations []JoinOrderRelation) {
+				for i := range relations { relations[i].DistinctKeys["k"] = uint64(1 + i%2) }
+			},
+		},
+		{
+			name: "underestimated_max_frequency",
+			mutate: func(relations []JoinOrderRelation) {
+				for i := range relations { relations[i].MaxKeyFrequency["k"] = 1 }
+			},
+		},
+		{
+			name: "reordered_histogram",
+			mutate: func(relations []JoinOrderRelation) {
+				for i := range relations {
+					buckets := relations[i].KeyFrequencyByValue["k"]
+					histogram := make([]uint64, 0, len(buckets))
+					for _, frequency := range buckets { histogram = append(histogram, frequency) }
+					for left, right := 0, len(histogram)-1; left < right; left, right = left+1, right-1 {
+						histogram[left], histogram[right] = histogram[right], histogram[left]
+					}
+					relations[i].KeyFrequencyHistogram = map[string][]uint64{"k": histogram}
+				}
+			},
+		},
+		{
+			name: "mixed_stale_statistics",
+			mutate: func(relations []JoinOrderRelation) {
+				for i := range relations {
+					relations[i].DistinctKeys["k"] = uint64(1 + (i*3)%3)
+					relations[i].MaxKeyFrequency["k"] = uint64(1 + i%2)
+					if i%2 == 0 { delete(relations[i].KeyFrequencyByValue, "k") }
+				}
+			},
+		},
+	}
+	for _, variant := range variants {
+		t.Run(variant.name, func(t *testing.T) {
+			relations := cloneJoinOrderRelationsForTest(baseRelations)
+			variant.mutate(relations)
+			first, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+				relations, predicates, nil, 0, nil, false, nil, 1<<20)
+			if err != nil { t.Fatalf("first plan: %v", err) }
+			if len(first.RelationOrder) != len(relations) {
+				t.Fatalf("incomplete plan: %v", first.RelationOrder)
+			}
+			seen := make(map[int]bool, len(relations))
+			for _, relation := range first.RelationOrder {
+				if relation < 0 || relation >= len(relations) || seen[relation] {
+					t.Fatalf("invalid relation order: %v", first.RelationOrder)
+				}
+				seen[relation] = true
+			}
+			second, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+				relations, predicates, nil, 0, nil, false, nil, 1<<20)
+			if err != nil { t.Fatalf("repeat plan: %v", err) }
+			if first.EstimatedWork != second.EstimatedWork || !equalIntSlices(first.RelationOrder, second.RelationOrder) {
+				t.Fatalf("same degraded stats produced unstable plans: first=%d/%v second=%d/%v",
+					first.EstimatedWork, first.RelationOrder, second.EstimatedWork, second.RelationOrder)
+			}
+		})
+	}
+}
+
+func equalIntSlices(left, right []int) bool {
+	if len(left) != len(right) { return false }
+	for i := range left { if left[i] != right[i] { return false } }
+	return true
+}
