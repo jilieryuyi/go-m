@@ -206,22 +206,50 @@ func joinOrderStageFingerprints(
 		predicateIncluded[index] = true
 	}
 
+	// Bucket eligible predicate indexes by the last relation position needed
+	// by each predicate. Indexes in each bucket are naturally source-ordered.
+	predicateIndexesByLastPosition := make([][]int, len(order))
+	for index, predicate := range predicates {
+		if !predicateIncluded[index] {
+			continue
+		}
+		lastPosition := position[predicate.LeftRelation]
+		if rightPosition := position[predicate.RightRelation]; rightPosition > lastPosition {
+			lastPosition = rightPosition
+		}
+		predicateIndexesByLastPosition[lastPosition] = append(
+			predicateIndexesByLastPosition[lastPosition], index,
+		)
+	}
+
 	fingerprints := make([]string, 0, len(order)-1)
 	// json.Marshal consumes these slices synchronously. Reuse their backing
 	// arrays across stages instead of allocating two new slices per prefix.
 	stagePredicates := make([]joinOrderStagePredicateIdentity, 0, len(predicates))
 	stageRelations := make([]joinOrderStageRelationIdentity, 0, len(order))
+	activePredicateIndexes := make([]int, 0, len(predicates))
+	nextPredicateIndexes := make([]int, 0, len(predicates))
 	for end := 1; end < len(order); end++ {
+		// Merge newly eligible indexes into the active source-ordered set.
+		// This avoids rescanning predicates that belong to later prefixes.
+		newIndexes := predicateIndexesByLastPosition[end]
+		nextPredicateIndexes = nextPredicateIndexes[:0]
+		activeIndex, newIndex := 0, 0
+		for activeIndex < len(activePredicateIndexes) && newIndex < len(newIndexes) {
+			if activePredicateIndexes[activeIndex] < newIndexes[newIndex] {
+				nextPredicateIndexes = append(nextPredicateIndexes, activePredicateIndexes[activeIndex])
+				activeIndex++
+			} else {
+				nextPredicateIndexes = append(nextPredicateIndexes, newIndexes[newIndex])
+				newIndex++
+			}
+		}
+		nextPredicateIndexes = append(nextPredicateIndexes, activePredicateIndexes[activeIndex:]...)
+		nextPredicateIndexes = append(nextPredicateIndexes, newIndexes[newIndex:]...)
+		activePredicateIndexes, nextPredicateIndexes = nextPredicateIndexes, activePredicateIndexes
+
 		stagePredicates = stagePredicates[:0]
-		for index, predicate := range predicates {
-			if !predicateIncluded[index] {
-				continue
-			}
-			leftPosition := position[predicate.LeftRelation]
-			rightPosition := position[predicate.RightRelation]
-			if leftPosition > end || rightPosition > end {
-				continue
-			}
+		for _, index := range activePredicateIndexes {
 			stagePredicates = append(stagePredicates, predicateIdentities[index])
 		}
 		if len(stagePredicates) == 0 {
