@@ -178,7 +178,7 @@ func appendJoinAdaptiveDecisionBytes(file joinAdaptiveDecisionAppendFile, encode
 // Append validates against a detached index, appends and fsyncs the JSONL
 // record, then publishes the new index. A failed write attempts to truncate
 // back to the original file length so a partial record is not replayed.
-func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptiveDecisionRecord) error {
+func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptiveDecisionRecord) (retErr error) {
 	if repository == nil {
 		return fmt.Errorf("Join adaptive decision file repository is nil")
 	}
@@ -186,7 +186,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	defer repository.mu.Unlock()
 	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
 	if err != nil { return err }
-	defer releaseGate()
+	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
 	if record.WorkloadID != "" && record.Sequence > 0 {
 		existing, err := repository.store.Snapshot(record.WorkloadID)
 		if err != nil {
@@ -223,7 +223,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 }
 
 // Snapshot returns a detached, sequence-ordered history for one workload.
-func (repository *FileJoinAdaptiveDecisionRepository) Snapshot(workloadID string) ([]JoinAdaptiveDecisionRecord, error) {
+func (repository *FileJoinAdaptiveDecisionRepository) Snapshot(workloadID string) (result []JoinAdaptiveDecisionRecord, retErr error) {
 	if repository == nil || workloadID == "" {
 		return nil, fmt.Errorf("Join adaptive decision file snapshot requires a repository and workload ID")
 	}
@@ -231,7 +231,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Snapshot(workloadID string
 	defer repository.mu.Unlock()
 	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
 	if err != nil { return nil, err }
-	defer releaseGate()
+	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
 	return repository.store.Snapshot(workloadID)
 }
 
@@ -327,7 +327,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Compact(maxRecordsPerWorkl
 // suffix for each workload. The time boundary is inclusive. If both bounds
 // are configured, both must be satisfied. Original sequence numbers and
 // decision checkpoints are preserved.
-func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy JoinAdaptiveDecisionCompactionPolicy) (int, error) {
+func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy JoinAdaptiveDecisionCompactionPolicy) (dropped int, retErr error) {
 	if repository == nil {
 		return 0, fmt.Errorf("Join adaptive decision file repository is nil")
 	}
@@ -341,7 +341,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 	defer repository.mu.Unlock()
 	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
 	if err != nil { return 0, err }
-	defer releaseGate()
+	defer func() { retErr = errors.Join(retErr, releaseGate()) }()
 
 	workloads := make([]string, 0, len(repository.store.byWorkload))
 	for workloadID := range repository.store.byWorkload {
@@ -350,7 +350,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 	sort.Strings(workloads)
 
 	compacted := &JoinAdaptiveDecisionStore{}
-	dropped := 0
+	dropped = 0
 	for _, workloadID := range workloads {
 		history := repository.store.byWorkload[workloadID]
 		start := 0
