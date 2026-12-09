@@ -1024,3 +1024,110 @@ func TestFileJoinAdaptiveDecisionRepositoryCrossProcessMultiWorkloadAppendCompac
 		t.Fatalf("cross-process compacted journal lines=%d, want 4 (two records per workload)", got)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryMultiWorkloadRecoversAndContinuesAfterProcessDeathPostRename(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "multi-workload-post-rename-crash.jsonl")
+	alpha := makeAppendCloneFixture(t, "alpha-post-rename-crash", 4)
+	beta := makeAppendCloneFixture(t, "beta-post-rename-crash", 4)
+	if alpha[0].WorkloadID == beta[0].WorkloadID {
+		t.Fatal("crash fixtures must have distinct workload IDs")
+	}
+
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		for _, record := range []JoinAdaptiveDecisionRecord{alpha[i], beta[i]} {
+			if err := seed.Append(record); err != nil {
+				t.Fatalf("seed interleaved workload record: %v", err)
+			}
+		}
+	}
+
+	ready := filepath.Join(dir, "multi-workload-compact-renamed.ready")
+	command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+	command.Env = append(os.Environ(),
+		joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"=compact-crash-after-rename",
+		"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		"GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1="+ready,
+	)
+	if err := command.Start(); err != nil {
+		t.Fatalf("start multi-workload compaction process: %v", err)
+	}
+	waitForWALJournalPathV1(t, ready, 5*time.Second)
+	if err := command.Process.Kill(); err != nil {
+		t.Fatalf("kill compaction process after rename: %v", err)
+	}
+	if err := command.Wait(); err == nil {
+		t.Fatal("post-rename compaction process unexpectedly exited successfully")
+	}
+
+	recovered, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen multi-workload journal after process death: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		all  []JoinAdaptiveDecisionRecord
+	}{
+		{name: "alpha", all: alpha},
+		{name: "beta", all: beta},
+	} {
+		history, err := recovered.Snapshot(tc.all[0].WorkloadID)
+		if err != nil {
+			t.Fatalf("recovered snapshot %s: %v", tc.name, err)
+		}
+		if len(history) != 2 || history[0] != tc.all[1] || history[1] != tc.all[2] {
+			t.Fatalf("recovered %s history=%+v, want own suffix [%d,%d]",
+				tc.name, history, tc.all[1].Sequence, tc.all[2].Sequence)
+		}
+	}
+
+	alphaNext := alpha[3]
+	alphaNext.ObservedAt = alphaNext.ObservedAt.Add(time.Minute)
+	alphaNext.CandidateExecutionID += "-resumed"
+	alphaNext.Comparison.CandidateExecutionID = alphaNext.CandidateExecutionID
+	alphaNext.Comparison.BaselineExecutionID = alphaNext.IncumbentExecutionID
+	betaNext := beta[3]
+	betaNext.ObservedAt = betaNext.ObservedAt.Add(time.Minute)
+	betaNext.CandidateExecutionID += "-resumed"
+	betaNext.Comparison.CandidateExecutionID = betaNext.CandidateExecutionID
+	betaNext.Comparison.BaselineExecutionID = betaNext.IncumbentExecutionID
+	if err := recovered.AppendBatch([]JoinAdaptiveDecisionRecord{alphaNext, betaNext}); err != nil {
+		t.Fatalf("append both workload continuations after recovery: %v", err)
+	}
+	if dropped, err := recovered.Compact(1); err != nil || dropped != 2 {
+		t.Fatalf("post-recovery compact dropped=%d err=%v, want 2", dropped, err)
+	}
+
+	final, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("final reopen after resumed multi-workload compaction: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		last JoinAdaptiveDecisionRecord
+	}{
+		{name: "alpha", last: alphaNext},
+		{name: "beta", last: betaNext},
+	} {
+		history, err := final.Snapshot(tc.last.WorkloadID)
+		if err != nil {
+			t.Fatalf("final snapshot %s: %v", tc.name, err)
+		}
+		if len(history) != 1 || history[0] != tc.last {
+			t.Fatalf("final %s history=%+v, want resumed checkpoint sequence %d",
+				tc.name, history, tc.last.Sequence)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 2 {
+		t.Fatalf("final multi-workload journal lines=%d, want 2", got)
+	}
+}
