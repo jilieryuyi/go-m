@@ -1,0 +1,141 @@
+package runtime
+
+import (
+	"fmt"
+	"math/rand"
+	"path/filepath"
+	"testing"
+)
+
+func TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine(t *testing.T) {
+	const (
+		seed = int64(0x5eed1818)
+		workloadCount = 3
+		recordsPerWorkload = 32
+		steps = 360
+	)
+	type workloadModel struct {
+		name string
+		records []JoinAdaptiveDecisionRecord
+		next int
+		retained []JoinAdaptiveDecisionRecord
+	}
+	workloads := make([]workloadModel, workloadCount)
+	for i := range workloads {
+		name := fmt.Sprintf("state-machine-%d", i)
+		workloads[i] = workloadModel{
+			name: name,
+			records: makeAppendCloneFixture(t, name, recordsPerWorkload),
+		}
+	}
+
+	path := filepath.Join(t.TempDir(), "randomized-state-machine.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	random := rand.New(rand.NewSource(seed))
+	checkpoint := func(step int, operation string) {
+		t.Helper()
+		for _, workload := range workloads {
+			got, snapshotErr := repository.Snapshot(workload.records[0].WorkloadID)
+			if snapshotErr != nil {
+				t.Fatalf("seed=%d step=%d operation=%s snapshot %s: %v", seed, step, operation, workload.name, snapshotErr)
+			}
+			if len(got) != len(workload.retained) {
+				t.Fatalf("seed=%d step=%d operation=%s workload=%s history length=%d want=%d got=%+v want=%+v",
+					seed, step, operation, workload.name, len(got), len(workload.retained), got, workload.retained)
+			}
+			for i := range got {
+				if got[i] != workload.retained[i] {
+					t.Fatalf("seed=%d step=%d operation=%s workload=%s history[%d]=%+v want=%+v",
+						seed, step, operation, workload.name, i, got[i], workload.retained[i])
+				}
+			}
+		}
+	}
+
+	for step := 0; step < steps; step++ {
+		workloadIndex := random.Intn(len(workloads))
+		workload := &workloads[workloadIndex]
+		operation := random.Intn(5)
+		switch operation {
+		case 0, 1:
+			if workload.next >= len(workload.records) {
+				continue
+			}
+			record := workload.records[workload.next]
+			if err := repository.Append(record); err != nil {
+				t.Fatalf("seed=%d step=%d append %s sequence=%d: %v", seed, step, workload.name, record.Sequence, err)
+			}
+			workload.retained = append(workload.retained, record)
+			workload.next++
+			checkpoint(step, "append")
+		case 2:
+			if len(workload.retained) == 0 {
+				continue
+			}
+			// Exact retries are idempotent and must not grow the model history.
+			record := workload.retained[len(workload.retained)-1]
+			if err := repository.Append(record); err != nil {
+				t.Fatalf("seed=%d step=%d retry %s sequence=%d: %v", seed, step, workload.name, record.Sequence, err)
+			}
+			checkpoint(step, "exact-retry")
+		case 3:
+			limit := 1 + random.Intn(4)
+			if _, err := repository.Compact(limit); err != nil {
+				t.Fatalf("seed=%d step=%d compact limit=%d: %v", seed, step, limit, err)
+			}
+			for i := range workloads {
+				history := workloads[i].retained
+				if len(history) > limit {
+					workloads[i].retained = append([]JoinAdaptiveDecisionRecord(nil), history[len(history)-limit:]...)
+				}
+			}
+			checkpoint(step, fmt.Sprintf("compact-%d", limit))
+		case 4:
+			repaired, recoverErr := repository.RecoverInterruptedAppend()
+			if recoverErr != nil {
+				t.Fatalf("seed=%d step=%d recover: %v", seed, step, recoverErr)
+			}
+			if repaired {
+				t.Fatalf("seed=%d step=%d clean journal unexpectedly reported repair", seed, step)
+			}
+			checkpoint(step, "recover")
+		}
+	}
+
+	// Exhaust every remaining source record after the randomized phase. This
+	// guarantees that every workload exercises multiple post-compaction appends.
+	for wi := range workloads {
+		workload := &workloads[wi]
+		for workload.next < len(workload.records) {
+			record := workload.records[workload.next]
+			if err := repository.Append(record); err != nil {
+				t.Fatalf("finalize workload %s sequence=%d: %v", workload.name, record.Sequence, err)
+			}
+			workload.retained = append(workload.retained, record)
+			workload.next++
+		}
+	}
+	checkpoint(steps, "finalize")
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen state-machine journal: %v", err)
+	}
+	for _, workload := range workloads {
+		got, snapshotErr := reopened.Snapshot(workload.records[0].WorkloadID)
+		if snapshotErr != nil {
+			t.Fatalf("reopened snapshot %s: %v", workload.name, snapshotErr)
+		}
+		if len(got) != len(workload.retained) {
+			t.Fatalf("reopened %s history length=%d want=%d", workload.name, len(got), len(workload.retained))
+		}
+		for i := range got {
+			if got[i] != workload.retained[i] {
+				t.Fatalf("reopened %s history[%d]=%+v want=%+v", workload.name, i, got[i], workload.retained[i])
+			}
+		}
+	}
+}
