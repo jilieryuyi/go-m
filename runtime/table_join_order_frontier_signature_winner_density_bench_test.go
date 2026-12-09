@@ -437,3 +437,80 @@ func TestJoinOrderContinuationIndexSortStableRankAndDuplicateSignatures(t *testi
 		}
 	}
 }
+
+
+func TestJoinOrderContinuationSourceLookupMatchesRankedSort(t *testing.T) {
+	for _, candidateCount := range []int{0, 1, 2, 17, 64} {
+		ranked := make([]joinOrderDPRankedState, candidateCount)
+		states := make([]joinOrderDPState, candidateCount)
+		for i := range states {
+			state := joinOrderDPState{
+				work: uint64((i * 11) % 7),
+				rows: uint64(1000 + i*19),
+				order: []int{i % 9, (i*5 + 2) % 9},
+				distinct: map[string]uint64{
+					"customer": uint64(1 + (i*13)%23),
+					"region": uint64(1 + (i*7)%11),
+				},
+				maxFrequency: map[string]uint64{
+					"customer": uint64(1 + (i*3)%17),
+				},
+			}
+			states[i] = state
+			ranked[i] = joinOrderDPRankedState{
+				state: state,
+				signature: joinOrderStateSignature(state),
+			}
+		}
+
+		stableRank := []int{4, 1, 7, 0, 8, 2, 6, 3, 5}
+		compare := func(left, right joinOrderDPRankedState) int {
+			if left.state.work < right.state.work {
+				return -1
+			}
+			if left.state.work > right.state.work {
+				return 1
+			}
+			if order := compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank); order != 0 {
+				return order
+			}
+			return strings.Compare(left.signature, right.signature)
+		}
+
+		expected := append([]joinOrderDPRankedState(nil), ranked...)
+		slices.SortFunc(expected, compare)
+
+		source := joinOrderFrontierCandidateSource{states: states}
+		indexes := make([]int, candidateCount)
+		for i := range indexes {
+			indexes[i] = i
+		}
+		slices.SortFunc(indexes, func(left, right int) int {
+			return compare(source.stateAt(left), source.stateAt(right))
+		})
+
+		seen := make([]bool, candidateCount)
+		for position, index := range indexes {
+			if index < 0 || index >= candidateCount {
+				t.Fatalf("candidate count %d: index %d out of range", candidateCount, index)
+			}
+			if seen[index] {
+				t.Fatalf("candidate count %d: source index %d appears more than once", candidateCount, index)
+			}
+			seen[index] = true
+			got := source.stateAt(index)
+			want := expected[position]
+			if got.signature != want.signature {
+				t.Fatalf("candidate count %d position %d: source lookup signature %q, ranked signature %q", candidateCount, position, got.signature, want.signature)
+			}
+			if position > 0 && compare(source.stateAt(indexes[position-1]), got) > 0 {
+				t.Fatalf("candidate count %d: source-index sort is not ordered at position %d", candidateCount, position)
+			}
+		}
+		for index, present := range seen {
+			if !present {
+				t.Fatalf("candidate count %d: source index %d was lost", candidateCount, index)
+			}
+		}
+	}
+}
