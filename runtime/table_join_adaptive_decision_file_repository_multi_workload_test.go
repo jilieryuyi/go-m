@@ -291,3 +291,109 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentStaleBatchesAcrossWorkloads
 		t.Fatalf("journal has %d JSONL records, want 6", got)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentCompactionAndAppendAcrossWorkloads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "concurrent-compaction-append.jsonl")
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 11, 0, 20, 0, 0, time.UTC)
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 100}
+	type workloadHistory struct {
+		name string
+		workloadID string
+		records []JoinAdaptiveDecisionRecord
+	}
+	workloads := []workloadHistory{{name: "alpha"}, {name: "beta"}}
+	for wi := range workloads {
+		workload := &workloads[wi]
+		relations := []int{0, 1, 2}
+		candidateOrder := []int{2, 0, 1}
+		if workload.name == "beta" {
+			relations = []int{0, 1, 3}
+			candidateOrder = []int{3, 0, 1}
+		}
+		journal := &JoinAdaptiveDecisionJournal{}
+		for sequence := 0; sequence < 3; sequence++ {
+			base := outcomeTestReport("base-"+workload.name, fmtDecisionID("base-"+workload.name, sequence), relations, []uint64{100, 0})
+			candidate := outcomeTestReport("candidate-"+workload.name, fmtDecisionID("candidate-"+workload.name, sequence), candidateOrder, []uint64{80, 0})
+			observedAt := now.Add(time.Duration(sequence) * time.Minute)
+			var record JoinAdaptiveDecisionRecord
+			if sequence == 0 {
+				record, err = journal.ObserveAndPersist(base, candidate, observedAt, policy, seed)
+			} else {
+				record, err = journal.Observe(base, candidate, observedAt, policy)
+			}
+			if err != nil {
+				t.Fatalf("workload %s observation %d: %v", workload.name, sequence+1, err)
+			}
+			workload.records = append(workload.records, record)
+			workload.workloadID = record.WorkloadID
+		}
+	}
+
+	compactor, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appender, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	var compactErr error
+	var appendErr error
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		_, compactErr = compactor.Compact(1)
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		appendErr = appender.AppendBatch(workloads[0].records[1:])
+	}()
+	close(start)
+	wg.Wait()
+	if compactErr != nil {
+		t.Fatalf("concurrent compaction failed: %v", compactErr)
+	}
+	if appendErr != nil {
+		t.Fatalf("concurrent append failed: %v", appendErr)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after concurrent compaction and append: %v", err)
+	}
+	alpha, err := reopened.Snapshot(workloads[0].workloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(alpha) == 0 || alpha[len(alpha)-1] != workloads[0].records[2] {
+		t.Fatalf("alpha history does not end at appended sequence three: %+v", alpha)
+	}
+	// Compaction may serialize before or after append. Either outcome is valid:
+	// it may retain the old checkpoint plus both new records, or only the
+	// newest record. Any retained rows must form the exact suffix.
+	if len(alpha) > len(workloads[0].records) {
+		t.Fatalf("alpha retained unexpected history length %d", len(alpha))
+	}
+	offset := len(workloads[0].records) - len(alpha)
+	for i, got := range alpha {
+		if got != workloads[0].records[offset+i] {
+			t.Fatalf("alpha retained history[%d]=%+v, want suffix record %+v", i, got, workloads[0].records[offset+i])
+		}
+	}
+	beta, err := reopened.Snapshot(workloads[1].workloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(beta) != 1 || beta[0] != workloads[1].records[0] {
+		t.Fatalf("unmodified beta workload checkpoint=%+v, want its original first record", beta)
+	}
+}
