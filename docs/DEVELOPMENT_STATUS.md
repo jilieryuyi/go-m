@@ -275,3 +275,7 @@ Unified normal load and Append with recovery's file-type policy through post-ope
 ## P10-1765 — Refresh cached journal metadata after mutation
 
 Fixed unnecessary full-journal replay after the repository's own Append/Compact mutations: successful mutations now refresh the cached file identity/size/modtime snapshot using the shared regular-file validation helper. If that metadata check fails, the cache is invalidated for safe reload without misreporting an already-durable mutation as failed. Added Append/Compact metadata regression tests. Tests not yet executed; CI validation pending. Details: `docs/P10-1765.md`.
+
+## P10-1766 — Reuse append descriptor metadata
+
+Successful Append now captures metadata from its already-open, verified descriptor after sync, then validates path identity with Lstat/SameFile. This avoids reopening the journal solely to refresh the cache while retaining symlink/replacement defenses. The existing fault-injection interface remains compatible with test doubles lacking Stat. Tests are committed but not executed in this session. Details: `docs/P10-1766.md`.
