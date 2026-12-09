@@ -100,3 +100,45 @@ func TestCompareJoinExecutionOutcomesRequiresDistinctIdentities(t *testing.T) {
 		t.Fatal("expected same plan and execution identities to be rejected")
 	}
 }
+
+
+func TestDecideJoinExecutionOutcomeAppliesRollbackThresholds(t *testing.T) {
+	tests := []struct {
+		name string
+		comparison JoinExecutionOutcomeComparison
+		policy JoinExecutionOutcomePolicy
+		accept bool
+		rollback bool
+	}{
+		{name:"strong improvement", comparison:JoinExecutionOutcomeComparison{Classification:"improvement", ChangePercent:-20, ChangePercentDefined:true}, policy:JoinExecutionOutcomePolicy{MinImprovementPercent:10}, accept:true},
+		{name:"weak improvement", comparison:JoinExecutionOutcomeComparison{Classification:"improvement", ChangePercent:-5, ChangePercentDefined:true}, policy:JoinExecutionOutcomePolicy{MinImprovementPercent:10}, accept:false, rollback:true},
+		{name:"tolerated regression", comparison:JoinExecutionOutcomeComparison{Classification:"regression", ChangePercent:5, ChangePercentDefined:true}, policy:JoinExecutionOutcomePolicy{MaxRegressionPercent:5}, accept:true},
+		{name:"excessive regression", comparison:JoinExecutionOutcomeComparison{Classification:"regression", ChangePercent:6, ChangePercentDefined:true}, policy:JoinExecutionOutcomePolicy{MaxRegressionPercent:5}, accept:false, rollback:true},
+		{name:"zero baseline increase", comparison:JoinExecutionOutcomeComparison{Classification:"regression", ChangePercentDefined:false}, policy:JoinExecutionOutcomePolicy{}, accept:false, rollback:true},
+		{name:"neutral", comparison:JoinExecutionOutcomeComparison{Classification:"neutral", ChangePercentDefined:true}, policy:JoinExecutionOutcomePolicy{}, accept:true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			decision, err := DecideJoinExecutionOutcome(test.comparison, test.policy)
+			if err != nil { t.Fatal(err) }
+			if decision.AcceptCandidate != test.accept || decision.RollbackToBaseline != test.rollback || decision.Reason == "" {
+				t.Fatalf("decision = %+v", decision)
+			}
+		})
+	}
+}
+
+func TestDecideJoinExecutionOutcomeRejectsInvalidPolicyAndClassification(t *testing.T) {
+	if _, err := DecideJoinExecutionOutcome(
+		JoinExecutionOutcomeComparison{Classification:"neutral", ChangePercentDefined:true},
+		JoinExecutionOutcomePolicy{MaxRegressionPercent:10001},
+	); err == nil {
+		t.Fatal("expected unreasonable threshold error")
+	}
+	if _, err := DecideJoinExecutionOutcome(
+		JoinExecutionOutcomeComparison{Classification:"unknown", ChangePercentDefined:true},
+		JoinExecutionOutcomePolicy{},
+	); err == nil {
+		t.Fatal("expected unknown classification error")
+	}
+}
