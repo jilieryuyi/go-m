@@ -65,6 +65,9 @@ func TestFrontierExplainIncludesBoundedCandidateRejectionReasons(t *testing.T) {
 	if !reflect.DeepEqual(first.CandidateDecisions, second.CandidateDecisions) {
 		t.Fatal("candidate decisions are not deterministic")
 	}
+	if len(first.CandidateDecisions) == 0 && first.OmittedCandidateDecisions == 0 {
+		t.Fatalf("expected at least one observed candidate rejection: %+v", first)
+	}
 	if len(first.CandidateDecisions) > first.CandidateDecisionLimit ||
 		first.CandidateDecisionLimit != joinOrderFrontierExplainCandidateDecisionLimit {
 		t.Fatalf("candidate decision bound violated: %+v", first)
