@@ -72,6 +72,21 @@ func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutio
 	if calibration.TimestampedSampleCount < 0 || calibration.TimestampedSampleCount > calibration.SampleCount {
 		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration timestamped sample count is outside the sample count")
 	}
+	if calibration.OldestObservedAt.IsZero() != calibration.LatestObservedAt.IsZero() {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration timestamp bounds must either both be present or both be absent")
+	}
+	if calibration.TimestampedSampleCount == 0 &&
+		(!calibration.OldestObservedAt.IsZero() || !calibration.LatestObservedAt.IsZero()) {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration has timestamp bounds but no timestamped samples")
+	}
+	if calibration.TimestampedSampleCount == calibration.SampleCount &&
+		(calibration.OldestObservedAt.IsZero() || calibration.LatestObservedAt.IsZero()) {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration is missing timestamp bounds for fully timestamped samples")
+	}
+	if !calibration.OldestObservedAt.IsZero() &&
+		calibration.LatestObservedAt.Before(calibration.OldestObservedAt) {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration latest observation precedes its oldest observation")
+	}
 	seen := make(map[string]struct{}, len(calibration.ExecutionIDs))
 	for _, id := range calibration.ExecutionIDs {
 		if id == "" {
