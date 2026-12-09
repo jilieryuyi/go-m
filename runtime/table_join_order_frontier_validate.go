@@ -413,8 +413,13 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			(last.EstimatedRows == decision.EstimatedRows && last.EstimatedWork == decision.EstimatedWork) {
 			return fmt.Errorf("Pareto dominator estimates do not strictly dominate the candidate")
 		}
-		if len(decision.DominatorAncestry) > joinOrderFrontierExplainAncestryDepthLimit {
-			return fmt.Errorf("dominator ancestry exceeds its depth limit")
+		wantDominatorSteps := len(decision.RelationOrder)
+		if wantDominatorSteps > joinOrderFrontierExplainAncestryDepthLimit {
+			wantDominatorSteps = joinOrderFrontierExplainAncestryDepthLimit
+		}
+		if len(decision.DominatorAncestry) != wantDominatorSteps ||
+			decision.OmittedDominatorAncestrySteps != len(decision.RelationOrder)-wantDominatorSteps {
+			return fmt.Errorf("dominator ancestry does not match its depth limit")
 		}
 		subset := make(map[int]struct{}, len(decision.RelationOrder))
 		for _, relationIndex := range decision.RelationOrder {
@@ -424,6 +429,9 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 		for index, step := range decision.DominatorAncestry {
 			if err := validateJoinOrderAncestryStep(step, len(relations), len(predicates)); err != nil {
 				return fmt.Errorf("dominator ancestry step %d: %w", index, err)
+			}
+			if step.RelationName != relations[step.RelationIndex].Name {
+				return fmt.Errorf("dominator ancestry step %d has a mismatched relation name", index)
 			}
 			if _, exists := subset[step.RelationIndex]; !exists {
 				return fmt.Errorf("dominator ancestry step %d is outside the candidate relation subset", index)
