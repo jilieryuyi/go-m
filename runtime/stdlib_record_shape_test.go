@@ -605,7 +605,7 @@ func TestRecordRemoveAndSelectFieldsRandomizedDifferential(t *testing.T) {
 // including checkpoints inside large Record shape-operation loops.
 type cancelAfterErrContext struct {
 	stdcontext.Context
-	cancel context.CancelFunc
+	cancel stdcontext.CancelFunc
 	checks int32
 	after int32
 }
