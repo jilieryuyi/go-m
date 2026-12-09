@@ -31,13 +31,23 @@ func BuildJoinOrderExplainReportWithFrontier(
 	}
 	report.SchemaVersion = 2
 	frontierCopy := frontier
-	frontierCopy.Decisions = append([]JoinOrderFrontierDecision(nil), frontier.Decisions...)
-	for i := range frontierCopy.Decisions {
-		frontierCopy.Decisions[i].SubsetRelationIndexes = append([]int(nil), frontier.Decisions[i].SubsetRelationIndexes...)
+	if frontier.Decisions != nil {
+		frontierCopy.Decisions = make([]JoinOrderFrontierDecision, len(frontier.Decisions))
+		copy(frontierCopy.Decisions, frontier.Decisions)
 	}
-	frontierCopy.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), frontier.CandidateDecisions...)
+	for i := range frontierCopy.Decisions {
+		if frontier.Decisions[i].SubsetRelationIndexes != nil {
+			frontierCopy.Decisions[i].SubsetRelationIndexes = append([]int{}, frontier.Decisions[i].SubsetRelationIndexes...)
+		}
+	}
+	if frontier.CandidateDecisions != nil {
+		frontierCopy.CandidateDecisions = make([]JoinOrderFrontierCandidateDecision, len(frontier.CandidateDecisions))
+		copy(frontierCopy.CandidateDecisions, frontier.CandidateDecisions)
+	}
 	for i := range frontierCopy.CandidateDecisions {
-		frontierCopy.CandidateDecisions[i].RelationOrder = append([]int(nil), frontier.CandidateDecisions[i].RelationOrder...)
+		if frontier.CandidateDecisions[i].RelationOrder != nil {
+			frontierCopy.CandidateDecisions[i].RelationOrder = append([]int{}, frontier.CandidateDecisions[i].RelationOrder...)
+		}
 	}
 	report.Frontier = &frontierCopy
 	return report, nil
