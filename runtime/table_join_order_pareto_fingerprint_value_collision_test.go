@@ -200,6 +200,40 @@ func makeFingerprintDensityBenchmarkStates(size, groupCount int) map[string]join
 	return states
 }
 
+func TestJoinOrderParetoFlatGroupsUseDeterministicTypedOrdering(t *testing.T) {
+	states := makeFingerprintDensityBenchmarkStates(256, 16)
+	stats := new(joinOrderParetoPruneStats)
+	groups := buildJoinOrderParetoFlatCompatibilityGroups(states, stats)
+	if len(groups.entries) != len(states) {
+		t.Fatalf("flat grouping returned %d entries, want %d", len(groups.entries), len(states))
+	}
+	if stats.SummaryBuilds != len(states) {
+		t.Fatalf("built %d summaries, want one per candidate (%d)", stats.SummaryBuilds, len(states))
+	}
+	if stats.SortComparisons == 0 {
+		t.Fatal("typed sort did not report any comparisons")
+	}
+	for i := 1; i < len(groups.entries); i++ {
+		previous, current := groups.entries[i-1], groups.entries[i]
+		if joinOrderParetoCompatibilityKeyLess(current.groupKey, previous.groupKey) {
+			t.Fatalf("entry %d is ordered before its predecessor by compatibility key", i)
+		}
+		if previous.groupKey == current.groupKey && previous.key >= current.key {
+			t.Fatalf("group keys are not strictly ordered: %q then %q", previous.key, current.key)
+		}
+	}
+	for _, group := range groups.groups {
+		if group.start < 0 || group.end > len(groups.entries) || group.start >= group.end {
+			t.Fatalf("invalid flat group range: %+v", group)
+		}
+		for i := group.start + 1; i < group.end; i++ {
+			if groups.entries[i].groupKey != groups.entries[group.start].groupKey {
+				t.Fatalf("group range %+v contains mixed compatibility keys", group)
+			}
+		}
+	}
+}
+
 func TestJoinOrderParetoNestedFingerprintKeepsEquivalentKeySetsTogether(t *testing.T) {
 	seed := uint64(0x8f31a2c7d94e650b)
 	next := func() uint64 {
