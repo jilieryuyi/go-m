@@ -41,12 +41,13 @@ func TestCompareJoinExecutionOutcomesClassifiesMeasuredWork(t *testing.T) {
 		candidate uint64
 		classification string
 		change int64
+		changeDefined bool
 	}{
-		{name:"improvement", baseline:100, candidate:75, classification:"improvement", change:-25},
-		{name:"regression", baseline:100, candidate:125, classification:"regression", change:25},
-		{name:"neutral", baseline:100, candidate:100, classification:"neutral", change:0},
-		{name:"both zero", baseline:0, candidate:0, classification:"neutral", change:0},
-		{name:"zero baseline", baseline:0, candidate:1, classification:"regression", change:100},
+		{name:"improvement", baseline:100, candidate:75, classification:"improvement", change:-25, changeDefined:true},
+		{name:"regression", baseline:100, candidate:125, classification:"regression", change:25, changeDefined:true},
+		{name:"neutral", baseline:100, candidate:100, classification:"neutral", change:0, changeDefined:true},
+		{name:"both zero", baseline:0, candidate:0, classification:"neutral", change:0, changeDefined:false},
+		{name:"zero baseline", baseline:0, candidate:1, classification:"regression", change:0, changeDefined:false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -54,7 +55,7 @@ func TestCompareJoinExecutionOutcomesClassifiesMeasuredWork(t *testing.T) {
 			candidate := outcomeTestReport("candidate-plan", "candidate-exec", []int{2,0,1}, []uint64{test.candidate,0})
 			result, err := CompareJoinExecutionOutcomes(baseline, candidate)
 			if err != nil { t.Fatal(err) }
-			if result.Classification != test.classification || result.ChangePercent != test.change {
+			if result.Classification != test.classification || result.ChangePercent != test.change || result.ChangePercentDefined != test.changeDefined {
 				t.Fatalf("comparison = %+v, want %s at %d%%", result, test.classification, test.change)
 			}
 			if result.Baseline.CandidatePairs != test.baseline || result.Candidate.CandidatePairs != test.candidate {
