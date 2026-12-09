@@ -28,6 +28,11 @@ type JoinOrderStageFeedbackDiagnostic struct {
 	Status JoinOrderStageFeedbackDiagnosticStatus
 	OriginalWeightPercent uint64
 	EffectiveWeightPercent uint64
+	// OptimizerWeightPercent is the post-accuracy confidence weight. It is
+	// populated by repository-backed orchestration after historical accuracy
+	// has been evaluated; standalone freshness diagnostics leave it at zero.
+	OptimizerWeightPercent uint64
+	RejectedByAccuracy bool
 	Age time.Duration
 	MatchedPlanStage int
 }
