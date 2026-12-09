@@ -1,3 +1,4 @@
+- [P10-1849 — Reuse RenameFields name index for collision validation](docs/P10-1849.md)
 - [P10-1848 — Unified Record.TransformFields name index](docs/P10-1848.md)
 - [P10-1847 — Improve large Record.ReorderFields complexity and cancellation responsiveness](docs/P10-1847.md)
 - [P10-1846 — Atomically reserve RemoveFields and SelectFields workspaces](docs/P10-1846.md)
