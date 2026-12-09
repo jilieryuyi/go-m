@@ -1,3 +1,9 @@
+## P10-1880 — EOF and panic-boundary lifecycle consistency
+
+Added cross-wrapper regressions for EOF cleanup failures and upstream Next panics across validating, filter, fused filter, project-filter, filter-project, transform, distinct, and project-distinct iterators. Tests verify stable terminal-error replay through Next and Close, preserve cleanup causes, and assert upstream Close runs exactly once. No production change was justified by this audit. Details: docs/P10-1880.md.
+
+Local Go tests, race detector, and vet have not been executed; no passing validation is claimed.
+
 ## P10-1879 — Consistent terminal-error replay across iterator wrappers
 
 Fixed repeated-Close behavior in validating, filter, fused filter, project-filter, filter-project, transform, project-distinct, and distinct iterators. They now replay a cached terminal operation-plus-cleanup error consistently with Next after termination. Added source-error plus Close-error regression coverage for validating, filter, and transform wrappers. See `docs/P10-1879.md`.
