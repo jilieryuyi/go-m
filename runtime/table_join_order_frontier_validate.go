@@ -448,6 +448,8 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			subset[relationIndex] = struct{}{}
 		}
 		seenDominatorRelations := make(map[int]struct{}, len(decision.DominatorAncestry))
+		seenDominatorSignatures := make(map[string]struct{}, len(decision.DominatorAncestry))
+		dominatorOffset := len(decision.RelationOrder) - len(decision.DominatorAncestry)
 		for index, step := range decision.DominatorAncestry {
 			if err := validateJoinOrderAncestryStep(step, len(relations), len(predicates)); err != nil {
 				return fmt.Errorf("dominator ancestry step %d: %w", index, err)
@@ -458,10 +460,17 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			if _, exists := subset[step.RelationIndex]; !exists {
 				return fmt.Errorf("dominator ancestry step %d is outside the candidate relation subset", index)
 			}
+			if step.RelationIndex != decision.RelationOrder[dominatorOffset+index] {
+				return fmt.Errorf("dominator ancestry step %d is not in candidate path order", index)
+			}
 			if _, exists := seenDominatorRelations[step.RelationIndex]; exists {
 				return fmt.Errorf("dominator ancestry repeats relation index %d", step.RelationIndex)
 			}
+			if _, exists := seenDominatorSignatures[step.Signature]; exists {
+				return fmt.Errorf("dominator ancestry repeats signature %q", step.Signature)
+			}
 			seenDominatorRelations[step.RelationIndex] = struct{}{}
+			seenDominatorSignatures[step.Signature] = struct{}{}
 		}
 		if err := validateJoinOrderDominatorAncestryPredicateCoverage(
 			decision.DominatorAncestry, decision.RelationOrder, decision.OmittedDominatorAncestrySteps, predicates, len(relations),
