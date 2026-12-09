@@ -1,3 +1,10 @@
+# P10-1634 — Defer signature generation in reservation tie-breaks
+
+- [x] Compare stable scalar state rank before generating candidate signatures.
+- [x] Generate and memoize signatures only when all rank fields tie.
+- [x] Preserve the existing lexical-signature tie-break semantics.
+- [ ] Run reservation reference/differential tests, full runtime tests, race detector, vet, and benchmarks on a functioning Go runner.
+
 # P10-1633 — Independently verify overflow-safe skew reservation
 
 - [x] Build a frontier where the NDV and minimum-skew winners are different candidates.
