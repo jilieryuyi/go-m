@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"time"
 )
 
 const maxJoinAdaptiveDecisionRecordBytes = 16 << 20
@@ -55,18 +56,20 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 		return nil
 	}
 	store := &JoinAdaptiveDecisionStore{}
-	file, err := os.Open(repository.path)
+	contents, err := os.ReadFile(repository.path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			repository.store = store
 			repository.loaded = true
 			return nil
 		}
-		return fmt.Errorf("open Join adaptive decision file: %w", err)
+		return fmt.Errorf("read Join adaptive decision file: %w", err)
 	}
-	defer file.Close()
+	if len(contents) > 0 && contents[len(contents)-1] != '\n' {
+		return fmt.Errorf("Join adaptive decision file has an unterminated final JSONL record")
+	}
 
-	scanner := bufio.NewScanner(file)
+	scanner := bufio.NewScanner(bytes.NewReader(contents))
 	scanner.Buffer(make([]byte, 64*1024), maxJoinAdaptiveDecisionRecordBytes)
 	lineNumber := 0
 	for scanner.Scan() {
