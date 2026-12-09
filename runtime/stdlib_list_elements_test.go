@@ -120,3 +120,26 @@ func TestStandardLibraryListSingleRejectsNonSingletonWithoutDefault(t *testing.T
 		})
 	}
 }
+
+
+func TestListElementImplementationsRejectMissingArgumentsWithoutPanic(t *testing.T) {
+	functions := listElementFunctions()
+	tests := []struct {
+		name string
+		fn   *NativeFunction
+	}{
+		{name: "List.First", fn: functions[0]},
+		{name: "List.Last", fn: functions[1]},
+		{name: "List.Item", fn: functions[2]},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if test.fn.Contextual == nil {
+				t.Fatal("expected contextual implementation")
+			}
+			if _, err := test.fn.Contextual(nil, NewEvaluationContext()); err == nil {
+				t.Fatal("missing arguments returned nil error")
+			}
+		})
+	}
+}
