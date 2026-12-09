@@ -21,6 +21,9 @@ const maxJoinAdaptiveDecisionRecordBytes = 16 << 20
 // Operations coordinate through the shared WAL writer-lifecycle gate on Linux; on other platforms, cross-instance coordination is not guaranteed.
 type FileJoinAdaptiveDecisionRepository struct {
 	mu sync.Mutex
+	// acquireGate is an internal seam for deterministic coordination-failure tests.
+	// Production repositories use the platform lifecycle gate when it is nil.
+	acquireGate func(string) (func() error, error)
 	path string
 	loaded bool
 	store *JoinAdaptiveDecisionStore
@@ -108,7 +111,11 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 // other instances/processes that use the same journal directory, then rebuilds
 // the in-memory index from the current file contents. Call with repository.mu held.
 func (repository *FileJoinAdaptiveDecisionRepository) acquireFileGateAndRefreshLocked() (func() error, error) {
-	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(filepath.Dir(repository.path))
+	acquireGate := repository.acquireGate
+	if acquireGate == nil {
+		acquireGate = acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1
+	}
+	release, err := acquireGate(filepath.Dir(repository.path))
 	if err != nil {
 		return nil, fmt.Errorf("acquire Join adaptive decision file gate: %w", err)
 	}
