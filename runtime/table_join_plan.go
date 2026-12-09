@@ -3262,7 +3262,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			connectingScratch = connecting
 
 			first := predicates[connecting[0]]
-			leftKeys, rightKeys, _ := joinOrderPredicateKeys(first)
+			firstKeys := preparedPredicateKeys[connecting[0]]
+			leftKeys, rightKeys := firstKeys.left, firstKeys.right
 			existing := first.LeftRelation
 			existingKeys, newKeys := leftKeys, rightKeys
 			if first.LeftRelation == candidate {
@@ -3370,8 +3371,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				for _, predicateIndex := range connecting[1:] {
 					if redundantConnectingEqualities[predicateIndex] { continue }
 					predicate := predicates[predicateIndex]
-					pLeft, pRight, valid := joinOrderPredicateKeys(predicate)
-					if !valid || len(pLeft) != 1 || len(pRight) != 1 {
+					predicateKeys := preparedPredicateKeys[predicateIndex]
+					pLeft, pRight := predicateKeys.left, predicateKeys.right
+					if !predicateKeys.valid || len(pLeft) != 1 || len(pRight) != 1 {
 						eligible = false
 						break
 					}
@@ -3441,7 +3443,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				predicate := predicates[predicateIndex]
 				redundantEquality := redundantConnectingEqualities[predicateIndex]
 				if !redundantEquality { additionalEqualityFilter = true }
-				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
+				predicateKeys := preparedPredicateKeys[predicateIndex]
+				pLeft, pRight := predicateKeys.left, predicateKeys.right
 				priorRelation := predicate.LeftRelation
 				priorKeys, candidateKeys := pLeft, pRight
 				if predicate.LeftRelation == candidate {
