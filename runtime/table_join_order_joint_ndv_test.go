@@ -151,3 +151,40 @@ func TestOptimizeInnerJoinOrderDoesNotReuseSourceJointNDVAfterPrefixJoin(t *test
 		t.Fatalf("multi-stage estimate reused stale joint NDV: got %d, want %d (order %v)", got, want, plan.RelationOrder)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderRejectsJointNDVWhenCandidateColumnsRepeatNonAdjacent(t *testing.T) {
+	const priorJoint = "a\\x1fb\\x1fc"
+	const candidateJoint = "x\\x1fy\\x1fx"
+	makePrior := func() JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: "prior",
+			Rows: 100,
+			DistinctKeys: map[string]uint64{
+				"a": 10, "b": 10, "c": 10, priorJoint: 100,
+			},
+		}
+	}
+	makeCandidate := func() JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: "candidate",
+			Rows: 100,
+			DistinctKeys: map[string]uint64{
+				"x": 10, "y": 10, candidateJoint: 100,
+			},
+		}
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "a", RightKey: "x"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "b", RightKey: "y"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "c", RightKey: "x"},
+	}
+	plan, err := OptimizeInnerJoinOrder([]JoinOrderRelation{makePrior(), makeCandidate()}, predicates)
+	if err != nil { t.Fatal(err) }
+	// The repeated candidate column is deliberately non-adjacent after sorting
+	// by prefix-side key. Composite NDV cannot describe this non-bijective
+	// column pairing, so retain both marginal equality filters (1000 / 10 / 10).
+	if got, want := plan.EstimatedRowsAfterStep[0], uint64(10); got != want {
+		t.Fatalf("repeated candidate column incorrectly used joint NDV: got %d, want %d (order %v)", got, want, plan.RelationOrder)
+	}
+}
