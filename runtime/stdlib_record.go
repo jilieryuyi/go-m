@@ -191,16 +191,15 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	shorthand := len(operations) == 2 && operations[0].Kind() == KindText && operations[1].Kind() == KindFunction
 	operationCount := len(operations)
 	if shorthand { operationCount = 1 }
-	// parsed, orderedOperations, byName, and the output thunk slice are
-	// independent retained allocations. Reserve their combined upper bound
-	// before creating the first map or closure.
+	// One name-to-operation index serves duplicate detection, source-field
+	// lookup, and missing-field validation. Keeping request order in the
+	// operation slice preserves UseNull append order without a second map.
 	if err := reserveRecordOperationStorage(context, "Record.TransformFields",
-		int64(operationCount), 112,
-		int64(len(fields)), 48,
+		int64(operationCount), 96,
 		int64(len(fields)+operationCount), 96); err != nil {
 		return Value{}, err
 	}
-	parsed := make(map[string]Value, operationCount)
+	operationIndex := make(map[string]int, operationCount)
 	orderedOperations := make([]recordTransformOperation, 0, operationCount)
 	for i := 0; i < operationCount; i++ {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
@@ -214,9 +213,9 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		}
 		name, ok := items[0].Text()
 		if !ok { return Value{}, fmt.Errorf("Record.TransformFields operation %d field name must be text", i) }
-		if _, exists := parsed[name]; exists { return Value{}, fmt.Errorf("Record.TransformFields: field %q has multiple operations", name) }
+		if _, exists := operationIndex[name]; exists { return Value{}, fmt.Errorf("Record.TransformFields: field %q has multiple operations", name) }
 		if items[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Record.TransformFields operation %d transformation must be a function", i) }
-		parsed[name] = items[1]
+		operationIndex[name] = len(orderedOperations)
 		orderedOperations = append(orderedOperations, recordTransformOperation{fieldName:name, transform:items[1]})
 	}
 	policy := "Error"
@@ -224,23 +223,20 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		policy, err = missingFieldPolicy(args[2])
 		if err != nil { return Value{}, err }
 	}
-	byName := make(map[string]struct{}, len(fields))
+	for _, operation := range orderedOperations {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		if _, found := fieldsIndexForTransform(fields, operation.fieldName); !found && policy == "Error" {
+			return Value{}, fmt.Errorf("Record.TransformFields: field %q not found", operation.fieldName)
+		}
+	}
+	out := make([]LazyRecordField, 0, len(fields)+len(orderedOperations))
 	for _, field := range fields {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		byName[field.Name] = struct{}{}
-	}
-	for name := range parsed {
-		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		if _, found := byName[name]; !found && policy == "Error" { return Value{}, fmt.Errorf("Record.TransformFields: field %q not found", name) }
-	}
-	out := make([]LazyRecordField, 0, len(fields)+len(parsed))
-	for _, field := range fields {
-		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		transform, selected := parsed[field.Name]
+		operationPosition, selected := operationIndex[field.Name]
 		if !selected { out = append(out, field); continue }
 		sourceThunk := field.Thunk
 		fieldName := field.Name
-		transformFn := transform
+		transformFn := orderedOperations[operationPosition].transform
 		out = append(out, LazyRecordField{Name:fieldName, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
 			value, forceErr := sourceThunk.Force(ctx)
 			if forceErr != nil { return Value{}, forceErr }
@@ -252,7 +248,7 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	if policy == "UseNull" {
 		for _, operation := range orderedOperations {
 			if err := context.HostContext().Err(); err != nil { return Value{}, err }
-			if _, found := byName[operation.fieldName]; found { continue }
+			if _, found := fieldsIndexForTransform(fields, operation.fieldName); found { continue }
 			transformFn := operation.transform
 			fieldName := operation.fieldName
 			out = append(out, LazyRecordField{Name:fieldName, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
@@ -264,6 +260,13 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	}
 	return lazyRecordValue(out), nil
 }
+func fieldsIndexForTransform(fields []LazyRecordField, name string) (int, bool) {
+	for index, field := range fields {
+		if field.Name == name { return index, true }
+	}
+	return 0, false
+}
+
 func invokeMFunction(function Value, arguments []Value, context *EvaluationContext) (Value, error) {
 	callable, ok := function.Function()
 	if !ok { return Value{}, ErrTypeMismatch }
