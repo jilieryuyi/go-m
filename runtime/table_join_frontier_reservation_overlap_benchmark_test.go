@@ -9,6 +9,8 @@ import (
 // collection scales when many statistics keys resolve to the same few
 // candidates versus a broad set of distinct candidates. Fixture construction
 // is excluded from the timed region.
+var joinOrderFrontierReservationWinnerBenchmarkSink map[string]joinOrderDPState
+
 func BenchmarkJoinOrderReservationWinnerOverlap(b *testing.B) {
 	const (
 		candidateCount = 512
