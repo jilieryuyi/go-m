@@ -1455,3 +1455,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify optimizer output stability across semantically equivalent predicate permutations on a CSR-selected graph.
 - [ ] Extend the same regression to adjacency-selected sparse graphs and parallel predicates.
 - [ ] Validate on a functioning CI runner.
+
+## P10-1447 — Sparse Adjacency plan stability
+
+- [x] Cover optimizer output stability on a sparse graph that selects Adjacency fallback.
+- [x] Include multiple key predicates on each relation pair.
+- [ ] Run the CSR and Adjacency stability tests in CI and verify the full runtime suite.
+- [ ] Add graph-topology permutations (chain, star, branched) to the end-to-end plan stability matrix.
