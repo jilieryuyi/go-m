@@ -72,3 +72,44 @@ func TestFileJoinAdaptiveDecisionRecoveryFailedRollbackRefreshesAllRepositoryCac
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRecoveryTruncateFailureDoesNotServeStaleCaches(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery-truncate-cache-fail-closed.jsonl")
+	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+	recovery, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recovery.Snapshot(record.WorkloadID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := observer.Snapshot(record.WorkloadID); err != nil {
+		t.Fatal(err)
+	}
+
+	original := append(append([]byte(nil), encoded...), '\n')
+	original = append(original, []byte("{\"unfinished\":")...)
+	if err := os.WriteFile(path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	truncateFailure := errors.New("injected malformed-tail truncate failure")
+	recovery.recoveryTruncate = func(*os.File, int64) error { return truncateFailure }
+	repaired, err := recovery.RecoverInterruptedAppend()
+	if repaired || !errors.Is(err, truncateFailure) {
+		t.Fatalf("recovery=(%v, %v), want no mutation and truncate failure", repaired, err)
+	}
+
+	for name, repository := range map[string]*FileJoinAdaptiveDecisionRepository{
+		"recovery": recovery,
+		"observer": observer,
+	} {
+		if history, err := repository.Snapshot(record.WorkloadID); err == nil {
+			t.Fatalf("%s returned stale history %+v despite malformed on-disk tail", name, history)
+		}
+	}
+}
