@@ -2151,3 +2151,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Next, validate the P10-1559 selected-source-index signature cache against an independent reference reservation implementation across generated overlapping/disjoint key domains, empty-statistics candidates, duplicate signatures, and tie cases.
 - Explicitly test the lazy-cache boundary and workspace reuse across NDV/Skew phases; benchmark sparse-winner and many-winner workloads to quantify the allocation trade-off.
 - No production behavior or performance claim is changed by this planning entry. Focused/full tests, race detector, vet, and repeated benchmarks remain unverified until a functioning Go runner is available.
+
+
+## P10-1561 — Signature workspace reuse regression coverage
+
+- Added `runtime/table_join_order_frontier_signature_workspace_reuse_test.go` with deterministic mixed-statistics fixtures, duplicate source states, alternating NDV/Skew reservation modes, changing frontier capacities, and reused-vs-fresh-vs-no-workspace result comparisons.
+- Added a source-state mutation regression case to detect stale source-index signature reuse after a candidate changes between calls.
+- The test commit is pushed; GitHub Actions must complete before treating the test as passing. No benchmark or performance claim is made in this task.
