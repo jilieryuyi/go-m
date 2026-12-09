@@ -75,6 +75,12 @@ type JoinOrderPredicate struct {
 }
 
 func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, bool) {
+	// Each side must use exactly one representation. Silently preferring the
+	// vector form when both are populated can hide caller metadata mistakes.
+	if (len(predicate.LeftKeys) > 0 && predicate.LeftKey != "") ||
+		(len(predicate.RightKeys) > 0 && predicate.RightKey != "") {
+		return nil, nil, false
+	}
 	left, right := predicate.LeftKeys, predicate.RightKeys
 	if len(left) == 0 && predicate.LeftKey != "" { left = []string{predicate.LeftKey} }
 	if len(right) == 0 && predicate.RightKey != "" { right = []string{predicate.RightKey} }
