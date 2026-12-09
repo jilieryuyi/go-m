@@ -28,6 +28,7 @@ type FileJoinAdaptiveDecisionRepository struct {
 	compactionHooks joinAdaptiveDecisionCompactionHooks
 	path string
 	loaded bool
+	loadedFileInfo os.FileInfo
 	store *JoinAdaptiveDecisionStore
 }
 
@@ -65,6 +66,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 	if err != nil {
 		if os.IsNotExist(err) {
 			repository.store = store
+			repository.loadedFileInfo = nil
 			repository.loaded = true
 			return nil
 		}
@@ -105,8 +107,41 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 		return fmt.Errorf("read Join adaptive decision file: %w", err)
 	}
 	repository.store = store
+	repository.loadedFileInfo = info
 	repository.loaded = true
 	return nil
+}
+
+// refreshIfChangedLocked reuses the in-memory index while the journal's file
+// identity, size, and modification time remain unchanged. The caller must
+// hold the shared lifecycle gate as well as repository.mu.
+func (repository *FileJoinAdaptiveDecisionRepository) refreshIfChangedLocked() error {
+	if !repository.loaded {
+		return repository.loadLocked()
+	}
+	info, err := os.Stat(repository.path)
+	if err != nil {
+		if os.IsNotExist(err) && repository.loadedFileInfo == nil {
+			return nil
+		}
+		if os.IsNotExist(err) {
+			repository.loaded = false
+			repository.store = nil
+			repository.loadedFileInfo = nil
+			return repository.loadLocked()
+		}
+		return fmt.Errorf("stat Join adaptive decision file before refresh: %w", err)
+	}
+	if repository.loadedFileInfo != nil &&
+		os.SameFile(repository.loadedFileInfo, info) &&
+		repository.loadedFileInfo.Size() == info.Size() &&
+		repository.loadedFileInfo.ModTime().Equal(info.ModTime()) {
+		return nil
+	}
+	repository.loaded = false
+	repository.store = nil
+	repository.loadedFileInfo = nil
+	return repository.loadLocked()
 }
 
 // refreshAfterRecoveryLocked discards any cached view and reloads the journal
@@ -312,9 +347,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) acquireFileGateAndRefreshL
 	if err != nil {
 		return nil, fmt.Errorf("acquire Join adaptive decision file gate: %w", err)
 	}
-	repository.loaded = false
-	repository.store = nil
-	if err := repository.loadLocked(); err != nil {
+	if err := repository.refreshIfChangedLocked(); err != nil {
 		return nil, errors.Join(err, release())
 	}
 	return release, nil
