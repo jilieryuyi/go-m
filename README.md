@@ -1,3 +1,4 @@
+- [P10-1853 — Pair ReorderFields destinations with lazy fields](docs/P10-1853.md)
 - [P10-1852 — Reuse ReorderFields name index](docs/P10-1852.md)
 - [P10-1851 — Case-sensitive RenameFields collision verification](docs/P10-1851.md)
 - [P10-1850 — Randomized RenameFields missing-policy differential coverage](docs/P10-1850.md)
