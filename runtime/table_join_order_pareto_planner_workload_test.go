@@ -139,6 +139,13 @@ func TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan(t *testing.T) {
 			if diagnostics.CandidatesAfterRetention == 0 {
 				t.Fatalf("diagnostics report no retained candidates: %+v", diagnostics)
 			}
+			if fixture.dense && diagnostics.PrefixEqualityClosureBuilds == 0 {
+				t.Fatalf("dense workload did not build a prefix equality closure: %+v", diagnostics)
+			}
+			if diagnostics.PrefixEqualityClosureCacheHits < 0 ||
+				diagnostics.PrefixEqualityClosureBuilds < 0 {
+				t.Fatalf("invalid prefix closure cache counters: %+v", diagnostics)
+			}
 		})
 	}
 }
@@ -162,10 +169,17 @@ func BenchmarkJoinOrderParetoDiagnosticsOverhead(b *testing.B) {
 					if len(plan.RelationOrder) != relationCount {
 						b.Fatalf("plan has %d relations, want %d", len(plan.RelationOrder), relationCount)
 					}
+					closureBuilds += diagnostics.PrefixEqualityClosureBuilds
+					closureHits += diagnostics.PrefixEqualityClosureCacheHits
+				}
+				if b.N > 0 {
+					b.ReportMetric(float64(closureBuilds)/float64(b.N), "closure-builds/op")
+					b.ReportMetric(float64(closureHits)/float64(b.N), "closure-cache-hits/op")
 				}
 			})
 			b.Run(name+"/with_diagnostics", func(b *testing.B) {
 				b.ReportAllocs()
+				var closureBuilds, closureHits int
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					diagnostics := new(joinOrderFrontierDiagnostics)
