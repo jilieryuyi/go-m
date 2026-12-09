@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"slices"
 	"math/bits"
 	"fmt"
 	"math/big"
@@ -1861,11 +1862,15 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 			groupKey: compatibilityKey, key: key, summary: summary,
 		})
 	}
-	sort.Slice(result.entries, func(i, j int) bool {
+	slices.SortFunc(result.entries, func(a, b joinOrderParetoFlatEntry) int {
 		if stats != nil { stats.SortComparisons++ }
-		a, b := result.entries[i], result.entries[j]
-		if a.groupKey != b.groupKey { return joinOrderParetoCompatibilityKeyLess(a.groupKey, b.groupKey) }
-		return a.key < b.key
+		if a.groupKey != b.groupKey {
+			if joinOrderParetoCompatibilityKeyLess(a.groupKey, b.groupKey) { return -1 }
+			return 1
+		}
+		if a.key < b.key { return -1 }
+		if a.key > b.key { return 1 }
+		return 0
 	})
 	for start := 0; start < len(result.entries); {
 		end := start + 1
