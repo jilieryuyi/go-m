@@ -1800,7 +1800,8 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 ) joinOrderParetoFlatGroups {
 	result := joinOrderParetoFlatGroups{
 		entries: make([]joinOrderParetoFlatEntry, 0, len(states)),
-		groups: make([]joinOrderParetoFlatGroup, 0, len(states)),
+		// Group count is workload-dependent. Let this slice grow with the
+		// actual number of groups instead of reserving one range per candidate.
 	}
 	for key, state := range states {
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
