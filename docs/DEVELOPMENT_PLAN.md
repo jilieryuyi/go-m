@@ -1883,3 +1883,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify explicit removals, protected-slot exclusion, baseline ineligibility, empty-heap behavior, heap ordering, and signature-index consistency after every mutation.
 - [x] Exercise 48 deterministic scenarios with baseline protection both disabled and enabled.
 - [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
+
+
+# P10-1567 — Reservation protection lifecycle
+
+- [x] Cover baseline exclusion from the indexed eviction heap.
+- [x] Verify a kept winner transitions out of eviction eligibility exactly once.
+- [x] Verify repeated winner signals are idempotent and cannot reinsert a protected candidate.
+- [x] Verify reservation skips when all remaining candidates are protected and no legal victim exists.
+- [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
