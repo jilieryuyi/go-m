@@ -664,10 +664,11 @@ func TestOptimizeInnerJoinOrderIsIndependentOfPredicateInputOrder(t *testing.T) 
 
 
 func TestOptimizeInnerJoinOrderMatchesExhaustiveUniqueKeyWorkOracle(t *testing.T) {
-	// Every relation owns a nested prefix of the same unique-key domain.
+	// Eight relations own nested prefixes of the same unique-key domain.
 	// Consequently, joining any connected prefix has exactly the minimum
-	// row count among its members, independent of execution order.
-	rowCounts := []uint64{83, 7, 41, 19, 3, 57}
+	// row count among its members, independent of execution order. Exhaustive
+	// enumeration checks every connected left-deep order in this search space.
+	rowCounts := []uint64{83, 7, 41, 19, 3, 57, 11, 29}
 	relations := make([]JoinOrderRelation, len(rowCounts))
 	predicates := make([]JoinOrderPredicate, 0, len(rowCounts)-1)
 	for i, rows := range rowCounts {
