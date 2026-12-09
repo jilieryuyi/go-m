@@ -2883,13 +2883,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		// bounded source-index cache exists: source.at would compute a
 		// signature before this sparse winner cache could retain it.
 		item := source.stateAt(index)
-		if item.signature == "" {
-			if source.workspace != nil {
-				item.signature = source.workspace.signature(item.state)
-			} else {
-				item.signature = joinOrderStateSignature(item.state)
-			}
+		if item.signature != "" {
+			return item.signature
 		}
+		if source.workspace != nil {
+			return source.workspace.signature(item.state)
+		}
+		item.signature = joinOrderStateSignature(item.state)
 		if selectedSignatures == nil {
 			selectedSignatures = make(map[int]string, 4)
 		}
