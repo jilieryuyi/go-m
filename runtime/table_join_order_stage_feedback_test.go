@@ -170,3 +170,43 @@ func TestJoinExecutionCalibrationRetainsTimestampBoundsOnlyWhenComplete(t *testi
 	calibration,err=CalibrateJoinExecutionFeedback(samples);if err!=nil{t.Fatal(err)}
 	if !calibration.OldestObservedAt.IsZero()||!calibration.LatestObservedAt.IsZero(){t.Fatal("partial timestamp coverage must not claim a complete observation window")}
 }
+
+
+func TestJoinOrderStageFeedbackCarriesCalibrationProvenanceAndDiagnostics(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "A", Rows: 10, DistinctKeys: map[string]uint64{"a": 10}},
+		{Name: "B", Rows: 10, DistinctKeys: map[string]uint64{"b": 10}},
+	}
+	predicates := []JoinOrderPredicate{{LeftRelation: 0, RightRelation: 1, LeftKey: "a", RightKey: "b"}}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil { t.Fatal(err) }
+	base := time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
+	calibration := JoinExecutionCalibration{
+		PlanID: "source-plan", SampleCount: 3,
+		ExecutionIDs: []string{"run-1", "run-2", "run-3"},
+		TimestampedSampleCount: 3,
+		MedianRowsAfterStep: []uint64{20},
+		MinRowsAfterStep: []uint64{19},
+		MaxRowsAfterStep: []uint64{21},
+		OldestObservedAt: base,
+		LatestObservedAt: base.Add(2 * time.Hour),
+	}
+	policy := JoinExecutionCalibrationPolicy{MinSamples: 3, MaxRelativeSpreadPercent: 10}
+	feedback, assessment, err := JoinOrderStageFeedbackFromCalibration(
+		"source-plan", relations, predicates, plan, calibration, policy,
+		JoinExecutionCalibrationApplicationPolicy{MaxObservedWeightPercent: 60, WeightSampleCap: 3},
+	)
+	if err != nil { t.Fatal(err) }
+	if !assessment.Accepted || len(feedback) != 1 { t.Fatalf("assessment/feedback: %+v %+v", assessment, feedback) }
+	stage := feedback[0]
+	if stage.SourcePlanID != "source-plan" || stage.SampleCount != 3 ||
+		stage.TimestampedSampleCount != 3 ||
+		!stage.ObservedAt.Equal(base) || !stage.LatestObservedAt.Equal(base.Add(2*time.Hour)) {
+		t.Fatalf("stage feedback lost source/time provenance: %+v", stage)
+	}
+	if stage.RelativeSpreadPercent != assessment.RelativeSpreadPercent[0] ||
+		stage.MedianRelativeErrorPercent != assessment.MedianRelativeErrorPercent[0] ||
+		stage.CalibrationPolicy != policy || stage.CalibrationReason != assessment.Reason {
+		t.Fatalf("stage feedback lost assessment diagnostics: %+v", stage)
+	}
+}
