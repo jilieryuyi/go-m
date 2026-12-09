@@ -2933,13 +2933,16 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					priorRelation = first.RightRelation
 					priorKeys, candidateKeys = rightKeys, leftKeys
 				}
-				jointPriorKeys := append([]string(nil), priorKeys...)
-				jointCandidateKeys := append([]string(nil), candidateKeys...)
+				type jointKeyPair struct { prior, candidate string }
+				pairs := make([]jointKeyPair, 0, len(connecting))
 				seenPriorKeys := make(map[string]struct{}, len(priorKeys)+len(connecting)-1)
 				seenCandidateKeys := make(map[string]struct{}, len(candidateKeys)+len(connecting)-1)
-				for _, key := range priorKeys { seenPriorKeys[key] = struct{}{} }
-				for _, key := range candidateKeys { seenCandidateKeys[key] = struct{}{} }
 				eligible := len(priorKeys) == 1 && len(candidateKeys) == 1
+				if eligible {
+					seenPriorKeys[priorKeys[0]] = struct{}{}
+					seenCandidateKeys[candidateKeys[0]] = struct{}{}
+					pairs = append(pairs, jointKeyPair{prior: priorKeys[0], candidate: candidateKeys[0]})
+				}
 				for _, predicateIndex := range connecting[1:] {
 					if redundantConnectingEqualities[predicateIndex] { continue }
 					predicate := predicates[predicateIndex]
@@ -2968,8 +2971,19 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					}
 					seenPriorKeys[pPriorKeys[0]] = struct{}{}
 					seenCandidateKeys[pCandidateKeys[0]] = struct{}{}
-					jointPriorKeys = append(jointPriorKeys, pPriorKeys[0])
-					jointCandidateKeys = append(jointCandidateKeys, pCandidateKeys[0])
+					pairs = append(pairs, jointKeyPair{prior: pPriorKeys[0], candidate: pCandidateKeys[0]})
+				}
+				// Statistics vectors have an explicit column order. Sort the
+				// paired columns by the prefix-side name so predicate input
+				// order cannot change the composite-statistics lookup.
+				sort.Slice(pairs, func(i, j int) bool {
+					if pairs[i].prior == pairs[j].prior { return pairs[i].candidate < pairs[j].candidate }
+					return pairs[i].prior < pairs[j].prior
+				})
+				jointPriorKeys := make([]string, len(pairs))
+				jointCandidateKeys := make([]string, len(pairs))
+				for i, pair := range pairs {
+					jointPriorKeys[i], jointCandidateKeys[i] = pair.prior, pair.candidate
 				}
 				if eligible && len(jointPriorKeys) > 1 {
 					priorJointNDV := state.distinct[joinKeyID(priorRelation, joinOrderKeyName(jointPriorKeys))]
