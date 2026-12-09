@@ -184,6 +184,12 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 	for i, field := range fields {
 		index[field.Name] = i
 	}
+	type renamePair struct {
+		oldName string
+		newName string
+	}
+	normalized := make([]renamePair, 0, len(pairs))
+	missingCount := int64(0)
 	renamed := make(map[string]struct{}, len(pairs))
 	for i, pair := range pairs {
 		pairLength, pairErr := pair.ListLengthWithContext(context)
@@ -206,28 +212,32 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 			return Value{}, fmt.Errorf("Record.RenameFields: field %q renamed more than once", oldName)
 		}
 		renamed[oldName] = struct{}{}
-		fieldIndex, found := index[oldName]
-		if !found {
+		if _, found := index[oldName]; !found {
 			switch policy {
 			case "Ignore":
 				continue
 			case "UseNull":
-				// MissingField.UseNull grows the retained output shape after the
-				// initial field/pair reservation. Charge the appended field and
-				// its thunk before allowing the slice to grow.
-				if err := reserveRecordOperationStorage(context, "Record.RenameFields missing-field output", 1, 96); err != nil {
-					return Value{}, err
-				}
-				if err := context.HostContext().Err(); err != nil {
-					return Value{}, err
-				}
-				fields = append(fields, LazyRecordField{Name:newName, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
-				continue
+				missingCount++
 			default:
 				return Value{}, fmt.Errorf("Record.RenameFields: field %q not found", oldName)
 			}
 		}
-		fields[fieldIndex].Name = newName
+		normalized = append(normalized, renamePair{oldName: oldName, newName: newName})
+	}
+	// Reserve every retained UseNull output before mutating the output shape.
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields missing-field output", missingCount, 96); err != nil {
+		return Value{}, err
+	}
+	for _, pair := range normalized {
+		fieldIndex, found := index[pair.oldName]
+		if !found {
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, err
+			}
+			fields = append(fields, LazyRecordField{Name: pair.newName, Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+			continue
+		}
+		fields[fieldIndex].Name = pair.newName
 	}
 	outputNames := make(map[string]struct{}, len(fields))
 	for _, field := range fields {
