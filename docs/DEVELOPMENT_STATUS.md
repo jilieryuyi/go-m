@@ -647,3 +647,8 @@ Extended `ErrInvalidArity` handling to Table.First, Table.Last, Table.StopFoldin
 ## P10-1862 — Table.View callback completion across cancellation
 
 Fixed a retry-safety gap in Table.View initialization. Successful OnAccess and GetRows callback results are now committed before cancellation is surfaced to the consumer, preventing side effects or row-source resolution from being replayed on retry. Added regression tests for both callbacks canceling immediately after successful completion. Details: `docs/P10-1862.md`. CI execution remains pending runner availability.
+
+
+## P10-1863 — Validating iterator cancellation boundary
+
+Fixed a missing cancellation check after the upstream iterator returns a row. The validating wrapper now retains the acquired row and returns cancellation to the current caller rather than publishing the row into a canceled turn. A retry with a healthy context receives the retained row without advancing the source again. Regression coverage: `TestValidatingIteratorRetainsRowWhenSourceCancelsBeforePublish`. Details: `docs/P10-1863.md`.
