@@ -156,6 +156,11 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		it.pendingRow = row
 		it.hasPendingRow = true
 	}
+	// An upstream iterator may acquire a row and cancel the consumer before
+	// returning it. Retain the row, but do not publish it to the canceled turn.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	if it.chargedContext != context {
 		if err := context.consumeRows(1); err != nil {
 			if isTransientEvaluationError(err) {
