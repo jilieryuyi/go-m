@@ -247,6 +247,9 @@ type JoinOrderFrontierDecisionGraphStats struct {
 	LeafNodeCount int `json:"leafNodeCount"`
 	IsolatedNodeCount int `json:"isolatedNodeCount"`
 	ConnectedComponentCount int `json:"connectedComponentCount"`
+	LargestComponentNodeCount int `json:"largestComponentNodeCount"`
+	MaxInDegree int `json:"maxInDegree"`
+	MaxOutDegree int `json:"maxOutDegree"`
 	DirectedBackEdgeCount int `json:"directedCycleCount"`
 	EdgeKindCounts map[string]int `json:"edgeKindCounts"`
 	OmittedNodes int `json:"omittedNodes"`
@@ -281,6 +284,8 @@ func AnalyzeJoinOrderFrontierDecisionGraph(graph JoinOrderFrontierDecisionGraph)
 		if in == 0 { stats.RootNodeCount++ }
 		if out == 0 { stats.LeafNodeCount++ }
 		if in == 0 && out == 0 { stats.IsolatedNodeCount++ }
+		if in > stats.MaxInDegree { stats.MaxInDegree = in }
+		if out > stats.MaxOutDegree { stats.MaxOutDegree = out }
 	}
 
 	// Count weakly connected components, treating every edge as undirected.
@@ -299,17 +304,22 @@ func AnalyzeJoinOrderFrontierDecisionGraph(graph JoinOrderFrontierDecisionGraph)
 	for _, node := range graph.Nodes {
 		if visited[node.Signature] { continue }
 		stats.ConnectedComponentCount++
+		componentSize := 0
 		queue := []string{node.Signature}
 		visited[node.Signature] = true
 		for len(queue) > 0 {
 			current := queue[0]
 			queue = queue[1:]
+			componentSize++
 			for _, next := range undirected[current] {
 				if !visited[next] {
 					visited[next] = true
 					queue = append(queue, next)
 				}
 			}
+		}
+		if componentSize > stats.LargestComponentNodeCount {
+			stats.LargestComponentNodeCount = componentSize
 		}
 	}
 
