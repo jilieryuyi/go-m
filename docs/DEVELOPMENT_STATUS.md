@@ -202,3 +202,8 @@ Added a deterministic two-instance regression: recovery pauses after truncating 
 
 
 P10-1747 test refinement: the append-side gate wrapper now signals immediately before entering the production gate acquisition, ensuring the test releases recovery only after the second instance is actually contending for the held gate.
+
+
+## P10-1748 — Stale-instance refresh after post-rename compaction error
+
+Added a repository-level fault-injection regression: instance A compacts six records to a three-record suffix, then receives an injected error after the replacement rename has already made the new journal visible. Instance B, still holding its pre-compaction in-memory view, appends the next sequence. Its normal gate-and-refresh path must reload the replacement before validating the append. Reopen verifies the exact retained suffix plus the new record. Added an internal repository compaction-hook seam; its zero value retains production behavior. This tests process-visible replacement and stale in-process refresh, not power-loss directory durability. Tests remain unexecuted; CI has not provided actionable logs. Details: `docs/P10-1748.md`.
