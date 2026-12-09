@@ -307,6 +307,7 @@ func TestJoinHistogramCompactCountMergeMatchesExpandedReference(t *testing.T) {
 			for frequency, count := range available {
 				if count > 0 { candidates = append(candidates, frequency) }
 			}
+			slices.Sort(candidates)
 			if len(candidates) == 0 { break }
 			frequency := candidates[rng.Intn(len(candidates))]
 			removed[frequency]++
