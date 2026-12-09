@@ -201,16 +201,14 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		return Value{}, err
 	}
 	type transformIndexEntry struct {
-		fieldIndex int
 		operationIndex int
 		hasField bool
 		hasOperation bool
 	}
 	nameIndex := make(map[string]transformIndexEntry, len(fields)+operationCount)
-	for fieldIndex, field := range fields {
+	for _, field := range fields {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		entry := nameIndex[field.Name]
-		entry.fieldIndex = fieldIndex
 		entry.hasField = true
 		nameIndex[field.Name] = entry
 	}
