@@ -1,3 +1,5 @@
+CI follow-up for P10-1775: Actions run 48399459160 reports all five jobs failed. The GitHub Jobs API returned no step details or log URLs for any job, so the failure cause remains unavailable. This does not establish that the new Go tests failed; local `go test`, `go test -race`, and static analysis remain necessary.
+
 ## P10-1775 — Append sync and close failure semantics
 
 Added fault-injection tests for append-time file Sync failure and post-sync Close failure. The sync test verifies successful rollback restores the exact journal bytes and preserves committed history. The close test verifies the ambiguous-but-possibly-durable result is surfaced and an exact retry refreshes disk state without duplicating the record. Details: `docs/P10-1775.md`.
