@@ -2328,3 +2328,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderDiagnosticCompactRankHelperPreservesFirstDuplicateRank`: validates index coverage/uniqueness, comparator monotonicity under a non-identity stable-rank map, and exact first-rank behavior for duplicate signatures.
 - The preceding push workflow for P10-1584 was reported failed, but GitHub returned empty step lists for all five jobs and its log download endpoint returned 404. This indicates the failure cannot currently be attributed to a Go compilation or test assertion; it remains unresolved and must not be described as a passing CI run.
 - No performance result is claimed. Benchmark and Go validation remain pending.
+
+
+## P10-1586 — Share immutable input exact-frequency histograms
+
+- Removed the per-relation deep copy of `KeyFrequencyByValue` buckets when seeding the Join DP state. The planner only reads caller-provided histogram buckets; exact join outputs are separately allocated and then treated as immutable, so copying every input bucket duplicated memory and allocation work without providing branch isolation.
+- Kept the DP-owned outer `valueFrequency` index map: it maps relation/key identities to the shared immutable bucket maps and can be extended independently for derived equality classes.
+- Added `TestOptimizeInnerJoinOrderDoesNotMutateSharedInputHistograms` across a three-relation exact-frequency chain to guard the read-only input contract.
+- Added `BenchmarkJoinOrderExactHistogramInputSharing` for 64, 1,024, and 8,192 buckets with allocation reporting; measurements still need an executable Go runner.
+- This is a targeted removal of O(total input histogram buckets) startup copying. It does not make the caller's maps safe for concurrent mutation; callers must not mutate relation statistics during planning.
+- Validation remains pending. No CI success or measured performance gain is claimed.
