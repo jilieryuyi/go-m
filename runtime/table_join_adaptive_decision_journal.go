@@ -27,6 +27,7 @@ type JoinAdaptiveDecisionRecord struct {
 	WorkloadID string
 	Sequence uint64
 	ObservedAt time.Time
+	LastSwitchAt time.Time
 	IncumbentPlanID string
 	CandidatePlanID string
 	IncumbentExecutionID string
@@ -235,6 +236,7 @@ func (journal *JoinAdaptiveDecisionJournal) observe(
 			working.consecutiveWins = 0
 		}
 	}
+	record.LastSwitchAt = working.lastSwitchAt
 	if persist != nil {
 		if err := persist(record); err != nil {
 			return JoinAdaptiveDecisionRecord{}, fmt.Errorf("persist Join adaptive decision: %w", err)
@@ -312,6 +314,9 @@ func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records [
 			record.Accepted != record.Switched {
 			return fmt.Errorf("Join adaptive decision history has inconsistent evidence at sequence %d", record.Sequence)
 		}
+		if record.LastSwitchAt.After(record.ObservedAt) {
+			return fmt.Errorf("Join adaptive decision history has a future last-switch time at sequence %d", record.Sequence)
+		}
 		if index == 0 {
 			state.incumbentPlanID = record.IncumbentPlanID
 		} else {
@@ -328,13 +333,16 @@ func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records [
 			return fmt.Errorf("Join adaptive decision history repeats candidate execution at sequence %d", record.Sequence)
 		}
 		seenExecutions[executionKey] = struct{}{}
+		if record.LastSwitchAt.Before(state.lastSwitchAt) {
+			return fmt.Errorf("Join adaptive decision history last-switch time regresses at sequence %d", record.Sequence)
+		}
+		state.lastSwitchAt = record.LastSwitchAt
 		if record.Switched {
 			if !record.Accepted || !record.OutcomeDecision.AcceptCandidate ||
 				record.CandidatePlanID == record.IncumbentPlanID {
 				return fmt.Errorf("Join adaptive decision history has invalid switch at sequence %d", record.Sequence)
 			}
 			state.incumbentPlanID = record.CandidatePlanID
-			state.lastSwitchAt = record.ObservedAt
 			state.pendingCandidateID = ""
 			state.consecutiveWins = 0
 		} else if record.ConsecutiveWins > 0 {
