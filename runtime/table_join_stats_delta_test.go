@@ -353,3 +353,25 @@ func TestMergeJoinFrequencyHistogramOutputOwnershipAndNoOpReuse(t *testing.T) {
 		t.Fatalf("unexpected merged histogram: %v", updated)
 	}
 }
+
+
+func TestIsUint64Descending(t *testing.T) {
+	tests := []struct {
+		name string
+		values []uint64
+		want bool
+	}{
+		{name: "empty", values: nil, want: true},
+		{name: "single", values: []uint64{4}, want: true},
+		{name: "descending with duplicates", values: []uint64{9, 7, 7, 2}, want: true},
+		{name: "ascending", values: []uint64{1, 2, 3}, want: false},
+		{name: "late inversion", values: []uint64{9, 8, 3, 4}, want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isUint64Descending(tc.values); got != tc.want {
+				t.Fatalf("isUint64Descending(%v) = %v, want %v", tc.values, got, tc.want)
+			}
+		})
+	}
+}
