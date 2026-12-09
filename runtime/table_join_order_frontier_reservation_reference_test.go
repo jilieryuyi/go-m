@@ -843,3 +843,50 @@ func TestJoinOrderReservationLargeRandomizedFrontiersMatchReference(t *testing.T
 	}
 }
 
+// TestJoinOrderReservationSingleKeyFastPathMatchesReference verifies the
+// allocation-avoiding one-key branch against the independent reservation
+// oracle, including cases where the NDV and skew winners are identical or
+// distinct and where baseline protection changes available eviction slots.
+func TestJoinOrderReservationSingleKeyFastPathMatchesReference(t *testing.T) {
+	for scenario := 0; scenario < 12; scenario++ {
+		candidates := make([]joinOrderDPRankedState, 72)
+		for index := range candidates {
+			rows := uint64(100 + (index*97+scenario*31)%9000)
+			state := joinOrderDPState{
+				work: uint64(1 + (index*7+scenario)%23),
+				rows: rows,
+				order: []int{index % 11, (index*3 + scenario) % 11},
+				confidenceLineage: uint16((index*5 + scenario) % 16),
+				distinct: map[string]uint64{
+					"only-key": uint64(1 + (index*131+scenario*17)%12000),
+				},
+				maxFrequency: map[string]uint64{
+					"only-key": uint64(1 + (index*43+scenario*19)%int(rows)),
+				},
+				feedbackApplied: index != 0,
+			}
+			if index%13 == 0 {
+				state.maxFrequency["only-key"] = 0
+			}
+			candidates[index] = joinOrderDPRankedState{state: state}
+			candidates[index].signature = joinOrderStateSignature(state)
+		}
+		candidates[0].state.feedbackApplied = false
+		candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+		for _, capacity := range []int{3, 8, 24, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{ranked: candidates},
+					capacity, reserveBaseline, nil,
+				)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: single-key fast path differs from reference",
+						scenario, capacity, reserveBaseline)
+				}
+			}
+		}
+	}
+}
+
