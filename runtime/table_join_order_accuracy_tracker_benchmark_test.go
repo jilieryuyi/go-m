@@ -132,3 +132,28 @@ func BenchmarkJoinOrderAccuracyTrackerObserveFullWindow(b *testing.B) {
 		}
 	}
 }
+
+
+// BenchmarkJoinOrderStageFingerprintBatch compares the shared-preparation
+// path with independently rebuilding each ordered prefix fingerprint.
+func BenchmarkJoinOrderStageFingerprintBatch(b *testing.B) {
+	relations, predicates, plan, _ := accuracyBenchmarkFixture(b)
+	b.Run("batched", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if _, err := joinOrderStageFingerprints(relations, predicates, plan.RelationOrder); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("independent-prefix", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			for stage := 1; stage < len(plan.RelationOrder); stage++ {
+				if _, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:stage+1]); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+	})
+}
