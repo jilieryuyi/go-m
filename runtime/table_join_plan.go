@@ -1432,14 +1432,15 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 }
 
 func joinOrderDiscardedSignatureCacheLimit(capacity int) int {
-	limit := capacity * 4
-	if limit < 64 {
-		limit = 64
+	// Apply the cap before multiplication so large capacities cannot overflow
+	// int and wrap into a negative or unexpectedly small cache bound.
+	if capacity >= 1024 {
+		return 4096
 	}
-	if limit > 4096 {
-		limit = 4096
+	if capacity <= 16 {
+		return 64
 	}
-	return limit
+	return capacity * 4
 }
 
 func retainJoinOrderDPFrontierGeneratedWithStableRank(
