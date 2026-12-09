@@ -1,3 +1,4 @@
+- [P10-1430 — Reuse prepared keys throughout Join transitions](docs/P10-1430.md)
 - [P10-1429 — Prepare Join predicate keys once per optimization](docs/P10-1429.md)
 - [P10-1428 — Batched equality candidate evaluation](docs/P10-1428.md)
 - [P10-1427 — Reuse rollback workspace across candidate shapes](docs/P10-1427.md)
