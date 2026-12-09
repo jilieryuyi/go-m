@@ -16,7 +16,7 @@ const maxJoinAdaptiveDecisionRecordBytes = 16 << 20
 
 // FileJoinAdaptiveDecisionRepository stores one JSON decision per line. Each
 // append is synced before it becomes visible through the in-memory index.
-// Use one repository instance per file within a process.
+// Operations coordinate through the shared WAL writer-lifecycle gate on Linux; on other platforms, cross-instance coordination is not guaranteed.
 type FileJoinAdaptiveDecisionRepository struct {
 	mu sync.Mutex
 	path string
