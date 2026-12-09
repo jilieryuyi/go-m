@@ -21,6 +21,13 @@ type TableJoinStatisticsDelta struct {
 // statistics value. It refuses incomplete deltas, underflow, overflow, and
 // any result whose per-vector frequencies do not sum to the new row count.
 func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinStatisticsDelta) (TableJoinStatistics, error) {
+	// Delta arithmetic assumes the current snapshot already represents a
+	// complete, internally consistent set of exact distributions. Validate
+	// that contract before touching a detached copy so malformed snapshots
+	// cannot be silently repaired or partially propagated by an update.
+	if err := ValidateTableJoinStatistics(current); err != nil {
+		return TableJoinStatistics{}, fmt.Errorf("current join statistics are invalid: %w", err)
+	}
 	result := cloneTableJoinStatistics(current)
 	if result.Relation.DistinctKeys == nil {
 		result.Relation.DistinctKeys = make(map[string]uint64)
@@ -117,6 +124,9 @@ func ApplyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		if _, ok := known[key]; !ok { return TableJoinStatistics{}, fmt.Errorf("delta references unknown or incomplete key vector %q", key) }
 	}
 	result.Relation.Rows = newRows
+	if err := ValidateTableJoinStatistics(result); err != nil {
+		return TableJoinStatistics{}, fmt.Errorf("updated join statistics are invalid: %w", err)
+	}
 	return result, nil
 }
 
