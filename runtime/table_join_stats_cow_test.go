@@ -103,9 +103,10 @@ func BenchmarkJoinOrderStatsCopyOnWrite(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			var branch map[string]uint64
 			setJoinOrderStatsValue(&branch, parent, "customer", 1201, 0)
-			for key, value := range map[string]uint64{"new_a": 1, "new_b": 2, "new_c": 3, "new_d": 4} {
-				branch[key] = value
-			}
+			branch["new_a"] = 1
+			branch["new_b"] = 2
+			branch["new_c"] = 3
+			branch["new_d"] = 4
 			if len(branch) != len(parent)+4 {
 				b.Fatal("incomplete branch copy")
 			}
