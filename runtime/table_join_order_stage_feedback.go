@@ -208,13 +208,16 @@ func joinOrderStageFingerprints(
 			sort.Slice(canonical, func(i, j int) bool { return canonical[i] < canonical[j] })
 			histograms[key] = canonical
 		}
+		// These maps are borrowed read-only for the duration of this call.
+		// The payload is encoded synchronously before the function returns, so
+		// cloning map entries here only adds allocation and copy work.
 		identitiesByRelation[relationIndex] = joinOrderStageRelationIdentity{
 			Name: relation.Name,
 			Rows: relation.Rows,
-			DistinctKeys: cloneJoinDistinct(relation.DistinctKeys),
-			MaxKeyFrequency: cloneJoinDistinct(relation.MaxKeyFrequency),
+			DistinctKeys: relation.DistinctKeys,
+			MaxKeyFrequency: relation.MaxKeyFrequency,
 			KeyFrequencyHistogram: histograms,
-			KeyFrequencyByValue: cloneJoinValueFrequencies(relation.KeyFrequencyByValue),
+			KeyFrequencyByValue: relation.KeyFrequencyByValue,
 		}
 	}
 
@@ -240,7 +243,8 @@ func joinOrderStageFingerprints(
 			RightKeys: append([]string(nil), rightKeys...),
 			ResidualSelectivityNumerator: predicate.ResidualSelectivityNumerator,
 			ResidualSelectivityDenominator: predicate.ResidualSelectivityDenominator,
-			ResidualKeyFrequencyByValue: cloneJoinDistinct(predicate.ResidualKeyFrequencyByValue),
+			// Borrow the residual map read-only until synchronous encoding ends.
+			ResidualKeyFrequencyByValue: predicate.ResidualKeyFrequencyByValue,
 		}
 		predicateIncluded[index] = true
 	}
@@ -262,7 +266,7 @@ func joinOrderStageFingerprints(
 	}
 
 	fingerprints := make([]string, 0, len(order)-1)
-	// json.Marshal consumes these slices synchronously. Reuse their backing
+	// The encoder consumes these slices synchronously. Reuse their backing
 	// arrays across stages instead of allocating two new slices per prefix.
 	stagePredicates := make([]joinOrderStagePredicateIdentity, 0, len(predicates))
 	stageRelations := make([]joinOrderStageRelationIdentity, 0, len(order))
