@@ -11,6 +11,11 @@ func TestJoinOrderPredicatePairIndexMatchesAdjacencyScan(t *testing.T) {
 			relations, predicates := makeJoinOrderCompositeBenchmarkInput(relationCount, dense)
 			_ = relations
 			byPair := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+			adjacent := make([][]int, relationCount)
+			for index, predicate := range predicates {
+				adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
+				adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
+			}
 			usePairIndex := shouldUseJoinOrderPredicatePairIndex(relationCount, predicates)
 			if relationCount == 12 && usePairIndex != dense {
 				t.Fatalf("relations=%d dense=%v: pair index selection=%v", relationCount, dense, usePairIndex)
@@ -25,14 +30,7 @@ func TestJoinOrderPredicatePairIndexMatchesAdjacencyScan(t *testing.T) {
 				got := appendJoinOrderConnectingPredicates(nil, candidate, prefix, byPair)
 				hybrid := append([]int(nil), got...)
 				if !usePairIndex {
-					hybrid = appendJoinOrderConnectingPredicatesFromAdjacency(nil, candidate, prefix, func() [][]int {
-						adjacent := make([][]int, relationCount)
-						for index, predicate := range predicates {
-							adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
-							adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
-						}
-						return adjacent
-					}(), predicates)
+					hybrid = appendJoinOrderConnectingPredicatesFromAdjacency(nil, candidate, prefix, adjacent, predicates)
 				}
 				want := make([]int, 0, len(got))
 				inPrefix := make([]bool, relationCount)
