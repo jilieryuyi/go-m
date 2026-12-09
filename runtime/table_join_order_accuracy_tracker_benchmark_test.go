@@ -97,3 +97,38 @@ func BenchmarkJoinOrderAccuracyTrackerObserveParallel(b *testing.B) {
 		}
 	})
 }
+
+
+// BenchmarkJoinOrderAccuracyTrackerObserveFullWindow measures the steady-state
+// path after every stage sample ring and the execution-ID FIFO reach capacity.
+func BenchmarkJoinOrderAccuracyTrackerObserveFullWindow(b *testing.B) {
+	relations, predicates, plan, planID := accuracyBenchmarkFixture(b)
+	tracker, err := NewJoinOrderAccuracyTracker(16)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for i := 0; i < 16; i++ {
+		feedback, feedbackErr := NewJoinExecutionFeedbackForExecution(
+			planID, "warmup-"+strconv.Itoa(i), plan.EstimatedRowsAfterStep,
+		)
+		if feedbackErr != nil {
+			b.Fatal(feedbackErr)
+		}
+		if observeErr := tracker.Observe(planID, relations, predicates, plan, feedback); observeErr != nil {
+			b.Fatal(observeErr)
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		feedback, feedbackErr := NewJoinExecutionFeedbackForExecution(
+			planID, "steady-"+strconv.Itoa(i), plan.EstimatedRowsAfterStep,
+		)
+		if feedbackErr != nil {
+			b.Fatal(feedbackErr)
+		}
+		if observeErr := tracker.Observe(planID, relations, predicates, plan, feedback); observeErr != nil {
+			b.Fatal(observeErr)
+		}
+	}
+}
