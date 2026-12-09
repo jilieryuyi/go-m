@@ -3088,6 +3088,10 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		}
 		// NDV and skew share the future equality-join key. Keep source
 		// indexes rather than copying ranked states into every key winner.
+		// Hoist the histogram-presence check out of the per-key loop: NDV-only
+		// candidates may carry hundreds of keys, but need no frequency probes.
+		maxFrequency := item.state.maxFrequency
+		hasFrequency := len(maxFrequency) != 0
 		for key, ndv := range item.state.distinct {
 			winners := byKey[key]
 			changed := false
@@ -3101,8 +3105,8 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			// NDV-only plans are common when histogram/frequency feedback is
 			// unavailable. Check the map once per candidate rather than doing a
 			// string-key lookup for every distinct statistic in that case.
-			if len(item.state.maxFrequency) != 0 {
-				frequency := item.state.maxFrequency[key]
+			if hasFrequency {
+				frequency := maxFrequency[key]
 				if frequency != 0 && ndv != 0 && item.state.rows != 0 {
 					productHigh, productLow := bits.Mul64(frequency, ndv)
 					comparison := -1
