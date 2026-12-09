@@ -1655,3 +1655,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Cover nil/empty and populated histograms with regression tests.
 - [x] Add allocation-reporting benchmarks across empty, singleton, medium, and large histograms.
 - [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
+
+
+## P10-1501 — Fully canceled histogram delta fast path
+
+- [x] Detect exact equality between removed and added frequency multiplicity maps.
+- [x] Preserve zero-multiplicity validation before returning the unchanged histogram.
+- [x] Preserve detached-result ownership for fully canceled deltas.
+- [x] Add regression tests and allocation-reporting benchmarks across distinct-frequency cardinalities.
+- [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
