@@ -89,14 +89,17 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	if report.PeakCandidates < peakCandidates {
 		return fmt.Errorf("Join frontier peak candidate count is below a recorded retention decision")
 	}
-	if report.ParetoPrunedCandidates != paretoPrunedTotal {
-		return fmt.Errorf("Join frontier Pareto-pruned aggregate does not match retention decisions")
+	// RetentionEvents intentionally records only capacity-truncated subsets,
+	// while the aggregate counters include every processed subset. The event
+	// totals are therefore lower bounds, not exact global totals.
+	if report.ParetoPrunedCandidates < paretoPrunedTotal {
+		return fmt.Errorf("Join frontier Pareto-pruned aggregate is below recorded retention events")
 	}
-	if report.CandidatesBeforeRetention != candidatesBeforeRetentionTotal {
-		return fmt.Errorf("Join frontier pre-retention aggregate does not match retention decisions")
+	if report.CandidatesBeforeRetention < candidatesBeforeRetentionTotal {
+		return fmt.Errorf("Join frontier pre-retention aggregate is below recorded retention events")
 	}
-	if report.CandidatesAfterRetention != candidatesAfterRetentionTotal {
-		return fmt.Errorf("Join frontier post-retention aggregate does not match retention decisions")
+	if report.CandidatesAfterRetention < candidatesAfterRetentionTotal {
+		return fmt.Errorf("Join frontier post-retention aggregate is below recorded retention events")
 	}
 
 	for index, decision := range report.CandidateDecisions {
