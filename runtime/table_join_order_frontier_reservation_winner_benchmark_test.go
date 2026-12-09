@@ -509,3 +509,85 @@ func BenchmarkJoinOrderFrontierReservationKeyOverlapSweep(b *testing.B) {
 		}
 	}
 }
+
+
+var joinOrderFrontierReservationCapacityBenchmarkSink map[string]struct{}
+
+// BenchmarkJoinOrderFrontierReservationCapacityStrategies isolates the
+// allocation trade-off behind winner-map sizing. The exact-union variants
+// include the cost of scanning candidate key maps; the oracle variant uses
+// the fixture's known union cardinality and is only a lower-bound reference.
+func BenchmarkJoinOrderFrontierReservationCapacityStrategies(b *testing.B) {
+	for _, count := range []int{1024, 4096} {
+		for _, keysPerCandidate := range []int{4, 16} {
+			for _, overlapPercent := range []int{0, 25, 50, 75, 100} {
+				states := joinOrderFrontierReservationOverlapRatioStates(count, keysPerCandidate, overlapPercent)
+				sharedKeys := keysPerCandidate * overlapPercent / 100
+				exactUnion := sharedKeys + count*(keysPerCandidate-sharedKeys)
+				upperBound := count * keysPerCandidate
+				name := fmt.Sprintf("states_%05d/keys_%02d/overlap_%03d", count, keysPerCandidate, overlapPercent)
+				b.Run(name+"/first_candidate_capacity", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						seen := make(map[string]struct{}, keysPerCandidate)
+						for _, state := range states {
+							for key := range state.distinct {
+								seen[key] = struct{}{}
+							}
+						}
+						joinOrderFrontierReservationCapacityBenchmarkSink = seen
+					}
+				})
+				b.Run(name+"/summed_upper_bound_capacity", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						seen := make(map[string]struct{}, upperBound)
+						for _, state := range states {
+							for key := range state.distinct {
+								seen[key] = struct{}{}
+							}
+						}
+						joinOrderFrontierReservationCapacityBenchmarkSink = seen
+					}
+				})
+				b.Run(name+"/exact_union_oracle_capacity", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						seen := make(map[string]struct{}, exactUnion)
+						for _, state := range states {
+							for key := range state.distinct {
+								seen[key] = struct{}{}
+							}
+						}
+						joinOrderFrontierReservationCapacityBenchmarkSink = seen
+					}
+				})
+				b.Run(name+"/count_union_then_allocate", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						counted := make(map[string]struct{}, keysPerCandidate)
+						for _, state := range states {
+							for key := range state.distinct {
+								counted[key] = struct{}{}
+							}
+						}
+						seen := make(map[string]struct{}, len(counted))
+						for key := range states[0].distinct {
+							seen[key] = struct{}{}
+						}
+						for _, state := range states[1:] {
+							for key := range state.distinct {
+								seen[key] = struct{}{}
+							}
+						}
+						joinOrderFrontierReservationCapacityBenchmarkSink = seen
+					}
+				})
+			}
+		}
+	}
+}
