@@ -515,12 +515,15 @@ type joinOrderPredicateExpansionCase struct {
 
 func makeJoinOrderPredicateExpansionCases(relationCount int) []joinOrderPredicateExpansionCase {
 	cases := make([]joinOrderPredicateExpansionCase, 0, relationCount*3)
-	lengths := []int{2, (relationCount - 1) / 2, relationCount - 1}
+	lengths := make([]int, 0, 3)
+	for _, candidateLength := range []int{2, (relationCount - 1) / 2, relationCount - 1} {
+		if candidateLength < 1 { continue }
+		duplicate := false
+		for _, existingLength := range lengths { if existingLength == candidateLength { duplicate = true; break } }
+		if !duplicate { lengths = append(lengths, candidateLength) }
+	}
 	for candidate := 0; candidate < relationCount; candidate++ {
 		for _, prefixLength := range lengths {
-			if prefixLength < 1 {
-				continue
-			}
 			prefix := make([]int, 0, prefixLength)
 			for offset := 1; offset <= prefixLength; offset++ {
 				prefix = append(prefix, (candidate+offset)%relationCount)
