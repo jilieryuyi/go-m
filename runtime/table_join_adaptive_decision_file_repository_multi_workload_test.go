@@ -490,3 +490,128 @@ func TestFileJoinAdaptiveDecisionRepositoryMultiWorkloadRefreshAfterPostRenameCo
 		t.Fatalf("journal has %d JSONL records, want 4", got)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRecoveryDirectorySyncFailureRefreshesMultipleWorkloads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "multi-workload-recovery-dir-sync.jsonl")
+	recovery, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 11, 2, 0, 0, 0, time.UTC)
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 100}
+	type workloadFixture struct {
+		name string
+		id string
+		records []JoinAdaptiveDecisionRecord
+	}
+	workloads := []workloadFixture{{name: "alpha"}, {name: "beta"}}
+	for wi := range workloads {
+		workload := &workloads[wi]
+		relations := []int{0, 1, 2}
+		candidateOrder := []int{2, 0, 1}
+		if workload.name == "beta" {
+			relations = []int{0, 1, 3}
+			candidateOrder = []int{3, 0, 1}
+		}
+		journal := &JoinAdaptiveDecisionJournal{}
+		for sequence := 0; sequence < 2; sequence++ {
+			base := outcomeTestReport("recovery-base-"+workload.name, fmtDecisionID("recovery-base-"+workload.name, sequence), relations, []uint64{100, 0})
+			candidate := outcomeTestReport("recovery-candidate-"+workload.name, fmtDecisionID("recovery-candidate-"+workload.name, sequence), candidateOrder, []uint64{80, 0})
+			record, observeErr := journal.Observe(base, candidate, now.Add(time.Duration(sequence)*time.Minute), policy)
+			if observeErr != nil {
+				t.Fatalf("observe %s sequence %d: %v", workload.name, sequence+1, observeErr)
+			}
+			workload.records = append(workload.records, record)
+			workload.id = record.WorkloadID
+		}
+		if history, snapshotErr := recovery.Snapshot(workload.id); snapshotErr != nil || len(history) != 0 {
+			t.Fatalf("initial %s recovery snapshot=%+v, err=%v; want empty", workload.name, history, snapshotErr)
+		}
+		if err := writer.AppendBatch(workload.records); err != nil {
+			t.Fatalf("append %s seed batch: %v", workload.name, err)
+		}
+	}
+
+	committed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	torn := append(append([]byte(nil), committed...), []byte("{\"unfinished\":")...)
+	if err := os.WriteFile(path, torn, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	dirSyncFailure := errors.New("injected multi-workload recovery directory sync failure")
+	recovery.recoverySyncDir = func(string) error { return dirSyncFailure }
+	repaired, err := recovery.RecoverInterruptedAppend()
+	if !repaired || !errors.Is(err, dirSyncFailure) {
+		t.Fatalf("recovery=(%v, %v), want repaired=true and directory sync failure", repaired, err)
+	}
+
+	// Recovery repaired the shared journal but failed its directory durability
+	// barrier. Its own cache must nevertheless reflect every workload in the
+	// now-visible committed prefix rather than its earlier empty snapshot.
+	for _, workload := range workloads {
+		history, snapshotErr := recovery.Snapshot(workload.id)
+		if snapshotErr != nil {
+			t.Fatalf("snapshot %s after recovery failure: %v", workload.name, snapshotErr)
+		}
+		if len(history) != 2 {
+			t.Fatalf("%s history length=%d, want 2: %+v", workload.name, len(history), history)
+		}
+		for i, want := range workload.records {
+			if history[i] != want {
+				t.Fatalf("%s history[%d]=%+v, want %+v", workload.name, i, history[i], want)
+			}
+		}
+	}
+
+	// Retry the missing durability barrier on a clean journal. It must not
+	// report another repair, and must retain both workload histories.
+	retrySyncs := 0
+	recovery.recoverySyncDir = func(string) error {
+		retrySyncs++
+		return nil
+	}
+	repaired, err = recovery.RecoverInterruptedAppend()
+	if err != nil {
+		t.Fatalf("retry recovery directory sync: %v", err)
+	}
+	if repaired {
+		t.Fatal("clean retry unexpectedly reported a second repair")
+	}
+	if retrySyncs != 1 {
+		t.Fatalf("retry directory sync count=%d, want 1", retrySyncs)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen multi-workload journal after recovery: %v", err)
+	}
+	for _, workload := range workloads {
+		history, snapshotErr := reopened.Snapshot(workload.id)
+		if snapshotErr != nil {
+			t.Fatalf("reopened snapshot %s: %v", workload.name, snapshotErr)
+		}
+		if len(history) != 2 {
+			t.Fatalf("reopened %s history length=%d, want 2", workload.name, len(history))
+		}
+		for i, want := range workload.records {
+			if history[i] != want {
+				t.Fatalf("reopened %s history[%d]=%+v, want %+v", workload.name, i, history[i], want)
+			}
+		}
+	}
+	finalBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(finalBytes); got != 4 {
+		t.Fatalf("recovered journal has %d JSONL records, want 4", got)
+	}
+}
