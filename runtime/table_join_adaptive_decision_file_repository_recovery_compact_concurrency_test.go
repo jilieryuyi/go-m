@@ -1,9 +1,10 @@
 package runtime
 
 import (
-	"fmt"\n\t"os"\n\t"path/filepath"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
-	"time"
 )
 
 func TestFileJoinAdaptiveDecisionRecoverySerializesConcurrentCompaction(t *testing.T) {
@@ -87,8 +88,11 @@ func TestFileJoinAdaptiveDecisionRecoverySerializesConcurrentCompaction(t *testi
 	if len(history) != 1 || history[0] != records[2] {
 		t.Fatalf("reopened history=%+v, want latest checkpoint %+v", history, records[2])
 	}
-	finalBytes, err := os.ReadFile(path)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif got := countJoinAdaptiveDecisionJSONLLines(finalBytes); got != 1 {
+	finalBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(finalBytes); got != 1 {
 		t.Fatalf("compacted journal has %d rows, want 1", got)
 	}
-	_ = time.Second
 }
