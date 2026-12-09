@@ -1,3 +1,8 @@
+## P10-1719 — Adaptive Join feedback statistics-snapshot invalidation
+
+Added `runtime/table_join_order_feedback_statistics_invalidation_test.go` to verify that historical execution feedback cannot cross a statistics-snapshot boundary. The deterministic matrix independently changes row count, distinct-key count, maximum key frequency, frequency histogram, and per-value frequency distribution; each mutation must change the exact stage fingerprint, and the public adaptive optimizer must reject the old feedback without marking any stage feedback-adjusted. This is regression coverage only; no production policy changed. Test execution remains unverified pending actionable Go runner logs. Details: `docs/P10-1719.md`.
+
+ 
 ## P10-1718 — Adaptive feedback confidence gate differential
 
 Added deterministic tests for combined mean/P95/maximum-error/sample-coverage confidence factors, integer-floor behavior, exact rejection boundaries, and monotonicity as error worsens or sample coverage improves. No production optimizer policy changed. CI validation remains unverified until actionable Go runner logs are available. Details: `docs/P10-1718.md`.
