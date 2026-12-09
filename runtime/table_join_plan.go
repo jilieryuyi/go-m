@@ -276,6 +276,7 @@ type joinOrderDPHistory struct {
 // joinOrderDPLineage is a compact immutable parent link. DP states share
 // prefixes instead of copying full path histories at every transition.
 type joinOrderDPLineage struct {
+	signature string
 	relationIndex int
 	predicateIndexes []int
 	rows uint64
@@ -2898,6 +2899,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
 			nextSignature := signatureWorkspace.signature(next)
+			if diagnostics != nil && next.lineage != nil { next.lineage.signature = nextSignature }
 			current, hasCurrent := states[nextMask][nextSignature]
 			if !hasCurrent || next.work < current.work ||
 				(next.work == current.work && compareJoinOrderByStableRank(next.order, current.order, stableRank) < 0) {
