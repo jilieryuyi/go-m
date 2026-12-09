@@ -271,3 +271,7 @@ Added direct table-driven tests for empty input, multi-chunk files without newli
 ## P10-1764 — Regular-file identity checks for decision journals
 
 Unified normal load and Append with recovery's file-type policy through post-open descriptor/path identity validation. Rejects symlink and non-regular journal paths and detects path replacement between open and check. Added symlink-open and symlink-replacement regressions, including verification that the target bytes remain unchanged. Tests are committed but not executed; CI validation pending. Details: `docs/P10-1764.md`.
+
+## P10-1765 — Refresh cached journal metadata after mutation
+
+Fixed unnecessary full-journal replay after the repository's own Append/Compact mutations: successful mutations now refresh the cached file identity/size/modtime snapshot using the shared regular-file validation helper. If that metadata check fails, the cache is invalidated for safe reload without misreporting an already-durable mutation as failed. Added Append/Compact metadata regression tests. Tests not yet executed; CI validation pending. Details: `docs/P10-1765.md`.
