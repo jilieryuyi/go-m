@@ -44,9 +44,6 @@ func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutio
 	if policy.MaxRelativeSpreadPercent > 10000 {
 		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration maximum spread percent must not exceed 10000")
 	}
-	if policy.MaxMedianRelativeErrorPercent > 1000000 {
-		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration maximum median relative error percent must not exceed 1000000")
-	}
 	if calibration.PlanID == "" {
 		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration requires a plan identity")
 	}
