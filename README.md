@@ -1,3 +1,4 @@
+- [P10-1607 — Direct comparator path for frontier eviction heap](docs/P10-1607.md)
 - [P10-1606 — Frontier eviction heap benchmark coverage](docs/P10-1606.md)
 - [P10-1605 — Reduce repeated stable-rank reads](docs/P10-1605.md)
 - [P10-1604 — Remove redundant stable-rank comparison work](docs/P10-1604.md)
