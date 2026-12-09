@@ -3175,32 +3175,6 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return kept
 	}
 
-	// When every key selects the same source candidate, signature
-	// deduplication and continuation sorting are redundant. Detect this
-	// independently for NDV and skew so a uniform stage can reserve directly,
-	// while a non-uniform stage retains the exact historical ordering.
-	reserveUniformWinner := func(skew bool) bool {
-		winnerIndexPlusOne := 0
-		for _, winners := range byKey {
-			indexPlusOne := winners.highestIndexPlusOne
-			if skew {
-				indexPlusOne = winners.leastSkewIndexPlusOne
-			}
-			if indexPlusOne == 0 {
-				continue
-			}
-			if winnerIndexPlusOne == 0 {
-				winnerIndexPlusOne = indexPlusOne
-			} else if winnerIndexPlusOne != indexPlusOne {
-				return false
-			}
-		}
-		if winnerIndexPlusOne != 0 {
-			reserve(candidateAt(winnerIndexPlusOne - 1))
-		}
-		return true
-	}
-
 	const smallWinnerLimit = 4
 	// Cache signatures by source index across both reservation stages.
 	// A candidate selected by several keys (or by both NDV and skew) has
