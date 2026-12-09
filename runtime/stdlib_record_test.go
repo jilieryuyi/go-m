@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -890,5 +891,41 @@ func TestRecordTableRoundTripDeterministicGeneratedRecords(t *testing.T) {
 		if got, want := converted.String(), original.String(); got != want {
 			t.Fatalf("sample %d round trip = %s, want %s", sample, got, want)
 		}
+	}
+}
+
+
+func TestRecordReorderFieldsLargeReverseOrder(t *testing.T) {
+	const count = 4096
+	fields := make([]LazyRecordField, count)
+	names := make([]Value, count)
+	for i := 0; i < count; i++ {
+		name := fmt.Sprintf("field_%04d", i)
+		fields[i] = LazyRecordField{Name: name, Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}
+		names[count-1-i] = TextValue(name)
+	}
+	result, err := reorderRecordFields([]Value{lazyRecordValue(fields), ListValue(names...)}, nil)
+	if err != nil { t.Fatalf("large reverse ReorderFields: %v", err) }
+	backing, ok := result.recordBackingValue()
+	if !ok || backing.lazyFields == nil { t.Fatal("ReorderFields did not return a lazy record") }
+	if len(backing.lazyFields) != count { t.Fatalf("field count = %d, want %d", len(backing.lazyFields), count) }
+	for i := 0; i < count; i++ {
+		want := fmt.Sprintf("field_%04d", count-1-i)
+		if got := backing.lazyFields[i].Name; got != want {
+			t.Fatalf("field %d = %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestRecordShapeOperationsHonorCanceledContext(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithLimits(parent, 100, 1<<20)
+	record := lazyRecordValue([]LazyRecordField{{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}})
+	if _, err := reorderRecordFields([]Value{record, ListValue(TextValue("a"))}, ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ReorderFields canceled error = %v, want context.Canceled", err)
+	}
+	if _, err := transformRecordFields([]Value{record, ListValue(ListValue(TextValue("a"), evalWithStandardLibrary(t, "each _")))}, ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("TransformFields canceled error = %v, want context.Canceled", err)
 	}
 }
