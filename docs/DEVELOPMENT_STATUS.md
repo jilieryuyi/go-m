@@ -2158,3 +2158,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `runtime/table_join_order_frontier_signature_workspace_reuse_test.go` with deterministic mixed-statistics fixtures, duplicate source states, alternating NDV/Skew reservation modes, changing frontier capacities, and reused-vs-fresh-vs-no-workspace result comparisons.
 - Added a source-state mutation regression case to detect stale source-index signature reuse after a candidate changes between calls.
 - The test commit is pushed; GitHub Actions must complete before treating the test as passing. No benchmark or performance claim is made in this task.
+
+
+## P10-1562 — Signature identity and lazy-cache contract tests
+
+- Added `runtime/table_join_order_frontier_signature_cache_test.go` covering deterministic signature identity across map insertion orders, nested value-frequency maps, workspace reuse, and mutation-sensitive recomputation.
+- Added direct contract coverage for the candidate-source signature cache: explicit preparation allocates the cache without eagerly computing every candidate signature; first access populates only that index.
+- CI validation remains pending. Current Actions jobs have been failing before runner allocation (runner ID 0, no steps); workflow logs endpoint currently returns a missing-log artifact response, so this is not evidence of a Go test failure or a successful run.
