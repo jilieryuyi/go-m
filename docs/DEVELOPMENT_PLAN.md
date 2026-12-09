@@ -1984,3 +1984,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Use the same candidate comparator for both representations and retain production behavior unchanged pending measurements.
 - [ ] Run repeated benchmark samples and compare ns/op, B/op, allocs/op on a functioning runner.
 - [ ] Only prototype an index-backed production continuation path if the measured savings justify repeated source reads and comparator costs; retain independent Reference coverage.
+
+# P10-1579 — Continuation index-sort equivalence
+
+- [x] Add differential coverage comparing ranked-record sorting with compact-index sorting at 1/2/128/512/1024 candidates.
+- [x] Compare the complete sorted signature sequence under the same work/order/signature comparator.
+- [ ] Extend the fixture with stable-rank and duplicate-signature cases if a production index-backed representation is pursued.
+- [ ] Obtain runner-backed test and benchmark results before choosing a production representation.
