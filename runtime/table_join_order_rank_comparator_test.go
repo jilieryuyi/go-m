@@ -5,6 +5,18 @@ import (
 	"testing"
 )
 
+func referenceJoinOrderByStableRank(left, right, stableRank []int) int {
+	common := len(left)
+	if len(right) < common { common = len(right) }
+	for i := 0; i < common; i++ {
+		if stableRank[left[i]] < stableRank[right[i]] { return -1 }
+		if stableRank[left[i]] > stableRank[right[i]] { return 1 }
+	}
+	if len(left) < len(right) { return -1 }
+	if len(left) > len(right) { return 1 }
+	return 0
+}
+
 func referenceJoinOrderDPStateRank(left, right joinOrderDPState, stableRank []int) int {
 	if left.work < right.work {
 		return -1
@@ -14,7 +26,7 @@ func referenceJoinOrderDPStateRank(left, right joinOrderDPState, stableRank []in
 	}
 	order := compareJoinOrderRelationOrder(left.order, right.order)
 	if len(stableRank) > 0 {
-		order = compareJoinOrderByStableRank(left.order, right.order, stableRank)
+		order = referenceJoinOrderByStableRank(left.order, right.order, stableRank)
 	}
 	return order
 }
@@ -84,3 +96,40 @@ func BenchmarkCompareJoinOrderDPStateRank(b *testing.B) {
 
 var joinOrderDPStateRankBenchmarkSink int
 
+
+func TestCompareJoinOrderByStableRankMatchesReference(t *testing.T) {
+	random := rand.New(rand.NewSource(1605))
+	for scenario := 0; scenario < 10000; scenario++ {
+		rank := make([]int, 32)
+		for i := range rank { rank[i] = i }
+		random.Shuffle(len(rank), func(i, j int) { rank[i], rank[j] = rank[j], rank[i] })
+		left := make([]int, random.Intn(17))
+		right := make([]int, random.Intn(17))
+		for i := range left { left[i] = random.Intn(len(rank)) }
+		for i := range right { right[i] = random.Intn(len(rank)) }
+		got := compareJoinOrderByStableRank(left, right, rank)
+		want := referenceJoinOrderByStableRank(left, right, rank)
+		if got != want {
+			t.Fatalf("scenario=%d: got %d, want %d; left=%v right=%v", scenario, got, want, left, right)
+		}
+	}
+}
+
+func BenchmarkCompareJoinOrderByStableRank(b *testing.B) {
+	rank := make([]int, 32)
+	for i := range rank { rank[i] = len(rank)-i }
+	left := []int{1, 7, 3, 9, 2, 8, 4, 6, 5, 0, 11, 13}
+	right := []int{1, 7, 3, 9, 2, 8, 4, 6, 5, 0, 11, 14}
+	b.Run("optimized", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			joinOrderDPStateRankBenchmarkSink = compareJoinOrderByStableRank(left, right, rank)
+		}
+	})
+	b.Run("reference", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			joinOrderDPStateRankBenchmarkSink = referenceJoinOrderByStableRank(left, right, rank)
+		}
+	})
+}
