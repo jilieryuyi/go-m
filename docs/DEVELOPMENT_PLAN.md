@@ -1865,3 +1865,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Exercise both the small-frontier linear reservation path and the indexed-heap path with capacities 3/4/6 and 34/36/40.
 - [x] Run the same generated cases through ranked and raw-state candidate sources with a reusable signature workspace.
 - [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
+
+
+# P10-1565 — Reservation permutation and sparse-skew differential
+
+- [x] Extend generated reservation fixtures with missing max-frequency observations while retaining NDV observations.
+- [x] Shuffle candidate input deterministically and assert optimized retained states are invariant under input permutation.
+- [x] Compare each permuted optimized result against the independent reference implementation.
+- [x] Keep coverage across both linear and indexed-heap eviction paths and both baseline modes.
+- [ ] Run focused/full tests, race detector, and vet on a working Go runner.
