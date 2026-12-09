@@ -104,3 +104,83 @@ func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessCompactAn
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessBatchWriters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "process-batch-writers.jsonl")
+	records := makeAppendCloneFixture(t, "process-batch-writers", 8)
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	earlierBatch, err := json.Marshal(records[1:4])
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterBatch, err := json.Marshal(records[4:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	startProcess := func(batch []byte) *exec.Cmd {
+		command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+		command.Env = append(os.Environ(),
+			joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"=append-batch",
+			joinAdaptiveDecisionProcessCompactAppendBatchEnvV1+"="+string(batch),
+			"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		)
+		return command
+	}
+	earlier := startProcess(earlierBatch)
+	later := startProcess(laterBatch)
+	if err := earlier.Start(); err != nil {
+		t.Fatalf("start earlier batch process: %v", err)
+	}
+	if err := later.Start(); err != nil {
+		_ = earlier.Wait()
+		t.Fatalf("start later batch process: %v", err)
+	}
+	earlierErr := earlier.Wait()
+	laterErr := later.Wait()
+	if earlierErr != nil {
+		t.Fatalf("earlier sequence batch process failed: %v", earlierErr)
+	}
+	if laterErr != nil {
+		// If the later batch acquired the lifecycle gate first, validation
+		// correctly rejects its sequence gap. Retry only after its predecessor
+		// is confirmed durable.
+		retry, err := NewFileJoinAdaptiveDecisionRepository(path)
+		if err != nil {
+			t.Fatalf("open repository before later-batch retry: %v", err)
+		}
+		if err := retry.AppendBatch(records[4:]); err != nil {
+			t.Fatalf("retry later batch after predecessor commit: %v", err)
+		}
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after concurrent process batches: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], record)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != len(records) {
+		t.Fatalf("journal has %d JSONL records, want %d", got, len(records))
+	}
+}
