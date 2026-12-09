@@ -241,6 +241,12 @@ func planJoinStatisticsCatalogEvictions(
 	})
 
 	projectedEntries := len(entries) - boolInt(replacing)
+	// The common publication path needs no eviction. Avoid allocating and
+	// sorting a candidate slice when both budgets already have headroom.
+	if projectedEntries < maxEntries && baseBytes <= maxBytes-incomingBytes {
+		return nil, baseBytes, nil
+	}
+
 	evictions := make([]string, 0)
 	for projectedEntries >= maxEntries || baseBytes > maxBytes-incomingBytes {
 		if len(evictions) >= len(candidates) {
