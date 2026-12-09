@@ -1,3 +1,4 @@
+- [P10-1601 — Verify Join-order identity encoding equivalence](docs/P10-1601.md)
 - [P10-1600 — Precompute Join-order relation identity prefixes](docs/P10-1600.md)
 - [P10-1599 — Size the Join-order key identity cache from metadata](docs/P10-1599.md)
 - [P10-1598 — Preserve shared exact frequency distributions](docs/P10-1598.md)
