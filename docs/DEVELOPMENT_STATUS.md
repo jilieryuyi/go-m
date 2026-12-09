@@ -551,3 +551,8 @@ Added a two-writer regression: independent repository instances load the same du
 ## P10-1813 — Concurrent compaction and append across workloads
 
 Added a two-repository race between per-workload compaction and a two-record append for alpha, with beta acting as an unaffected checkpoint. Both operations must succeed regardless of gate order. After reopen, beta's checkpoint must remain exact and alpha must end at its latest appended record; retained alpha rows must form the exact suffix allowed by the serialization order. Local tests/race/vet remain pending; GitHub Actions logs were unavailable, so earlier all-job failures remain undiagnosed. Details: docs/P10-1813.md.
+
+
+## P10-1814 — Multi-workload refresh after post-rename compaction failure
+
+Added a two-workload/two-repository regression. Compaction retains each workload's latest checkpoint and then reports an injected post-rename error. A stale repository must refresh from the visible replacement before batch-appending both sequence-three continuations. A fresh open verifies each exact two-record suffix and four JSONL lines. Local tests/race/vet remain pending; CI failures still lack usable step logs. Details: docs/P10-1814.md.
