@@ -1,3 +1,7 @@
+## P10-1704 CI status
+
+Push runs `48335050626` and `48335066501` both completed with all five jobs failing before runner allocation (`runner_id=0`, empty step lists). The workflow therefore did not execute Go formatting, unit tests, race detection, vet, fuzzing, or Unicode validation. This is an infrastructure-level startup failure, not a test failure reported by Go. The latest randomized FIFO differential test remains unexecuted.
+
 ## P10-1704 — Randomized discarded-signature FIFO differential
 
 Added a deterministic 20,000-operation randomized test against an independent slice-based FIFO model. It covers duplicate hits, better/worse representative updates, eviction, reinsertion after eviction, exact retained representatives, logical ring order, and the 257-entry bound. Production behavior is unchanged. Test execution remains pending because Actions has not returned observable jobs/logs for the latest commits. Details: `docs/P10-1704.md`.
