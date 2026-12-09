@@ -2374,3 +2374,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderStateSignatureWorkspaceReuseMatchesFreshEncoding`, covering multi-key distributions, singleton distributions, empty states, orphan max-frequency entries, repeated workspace reuse, and cleanup of populated scratch references.
 - Added `BenchmarkJoinOrderStateSignatureWorkspaceReuse` for 4, 16, and 64 keys, comparing a reused workspace with fresh per-call workspaces across states containing both statistics maps and exact value distributions.
 - Signature bytes and map-key semantics are intended to remain unchanged; no hash-only identity or collision-sensitive shortcut was introduced. Go tests and benchmark measurements have not yet been run in this environment.
+
+
+## P10-1591 — Reduce state-signature Builder over-allocation
+
+- Tightened the capacity estimate in `joinOrderSignatureWorkspace.signature`: removed a redundant per-statistics-key allowance and stopped counting the singleton `valueFrequency` key twice. Each statistics key, value-distribution key, and bucket value now contributes one explicit length-plus-overhead estimate.
+- Signature serialization, ordering, and state identity remain unchanged; only the initial Builder capacity estimate changes. The Builder can still grow if unusually long lineage metadata exceeds the conservative base allowance.
+- Added `TestJoinOrderStateSignatureIndependentOfMapInsertionOrder`, which constructs equivalent maps in opposite insertion orders and checks canonical signature equality across distinct keys, max-frequency-only keys, and value buckets.
+- Extended `BenchmarkJoinOrderStateSignatureWorkspaceReuse` with the singleton-key case to exercise the separate fast path.
+- Go tests and allocation benchmarks have not yet been executed in this environment; no measured allocation reduction is claimed.
