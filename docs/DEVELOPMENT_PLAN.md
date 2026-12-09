@@ -1718,3 +1718,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify source-version/row-count consistency and validate every successfully read snapshot.
 - [x] Verify complete key-vector frequency totals and detached-read mutation isolation.
 - [ ] Execute the test repeatedly and under `go test -race` on a functioning runner.
+
+
+# P10-1508 — Replacement, invalidation and eviction races
+
+- [x] Race conditional replacement against invalidation of the exact old revision.
+- [x] Assert stale invalidation cannot remove a successfully published newer revision.
+- [x] Verify failed CAS leaves no visible replacement and supports a subsequent retry.
+- [x] Stress concurrent publish, stale invalidation, reads, usage inspection, sorted names and FIFO eviction.
+- [x] Recompute retained-byte accounting from catalog entries and verify configured limits.
+- [ ] Execute repeated tests and Race Detector on a functioning runner.
