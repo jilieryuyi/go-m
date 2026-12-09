@@ -668,3 +668,8 @@ CI run 48431115861 reports five failed jobs with `runner_id=0` and no steps, ind
 ## P10-1866 — Join cancellation-resume matrix across join kinds
 
 Expanded the stream Join source-cancellation regression to all eight join kinds (inner, left/right/full outer, left/right anti, left/right semi). Each case verifies the pending probe row survives cancellation, healthy-context retry produces the expected output cardinality, and source EOF/Close lifecycle remains exactly once. This is test-only coverage; Join semantics are unchanged. Details: `docs/P10-1866.md`. Local Go tests, race, and vet remain unexecuted; GitHub Actions run status is pending.
+
+
+## P10-1867 — Repeated cancellation across NestedJoin expansion
+
+Added a two-row M-level `Table.NestedJoin -> Table.ExpandTableColumn` regression with two distinct host-context cancellations at separate row boundaries. It verifies that row one is emitted once before row two suspends, row two resumes without rewinding row one, lazy payloads are not replayed after successful evaluation, and the iterator reaches clean EOF. This is regression coverage; operator semantics are unchanged. Details: `docs/P10-1867.md`. Local Go tests, race, and vet remain unexecuted; Actions validation is pending.
