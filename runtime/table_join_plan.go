@@ -2918,7 +2918,24 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		if !ok { return JoinOrderPlan{}, fmt.Errorf("relation %q is disconnected", relations[i].Name) }
 	}
 
-	joinKeyID := func(relation int, key string) string { return fmt.Sprintf("%d:%s", relation, key) }
+	// Key identities are requested repeatedly while expanding the same
+	// relation subsets. Cache the formatted IDs per optimization run so the
+	// hot DP transition path avoids allocating a new fmt.Sprintf result for
+	// every candidate/predicate pair.
+	type joinKeyIdentity struct {
+		relation int
+		key      string
+	}
+	joinKeyIDs := make(map[joinKeyIdentity]string, len(predicates)*4)
+	joinKeyID := func(relation int, key string) string {
+		identity := joinKeyIdentity{relation: relation, key: key}
+		if id, ok := joinKeyIDs[identity]; ok {
+			return id
+		}
+		id := fmt.Sprintf("%d:%s", relation, key)
+		joinKeyIDs[identity] = id
+		return id
+	}
 	initialDistinct := make(map[string]uint64)
 	initialMaxFrequency := make(map[string]uint64)
 	for relationIndex, relation := range relations {
