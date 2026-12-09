@@ -131,6 +131,104 @@ func joinOrderStageFingerprint(relations []JoinOrderRelation, predicates []JoinO
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// joinOrderStageFingerprints computes every ordered-prefix fingerprint while
+// preparing each relation's statistics identity only once. The resulting JSON
+// payload for each stage is byte-for-byte equivalent to
+// joinOrderStageFingerprint; only invariant cloning and histogram sorting are
+// hoisted out of the per-stage loop.
+func joinOrderStageFingerprints(
+	relations []JoinOrderRelation,
+	predicates []JoinOrderPredicate,
+	order []int,
+) ([]string, error) {
+	if len(order) < 2 {
+		return nil, fmt.Errorf("Join stage fingerprint requires at least two relations")
+	}
+	position := make([]int, len(relations))
+	for i := range position {
+		position[i] = -1
+	}
+	identitiesByRelation := make([]joinOrderStageRelationIdentity, len(relations))
+	for ordinal, relationIndex := range order {
+		if relationIndex < 0 || relationIndex >= len(relations) {
+			return nil, fmt.Errorf("Join stage fingerprint relation index %d is out of range", relationIndex)
+		}
+		if position[relationIndex] >= 0 {
+			return nil, fmt.Errorf("Join stage fingerprint repeats relation index %d", relationIndex)
+		}
+		position[relationIndex] = ordinal
+		relation := relations[relationIndex]
+		if relation.Name == "" {
+			return nil, fmt.Errorf("Join stage fingerprint relation %d has an empty name", relationIndex)
+		}
+		histograms := make(map[string][]uint64, len(relation.KeyFrequencyHistogram))
+		for key, buckets := range relation.KeyFrequencyHistogram {
+			canonical := append([]uint64(nil), buckets...)
+			sort.Slice(canonical, func(i, j int) bool { return canonical[i] < canonical[j] })
+			histograms[key] = canonical
+		}
+		identitiesByRelation[relationIndex] = joinOrderStageRelationIdentity{
+			Name: relation.Name,
+			Rows: relation.Rows,
+			DistinctKeys: cloneJoinDistinct(relation.DistinctKeys),
+			MaxKeyFrequency: cloneJoinDistinct(relation.MaxKeyFrequency),
+			KeyFrequencyHistogram: histograms,
+			KeyFrequencyByValue: cloneJoinValueFrequencies(relation.KeyFrequencyByValue),
+		}
+	}
+
+	for index, predicate := range predicates {
+		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
+			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) {
+			return nil, fmt.Errorf("Join stage fingerprint predicate %d has an invalid relation index", index)
+		}
+	}
+
+	fingerprints := make([]string, 0, len(order)-1)
+	for end := 1; end < len(order); end++ {
+		stagePredicates := make([]joinOrderStagePredicateIdentity, 0)
+		for index, predicate := range predicates {
+			leftPosition := position[predicate.LeftRelation]
+			rightPosition := position[predicate.RightRelation]
+			if leftPosition < 0 || rightPosition < 0 || leftPosition > end || rightPosition > end {
+				continue
+			}
+			leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+			if !valid {
+				return nil, fmt.Errorf("Join stage fingerprint predicate %d has invalid keys", index)
+			}
+			stagePredicates = append(stagePredicates, joinOrderStagePredicateIdentity{
+				Index: index,
+				LeftRelation: predicate.LeftRelation,
+				RightRelation: predicate.RightRelation,
+				LeftKeys: append([]string(nil), leftKeys...),
+				RightKeys: append([]string(nil), rightKeys...),
+				ResidualSelectivityNumerator: predicate.ResidualSelectivityNumerator,
+				ResidualSelectivityDenominator: predicate.ResidualSelectivityDenominator,
+				ResidualKeyFrequencyByValue: cloneJoinDistinct(predicate.ResidualKeyFrequencyByValue),
+			})
+		}
+		if len(stagePredicates) == 0 {
+			return nil, fmt.Errorf("Join stage fingerprint has no predicate within its relation prefix")
+		}
+		stageRelations := make([]joinOrderStageRelationIdentity, end+1)
+		for ordinal := 0; ordinal <= end; ordinal++ {
+			stageRelations[ordinal] = identitiesByRelation[order[ordinal]]
+		}
+		payload := struct {
+			Relations []joinOrderStageRelationIdentity
+			Predicates []joinOrderStagePredicateIdentity
+		}{Relations: stageRelations, Predicates: stagePredicates}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			return nil, fmt.Errorf("marshal Join stage identity: %w", err)
+		}
+		sum := sha256.Sum256(encoded)
+		fingerprints = append(fingerprints, hex.EncodeToString(sum[:]))
+	}
+	return fingerprints, nil
+}
+
 // JoinOrderStageFeedbackFromCalibration translates an accepted plan-level
 // calibration into stage identities that can be reused only by matching DP
 // prefixes. expectedPlanID must be the exact identity used to collect samples.
