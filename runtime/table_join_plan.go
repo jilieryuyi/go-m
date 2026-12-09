@@ -2590,6 +2590,10 @@ type joinOrderFrontierDiagnostics struct {
 	// RetentionEvents preserves per-event observations for offline analysis.
 	// Events from one optimization run are clustered, not independent samples.
 	RetentionEvents []joinOrderFrontierRetentionEvent
+	// PrefixEqualityClosureBuilds and PrefixEqualityClosureCacheHits measure
+	// per-run reuse of subset-invariant equality closures.
+	PrefixEqualityClosureBuilds int
+	PrefixEqualityClosureCacheHits int
 	CandidateDecisions []JoinOrderFrontierCandidateDecision
 	OmittedCandidateDecisions int
 	SelectedLineage *joinOrderDPLineage
@@ -2965,7 +2969,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	// read-only closure per subset and clone it only when testing an admission
 	// edge. This avoids rebuilding the same O(predicate-count) structure for
 	// every Pareto state retained for a subset.
-	prefixEqualityClosures := make(map[uint64]*joinOrderEqualityClosure)
+	var prefixEqualityClosures map[uint64]*joinOrderEqualityClosure
 	for start, relation := range relations {
 		mask := uint64(1) << start
 		var initialValueFrequency map[string]map[string]uint64
@@ -3104,10 +3108,16 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			)
 			var redundantConnectingEqualities []bool
 			if len(connecting) > 1 {
+				if prefixEqualityClosures == nil {
+					prefixEqualityClosures = make(map[uint64]*joinOrderEqualityClosure)
+				}
 				prefixEqualityClosure, cached := prefixEqualityClosures[mask]
-				if !cached {
+				if cached {
+					if diagnostics != nil { diagnostics.PrefixEqualityClosureCacheHits++ }
+				} else {
 					prefixEqualityClosure = newJoinOrderPrefixEqualityClosure(state.order, predicates)
 					prefixEqualityClosures[mask] = prefixEqualityClosure
+					if diagnostics != nil { diagnostics.PrefixEqualityClosureBuilds++ }
 				}
 				redundantConnectingEqualities = joinOrderRedundantConnectingEqualitiesFromPrefix(
 					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
