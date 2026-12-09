@@ -52,3 +52,61 @@ func TestMSourceNestedJoinMultiExpandPreservesCrossProductAndStableOrder(t *test
 		t.Fatalf("multi NestedJoin expansion result=%s, want %s", got, want)
 	}
 }
+
+
+// P10-1870 verifies that two consumers of the same NestedJoin child table
+// receive independent cursors, even when reads are interleaved and one
+// consumer closes before the other reaches EOF.
+func TestMSourceNestedJoinChildTableSupportsInterleavedIndependentConsumers(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, label = "first"],
+			[key = 1, label = "second"],
+			[key = 1, label = "third"]
+		}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter)
+	in
+		joined`
+	outerValue := evalWithStandardLibrary(t, source)
+	outer, ok := outerValue.Table()
+	if !ok { t.Fatalf("NestedJoin result kind=%v, want table", outerValue.Kind()) }
+	outerIterator, err := outer.Iterate()
+	if err != nil { t.Fatalf("outer Iterate: %v", err) }
+	defer outerIterator.Close()
+	outerRow, ok, err := outerIterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("outer Next=(%t,%v), want row", ok, err) }
+	nestedValue, found, err := outerRow.FieldWithContext("matches", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("matches field found=%t err=%v", found, err) }
+	nested, ok := nestedValue.Table()
+	if !ok { t.Fatalf("matches kind=%v, want table", nestedValue.Kind()) }
+
+	first, err := nested.Iterate()
+	if err != nil { t.Fatalf("first child Iterate: %v", err) }
+	second, err := nested.Iterate()
+	if err != nil { t.Fatalf("second child Iterate: %v", err) }
+	defer second.Close()
+
+	readLabel := func(name string, iterator TableRowIterator) string {
+		t.Helper()
+		row, ok, err := iterator.Next(NewEvaluationContext())
+		if err != nil || !ok { t.Fatalf("%s Next=(%t,%v), want row", name, ok, err) }
+		value, found, err := row.FieldWithContext("label", NewEvaluationContext())
+		if err != nil || !found { t.Fatalf("%s label found=%t err=%v", name, found, err) }
+		label, ok := value.Text()
+		if !ok { t.Fatalf("%s label kind=%v, want text", name, value.Kind()) }
+		return label
+	}
+	if got := readLabel("first consumer", first); got != "first" { t.Fatalf("first consumer first row=%q", got) }
+	if got := readLabel("second consumer", second); got != "first" { t.Fatalf("second consumer first row=%q; cursor leaked from first", got) }
+	if got := readLabel("first consumer", first); got != "second" { t.Fatalf("first consumer second row=%q", got) }
+
+	if err := first.Close(); err != nil { t.Fatalf("close first consumer: %v", err) }
+	if got := readLabel("second consumer after first closed", second); got != "second" {
+		t.Fatalf("second consumer after first closed=%q; closing sibling changed its cursor", got)
+	}
+	if got := readLabel("second consumer", second); got != "third" { t.Fatalf("second consumer third row=%q", got) }
+	if _, ok, err := second.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("second consumer EOF=(%t,%v), want clean EOF", ok, err)
+	}
+}
