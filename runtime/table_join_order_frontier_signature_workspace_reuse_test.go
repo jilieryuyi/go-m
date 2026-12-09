@@ -1,0 +1,101 @@
+package runtime
+
+import (
+	"reflect"
+	"testing"
+)
+
+// The signature workspace is reused by the NDV and skew reservation passes.
+// Reusing it must be observationally equivalent to a fresh workspace for each
+// pass; in particular, source-index entries from an earlier pass must never
+// leak into a later candidate set.
+func TestJoinOrderFrontierSignatureWorkspaceReuseAcrossReservationPhases(t *testing.T) {
+	makeCandidates := func(seed int, count int) []joinOrderDPState {
+		candidates := make([]joinOrderDPState, count)
+		for i := range candidates {
+			state := joinOrderDPState{
+				work: uint64(seed*1000 + i*7 + 1),
+				rows: uint64(500 + seed*31 + i*13),
+				order: []int{i % 11, (i*3 + seed) % 11},
+			}
+			// Deliberately mix absent statistics, overlapping keys, and
+			// candidate-specific keys so the workspace sees changing shapes.
+			if i%5 != 0 {
+				state.distinct = map[string]uint64{
+					"customer": uint64(1 + (i*17+seed*3)%97),
+				}
+				state.maxFrequency = map[string]uint64{
+					"customer": uint64(1 + (i*7+seed)%int(state.rows)),
+				}
+			}
+			if i%7 == 0 {
+				if state.distinct == nil {
+					state.distinct = make(map[string]uint64)
+					state.maxFrequency = make(map[string]uint64)
+				}
+				key := "region-" + string(rune('a'+i%4))
+				state.distinct[key] = uint64(1 + (i*11+seed)%53)
+				state.maxFrequency[key] = uint64(1 + (i*5+seed)%int(state.rows))
+			}
+			candidates[i] = state
+		}
+		// Include an exact duplicate state to exercise signature deduplication.
+		if count > 3 {
+			candidates[count-1] = candidates[2]
+		}
+		return candidates
+	}
+
+	workspace := new(joinOrderSignatureWorkspace)
+	for phase, seed := range []int{1, 9, 3, 17} {
+		candidates := makeCandidates(seed, 48)
+		limit := 8 + phase*3
+		reused := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{states: candidates, workspace: workspace},
+			limit, phase%2 == 0, nil,
+		)
+		fresh := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{states: candidates, workspace: new(joinOrderSignatureWorkspace)},
+			limit, phase%2 == 0, nil,
+		)
+		withoutWorkspace := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{states: candidates},
+			limit, phase%2 == 0, nil,
+		)
+		if !reflect.DeepEqual(reused, fresh) {
+			t.Fatalf("phase %d reused workspace differs from fresh workspace", phase)
+		}
+		if !reflect.DeepEqual(reused, withoutWorkspace) {
+			t.Fatalf("phase %d workspace changes reservation result", phase)
+		}
+	}
+}
+
+// Mutating a source candidate between calls must not leave its previous
+// signature associated with the same source index in a reused workspace.
+func TestJoinOrderFrontierSignatureWorkspaceInvalidatesChangedSourceState(t *testing.T) {
+	candidates := []joinOrderDPState{
+		{work: 1, rows: 10, order: []int{0}},
+		{work: 4, rows: 100, order: []int{1}, distinct: map[string]uint64{"key": 20}},
+		{work: 8, rows: 200, order: []int{2}, maxFrequency: map[string]uint64{"key": 3}},
+		{work: 12, rows: 300, order: []int{3}, distinct: map[string]uint64{"key": 80}, maxFrequency: map[string]uint64{"key": 2}},
+	}
+	workspace := new(joinOrderSignatureWorkspace)
+	run := func() map[string]joinOrderDPState {
+		return retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{states: candidates, workspace: workspace}, 3, false, nil,
+		)
+	}
+	_ = run()
+	candidates[1].rows = 7
+	candidates[1].work = 99
+	candidates[1].order = []int{3, 1}
+	candidates[1].distinct["key"] = 2
+	got := run()
+	want := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: candidates, workspace: new(joinOrderSignatureWorkspace)}, 3, false, nil,
+	)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reused workspace retained stale source-index signature\ngot=%v\nwant=%v", got, want)
+	}
+}
