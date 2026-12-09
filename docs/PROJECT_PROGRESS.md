@@ -1,7 +1,7 @@
 ## P10-1368 — Join Frontier graph component and cycle diagnostics
 
 Extended decision-graph analysis with weakly connected component and directed
-cycle counts. The analyzer remains opt-in and non-mutating; both traversals
+directed back-edge counts (DFS back edges, not distinct mathematical cycles). The analyzer remains opt-in and non-mutating; both traversals
 are O(V+E). Added tests for disconnected components, directed cycles, isolated
 nodes, and self-loops. CI/local execution remains unverified. Details:
 `docs/P10-1368.md`.
