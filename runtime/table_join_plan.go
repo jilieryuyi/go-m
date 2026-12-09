@@ -3397,7 +3397,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if !skewUniform {
 				appendUniqueWinnerIndex(indexPlusOne, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
 			}
-		
+		}
 	})
 	if !ndvUniform && ndvSeenIndexes == nil {
 		ndvWinnerIndexes = make([]int, ndvSmallCount)
