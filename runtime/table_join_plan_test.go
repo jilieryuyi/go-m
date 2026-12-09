@@ -1701,6 +1701,47 @@ func TestJoinOrderStateSignatureWorkspaceReuseMatchesFreshEncoding(t *testing.T)
 	}
 }
 
+func TestJoinOrderStateSignatureIndependentOfMapInsertionOrder(t *testing.T) {
+	left := joinOrderDPState{
+		rows: 1234,
+		distinct: make(map[string]uint64),
+		maxFrequency: make(map[string]uint64),
+		valueFrequency: make(map[string]map[string]uint64),
+	}
+	right := joinOrderDPState{
+		rows: 1234,
+		distinct: make(map[string]uint64),
+		maxFrequency: make(map[string]uint64),
+		valueFrequency: make(map[string]map[string]uint64),
+	}
+	for _, key := range []string{"alpha", "beta", "gamma"} {
+		left.distinct[key] = uint64(len(key))
+		left.maxFrequency[key] = uint64(len(key) + 3)
+		left.valueFrequency[key] = make(map[string]uint64)
+	}
+	for _, key := range []string{"gamma", "beta", "alpha"} {
+		right.distinct[key] = uint64(len(key))
+		right.maxFrequency[key] = uint64(len(key) + 3)
+		right.valueFrequency[key] = make(map[string]uint64)
+	}
+	for _, value := range []string{"red", "green", "blue"} {
+		left.valueFrequency["alpha"][value] = uint64(len(value))
+	}
+	for _, value := range []string{"blue", "green", "red"} {
+		right.valueFrequency["alpha"][value] = uint64(len(value))
+	}
+	left.maxFrequency["orphan"] = 5
+	right.maxFrequency["orphan"] = 5
+	left.valueFrequency["beta"]["singleton"] = 1
+	right.valueFrequency["beta"]["singleton"] = 1
+
+	leftSignature := joinOrderStateSignature(left)
+	rightSignature := joinOrderStateSignature(right)
+	if leftSignature != rightSignature {
+		t.Fatalf("equivalent maps with different insertion orders produced different signatures")
+	}
+}
+
 func BenchmarkOptimizeInnerJoinOrderTopologyScales(b *testing.B) {
 	for _, topology := range []string{"star", "sparse"} {
 		for _, relationCount := range []int{8, 10, 12} {
