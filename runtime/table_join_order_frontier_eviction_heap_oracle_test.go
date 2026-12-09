@@ -447,3 +447,31 @@ func TestJoinOrderFrontierEvictionHeapClearsRemovedBackingSlots(t *testing.T) {
 	}
 	assertTailCleared("popWorst-last", poppedHeap)
 }
+
+
+func BenchmarkJoinOrderFrontierEvictionHeapMixedRemovalChurn(b *testing.B) {
+	const size = 2048
+	states := make(map[string]joinOrderDPState, size)
+	for index := 0; index < size; index++ {
+		states[fmt.Sprintf("churn-%05d", index)] = joinOrderDPState{
+			work: uint64((index * 7919) % size),
+			rows: uint64(index + 1),
+			order: []int{index % 31, (index * 7) % 37},
+			distinct: map[string]uint64{"k": uint64(index + 1)},
+			maxFrequency: map[string]uint64{"k": uint64(index%13 + 1)},
+			valueFrequency: map[string]map[string]uint64{"k": {"v": uint64(index%17 + 1)}},
+			feedbackApplied: true,
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for iteration := 0; iteration < b.N; iteration++ {
+		heap := newJoinOrderFrontierEvictionHeapWithStableRank(states, false, nil)
+		for index := 0; index < size/2; index++ {
+			heap.remove(fmt.Sprintf("churn-%05d", index*2))
+		}
+		for len(heap.items) > 0 {
+			heap.popWorst()
+		}
+	}
+}
