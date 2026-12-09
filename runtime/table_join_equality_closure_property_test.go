@@ -468,3 +468,86 @@ func TestJoinOrderEqualityClosureWorkspaceReuse(t *testing.T) {
 		}
 	}
 }
+
+
+// TestJoinOrderEqualityRollbackWorkspaceReuseAcrossCandidates exercises one
+// rollback workspace across candidates with different equality shapes. Each
+// result is compared with the clone-based implementation, and the shared
+// prefix closure is checked after every rollback.
+func TestJoinOrderEqualityRollbackWorkspaceReuseAcrossCandidates(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 3, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 2, RightRelation: 3, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 4, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 2, RightRelation: 4, LeftKey: "region_id", RightKey: "region_id"},
+		{LeftRelation: 1, RightRelation: 5, LeftKeys: []string{"account_id", "tenant_id"}, RightKeys: []string{"account_id", "tenant_id"}},
+		{LeftRelation: 2, RightRelation: 5, LeftKeys: []string{"account_id", "tenant_id"}, RightKeys: []string{"account_id", "tenant_id"}},
+	}
+	prefix := []int{0, 1, 2}
+	shared := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+	if shared == nil {
+		t.Fatal("expected prefix equality closure")
+	}
+	baseParent := append([]int(nil), shared.parent...)
+	baseRank := append([]uint8(nil), shared.rank...)
+	baseNodes := make(map[joinOrderEqualityNode]int, len(shared.nodeIDs))
+	for node, id := range shared.nodeIDs {
+		baseNodes[node] = id
+	}
+	workspace := &joinOrderEqualityRollbackWorkspace{
+		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+		nodeIDs: make(map[joinOrderEqualityNode]int, 2*len(predicates)),
+	}
+	candidates := []struct {
+		relation int
+		edges    []int
+	}{
+		{relation: 3, edges: []int{2, 3}},
+		{relation: 4, edges: []int{4, 5}},
+		{relation: 5, edges: []int{6, 7}},
+	}
+	var result []bool
+	for round := 0; round < 24; round++ {
+		for offset := range candidates {
+			candidate := candidates[(offset+round)%len(candidates)]
+			first := candidate.edges[0]
+			want := joinOrderRedundantConnectingEqualitiesFromPrefixInto(
+				nil, candidate.relation, first, candidate.edges, shared, predicates)
+			result = joinOrderRedundantConnectingEqualitiesRollbackInto(
+				result[:0], workspace, candidate.relation, first, candidate.edges, shared, predicates)
+			if len(result) != len(want) {
+				t.Fatalf("round %d candidate %d: result length=%d want=%d",
+					round, candidate.relation, len(result), len(want))
+			}
+			for i := range want {
+				if result[i] != want[i] {
+					t.Fatalf("round %d candidate %d predicate %d: rollback=%v clone=%v",
+						round, candidate.relation, i, result[i], want[i])
+				}
+			}
+			if len(workspace.changes) != 0 || len(workspace.nodeIDs) != 0 {
+				t.Fatalf("round %d candidate %d: workspace not reset: changes=%d nodes=%d",
+					round, candidate.relation, len(workspace.changes), len(workspace.nodeIDs))
+			}
+			if len(shared.parent) != len(baseParent) || len(shared.rank) != len(baseRank) ||
+				len(shared.nodeIDs) != len(baseNodes) {
+				t.Fatalf("round %d candidate %d: shared prefix closure size changed",
+					round, candidate.relation)
+			}
+			for i := range baseParent {
+				if shared.parent[i] != baseParent[i] || shared.rank[i] != baseRank[i] {
+					t.Fatalf("round %d candidate %d: prefix union-find state changed at node %d",
+						round, candidate.relation, i)
+				}
+			}
+			for node, id := range baseNodes {
+				if got, ok := shared.nodeIDs[node]; !ok || got != id {
+					t.Fatalf("round %d candidate %d: prefix node mapping changed for %+v",
+						round, candidate.relation, node)
+				}
+			}
+		}
+	}
+}
