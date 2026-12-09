@@ -209,7 +209,14 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoverySerializesWithAppendAcrossIns
 			return file.Sync()
 		},
 	}
-	appendRepository := &FileJoinAdaptiveDecisionRepository{path: path}
+	appendGateRequested := make(chan struct{})
+	appendRepository := &FileJoinAdaptiveDecisionRepository{
+		path: path,
+		acquireGate: func(dir string) (func() error, error) {
+			close(appendGateRequested)
+			return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+		},
+	}
 	recoveryResult := make(chan error, 1)
 	go func() {
 		repaired, err := recovery.RecoverInterruptedAppend()
@@ -220,13 +227,11 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoverySerializesWithAppendAcrossIns
 	}()
 	<-recoveryEntered
 
-	appendStarted := make(chan struct{})
 	appendResult := make(chan error, 1)
 	go func() {
-		close(appendStarted)
 		appendResult <- appendRepository.Append(second)
 	}()
-	<-appendStarted
+	<-appendGateRequested // the append is now attempting the gate held by recovery
 	close(releaseRecovery)
 
 	if err := <-recoveryResult; err != nil {
