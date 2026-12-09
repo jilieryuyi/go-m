@@ -235,3 +235,7 @@ Added an integration regression that injects a pre-rename temp-sync failure afte
 ## P10-1755 — Directory-sync failure after atomic journal replacement
 
 Added a repository-level test for a directory-sync failure after the compaction rename has already made the replacement visible. It verifies the compactor adopts the retained in-memory state while returning the durability error, a stale second instance refreshes before appending the next sequence, and a fresh reopen sees the exact continuous suffix. Test is committed but not executed; Actions still returns failures without actionable step logs. Details: `docs/P10-1755.md`.
+
+## P10-1756 — Append close failure after successful sync
+
+Added a fault-injection test for a successful append write and file Sync followed by a Close error. It verifies the helper reports the close error without implying the already-synced record was rolled back, and checks the durable bytes and close/sync counts. This is a lower-level helper test; end-to-end OS-backed retry injection remains outside this test. Test is committed but not executed; Actions has no actionable step logs. Details: `docs/P10-1756.md`.
