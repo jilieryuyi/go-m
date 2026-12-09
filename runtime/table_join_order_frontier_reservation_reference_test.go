@@ -957,6 +957,56 @@ func TestJoinOrderReservationUniformWinnerStagesMatchReference(t *testing.T) {
 	}
 }
 
+// TestJoinOrderReservationManyDistinctWinnerIndexesMatchReference forces
+// each equality key to select a different source candidate. This covers the
+// promoted source-index and Signature maps, including independent NDV/skew
+// winner collection, against the full-scan oracle.
+func TestJoinOrderReservationManyDistinctWinnerIndexesMatchReference(t *testing.T) {
+	const (
+		candidateCount = 128
+		keyCount = 128
+	)
+	candidates := make([]joinOrderDPRankedState, candidateCount)
+	for index := range candidates {
+		state := joinOrderDPState{
+			work: uint64(1 + index%23),
+			rows: math.MaxUint64,
+			order: []int{index % 19, (index*11 + 3) % 19},
+			confidenceLineage: uint16(index % 8),
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+			feedbackApplied: index != 0,
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("many-winner-key-%03d", keyIndex)
+			state.distinct[key] = uint64(100 + index)
+			state.maxFrequency[key] = math.MaxUint64
+			if index == keyIndex {
+				state.distinct[key] = 1 << 40
+				state.maxFrequency[key] = 1
+			}
+		}
+		candidates[index] = joinOrderDPRankedState{state: state}
+		candidates[index].signature = joinOrderStateSignature(state)
+	}
+	candidates[0].state.feedbackApplied = false
+	candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+	for _, capacity := range []int{8, 32, 64} {
+		for _, reserveBaseline := range []bool{false, true} {
+			want := referenceJoinOrderReservation(candidates, capacity, reserveBaseline, nil)
+			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderFrontierCandidateSource{ranked: candidates},
+				capacity, reserveBaseline, nil,
+			)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("capacity=%d baseline=%t: many distinct winner indexes differ from independent reference",
+					capacity, reserveBaseline)
+			}
+		}
+	}
+}
+
 // TestJoinOrderReservationSmallDistinctWinnerSetMatchesReference forces
 // 128 equality keys to select only three distinct candidate indexes. It
 // exercises the bounded linear-deduplication path rather than the uniform
