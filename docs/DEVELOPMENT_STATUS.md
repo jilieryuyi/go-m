@@ -1,3 +1,7 @@
+## P10-1718 — Adaptive feedback confidence gate differential
+
+Added deterministic tests for combined mean/P95/maximum-error/sample-coverage confidence factors, integer-floor behavior, exact rejection boundaries, and monotonicity as error worsens or sample coverage improves. No production optimizer policy changed. CI validation remains unverified until actionable Go runner logs are available. Details: `docs/P10-1718.md`.
+
 ## P10-1717 — End-to-end execution feedback re-enters adaptive Join optimization
 
 Added a production-path feedback-loop integration test for three-, four-, and five-relation workloads. It executes optimizer-built lazy pipelines with per-node statistics, creates strict execution reports, converts three independently timestamped executions into calibration evidence, projects accepted evidence onto stage fingerprints, and feeds it through freshness/accuracy-gated adaptive optimization. Assertions verify feedback diagnostics and feedback-adjusted cardinality lineage without assuming the relation order must change. Actions run 21306 failed in all five jobs; job metadata exposed no step details (`steps: null`), so Go execution remains unverified. Details: `docs/P10-1717.md`.
