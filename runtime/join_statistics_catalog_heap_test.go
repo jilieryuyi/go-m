@@ -28,7 +28,7 @@ func TestPlanJoinStatisticsCatalogEvictionsMinHeapMatchesFIFOReference(t *testin
 
 		for evictCount := 1; evictCount <= size; evictCount += 5 {
 			evictions, _, err := planJoinStatisticsCatalogEvictions(
-				entries, "", false, 1<<60, 1, size-evictCount+1, 1<<60,
+				entries, "", false, int64(size*50), 1, size-evictCount+1, int64(size*100+100),
 			)
 			if err != nil {
 				t.Fatalf("size=%d evict=%d: %v", size, evictCount, err)
