@@ -70,14 +70,22 @@ func TestFileJoinAdaptiveDecisionRecoveryRefreshesAfterDirectorySyncFailure(t *t
 		t.Fatalf("journal after directory sync failure=%q, want committed prefix %q", got, committed)
 	}
 
-	// Retrying recovery on the now well-formed journal must be idempotent.
-	recovery.recoverySyncDir = nil
+	// Retrying recovery on the now well-formed journal must repeat the
+	// directory durability barrier that failed on the first attempt.
+	retryDirSyncCalls := 0
+	recovery.recoverySyncDir = func(string) error {
+		retryDirSyncCalls++
+		return nil
+	}
 	repaired, err = recovery.RecoverInterruptedAppend()
 	if err != nil {
 		t.Fatalf("retry recovery: %v", err)
 	}
 	if repaired {
 		t.Fatal("retry recovery reported a second repair for an already repaired journal")
+	}
+	if retryDirSyncCalls != 1 {
+		t.Fatalf("retry directory sync calls=%d, want 1", retryDirSyncCalls)
 	}
 	history, err = recovery.Snapshot(record.WorkloadID)
 	if err != nil {
