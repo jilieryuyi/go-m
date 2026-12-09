@@ -9,6 +9,7 @@
 - [P10-1383 — Guard fingerprint grouping against value conflation](docs/P10-1383.md)
 - [P10-1384 — Validate nested fingerprint ownership and density workloads](docs/P10-1384.md)
 - [P10-1385 — Expand nested fingerprint invariants and scale benchmarks](docs/P10-1385.md)
+- [P10-1399 — Measure and tighten prefix equality closure reuse](docs/P10-1399.md)
 - [P10-1398 — Reuse prefix equality closures across Pareto states](docs/P10-1398.md)
 - [P10-1397 — Validate bounded frontier diagnostic accounting](docs/P10-1397.md)
 - [P10-1396 — Verify planner diagnostics transparency and measure overhead](docs/P10-1396.md)
