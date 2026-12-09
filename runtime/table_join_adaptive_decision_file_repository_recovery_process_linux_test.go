@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,6 +76,7 @@ func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessRecovery(
 }
 
 
+
 const (
 	joinAdaptiveDecisionProcessRecoverFailEnvV1 = "GO_M_JOIN_ADAPTIVE_PROCESS_RECOVER_FAIL_V1"
 	joinAdaptiveDecisionProcessAppendFailEnvV1 = "GO_M_JOIN_ADAPTIVE_PROCESS_APPEND_FAIL_V1"
@@ -111,7 +113,7 @@ func TestJoinAdaptiveDecisionRepositoryProcessFailClosedHelper(t *testing.T) {
 func TestFileJoinAdaptiveDecisionRepositoryFailsClosedAcrossProcessesAfterRecoveryFailure(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "process-recovery-fail-closed.jsonl")
 	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
-	interrupted := append(append(append([]byte(nil), encoded...), '\\n'), []byte("{\\"interrupted\\":")...)
+	interrupted := append(append(append([]byte(nil), encoded...), '\n'), []byte("{\"interrupted\":")...)
 	if err := os.WriteFile(path, interrupted, 0600); err != nil {
 		t.Fatal(err)
 	}
