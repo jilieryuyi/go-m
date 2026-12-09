@@ -3151,42 +3151,71 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return kept
 	}
 
-	bySignature := make(map[string]int, len(byKey))
-	continuations := make([]joinOrderDPRankedState, 0, len(byKey))
-	appendUniqueContinuation := func(candidate joinOrderDPRankedState) {
-		candidate.signature = signatureOf(candidate)
-		if index, exists := bySignature[candidate.signature]; exists {
-			// Preserve the existing last-winner behavior for duplicate
-			// signatures while avoiding another full state value in the map.
-			continuations[index] = candidate
-			return
+	// When every key selects the same source candidate, signature
+	// deduplication and continuation sorting are redundant. Detect this
+	// independently for NDV and skew so a uniform stage can reserve directly,
+	// while a non-uniform stage retains the exact historical ordering.
+	reserveUniformWinner := func(skew bool) bool {
+		winnerIndexPlusOne := 0
+		for _, winners := range byKey {
+			indexPlusOne := winners.highestIndexPlusOne
+			if skew {
+				indexPlusOne = winners.leastSkewIndexPlusOne
+			}
+			if indexPlusOne == 0 {
+				continue
+			}
+			if winnerIndexPlusOne == 0 {
+				winnerIndexPlusOne = indexPlusOne
+			} else if winnerIndexPlusOne != indexPlusOne {
+				return false
+			}
 		}
-		bySignature[candidate.signature] = len(continuations)
-		continuations = append(continuations, candidate)
-	}
-	for _, winners := range byKey {
-		if winners.highestIndexPlusOne != 0 {
-			appendUniqueContinuation(candidateAt(winners.highestIndexPlusOne - 1))
+		if winnerIndexPlusOne != 0 {
+			reserve(candidateAt(winnerIndexPlusOne - 1))
 		}
-	}
-	slices.SortFunc(continuations, compare)
-	for _, candidate := range continuations {
-		reserve(candidate)
+		return true
 	}
 
-	// Preserve one low-skew continuation per future equality key. Reuse the
-	// signature-index map and candidate slice from the NDV pass instead of
-	// allocating a second map/slice pair for the skew pass.
-	clear(bySignature)
-	continuations = continuations[:0]
-	for _, winners := range byKey {
-		if winners.leastSkewIndexPlusOne != 0 {
-			appendUniqueContinuation(candidateAt(winners.leastSkewIndexPlusOne - 1))
+	var bySignature map[string]int
+	var continuations []joinOrderDPRankedState
+	collectAndReserveWinners := func(skew bool) {
+		if bySignature == nil {
+			bySignature = make(map[string]int, len(byKey))
+			continuations = make([]joinOrderDPRankedState, 0, len(byKey))
+		} else {
+			clear(bySignature)
+			continuations = continuations[:0]
+		}
+		for _, winners := range byKey {
+			indexPlusOne := winners.highestIndexPlusOne
+			if skew {
+				indexPlusOne = winners.leastSkewIndexPlusOne
+			}
+			if indexPlusOne == 0 {
+				continue
+			}
+			candidate := candidateAt(indexPlusOne - 1)
+			candidate.signature = signatureOf(candidate)
+			if index, exists := bySignature[candidate.signature]; exists {
+				// Preserve last-winner behavior for duplicate signatures.
+				continuations[index] = candidate
+				continue
+			}
+			bySignature[candidate.signature] = len(continuations)
+			continuations = append(continuations, candidate)
+		}
+		slices.SortFunc(continuations, compare)
+		for _, candidate := range continuations {
+			reserve(candidate)
 		}
 	}
-	slices.SortFunc(continuations, compare)
-	for _, candidate := range continuations {
-		reserve(candidate)
+
+	if !reserveUniformWinner(false) {
+		collectAndReserveWinners(false)
+	}
+	if !reserveUniformWinner(true) {
+		collectAndReserveWinners(true)
 	}
 	return kept
 }
