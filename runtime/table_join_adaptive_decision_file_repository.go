@@ -58,6 +58,30 @@ func NewFileJoinAdaptiveDecisionRepository(path string) (*FileJoinAdaptiveDecisi
 	return repository, nil
 }
 
+// verifyJoinAdaptiveDecisionJournalFile rejects symlinks and non-regular files
+// after opening a journal path. Comparing the opened descriptor with Lstat's
+// result also detects a path replacement that happened between open and check.
+func verifyJoinAdaptiveDecisionJournalFile(path string, file *os.File) (os.FileInfo, error) {
+	openedInfo, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat opened Join adaptive decision journal: %w", err)
+	}
+	if !openedInfo.Mode().IsRegular() {
+		return nil, fmt.Errorf("Join adaptive decision journal must be a regular file")
+	}
+	pathInfo, err := os.Lstat(path)
+	if err != nil {
+		return nil, fmt.Errorf("inspect Join adaptive decision journal path: %w", err)
+	}
+	if pathInfo.Mode()&os.ModeSymlink != 0 || !pathInfo.Mode().IsRegular() {
+		return nil, fmt.Errorf("Join adaptive decision journal path must be a regular non-symlink file")
+	}
+	if !os.SameFile(openedInfo, pathInfo) {
+		return nil, fmt.Errorf("Join adaptive decision journal path changed while opening")
+	}
+	return openedInfo, nil
+}
+
 func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 	if repository.loaded {
 		return nil
@@ -74,9 +98,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 		return fmt.Errorf("open Join adaptive decision file: %w", err)
 	}
 	defer file.Close()
-	info, err := file.Stat()
+	info, err := verifyJoinAdaptiveDecisionJournalFile(repository.path, file)
 	if err != nil {
-		return fmt.Errorf("stat Join adaptive decision file: %w", err)
+		return err
 	}
 	if info.Size() > 0 {
 		var lastByte [1]byte
@@ -455,6 +479,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	file, err := os.OpenFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return fmt.Errorf("open Join adaptive decision file for append: %w", err)
+	}
+	if _, err := verifyJoinAdaptiveDecisionJournalFile(repository.path, file); err != nil {
+		return errors.Join(err, file.Close())
 	}
 	if err := appendJoinAdaptiveDecisionBytes(file, encoded); err != nil {
 		return err
