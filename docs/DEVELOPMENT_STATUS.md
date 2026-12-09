@@ -1,6 +1,6 @@
 ## P10-1707 — Discarded-cache capacity benchmarks
 
-Removed the unused frontier-capacity parameter from the sizing helper and added `BenchmarkJoinOrderDiscardedCacheCapacity`. It compares the candidate-count hint with the default-eight fallback across low-cardinality duplicate streams and high-cardinality unique streams, with signature construction excluded from the timed region. Benchmark results are pending a functioning Actions runner; no production policy change or performance claim is made. Details: `docs/P10-1707.md`.
+Removed the unused frontier-capacity parameter from the sizing helper and added `BenchmarkJoinOrderDiscardedCacheCapacity`. It compares the candidate-count hint with the default-eight fallback across low-cardinality duplicate streams and high-cardinality unique streams, with signature construction excluded from the timed region. Benchmark results are pending a functioning Actions runner; no production policy change or performance claim is made. Latest run `48336785250` failed before runner allocation in all five jobs (`runner_id=0`, zero steps). Details: `docs/P10-1707.md`.
 
 ## P10-1706 — Duplicate-safe discarded-cache sizing
 
