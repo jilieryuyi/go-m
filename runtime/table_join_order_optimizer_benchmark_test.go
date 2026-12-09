@@ -117,3 +117,32 @@ func BenchmarkJoinOrderEqualityClosureCandidate(b *testing.B) {
 		})
 	}
 }
+
+
+func TestJoinOrderEqualityClosureRollbackReusesPreallocatedWorkspace(t *testing.T) {
+	_, connecting, predicates, prefixClosure := makeJoinOrderEqualityClosureBenchmarkInput(12)
+	candidate := 12
+	firstIndex := connecting[0]
+	workspace := &joinOrderEqualityRollbackWorkspace{
+		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+		addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
+	}
+	result := make([]bool, len(predicates))
+	// Warm up map buckets and all reusable slices before measuring steady state.
+	result = joinOrderRedundantConnectingEqualitiesRollbackInto(
+		result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates)
+	if result == nil {
+		t.Fatal("warm-up rollback evaluation returned nil")
+	}
+	allocations := testing.AllocsPerRun(100, func() {
+		result = joinOrderRedundantConnectingEqualitiesRollbackInto(
+			result[:0], workspace, candidate, firstIndex, connecting, prefixClosure, predicates)
+	})
+	if allocations != 0 {
+		t.Fatalf("steady-state rollback allocated %.2f objects/op, want 0", allocations)
+	}
+	if len(workspace.changes) != 0 || len(workspace.addedNodes) != 0 {
+		t.Fatalf("workspace logs were not reset: changes=%d addedNodes=%d",
+			len(workspace.changes), len(workspace.addedNodes))
+	}
+}
