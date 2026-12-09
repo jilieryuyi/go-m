@@ -688,3 +688,8 @@ Added an M-source end-to-end regression that suspends independently during neste
 ## P10-1870 — NestedJoin child-table consumer isolation
 
 Added an M-source regression opening two iterators over the same NestedJoin-produced child Table and interleaving reads. Both consumers must have independent cursors; closing one must not affect the other, which must still read remaining rows and reach EOF. Details: `docs/P10-1870.md`. Local Go tests, race, and vet were not run; runner-backed CI validation remains unavailable.
+
+
+## P10-1871 — Expand consumer cancellation and context isolation
+
+Added an M-source regression for two independent traversals of the same NestedJoin/Expand plan. It cancels one consumer, advances and later resumes the other, closes one traversal, and verifies the surviving traversal continues through EOF. Code inspection confirms each Table.Iterate opens a fresh factory iterator and Expand owns fresh outer/nested iterators per traversal; no production change was justified. Details: `docs/P10-1871.md`. Local Go tests, race, and vet were not run.
