@@ -75,14 +75,14 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 		len(feedback.ActualRowsAfterStep) != len(plan.EstimatedRowsAfterStep) {
 		return fmt.Errorf("Join accuracy observation stage shape does not match the optimizer plan")
 	}
+	fingerprints, err := joinOrderStageFingerprints(relations, predicates, plan.RelationOrder)
+	if err != nil {
+		return fmt.Errorf("Join accuracy stage fingerprints: %w", err)
+	}
 	observations := make([]joinOrderAccuracyObservation, len(plan.EstimatedRowsAfterStep))
 	for stage, estimated := range plan.EstimatedRowsAfterStep {
-		fingerprint, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:stage+2])
-		if err != nil {
-			return fmt.Errorf("Join accuracy stage %d fingerprint: %w", stage+1, err)
-		}
 		observations[stage] = joinOrderAccuracyObservation{
-			fingerprint: fingerprint,
+			fingerprint: fingerprints[stage],
 			errorPercent: joinOrderAccuracyErrorPercent(estimated, feedback.ActualRowsAfterStep[stage]),
 		}
 	}
