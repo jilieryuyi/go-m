@@ -1332,3 +1332,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add tests for determinism, witness/reason integrity, cap enforcement, and plan equivalence.
 - [ ] Integrate candidate decisions into the unified Join Explain report.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1361 — Unified Join optimizer Explain (schema v2)
+
+- [x] Add a schema-v2 unified Explain API without changing legacy schema-v1 APIs.
+- [x] Combine actual optimizer output, stage-level feedback diagnostics, and frontier decisions.
+- [x] Include bounded candidate-level rejection records and omission counts.
+- [x] Deep-copy nested frontier slices in the assembled report.
+- [x] Add end-to-end integration and deterministic JSON tests.
+- [ ] Persist final-stage-to-intermediate-candidate parent lineage in DP states.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
