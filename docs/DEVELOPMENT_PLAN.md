@@ -2387,3 +2387,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Recheck opened-file identity immediately before Recovery tail mutation.
 - [x] Verify replacement bytes survive and subsequent snapshots refresh from the replacement.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Linux Go runner.
+
+
+# P10-1822 — No-follow journal descriptor opens
+
+- [x] Add Linux `O_NOFOLLOW|O_CLOEXEC` descriptor open helper.
+- [x] Route load, refresh, recovery, append, and batch append through the helper.
+- [x] Preserve descriptor/path identity checks after open and before mutations.
+- [x] Add Linux symlink rejection and target-preservation regression test.
+- [x] Add non-Linux standard-library fallback with explicit guarantee boundary.
+- [ ] Run focused and full Go tests, race detector, and vet on a functioning runner.
+- [ ] Consider directory-descriptor-relative operations for parent-directory replacement resistance.
