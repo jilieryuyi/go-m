@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestJoinOrderDPStateDominanceRequiresAllModeledDimensions(t *testing.T) {
 	exactBuckets := map[string]map[string]uint64{"orders.customer": {"cust-1": 7, "cust-2": 3}}
@@ -89,4 +92,27 @@ func TestPruneJoinOrderDominatedStatesKeepsParetoFrontier(t *testing.T) {
 	if _, ok := states["tradeoff"]; !ok {
 		t.Fatal("incomparable trade-off state was removed")
 	}
+}
+
+
+func TestJoinOrderParetoFlatPartitionedReusesLargestFrontierBuffer(t *testing.T) {
+	states := make(map[string]joinOrderDPState, 20)
+	key := 0
+	for group := uint64(1); group <= 4; group++ {
+		width := int(group * 2)
+		for item := 0; item < width; item++ {
+			states[fmt.Sprintf("g%d-%02d", group, item)] = joinOrderDPState{
+				work: 10, rows: 10,
+				distinct: map[string]uint64{"group": group * 10},
+				maxFrequency: map[string]uint64{"group": 1},
+			}
+			key++
+		}
+	}
+	if key <= joinOrderParetoPartitionThreshold { t.Fatalf("fixture has %d states; want more than threshold %d", key, joinOrderParetoPartitionThreshold) }
+	stats := &joinOrderParetoPruneStats{}
+	pruneJoinOrderDominatedStatesFlatPartitioned(states, stats)
+	if stats.Groups != 4 { t.Fatalf("compatibility groups=%d, want 4", stats.Groups) }
+	if stats.FrontierBufferAllocations != 1 { t.Fatalf("frontier buffer allocations=%d, want 1", stats.FrontierBufferAllocations) }
+	if len(states) != 4 { t.Fatalf("retained states=%d, want one representative per compatibility group", len(states)) }
 }
