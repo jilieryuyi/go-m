@@ -1385,6 +1385,52 @@ func retainJoinOrderDPFrontierGenerated(
 // joinOrderDiscardedSignatureCacheLimit bounds the FIFO of signatures
 // rejected from the Top-K heap. Keep a small minimum for useful short-range
 // duplicate suppression while preventing the cache from scaling without bound.
+type joinOrderDiscardedSignatureCache struct {
+	limit int
+	entries map[string]joinOrderDPRankedState
+	order []string
+	next int
+}
+
+func (cache *joinOrderDiscardedSignatureCache) get(signature string) (joinOrderDPRankedState, bool) {
+	if cache.entries == nil {
+		return joinOrderDPRankedState{}, false
+	}
+	item, exists := cache.entries[signature]
+	return item, exists
+}
+
+func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedState, less func(joinOrderDPRankedState, joinOrderDPRankedState) bool) {
+	if cache.limit <= 0 {
+		return
+	}
+	if cache.entries == nil {
+		initialCapacity := cache.limit
+		if initialCapacity > 8 {
+			initialCapacity = 8
+		}
+		cache.entries = make(map[string]joinOrderDPRankedState, initialCapacity)
+		cache.order = make([]string, 0, initialCapacity)
+	}
+	if current, exists := cache.entries[item.signature]; exists {
+		if less(item, current) {
+			cache.entries[item.signature] = item
+		}
+		return
+	}
+	if len(cache.order) < cache.limit {
+		cache.order = append(cache.order, item.signature)
+	} else {
+		delete(cache.entries, cache.order[cache.next])
+		cache.order[cache.next] = item.signature
+		cache.next++
+		if cache.next == cache.limit {
+			cache.next = 0
+		}
+	}
+	cache.entries[item.signature] = item
+}
+
 func joinOrderDiscardedSignatureCacheLimit(capacity int) int {
 	limit := capacity * 4
 	if limit < 64 {
@@ -1489,39 +1535,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 	// A small FIFO window still captures adjacent/repeated paths, while the
 	// Top-K heap remains the authoritative set of retained representatives.
 	cacheLimit := joinOrderDiscardedSignatureCacheLimit(capacity)
-	var discarded map[string]joinOrderDPRankedState
-	var discardedOrder []string
-	discardedNext := 0
-	rememberDiscarded := func(item joinOrderDPRankedState) {
-		if discarded == nil {
-			// Start small: a single rejected signature should not reserve the
-			// entire bounded cache. Both structures grow only as distinct
-			// rejected signatures actually arrive.
-			initialCapacity := cacheLimit
-			if initialCapacity > 8 {
-				initialCapacity = 8
-			}
-			discarded = make(map[string]joinOrderDPRankedState, initialCapacity)
-			discardedOrder = make([]string, 0, initialCapacity)
-		}
-		if current, exists := discarded[item.signature]; exists {
-			if less(item, current) {
-				discarded[item.signature] = item
-			}
-			return
-		}
-		if len(discardedOrder) < cacheLimit {
-			discardedOrder = append(discardedOrder, item.signature)
-		} else {
-			delete(discarded, discardedOrder[discardedNext])
-			discardedOrder[discardedNext] = item.signature
-			discardedNext++
-			if discardedNext == cacheLimit {
-				discardedNext = 0
-			}
-		}
-		discarded[item.signature] = item
-	}
+	discarded := joinOrderDiscardedSignatureCache{limit: cacheLimit}
 	for candidateIndex := 0; candidateIndex < candidateCount; candidateIndex++ {
 		item := source.at(candidateIndex)
 		candidate := item.state
@@ -1536,13 +1550,13 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 			}
 			continue
 		}
-		if previous, exists := discarded[item.signature]; exists {
+		if previous, exists := discarded.get(item.signature); exists {
 			// The signature is currently outside the frontier. Ignore equal or
 			// worse paths; only a better representative can justify heap work.
 			if !less(item, previous) {
 				continue
 			}
-			discarded[item.signature] = item
+			discarded.entries[item.signature] = item
 		} else if len(heap) < capacity {
 			// This signature has not been seen before and there is still room.
 			heap = append(heap, item)
@@ -1551,14 +1565,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 			continue
 		}
 		if capacity == 0 || !less(item, heap[0]) {
-			rememberDiscarded(item)
+			discarded.remember(item, less)
 			continue
 		}
 		// A better discarded representative (or a new candidate) enters the
 		// heap; preserve the displaced root in the rejected-signature index.
 		evicted := heap[0]
 		delete(positions, evicted.signature)
-		rememberDiscarded(evicted)
+		discarded.remember(evicted, less)
 		heap[0] = item
 		positions[item.signature] = 0
 		siftDown(0)
