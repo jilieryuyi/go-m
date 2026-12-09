@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/bits"
+	"math/rand"
 	"reflect"
 	"sort"
 	"testing"
@@ -181,7 +182,9 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 			for keyIndex := 0; keyIndex < 1+((i+scenario)%4); keyIndex++ {
 				key := fmt.Sprintf("key-%d", (keyIndex+i/3+scenario)%6)
 				state.distinct[key] = uint64(1 + (scenario*19+i*23+keyIndex*11)%int(rows))
-				state.maxFrequency[key] = uint64(1 + (scenario*13+i*17+keyIndex*7)%int(rows))
+				if (scenario+i+keyIndex)%5 != 0 {
+					state.maxFrequency[key] = uint64(1 + (scenario*13+i*17+keyIndex*7)%int(rows))
+				}
 			}
 			candidates[i] = joinOrderDPRankedState{
 				signature: joinOrderStateSignature(state),
@@ -218,6 +221,22 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 				)
 				if !reflect.DeepEqual(stateSourceGot, want) {
 					t.Fatalf("scenario=%d capacity=%d baseline=%t: state-source reservation differs from reference", scenario, capacity, baseline)
+				}
+
+				permuted := append([]joinOrderDPRankedState(nil), candidates...)
+				random := rand.New(rand.NewSource(int64(scenario*1000 + capacity*10)))
+				random.Shuffle(len(permuted), func(i, j int) {
+					permuted[i], permuted[j] = permuted[j], permuted[i]
+				})
+				permutedGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{ranked: permuted}, capacity, baseline, stableRank,
+				)
+				if !reflect.DeepEqual(permutedGot, got) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: input permutation changed optimized reservation", scenario, capacity, baseline)
+				}
+				permutedWant := referenceJoinOrderReservation(permuted, capacity, baseline, stableRank)
+				if !reflect.DeepEqual(permutedGot, permutedWant) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: permuted optimized reservation differs from reference", scenario, capacity, baseline)
 				}
 
 			}
