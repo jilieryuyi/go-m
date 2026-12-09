@@ -388,9 +388,9 @@ func TestJoinStatisticsCatalogBatchRevisionConflictDoesNotPublish(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	firstRevision, err := catalog.Publish("conflict", 1, initial)
 	if err != nil { t.Fatal(err) }
-	secondRevision, err := catalog.PublishIfRevision("conflict", firstRevision, 2, initial)
-	if err != nil || !secondRevision {
-		t.Fatalf("advance snapshot: revision=%d published=%v err=%v", secondRevision, err == nil, err)
+	secondRevision, advanced, err := catalog.PublishIfRevision("conflict", firstRevision, 2, initial)
+	if err != nil || !advanced {
+		t.Fatalf("advance snapshot: revision=%d published=%v err=%v", secondRevision, advanced, err)
 	}
 	delta := deltaForTokenChangesForTest(map[string]uint64{"C": 1}, map[string]uint64{"A": 1})
 	if _, published, err := catalog.ApplyDeltasAndPublish("conflict", firstRevision, 3, []TableJoinStatisticsDelta{delta}); err != nil {
