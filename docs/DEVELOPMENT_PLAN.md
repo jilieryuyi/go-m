@@ -1,3 +1,14 @@
+# P10-1493 — Reuse batch-owned frequency histograms
+
+- [x] Track per-vector histogram ownership in the private ordered-delta workspace.
+- [x] Detach each histogram on its first batch mutation to preserve published snapshot immutability.
+- [x] Compact removed frequencies and merge additions in-place for later mutations.
+- [x] Reuse backing capacity and apply amortized growth when capacity is exhausted.
+- [x] Keep public detached and single-delta catalog paths on the allocation-returning helper.
+- [x] Add 3,000 deterministic randomized comparisons against the allocating reference.
+- [x] Verify repeated batch mutations reuse detached storage and do not mutate the source snapshot.
+- [ ] Run focused/full tests, race detector, vet, and allocation benchmarks on a functioning Go runner.
+
 # P10-1492 — High-cardinality batch workspace benchmark
 
 - [x] Build a validated 10,000-value single-column distribution fixture.
