@@ -144,3 +144,8 @@ Extracted same-directory temp-file write, permissions, file Sync/Close, Rename, 
 ## P10-1737 — JSONL tail integrity and restart recovery
 
 The file-backed decision repository now rejects non-empty JSONL journals whose final byte is not a newline, preventing a truncated final append from being accepted as a complete record. Added tests for fail-closed, non-mutating rejection of valid JSON without its terminator, reopening/recovering a visible replacement after an injected post-Rename error, and partial append followed by failed rollback and fail-closed reopen. The loader retains bounded per-record scanning and semantic validation. Tests have not been executed locally. Details: `docs/P10-1737.md`.
+
+
+## P10-1738 — Append rollback recovery and bounded journal loading
+
+Changed JSONL terminator validation to inspect only the final byte before streaming the file through the existing bounded scanner, avoiding an additional whole-journal allocation. Added a real-file short-write test proving successful truncate+sync rollback preserves the previous valid record across repository reopen. Existing compaction recovery already verifies retained sequence suffix [4,5] and continuation at sequence 6. Tests remain unexecuted locally; recent Actions jobs fail before creating steps. Details: `docs/P10-1738.md`.
