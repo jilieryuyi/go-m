@@ -262,8 +262,12 @@ func BenchmarkJoinOrderParetoFlatEntrySort(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			entries := append([]joinOrderParetoFlatEntry(nil), unsorted...)
 			slices.SortFunc(entries, func(a, other joinOrderParetoFlatEntry) int {
-				if less(a, other) { return -1 }
-				if less(other, a) { return 1 }
+				if a.groupKey != other.groupKey {
+					if joinOrderParetoCompatibilityKeyLess(a.groupKey, other.groupKey) { return -1 }
+					return 1
+				}
+				if a.key < other.key { return -1 }
+				if a.key > other.key { return 1 }
 				return 0
 			})
 			joinOrderParetoPruningBenchmarkSink = len(entries)
