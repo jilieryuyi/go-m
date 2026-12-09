@@ -607,3 +607,8 @@ Local Go tests, race detector, and vet have not been executed in this session; r
 All journal descriptor opens now route through a platform helper. Linux uses `open(2)` with `O_NOFOLLOW|O_CLOEXEC`, atomically rejecting a final-component symlink; descriptor/path identity checks remain in place. Non-Linux retains a standard-library fallback without claiming identical atomic semantics. A Linux test verifies `ELOOP` and unchanged symlink target bytes. See `docs/P10-1822.md`.
 
 Local Go tests, race detector, and vet remain unexecuted in this session.
+
+
+## P10-1855 — Differential coverage for ReorderFields ordering
+
+Added a deterministic differential test across record sizes 0–48 and the Error, Ignore, and UseNull missing-field policies. The oracle checks the complete output field order under M's rule of sorting destination slots while preserving request order. See `docs/P10-1855.md`. The test is committed but has not been executed locally. Actions runs for the test and documentation commits failed before runner allocation; all five jobs reported no steps and runner_id=0. No passing test, race, vet, or benchmark result is claimed.
