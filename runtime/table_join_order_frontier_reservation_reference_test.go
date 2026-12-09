@@ -223,6 +223,13 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 				if !reflect.DeepEqual(stateSourceGot, want) {
 					t.Fatalf("scenario=%d capacity=%d baseline=%t: state-source reservation differs from reference", scenario, capacity, baseline)
 				}
+				stateSourceWithoutWorkspace := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{states: states},
+					capacity, baseline, stableRank,
+				)
+				if !reflect.DeepEqual(stateSourceWithoutWorkspace, want) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: state-source reservation without workspace differs from reference", scenario, capacity, baseline)
+				}
 
 				permuted := append([]joinOrderDPRankedState(nil), candidates...)
 				random := rand.New(rand.NewSource(int64(scenario*1000 + capacity*10)))
