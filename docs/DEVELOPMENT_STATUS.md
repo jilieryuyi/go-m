@@ -2015,3 +2015,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Readers validate each detached snapshot, check the row count expected for its source version, sum every complete key vector's token frequencies, and mutate their returned copy to verify catalog isolation.
 - Version advertisement uses an atomic counter; readers tolerate the legitimate cache miss window between loading a version and a concurrent publication, but any successful read must be a complete, self-consistent snapshot.
 - The test checks the final version and row count after all publications. Race-detector and ordinary test execution remain unverified because CI jobs still fail before runner steps.
+
+
+## P10-1508 — Replacement, invalidation and eviction races
+
+- Added a deterministic-state concurrency race test repeated across 128 fresh catalogs: `PublishIfRevision` competes with `InvalidateRevision` for the same old revision. The only accepted outcomes are invalidation winning with a clean CAS miss, or replacement winning while stale invalidation leaves the new snapshot intact.
+- The invalidation-wins branch retries publication and checks revision advancement, ensuring failed compare-and-publish does not publish a partial snapshot.
+- Added concurrent multi-name publication, delayed source-version/revision invalidation, reads, usage inspection, sorted-name inspection, and FIFO eviction pressure. A locked invariant checker recomputes retained bytes from entries and checks revision/order validity and both capacity limits.
+- These tests are committed but not yet executed locally or by CI; passing status is not claimed.
