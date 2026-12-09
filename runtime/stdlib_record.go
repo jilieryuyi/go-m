@@ -128,8 +128,13 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		index[field.Name] = reorderIndexEntry{position:i, hasField:true}
 	}
-	positions := make([]int, 0, len(names))
-	ordered := make([]LazyRecordField, 0, len(names))
+	type reorderFieldPosition struct {
+		position int
+		field LazyRecordField
+	}
+	// Keep each requested destination beside its field. Sorting this single
+	// slice avoids allocating independent position and field-order slices.
+	ordered := make([]reorderFieldPosition, 0, len(names))
 	for _, name := range names {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		entry := index[name]
@@ -140,25 +145,26 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 			switch policy {
 			case "Ignore": continue
 			case "UseNull":
-				positions = append(positions, len(fields)+len(positions))
-				ordered = append(ordered, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+				ordered = append(ordered, reorderFieldPosition{
+					position:len(fields)+len(ordered),
+					field:LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })},
+				})
 				continue
 			default: return Value{}, fmt.Errorf("Record.ReorderFields: field %q not found", name)
 			}
 		}
-		positions = append(positions, entry.position)
-		ordered = append(ordered, fields[entry.position])
+		ordered = append(ordered, reorderFieldPosition{position:entry.position, field:fields[entry.position]})
 	}
 	// Destination positions are sorted independently from the requested
-	// field sequence. This preserves M's reorder semantics in O(n log n)
-	// rather than the former quadratic insertion-sort implementation.
-	sort.Ints(positions)
+	// field sequence. Each position travels with its field, preserving M's
+	// reorder semantics without parallel slices.
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].position < ordered[j].position })
 	if err := context.HostContext().Err(); err != nil { return Value{}, err }
 	out := make([]LazyRecordField, len(fields), len(fields)+len(ordered))
 	copy(out, fields)
-	for i, position := range positions {
+	for _, item := range ordered {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		if position < len(out) { out[position] = ordered[i] } else { out = append(out, ordered[i]) }
+		if item.position < len(out) { out[item.position] = item.field } else { out = append(out, item.field) }
 	}
 	return lazyRecordValue(out), nil
 }
