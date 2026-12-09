@@ -250,7 +250,7 @@ type JoinOrderFrontierDecisionGraphStats struct {
 	LargestComponentNodeCount int `json:"largestComponentNodeCount"`
 	MaxInDegree int `json:"maxInDegree"`
 	MaxOutDegree int `json:"maxOutDegree"`
-	DirectedBackEdgeCount int `json:"directedCycleCount"`
+	DirectedBackEdgeCount int `json:"directedBackEdgeCount"`
 	EdgeKindCounts map[string]int `json:"edgeKindCounts"`
 	OmittedNodes int `json:"omittedNodes"`
 	OmittedEdges int `json:"omittedEdges"`
