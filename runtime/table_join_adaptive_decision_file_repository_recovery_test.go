@@ -98,10 +98,10 @@ func (file partialWriteRollbackFile) Write(p []byte) (int, error) {
 func TestAppendPartialWriteSuccessfulRollbackPreservesOldHistoryOnReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "rollback-preserves-history.jsonl")
 	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
-	if err := os.WriteFile(path, append(append([]byte(nil), encoded...), '\\n'), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(path, append(append([]byte(nil), encoded...), '\n'), 0600); err != nil { t.Fatal(err) }
 	file, err := os.OpenFile(path, os.O_RDWR, 0600)
 	if err != nil { t.Fatal(err) }
-	err = appendJoinAdaptiveDecisionBytes(partialWriteRollbackFile{File: file}, []byte("{\\"interrupted\\":true}\\n"))
+	err = appendJoinAdaptiveDecisionBytes(partialWriteRollbackFile{File: file}, []byte("{\"interrupted\":true}\n"))
 	if err == nil { t.Fatal("expected short append to report an error") }
 
 	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
