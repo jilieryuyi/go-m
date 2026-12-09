@@ -1713,3 +1713,14 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Normal optimizer runs with diagnostics disabled do not allocate lineage nodes.
 - Added integration assertions for order consistency and predicate connectivity.
 - Go test execution remains unverified because Actions jobs have no allocated runner.
+
+
+## P10-1363 — Candidate rejection source lineage
+
+- Candidate rejection records now identify the parent DP state and relation-order prefix that generated the candidate.
+- Records include added relation, connecting predicate indexes, and parent rows/work estimates.
+- Capacity rejections include deterministic rank and retention budget; Pareto rejections preserve their actual dominance witness.
+- Existing 256-record hard limit remains; metadata is materialized only for recorded decisions.
+- Unified Explain deep-copies new nested slices.
+- Tests assert predicate connectivity, parent-prefix identity, and rank/budget semantics.
+- Go test execution remains unverified pending a functioning Actions runner.
