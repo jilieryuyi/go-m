@@ -86,36 +86,52 @@ func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, b
 func joinOrderKeyName(keys []string) string { return strings.Join(keys, "\x1f") }
 
  
+// joinOrderEqualityNode identifies one relation-local join-key component.
+// Keeping relation and key separate avoids formatting composite string IDs
+// during equality-closure construction.
+type joinOrderEqualityNode struct {
+	relation int
+	key      string
+}
+
 // joinOrderRedundantConnectingEqualities builds the equality closure for the
 // joined prefix plus the first edge admitting candidate. It identifies extra
 // connecting edges whose equality conditions are already implied. Residual
 // filters remain independent and are never classified as redundant here.
 func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connecting, prefix []int, predicates []JoinOrderPredicate) map[int]bool {
-	parent := make(map[string]string)
-	var find func(string) string
-	find = func(value string) string {
-		root, exists := parent[value]
-		if !exists {
-			parent[value] = value
-			return value
+	nodeIDs := make(map[joinOrderEqualityNode]int)
+	parent := make([]int, 0, 2*len(predicates))
+	rank := make([]uint8, 0, 2*len(predicates))
+	nodeID := func(relation int, key string) int {
+		node := joinOrderEqualityNode{relation: relation, key: key}
+		if id, ok := nodeIDs[node]; ok {
+			return id
 		}
-		if root != value {
-			parent[value] = find(root)
-		}
-		return parent[value]
+		id := len(parent)
+		nodeIDs[node] = id
+		parent = append(parent, id)
+		rank = append(rank, 0)
+		return id
 	}
-	union := func(left, right string) {
+	var find func(int) int
+	find = func(id int) int {
+		if parent[id] != id {
+			parent[id] = find(parent[id])
+		}
+		return parent[id]
+	}
+	union := func(left, right int) {
 		leftRoot, rightRoot := find(left), find(right)
-		if leftRoot != rightRoot {
-			if leftRoot < rightRoot {
-				parent[rightRoot] = leftRoot
-			} else {
-				parent[leftRoot] = rightRoot
-			}
+		if leftRoot == rightRoot {
+			return
 		}
-	}
-	keyID := func(relation int, key string) string {
-		return fmt.Sprintf("%d:%s", relation, key)
+		if rank[leftRoot] < rank[rightRoot] {
+			leftRoot, rightRoot = rightRoot, leftRoot
+		}
+		parent[rightRoot] = leftRoot
+		if rank[leftRoot] == rank[rightRoot] {
+			rank[leftRoot]++
+		}
 	}
 	inPrefix := make(map[int]bool, len(prefix))
 	for _, relation := range prefix {
@@ -127,7 +143,10 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 			return false
 		}
 		for i := range leftKeys {
-			union(keyID(predicate.LeftRelation, leftKeys[i]), keyID(predicate.RightRelation, rightKeys[i]))
+			union(
+				nodeID(predicate.LeftRelation, leftKeys[i]),
+				nodeID(predicate.RightRelation, rightKeys[i]),
+			)
 		}
 		return true
 	}
@@ -141,11 +160,14 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 			}
 		}
 	}
-	if !addPredicate(predicates[firstIndex]) {
+	if firstIndex < 0 || firstIndex >= len(predicates) || !addPredicate(predicates[firstIndex]) {
 		return nil
 	}
 	redundant := make(map[int]bool, len(connecting)-1)
 	for _, predicateIndex := range connecting[1:] {
+		if predicateIndex < 0 || predicateIndex >= len(predicates) {
+			continue
+		}
 		predicate := predicates[predicateIndex]
 		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
 		if !valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) {
@@ -153,7 +175,7 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 		}
 		implied := true
 		for i := range leftKeys {
-			if find(keyID(predicate.LeftRelation, leftKeys[i])) != find(keyID(predicate.RightRelation, rightKeys[i])) {
+			if find(nodeID(predicate.LeftRelation, leftKeys[i])) != find(nodeID(predicate.RightRelation, rightKeys[i])) {
 				implied = false
 				break
 			}
