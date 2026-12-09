@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"math/bits"
 	"math/rand"
 	"reflect"
@@ -677,3 +678,84 @@ func TestJoinOrderReservationHighKeyCardinalityMatchesReference(t *testing.T) {
 		}
 	}
 }
+
+// TestJoinOrderReservationSkewWinnerUsesIndependentBigIntOracle verifies
+// that the reservation pass selects the exact minimum frequency*NDV/rows
+// candidate even when both numerator factors overflow uint64. The oracle uses
+// arbitrary-precision cross products and does not call the production ratio
+// comparator.
+func TestJoinOrderReservationSkewWinnerUsesIndependentBigIntOracle(t *testing.T) {
+	const candidateCount = 40
+	states := make([]joinOrderDPState, candidateCount)
+	ranked := make([]joinOrderDPRankedState, candidateCount)
+	for index := range states {
+		ndv := uint64(1000 + index)
+		frequency := uint64(1000 + index)
+		work := uint64(index + 1)
+		if index == 1 {
+			ndv, frequency, work = ^uint64(0), ^uint64(0), 10000
+		}
+		if index == 2 {
+			ndv, frequency, work = 1, 1, 20000
+		}
+		states[index] = joinOrderDPState{
+			work: work,
+			rows: ^uint64(0),
+			order: []int{index},
+			confidenceLineage: 1,
+			distinct: map[string]uint64{"future-key": ndv},
+			maxFrequency: map[string]uint64{"future-key": frequency},
+			feedbackApplied: true,
+		}
+		ranked[index] = joinOrderDPRankedState{
+			state: states[index],
+			signature: fmt.Sprintf("skew-oracle-%02d", index),
+		}
+	}
+	states[0].confidenceLineage = 0
+	ranked[0].state = states[0]
+
+	// Independently identify the minimum exact ratio by cross multiplication.
+	best := -1
+	for index, state := range states {
+		frequency := state.maxFrequency["future-key"]
+		ndv := state.distinct["future-key"]
+		if frequency == 0 || ndv == 0 || state.rows == 0 {
+			continue
+		}
+		if best < 0 {
+			best = index
+			continue
+		}
+		current := states[best]
+		left := new(big.Int).SetUint64(frequency)
+		left.Mul(left, new(big.Int).SetUint64(ndv))
+		left.Mul(left, new(big.Int).SetUint64(current.rows))
+		right := new(big.Int).SetUint64(current.maxFrequency["future-key"])
+		right.Mul(right, new(big.Int).SetUint64(current.distinct["future-key"]))
+		right.Mul(right, new(big.Int).SetUint64(state.rows))
+		if left.Cmp(right) < 0 ||
+			(left.Cmp(right) == 0 && compareJoinOrderDPStateRank(state, current, nil) < 0) {
+			best = index
+		}
+	}
+	if best != 2 {
+		t.Fatalf("independent big.Int oracle selected candidate %d, want 2", best)
+	}
+
+	for _, baseline := range []bool{false, true} {
+		got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+			joinOrderFrontierCandidateSource{states: states}, 3, baseline, nil,
+		)
+		if _, exists := got[ranked[best].signature]; !exists {
+			t.Fatalf("baseline=%t: exact skew winner %d was not reserved", baseline, best)
+		}
+		if _, exists := got[ranked[1].signature]; !exists {
+			t.Fatalf("baseline=%t: independent high-NDV winner was not reserved", baseline)
+		}
+		if _, exists := got[ranked[0].signature]; !exists {
+			t.Fatalf("baseline=%t: strongest-confidence/minimum-row candidate was not retained", baseline)
+		}
+	}
+}
+
