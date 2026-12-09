@@ -5,6 +5,7 @@
 - [P10-1562 — Reservation signature workspace reuse benchmark](docs/P10-1562.md)
 - [P10-1563 — Adaptive bounded signature reuse](docs/P10-1563.md)
 - [P10-1564 — Cache per-key cardinality winner metrics](docs/P10-1564.md)
+- [P10-1565 — Remove redundant signature-index caching](docs/P10-1565.md)
 - [P10-1521 — Frontier lineage accumulated-work invariants](docs/P10-1521.md)
 - [P10-1517 — Generated signal-retention regret benchmark](docs/P10-1517.md)
 - [P10-1516 — Generated frontier signal-allocation oracle](docs/P10-1516.md)
