@@ -79,7 +79,15 @@ func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, b
 	if len(left) == 0 && predicate.LeftKey != "" { left = []string{predicate.LeftKey} }
 	if len(right) == 0 && predicate.RightKey != "" { right = []string{predicate.RightKey} }
 	if len(left) == 0 || len(left) != len(right) { return nil, nil, false }
-	for i := range left { if left[i] == "" || right[i] == "" { return nil, nil, false } }
+	for i := range left {
+		// The unit separator is the canonical delimiter for composite key
+		// vectors. Allowing it inside a column name makes a single key
+		// indistinguishable from a multi-column vector in statistics maps.
+		if left[i] == "" || right[i] == "" ||
+			strings.Contains(left[i], "\x1f") || strings.Contains(right[i], "\x1f") {
+			return nil, nil, false
+		}
+	}
 	return left, right, true
 }
 
