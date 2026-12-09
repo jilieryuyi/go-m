@@ -658,3 +658,23 @@ func BenchmarkJoinOrderPredicatePairIndexStorage(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkOptimizeInnerJoinOrderPredicateDensity(b *testing.B) {
+	for _, relationCount := range []int{6, 8, 10, 12} {
+		for _, coverage := range []int{50, 75, 100} {
+			for _, parallel := range []int{1, 4} {
+				relations, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
+				name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d", relationCount, coverage, parallel)
+				b.Run(name, func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						if _, err := OptimizeInnerJoinOrder(relations, predicates); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
