@@ -1,3 +1,4 @@
+- [P10-1682 — Repeated-scan signature-cache benchmark](docs/P10-1682.md)
 - [P10-1681 — Bounded signature-cache policy](docs/P10-1681.md)
 - [P10-1680 — Capacity estimator error audit and adoption gate](docs/P10-1680.md)
 - [P10-1679 — Mixed-evidence end-to-end Join optimizer regressions](docs/P10-1679.md)
