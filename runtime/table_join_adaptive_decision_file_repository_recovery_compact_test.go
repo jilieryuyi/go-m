@@ -90,7 +90,7 @@ func TestFileJoinAdaptiveDecisionRecoverySerializesWithCompaction(t *testing.T) 
 	}
 	if after, err := os.Stat(path); err != nil {
 		t.Fatal(err)
-	} else if after.Size() >= before.Size()+int64(len("{\"torn\":")) {
-		t.Fatalf("journal size after recovery and compaction=%d, expected torn tail removed and history compacted", after.Size())
+	} else if after.Size() >= before.Size() {
+		t.Fatalf("journal size after recovery and compaction=%d, want less than pre-tail size %d", after.Size(), before.Size())
 	}
 }
