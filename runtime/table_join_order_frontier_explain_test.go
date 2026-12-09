@@ -409,16 +409,21 @@ func TestValidateJoinOrderFrontierExplainReportAcceptsNoRetentionEvents(t *testi
 
 
 func TestValidateJoinOrderFrontierExplainReportRejectsNonCanonicalSubsetOrder(t *testing.T) {
-	relations := []JoinOrderRelation{
-		{Name: "A"}, {Name: "B"}, {Name: "C"}, {Name: "D"},
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("R%d", i),
+			Rows: uint64(100 + i*29),
+			DistinctKeys: map[string]uint64{"k": uint64(10 + i*3)},
+		}
 	}
-	predicates := []JoinOrderPredicate{
-		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
-		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
-		{LeftRelation: 2, RightRelation: 3, LeftKey: "k", RightKey: "k"},
-		{LeftRelation: 0, RightRelation: 3, LeftKey: "k", RightKey: "k"},
-		{LeftRelation: 0, RightRelation: 2, LeftKey: "k", RightKey: "k"},
-		{LeftRelation: 1, RightRelation: 3, LeftKey: "k", RightKey: "k"},
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
 	}
 	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
 	if err != nil {
