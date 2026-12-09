@@ -3,6 +3,7 @@ package runtime
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func calibrationFixture() JoinExecutionCalibration {
@@ -130,5 +131,35 @@ func TestAssessJoinExecutionCalibrationMedianErrorHandlesUint64Bounds(t *testing
 	if err != nil { t.Fatal(err) }
 	if got.MedianRelativeErrorPercent[0] != max {
 		t.Fatalf("median relative error=%d, want saturated uint64 maximum", got.MedianRelativeErrorPercent[0])
+	}
+}
+
+
+func TestAssessJoinExecutionCalibrationPreservesDetachedPolicyAndProvenance(t *testing.T) {
+	calibration := calibrationFixture()
+	calibration.TimestampedSampleCount = 3
+	base := time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
+	calibration.OldestObservedAt = base
+	calibration.LatestObservedAt = base.Add(2 * time.Hour)
+	policy := JoinExecutionCalibrationPolicy{
+		MinSamples: 3, MaxRelativeSpreadPercent: 10, MaxMedianRelativeErrorPercent: 50,
+	}
+	got, err := AssessJoinExecutionCalibration(
+		JoinOrderPlan{EstimatedRowsAfterStep: []uint64{80, 25}}, calibration, policy,
+	)
+	if err != nil { t.Fatal(err) }
+	if !got.Accepted { t.Fatalf("expected accepted calibration: %+v", got) }
+	if got.Policy != policy { t.Fatalf("policy snapshot=%+v, want %+v", got.Policy, policy) }
+	if got.Provenance.PlanID != calibration.PlanID ||
+		got.Provenance.SampleCount != calibration.SampleCount ||
+		got.Provenance.TimestampedSampleCount != 3 ||
+		!reflect.DeepEqual(got.Provenance.ExecutionIDs, calibration.ExecutionIDs) ||
+		!got.Provenance.OldestObservedAt.Equal(base) ||
+		!got.Provenance.LatestObservedAt.Equal(base.Add(2*time.Hour)) {
+		t.Fatalf("provenance snapshot incomplete: %+v", got.Provenance)
+	}
+	got.Provenance.ExecutionIDs[0] = "mutated"
+	if calibration.ExecutionIDs[0] == "mutated" {
+		t.Fatal("assessment provenance aliases calibration execution IDs")
 	}
 }
