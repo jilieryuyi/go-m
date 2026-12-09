@@ -143,3 +143,31 @@ func TestOptimizeInnerJoinOrderReportsPartialFrequencyCoverageBasisPoints(t *tes
 		t.Fatalf("missing frequency coverage should be 0%%: %+v", evidence)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderMaterializesPerStepEvidenceCoverage(t *testing.T) {
+	exact := func(name string) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name, Rows: 4,
+			DistinctKeys: map[string]uint64{"id": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"id": {"a": 2, "b": 2}},
+		}
+	}
+	relations := []JoinOrderRelation{exact("a"), exact("b"), exact("c")}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "id", RightKey: "id"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.EvidenceCoverageBasisPointsAfterStep) != 2 {
+		t.Fatalf("per-step coverage length=%d, want 2: %v",
+			len(plan.EvidenceCoverageBasisPointsAfterStep), plan.EvidenceCoverageBasisPointsAfterStep)
+	}
+	for step, coverage := range plan.EvidenceCoverageBasisPointsAfterStep {
+		if coverage != 10000 {
+			t.Fatalf("step %d coverage=%d bp, want 10000: plan=%+v", step, coverage, plan)
+		}
+	}
+}
