@@ -916,3 +916,42 @@ func TestJoinAccuracyCircularSamplesPreserveOldestToNewestWindow(t *testing.T) {
 		}
 	}
 }
+
+
+// TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle ensures the
+// batched preparation path preserves every legacy prefix fingerprint exactly.
+func TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle(t *testing.T) {
+	relations, predicates, plan, _ := accuracyFixture(t)
+	fingerprints, err := joinOrderStageFingerprints(relations, predicates, plan.RelationOrder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fingerprints) != len(plan.RelationOrder)-1 {
+		t.Fatalf("got %d fingerprints, want %d", len(fingerprints), len(plan.RelationOrder)-1)
+	}
+	for stage := range fingerprints {
+		want, fingerprintErr := joinOrderStageFingerprint(
+			relations, predicates, plan.RelationOrder[:stage+2],
+		)
+		if fingerprintErr != nil {
+			t.Fatalf("legacy stage %d fingerprint: %v", stage+1, fingerprintErr)
+		}
+		if fingerprints[stage] != want {
+			t.Fatalf("stage %d batched fingerprint %q differs from oracle %q", stage+1, fingerprints[stage], want)
+		}
+	}
+}
+
+func TestJoinOrderStageFingerprintsRejectInvalidOrder(t *testing.T) {
+	relations, predicates, plan, _ := accuracyFixture(t)
+	duplicate := append([]int(nil), plan.RelationOrder...)
+	duplicate[len(duplicate)-1] = duplicate[0]
+	if _, err := joinOrderStageFingerprints(relations, predicates, duplicate); err == nil {
+		t.Fatal("duplicate relation order must be rejected")
+	}
+	outOfRange := append([]int(nil), plan.RelationOrder...)
+	outOfRange[1] = len(relations)
+	if _, err := joinOrderStageFingerprints(relations, predicates, outOfRange); err == nil {
+		t.Fatal("out-of-range relation order must be rejected")
+	}
+}
