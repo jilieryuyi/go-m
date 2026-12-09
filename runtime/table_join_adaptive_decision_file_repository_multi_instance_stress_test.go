@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
+	goruntime "runtime"
 	"sync"
 	"testing"
 )
 
 func TestFileJoinAdaptiveDecisionRepositoryMultiInstanceMultiWorkloadMaintenanceStress(t *testing.T) {
-	if runtime.GOOS != "linux" {
+	if goruntime.GOOS != "linux" {
 		t.Skip("cross-instance writer lifecycle gate is guaranteed on Linux")
 	}
 
@@ -122,11 +122,8 @@ func TestFileJoinAdaptiveDecisionRepositoryMultiInstanceMultiWorkloadMaintenance
 
 	// Apply one final bounded compaction after all writers have stopped, then
 	// verify exact retained suffixes through both the live and a fresh instance.
-	for wi := range workloads {
-		if _, err := repositories[3].Compact(retainedLimit); err != nil {
-			t.Fatalf("final compact workload set: %v", err)
-		}
-		break
+	if _, err := repositories[3].Compact(retainedLimit); err != nil {
+		t.Fatalf("final compact workload set: %v", err)
 	}
 	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
