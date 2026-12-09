@@ -2910,8 +2910,13 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 						for signature, candidate := range beforeStates {
 							if _, kept := states[nextMask][signature]; kept { continue }
 							dominator := ""
-							for otherSignature, other := range beforeStates {
-								if otherSignature != signature && joinOrderDPStateDominates(other, candidate) {
+							witnesses := make([]string, 0, len(beforeStates))
+							for otherSignature := range beforeStates {
+								if otherSignature != signature { witnesses = append(witnesses, otherSignature) }
+							}
+							sort.Strings(witnesses)
+							for _, otherSignature := range witnesses {
+								if joinOrderDPStateDominates(beforeStates[otherSignature], candidate) {
 									dominator = otherSignature
 									break
 								}
