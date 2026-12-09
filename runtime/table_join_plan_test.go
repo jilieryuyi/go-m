@@ -2116,3 +2116,57 @@ func TestOptimizeInnerJoinOrderIsStableAcrossPredicatePermutations(t *testing.T)
 		}
 	}
 }
+
+func TestOptimizeInnerJoinOrderSparseAdjacencyIsStableAcrossPredicatePermutations(t *testing.T) {
+	const relationCount = 6
+	relations := make([]JoinOrderRelation, relationCount)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("sparse_%02d", i),
+			Rows: uint64(800 + i*137),
+			DistinctKeys: map[string]uint64{"k": uint64(80 + i*11)},
+			MaxKeyFrequency: map[string]uint64{"k": uint64(6 + i)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+	for relation := 1; relation < relationCount; relation++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: relation - 1, RightRelation: relation,
+			LeftKey: "k", RightKey: "k",
+		})
+	}
+	if shouldUseJoinOrderPredicatePairIndex(relationCount, predicates) {
+		t.Fatal("sparse chain fixture must exercise the adjacency fallback")
+	}
+
+	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for permutation := 0; permutation < len(predicates); permutation++ {
+		rotated := append([]JoinOrderPredicate(nil), predicates[permutation:]...)
+		rotated = append(rotated, predicates[:permutation]...)
+		for i := range rotated {
+			if (i+permutation)%2 == 0 {
+				rotated[i].LeftRelation, rotated[i].RightRelation = rotated[i].RightRelation, rotated[i].LeftRelation
+				rotated[i].LeftKey, rotated[i].RightKey = rotated[i].RightKey, rotated[i].LeftKey
+			}
+		}
+		got, err := OptimizeInnerJoinOrder(relations, rotated)
+		if err != nil {
+			t.Fatalf("permutation %d: %v", permutation, err)
+		}
+		if !reflect.DeepEqual(got.RelationOrder, baseline.RelationOrder) {
+			t.Fatalf("permutation %d changed adjacency plan order: got=%v want=%v",
+				permutation, got.RelationOrder, baseline.RelationOrder)
+		}
+		if got.EstimatedWork != baseline.EstimatedWork {
+			t.Fatalf("permutation %d changed adjacency estimated work: got=%d want=%d",
+				permutation, got.EstimatedWork, baseline.EstimatedWork)
+		}
+		if !reflect.DeepEqual(got.EstimatedRowsAfterStep, baseline.EstimatedRowsAfterStep) {
+			t.Fatalf("permutation %d changed adjacency row estimates: got=%v want=%v",
+				permutation, got.EstimatedRowsAfterStep, baseline.EstimatedRowsAfterStep)
+		}
+	}
+}
