@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -64,4 +66,64 @@ func TestFileJoinAdaptiveDecisionRepositorySkipsReloadWhenJournalUnchanged(t *te
 		t.Fatalf("refreshed history=%+v, want both records", history)
 	}
 
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryDetectsSameStampAtomicReplacement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "same-stamp-replacement.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := &JoinAdaptiveDecisionJournal{}
+	now := time.Date(2026, 12, 11, 3, 0, 0, 0, time.UTC)
+	base := outcomeTestReport("replace-base", "replace-base-1", []int{0, 1, 2}, []uint64{100, 0})
+	candidate := outcomeTestReport("replace-candidate", "replace-candidate-1", []int{2, 0, 1}, []uint64{80, 0})
+	record, err := journal.Observe(base, candidate, now, JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.Append(record); err != nil {
+		t.Fatal(err)
+	}
+	oldInfo, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	replacement := record
+	replacement.CandidateExecutionID = "replace-candidate-X"
+	replacement.Comparison.CandidateExecutionID = replacement.CandidateExecutionID
+	encoded, err := json.Marshal(replacement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded = append(encoded, '\n')
+	tempPath := path + ".replacement"
+	if err := os.WriteFile(tempPath, encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(tempPath, oldInfo.ModTime(), oldInfo.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		t.Fatal(err)
+	}
+	newInfo, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if oldInfo.Size() != newInfo.Size() || !oldInfo.ModTime().Equal(newInfo.ModTime()) {
+		t.Fatalf("fixture did not preserve size/modtime: old=(%d,%v) new=(%d,%v)", oldInfo.Size(), oldInfo.ModTime(), newInfo.Size(), newInfo.ModTime())
+	}
+	if os.SameFile(oldInfo, newInfo) {
+		t.Fatal("fixture replacement unexpectedly retained file identity")
+	}
+
+	history, err := repository.Snapshot(record.WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 1 || history[0] != replacement {
+		t.Fatalf("snapshot after same-stamp replacement=%+v, want replacement record", history)
+	}
 }
