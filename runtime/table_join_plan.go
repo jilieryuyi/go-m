@@ -85,6 +85,68 @@ func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, b
 
 func joinOrderKeyName(keys []string) string { return strings.Join(keys, "\x1f") }
 
+ 
+// joinOrderPredicateEqualityIsRedundant reports whether every equality pair
+// in predicate is already implied by equalities inside the joined prefix plus
+// the first predicate that admits candidate. Residual filters are deliberately
+// excluded: they remain independent predicates even when their key equality
+// is transitively implied.
+func joinOrderPredicateEqualityIsRedundant(candidate, firstIndex, predicateIndex int, prefix []int, predicates []JoinOrderPredicate) bool {
+	parent := make(map[string]string)
+	var find func(string) string
+	find = func(value string) string {
+		root, exists := parent[value]
+		if !exists {
+			parent[value] = value
+			return value
+		}
+		if root != value {
+			parent[value] = find(root)
+		}
+		return parent[value]
+	}
+	union := func(left, right string) {
+		leftRoot, rightRoot := find(left), find(right)
+		if leftRoot != rightRoot {
+			if leftRoot < rightRoot {
+				parent[rightRoot] = leftRoot
+			} else {
+				parent[leftRoot] = rightRoot
+			}
+		}
+	}
+	keyID := func(relation int, key string) string {
+		return fmt.Sprintf("%d:%s", relation, key)
+	}
+	inPrefix := make(map[int]bool, len(prefix))
+	for _, relation := range prefix { inPrefix[relation] = true }
+	addPredicate := func(predicate JoinOrderPredicate) bool {
+		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+		if !valid { return false }
+		for i := range leftKeys {
+			union(keyID(predicate.LeftRelation, leftKeys[i]), keyID(predicate.RightRelation, rightKeys[i]))
+		}
+		return true
+	}
+	for index, predicate := range predicates {
+		if index == firstIndex { continue }
+		if inPrefix[predicate.LeftRelation] && inPrefix[predicate.RightRelation] {
+			if !addPredicate(predicate) { return false }
+		}
+	}
+	if !addPredicate(predicates[firstIndex]) { return false }
+	predicate := predicates[predicateIndex]
+	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+	if !valid { return false }
+	if predicate.LeftRelation != candidate && predicate.RightRelation != candidate { return false }
+	for i := range leftKeys {
+		if find(keyID(predicate.LeftRelation, leftKeys[i])) != find(keyID(predicate.RightRelation, rightKeys[i])) {
+			return false
+		}
+	}
+	return true
+}
+
 func joinOrderPredicatePriority(predicate JoinOrderPredicate, relations []JoinOrderRelation, state joinOrderDPState, candidate int) (uint64, string) {
 	leftKeys, rightKeys, _ := joinOrderPredicateKeys(predicate)
 	priorRelation := predicate.LeftRelation
@@ -2752,8 +2814,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				joinOrderEstimatedDistinct(state.rows, existingNDV),
 				joinOrderEstimatedDistinct(relations[candidate].Rows, newNDV),
 			)
+			additionalEqualityFilter := false
 			for _, predicateIndex := range connecting[1:] {
 				predicate := predicates[predicateIndex]
+				redundantEquality := joinOrderPredicateEqualityIsRedundant(
+					candidate, connecting[0], predicateIndex, state.order, predicates)
+				if !redundantEquality { additionalEqualityFilter = true }
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
 				priorRelation := predicate.LeftRelation
 				priorKeys, candidateKeys := pLeft, pRight
@@ -2765,7 +2831,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
 				estimatedPriorNDV := joinOrderEstimatedDistinct(state.rows, priorNDV)
 				estimatedCandidateNDV := joinOrderEstimatedDistinct(relations[candidate].Rows, candidateNDV)
-				if priorNDV > 0 && candidateNDV > 0 {
+				if !redundantEquality && priorNDV > 0 && candidateNDV > 0 {
 					factors = append(factors, joinSelectivityFactor{1, maxUint64(priorNDV, candidateNDV)})
 				}
 				if predicate.ResidualSelectivityDenominator > 0 {
@@ -2833,7 +2899,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			stepSkewRatio := float64(0)
 		// Exactness is retained only when this step's complete frequency
 		// distribution determines the output buckets without feedback blending.
-		stepSkewExact := exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 && !feedbackApplied
+		stepSkewExact := exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 && !feedbackApplied
 			for _, predicateIndex := range connecting {
 				predicate := predicates[predicateIndex]
 				pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
@@ -2859,7 +2925,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				// A complete propagated distribution provides exact NDV and
 				// maximum-bucket statistics for this key, replacing the
 				// conservative frequency-product proxy.
-				if exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 &&
+				if exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 &&
 					((leftID == leftValueID && rightID == rightValueID) ||
 						(leftID == rightValueID && rightID == leftValueID)) {
 					eqNDV = minUint64(uint64(len(exactDistribution)), nextRows)
