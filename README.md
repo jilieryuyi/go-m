@@ -1,3 +1,4 @@
+- [P10-1711 — Source-index signature cache access-pattern benchmark](docs/P10-1711.md)
 - [P10-1710 — Randomized signature workspace differential coverage](docs/P10-1710.md)
 - [P10-1709 — Signature workspace shape matrix](docs/P10-1709.md)
 - [P10-1708 — Cache sizing benchmark audit](docs/P10-1708.md)
