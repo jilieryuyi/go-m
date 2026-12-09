@@ -1,3 +1,13 @@
+# P10-1495 — Compress pending batch histogram events
+
+- [x] Replace per-event pending slices with per-vector frequency multiplicity maps.
+- [x] Cancel opposing added/removed events online while preserving duplicate multiplicity.
+- [x] Reject pending event counter overflow without corrupting existing counts.
+- [x] Materialize only unmatched events for the final per-vector histogram merge.
+- [x] Add 3,000 deterministic randomized comparisons against sort-and-cancel reference behavior.
+- [x] Add overflow regressions and allocation-reporting event compression benchmarks.
+- [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
+
 # P10-1494 — Defer ordered-batch histogram maintenance
 
 - [x] Accumulate changed-vector histogram frequency events across ordered deltas.
