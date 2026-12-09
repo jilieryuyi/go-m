@@ -1588,4 +1588,5 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added a deterministic capacity matrix that compares bounded Join DP work with the independent exhaustive connected-order oracle.
 - The test reports per-step heuristic cardinality transitions and confidence coverage alongside scalar work regret, avoiding the mistake of treating evidence quality as a cost metric.
 - Repeated runs at each capacity must reproduce both the selected relation order and confidence lineage.
-- Exact-frequency/mixed-evidence fixtures and executable CI validation remain follow-up work; local Go tests were not run in this session.
+- Added paired complete-exact-frequency and missing-frequency fixtures to verify that per-step confidence flags track the evidence actually supplied.
+- Partial-coverage/mixed-edge evidence and executable CI validation remain follow-up work; local Go tests were not run in this session. Details: docs/P10-1349.md.
