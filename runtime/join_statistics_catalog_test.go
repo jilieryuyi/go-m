@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"sync"
 	"testing"
@@ -360,5 +361,104 @@ func TestJoinStatisticsCatalogGetByRevisionAndRelationAreDetached(t *testing.T) 
 		again.Statistics.Relation.KeyFrequencyHistogram[key][0] != 4 ||
 		again.Statistics.CompleteKeyVectors[0][0] != "key" {
 		t.Fatalf("read API leaked mutable catalog storage: %+v", again)
+	}
+}
+
+
+func TestJoinStatisticsCatalogConcurrentDeltaPublicationHasSingleWinner(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := catalogFixtureStatistics("orders", "A", 3)
+	revision, err := catalog.Publish("orders", 100, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const writers = 24
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	publishedCount := 0
+	errs := make([]error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			key := joinOrderKeyName([]string{"key"})
+			delta := TableJoinStatisticsDelta{
+				RowsAdded: 1,
+				AddedKeyFrequencyByValue: map[string]map[string]uint64{
+					key: {fmt.Sprintf("writer-%02d", i): 1},
+				},
+				RemovedKeyFrequencyByValue: map[string]map[string]uint64{
+					key: {},
+				},
+			}
+			_, published, err := catalog.ApplyDeltaAndPublish(
+				"orders", revision, uint64(101+i), delta,
+			)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			if published {
+				mu.Lock()
+				publishedCount++
+				mu.Unlock()
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("writer %d failed: %v", i, err)
+		}
+	}
+	if publishedCount != 1 {
+		t.Fatalf("successful publishers = %d, want exactly one", publishedCount)
+	}
+	snapshot, ok := catalog.GetByRevision("orders", revision+1)
+	if !ok {
+		t.Fatal("winning revision not found")
+	}
+	if snapshot.Statistics.Relation.Rows != 4 {
+		t.Fatalf("published row count = %d, want 4", snapshot.Statistics.Relation.Rows)
+	}
+	buckets := snapshot.Statistics.Relation.KeyFrequencyByValue[joinOrderKeyName([]string{"key"})]
+	if len(buckets) != 2 {
+		t.Fatalf("published frequency buckets = %v, want original plus one writer", buckets)
+	}
+}
+
+func TestJoinStatisticsCatalogDeltaRejectsStaleRevisionWithoutMutation(t *testing.T) {
+	catalog, err := NewJoinStatisticsCatalog(4, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := catalog.Publish("orders", 10, catalogFixtureStatistics("orders", "A", 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := catalog.Publish("orders", 11, catalogFixtureStatistics("orders", "B", 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := joinOrderKeyName([]string{"key"})
+	delta := TableJoinStatisticsDelta{
+		RowsAdded: 1,
+		AddedKeyFrequencyByValue: map[string]map[string]uint64{key: {"C": 1}},
+		RemovedKeyFrequencyByValue: map[string]map[string]uint64{key: {}},
+	}
+	if _, published, err := catalog.ApplyDeltaAndPublish("orders", first, 12, delta); err != nil || published {
+		t.Fatalf("stale revision delta result: published=%v err=%v", published, err)
+	}
+	snapshot, ok := catalog.GetByRevision("orders", second)
+	if !ok || snapshot.SourceVersion != 11 || snapshot.Statistics.Relation.Rows != 3 {
+		t.Fatalf("stale delta changed current snapshot: %+v", snapshot)
 	}
 }
