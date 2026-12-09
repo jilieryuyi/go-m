@@ -663,3 +663,8 @@ Added post-acquisition cancellation checks to ordinary Distinct and fused Projec
 Audited the validating, transform, filter, fused filter, Project + Filter, Filter + Project, Distinct, and Project + Distinct iterator paths. Confirmed explicit post-acquisition cancellation boundaries and pending-state continuation coverage across the pipeline; inspected Distinct fallback-comparison cursor handling for retry safety. Details: `docs/P10-1865.md`.
 
 CI run 48431115861 reports five failed jobs with `runner_id=0` and no steps, indicating failure before runner allocation rather than a reported Go test failure. The log endpoint is unavailable (BlobNotFound). Local Go tests, race detector, and vet remain unexecuted; no passing validation is claimed.
+
+
+## P10-1866 — Join cancellation-resume matrix across join kinds
+
+Expanded the stream Join source-cancellation regression to all eight join kinds (inner, left/right/full outer, left/right anti, left/right semi). Each case verifies the pending probe row survives cancellation, healthy-context retry produces the expected output cardinality, and source EOF/Close lifecycle remains exactly once. This is test-only coverage; Join semantics are unchanged. Details: `docs/P10-1866.md`. Local Go tests, race, and vet remain unexecuted; GitHub Actions run status is pending.
