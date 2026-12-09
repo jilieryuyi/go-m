@@ -441,3 +441,38 @@ func TestJoinOrderReservationCapacityFixtureMatchesAllOverlapExtremes(t *testing
 		}
 	}
 }
+
+
+func TestJoinOrderReservationPromotionOverlapFixtureMatchesPrefixUnion(t *testing.T) {
+	const candidates = 31
+	const keyCount = 12
+	const histogramStart = 11
+	for _, overlapPercent := range []int{0, 25, 50, 75, 100} {
+		states := joinOrderFrontierReservationPromotionOverlapStates(candidates, keyCount, histogramStart, overlapPercent)
+		sharedKeys := keyCount * overlapPercent / 100
+		wantUnion := keyCount + keyCount - sharedKeys
+		seen := make(map[string]struct{}, wantUnion)
+		for index, state := range states {
+			if len(state.distinct) != keyCount {
+				t.Fatalf("overlap %d%% candidate %d has %d distinct keys, want %d", overlapPercent, index, len(state.distinct), keyCount)
+			}
+			if index < histogramStart && len(state.maxFrequency) != 0 {
+				t.Fatalf("overlap %d%% NDV-only candidate %d unexpectedly has histogram evidence", overlapPercent, index)
+			}
+			if index >= histogramStart && len(state.maxFrequency) != keyCount {
+				t.Fatalf("overlap %d%% histogram candidate %d has %d frequency keys, want %d", overlapPercent, index, len(state.maxFrequency), keyCount)
+			}
+			for key := range state.distinct {
+				seen[key] = struct{}{}
+				if index >= histogramStart {
+					if _, exists := state.maxFrequency[key]; !exists {
+						t.Fatalf("overlap %d%% histogram candidate %d lacks frequency for key %q", overlapPercent, index, key)
+					}
+				}
+			}
+		}
+		if len(seen) != wantUnion {
+			t.Fatalf("overlap %d%% produced prefix/promotion union %d, want %d", overlapPercent, len(seen), wantUnion)
+		}
+	}
+}
