@@ -2368,3 +2368,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Observe snapshots from a fifth instance during concurrent updates.
 - [x] Reopen and verify exact retained suffixes and physical JSONL row count.
 - [ ] Run repeated stress iterations, focused test, full suite, and race detector on a functioning Linux Go runner.
+
+
+# P10-1820 — Journal path identity and replacement boundaries
+
+- [x] Verify a cached repository refreshes after external journal deletion and recreation.
+- [x] Verify the replacement workload history is used for subsequent append sequence validation.
+- [x] Verify Snapshot rejects a journal path replaced by a symlink.
+- [x] Verify Recovery and Compaction reject symlink replacement without modifying its target.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Linux Go runner.
