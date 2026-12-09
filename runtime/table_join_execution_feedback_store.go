@@ -172,3 +172,110 @@ func (store *JoinExecutionFeedbackStore) RetainAndCalibrate(
 	}
 	return calibration, retained, nil
 }
+
+ 
+// AddBatch inserts a batch atomically under one write lock. Identical
+// duplicates within the batch or already in the store are idempotent. If any
+// identity conflicts with existing or earlier batch evidence, nothing is
+// inserted. The returned count is the number of newly stored executions.
+func (store *JoinExecutionFeedbackStore) AddBatch(batch []JoinExecutionFeedback) (int, error) {
+	candidates := make([]JoinExecutionFeedback, len(batch))
+	withinBatch := make(map[string]map[string]JoinExecutionFeedback)
+	for i, feedback := range batch {
+		if feedback.PlanID == "" {
+			return 0, fmt.Errorf("Join feedback batch item %d requires a non-empty plan ID", i)
+		}
+		if feedback.ExecutionID == "" {
+			return 0, fmt.Errorf("Join feedback batch item %d requires a non-empty execution ID", i)
+		}
+		candidate := feedback.Clone()
+		candidates[i] = candidate
+		byExecution := withinBatch[candidate.PlanID]
+		if byExecution == nil {
+			byExecution = make(map[string]JoinExecutionFeedback)
+			withinBatch[candidate.PlanID] = byExecution
+		}
+		if previous, exists := byExecution[candidate.ExecutionID]; exists {
+			if !sameJoinExecutionFeedback(previous, candidate) {
+				return 0, fmt.Errorf("Join feedback batch repeats execution ID %q for plan %q with different evidence", candidate.ExecutionID, candidate.PlanID)
+			}
+			continue
+		}
+		byExecution[candidate.ExecutionID] = candidate
+	}
+
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	for planID, executions := range withinBatch {
+		existing := store.byPlan[planID]
+		for executionID, candidate := range executions {
+			if previous, exists := existing[executionID]; exists && !sameJoinExecutionFeedback(previous, candidate) {
+				return 0, fmt.Errorf("Join execution ID %q for plan %q already exists with different evidence", executionID, planID)
+			}
+		}
+	}
+	if store.byPlan == nil {
+		store.byPlan = make(map[string]map[string]JoinExecutionFeedback)
+	}
+	inserted := 0
+	for _, candidate := range candidates {
+		executions := store.byPlan[candidate.PlanID]
+		if executions == nil {
+			executions = make(map[string]JoinExecutionFeedback)
+			store.byPlan[candidate.PlanID] = executions
+		}
+		if _, exists := executions[candidate.ExecutionID]; exists {
+			continue
+		}
+		executions[candidate.ExecutionID] = candidate
+		inserted++
+	}
+	return inserted, nil
+}
+
+// Delete removes one execution. It returns whether an entry existed.
+func (store *JoinExecutionFeedbackStore) Delete(planID, executionID string) (bool, error) {
+	if planID == "" || executionID == "" {
+		return false, fmt.Errorf("Join feedback deletion requires non-empty plan and execution IDs")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	executions := store.byPlan[planID]
+	if _, exists := executions[executionID]; !exists {
+		return false, nil
+	}
+	delete(executions, executionID)
+	if len(executions) == 0 {
+		delete(store.byPlan, planID)
+	}
+	return true, nil
+}
+
+// ClearPlan removes all evidence for one plan and returns the number removed.
+func (store *JoinExecutionFeedbackStore) ClearPlan(planID string) (int, error) {
+	if planID == "" {
+		return 0, fmt.Errorf("Join feedback clear requires a non-empty plan ID")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	count := len(store.byPlan[planID])
+	delete(store.byPlan, planID)
+	return count, nil
+}
+
+// JoinExecutionFeedbackStoreStats is a point-in-time aggregate of store size.
+type JoinExecutionFeedbackStoreStats struct {
+	PlanCount int
+	ExecutionCount int
+}
+
+// Stats returns a consistent aggregate count without exposing internal maps.
+func (store *JoinExecutionFeedbackStore) Stats() JoinExecutionFeedbackStoreStats {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	stats := JoinExecutionFeedbackStoreStats{PlanCount: len(store.byPlan)}
+	for _, executions := range store.byPlan {
+		stats.ExecutionCount += len(executions)
+	}
+	return stats
+}
