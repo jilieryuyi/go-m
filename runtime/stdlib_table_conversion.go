@@ -459,6 +459,9 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 }
 
 func combinerTextByDelimiter(args []Value, _ *EvaluationContext) (Value, error) {
+	if len(args) < 1 {
+		return Value{}, fmt.Errorf("Combiner.CombineTextByDelimiter requires delimiter")
+	}
 	delimiter, ok := args[0].Text()
 	if !ok { return Value{}, fmt.Errorf("Combiner.CombineTextByDelimiter delimiter: %w", ErrTypeMismatch) }
 	quoteStyle := int64(1)
@@ -469,6 +472,9 @@ func combinerTextByDelimiter(args []Value, _ *EvaluationContext) (Value, error) 
 	}
 	if quoteStyle != 0 && quoteStyle != 1 { return Value{}, fmt.Errorf("Combiner quoteStyle must be QuoteStyle.Csv or QuoteStyle.None") }
 	return FunctionValue(stdlibFunction("Combiner.CombineTextByDelimiter.result", []string{"values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+		if len(a) < 1 {
+			return Value{}, fmt.Errorf("Combiner.CombineTextByDelimiter result requires values")
+		}
 		values, err := a[0].ListWithContext(ctx)
 		if err != nil { return Value{}, err }
 		combined, err := combineTextValues(values, delimiter, quoteStyle)
