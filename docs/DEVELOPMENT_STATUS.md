@@ -1,3 +1,7 @@
+## P10-1725 follow-up — final accuracy-gate diagnostics
+
+Extended stage feedback diagnostics with the post-accuracy optimizer weight and an explicit accuracy-rejection flag. Repository orchestration now counts only stages with a non-zero final optimizer weight, rather than counting freshness-matched feedback that may subsequently fail the adaptive accuracy gate. Added regression assertions for accepted weights and minimum-sample accuracy rejection. Details: `docs/P10-1725.md`.
+
 ## P10-1725 — Repository-driven adaptive Join optimization
 
 Added `OptimizeInnerJoinOrderWithRepositoryFeedback` to orchestrate exact plan fingerprinting, bounded repository retention, execution calibration, calibration assessment, stage projection, per-execution accuracy statistics, freshness diagnostics, and adaptive re-optimization. Missing history and rejected calibration fail closed to the baseline plan with a reason. Added builder-backed end-to-end tests for repository ingestion and optimizer consumption, empty-history fallback, and shared clock enforcement. Local Go tests/race remain unverified; recent Actions failures expose no step logs. Details: `docs/P10-1725.md`.
