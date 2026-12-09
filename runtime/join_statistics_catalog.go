@@ -578,7 +578,7 @@ func (catalog *JoinStatisticsCatalog) ApplyDeltasAndPublish(
 	}
 
 	updated := snapshot.Statistics
-	workspace := &tableJoinStatisticsDeltaWorkspace{}
+	workspace := &tableJoinStatisticsDeltaWorkspace{deferHistograms: true}
 	for index, delta := range deltas {
 		next, err := applyTableJoinStatisticsDeltaWithWorkspace(updated, delta, true, workspace)
 		if err != nil {
@@ -586,6 +586,9 @@ func (catalog *JoinStatisticsCatalog) ApplyDeltasAndPublish(
 		}
 		updated = next
 	}
+	// Frequency maps have already been updated and checked for every ordered
+	// delta. Rebuild each affected histogram once, immediately before publish.
+	finalizeTableJoinStatisticsDeltaWorkspaceHistograms(&updated, workspace)
 	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
 }
 
