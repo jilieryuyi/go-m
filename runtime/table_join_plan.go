@@ -3177,6 +3177,42 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return true
 	}
 
+	// Cache signatures by source index across both reservation stages.
+	// A candidate selected by several keys (or by both NDV and skew) has
+	// invariant state, so encoding it repeatedly is pure duplicate work.
+	type indexedWinnerSignature struct {
+		index int
+		value string
+	}
+	var smallSignatureCache [smallWinnerLimit]indexedWinnerSignature
+	smallSignatureCacheCount := 0
+	var signatureByIndex map[int]string
+	winnerSignature := func(index int, candidate joinOrderDPRankedState) string {
+		for cacheIndex := 0; cacheIndex < smallSignatureCacheCount; cacheIndex++ {
+			if smallSignatureCache[cacheIndex].index == index {
+				return smallSignatureCache[cacheIndex].value
+			}
+		}
+		if value, exists := signatureByIndex[index]; exists {
+			return value
+		}
+		value := signatureOf(candidate)
+		if smallSignatureCacheCount < len(smallSignatureCache) {
+			smallSignatureCache[smallSignatureCacheCount] = indexedWinnerSignature{index: index, value: value}
+			smallSignatureCacheCount++
+		} else {
+			if signatureByIndex == nil {
+				signatureByIndex = make(map[int]string, len(byKey))
+				for cacheIndex := 0; cacheIndex < smallSignatureCacheCount; cacheIndex++ {
+					entry := smallSignatureCache[cacheIndex]
+					signatureByIndex[entry.index] = entry.value
+				}
+			}
+			signatureByIndex[index] = value
+		}
+		return value
+	}
+
 	const smallWinnerLimit = 4
 	var bySignature map[string]int
 	var continuations []joinOrderDPRankedState
@@ -3197,7 +3233,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				continue
 			}
 			candidate := candidateAt(indexPlusOne - 1)
-			candidate.signature = signatureOf(candidate)
+			candidate.signature = winnerSignature(indexPlusOne-1, candidate)
 			if !promoted {
 				found := false
 				for index := 0; index < smallCount; index++ {
