@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/rand"
+	"sort"
 	"testing"
 )
 
@@ -86,6 +87,7 @@ func TestJoinOrderSignatureWorkspaceDeterministicShapeDifferential(t *testing.T)
 			reversed.distinct = make(map[string]uint64, len(state.distinct))
 			keys := make([]string, 0, len(state.distinct))
 			for key := range state.distinct { keys = append(keys, key) }
+			sort.Strings(keys)
 			for index := len(keys)-1; index >= 0; index-- {
 				key := keys[index]
 				reversed.distinct[key] = state.distinct[key]
@@ -95,6 +97,7 @@ func TestJoinOrderSignatureWorkspaceDeterministicShapeDifferential(t *testing.T)
 			reversed.maxFrequency = make(map[string]uint64, len(state.maxFrequency))
 			keys := make([]string, 0, len(state.maxFrequency))
 			for key := range state.maxFrequency { keys = append(keys, key) }
+			sort.Strings(keys)
 			for index := len(keys)-1; index >= 0; index-- {
 				key := keys[index]
 				reversed.maxFrequency[key] = state.maxFrequency[key]
@@ -104,12 +107,14 @@ func TestJoinOrderSignatureWorkspaceDeterministicShapeDifferential(t *testing.T)
 			reversed.valueFrequency = make(map[string]map[string]uint64, len(state.valueFrequency))
 			names := make([]string, 0, len(state.valueFrequency))
 			for name := range state.valueFrequency { names = append(names, name) }
+			sort.Strings(names)
 			for index := len(names)-1; index >= 0; index-- {
 				name := names[index]
 				source := state.valueFrequency[name]
 				buckets := make(map[string]uint64, len(source))
 				values := make([]string, 0, len(source))
 				for value := range source { values = append(values, value) }
+				sort.Strings(values)
 				for valueIndex := len(values)-1; valueIndex >= 0; valueIndex-- {
 					value := values[valueIndex]
 					buckets[value] = source[value]
