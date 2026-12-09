@@ -1470,3 +1470,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare relation order, estimated work, row estimates, and Join-key NDV estimates across predicate rotations and endpoint reversals.
 - [ ] Run the focused topology tests, full runtime suite, race detector, vet, and benchmark matrix on a functioning Go runner.
 - [ ] Add dense CSR topology variants after sparse fallback coverage is validated.
+
+## P10-1449 — Dense CSR topology plan stability
+
+- [x] Extend end-to-end plan stability coverage to dense chain, star, and branched graph topologies.
+- [x] Assert every fixture selects the CSR predicate-pair index and records CSR collection transitions without adjacency fallback transitions.
+- [x] Rotate predicate order and reverse endpoint/key orientation while preserving relation order, estimated work, row estimates, and Join-key NDV estimates.
+- [ ] Run focused sparse/dense topology tests, full runtime suite, race detector, vet, and benchmark matrix on a functioning Go runner.
+- [ ] Use measured CSR/adjacency crossover data before changing the hybrid dispatch threshold.
