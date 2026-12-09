@@ -2165,3 +2165,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `runtime/table_join_order_frontier_signature_cache_test.go` covering deterministic signature identity across map insertion orders, nested value-frequency maps, workspace reuse, and mutation-sensitive recomputation.
 - Added direct contract coverage for the candidate-source signature cache: explicit preparation allocates the cache without eagerly computing every candidate signature; first access populates only that index.
 - CI validation remains pending. Current Actions jobs have been failing before runner allocation (runner ID 0, no steps); workflow logs endpoint currently returns a missing-log artifact response, so this is not evidence of a Go test failure or a successful run.
+
+
+## P10-1563 — Reservation signature winner-density benchmarks
+
+- Added `runtime/table_join_order_frontier_signature_winner_density_bench_test.go` with 128 candidates, four future-key cardinalities (4/16/64/256), and sparse-vs-many winner distributions. Setup is excluded from the timed region; reservation and signature work are included.
+- No benchmark numbers are claimed because GitHub Actions is still failing before any runner starts. Run repeated `go test ./runtime -run '^$' -bench 'BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity' -benchmem -count=5` once a working Go runner is available.
