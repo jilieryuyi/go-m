@@ -481,10 +481,12 @@ func TestMSourceNestedJoinExpandRepeatedBudgetFailuresRemainRetryable(t *testing
 type p101876CloseProbeIterator struct {
 	closeCalls *int
 	closeErr error
+	nextErr error
 	closePanic any
 }
 
 func (it *p101876CloseProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.nextErr != nil { return Value{}, false, it.nextErr }
 	return Value{}, false, nil
 }
 
@@ -579,5 +581,44 @@ func TestExpandTableColumnNestedClosePanicStillClosesOuter(t *testing.T) {
 	}
 	if repeated := iterator.Close(); repeated != err {
 		t.Fatalf("repeated Close error=%v, want stable error %v", repeated, err)
+	}
+}
+
+func TestIteratorWrappersRepeatedCloseReplayTerminalErrors(t *testing.T) {
+	sourceErr := errors.New("source iteration failure")
+	closeErr := errors.New("source close failure")
+	newProbe := func() (*p101876CloseProbeIterator, *int) {
+		calls := new(int)
+		return &p101876CloseProbeIterator{closeCalls: calls, nextErr: sourceErr, closeErr: closeErr}, calls
+	}
+	tests := []struct {
+		name string
+		newIterator func(TableRowIterator) TableRowIterator
+	}{
+		{name: "validating", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &validatingTableIterator{inner: inner}
+		}},
+		{name: "filter", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &filterTableIterator{inner: inner}
+		}},
+		{name: "transform", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &transformTableIterator{inner: inner, label: "test"}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			probe, calls := newProbe()
+			iterator := test.newIterator(probe)
+			_, ok, firstErr := iterator.Next(NewEvaluationContext())
+			if ok || !errors.Is(firstErr, sourceErr) || !errors.Is(firstErr, closeErr) {
+				t.Fatalf("Next=(%t,%v), want source and close errors", ok, firstErr)
+			}
+			if repeatedErr := iterator.Close(); repeatedErr != firstErr {
+				t.Fatalf("repeated Close=%v, want cached terminal error %v", repeatedErr, firstErr)
+			}
+			if *calls != 1 {
+				t.Fatalf("upstream Close calls=%d, want exactly one", *calls)
+			}
+		})
 	}
 }
