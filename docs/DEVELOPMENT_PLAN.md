@@ -1764,3 +1764,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a regression with an empty first candidate and a later high-NDV continuation.
 - [ ] Run frontier oracle, cardinality-reservation, and allocation benchmarks on a functioning Go runner.
 - [ ] Compare allocation counts for stable and heterogeneous statistics-key shapes before further tuning.
+
+
+# P10-1554 — Cardinality reservation key-shape benchmark
+
+- [x] Add a repeatable allocation benchmark for stable shared keys versus heterogeneous per-candidate keys.
+- [x] Exercise the real bounded-frontier cardinality-reservation path with 128 candidates, eight statistics keys per candidate, and a 48-state frontier.
+- [ ] Run repeated benchmark samples with `-benchmem` on a functioning Go runner.
+- [ ] Use measured stable/heterogeneous results to decide whether a bounded capacity estimator is warranted; do not extrapolate from the first candidate alone.
