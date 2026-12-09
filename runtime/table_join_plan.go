@@ -2920,6 +2920,67 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				redundantConnectingEqualities = joinOrderRedundantConnectingEqualitiesFromPrefix(
 					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
 			}
+			// When several non-redundant scalar equalities connect the same
+			// relation pair, an explicitly collected joint NDV is stronger
+			// evidence than multiplying marginal selectivities. Use it to
+			// replace the independence assumption when both sides provide it.
+			jointEqualityNumerator, jointEqualityDenominator := uint64(0), uint64(0)
+			jointEqualityStatsAvailable := false
+			if len(connecting) > 1 {
+				priorRelation := first.LeftRelation
+				priorKeys, candidateKeys := leftKeys, rightKeys
+				if first.LeftRelation == candidate {
+					priorRelation = first.RightRelation
+					priorKeys, candidateKeys = rightKeys, leftKeys
+				}
+				jointPriorKeys := append([]string(nil), priorKeys...)
+				jointCandidateKeys := append([]string(nil), candidateKeys...)
+				seenPriorKeys := make(map[string]struct{}, len(priorKeys)+len(connecting)-1)
+				seenCandidateKeys := make(map[string]struct{}, len(candidateKeys)+len(connecting)-1)
+				for _, key := range priorKeys { seenPriorKeys[key] = struct{}{} }
+				for _, key := range candidateKeys { seenCandidateKeys[key] = struct{}{} }
+				eligible := len(priorKeys) == 1 && len(candidateKeys) == 1
+				for _, predicateIndex := range connecting[1:] {
+					if redundantConnectingEqualities[predicateIndex] { continue }
+					predicate := predicates[predicateIndex]
+					pLeft, pRight, valid := joinOrderPredicateKeys(predicate)
+					if !valid || len(pLeft) != 1 || len(pRight) != 1 {
+						eligible = false
+						break
+					}
+					pPriorRelation := predicate.LeftRelation
+					pPriorKeys, pCandidateKeys := pLeft, pRight
+					if predicate.LeftRelation == candidate {
+						pPriorRelation = predicate.RightRelation
+						pPriorKeys, pCandidateKeys = pRight, pLeft
+					}
+					if pPriorRelation != priorRelation {
+						eligible = false
+						break
+					}
+					if _, exists := seenPriorKeys[pPriorKeys[0]]; exists {
+						eligible = false
+						break
+					}
+					if _, exists := seenCandidateKeys[pCandidateKeys[0]]; exists {
+						eligible = false
+						break
+					}
+					seenPriorKeys[pPriorKeys[0]] = struct{}{}
+					seenCandidateKeys[pCandidateKeys[0]] = struct{}{}
+					jointPriorKeys = append(jointPriorKeys, pPriorKeys[0])
+					jointCandidateKeys = append(jointCandidateKeys, pCandidateKeys[0])
+				}
+				if eligible && len(jointPriorKeys) > 1 {
+					priorJointNDV := state.distinct[joinKeyID(priorRelation, joinOrderKeyName(jointPriorKeys))]
+					candidateJointNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(jointCandidateKeys)], relations[candidate].Rows)
+					if priorJointNDV > 0 && candidateJointNDV > 0 {
+						jointEqualityNumerator = maxUint64(existingNDV, newNDV)
+						jointEqualityDenominator = maxUint64(priorJointNDV, candidateJointNDV)
+						jointEqualityStatsAvailable = true
+					}
+				}
+			}
 			additionalEqualityFilter := false
 			for _, predicateIndex := range connecting[1:] {
 				predicate := predicates[predicateIndex]
@@ -2936,13 +2997,16 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
 				estimatedPriorNDV := joinOrderEstimatedDistinct(state.rows, priorNDV)
 				estimatedCandidateNDV := joinOrderEstimatedDistinct(relations[candidate].Rows, candidateNDV)
-				if !redundantEquality && priorNDV > 0 && candidateNDV > 0 {
+				if !redundantEquality && priorNDV > 0 && candidateNDV > 0 && !jointEqualityStatsAvailable {
 					factors = append(factors, joinSelectivityFactor{1, maxUint64(priorNDV, candidateNDV)})
 				}
 				if predicate.ResidualSelectivityDenominator > 0 {
 					factors = append(factors, joinSelectivityFactor{predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator})
 				}
 				joinedNDV = minUint64(joinedNDV, minUint64(estimatedPriorNDV, estimatedCandidateNDV))
+			}
+			if jointEqualityStatsAvailable && jointEqualityDenominator > jointEqualityNumerator {
+				factors = append(factors, joinSelectivityFactor{jointEqualityNumerator, jointEqualityDenominator})
 			}
 			if exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 {
 				joinedNDV = uint64(len(exactDistribution))
