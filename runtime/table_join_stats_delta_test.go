@@ -2,6 +2,9 @@ package runtime
 
 import (
 	"math"
+	"math/rand"
+	"reflect"
+	"sort"
 	"testing"
 )
 
@@ -249,5 +252,81 @@ func TestApplyTableJoinStatisticsDeltaResultRemainsCatalogPublishable(t *testing
 	}
 	if _, err := catalog.Publish("events", 2, updated); err != nil {
 		t.Fatalf("catalog rejected delta result: %v", err)
+	}
+}
+
+
+func TestMergeJoinFrequencyHistogramSingleOutputMatchesReference(t *testing.T) {
+	reference := func(existing, removed, added []uint64) []uint64 {
+		sort.Slice(removed, func(i, j int) bool { return removed[i] > removed[j] })
+		sort.Slice(added, func(i, j int) bool { return added[i] > added[j] })
+		if len(removed) == 0 && len(added) == 0 {
+			return existing
+		}
+		if len(removed) == len(added) {
+			equal := true
+			for i := range removed {
+				if removed[i] != added[i] {
+					equal = false
+					break
+				}
+			}
+			if equal {
+				return existing
+			}
+		}
+		retained := make([]uint64, 0, len(existing)-len(removed)+len(added))
+		removeIndex := 0
+		for _, frequency := range existing {
+			if removeIndex < len(removed) && frequency == removed[removeIndex] {
+				removeIndex++
+				continue
+			}
+			retained = append(retained, frequency)
+		}
+		merged := make([]uint64, 0, len(retained)+len(added))
+		i, j := 0, 0
+		for i < len(retained) && j < len(added) {
+			if retained[i] >= added[j] {
+				merged = append(merged, retained[i])
+				i++
+			} else {
+				merged = append(merged, added[j])
+				j++
+			}
+		}
+		merged = append(merged, retained[i:]...)
+		merged = append(merged, added[j:]...)
+		return merged
+	}
+
+	rng := rand.New(rand.NewSource(1486))
+	for iteration := 0; iteration < 2000; iteration++ {
+		bucketCount := rng.Intn(80)
+		existing := make([]uint64, bucketCount)
+		for i := range existing {
+			existing[i] = uint64(rng.Intn(20) + 1)
+		}
+		sort.Slice(existing, func(i, j int) bool { return existing[i] > existing[j] })
+
+		removed := make([]uint64, 0, bucketCount)
+		for _, frequency := range existing {
+			if rng.Intn(4) == 0 {
+				removed = append(removed, frequency)
+			}
+		}
+		added := make([]uint64, rng.Intn(30))
+		for i := range added {
+			added[i] = uint64(rng.Intn(20) + 1)
+		}
+		want := reference(append([]uint64(nil), existing...), append([]uint64(nil), removed...), append([]uint64(nil), added...))
+		got := mergeJoinFrequencyHistogram(
+			append([]uint64(nil), existing...),
+			append([]uint64(nil), removed...),
+			append([]uint64(nil), added...),
+		)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("iteration %d mismatch: existing=%v removed=%v added=%v got=%v want=%v", iteration, existing, removed, added, got, want)
+		}
 	}
 }
