@@ -387,3 +387,7 @@ Added a cross-instance regression for the case where interrupted-tail recovery t
 ## P10-1783 — Recovery directory-sync failure and idempotent retry
 
 Added a regression for recovery that repairs and file-syncs an interrupted JSONL tail but encounters a parent-directory sync failure. The test primes the recovery repository with a stale empty cache, verifies that Snapshot reloads the repaired committed prefix after the error, and verifies that a second recovery attempt is idempotent and preserves the committed record. The regression is committed but has not been executed locally. Recent Actions runs continue to report all five jobs failed without step metadata, so the cause remains unverified and no test/build success is claimed. Details: `docs/P10-1783.md`.
+
+## P10-1784 — Append after recovery directory-sync failure
+
+Added a cross-instance regression where recovery repairs and file-syncs a torn JSONL tail but parent-directory sync fails, then a stale repository appends the next consecutive decision. The test verifies refresh-before-validation, exact sequence preservation, and equivalent history after reopening. The regression is committed but has not been executed locally. A rerun of the latest failed Actions jobs was requested; completion and logs are not yet verified. No test, race, vet, fuzz, or build success is claimed. Details: `docs/P10-1784.md`.
