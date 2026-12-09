@@ -3,7 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 )
 
 // TableJoinStatisticsDelta describes exact observed row changes. For every
@@ -278,8 +278,16 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 	if len(removed) == 0 && len(added) == 0 {
 		return existing
 	}
-	sort.Slice(removed, func(i, j int) bool { return removed[i] > removed[j] })
-	sort.Slice(added, func(i, j int) bool { return added[i] > added[j] })
+	slices.SortFunc(removed, func(a, b uint64) int {
+		if a > b { return -1 }
+		if a < b { return 1 }
+		return 0
+	})
+	slices.SortFunc(added, func(a, b uint64) int {
+		if a > b { return -1 }
+		if a < b { return 1 }
+		return 0
+	})
 	if len(removed) == len(added) {
 		equal := true
 		for i := range removed {
