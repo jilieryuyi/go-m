@@ -193,6 +193,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 }
 
 func (it *validatingTableIterator) Close() error {
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if it.closed {
 		return it.closeErr
 	}
@@ -269,6 +270,7 @@ func (it *filterTableIterator) finish(err error) error {
 	return err
 }
 func (it *filterTableIterator) Close() error {
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingKeep = false
@@ -375,6 +377,7 @@ func (it *fusedFilterTableIterator) finish(err error) error {
 }
 
 func (it *fusedFilterTableIterator) Close() error {
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.predicateCursor = 0
@@ -529,6 +532,7 @@ func (it *projectFilterTableIterator) fail(err error) error {
 }
 
 func (it *projectFilterTableIterator) Close() error {
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingProjected = Value{}
@@ -702,6 +706,7 @@ func (it *filterProjectTableIterator) finish(err error) error {
 }
 
 func (it *filterProjectTableIterator) Close() error {
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingProjectionFields = nil
@@ -809,6 +814,7 @@ func (it *transformTableIterator) finish(err error) error {
 	return err
 }
 func (it *transformTableIterator) Close() error {
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingResult = Value{}
@@ -1618,7 +1624,7 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *projectDistinctTableIterator) Close() error {
-	if it.closed { return it.closeErr }
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.closed = true
 	it.resetPending()
 	it.names = nil
@@ -1686,7 +1692,7 @@ func (it *distinctTableIterator) releaseState() {
 }
 
 func (it *distinctTableIterator) Close() error {
-	if it.closed { return it.closeErr }
+	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
