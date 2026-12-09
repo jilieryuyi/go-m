@@ -3006,8 +3006,21 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// already memoize signatures in source.at. This sparse fallback also covers
 	// state-backed sources without either cache, so a selected winner is not
 	// re-encoded across keys or between the NDV and Skew reservation phases.
+	const inlineSelectedSignatureLimit = 4
+	type indexedSelectedSignature struct {
+		index int
+		value string
+	}
+	var inlineSelectedSignatures [inlineSelectedSignatureLimit]indexedSelectedSignature
+	inlineSelectedSignatureCount := 0
 	var selectedSignatures map[int]string
 	signatureForIndex := func(index int) string {
+		for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
+			entry := inlineSelectedSignatures[cacheIndex]
+			if entry.index == index {
+				return entry.value
+			}
+		}
 		if signature, exists := selectedSignatures[index]; exists {
 			return signature
 		}
@@ -3031,8 +3044,20 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		} else {
 			item.signature = joinOrderStateSignature(item.state)
 		}
+		if inlineSelectedSignatureCount < len(inlineSelectedSignatures) {
+			inlineSelectedSignatures[inlineSelectedSignatureCount] = indexedSelectedSignature{
+				index: index,
+				value: item.signature,
+			}
+			inlineSelectedSignatureCount++
+			return item.signature
+		}
 		if selectedSignatures == nil {
-			selectedSignatures = make(map[int]string, 4)
+			selectedSignatures = make(map[int]string)
+			for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
+				entry := inlineSelectedSignatures[cacheIndex]
+				selectedSignatures[entry.index] = entry.value
+			}
 		}
 		selectedSignatures[index] = item.signature
 		return item.signature
