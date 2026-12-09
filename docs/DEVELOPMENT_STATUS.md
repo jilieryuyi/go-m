@@ -2284,3 +2284,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderContinuationIndexSortStableRankAndDuplicateSignatures`. It uses a non-identity stable-rank mapping, repeated identical candidate states/signatures, and verifies index-sorted output against ranked-record sorting, including signature multiplicity and comparator monotonicity.
 - Extended `BenchmarkJoinOrderContinuationRepresentation` with `compact_indexes_source_lookup`, which sorts indexes while retrieving ranked candidates through `joinOrderFrontierCandidateSource.stateAt`. This adds the source indirection absent from the direct-index microbenchmark.
 - Production reservation code remains unchanged. No benchmark winner or performance claim is made until runner-backed measurements are available.
+
+
+## P10-1581 — Continuation source-lookup differential coverage
+
+- Added `TestJoinOrderContinuationSourceLookupMatchesRankedSort` for empty, singleton, two-entry, medium, and larger candidate sets. It compares compact source-index sorting through `joinOrderFrontierCandidateSource.stateAt` with a separately sorted ranked-state reference.
+- The test uses a non-identity stable-rank mapping and generated work/statistics values; it also checks index bounds, index uniqueness/completeness, comparator monotonicity, and the final signature sequence.
+- This closes a gap between the direct ranked-slice/index microbenchmark and the source-indirection benchmark path. It does not change the production representation or claim a performance win.
+- Validation remains pending. The latest observed push workflow for the preceding HEAD completed with failure across five jobs; job details did not expose executable steps, so this is not evidence of a specific Go test failure. Run focused tests, full tests, race, vet, and repeated benchmarks when a runner can execute them.
