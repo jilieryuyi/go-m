@@ -1,3 +1,13 @@
+## P10-1359 — Pareto frontier decision diagnostics
+
+Instrumented the real Join DP path to distinguish dominance pruning from
+capacity truncation. Added a versioned report API that returns the exact
+selected plan plus per-subset retention decisions, budgets, candidate counts,
+work spreads, and boundary gaps. Candidate identities are not fabricated:
+the existing Top-K implementation discards them, so individual candidate
+reasons remain a follow-up. Tests were added; Go execution validation remains
+unverified. See `docs/P10-1359.md`.
+
 ## P10-1358 — Join optimizer explain projection
 
 Added a typed, versioned explain report that joins the logical table plan,
