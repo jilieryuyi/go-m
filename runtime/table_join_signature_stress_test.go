@@ -206,12 +206,11 @@ func BenchmarkJoinOrderFrontierCandidateSignatureReuse(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
 			for pass := 0; pass < 4; pass++ {
-				for index, state := range states {
+				for _, state := range states {
 					benchmarkJoinFrontierCandidateSink = joinOrderDPRankedState{
 						state: state,
 						signature: workspace.signature(state),
 					}
-					if index == -1 { b.Fatal("unreachable") }
 				}
 			}
 		}
