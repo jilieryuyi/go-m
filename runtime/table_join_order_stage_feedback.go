@@ -90,7 +90,7 @@ func (w *joinOrderStageHashWriter) Write(p []byte) (int, error) {
 }
 
 func (w *joinOrderStageHashWriter) finishRecord() error {
-	if !w.hasLast || w.last != '\\n' {
+	if !w.hasLast || w.last != '\n' {
 		return fmt.Errorf("JSON encoder did not terminate the Join stage record with a newline")
 	}
 	w.hasLast = false
