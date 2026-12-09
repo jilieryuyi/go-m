@@ -166,9 +166,11 @@ func TestJoinExecutionCalibrationRetainsTimestampBoundsOnlyWhenComplete(t *testi
 	}
 	calibration,err:=CalibrateJoinExecutionFeedback(samples);if err!=nil{t.Fatal(err)}
 	if !calibration.OldestObservedAt.Equal(base.Add(-time.Hour))||!calibration.LatestObservedAt.Equal(base){t.Fatalf("unexpected timestamp bounds: %+v",calibration)}
+	if calibration.TimestampedSampleCount != 2 { t.Fatalf("timestamped samples=%d, want 2", calibration.TimestampedSampleCount) }
 	samples[1].ObservedAt=time.Time{}
 	calibration,err=CalibrateJoinExecutionFeedback(samples);if err!=nil{t.Fatal(err)}
 	if !calibration.OldestObservedAt.IsZero()||!calibration.LatestObservedAt.IsZero(){t.Fatal("partial timestamp coverage must not claim a complete observation window")}
+	if calibration.TimestampedSampleCount != 1 { t.Fatalf("partial timestamped samples=%d, want 1", calibration.TimestampedSampleCount) }
 }
 
 
