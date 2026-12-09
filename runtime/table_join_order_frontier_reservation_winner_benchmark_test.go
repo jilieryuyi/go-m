@@ -75,12 +75,64 @@ func BenchmarkJoinOrderFrontierReservationWinnerMemo(b *testing.B) {
 }
 
 
+// joinOrderFrontierReservationPartialOverlapStates makes many equality
+// keys converge on three candidate indexes, exercising bounded signature
+// deduplication without the all-keys-identical shortcut.
+func joinOrderFrontierReservationPartialOverlapStates(count, keyCount int) []joinOrderDPState {
+	states := make([]joinOrderDPState, count)
+	for index := range states {
+		state := joinOrderDPState{
+			rows: ^uint64(0),
+			work: uint64(1 + index%19),
+			order: []int{index % 31, (index*7 + 1) % 31},
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("join-key-%03d", keyIndex)
+			state.distinct[key] = uint64(100 + index)
+			state.maxFrequency[key] = ^uint64(0)
+			if index == keyIndex%3 {
+				state.distinct[key] = 1 << 40
+				state.maxFrequency[key] = 1
+			}
+		}
+		states[index] = state
+	}
+	return states
+}
+
 // BenchmarkJoinOrderFrontierReservationUniformWinners isolates the multi-key
 // high-overlap case where all dimensions select one common candidate.
 func BenchmarkJoinOrderFrontierReservationUniformWinners(b *testing.B) {
 	for _, count := range []int{256, 1024, 4096} {
 		for _, keyCount := range []int{4, 32, 128} {
 			states := joinOrderFrontierReservationUniformWinnerStates(count, keyCount)
+			b.Run(fmt.Sprintf("states_%04d/keys_%03d", count, keyCount), func(b *testing.B) {
+				source := joinOrderFrontierCandidateSource{
+					states: states,
+					workspace: new(joinOrderSignatureWorkspace),
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					joinOrderFrontierReservationWinnerBenchmarkSink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, 64, true, nil,
+						)
+				}
+			})
+		}
+	}
+}
+
+
+// BenchmarkJoinOrderFrontierReservationPartialOverlap measures the small
+// distinct-winner path under 128-key overlap and increasing candidate counts.
+func BenchmarkJoinOrderFrontierReservationPartialOverlap(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		for _, keyCount := range []int{8, 32, 128} {
+			states := joinOrderFrontierReservationPartialOverlapStates(count, keyCount)
 			b.Run(fmt.Sprintf("states_%04d/keys_%03d", count, keyCount), func(b *testing.B) {
 				source := joinOrderFrontierCandidateSource{
 					states: states,
