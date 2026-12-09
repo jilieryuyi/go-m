@@ -185,8 +185,11 @@ func RestoreJoinOrderAccuracyTracker(snapshot JoinOrderAccuracySnapshot) (*JoinO
 		len(snapshot.StageSamples) != len(snapshot.StageOrder) {
 		return nil, fmt.Errorf("Join accuracy snapshot exceeds configured bounds")
 	}
-	if (len(snapshot.ExecutionOrder) == 0) != (len(snapshot.StageOrder) == 0) {
-		return nil, fmt.Errorf("Join accuracy snapshot has inconsistent execution and stage history")
+	// Stage histories may be explicitly pruned while execution IDs remain
+	// retained for deduplication. The inverse is invalid: stage evidence without
+	// any recorded execution cannot have been produced by this tracker.
+	if len(snapshot.StageOrder) > 0 && len(snapshot.ExecutionOrder) == 0 {
+		return nil, fmt.Errorf("Join accuracy snapshot has stage history without execution history")
 	}
 	tracker, err := NewJoinOrderAccuracyTracker(snapshot.MaxSamples)
 	if err != nil {
