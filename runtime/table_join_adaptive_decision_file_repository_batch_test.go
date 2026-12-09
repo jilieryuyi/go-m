@@ -1219,6 +1219,7 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentSnapshotsObserveOrderedPref
 
 	start := make(chan struct{})
 	writerErrors := make(chan error, 2)
+	progress := make(chan struct{}, 2*recordsPerWorkload)
 	var writers sync.WaitGroup
 	writers.Add(2)
 	for _, item := range []struct {
@@ -1237,6 +1238,7 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentSnapshotsObserveOrderedPref
 					writerErrors <- err
 					return
 				}
+				progress <- struct{}{}
 			}
 			writerErrors <- nil
 		}()
@@ -1264,12 +1266,12 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentSnapshotsObserveOrderedPref
 		}
 	}
 	for {
-		checkPrefix(firstRecords[0].WorkloadID, firstRecords)
-		checkPrefix(secondRecords[0].WorkloadID, secondRecords)
 		select {
+		case <-progress:
+			checkPrefix(firstRecords[0].WorkloadID, firstRecords)
+			checkPrefix(secondRecords[0].WorkloadID, secondRecords)
 		case <-finished:
 			goto writersFinished
-		default:
 		}
 	}
 writersFinished:
