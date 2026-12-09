@@ -1267,3 +1267,65 @@ func TestJoinOrderReservationNDVOnlySkipsSkewEvidenceMatchesReference(t *testing
 	}
 }
 
+// TestJoinOrderReservationVeryLargeCandidateSourcesMatchReference extends
+// candidate-count coverage to 16K/32K states while keeping the equality-key
+// domain intentionally small. This isolates candidate-source scaling from
+// high-key-cardinality scaling and compares the production path with the
+// independent full-scan reservation oracle.
+func TestJoinOrderReservationVeryLargeCandidateSourcesMatchReference(t *testing.T) {
+	for _, candidateCount := range []int{16384, 32768} {
+		t.Run(fmt.Sprintf("candidates_%d", candidateCount), func(t *testing.T) {
+			const keyCount = 8
+			states := make([]joinOrderDPState, candidateCount)
+			ranked := make([]joinOrderDPRankedState, candidateCount)
+			for candidateIndex := range states {
+				rows := uint64(1_000_000 + candidateIndex*31)
+				state := joinOrderDPState{
+					work: uint64(1 + (candidateIndex*37)%candidateCount),
+					rows: rows,
+					order: []int{candidateIndex % 16, (candidateIndex*7 + 3) % 16},
+					confidenceLineage: uint16(candidateIndex % 16),
+					distinct: make(map[string]uint64, keyCount),
+					maxFrequency: make(map[string]uint64, keyCount),
+					feedbackApplied: candidateIndex%17 != 0,
+				}
+				for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+					key := fmt.Sprintf("very-large-key-%02d", keyIndex)
+					ndv := uint64(10 + (candidateIndex*19+keyIndex*23)%candidateCount)
+					frequency := uint64(2 + (candidateIndex*11+keyIndex*5)%997)
+					// Each key has a deterministic preferred candidate. The
+					// preferred candidates overlap only periodically, forcing
+					// both compact and promoted winner-index collection.
+					if candidateIndex == (keyIndex*4093)%candidateCount {
+						ndv = rows
+						frequency = 1
+					}
+					state.distinct[key] = ndv
+					state.maxFrequency[key] = frequency
+				}
+				states[candidateIndex] = state
+				ranked[candidateIndex] = joinOrderDPRankedState{
+					state: state,
+					signature: joinOrderStateSignature(state),
+				}
+			}
+			states[0].feedbackApplied = false
+			ranked[0].state.feedbackApplied = false
+			ranked[0].signature = joinOrderStateSignature(ranked[0].state)
+
+			for _, capacity := range []int{16, 64} {
+				for _, reserveBaseline := range []bool{false, true} {
+					got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+						joinOrderFrontierCandidateSource{states: states},
+						capacity, reserveBaseline, nil,
+					)
+					want := referenceJoinOrderReservation(ranked, capacity, reserveBaseline, nil)
+					if !reflect.DeepEqual(got, want) {
+						t.Fatalf("capacity=%d baseline=%t: very-large candidate source differs from independent reference",
+							capacity, reserveBaseline)
+					}
+				}
+			}
+		})
+	}
+}
