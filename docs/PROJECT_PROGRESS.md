@@ -1,3 +1,10 @@
+## P10-1370 — Join decision graph self-edge validation
+
+The public graph validator now rejects self-referential edges across all
+relationship kinds. Added malformed-input coverage; schema and builder output
+remain unchanged. Tests are committed but unverified because CI logs remain
+unavailable. Details: `docs/P10-1370.md`.
+
 ## P10-1369 — Join Frontier graph concentration metrics
 
 Added largest weak-component size and maximum in/out degree to decision-graph
