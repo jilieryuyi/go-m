@@ -11,7 +11,7 @@ func TestJoinOrderStatsCopyOnWrite(t *testing.T) {
 
 	t.Run("unchanged value keeps shared representation", func(t *testing.T) {
 		var current map[string]uint64
-		setJoinOrderStatsValue(&current, parent, "unchanged", 7)
+		setJoinOrderStatsValue(&current, parent, "unchanged", 7, 0)
 		if current != nil {
 			t.Fatal("unchanged write allocated a branch map")
 		}
@@ -22,7 +22,7 @@ func TestJoinOrderStatsCopyOnWrite(t *testing.T) {
 
 	t.Run("first changed value clones parent", func(t *testing.T) {
 		var current map[string]uint64
-		setJoinOrderStatsValue(&current, parent, "changed", 5)
+		setJoinOrderStatsValue(&current, parent, "changed", 5, 0)
 		if current == nil {
 			t.Fatal("changed write did not allocate a branch map")
 		}
@@ -39,8 +39,8 @@ func TestJoinOrderStatsCopyOnWrite(t *testing.T) {
 
 	t.Run("branch mutation does not affect parent", func(t *testing.T) {
 		var current map[string]uint64
-		setJoinOrderStatsValue(&current, parent, "changed", 5)
-		setJoinOrderStatsValue(&current, parent, "new", 13)
+		setJoinOrderStatsValue(&current, parent, "changed", 5, 0)
+		setJoinOrderStatsValue(&current, parent, "new", 13, 0)
 		if got := parent["new"]; got != 0 {
 			t.Fatalf("parent acquired branch key with value %d", got)
 		}
