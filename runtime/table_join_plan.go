@@ -4332,29 +4332,36 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						budget, len(feedbackByStage) > 0, stableRank)
 					states[nextMask] = nextStates
 					if diagnostics != nil {
-						ranked := append([]joinOrderDPRankedState(nil), frontierCandidates...)
-						sort.Slice(ranked, func(i, j int) bool {
-							if ranked[i].state.work != ranked[j].state.work { return ranked[i].state.work < ranked[j].state.work }
-							order := compareJoinOrderByStableRank(ranked[i].state.order, ranked[j].state.order, stableRank)
-							if order != 0 { return order < 0 }
-							return ranked[i].signature < ranked[j].signature
+						// Sort compact source indexes instead of copying the complete
+						// ranked-state slice. DP states carry map/slice references, so
+						// the copy adds O(N) struct traffic without adding information.
+						rankedIndexes := make([]int, len(frontierCandidates))
+						for index := range rankedIndexes { rankedIndexes[index] = index }
+						sort.Slice(rankedIndexes, func(i, j int) bool {
+							left := frontierCandidates[rankedIndexes[i]]
+							right := frontierCandidates[rankedIndexes[j]]
+							return compareJoinOrderDPRankedState(left, right, stableRank) < 0
 						})
-						rankBySignature := make(map[string]int, len(ranked))
-						for rank, item := range ranked { if _, exists := rankBySignature[item.signature]; !exists { rankBySignature[item.signature] = rank+1 } }
+						rankBySignature := make(map[string]int, len(rankedIndexes))
+						for rank, index := range rankedIndexes {
+							signature := frontierCandidates[index].signature
+							if _, exists := rankBySignature[signature]; !exists { rankBySignature[signature] = rank+1 }
+						}
 						for _, item := range frontierCandidates {
 							if _, kept := nextStates[item.signature]; kept { continue }
+							rank := rankBySignature[item.signature]
 							reason := "top-k-rank-cutoff"
-							if rankBySignature[item.signature] <= budget { reason = "reservation-displacement" }
+							if rank <= budget { reason = "reservation-displacement" }
 							if len(diagnostics.CandidateDecisions) < joinOrderFrontierExplainCandidateDecisionLimit {
 								decision := joinOrderCandidateLineageDecisionFields(item.state.lineage)
 								decision.ParentAncestry, decision.OmittedParentAncestrySteps = buildJoinOrderCandidateAncestry(item.state.lineage.parent, relations)
 								decision.Signature = item.signature
-							decision.RelationOrder = append([]int(nil), item.state.order...)
-							decision.EstimatedRows = item.state.rows
-							decision.EstimatedWork = item.state.work
-							decision.Reason = reason
-							decision.Rank = rankBySignature[item.signature]
-							decision.RetentionBudget = budget
+								decision.RelationOrder = append([]int(nil), item.state.order...)
+								decision.EstimatedRows = item.state.rows
+								decision.EstimatedWork = item.state.work
+								decision.Reason = reason
+								decision.Rank = rank
+								decision.RetentionBudget = budget
 								recordJoinOrderFrontierCandidateDecision(diagnostics, decision)
 							} else {
 								diagnostics.OmittedCandidateDecisions++
