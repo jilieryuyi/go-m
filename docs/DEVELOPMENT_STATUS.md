@@ -1605,4 +1605,4 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - DP history now stores and replays evidence classes in execution order. DP state identity and Pareto dominance both include a packed three-bit-per-step evidence lineage so states with different evidence provenance cannot silently collapse.
 - Classification distinguishes exact, estimated, unavailable frequency/residual evidence, feedback-adjusted, compound, and compound-with-feedback transitions.
 - Added unit coverage for classification, immutable-history materialization, legacy history defaults, and evidence-sensitive state identity/dominance. The mixed partial-frequency regression now checks public evidence classes.
-- End-to-end feedback/compound fixtures and executable Go validation remain outstanding. GitHub Actions continues to fail before runner assignment; no tests are claimed as passing.
+- Added end-to-end public-plan assertions for feedback-adjusted and compound evidence classes. Executable Go validation remains outstanding. GitHub Actions continues to fail before runner assignment; no tests are claimed as passing.
