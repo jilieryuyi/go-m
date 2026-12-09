@@ -842,3 +842,155 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentExactBatchRetriesAcrossInst
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendWaitsForRecoveryThenUsesRepairedPrefix(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery-append-serialized.jsonl")
+	recoveryRepository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendRepository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "recovery-append-serialized", 2)
+	if err := recoveryRepository.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	committed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partialTail := []byte("{\"interrupted\":")
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(partialTail); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	syncEntered := make(chan struct{})
+	allowRecoverySync := make(chan struct{})
+	recoveryRepository.recoverySyncFile = func(file *os.File) error {
+		close(syncEntered)
+		<-allowRecoverySync
+		return file.Sync()
+	}
+	recoveryResult := make(chan error, 1)
+	go func() {
+		repaired, err := recoveryRepository.RecoverInterruptedAppend()
+		if err == nil && !repaired {
+			err = fmt.Errorf("recovery reported no repair for an unterminated tail")
+		}
+		recoveryResult <- err
+	}()
+	<-syncEntered
+
+	appendStarted := make(chan struct{})
+	appendResult := make(chan error, 1)
+	go func() {
+		close(appendStarted)
+		appendResult <- appendRepository.Append(records[1])
+	}()
+	<-appendStarted
+	select {
+	case err := <-appendResult:
+		t.Fatalf("append completed while recovery still held the lifecycle gate: %v", err)
+	default:
+	}
+
+	close(allowRecoverySync)
+	if err := <-recoveryResult; err != nil {
+		t.Fatalf("recover interrupted tail: %v", err)
+	}
+	if err := <-appendResult; err != nil {
+		t.Fatalf("append after recovery: %v", err)
+	}
+
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(contents, committed) {
+		t.Fatal("recovery/append changed the previously committed journal prefix")
+	}
+	if bytes.Contains(contents, partialTail) {
+		t.Fatal("interrupted tail survived recovery")
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 2 || history[0] != records[0] || history[1] != records[1] {
+		t.Fatalf("reopened history=%+v, want the two committed records in order", history)
+	}
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryRepeatedRecoveryAfterSyncFailureIsIdempotent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery-retry-idempotent.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "recovery-retry-idempotent", 1)
+	if err := repository.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	committed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("{\"incomplete\":")); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	injected := fmt.Errorf("injected recovery sync failure before retry")
+	repository.recoverySyncFile = func(*os.File) error { return injected }
+	repaired, err := repository.RecoverInterruptedAppend()
+	if !repaired || !errors.Is(err, injected) {
+		t.Fatalf("first recovery repaired=%v err=%v, want repair and injected sync failure", repaired, err)
+	}
+	afterFailure, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(afterFailure, committed) {
+		t.Fatal("failed recovery sync did not leave the journal at its committed prefix")
+	}
+
+	repository.recoverySyncFile = nil
+	repaired, err = repository.RecoverInterruptedAppend()
+	if err != nil {
+		t.Fatalf("retry recovery: %v", err)
+	}
+	if repaired {
+		t.Fatal("retry recovery reported a second repair after the tail was already removed")
+	}
+	afterRetry, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(afterRetry, committed) {
+		t.Fatal("idempotent recovery retry changed the committed journal bytes")
+	}
+	history, err := repository.Snapshot(records[0].WorkloadID)
+	if err != nil || len(history) != 1 || history[0] != records[0] {
+		t.Fatalf("history after recovery retry=%+v err=%v", history, err)
+	}
+}
