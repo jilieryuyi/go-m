@@ -2650,7 +2650,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// Keep the baseline and each selected continuation signal protected
 	// while composing reservations. Otherwise a later signal can evict an
 	// earlier one and silently turn independent reserves back into last-wins.
-	protected := make(map[string]struct{}, 4)
+	protected := make(map[string]struct{}, len(kept))
 	if reserveBaseline {
 		for signature, state := range kept {
 			if !state.feedbackApplied {
@@ -2766,21 +2766,22 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		reserve(candidate)
 	}
 
-	// Preserve one low-skew continuation per future equality key. A key may
-	// have no usable skew observation when rows, NDV, or frequency is zero.
-	bySkewSignature := make(map[string]joinOrderDPRankedState, len(leastSkewByKey))
+	// Preserve one low-skew continuation per future equality key. Reuse the
+	// signature-dedup map and candidate slice from the NDV pass instead of
+	// allocating a second map/slice pair for the skew pass.
+	clear(bySignature)
+	continuations = continuations[:0]
 	for _, candidate := range leastSkewByKey {
 		candidate.signature = signatureOf(candidate)
-		bySkewSignature[candidate.signature] = candidate
+		bySignature[candidate.signature] = candidate
 	}
-	leastSkew := make([]joinOrderDPRankedState, 0, len(bySkewSignature))
-	for _, candidate := range bySkewSignature {
-		leastSkew = append(leastSkew, candidate)
+	for _, candidate := range bySignature {
+		continuations = append(continuations, candidate)
 	}
-	sort.Slice(leastSkew, func(i, j int) bool {
-		return less(leastSkew[i], leastSkew[j])
+	sort.Slice(continuations, func(i, j int) bool {
+		return less(continuations[i], continuations[j])
 	})
-	for _, candidate := range leastSkew {
+	for _, candidate := range continuations {
 		reserve(candidate)
 	}
 	return kept
