@@ -16,6 +16,7 @@ type JoinOrderAccuracyTracker struct {
 	maxSamples           int
 	maxStageFingerprints int
 	stages               map[string][]uint64
+	stageSampleHeads     map[string]int
 	stageOrder           []string
 	executionIDs         map[string]struct{}
 	executionOrder       []string
@@ -37,6 +38,7 @@ func NewJoinOrderAccuracyTracker(maxSamples int) (*JoinOrderAccuracyTracker, err
 		maxSamples:           maxSamples,
 		maxStageFingerprints: maxSamples * 16,
 		stages:               make(map[string][]uint64),
+		stageSampleHeads:     make(map[string]int),
 		executionIDs:         make(map[string]struct{}),
 	}, nil
 }
@@ -102,11 +104,20 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 			)
 			if expired != "" {
 				delete(tracker.stages, expired)
+				delete(tracker.stageSampleHeads, expired)
 			}
 		}
-		samples := append(tracker.stages[fingerprint], errors[stage])
-		if len(samples) > tracker.maxSamples {
-			samples = append([]uint64(nil), samples[len(samples)-tracker.maxSamples:]...)
+		samples := tracker.stages[fingerprint]
+		if len(samples) < tracker.maxSamples {
+			samples = append(samples, errors[stage])
+		} else {
+			head := tracker.stageSampleHeads[fingerprint]
+			samples[head] = errors[stage]
+			head++
+			if head == tracker.maxSamples {
+				head = 0
+			}
+			tracker.stageSampleHeads[fingerprint] = head
 		}
 		tracker.stages[fingerprint] = samples
 	}
@@ -130,6 +141,18 @@ func pushJoinAccuracyOrder(order []string, head *int, value string, limit int) (
 		*head = 0
 	}
 	return order, expired
+}
+
+// orderedJoinAccuracySamples returns a detached oldest-to-newest view of a
+// per-stage circular sample window. A zero head is the common initial case.
+func orderedJoinAccuracySamples(samples []uint64, head int) []uint64 {
+	if head == 0 || len(samples) < 2 {
+		return append([]uint64(nil), samples...)
+	}
+	ordered := make([]uint64, 0, len(samples))
+	ordered = append(ordered, samples[head:]...)
+	ordered = append(ordered, samples[:head]...)
+	return ordered
 }
 
 // orderedJoinAccuracyStrings returns a detached FIFO view, excluding expired
@@ -171,7 +194,7 @@ func (tracker *JoinOrderAccuracyTracker) Export() (JoinOrderAccuracySnapshot, er
 		ExecutionOrder: orderedJoinAccuracyStrings(tracker.executionOrder, tracker.executionOrderHead),
 	}
 	for fingerprint, samples := range tracker.stages {
-		snapshot.StageSamples[fingerprint] = append([]uint64(nil), samples...)
+		snapshot.StageSamples[fingerprint] = orderedJoinAccuracySamples(samples, tracker.stageSampleHeads[fingerprint])
 	}
 	return snapshot, nil
 }
@@ -214,6 +237,7 @@ func RestoreJoinOrderAccuracyTracker(snapshot JoinOrderAccuracySnapshot) (*JoinO
 			return nil, fmt.Errorf("Join accuracy snapshot has invalid samples for stage %q", fingerprint)
 		}
 		tracker.stages[fingerprint] = append([]uint64(nil), samples...)
+		tracker.stageSampleHeads[fingerprint] = 0
 	}
 	for fingerprint := range snapshot.StageSamples {
 		if _, exists := stageSeen[fingerprint]; !exists {
@@ -346,7 +370,7 @@ func (tracker *JoinOrderAccuracyTracker) Snapshot() map[string]JoinOrderStageAcc
 	tracker.mu.RLock()
 	samplesByStage := make(map[string][]uint64, len(tracker.stages))
 	for fingerprint, samples := range tracker.stages {
-		samplesByStage[fingerprint] = append([]uint64(nil), samples...)
+		samplesByStage[fingerprint] = orderedJoinAccuracySamples(samples, tracker.stageSampleHeads[fingerprint])
 	}
 	tracker.mu.RUnlock()
 
@@ -410,6 +434,7 @@ func (tracker *JoinOrderAccuracyTracker) RetainStageFingerprints(keep []string) 
 	for _, fingerprint := range tracker.stageOrder[tracker.stageOrderHead:] {
 		if _, exists := retained[fingerprint]; !exists {
 			delete(tracker.stages, fingerprint)
+			delete(tracker.stageSampleHeads, fingerprint)
 			removed++
 			continue
 		}
