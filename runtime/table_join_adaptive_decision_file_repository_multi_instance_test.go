@@ -253,3 +253,149 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoverySerializesWithAppendAcrossIns
 		t.Fatalf("recovered and appended history=%+v, want consecutive records", history)
 	}
 }
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentMultiWorkloadInstances(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "concurrent-multi-workload.jsonl")
+	const workloadCount = 3
+	const recordsPerWorkload = 36
+	const retainPerWorkload = 7
+
+	writers := make([]*FileJoinAdaptiveDecisionRepository, workloadCount)
+	records := make([][]JoinAdaptiveDecisionRecord, workloadCount)
+	now := time.Date(2026, 12, 11, 0, 10, 0, 0, time.UTC)
+	for workload := 0; workload < workloadCount; workload++ {
+		var err error
+		writers[workload], err = NewFileJoinAdaptiveDecisionRepository(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		journal := &JoinAdaptiveDecisionJournal{}
+		records[workload] = make([]JoinAdaptiveDecisionRecord, recordsPerWorkload)
+		policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: recordsPerWorkload + 1}
+		for i := 0; i < recordsPerWorkload; i++ {
+			base := outcomeTestReport(fmt.Sprintf("multi-base-%d", workload), fmt.Sprintf("base-%d-%d", workload, i), []int{0, 1, 2}, []uint64{100, 0})
+			candidate := outcomeTestReport(fmt.Sprintf("multi-candidate-%d", workload), fmt.Sprintf("candidate-%d-%d", workload, i), []int{2, 0, 1}, []uint64{80, 0})
+			record, err := journal.Observe(base, candidate, now.Add(time.Duration(i)*time.Second), policy)
+			if err != nil {
+				t.Fatalf("prepare workload %d record %d: %v", workload, i, err)
+			}
+			records[workload][i] = record
+			if i > 0 && (record.WorkloadID != records[workload][0].WorkloadID || record.Sequence != records[workload][i-1].Sequence+1) {
+				t.Fatalf("prepared workload %d sequence discontinuity at %d", workload, i)
+			}
+		}
+	}
+
+	compactor, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	writersDone := make(chan struct{})
+	errs := make(chan error, workloadCount+2)
+	var writerGroup sync.WaitGroup
+	writerGroup.Add(workloadCount)
+	for workload := 0; workload < workloadCount; workload++ {
+		workload := workload
+		go func() {
+			defer writerGroup.Done()
+			<-start
+			for i, record := range records[workload] {
+				if err := writers[workload].Append(record); err != nil {
+					errs <- fmt.Errorf("workload %d append sequence %d: %w", workload, record.Sequence, err)
+					return
+				}
+				if i%9 == 0 {
+					if _, err := observer.Snapshot(record.WorkloadID); err != nil {
+						errs <- fmt.Errorf("workload %d snapshot after sequence %d: %w", workload, record.Sequence, err)
+						return
+					}
+				}
+			}
+		}()
+	}
+	go func() {
+		writerGroup.Wait()
+		close(writersDone)
+	}()
+
+	var maintenance sync.WaitGroup
+	maintenance.Add(2)
+	go func() {
+		defer maintenance.Done()
+		<-start
+		for {
+			select {
+			case <-writersDone:
+				return
+			default:
+				if _, err := compactor.Compact(retainPerWorkload); err != nil {
+					errs <- fmt.Errorf("multi-workload compact: %w", err)
+					return
+				}
+			}
+		}
+	}()
+	go func() {
+		defer maintenance.Done()
+		<-start
+		for {
+			select {
+			case <-writersDone:
+				return
+			default:
+				for workload := 0; workload < workloadCount; workload++ {
+					if _, err := observer.Snapshot(records[workload][0].WorkloadID); err != nil {
+						errs <- fmt.Errorf("observe workload %d: %w", workload, err)
+						return
+					}
+				}
+			}
+		}
+	}()
+
+	close(start)
+	allDone := make(chan struct{})
+	go func() {
+		writerGroup.Wait()
+		maintenance.Wait()
+		close(allDone)
+	}()
+	select {
+	case <-allDone:
+	case <-time.After(30 * time.Second):
+		t.Fatal("concurrent multi-workload append/compact/snapshot exceeded 30s")
+	}
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for workload := 0; workload < workloadCount; workload++ {
+		workloadID := records[workload][0].WorkloadID
+		history, err := reopened.Snapshot(workloadID)
+		if err != nil {
+			t.Fatalf("reopen workload %d: %v", workload, err)
+		}
+		if len(history) == 0 || len(history) > retainPerWorkload {
+			t.Fatalf("workload %d retained %d records, want 1..%d", workload, len(history), retainPerWorkload)
+		}
+		if history[len(history)-1] != records[workload][recordsPerWorkload-1] {
+			t.Fatalf("workload %d latest record=%+v, want sequence %d", workload, history[len(history)-1], recordsPerWorkload)
+		}
+		for i := 1; i < len(history); i++ {
+			if history[i].Sequence != history[i-1].Sequence+1 {
+				t.Fatalf("workload %d retained suffix is discontinuous: %+v", workload, history)
+			}
+		}
+	}
+}
