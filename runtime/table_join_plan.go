@@ -2985,7 +2985,11 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				for i, pair := range pairs {
 					jointPriorKeys[i], jointCandidateKeys[i] = pair.prior, pair.candidate
 				}
-				if eligible && len(jointPriorKeys) > 1 {
+				// The prior-side joint NDV is exact only while that relation
+				// is still a singleton prefix. After another join, filtering
+				// may have changed its joint distribution; a row-capped source
+				// NDV is only an upper bound, not an exact replacement.
+				if eligible && len(jointPriorKeys) > 1 && len(state.order) == 1 && state.order[0] == priorRelation {
 					priorJointNDV := state.distinct[joinKeyID(priorRelation, joinOrderKeyName(jointPriorKeys))]
 					candidateJointNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(jointCandidateKeys)], relations[candidate].Rows)
 					if existingNDV > 0 && newNDV > 0 && priorJointNDV > 0 && candidateJointNDV > 0 {
