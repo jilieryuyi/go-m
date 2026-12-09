@@ -2235,6 +2235,8 @@ type joinOrderFrontierDiagnostics struct {
 	// RetentionEvents preserves per-event observations for offline analysis.
 	// Events from one optimization run are clustered, not independent samples.
 	RetentionEvents []joinOrderFrontierRetentionEvent
+	CandidateDecisions []JoinOrderFrontierCandidateDecision
+	OmittedCandidateDecisions int
 }
 
 // adjustJoinOrderFrontierBudgetByBoundaryGap makes a bounded adjustment
