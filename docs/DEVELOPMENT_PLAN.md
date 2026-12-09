@@ -1874,3 +1874,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare each permuted optimized result against the independent reference implementation.
 - [x] Keep coverage across both linear and indexed-heap eviction paths and both baseline modes.
 - [ ] Run focused/full tests, race detector, and vet on a working Go runner.
+
+
+# P10-1566 — Event-level eviction heap oracle
+
+- [x] Add an independent linear-scan oracle for each eviction event rather than checking only the final retained frontier.
+- [x] Compare every indexed-heap `popWorst` result with the exact worst currently eligible candidate.
+- [x] Verify explicit removals, protected-slot exclusion, baseline ineligibility, empty-heap behavior, heap ordering, and signature-index consistency after every mutation.
+- [x] Exercise 48 deterministic scenarios with baseline protection both disabled and enabled.
+- [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
