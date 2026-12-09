@@ -1,3 +1,4 @@
+- [P10-1660 — NDV-only high-key-cardinality stress coverage](docs/P10-1660.md)
 - [P10-1659 — Compact NDV-only Join reservation winners](docs/P10-1659.md)
 - [P10-1658 — Very-large Join reservation candidate stress coverage](docs/P10-1658.md)
 - [P10-1657 — Reuse the first Join reservation scan record](docs/P10-1657.md)
