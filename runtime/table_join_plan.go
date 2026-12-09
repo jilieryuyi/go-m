@@ -2956,7 +2956,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			getDistinct := func(key string) uint64 { return joinOrderStatsValue(nextDistinct, state.distinct, key) }
 			hasDistinct := func(key string) bool { return joinOrderStatsHas(nextDistinct, state.distinct, key) }
 			setDistinct := func(key string, value uint64) { setJoinOrderStatsValue(&nextDistinct, state.distinct, key, value) }
-			if joinOrderStatsNeedRowCap(state, nextRows) {
+			needsRowCap := joinOrderStatsNeedRowCap(state, nextRows)
+			if needsRowCap {
 				for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
 			}
 			for key, ndv := range relations[candidate].DistinctKeys {
@@ -2990,7 +2991,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			// Filtering can only reduce a propagated bucket-count upper bound.
 			// Once all entries are bounded by the current row count, a
 			// non-selective transition cannot require another full-map pass.
-			if joinOrderStatsNeedRowCap(state, nextRows) {
+			if needsRowCap {
 				for key, frequency := range state.maxFrequency {
 					setMaxFrequency(key, minUint64(frequency, nextRows))
 				}
