@@ -1957,3 +1957,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added regression coverage for backing-array isolation, input immutability, and empty histograms.
 - Added allocation-reporting benchmarks for 0, 1, 128, and 4096 histogram buckets.
 - Focused/full tests, race detector, vet, and benchmark execution remain pending a functioning Go runner; no pass or performance gain is claimed.
+
+
+## P10-1501 — Fully canceled histogram delta fast path
+
+- Added an exact multiset-equality check for removed and added frequency counts before constructing merge scratch slices.
+- When every frequency has identical removal and addition multiplicity, return a detached clone of the original histogram and skip sorting/merge work.
+- Zero multiplicities are rejected before the fast path can return, preserving existing validation behavior.
+- Added regression coverage for detached ownership, unchanged values, and zero-count rejection, plus allocation benchmarks at 1/8/128/1024 distinct frequencies.
+- Tests and benchmarks have not yet been executed successfully on a functioning Go runner; no pass or performance gain is claimed.
