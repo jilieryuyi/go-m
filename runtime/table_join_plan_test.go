@@ -1703,6 +1703,64 @@ func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicatePermutationAndOrien
 }
 
 
+func TestOptimizeInnerJoinOrderIsInvariantToInputRelationPermutation(t *testing.T) {
+	baseRelations := []JoinOrderRelation{
+		{Name: "alpha", Rows: 17, DistinctKeys: map[string]uint64{"k": 17}},
+		{Name: "bravo", Rows: 5, DistinctKeys: map[string]uint64{"k": 5}},
+		{Name: "charlie", Rows: 29, DistinctKeys: map[string]uint64{"k": 29}},
+		{Name: "delta", Rows: 11, DistinctKeys: map[string]uint64{"k": 11}},
+		{Name: "echo", Rows: 3, DistinctKeys: map[string]uint64{"k": 3}},
+	}
+	basePredicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 3, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 3, RightRelation: 4, LeftKey: "k", RightKey: "k"},
+	}
+	planNames := func(relations []JoinOrderRelation, predicates []JoinOrderPredicate) ([]string, uint64) {
+		t.Helper()
+		plan, err := OptimizeInnerJoinOrder(relations, predicates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := make([]string, len(plan.RelationOrder))
+		for i, relationIndex := range plan.RelationOrder {
+			names[i] = relations[relationIndex].Name
+		}
+		return names, plan.EstimatedWork
+	}
+
+	wantNames, wantWork := planNames(baseRelations, basePredicates)
+	permutations := [][]int{
+		{2, 4, 0, 3, 1},
+		{4, 3, 2, 1, 0},
+		{1, 3, 0, 4, 2},
+	}
+	for _, permutation := range permutations {
+		t.Run(fmt.Sprint(permutation), func(t *testing.T) {
+			relations := make([]JoinOrderRelation, len(permutation))
+			oldToNew := make([]int, len(permutation))
+			for newIndex, oldIndex := range permutation {
+				relations[newIndex] = baseRelations[oldIndex]
+				oldToNew[oldIndex] = newIndex
+			}
+			predicates := make([]JoinOrderPredicate, len(basePredicates))
+			for i, predicate := range basePredicates {
+				predicate.LeftRelation = oldToNew[predicate.LeftRelation]
+				predicate.RightRelation = oldToNew[predicate.RightRelation]
+				predicates[i] = predicate
+			}
+			gotNames, gotWork := planNames(relations, predicates)
+			if gotWork != wantWork {
+				t.Fatalf("estimated work changed after input permutation: got %d, want %d", gotWork, wantWork)
+			}
+			if !reflect.DeepEqual(gotNames, wantNames) {
+				t.Fatalf("relation-name order changed after input permutation: got %v, want %v", gotNames, wantNames)
+			}
+		})
+	}
+}
+
 func TestOptimizeInnerJoinOrderMatchesExhaustiveOracleAcrossGraphShapes(t *testing.T) {
 	rowCounts := []uint64{83, 7, 41, 19, 3, 57}
 	graphs := []struct {
