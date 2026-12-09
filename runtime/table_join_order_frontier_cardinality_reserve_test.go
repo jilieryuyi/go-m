@@ -240,6 +240,8 @@ func TestJoinOrderFrontierCardinalityReserveGrowsKeyIndexForLaterCandidates(t *t
 }
 
 
+var joinOrderCardinalityKeyShapeBenchmarkSink map[string]joinOrderDPState
+
 func BenchmarkJoinOrderFrontierCardinalityReserveKeyShapes(b *testing.B) {
 	makeCandidates := func(candidateCount, keyCount int, heterogeneous bool) []joinOrderDPRankedState {
 		candidates := make([]joinOrderDPRankedState, candidateCount)
@@ -280,7 +282,7 @@ func BenchmarkJoinOrderFrontierCardinalityReserveKeyShapes(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				joinOrderFrontierBenchmarkSink = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				joinOrderCardinalityKeyShapeBenchmarkSink = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 					source, 48, false, nil,
 				)
 			}
