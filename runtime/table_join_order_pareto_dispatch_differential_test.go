@@ -105,14 +105,33 @@ func TestJoinOrderParetoImplementationsMatchPairwiseOracle(t *testing.T) {
 		for i := 0; i < count; i++ {
 			// Small value domains deliberately create ties and duplicate
 			// statistical profiles, not just continuously distributed values.
-			distinct := map[string]uint64{"a": next(&rng)%8, "b": next(&rng)%8}
-			maxFrequency := map[string]uint64{"a": next(&rng)%8, "b": next(&rng)%8}
-			histogram := map[string]map[string]uint64(nil)
-			switch next(&rng) % 3 {
-			case 0:
-				histogram = map[string]map[string]uint64{}
-			case 1:
-				histogram = map[string]map[string]uint64{"a": {"x": next(&rng)%5, "y": next(&rng)%5}}
+			// Each candidate receives independently sparse statistic domains.
+			// This stresses compatibility partitioning when key sets differ,
+			// including empty maps and histogram buckets with different shapes.
+			distinct := make(map[string]uint64)
+			for keyIndex := 0; keyIndex < 5; keyIndex++ {
+				if next(&rng)%3 == 0 {
+					distinct[fmt.Sprintf("d%d", keyIndex)] = next(&rng)%8
+				}
+			}
+			maxFrequency := make(map[string]uint64)
+			for keyIndex := 0; keyIndex < 5; keyIndex++ {
+				if next(&rng)%3 == 0 {
+					maxFrequency[fmt.Sprintf("m%d", keyIndex)] = next(&rng)%8
+				}
+			}
+			histogram := make(map[string]map[string]uint64)
+			histogramCount := int(next(&rng)%4)
+			for histogramIndex := 0; histogramIndex < histogramCount; histogramIndex++ {
+				buckets := make(map[string]uint64)
+				bucketCount := int(next(&rng)%5)
+				for bucketIndex := 0; bucketIndex < bucketCount; bucketIndex++ {
+					buckets[fmt.Sprintf("v%d", bucketIndex)] = next(&rng)%5
+				}
+				histogram[fmt.Sprintf("h%d", histogramIndex)] = buckets
+			}
+			if next(&rng)%4 == 0 {
+				histogram = nil
 			}
 			state := joinOrderDPState{
 				rows: next(&rng)%20,
