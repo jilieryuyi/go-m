@@ -88,3 +88,51 @@ func TestOpenJoinAdaptiveDecisionJournalFileDoesNotBlockOnFIFO(t *testing.T) {
 		t.Fatal("expected FIFO journal path to be rejected as non-regular")
 	}
 }
+
+func TestOpenJoinAdaptiveDecisionJournalFileRejectsParentSymlink(t *testing.T) {
+	root := t.TempDir()
+	realDir := filepath.Join(root, "real")
+	if err := os.Mkdir(realDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(realDir, "journal.jsonl")
+	if err := os.WriteFile(target, []byte("untouched\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	parentLink := filepath.Join(root, "linked")
+	if err := os.Symlink(realDir, parentLink); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+
+	file, err := openJoinAdaptiveDecisionJournalFile(filepath.Join(parentLink, "journal.jsonl"), os.O_RDONLY, 0)
+	if file != nil {
+		_ = file.Close()
+		t.Fatal("opened journal through symlinked parent directory")
+	}
+	if !errors.Is(err, syscall.ELOOP) {
+		t.Fatalf("open error=%v, want ELOOP", err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "untouched\\n" {
+		t.Fatalf("parent-symlink target changed: %q", got)
+	}
+}
+
+func TestOpenJoinAdaptiveDecisionJournalFileAllowsNestedRealDirectories(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "one", "two")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "journal.jsonl")
+	file, err := openJoinAdaptiveDecisionJournalFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatalf("open nested regular path: %v", err)
+	}
+	defer file.Close()
+	if _, err := verifyJoinAdaptiveDecisionJournalFile(path, file); err != nil {
+		t.Fatalf("verify nested regular path: %v", err)
+	}
+}
