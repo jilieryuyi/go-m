@@ -194,9 +194,6 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 
 func (it *validatingTableIterator) Close() error {
 	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
-	if it.closed {
-		return it.closeErr
-	}
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
