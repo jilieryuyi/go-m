@@ -541,3 +541,8 @@ Added a Linux subprocess crash-boundary regression with two interleaved workload
 ## P10-1811 — Multi-workload recovery after process death mid-append
 
 Added a Linux subprocess regression with two distinct workload fingerprints. A child process is killed after writing an unterminated partial record for one workload; a fresh process recovers the journal, then a batch append resumes both workload sequences. A fresh repository verifies both two-record histories and exact four-line JSONL cardinality. This covers process-death recovery, not power-loss durability. Local test/race/vet execution remains pending; the latest Actions metadata has five failed jobs but no step logs, so the cause is undetermined. Details: docs/P10-1811.md.
+
+
+## P10-1812 — Concurrent stale batch appends across workloads
+
+Added a two-writer regression: independent repository instances load the same durable prefix, then concurrently append separate two-record continuations for distinct workload fingerprints. Both writes must succeed; a fresh repository verifies each three-record sequence and exact six-line JSONL cardinality. Local test/race/vet execution remains pending; prior CI failures have no step logs, so their cause is undetermined. Details: docs/P10-1812.md.
