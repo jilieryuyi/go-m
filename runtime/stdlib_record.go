@@ -100,6 +100,7 @@ func reserveRecordOperationStorage(context *EvaluationContext, operation string,
 }
 
 func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error) {
+	if context == nil { context = NewEvaluationContext() }
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
 	names, err := textList(args[1], context)
@@ -180,6 +181,7 @@ type recordTransformOperation struct {
 }
 
 func transformRecordFields(args []Value, context *EvaluationContext) (Value, error) {
+	if context == nil { context = NewEvaluationContext() }
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
 	operations, err := args[1].ListWithContext(context)
