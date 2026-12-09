@@ -4025,6 +4025,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					nextStates = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
 						budget, len(feedbackByStage) > 0, stableRank)
+					states[nextMask] = nextStates
 					if diagnostics != nil {
 						ranked := append([]joinOrderDPRankedState(nil), frontierCandidates...)
 						sort.Slice(ranked, func(i, j int) bool {
