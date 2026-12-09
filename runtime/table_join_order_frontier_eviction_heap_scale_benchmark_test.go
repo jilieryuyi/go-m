@@ -31,7 +31,6 @@ func BenchmarkJoinOrderFrontierEvictionHeapMixedRemovalScaleMatrix(b *testing.B)
 			name := fmt.Sprintf("frontier-%d/remove-%d-percent", size, removalPercent)
 			b.Run(name, func(b *testing.B) {
 				b.ReportAllocs()
-				b.SetBytes(int64(size))
 				b.ResetTimer()
 				for iteration := 0; iteration < b.N; iteration++ {
 					heap := newJoinOrderFrontierEvictionHeapWithStableRank(states, false, nil)
