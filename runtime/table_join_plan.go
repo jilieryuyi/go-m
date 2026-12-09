@@ -1314,25 +1314,27 @@ func summarizeJoinOrderDPState(state joinOrderDPState) joinOrderDPStateSummary {
 // summarizeJoinOrderDPStateMeasured also records summary-construction work
 // when called from an instrumented pruning path.
 func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderParetoPruneStats) joinOrderDPStateSummary {
+	bucketCount := 0
+	for _, buckets := range state.valueFrequency { bucketCount += len(buckets) }
+	return summarizeJoinOrderDPStateWithHistogramBucketCount(state, bucketCount, stats)
+}
+
+// summarizeJoinOrderDPStateWithHistogramBucketCount builds the immutable
+// comparison hints when the nested histogram bucket count is already known.
+// The compatibility fingerprint path supplies that count, avoiding another
+// traversal of every histogram map.
+func summarizeJoinOrderDPStateWithHistogramBucketCount(state joinOrderDPState, bucketCount int, stats *joinOrderParetoPruneStats) joinOrderDPStateSummary {
 	summary := joinOrderDPStateSummary{
 		distinctEntries: len(state.distinct),
 		maxFrequencyEntries: len(state.maxFrequency),
 		histogramMaps: len(state.valueFrequency),
+		histogramBuckets: bucketCount,
 	}
 	if stats != nil {
 		stats.SummaryBuilds++
-		stats.SummaryHistogramMapsVisited += len(state.valueFrequency)
-	}
-	for _, buckets := range state.valueFrequency {
-		summary.histogramBuckets += len(buckets)
-	}
-	if stats != nil {
+		stats.SummaryHistogramMapsVisited += summary.histogramMaps
 		stats.SummaryHistogramBucketsCounted += summary.histogramBuckets
 	}
-
-	// Precompute the three-check order once. The comparator previously sorted
-	// this fixed array on every pairwise comparison, even though the costs are
-	// properties of the right-hand candidate and remain unchanged.
 	costs := [3]int{
 		summary.distinctEntries,
 		summary.maxFrequencyEntries,
@@ -1343,9 +1345,7 @@ func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderP
 		for j := i; j > 0; j-- {
 			current := summary.dominanceCheckOrder[j]
 			previous := summary.dominanceCheckOrder[j-1]
-			if costs[current] >= costs[previous] {
-				break
-			}
+			if costs[current] >= costs[previous] { break }
 			summary.dominanceCheckOrder[j], summary.dominanceCheckOrder[j-1] = previous, current
 		}
 	}
@@ -1774,23 +1774,44 @@ func buildJoinOrderParetoCompatibilityGroups(states map[string]joinOrderDPState)
 // dispatch, and diagnostics. Optional counters are updated during the same
 // traversal, so instrumentation never requires a second fingerprint pass.
 func buildJoinOrderParetoCompatibilityGroupsMeasured(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) joinOrderParetoCompatibilityGroups {
+	groups, _ := buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(states, stats, false)
+	return groups
+}
+
+// buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries computes
+// compatibility fingerprints and optional immutable comparison summaries in
+// one candidate-map traversal. The nested histogram fingerprint also returns
+// its bucket count, which is reused by the summary rather than recounted.
+func buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(
+	states map[string]joinOrderDPState,
+	stats *joinOrderParetoPruneStats,
+	includeSummaries bool,
+) (joinOrderParetoCompatibilityGroups, map[string]joinOrderDPStateSummary) {
 	result := joinOrderParetoCompatibilityGroups{
 		byKey: make(map[joinOrderParetoCompatibilityKey][]string, len(states)),
 		ordered: make([]joinOrderParetoCompatibilityKey, 0, len(states)),
 	}
+	var summaries map[string]joinOrderDPStateSummary
+	if includeSummaries { summaries = make(map[string]joinOrderDPStateSummary, len(states)) }
 	for key, state := range states {
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
 		var vs, vx uint64
+		var histogramMaps, histogramBuckets int
 		if stats == nil {
-			vs, vx = joinOrderNestedMapKeyFingerprint(state.valueFrequency)
+			vs, vx, histogramMaps, histogramBuckets = joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
 		} else {
-			var histogramMaps, histogramBuckets int
 			vs, vx, histogramMaps, histogramBuckets = joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
 			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
 			stats.FingerprintBuckets += histogramBuckets
 		}
-		if stats != nil {
+		if stats != nil && stats.FingerprintBuckets == 0 {
+			// No special handling is needed for empty histograms; the explicit
+			// counter update below records all top-level key entries.
+		}
+		if stats != nil && histogramMaps+histogramBuckets == 0 {
+			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency)
+		} else if stats != nil {
 			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency)
 		}
 		group := joinOrderParetoCompatibilityKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
@@ -1798,10 +1819,10 @@ func buildJoinOrderParetoCompatibilityGroupsMeasured(states map[string]joinOrder
 			result.ordered = append(result.ordered, group)
 		}
 		result.byKey[group] = append(result.byKey[group], key)
+		if includeSummaries {
+			summaries[key] = summarizeJoinOrderDPStateWithHistogramBucketCount(state, histogramBuckets, stats)
+		}
 	}
-	// Sort candidate keys within each group rather than sorting every key
-	// globally before grouping. This preserves deterministic frontier input
-	// order while avoiding a full-size temporary key slice and global sort.
 	for group, keys := range result.byKey {
 		if len(keys) > 1 {
 			if stats == nil {
@@ -1815,9 +1836,6 @@ func buildJoinOrderParetoCompatibilityGroupsMeasured(states map[string]joinOrder
 			result.byKey[group] = keys
 		}
 	}
-	// Avoid the generic sort path when there are fewer than two groups.
-	// This is common for empty/singleton frontiers and requires no comparator
-	// invocation or reflection-backed sort setup.
 	if len(result.ordered) > 1 {
 		sort.Slice(result.ordered, func(i, j int) bool {
 			if stats != nil { stats.SortComparisons++ }
@@ -1834,7 +1852,7 @@ func buildJoinOrderParetoCompatibilityGroupsMeasured(states map[string]joinOrder
 			return a.valueXOR < b.valueXOR
 		})
 	}
-	return result
+	return result, summaries
 }
 
 func pruneJoinOrderDominatedStatesIncrementalPartitioned(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
@@ -2112,7 +2130,7 @@ func pruneJoinOrderDominatedStatesSummarizedBatch(states map[string]joinOrderDPS
 		return
 	}
 
-	groups := buildJoinOrderParetoCompatibilityGroupsMeasured(states, stats)
+	groups, summaries := buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(states, stats, true)
 	if stats != nil {
 		stats.Candidates = len(states)
 		stats.Groups = len(groups.byKey)
@@ -2124,11 +2142,6 @@ func pruneJoinOrderDominatedStatesSummarizedBatch(states map[string]joinOrderDPS
 			stats.GroupSizeSquares += uint64(width * width)
 			stats.WithinGroupPairUpperBound += uint64(width * (width - 1))
 		}
-	}
-
-	summaries := make(map[string]joinOrderDPStateSummary, len(states))
-	for key, state := range states {
-		summaries[key] = summarizeJoinOrderDPStateMeasured(state, stats)
 	}
 	dominated := make([]string, 0, len(states)/2)
 	for _, group := range groups.ordered {
