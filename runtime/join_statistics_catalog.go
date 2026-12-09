@@ -272,8 +272,21 @@ func cloneJoinStatisticsSnapshot(source JoinStatisticsSnapshot) JoinStatisticsSn
 	return result
 }
 
+// estimateTableJoinStatisticsBytes computes a deterministic payload estimate.
+// It accounts for retained string bytes, slice backing arrays, and approximate
+// map-entry/header costs. It is a capacity-planning estimate, not an exact
+// measurement of Go heap usage (allocator size classes and runtime metadata
+// are intentionally excluded).
 func estimateTableJoinStatisticsBytes(name string, statistics TableJoinStatistics) (int64, error) {
-	total := int64(256 + len(name) + len(statistics.Relation.Name))
+	const (
+		baseSnapshotBytes int64 = 256
+		mapHeaderBytes int64 = 64
+		mapEntryBytes int64 = 48
+		stringHeaderBytes int64 = 16
+		sliceHeaderBytes int64 = 24
+		uint64Bytes int64 = 8
+	)
+	total := baseSnapshotBytes
 	add := func(amount int64) error {
 		if amount < 0 || total > math.MaxInt64-amount {
 			return fmt.Errorf("statistics snapshot size estimate overflow")
@@ -281,29 +294,57 @@ func estimateTableJoinStatisticsBytes(name string, statistics TableJoinStatistic
 		total += amount
 		return nil
 	}
-	addStrings := func(values []string) error {
-		for _, value := range values {
-			if err := add(int64(len(value)) + 16); err != nil { return err }
+	addProduct := func(count int, width int64) error {
+		if count < 0 || width < 0 || (count != 0 && int64(count) > math.MaxInt64/width) {
+			return fmt.Errorf("statistics snapshot size estimate overflow")
 		}
-		return nil
+		return add(int64(count) * width)
 	}
-	if err := add(int64(len(statistics.CompleteKeyVectors))*24); err != nil { return 0, err }
+	addString := func(value string) error {
+		if err := add(int64(len(value))); err != nil { return err }
+		return add(stringHeaderBytes)
+	}
+	addMapHeader := func(length int) error {
+		if length == 0 { return nil }
+		return add(mapHeaderBytes)
+	}
+
+	if err := addString(name); err != nil { return 0, err }
+	if err := addString(statistics.Relation.Name); err != nil { return 0, err }
+
+	if err := addProduct(len(statistics.CompleteKeyVectors), sliceHeaderBytes); err != nil { return 0, err }
 	for _, vector := range statistics.CompleteKeyVectors {
-		if err := addStrings(vector); err != nil { return 0, err }
+		if err := addProduct(len(vector), stringHeaderBytes); err != nil { return 0, err }
+		for _, column := range vector {
+			if err := add(int64(len(column))); err != nil { return 0, err }
+		}
 	}
+
+	if err := addMapHeader(len(statistics.Relation.DistinctKeys)); err != nil { return 0, err }
 	for key := range statistics.Relation.DistinctKeys {
-		if err := add(int64(len(key)) + 32); err != nil { return 0, err }
+		if err := add(mapEntryBytes); err != nil { return 0, err }
+		if err := addString(key); err != nil { return 0, err }
 	}
+	if err := addMapHeader(len(statistics.Relation.MaxKeyFrequency)); err != nil { return 0, err }
 	for key := range statistics.Relation.MaxKeyFrequency {
-		if err := add(int64(len(key)) + 32); err != nil { return 0, err }
+		if err := add(mapEntryBytes); err != nil { return 0, err }
+		if err := addString(key); err != nil { return 0, err }
 	}
+	if err := addMapHeader(len(statistics.Relation.KeyFrequencyHistogram)); err != nil { return 0, err }
 	for key, histogram := range statistics.Relation.KeyFrequencyHistogram {
-		if err := add(int64(len(key)) + 32 + int64(len(histogram))*8); err != nil { return 0, err }
+		if err := add(mapEntryBytes); err != nil { return 0, err }
+		if err := addString(key); err != nil { return 0, err }
+		if err := add(sliceHeaderBytes); err != nil { return 0, err }
+		if err := addProduct(len(histogram), uint64Bytes); err != nil { return 0, err }
 	}
+	if err := addMapHeader(len(statistics.Relation.KeyFrequencyByValue)); err != nil { return 0, err }
 	for key, buckets := range statistics.Relation.KeyFrequencyByValue {
-		if err := add(int64(len(key)) + 64); err != nil { return 0, err }
+		if err := add(mapEntryBytes); err != nil { return 0, err }
+		if err := addString(key); err != nil { return 0, err }
+		if err := addMapHeader(len(buckets)); err != nil { return 0, err }
 		for value := range buckets {
-			if err := add(int64(len(value)) + 32); err != nil { return 0, err }
+			if err := add(mapEntryBytes); err != nil { return 0, err }
+			if err := addString(value); err != nil { return 0, err }
 		}
 	}
 	return total, nil
