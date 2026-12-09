@@ -136,3 +136,62 @@ func TestValidateJoinOrderFrontierDecisionGraphRejectsMalformedGraphs(t *testing
 		})
 	}
 }
+
+
+func TestAnalyzeJoinOrderFrontierDecisionGraphCountsStructure(t *testing.T) {
+	graph := BuildJoinOrderFrontierDecisionGraph(JoinOrderFrontierExplainReport{
+		SelectedLineage: []JoinOrderFrontierLineageStep{
+			{Signature: "A", RelationIndex: 0},
+			{Signature: "B", RelationIndex: 1},
+			{Signature: "C", RelationIndex: 2},
+		},
+		CandidateDecisions: []JoinOrderFrontierCandidateDecision{
+			{
+				Signature: "R", AddedRelationIndex: 3,
+				ParentSignature: "B", Reason: "pareto-dominated",
+				DominatedBySignature: "C",
+			},
+		},
+	})
+	stats, err := AnalyzeJoinOrderFrontierDecisionGraph(graph)
+	if err != nil {
+		t.Fatalf("analyze builder graph: %v", err)
+	}
+	if stats.NodeCount != 4 || stats.EdgeCount != 3 {
+		t.Fatalf("unexpected graph size: %+v", stats)
+	}
+	if stats.RootNodeCount != 1 || stats.LeafNodeCount != 1 || stats.IsolatedNodeCount != 0 {
+		t.Fatalf("unexpected topology counts: %+v", stats)
+	}
+	if stats.EdgeKindCounts["selected-path"] != 2 ||
+		stats.EdgeKindCounts["candidate-parent"] != 1 {
+		t.Fatalf("unexpected edge-kind counts: %+v", stats.EdgeKindCounts)
+	}
+	if stats.OmittedNodes != graph.OmittedNodes ||
+		stats.OmittedEdges != graph.OmittedEdges ||
+		stats.OmittedAncestrySteps != graph.OmittedAncestrySteps {
+		t.Fatalf("omission counters not propagated: %+v", stats)
+	}
+}
+
+func TestAnalyzeJoinOrderFrontierDecisionGraphCountsIsolatedNodes(t *testing.T) {
+	graph := BuildJoinOrderFrontierDecisionGraph(JoinOrderFrontierExplainReport{
+		SelectedLineage: []JoinOrderFrontierLineageStep{
+			{Signature: "only", RelationIndex: 0},
+		},
+	})
+	stats, err := AnalyzeJoinOrderFrontierDecisionGraph(graph)
+	if err != nil {
+		t.Fatalf("analyze single-node graph: %v", err)
+	}
+	if stats.RootNodeCount != 1 || stats.LeafNodeCount != 1 || stats.IsolatedNodeCount != 1 {
+		t.Fatalf("single node must be root, leaf, and isolated: %+v", stats)
+	}
+}
+
+func TestAnalyzeJoinOrderFrontierDecisionGraphRejectsInvalidInput(t *testing.T) {
+	graph := JoinOrderFrontierDecisionGraph{SchemaVersion: 99}
+	if _, err := AnalyzeJoinOrderFrontierDecisionGraph(graph); err == nil {
+		t.Fatal("expected invalid graph to be rejected")
+	}
+}
