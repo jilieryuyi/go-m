@@ -1,3 +1,7 @@
+## P10-1728 follow-up — transactional state staging and cooldown recovery
+
+Decision state is now staged in a detached working copy and published only after repository append succeeds; persistence errors no longer mutate the incumbent, streak, sequence, or retained history. Decision records carry a last-switch checkpoint, and restore validates checkpoint continuity so bounded history cannot silently bypass an active cooldown. Added regression coverage for persistence failure retry and cooldown restoration from a bounded suffix. Details: `docs/P10-1728.md`.
+
 ## P10-1728 — Repository-backed adaptive Join decision journal
 
 Added `JoinAdaptiveDecisionRepository` and zero-value-ready in-memory `JoinAdaptiveDecisionStore` with ordered append, idempotent retries, sequence/timestamp validation, incumbent lineage, and duplicate execution protection. Added `ObserveAndPersist`, which persists before mutating journal state, plus `Restore`/`RestoreFromRepository` to recover incumbent, cooldown, sequence, pending streak, and history after process recreation. Restore handles bounded retained history and empty repositories. Added tests for persistence failures, retry, restart continuation, bounded restore, malformed history, and lineage. The repository is an extension point; no disk/database adapter is included yet. Local Go test/race remain unverified. Details: `docs/P10-1728.md`.
