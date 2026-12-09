@@ -851,3 +851,68 @@ func TestJoinAccuracyBoundedOrderCapacityOne(t *testing.T) {
 		t.Fatalf("active queue = %v, want [second]", got)
 	}
 }
+
+
+// TestJoinAccuracyCircularSamplesPreserveOldestToNewestWindow verifies that
+// overwriting a full stage ring retains the newest samples in FIFO order and
+// that export/restore preserves the same logical history.
+func TestJoinAccuracyCircularSamplesPreserveOldestToNewestWindow(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	factors := []uint64{2, 4, 5, 10}
+	for i, factor := range factors {
+		actual := append([]uint64(nil), plan.EstimatedRowsAfterStep...)
+		for stage := range actual {
+			actual[stage] *= factor
+		}
+		feedback, feedbackErr := NewJoinExecutionFeedbackForExecution(
+			planID, fmt.Sprintf("ring-execution-%d", i), actual,
+		)
+		if feedbackErr != nil {
+			t.Fatal(feedbackErr)
+		}
+		if observeErr := tracker.Observe(planID, relations, predicates, plan, feedback); observeErr != nil {
+			t.Fatal(observeErr)
+		}
+	}
+	for stage := range plan.EstimatedRowsAfterStep {
+		fingerprint, fingerprintErr := joinOrderStageFingerprint(
+			relations, predicates, plan.RelationOrder[:stage+2],
+		)
+		if fingerprintErr != nil {
+			t.Fatal(fingerprintErr)
+		}
+		want := []uint64{80, 90}
+		got := orderedJoinAccuracySamples(
+			tracker.stages[fingerprint], tracker.stageSampleHeads[fingerprint],
+		)
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("stage %d ring samples=%v, want %v", stage, got, want)
+		}
+	}
+	exported, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, samples := range exported.StageSamples {
+		if fmt.Sprint(samples) != "[80 90]" {
+			t.Fatalf("exported samples=%v, want [80 90]", samples)
+		}
+	}
+	restored, err := RestoreJoinOrderAccuracyTracker(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restoredExport, err := restored.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for fingerprint, samples := range exported.StageSamples {
+		if fmt.Sprint(restoredExport.StageSamples[fingerprint]) != fmt.Sprint(samples) {
+			t.Fatalf("restored stage %q samples=%v, want %v", fingerprint, restoredExport.StageSamples[fingerprint], samples)
+		}
+	}
+}
