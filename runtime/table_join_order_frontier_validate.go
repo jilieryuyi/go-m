@@ -149,10 +149,20 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 		if err := registerStateIdentity(decision.ParentSignature, decision.ParentRelationOrder, decision.ParentEstimatedRows, decision.ParentEstimatedWork); err != nil {
 			return fmt.Errorf("Join frontier candidate decision %d parent: %w", index, err)
 		}
+		parentOffset := len(decision.ParentRelationOrder) - len(decision.ParentAncestry)
+		for stepIndex, step := range decision.ParentAncestry {
+			prefix := decision.ParentRelationOrder[:parentOffset+stepIndex+1]
+			if err := registerStateIdentity(step.Signature, prefix, step.EstimatedRows, step.EstimatedWork); err != nil {
+				return fmt.Errorf("Join frontier candidate decision %d parent ancestry step %d: %w", index, stepIndex, err)
+			}
+		}
 		if decision.Reason == "pareto-dominated" {
-			last := decision.DominatorAncestry[len(decision.DominatorAncestry)-1]
-			if err := registerStateIdentity(last.Signature, decision.RelationOrder, last.EstimatedRows, last.EstimatedWork); err != nil {
-				return fmt.Errorf("Join frontier candidate decision %d dominator: %w", index, err)
+			dominatorOffset := len(decision.RelationOrder) - len(decision.DominatorAncestry)
+			for stepIndex, step := range decision.DominatorAncestry {
+				prefix := decision.RelationOrder[:dominatorOffset+stepIndex+1]
+				if err := registerStateIdentity(step.Signature, prefix, step.EstimatedRows, step.EstimatedWork); err != nil {
+					return fmt.Errorf("Join frontier candidate decision %d dominator ancestry step %d: %w", index, stepIndex, err)
+				}
 			}
 			visibleParetoDecisions++
 		}
@@ -164,6 +174,11 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	}
 	if err := validateJoinOrderFrontierSelectedLineage(report.SelectedLineage, relations, predicates); err != nil {
 		return fmt.Errorf("Join frontier selected lineage: %w", err)
+	}
+	for index, step := range report.SelectedLineage {
+		if err := registerStateIdentity(step.Signature, step.RelationOrder, step.EstimatedRows, step.EstimatedWork); err != nil {
+			return fmt.Errorf("Join frontier selected lineage step %d: %w", index, err)
+		}
 	}
 	return nil
 }
