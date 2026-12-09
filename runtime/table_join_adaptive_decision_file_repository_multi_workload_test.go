@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -183,5 +184,110 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoversMultiWorkloadAfterProcessDies
 	}
 	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 4 {
 		t.Fatalf("journal has %d JSONL records, want 4", got)
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentStaleBatchesAcrossWorkloads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "concurrent-multi-workload-batches.jsonl")
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 11, 0, 10, 0, 0, time.UTC)
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 100}
+	type workloadBatch struct {
+		name string
+		workloadID string
+		records []JoinAdaptiveDecisionRecord
+	}
+	workloads := []workloadBatch{
+		{name: "alpha"},
+		{name: "beta"},
+	}
+	for wi := range workloads {
+		workload := &workloads[wi]
+		relations := []int{0, 1, 2}
+		candidateOrder := []int{2, 0, 1}
+		if workload.name == "beta" {
+			relations = []int{0, 1, 3}
+			candidateOrder = []int{3, 0, 1}
+		}
+		journal := &JoinAdaptiveDecisionJournal{}
+		for sequence := 0; sequence < 3; sequence++ {
+			base := outcomeTestReport("base-"+workload.name, fmtDecisionID("base-"+workload.name, sequence), relations, []uint64{100, 0})
+			candidate := outcomeTestReport("candidate-"+workload.name, fmtDecisionID("candidate-"+workload.name, sequence), candidateOrder, []uint64{80, 0})
+			observedAt := now.Add(time.Duration(sequence) * time.Minute)
+			var record JoinAdaptiveDecisionRecord
+			if sequence == 0 {
+				record, err = journal.ObserveAndPersist(base, candidate, observedAt, policy, seed)
+			} else {
+				record, err = journal.Observe(base, candidate, observedAt, policy)
+			}
+			if err != nil {
+				t.Fatalf("workload %s observation %d: %v", workload.name, sequence+1, err)
+			}
+			workload.records = append(workload.records, record)
+			workload.workloadID = record.WorkloadID
+		}
+	}
+
+	// Both repositories load the same durable prefix before either writer
+	// starts. Their batches are independent workload sequence streams.
+	earlier, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		errs[0] = earlier.AppendBatch(workloads[0].records[1:])
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		errs[1] = later.AppendBatch(workloads[1].records[1:])
+	}()
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent batch %d failed: %v", i, err)
+		}
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after concurrent multi-workload batches: %v", err)
+	}
+	for _, workload := range workloads {
+		history, err := reopened.Snapshot(workload.workloadID)
+		if err != nil {
+			t.Fatalf("snapshot workload %s: %v", workload.name, err)
+		}
+		if len(history) != len(workload.records) {
+			t.Fatalf("workload %s history length=%d, want %d: %+v", workload.name, len(history), len(workload.records), history)
+		}
+		for i, want := range workload.records {
+			if history[i] != want {
+				t.Fatalf("workload %s history[%d]=%+v, want %+v", workload.name, i, history[i], want)
+			}
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 6 {
+		t.Fatalf("journal has %d JSONL records, want 6", got)
 	}
 }
