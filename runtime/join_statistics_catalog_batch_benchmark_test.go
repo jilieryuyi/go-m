@@ -314,6 +314,35 @@ func BenchmarkJoinHistogramCompactCountMergeNoop(b *testing.B) {
 	}
 }
 
+// BenchmarkJoinHistogramCompactCountMergeFullyCanceled measures batches whose
+// removed and added frequency multiplicities cancel exactly.
+func BenchmarkJoinHistogramCompactCountMergeFullyCanceled(b *testing.B) {
+	for _, cardinality := range []int{1, 8, 128, 1024} {
+		existing := make([]uint64, cardinality*4)
+		removed := make(map[uint64]uint64, cardinality)
+		added := make(map[uint64]uint64, cardinality)
+		for i := range existing {
+			frequency := uint64(cardinality - i%cardinality)
+			existing[i] = frequency
+			removed[frequency]++
+			added[frequency]++
+		}
+		b.Run(fmt.Sprintf("unique-frequencies-%d", cardinality), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result, err := mergeJoinFrequencyHistogramCounts(existing, removed, added)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if len(result) != len(existing) {
+					b.Fatalf("result length = %d, want %d", len(result), len(existing))
+				}
+			}
+		})
+	}
+}
+
 // BenchmarkJoinHistogramCompactCountMerge compares direct multiplicity-map
 // merging with expansion into per-event slices followed by the legacy merge.
 func BenchmarkJoinHistogramCompactCountMerge(b *testing.B) {
