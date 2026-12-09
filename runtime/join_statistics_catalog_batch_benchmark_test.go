@@ -198,3 +198,57 @@ func BenchmarkJoinStatisticsDeltaBatchHighCardinality(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkJoinHistogramPendingEventCompression compares retaining every
+// frequency event with online multiplicity compression. The benchmark is
+// allocation-reporting only; execute it on a functioning Go runner before
+// drawing performance conclusions.
+func BenchmarkJoinHistogramPendingEventCompression(b *testing.B) {
+	for _, eventCount := range []int{128, 2048, 16384} {
+		for _, cardinality := range []int{8, 128} {
+			frequencies := make([]uint64, eventCount)
+			for i := range frequencies {
+				frequencies[i] = uint64(i%cardinality + 1)
+			}
+			b.Run(fmt.Sprintf("events-%d/unique-%d/append", eventCount, cardinality), func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					removed := make([]uint64, 0, eventCount)
+					added := make([]uint64, 0, eventCount)
+					for j, frequency := range frequencies {
+						if j%2 == 0 {
+							removed = append(removed, frequency)
+						} else {
+							added = append(added, frequency)
+						}
+					}
+					if len(removed)+len(added) != eventCount {
+						b.Fatal("event count mismatch")
+					}
+				}
+			})
+			b.Run(fmt.Sprintf("events-%d/unique-%d/compressed", eventCount, cardinality), func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					removed := make(map[uint64]uint64, cardinality)
+					added := make(map[uint64]uint64, cardinality)
+					for j, frequency := range frequencies {
+						var err error
+						if j%2 == 0 {
+							err = recordJoinHistogramFrequencyEvent(removed, added, frequency)
+						} else {
+							err = recordJoinHistogramFrequencyEvent(added, removed, frequency)
+						}
+						if err != nil {
+							b.Fatal(err)
+						}
+					}
+					if len(removed)+len(added) > cardinality {
+						b.Fatal("compressed event cardinality exceeded input range")
+					}
+				}
+			})
+		}
+	}
+}
