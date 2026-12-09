@@ -1123,6 +1123,23 @@ func TestOptimizeInnerJoinOrderUsesExactValueHistogramOverlap(t *testing.T) {
 	}
 }
 
+func TestJoinOrderMaxFrequencyStatsCapacityCountsUniqueKeys(t *testing.T) {
+	relation := JoinOrderRelation{
+		MaxKeyFrequency: map[string]uint64{
+			"shared": 9, "max-only": 4,
+		},
+		KeyFrequencyHistogram: map[string][]uint64{
+			"shared": {9, 1}, "hist-only": {3, 2},
+		},
+	}
+	if got, want := joinOrderMaxFrequencyStatsCapacity(relation), 3; got != want {
+		t.Fatalf("unique max-frequency stats capacity = %d, want %d", got, want)
+	}
+	if got := joinOrderMaxFrequencyStatsCapacity(JoinOrderRelation{}); got != 0 {
+		t.Fatalf("empty frequency metadata capacity = %d, want 0", got)
+	}
+}
+
 func TestJoinOrderExactHistogramRequiresCompleteCoverage(t *testing.T) {
 	left := JoinOrderRelation{Rows: 10, KeyFrequencyByValue: map[string]map[string]uint64{
 		"k": {"A": 8},
