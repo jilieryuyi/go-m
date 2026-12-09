@@ -1,0 +1,75 @@
+package runtime
+
+import "fmt"
+
+type JoinOrderFrontierDecision struct {
+	SubsetRelationIndexes []int `json:"subsetRelationIndexes"`
+	CandidateCount int `json:"candidateCount"`
+	ParetoPrunedCandidates int `json:"paretoPrunedCandidates"`
+	BaselineBudget int `json:"baselineBudget"`
+	FinalBudget int `json:"finalBudget"`
+	CapacityTruncatedCandidates int `json:"capacityTruncatedCandidates"`
+	WorkSpread uint64 `json:"workSpread"`
+	BaselineBoundaryGap uint64 `json:"baselineBoundaryGap"`
+	FinalBoundaryGap uint64 `json:"finalBoundaryGap"`
+}
+
+type JoinOrderFrontierExplainReport struct {
+	SchemaVersion int `json:"schemaVersion"`
+	DominancePruningEnabled bool `json:"dominancePruningEnabled"`
+	ParetoPrunedCandidates int `json:"paretoPrunedCandidates"`
+	RetentionEvents int `json:"retentionEvents"`
+	CapacityLimitedEvents int `json:"capacityLimitedEvents"`
+	PeakCandidates int `json:"peakCandidates"`
+	CandidatesBeforeRetention int `json:"candidatesBeforeRetention"`
+	CandidatesAfterRetention int `json:"candidatesAfterRetention"`
+	LargestCandidateWorkSpread uint64 `json:"largestCandidateWorkSpread"`
+	LargestRetentionBoundaryGap uint64 `json:"largestRetentionBoundaryGap"`
+	Decisions []JoinOrderFrontierDecision `json:"decisions"`
+}
+
+// OptimizeInnerJoinOrderWithFrontierExplain runs the normal DP optimizer once
+// with observational counters enabled and returns its exact selected plan.
+// A positive frontierLimit applies the same global cap as the internal path;
+// zero preserves the normal production policy.
+func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, predicates []JoinOrderPredicate, feedback []JoinOrderStageFeedback, frontierLimit int) (JoinOrderPlan, JoinOrderFrontierExplainReport, error) {
+	if frontierLimit < 0 { return JoinOrderPlan{}, JoinOrderFrontierExplainReport{}, fmt.Errorf("Join frontier explain limit cannot be negative") }
+	byStage := make(map[string]JoinOrderStageFeedback, len(feedback))
+	for index, item := range feedback {
+		if item.StageFingerprint == "" || item.SampleCount <= 0 {
+			return JoinOrderPlan{}, JoinOrderFrontierExplainReport{}, fmt.Errorf("Join stage feedback at index %d requires a fingerprint and positive sample count", index)
+		}
+		if item.WeightPercent > 100 { return JoinOrderPlan{}, JoinOrderFrontierExplainReport{}, fmt.Errorf("Join stage feedback weight must not exceed 100 percent") }
+		if _, exists := byStage[item.StageFingerprint]; exists { return JoinOrderPlan{}, JoinOrderFrontierExplainReport{}, fmt.Errorf("Join stage feedback repeats fingerprint %q", item.StageFingerprint) }
+		byStage[item.StageFingerprint] = item
+	}
+	var diagnostics joinOrderFrontierDiagnostics
+	plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(relations, predicates, byStage, frontierLimit, &diagnostics)
+	if err != nil { return JoinOrderPlan{}, JoinOrderFrontierExplainReport{}, err }
+	report := JoinOrderFrontierExplainReport{
+		SchemaVersion: 1, DominancePruningEnabled: len(byStage) == 0,
+		ParetoPrunedCandidates: diagnostics.ParetoPrunedCandidates,
+		RetentionEvents: len(diagnostics.RetentionEvents), CapacityLimitedEvents: diagnostics.CapacityLimitedEvents,
+		PeakCandidates: diagnostics.PeakCandidates, CandidatesBeforeRetention: diagnostics.CandidatesBeforeRetention,
+		CandidatesAfterRetention: diagnostics.CandidatesAfterRetention,
+		LargestCandidateWorkSpread: diagnostics.LargestCandidateWorkSpread,
+		LargestRetentionBoundaryGap: diagnostics.LargestRetentionBoundaryGap,
+		Decisions: make([]JoinOrderFrontierDecision, len(diagnostics.RetentionEvents)),
+	}
+	for index, event := range diagnostics.RetentionEvents {
+		subset := make([]int, 0, len(relations))
+		for relationIndex := range relations {
+			if event.SubsetMask&(uint16(1)<<relationIndex) != 0 { subset = append(subset, relationIndex) }
+		}
+		truncated := event.CandidateCount-event.Budget
+		if truncated < 0 { truncated = 0 }
+		report.Decisions[index] = JoinOrderFrontierDecision{
+			SubsetRelationIndexes: subset, CandidateCount: event.CandidateCount,
+			ParetoPrunedCandidates: event.ParetoPrunedCandidates,
+			BaselineBudget: event.BaselineBudget, FinalBudget: event.Budget,
+			CapacityTruncatedCandidates: truncated, WorkSpread: event.WorkSpread,
+			BaselineBoundaryGap: event.BaselineBoundaryGap, FinalBoundaryGap: event.FinalBoundaryGap,
+		}
+	}
+	return plan, report, nil
+}
