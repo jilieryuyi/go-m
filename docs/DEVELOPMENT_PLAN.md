@@ -2310,3 +2310,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Run focused test and full runtime suite on a functioning Go runner.
 - [ ] Run race detector and vet; obtain actionable CI logs before diagnosing failures.
 - [ ] Extend the same race to post-rename failure injection and verify refresh behavior.
+
+
+# P10-1814 — Multi-workload refresh after post-rename compaction failure
+
+- [x] Seed two distinct workloads with two committed records each.
+- [x] Inject a compaction error after atomic rename and verify the replacement is visible.
+- [x] Use a stale second repository to batch-append both next sequence records.
+- [x] Reopen and verify each exact retained checkpoint plus continuation and total JSONL cardinality.
+- [ ] Run focused test, full suite, race detector, and vet on a functioning Go runner.
+- [ ] Extend stale-cache refresh coverage to recovery directory-sync failures across multiple workloads.
