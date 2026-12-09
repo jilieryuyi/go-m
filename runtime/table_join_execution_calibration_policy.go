@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"time"
 )
 
 // JoinExecutionCalibrationPolicy controls when repeated execution observations
@@ -16,12 +17,25 @@ type JoinExecutionCalibrationPolicy struct {
 	MaxMedianRelativeErrorPercent uint64
 }
 
+// JoinExecutionCalibrationProvenance identifies the exact execution evidence
+// assessed by the policy. Execution IDs are detached and deterministically sorted.
+type JoinExecutionCalibrationProvenance struct {
+	PlanID string
+	SampleCount int
+	ExecutionIDs []string
+	TimestampedSampleCount int
+	OldestObservedAt time.Time
+	LatestObservedAt time.Time
+}
+
 // JoinExecutionCalibrationAssessment records whether a calibration is suitable
 // for an explicit optimizer integration. It is advisory and never mutates a
 // JoinOrderPlan or base table statistics.
 type JoinExecutionCalibrationAssessment struct {
 	PlanID string
 	SampleCount int
+	Policy JoinExecutionCalibrationPolicy
+	Provenance JoinExecutionCalibrationProvenance
 	Accepted bool
 	Reason string
 	EstimatedRowsAfterStep []uint64
@@ -68,6 +82,15 @@ func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutio
 	out := JoinExecutionCalibrationAssessment{
 		PlanID: calibration.PlanID,
 		SampleCount: calibration.SampleCount,
+		Policy: policy,
+		Provenance: JoinExecutionCalibrationProvenance{
+			PlanID: calibration.PlanID,
+			SampleCount: calibration.SampleCount,
+			ExecutionIDs: append([]string(nil), calibration.ExecutionIDs...),
+			TimestampedSampleCount: calibration.TimestampedSampleCount,
+			OldestObservedAt: calibration.OldestObservedAt,
+			LatestObservedAt: calibration.LatestObservedAt,
+		},
 		EstimatedRowsAfterStep: append([]uint64(nil), plan.EstimatedRowsAfterStep...),
 		ObservedMedianRowsAfterStep: append([]uint64(nil), calibration.MedianRowsAfterStep...),
 		MinRowsAfterStep: append([]uint64(nil), calibration.MinRowsAfterStep...),
