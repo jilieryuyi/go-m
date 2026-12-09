@@ -33,6 +33,10 @@ func TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper(t *testing.T) 
 		if _, err := repository.Compact(2); err != nil {
 			os.Exit(113)
 		}
+	case "recover":
+		if _, err := repository.RecoverInterruptedAppend(); err != nil {
+			os.Exit(117)
+		}
 	case "append-batch":
 		var records []JoinAdaptiveDecisionRecord
 		if err := json.Unmarshal([]byte(os.Getenv(joinAdaptiveDecisionProcessCompactAppendBatchEnvV1)), &records); err != nil {
@@ -163,6 +167,87 @@ func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessBatchWrit
 	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
 		t.Fatalf("reopen after concurrent process batches: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], record)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != len(records) {
+		t.Fatalf("journal has %d JSONL records, want %d", got, len(records))
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessRecoveryAndAppendBatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "process-recovery-append.jsonl")
+	records := makeAppendCloneFixture(t, "process-recovery-append", 3)
+	first, err := json.Marshal(records[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := append(first, '\\n')
+	interrupted := append(append([]byte(nil), prefix...), []byte("{\\"interrupted\\":")...)
+	if err := os.WriteFile(path, interrupted, 0600); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := json.Marshal(records[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	startProcess := func(mode string, payload []byte) *exec.Cmd {
+		command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+		command.Env = append(os.Environ(),
+			joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"="+mode,
+			"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		)
+		if payload != nil {
+			command.Env = append(command.Env, joinAdaptiveDecisionProcessCompactAppendBatchEnvV1+"="+string(payload))
+		}
+		return command
+	}
+	recovery := startProcess("recover", nil)
+	appender := startProcess("append-batch", batch)
+	if err := recovery.Start(); err != nil {
+		t.Fatalf("start recovery process: %v", err)
+	}
+	if err := appender.Start(); err != nil {
+		_ = recovery.Wait()
+		t.Fatalf("start append process: %v", err)
+	}
+	recoveryErr := recovery.Wait()
+	appendErr := appender.Wait()
+	if recoveryErr != nil {
+		t.Fatalf("recovery process failed: %v", recoveryErr)
+	}
+	if appendErr != nil {
+		exitErr, ok := appendErr.(*exec.ExitError)
+		if !ok || exitErr.ExitCode() != 115 {
+			t.Fatalf("append process failed unexpectedly: %v", appendErr)
+		}
+		// The appender may acquire the gate before recovery and correctly
+		// reject the unterminated tail. Retry after recovery has committed.
+		retry := startProcess("append-batch", batch)
+		output, err := retry.CombinedOutput()
+		if err != nil {
+			t.Fatalf("append retry after recovery failed: %v; output=%s", err, output)
+		}
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after process recovery and append: %v", err)
 	}
 	history, err := reopened.Snapshot(records[0].WorkloadID)
 	if err != nil {
