@@ -220,7 +220,7 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphReportsComponentsAndCycles(t *test
 	if stats.ConnectedComponentCount != 2 {
 		t.Fatalf("expected two weakly connected components, got %+v", stats)
 	}
-	if stats.DirectedCycleCount != 1 {
+	if stats.DirectedBackEdgeCount != 1 {
 		t.Fatalf("expected one directed back edge, got %+v", stats)
 	}
 	if stats.IsolatedNodeCount != 1 {
@@ -244,7 +244,7 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphReportsSelfLoop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("analyze self-loop graph: %v", err)
 	}
-	if stats.DirectedCycleCount != 1 {
-		t.Fatalf("expected self-loop to be counted as a cycle, got %+v", stats)
+	if stats.DirectedBackEdgeCount != 1 {
+		t.Fatalf("expected self-loop to be counted as a back edge, got %+v", stats)
 	}
 }
