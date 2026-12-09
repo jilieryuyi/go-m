@@ -2135,3 +2135,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Heap and reservation code retain the original boolean `less` function, so this change is limited to the two continuation sort operations.
 - Expanded `BenchmarkJoinOrderFrontierContinuationSort` to 128/512/1,024/2,048/8,192 candidates. Both benchmark variants use identical work, relation-order, and signature tie-breaking.
 - This reduces comparator-level repeated work by construction; runtime impact remains unmeasured because CI has not allocated a runner.
+
+
+## P10-1559 — Reservation winner signature reuse
+
+- Reworked the cardinality-reservation scan to retain source indexes for strongest-confidence, smallest-row, per-key NDV, and per-key least-skew winners. This avoids copying complete ranked-state values into every key-winner record.
+- Added a lazy, source-indexed signature cache for reservation winners only. The cache is allocated only when an input candidate lacks a precomputed signature, and it grows only for candidates actually selected as reservation winners or needed for tie-breaking.
+- The cached signature is reused by candidate tie-breaks, continuation deduplication, and reservation admission. The change deliberately avoids a second O(N) signature array.
+- Added TestJoinOrderFrontierReservationCachesSelectedStateSignatures and BenchmarkJoinOrderFrontierReservationSelectedSignatures with 128 candidates and 4/16/64/256 future keys.
+- This structurally prevents repeated signature encoding when the same candidate wins multiple key reservations. Runtime and allocation effects remain unmeasured pending a functioning CI runner.
