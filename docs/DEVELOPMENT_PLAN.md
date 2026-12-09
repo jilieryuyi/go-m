@@ -1,3 +1,12 @@
+# P10-1638 — Bounded Join winner deduplication
+
+- [x] Add a four-entry local winner buffer with linear Signature lookup for partially overlapping NDV/Skew winner sets.
+- [x] Promote to the reusable Signature map and continuation slice only after more than four distinct signatures are observed.
+- [x] Preserve map-path last-winner replacement semantics when duplicate signatures occur, including during promotion.
+- [x] Add an independent Reference differential fixture with 128 keys converging on three candidate winners.
+- [x] Add 256/1024/4096-candidate benchmarks for 8/32/128-key partial-overlap workloads.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and benchmarks on a functioning Go runner.
+
 # P10-1637 — Uniform multi-key reservation fast path
 
 - [x] Detect when every populated equality key selects the same candidate for the NDV stage and reserve it directly.
