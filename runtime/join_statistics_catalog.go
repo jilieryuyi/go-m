@@ -544,7 +544,7 @@ func (catalog *JoinStatisticsCatalog) ApplyDeltaAndPublish(name string, expected
 	if newSourceVersion <= snapshot.SourceVersion {
 		return 0, false, fmt.Errorf("delta publication requires a newer source version than %d", snapshot.SourceVersion)
 	}
-	updated, err := ApplyTableJoinStatisticsDelta(snapshot.Statistics, delta)
+	updated, err := applyTableJoinStatisticsDelta(snapshot.Statistics, delta, true)
 	if err != nil { return 0, false, err }
 	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
 }
@@ -594,7 +594,7 @@ func (catalog *JoinStatisticsCatalog) CollectDeltaAndPublish(
 	}
 	delta, err := CollectTableJoinStatisticsDelta(addedRows, removedRows, snapshot.Statistics.CompleteKeyVectors, context)
 	if err != nil { return 0, false, err }
-	updated, err := ApplyTableJoinStatisticsDelta(snapshot.Statistics, delta)
+	updated, err := applyTableJoinStatisticsDelta(snapshot.Statistics, delta, true)
 	if err != nil { return 0, false, err }
 	return catalog.publishIfRevision(name, expectedRevision, newSourceVersion, updated, true)
 }
