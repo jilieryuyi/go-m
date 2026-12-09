@@ -29,20 +29,25 @@ func invokeTableViewFunction(handler Value, context *EvaluationContext) (Value, 
 	return invokeTableViewFunctionWithArgs(handler, nil, context)
 }
 
-func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *EvaluationContext) (value Value, err error) {
+func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *EvaluationContext) (Value, error) {
+	value, _, err := invokeTableViewFunctionWithArgsCompletion(handler, args, context)
+	if err != nil {
+		return Value{}, err
+	}
+	return value, nil
+}
+
+// invokeTableViewFunctionWithArgsCompletion separates callback completion from
+// consumer cancellation. A successful callback result can be committed by the
+// iterator before the cancellation is returned to the current consumer.
+func invokeTableViewFunctionWithArgsCompletion(handler Value, args []Value, context *EvaluationContext) (value Value, completed bool, err error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	// Table.View handlers are user-provided callbacks. Contain host panics at
-	// this boundary so they become ordinary permanent evaluation failures and
-	// the iterator lifecycle can close and publish a terminal result.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			value = Value{}
-			// A callback panic is normally a permanent handler failure, but it
-			// must not turn a canceled consumer into a terminal failure. Keep
-			// cancellation retryable even when the callback panics while
-			// unwinding its own work.
+			completed = false
 			if contextErr := context.HostContext().Err(); contextErr != nil {
 				err = contextErr
 			} else {
@@ -51,10 +56,10 @@ func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *Evalu
 		}
 	}()
 	if handler.Kind() != KindFunction {
-		return Value{}, fmt.Errorf("Table.View handler must be a function")
+		return Value{}, false, fmt.Errorf("Table.View handler must be a function")
 	}
 	if err := reserveCallbackArgumentBytes(context, int64(len(args)), "Table.View handler"); err != nil {
-		return Value{}, err
+		return Value{}, false, err
 	}
 	if native, ok := handler.function.(*NativeFunction); ok {
 		value, err = native.invokeForCompletionBoundary(args, context)
@@ -63,19 +68,26 @@ func invokeTableViewFunctionWithArgs(handler Value, args []Value, context *Evalu
 	} else {
 		value = handler.function.Call(args)
 	}
-	// Cancellation wins over a simultaneous permanent callback failure. This
-	// keeps the operation retryable with a fresh consumer context and prevents
-	// fallback logic from masking a canceled request.
-	if contextErr := context.HostContext().Err(); contextErr != nil {
-		return Value{}, contextErr
-	}
+	// Cancellation wins over callback failures, but a valid completed result
+	// must remain distinguishable so lifecycle owners can avoid replaying it.
 	if err != nil {
-		return Value{}, err
+		if contextErr := context.HostContext().Err(); contextErr != nil {
+			return Value{}, false, contextErr
+		}
+		return Value{}, false, err
 	}
 	if mErr, ok := value.Error(); ok {
-		return Value{}, fmt.Errorf("Table.View handler: %s", mErr.Message)
+		handlerErr := fmt.Errorf("Table.View handler: %s", mErr.Message)
+		if contextErr := context.HostContext().Err(); contextErr != nil {
+			return Value{}, false, contextErr
+		}
+		return Value{}, false, handlerErr
 	}
-	return value, nil
+	completed = true
+	if contextErr := context.HostContext().Err(); contextErr != nil {
+		return value, true, contextErr
+	}
+	return value, true, nil
 }
 
 func tableView(args []Value, context *EvaluationContext) (Value, error) {
@@ -168,13 +180,13 @@ type tableViewIterator struct {
 func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return nil }
 	if !it.onAccessDone && it.handlers.onAccess.Kind() == KindFunction {
-		if _, err := invokeTableViewFunction(it.handlers.onAccess, context); err != nil {
+		_, completed, err := invokeTableViewFunctionWithArgsCompletion(it.handlers.onAccess, nil, context)
+		if completed {
+			it.onAccessDone = true
+		}
+		if err != nil {
 			return fmt.Errorf("Table.View OnAccess: %w", err)
 		}
-		// Commit a successful callback before checking cancellation. If the
-		// callback completed its side effect and canceled the caller, a retry
-		// must not invoke OnAccess a second time.
-		it.onAccessDone = true
 	} else {
 		it.onAccessDone = true
 	}
@@ -184,18 +196,26 @@ func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 	if it.rows == nil {
 		rows := it.source
 		if it.handlers.getRows.Kind() == KindFunction {
-			value, err := invokeTableViewFunction(it.handlers.getRows, context)
-			if err != nil { return fmt.Errorf("Table.View GetRows: %w", err) }
-			var ok bool
-			rows, ok = value.Table()
-			if !ok || rows == nil { return fmt.Errorf("Table.View GetRows must return a table: %w", ErrTypeMismatch) }
-			if !sameTableSchema(it.source.columns, rows.columns) {
-				return fmt.Errorf("Table.View GetRows returned a table with a different schema")
+			value, completed, err := invokeTableViewFunctionWithArgsCompletion(it.handlers.getRows, nil, context)
+			if completed {
+				var ok bool
+				rows, ok = value.Table()
+				if !ok || rows == nil {
+					return fmt.Errorf("Table.View GetRows must return a table: %w", ErrTypeMismatch)
+				}
+				if !sameTableSchema(it.source.columns, rows.columns) {
+					return fmt.Errorf("Table.View GetRows returned a table with a different schema")
+				}
+				// Publish the resolved source even when the callback completed
+				// concurrently with cancellation; a retry must not replay it.
+				it.rows = rows
 			}
+			if err != nil {
+				return fmt.Errorf("Table.View GetRows: %w", err)
+			}
+		} else {
+			it.rows = rows
 		}
-		// Retain a successfully resolved row source before observing
-		// cancellation. A retry can then continue without replaying GetRows.
-		it.rows = rows
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return err
