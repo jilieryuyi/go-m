@@ -96,7 +96,7 @@ func TestOpenJoinAdaptiveDecisionJournalFileRejectsParentSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(realDir, "journal.jsonl")
-	if err := os.WriteFile(target, []byte("untouched\\n"), 0600); err != nil {
+	if err := os.WriteFile(target, []byte("untouched\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	parentLink := filepath.Join(root, "linked")
@@ -116,7 +116,7 @@ func TestOpenJoinAdaptiveDecisionJournalFileRejectsParentSymlink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != "untouched\\n" {
+	if string(got) != "untouched\n" {
 		t.Fatalf("parent-symlink target changed: %q", got)
 	}
 }
