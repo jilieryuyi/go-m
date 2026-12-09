@@ -164,3 +164,8 @@ Added an unexported gate-acquisition seam to the file-backed adaptive decision r
 ## P10-1740 — Explicit interrupted decision-journal tail recovery
 
 Added `RecoverInterruptedAppend` for explicit, gate-serialized JSONL tail recovery. It validates the complete prefix before mutation, restores the newline for a complete valid tail record, truncates an invalid unterminated tail, syncs the file and directory, and rebuilds the index. Ordinary open remains fail-closed; corrupt newline-terminated records are not auto-repaired. Added regression coverage for incomplete tails, complete tails missing only the newline, and corrupt-prefix no-mutation behavior. CI validation is pending/actionable logs unavailable. Details: `docs/P10-1740.md`.
+
+
+## P10-1741 — Recovery mutation-state reporting
+
+Fixed `RecoverInterruptedAppend` result semantics across file and directory sync failures. The repaired flag now reflects observable mutations, short newline writes are detected and rolled back where possible, rollback durability is checked, and file close errors are surfaced. Added injectable sync seams and regressions for file-sync and directory-sync failure paths. CI remains unverified because Actions jobs fail without actionable step metadata/logs. Details: `docs/P10-1741.md`.
