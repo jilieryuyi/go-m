@@ -8,6 +8,13 @@ import (
 	"time"
 )
 
+// joinOrderAccuracyObservation keeps each stage's identity and measured error
+// together, avoiding parallel temporary slices during Observe preparation.
+type joinOrderAccuracyObservation struct {
+	fingerprint  string
+	errorPercent uint64
+}
+
 // JoinOrderAccuracyTracker retains a bounded rolling window of per-stage
 // cardinality-estimation errors. It is process-local and dependency-free;
 // callers may snapshot its detached summaries for diagnostics or persistence.
@@ -68,17 +75,16 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 		len(feedback.ActualRowsAfterStep) != len(plan.EstimatedRowsAfterStep) {
 		return fmt.Errorf("Join accuracy observation stage shape does not match the optimizer plan")
 	}
-	fingerprints := make([]string, len(plan.EstimatedRowsAfterStep))
-	for stage := range fingerprints {
+	observations := make([]joinOrderAccuracyObservation, len(plan.EstimatedRowsAfterStep))
+	for stage, estimated := range plan.EstimatedRowsAfterStep {
 		fingerprint, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:stage+2])
 		if err != nil {
 			return fmt.Errorf("Join accuracy stage %d fingerprint: %w", stage+1, err)
 		}
-		fingerprints[stage] = fingerprint
-	}
-	errors := make([]uint64, len(fingerprints))
-	for stage, estimated := range plan.EstimatedRowsAfterStep {
-		errors[stage] = joinOrderAccuracyErrorPercent(estimated, feedback.ActualRowsAfterStep[stage])
+		observations[stage] = joinOrderAccuracyObservation{
+			fingerprint: fingerprint,
+			errorPercent: joinOrderAccuracyErrorPercent(estimated, feedback.ActualRowsAfterStep[stage]),
+		}
 	}
 
 	tracker.mu.Lock()
@@ -95,7 +101,8 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 		delete(tracker.executionIDs, expired)
 	}
 	tracker.executionIDs[feedback.ExecutionID] = struct{}{}
-	for stage, fingerprint := range fingerprints {
+	for _, observation := range observations {
+		fingerprint := observation.fingerprint
 		if _, exists := tracker.stages[fingerprint]; !exists {
 			var expired string
 			tracker.stageOrder, expired = pushJoinAccuracyOrder(
@@ -109,10 +116,10 @@ func (tracker *JoinOrderAccuracyTracker) Observe(
 		}
 		samples := tracker.stages[fingerprint]
 		if len(samples) < tracker.maxSamples {
-			samples = append(samples, errors[stage])
+			samples = append(samples, observation.errorPercent)
 		} else {
 			head := tracker.stageSampleHeads[fingerprint]
-			samples[head] = errors[stage]
+			samples[head] = observation.errorPercent
 			head++
 			if head == tracker.maxSamples {
 				head = 0
