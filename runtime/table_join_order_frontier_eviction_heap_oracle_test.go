@@ -192,6 +192,17 @@ func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
 				}
 			}
 		})
+		b.Run(fmt.Sprintf("direct-comparator-build-and-drain/%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				heap := newJoinOrderFrontierEvictionHeapWithStableRank(states, false, nil)
+				for j := 0; j < size; j++ {
+					if _, ok := heap.popWorst(); !ok {
+						b.Fatal("heap unexpectedly empty")
+					}
+				}
+			}
+		})
 		b.Run(fmt.Sprintf("heap-build-and-drain/%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
