@@ -1,3 +1,5 @@
+CI follow-up for P10-1780: Actions run 48401043724 reports all five jobs failed. The Jobs API returned no step details or log URLs, so the failure cause is not diagnosable from available metadata. Local unit tests, fuzz campaigns, static analysis, and race detection have not been executed in this session.
+
 ## P10-1780 — Concurrent snapshots during multi-workload appends
 
 Added a three-instance concurrency test: two writers append 24 records each to distinct workloads while an observer repeatedly snapshots both. Every observed history must be an ordered prefix; final journal cardinality and reopened per-workload histories are checked. Snapshot assertions are coordinated by append-progress notifications, without sleeps or busy waiting. See `docs/P10-1780.md`.
