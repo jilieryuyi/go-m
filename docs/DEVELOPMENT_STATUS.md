@@ -1,3 +1,7 @@
+## P10-1453 — In-place Pareto frontier compaction
+
+The production flat Pareto pruner now compacts retained candidates directly into the consumed prefix of each sorted compatibility-group range. It no longer allocates a separate frontier slice. Dominated candidates and newly dominated frontier members are deleted from the state map as decisions are made. Exact dominance checks and stable ordering remain unchanged. Updated the multi-group regression test to assert zero frontier-buffer allocations. Differential/property tests and benchmarks remain unexecuted because hosted Actions jobs fail before runner startup; no timing improvement is claimed. Details: docs/P10-1453.md.
+
 ## P10-1452 — Reuse Pareto compatibility-group frontier storage
 
 The flat partitioned Pareto pruner now determines the maximum compatibility-group width and allocates one summarized frontier buffer for the complete pruning pass. Each group reuses that buffer. Added a regression test with 20 candidates and four groups of increasing widths, asserting one allocation and unchanged one-survivor-per-group behavior. Tests and benchmarks remain unexecuted because hosted Actions runner startup has been failing; no speedup is claimed. Details: docs/P10-1452.md.
