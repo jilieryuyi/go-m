@@ -137,7 +137,7 @@ func BenchmarkJoinOrderAccuracyTrackerObserveFullWindow(b *testing.B) {
 // BenchmarkJoinOrderStageFingerprintBatchByGraphSize measures how shared
 // scratch buffers behave as a chain-shaped Join graph grows.
 func BenchmarkJoinOrderStageFingerprintBatchByGraphSize(b *testing.B) {
-	for _, size := range []int{4, 16, 32} {
+	for _, size := range []int{4, 16, 32, 64, 128} {
 		relations := make([]JoinOrderRelation, size)
 		order := make([]int, size)
 		predicates := make([]JoinOrderPredicate, size-1)
