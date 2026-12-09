@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -162,8 +163,6 @@ func TestFileJoinAdaptiveDecisionRepositoryMultiInstanceAppendCompactSnapshot(t 
 func TestFileJoinAdaptiveDecisionRepositoryRecoverySerializesWithAppendAcrossInstances(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "recovery-append-race.jsonl")
 	var first, second JoinAdaptiveDecisionRecord
-	// The helper creates valid records; use the journal to guarantee that the
-	// appended event follows the seed in the same workload sequence.
 	journal := &JoinAdaptiveDecisionJournal{}
 	now := time.Date(2026, 12, 10, 23, 59, 0, 0, time.UTC)
 	base := outcomeTestReport("recovery-append-base", "recovery-append-base-1", []int{0, 1, 2}, []uint64{100, 0})
