@@ -90,6 +90,9 @@ func TestJoinOrderParetoImplementationsMatchPairwiseOracle(t *testing.T) {
 		{name: "measured_batch", prune: func(states map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesMeasured(states, nil)
 		}},
+		{name: "summarized_batch", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesSummarizedBatch(states, nil)
+		}},
 		{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesAdaptive(states, nil)
 		}},
