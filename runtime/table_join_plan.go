@@ -896,6 +896,10 @@ func writeJoinOrderSignatureUint(builder *strings.Builder, value uint64) {
 	_, _ = builder.Write(digits[index:])
 }
 
+// Keep ordinary workspaces reusable without retaining pathological one-off
+// statistics shapes for the lifetime of the optimizer invocation.
+const joinOrderSignatureWorkspaceMaxRetainedEntries = 4096
+
 type joinOrderSignatureWorkspace struct {
 	// keys is reused sequentially for statistics keys and value-distribution
 	// keys; the two sorted domains are encoded in separate signature sections.
@@ -1071,8 +1075,19 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	// A later, smaller distribution may have shortened values after a larger
 	// one was sorted. Clear the largest prefix used during this invocation.
 	clear(values[:maxValueCount])
-	workspace.keys = keys[:0]
-	workspace.values = values[:0]
+	// Retain the common-case scratch buffers, but release unusually large
+	// backing arrays. A single high-cardinality state must not pin thousands
+	// of string slots in a workspace reused by later, smaller DP states.
+	if cap(keys) > joinOrderSignatureWorkspaceMaxRetainedEntries {
+		workspace.keys = nil
+	} else {
+		workspace.keys = keys[:0]
+	}
+	if cap(values) > joinOrderSignatureWorkspaceMaxRetainedEntries {
+		workspace.values = nil
+	} else {
+		workspace.values = values[:0]
+	}
 	return encoded.String()
 }
 // joinOrderDPFrontierBudget maps the confidence-weighted feedback supplied
