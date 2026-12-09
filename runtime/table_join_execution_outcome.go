@@ -112,7 +112,15 @@ func CompareJoinExecutionOutcomes(
 		new(big.Int).SetUint64(baselineWork.CandidatePairs),
 	)
 	absolute := new(big.Int).Mul(new(big.Int).Abs(new(big.Int).Set(delta)), big.NewInt(100))
-	absolute.Quo(absolute, new(big.Int).SetUint64(baselineWork.CandidatePairs))
+	divisor := new(big.Int).SetUint64(baselineWork.CandidatePairs)
+	quotient, remainder := new(big.Int), new(big.Int)
+	quotient.QuoRem(absolute, divisor, remainder)
+	// Round regressions up and improvements down so diagnostics never
+	// understate added work or overstate saved work.
+	if delta.Sign() > 0 && remainder.Sign() > 0 {
+		quotient.Add(quotient, big.NewInt(1))
+	}
+	absolute = quotient
 	if !absolute.IsInt64() {
 		return result, fmt.Errorf("Join outcome percentage change exceeds int64")
 	}
