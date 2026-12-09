@@ -432,6 +432,7 @@ func TestJoinOrderPredicatePairIndexDeterministicDifferential(t *testing.T) {
 			}
 			if len(predicates) == 0 { continue }
 			index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+			assertJoinOrderPredicatePairIndexValid(t, index, predicates)
 			adjacent := make([][]int, relationCount)
 			for predicateID, predicate := range predicates {
 				adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], predicateID)
@@ -452,4 +453,29 @@ func TestJoinOrderPredicatePairIndexDeterministicDifferential(t *testing.T) {
 			}
 		}
 	}
+}
+
+func assertJoinOrderPredicatePairIndexValid(t *testing.T, index joinOrderPredicatePairIndex, predicates []JoinOrderPredicate) {
+	t.Helper()
+	relationCount := index.relationCount
+	if relationCount < 2 || relationCount > 12 { t.Fatalf("invalid relation count %d", relationCount) }
+	if got, want := len(index.offsets), relationCount*relationCount+1; got != want { t.Fatalf("offset length=%d, want %d", got, want) }
+	if index.offsets[0] != 0 { t.Fatalf("first offset=%d, want 0", index.offsets[0]) }
+	if got, want := index.offsets[len(index.offsets)-1], len(index.predicateIDs); got != want { t.Fatalf("last offset=%d, predicate IDs=%d", got, want) }
+	for i := 0; i+1 < len(index.offsets); i++ {
+		if index.offsets[i] < 0 || index.offsets[i] > index.offsets[i+1] || index.offsets[i+1] > len(index.predicateIDs) { t.Fatalf("invalid offsets at %d: %v", i, index.offsets[i:i+2]) }
+	}
+	seen := make([]int, len(predicates))
+	for left := 0; left < relationCount; left++ {
+		for right := 0; right < relationCount; right++ {
+			cell := left*relationCount+right
+			for _, id := range index.predicateIDs[index.offsets[cell]:index.offsets[cell+1]] {
+				if id < 0 || id >= len(predicates) { t.Fatalf("cell (%d,%d) contains out-of-range predicate ID %d", left, right, id) }
+				p := predicates[id]
+				if !((p.LeftRelation == left && p.RightRelation == right) || (p.LeftRelation == right && p.RightRelation == left)) { t.Fatalf("cell (%d,%d) contains unrelated predicate %d: %+v", left, right, id, p) }
+				seen[id]++
+			}
+		}
+	}
+	for id, count := range seen { if count != 2 { t.Fatalf("predicate %d occurs %d times in CSR index, want 2", id, count) } }
 }
