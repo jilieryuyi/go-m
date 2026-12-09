@@ -1,3 +1,4 @@
+- [P10-1835 — Budget Record shape lookup structures and propagate cancellation](docs/P10-1835.md)
 - [P10-1834 — Reserve Record.RenameFields UseNull growth atomically](docs/P10-1834.md)
 - [P10-1833 — Reserve SelectFields UseNull output growth atomically](docs/P10-1833.md)
 - [P10-1832 — Account for Record.SelectFields UseNull growth](docs/P10-1832.md)
