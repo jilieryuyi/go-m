@@ -2947,14 +2947,25 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 									break
 								}
 							}
-							decision := joinOrderCandidateLineageDecisionFields(candidate.lineage)
-							decision.Signature = signature
+							if len(diagnostics.CandidateDecisions) < joinOrderFrontierExplainCandidateDecisionLimit {
+								decision := joinOrderCandidateLineageDecisionFields(candidate.lineage)
+								decision.ParentAncestry, decision.OmittedParentAncestrySteps = buildJoinOrderCandidateAncestry(candidate.lineage.parent, relations)
+								for _, witnessSignature := range witnesses {
+									if witnessSignature == dominator {
+										decision.DominatorAncestry, decision.OmittedDominatorAncestrySteps = buildJoinOrderCandidateAncestry(beforeStates[witnessSignature].lineage, relations)
+										break
+									}
+								}
+								decision.Signature = signature
 							decision.RelationOrder = append([]int(nil), candidate.order...)
 							decision.EstimatedRows = candidate.rows
 							decision.EstimatedWork = candidate.work
 							decision.Reason = "pareto-dominated"
 							decision.DominatedBySignature = dominator
-							recordJoinOrderFrontierCandidateDecision(diagnostics, decision)
+								recordJoinOrderFrontierCandidateDecision(diagnostics, decision)
+							} else {
+								diagnostics.OmittedCandidateDecisions++
+							}
 						}
 					}
 				}
@@ -3034,15 +3045,20 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 							if _, kept := states[nextMask][item.signature]; kept { continue }
 							reason := "top-k-rank-cutoff"
 							if rankBySignature[item.signature] <= budget { reason = "reservation-displacement" }
-							decision := joinOrderCandidateLineageDecisionFields(item.state.lineage)
-							decision.Signature = item.signature
+							if len(diagnostics.CandidateDecisions) < joinOrderFrontierExplainCandidateDecisionLimit {
+								decision := joinOrderCandidateLineageDecisionFields(item.state.lineage)
+								decision.ParentAncestry, decision.OmittedParentAncestrySteps = buildJoinOrderCandidateAncestry(item.state.lineage.parent, relations)
+								decision.Signature = item.signature
 							decision.RelationOrder = append([]int(nil), item.state.order...)
 							decision.EstimatedRows = item.state.rows
 							decision.EstimatedWork = item.state.work
 							decision.Reason = reason
 							decision.Rank = rankBySignature[item.signature]
 							decision.RetentionBudget = budget
-							recordJoinOrderFrontierCandidateDecision(diagnostics, decision)
+								recordJoinOrderFrontierCandidateDecision(diagnostics, decision)
+							} else {
+								diagnostics.OmittedCandidateDecisions++
+							}
 						}
 						diagnostics.CandidatesAfterRetention += len(states[nextMask])
 					}
