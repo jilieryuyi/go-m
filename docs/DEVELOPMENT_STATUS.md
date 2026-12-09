@@ -255,3 +255,7 @@ Changed file-backed Append's detached-index preparation to copy the index map an
 ## P10-1760 — Same-stamp atomic replacement invalidation
 
 Added a regression that replaces the JSONL journal with different valid contents while preserving file size and modification time. The repository must detect the changed file identity and reload rather than reuse a stale cached index. This protects the metadata cache against same-size/same-time atomic replacements. Test is committed but not executed in this session. Details: `docs/P10-1760.md`.
+
+## P10-1761 — Append and Snapshot benchmark coverage
+
+Added three benchmark paths: target-history clone at 10,000 records, full file-backed Append against a growing journal, and file-backed Snapshot against a stable 512-record journal. Improved benchmark fixture generation to be linear rather than repeatedly replaying journal observations, and corrected fixture workload identities so multi-workload clone coverage uses distinct fingerprints. Benchmarks and tests are committed but have not been executed in this session. Details: docs/P10-1761.md.
