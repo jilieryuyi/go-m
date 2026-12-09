@@ -785,14 +785,6 @@ func joinOrderValueFrequencyForJoinedKeys(leftID, rightID string, distribution m
 	return joinedKeys
 }
 
-func cloneJoinValueFrequencyBuckets(src map[string]uint64) map[string]uint64 {
-	dst := make(map[string]uint64, len(src))
-	for value, count := range src {
-		dst[value] = count
-	}
-	return dst
-}
-
 // completeJoinValueFrequencyMap accepts only positive, non-overflowing
 // buckets that account for every row in the represented relation.
 func completeJoinValueFrequencyMap(buckets map[string]uint64, rows uint64) bool {
@@ -3753,7 +3745,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				if initialValueFrequency == nil {
 					initialValueFrequency = make(map[string]map[string]uint64, len(relation.KeyFrequencyByValue))
 				}
-				initialValueFrequency[joinKeyID(start, key)] = cloneJoinValueFrequencyBuckets(buckets)
+				// Input histograms are read-only throughout planning. Share their
+				// bucket maps instead of copying every value into a DP-owned map;
+				// derived join distributions are newly allocated and immutable too.
+				initialValueFrequency[joinKeyID(start, key)] = buckets
 			}
 		}
 		state := joinOrderDPState{
