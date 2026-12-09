@@ -1693,3 +1693,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Enforced a hard 256-record per-run cap and expose the omitted count.
 - Added tests for repeat-run determinism, reason/witness integrity, cap enforcement, and existing optimizer-plan equivalence.
 - Go test execution remains unverified because GitHub Actions runner allocation has not completed; no test pass is claimed.
+
+
+## P10-1361 — Unified Join optimizer Explain (schema v2)
+
+- Added `BuildJoinOrderExplainReportWithFrontier` and `ExplainJoinOrderWithFrontierJSON`.
+- One report now combines the actual selected Join plan, plan fingerprints, per-stage cardinality/evidence, feedback diagnostics and summary, per-subset frontier decisions, and bounded candidate rejection records.
+- The legacy schema-v1 Explain API remains unchanged; unified API emits schema version 2.
+- Nested frontier slices are detached from the source diagnostic report.
+- Added integration, deterministic JSON, round-trip, and invalid-feedback tests.
+- Full Go execution validation is pending GitHub Actions runner allocation.
