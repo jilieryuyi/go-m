@@ -907,6 +907,32 @@ func TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames(t *testing
 	}
 }
 
+func TestRecordReorderFieldsPreservesRequestOrderWhenSortingSlots(t *testing.T) {
+	source := recordValueMustForP10682(
+		RecordField{Name:"a", Value:NumberFromInt64(1)},
+		RecordField{Name:"b", Value:NumberFromInt64(2)},
+		RecordField{Name:"c", Value:NumberFromInt64(3)},
+	)
+	result, err := reorderRecordFields([]Value{source, ListValue(TextValue("c"), TextValue("a"))}, NewEvaluationContext())
+	if err != nil { t.Fatalf("ReorderFields: %v", err) }
+	if got, want := result.String(), "[c = 3, b = 2, a = 1]"; got != want {
+		t.Fatalf("ReorderFields result = %s, want %s", got, want)
+	}
+}
+
+func TestRecordReorderFieldsUseNullKeepsRequestOrderAfterSlotSort(t *testing.T) {
+	source := recordValueMustForP10682(
+		RecordField{Name:"a", Value:NumberFromInt64(1)},
+		RecordField{Name:"b", Value:NumberFromInt64(2)},
+		RecordField{Name:"c", Value:NumberFromInt64(3)},
+	)
+	result, err := reorderRecordFields([]Value{source, ListValue(TextValue("c"), TextValue("missing"), TextValue("a")), TextValue("UseNull")}, NewEvaluationContext())
+	if err != nil { t.Fatalf("ReorderFields UseNull: %v", err) }
+	if got, want := result.String(), "[c = 3, b = 2, missing = null, a = 1]"; got != want {
+		t.Fatalf("ReorderFields UseNull result = %s, want %s", got, want)
+	}
+}
+
 func TestRecordReorderFieldsLargeReverseOrder(t *testing.T) {
 	const count = 4096
 	fields := make([]LazyRecordField, count)
