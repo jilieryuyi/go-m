@@ -46,6 +46,8 @@ func TestCompareJoinExecutionOutcomesClassifiesMeasuredWork(t *testing.T) {
 		{name:"improvement", baseline:100, candidate:75, classification:"improvement", change:-25, changeDefined:true},
 		{name:"regression", baseline:100, candidate:125, classification:"regression", change:25, changeDefined:true},
 		{name:"neutral", baseline:100, candidate:100, classification:"neutral", change:0, changeDefined:true},
+		{name:"small regression rounds up", baseline:3, candidate:4, classification:"regression", change:34, changeDefined:true},
+		{name:"small improvement rounds down", baseline:3, candidate:2, classification:"improvement", change:-33, changeDefined:true},
 		{name:"both zero", baseline:0, candidate:0, classification:"neutral", change:0, changeDefined:false},
 		{name:"zero baseline", baseline:0, candidate:1, classification:"regression", change:0, changeDefined:false},
 	}
@@ -140,5 +142,14 @@ func TestDecideJoinExecutionOutcomeRejectsInvalidPolicyAndClassification(t *test
 		JoinExecutionOutcomePolicy{},
 	); err == nil {
 		t.Fatal("expected unknown classification error")
+	}
+}
+
+
+func TestCompareJoinExecutionOutcomesRejectsInvalidRelationOrder(t *testing.T) {
+	baseline := outcomeTestReport("baseline", "exec-a", []int{0,1,2}, []uint64{1,2})
+	candidate := outcomeTestReport("candidate", "exec-b", []int{0,0,2}, []uint64{1,2})
+	if _, err := CompareJoinExecutionOutcomes(baseline, candidate); err == nil {
+		t.Fatal("expected duplicate relation identity to be rejected")
 	}
 }
