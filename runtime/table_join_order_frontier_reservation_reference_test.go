@@ -747,13 +747,13 @@ func TestJoinOrderReservationSkewWinnerUsesIndependentBigIntOracle(t *testing.T)
 		got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			joinOrderFrontierCandidateSource{states: states}, 3, baseline, nil,
 		)
-		if _, exists := got[ranked[best].signature]; !exists {
+		if _, exists := got[joinOrderStateSignature(states[best])]; !exists {
 			t.Fatalf("baseline=%t: exact skew winner %d was not reserved", baseline, best)
 		}
-		if _, exists := got[ranked[1].signature]; !exists {
+		if _, exists := got[joinOrderStateSignature(states[1])]; !exists {
 			t.Fatalf("baseline=%t: independent high-NDV winner was not reserved", baseline)
 		}
-		if _, exists := got[ranked[0].signature]; !exists {
+		if _, exists := got[joinOrderStateSignature(states[0])]; !exists {
 			t.Fatalf("baseline=%t: strongest-confidence/minimum-row candidate was not retained", baseline)
 		}
 	}
