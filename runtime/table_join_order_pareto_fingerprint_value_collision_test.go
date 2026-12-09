@@ -467,3 +467,57 @@ func BenchmarkJoinOrderParetoPruningStrategies(b *testing.B) {
 		}
 	}
 }
+
+
+// BenchmarkJoinOrderParetoFlatEntrySortMatrix compares the reflective and
+// typed sort APIs across frontier sizes and input orderings. The production
+// comparator is reproduced exactly in both paths; fixture construction is
+// outside the timed region.
+func BenchmarkJoinOrderParetoFlatEntrySortMatrix(b *testing.B) {
+	for _, size := range []int{64, 256, 1024, 4096} {
+		states := makeFingerprintDensityBenchmarkStates(size, maxInt(1, size/16))
+		base := buildJoinOrderParetoFlatCompatibilityGroups(states, nil).entries
+		for _, ordering := range []string{"sorted", "reversed", "permuted"} {
+			input := append([]joinOrderParetoFlatEntry(nil), base...)
+			switch ordering {
+			case "reversed":
+				for left, right := 0, len(input)-1; left < right; left, right = left+1, right-1 {
+					input[left], input[right] = input[right], input[left]
+				}
+			case "permuted":
+				permuted := make([]joinOrderParetoFlatEntry, len(input))
+				for i := range input {
+					permuted[i] = input[(i*37)%len(input)]
+				}
+				input = permuted
+			}
+			for _, implementation := range []string{"reflective", "typed"} {
+				b.Run(fmt.Sprintf("n=%d/%s/%s", size, ordering, implementation), func(b *testing.B) {
+					b.ReportAllocs()
+					for i := 0; i < b.N; i++ {
+						entries := append([]joinOrderParetoFlatEntry(nil), input...)
+						if implementation == "reflective" {
+							sort.Slice(entries, func(i, j int) bool {
+								return joinOrderParetoFlatEntryLess(entries[i], entries[j])
+							})
+						} else {
+							slices.SortFunc(entries, func(left, right joinOrderParetoFlatEntry) int {
+								if joinOrderParetoFlatEntryLess(left, right) { return -1 }
+								if joinOrderParetoFlatEntryLess(right, left) { return 1 }
+								return 0
+							})
+						}
+						joinOrderParetoPruningBenchmarkSink = len(entries)
+					}
+				})
+			}
+		}
+	}
+}
+
+func joinOrderParetoFlatEntryLess(left, right joinOrderParetoFlatEntry) bool {
+	if left.groupKey != right.groupKey {
+		return joinOrderParetoCompatibilityKeyLess(left.groupKey, right.groupKey)
+	}
+	return left.key < right.key
+}
