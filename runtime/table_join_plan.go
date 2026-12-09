@@ -1208,6 +1208,27 @@ func compareJoinOrderDPRankedState(left, right joinOrderDPRankedState, stableRan
 	return strings.Compare(left.signature, right.signature)
 }
 
+// rankJoinOrderFrontierCandidateIndexes builds deterministic diagnostic ranks
+// without copying the comparatively large DP-state records. Duplicate
+// signatures retain the first (best) rank, matching the diagnostic contract.
+func rankJoinOrderFrontierCandidateIndexes(candidates []joinOrderDPRankedState, stableRank []int) ([]int, map[string]int) {
+	indexes := make([]int, len(candidates))
+	for index := range indexes {
+		indexes[index] = index
+	}
+	sort.Slice(indexes, func(i, j int) bool {
+		return compareJoinOrderDPRankedState(candidates[indexes[i]], candidates[indexes[j]], stableRank) < 0
+	})
+	rankBySignature := make(map[string]int, len(indexes))
+	for rank, index := range indexes {
+		signature := candidates[index].signature
+		if _, exists := rankBySignature[signature]; !exists {
+			rankBySignature[signature] = rank + 1
+		}
+	}
+	return indexes, rankBySignature
+}
+
 // retainJoinOrderDPFrontier bounds one subset's path-dependent states. If
 // feedback is enabled, the cheapest state that has not consumed feedback is
 // reserved before filling the remaining slots by estimated work.
@@ -4335,18 +4356,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						// Sort compact source indexes instead of copying the complete
 						// ranked-state slice. DP states carry map/slice references, so
 						// the copy adds O(N) struct traffic without adding information.
-						rankedIndexes := make([]int, len(frontierCandidates))
-						for index := range rankedIndexes { rankedIndexes[index] = index }
-						sort.Slice(rankedIndexes, func(i, j int) bool {
-							left := frontierCandidates[rankedIndexes[i]]
-							right := frontierCandidates[rankedIndexes[j]]
-							return compareJoinOrderDPRankedState(left, right, stableRank) < 0
-						})
-						rankBySignature := make(map[string]int, len(rankedIndexes))
-						for rank, index := range rankedIndexes {
-							signature := frontierCandidates[index].signature
-							if _, exists := rankBySignature[signature]; !exists { rankBySignature[signature] = rank+1 }
-						}
+						rankedIndexes, rankBySignature := rankJoinOrderFrontierCandidateIndexes(frontierCandidates, stableRank)
 						for _, item := range frontierCandidates {
 							if _, kept := nextStates[item.signature]; kept { continue }
 							rank := rankBySignature[item.signature]
