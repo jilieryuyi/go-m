@@ -1,3 +1,4 @@
+- [P10-1820 — Journal path identity and replacement boundaries](docs/P10-1820.md)
 - [P10-1819 — Multi-instance, multi-workload maintenance stress](docs/P10-1819.md)
 - [P10-1818 — Deterministic randomized Journal state machine](docs/P10-1818.md)
 - [P10-1816 — Recovery and concurrent multi-workload AppendBatch](docs/P10-1816.md)
