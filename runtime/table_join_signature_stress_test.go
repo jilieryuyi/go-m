@@ -482,7 +482,8 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 		heapKept[key], linearKept[key] = state, state
 	}
 	heap := newJoinOrderFrontierEvictionHeap(heapKept, true, less)
-	protected := make(map[string]struct{})
+	heapProtected := make(map[string]struct{})
+	linearProtected := make(map[string]struct{})
 	rng := rand.New(rand.NewSource(1547))
 	for step := 0; step < count; step++ {
 		var candidate joinOrderDPRankedState
@@ -501,7 +502,7 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 		}
 		if _, exists := heapKept[candidate.signature]; exists {
 			heap.remove(candidate.signature)
-			protected[candidate.signature] = struct{}{}
+			heapProtected[candidate.signature] = struct{}{}
 		} else {
 			if worst, ok := heap.popWorst(); ok {
 				delete(heapKept, worst.signature)
@@ -510,13 +511,13 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 			}
 		}
 		if _, exists := linearKept[candidate.signature]; exists {
-			protected[candidate.signature] = struct{}{}
+			linearProtected[candidate.signature] = struct{}{}
 		} else {
 			var worst joinOrderDPRankedState
 			worstSignature := ""
 			hasWorst := false
 			for key, state := range linearKept {
-				if _, isProtected := protected[key]; isProtected || !state.feedbackApplied {
+				if _, isProtected := linearProtected[key]; isProtected || !state.feedbackApplied {
 					continue
 				}
 				item := joinOrderDPRankedState{signature: key, state: state}
@@ -528,7 +529,7 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 				delete(linearKept, worstSignature)
 				candidate.state.heuristic = true
 				linearKept[candidate.signature] = candidate.state
-				protected[candidate.signature] = struct{}{}
+				linearProtected[candidate.signature] = struct{}{}
 			}
 		}
 		if !reflect.DeepEqual(heapKept, linearKept) {
@@ -592,35 +593,35 @@ func TestJoinFrontierReservationScratchReuseMatchesRankedSources(t *testing.T) {
 				states := make([]joinOrderDPState, count)
 				ranked := make([]joinOrderDPRankedState, count)
 				for i := range states {
-				key := fmt.Sprintf("key-%03d", i%keyCount)
-				states[i] = joinOrderDPState{
-					rows: uint64(1000 + (i*43)%90000),
-					work: uint64((i*7919)%500000),
-					order: []int{i % 19, (i*7 + 2) % 19, (i*11 + 5) % 19},
-					distinct: map[string]uint64{key: uint64(1 + (i*17)%997)},
-					maxFrequency: map[string]uint64{key: uint64(1 + (i*29)%401)},
-					feedbackApplied: i%6 != 0,
-					confidenceLineage: uint16((i*31)%2048),
+					key := fmt.Sprintf("key-%03d", i%keyCount)
+					states[i] = joinOrderDPState{
+						rows: uint64(1000 + (i*43)%90000),
+						work: uint64((i*7919)%500000),
+						order: []int{i % 19, (i*7 + 2) % 19, (i*11 + 5) % 19},
+						distinct: map[string]uint64{key: uint64(1 + (i*17)%997)},
+						maxFrequency: map[string]uint64{key: uint64(1 + (i*29)%401)},
+						feedbackApplied: i%6 != 0,
+						confidenceLineage: uint16((i*31)%2048),
+					}
+					ranked[i] = joinOrderDPRankedState{
+						state: states[i],
+						signature: joinOrderStateSignature(states[i]),
+					}
 				}
-				ranked[i] = joinOrderDPRankedState{
-					state: states[i],
-					signature: joinOrderStateSignature(states[i]),
-				}
-			}
 			generated := joinOrderFrontierCandidateSource{
 				states: states,
 				workspace: new(joinOrderSignatureWorkspace),
 			}
 			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				generated, limit, true, nil)
-			if generated.signatureCache != nil {
-				t.Fatalf("generated source allocated a full signature cache for %d candidates", count)
-			}
-			want := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-				joinOrderFrontierCandidateSource{ranked: ranked}, limit, true, nil)
-			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("generated and ranked reservation results differ: got %d states, want %d", len(got), len(want))
-			}
+				if generated.signatureCache != nil {
+					t.Fatalf("generated source allocated a full signature cache for %d candidates", count)
+				}
+				want := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{ranked: ranked}, limit, true, nil)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("generated and ranked reservation results differ: got %d states, want %d", len(got), len(want))
+				}
 			})
 		}
 	}
