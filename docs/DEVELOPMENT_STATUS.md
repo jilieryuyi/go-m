@@ -431,3 +431,8 @@ Added a Linux-only repository integration test that kills a separate process whi
 ## P10-1792 — Stale repository AppendBatch after lifecycle-gate holder death
 
 Added a Linux-only integration regression that opens a repository observer before a separate writer commits the first decision, then kills a distinct process while it owns the persistent WAL lifecycle gate. The stale observer must reacquire the gate, refresh the committed prefix, append the remaining contiguous batch, and produce exact ordered history after reopen. The regression is committed but has not been executed locally. Latest observed Actions run still reports all five jobs failed without step metadata or retrievable logs/artifacts; the cause remains unverified. No test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1792.md.
+
+
+## P10-1793 — Concurrent stale AppendBatch writers after lifecycle-gate holder death
+
+Added a Linux-only integration regression in which two repository instances retain stale snapshots, a separate process is killed while holding the persistent WAL writer-lifecycle gate, and both instances race to append adjacent multi-record batches. The test permits a later batch to be rejected for a sequence gap and retries in sequence order, then verifies exact reopened history and JSONL line count. The regression is committed but has not been executed locally. No build, test, race, vet, or fuzz success is claimed. Details: docs/P10-1793.md.
