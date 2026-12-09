@@ -421,3 +421,23 @@ func TestJoinOrderReservationKeyOverlapRatioFixtureHasExpectedUnion(t *testing.T
 		})
 	}
 }
+
+
+func TestJoinOrderReservationCapacityFixtureMatchesAllOverlapExtremes(t *testing.T) {
+	const candidates = 23
+	const keysPerCandidate = 12
+	for _, overlapPercent := range []int{0, 25, 50, 75, 100} {
+		states := joinOrderFrontierReservationOverlapRatioStates(candidates, keysPerCandidate, overlapPercent)
+		sharedKeys := keysPerCandidate * overlapPercent / 100
+		wantUnion := sharedKeys + candidates*(keysPerCandidate-sharedKeys)
+		seen := make(map[string]struct{}, wantUnion)
+		for _, state := range states {
+			for key := range state.distinct {
+				seen[key] = struct{}{}
+			}
+		}
+		if len(seen) != wantUnion {
+			t.Fatalf("overlap %d%% produced union %d, want %d", overlapPercent, len(seen), wantUnion)
+		}
+	}
+}
