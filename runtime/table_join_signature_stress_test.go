@@ -184,6 +184,39 @@ func TestCompareJoinOrderSkewRatioMatchesBigIntOracle(t *testing.T) {
 	}
 }
 
+
+func TestMultiplyJoinOrderSkewProductMatchesBigIntOracle(t *testing.T) {
+	rng := rand.New(rand.NewSource(1540))
+	values := []uint64{0, 1, 2, 1<<32 - 1, 1 << 32, 1<<63 - 1, 1 << 63, ^uint64(0)}
+	check := func(a, b, c uint64) {
+		t.Helper()
+		high, middle, low := multiplyJoinOrderSkewProduct(a, b, c)
+		got := new(big.Int).SetUint64(high)
+		got.Lsh(got, 64)
+		got.Or(got, new(big.Int).SetUint64(middle))
+		got.Lsh(got, 64)
+		got.Or(got, new(big.Int).SetUint64(low))
+		want := new(big.Int).SetUint64(a)
+		want.Mul(want, new(big.Int).SetUint64(b))
+		want.Mul(want, new(big.Int).SetUint64(c))
+		if got.Cmp(want) != 0 {
+			t.Fatalf("multiply(%d, %d, %d) = %x:%x:%x, want %x",
+				a, b, c, high, middle, low, want)
+		}
+	}
+	for _, a := range values {
+		for _, b := range values {
+			for _, c := range values {
+				check(a, b, c)
+			}
+		}
+	}
+	for i := 0; i < 20000; i++ {
+		check(rng.Uint64(), rng.Uint64(), rng.Uint64())
+	}
+}
+
+
 func BenchmarkJoinOrderSkewRatioComparison(b *testing.B) {
 	const (
 		leftFrequency = uint64(0xfedcba9876543210)
