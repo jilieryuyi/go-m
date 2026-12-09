@@ -1556,7 +1556,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 			if !less(item, previous) {
 				continue
 			}
-			discarded.entries[item.signature] = item
+			discarded.remember(item, less)
 		} else if len(heap) < capacity {
 			// This signature has not been seen before and there is still room.
 			heap = append(heap, item)
