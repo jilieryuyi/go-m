@@ -2,24 +2,34 @@ package runtime
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 )
 
 func makeAppendCloneFixture(t testing.TB, workloadID string, count int) []JoinAdaptiveDecisionRecord {
 	t.Helper()
+	if count <= 0 {
+		return nil
+	}
 	journal := &JoinAdaptiveDecisionJournal{}
-	records := make([]JoinAdaptiveDecisionRecord, 0, count)
 	now := time.Date(2026, 12, 11, 2, 0, 0, 0, time.UTC)
 	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: count + 1}
-	for i := 0; i < count; i++ {
-		base := outcomeTestReport("clone-base-"+workloadID, fmt.Sprintf("base-%s-%d", workloadID, i), []int{0, 1, 2}, []uint64{100, 0})
-		candidate := outcomeTestReport("clone-candidate-"+workloadID, fmt.Sprintf("candidate-%s-%d", workloadID, i), []int{2, 0, 1}, []uint64{80, 0})
-		record, err := journal.Observe(base, candidate, now.Add(time.Duration(i)*time.Second), policy)
-		if err != nil {
-			t.Fatalf("prepare record %d: %v", i, err)
-		}
-		records = append(records, record)
+	base := outcomeTestReport("clone-base-"+workloadID, "base-"+workloadID+"-0", []int{0, 1, 2}, []uint64{100, 0})
+	candidate := outcomeTestReport("clone-candidate-"+workloadID, "candidate-"+workloadID+"-0", []int{2, 0, 1}, []uint64{80, 0})
+	first, err := journal.Observe(base, candidate, now, policy)
+	if err != nil {
+		t.Fatalf("prepare first record: %v", err)
+	}
+	records := make([]JoinAdaptiveDecisionRecord, count)
+	records[0] = first
+	for i := 1; i < count; i++ {
+		record := records[i-1]
+		record.Sequence++
+		record.ObservedAt = now.Add(time.Duration(i) * time.Second)
+		record.CandidateExecutionID = fmt.Sprintf("candidate-%s-%d", workloadID, i)
+		record.Comparison.CandidateExecutionID = record.CandidateExecutionID
+		records[i] = record
 	}
 	return records
 }
@@ -78,5 +88,24 @@ func BenchmarkCloneJoinAdaptiveDecisionStoreForAppend(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_ = cloneJoinAdaptiveDecisionStoreForAppend(store, workloadID)
+	}
+}
+
+func BenchmarkFileJoinAdaptiveDecisionRepositoryAppend(b *testing.B) {
+	records := makeAppendCloneFixture(b, "file-append-benchmark", b.N+1)
+	path := filepath.Join(b.TempDir(), "append-benchmark.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := repository.Append(records[0]); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 1; i < len(records); i++ {
+		if err := repository.Append(records[i]); err != nil {
+			b.Fatalf("append record %d: %v", i, err)
+		}
 	}
 }
