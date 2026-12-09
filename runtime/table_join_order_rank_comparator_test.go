@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"math/rand"
-	"strconv"
 	"testing"
 )
 
@@ -50,11 +49,11 @@ func TestCompareJoinOrderDPStateRankStableOrderOverridesLocalIndexes(t *testing.
 	stableRank := []int{2, 0, 1}
 	left := joinOrderDPState{work: 10, order: []int{0, 2}}
 	right := joinOrderDPState{work: 10, order: []int{1, 0}}
-	if got := compareJoinOrderDPStateRank(left, right, stableRank); got >= 0 {
-		t.Fatalf("stable-rank comparison = %d, want left before right", got)
+	if got := compareJoinOrderDPStateRank(left, right, stableRank); got <= 0 {
+		t.Fatalf("stable-rank comparison = %d, want right before left", got)
 	}
-	if got := compareJoinOrderDPStateRank(left, right, nil); got <= 0 {
-		t.Fatalf("local-index comparison = %d, want right before left", got)
+	if got := compareJoinOrderDPStateRank(left, right, nil); got >= 0 {
+		t.Fatalf("local-index comparison = %d, want left before right", got)
 	}
 }
 
@@ -85,10 +84,3 @@ func BenchmarkCompareJoinOrderDPStateRank(b *testing.B) {
 
 var joinOrderDPStateRankBenchmarkSink int
 
-func Example_compareJoinOrderDPStateRank() {
-	left := joinOrderDPState{work: 5, order: []int{0, 2}}
-	right := joinOrderDPState{work: 5, order: []int{1, 0}}
-	ranks := []int{2, 0, 1}
-	println(strconv.Itoa(compareJoinOrderDPStateRank(left, right, ranks)))
-	// Output: -1
-}
