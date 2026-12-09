@@ -146,3 +146,52 @@ func TestJoinOrderReservationWinnerOverlapMatchesReference(t *testing.T) {
 		}
 	}
 }
+
+
+func TestJoinOrderReservationMixedNDVAndHistogramMatchesReference(t *testing.T) {
+	const candidateCount = 32
+	const keyCount = 16
+	states := make([]joinOrderDPState, candidateCount)
+	for candidateIndex := range states {
+		state := joinOrderDPState{
+			rows: uint64(500 + candidateIndex*29),
+			work: uint64(3 + (candidateIndex*3571)%90001),
+			order: []int{candidateIndex % 13, (candidateIndex*5 + 2) % 13},
+			distinct: make(map[string]uint64, keyCount),
+		}
+		// Alternate NDV-only and histogram-bearing candidates. This forces
+		// the compact NDV winner map to be promoted after prior winners exist.
+		if candidateIndex%2 == 1 {
+			state.maxFrequency = make(map[string]uint64, keyCount/2)
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("mixed-key-%02d", keyIndex)
+			state.distinct[key] = uint64(1 + (candidateIndex*17+keyIndex*11)%113)
+			if candidateIndex%2 == 1 && keyIndex%2 == 0 {
+				state.maxFrequency[key] = uint64(1 + (candidateIndex*7+keyIndex*3)%19)
+			}
+		}
+		states[candidateIndex] = state
+	}
+
+	const limit = 10
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)},
+		limit, true, nil,
+	)
+	candidates := make([]joinOrderDPRankedState, len(states))
+	for index, state := range states {
+		candidates[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+	}
+	want := referenceJoinOrderReservation(candidates, limit, true, nil)
+	if len(got) != len(want) {
+		t.Fatalf("retained count=%d, reference=%d", len(got), len(want))
+	}
+	for signature, expected := range want {
+		actual, exists := got[signature]
+		if !exists || actual.rows != expected.rows || actual.work != expected.work ||
+			actual.heuristic != expected.heuristic {
+			t.Fatalf("mixed NDV/Histogram reservation mismatch for signature %q", signature)
+		}
+	}
+}
