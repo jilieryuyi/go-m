@@ -1,10 +1,10 @@
 package runtime
 
 import (
-	"slices"
-	"sort"
 	"fmt"
 	"reflect"
+	"slices"
+	"sort"
 	"testing"
 )
 
