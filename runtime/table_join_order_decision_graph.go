@@ -246,6 +246,8 @@ type JoinOrderFrontierDecisionGraphStats struct {
 	RootNodeCount int `json:"rootNodeCount"`
 	LeafNodeCount int `json:"leafNodeCount"`
 	IsolatedNodeCount int `json:"isolatedNodeCount"`
+	ConnectedComponentCount int `json:"connectedComponentCount"`
+	DirectedCycleCount int `json:"directedCycleCount"`
 	EdgeKindCounts map[string]int `json:"edgeKindCounts"`
 	OmittedNodes int `json:"omittedNodes"`
 	OmittedEdges int `json:"omittedEdges"`
@@ -279,6 +281,62 @@ func AnalyzeJoinOrderFrontierDecisionGraph(graph JoinOrderFrontierDecisionGraph)
 		if in == 0 { stats.RootNodeCount++ }
 		if out == 0 { stats.LeafNodeCount++ }
 		if in == 0 && out == 0 { stats.IsolatedNodeCount++ }
+	}
+
+	// Count weakly connected components, treating every edge as undirected.
+	undirected := make(map[string][]string, len(graph.Nodes))
+	directed := make(map[string][]string, len(graph.Nodes))
+	for _, node := range graph.Nodes {
+		undirected[node.Signature] = nil
+		directed[node.Signature] = nil
+	}
+	for _, edge := range graph.Edges {
+		undirected[edge.FromSignature] = append(undirected[edge.FromSignature], edge.ToSignature)
+		undirected[edge.ToSignature] = append(undirected[edge.ToSignature], edge.FromSignature)
+		directed[edge.FromSignature] = append(directed[edge.FromSignature], edge.ToSignature)
+	}
+	visited := make(map[string]bool, len(graph.Nodes))
+	for _, node := range graph.Nodes {
+		if visited[node.Signature] { continue }
+		stats.ConnectedComponentCount++
+		queue := []string{node.Signature}
+		visited[node.Signature] = true
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+			for _, next := range undirected[current] {
+				if !visited[next] {
+					visited[next] = true
+					queue = append(queue, next)
+				}
+			}
+		}
+	}
+
+	// Three-color DFS counts directed back edges (including self-loops).
+	const (
+		visitUnseen uint8 = iota
+		visitActive
+		visitComplete
+	)
+	colors := make(map[string]uint8, len(graph.Nodes))
+	var visit func(string)
+	visit = func(current string) {
+		colors[current] = visitActive
+		for _, next := range directed[current] {
+			switch colors[next] {
+			case visitUnseen:
+				visit(next)
+			case visitActive:
+				stats.DirectedCycleCount++
+			}
+		}
+		colors[current] = visitComplete
+	}
+	for _, node := range graph.Nodes {
+		if colors[node.Signature] == visitUnseen {
+			visit(node.Signature)
+		}
 	}
 	return stats, nil
 }
