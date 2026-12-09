@@ -100,6 +100,9 @@ func reserveRecordOperationStorage(context *EvaluationContext, operation string,
 }
 
 func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("Record.ReorderFields requires record and field order")
+	}
 	if context == nil { context = NewEvaluationContext() }
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
