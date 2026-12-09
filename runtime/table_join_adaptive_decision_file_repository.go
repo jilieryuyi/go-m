@@ -151,6 +151,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) invalidateLoadedMetadataLo
 // used for the durable append, avoiding a second open/stat cycle. Lstat still
 // verifies that the path names that same regular, non-symlink file.
 func (repository *FileJoinAdaptiveDecisionRepository) markLoadedFileCurrentFromInfoLocked(openedInfo os.FileInfo) {
+	if openedInfo == nil {
+		repository.invalidateLoadedMetadataLocked()
+		return
+	}
 	pathInfo, err := os.Lstat(repository.path)
 	if err != nil || pathInfo.Mode()&os.ModeSymlink != 0 || !pathInfo.Mode().IsRegular() || !os.SameFile(openedInfo, pathInfo) {
 		repository.invalidateLoadedMetadataLocked()
@@ -439,7 +443,6 @@ func cloneJoinAdaptiveDecisionStoreForAppend(source *JoinAdaptiveDecisionStore, 
 
 type joinAdaptiveDecisionAppendFile interface {
 	Seek(int64, int) (int64, error)
-	Stat() (os.FileInfo, error)
 	Write([]byte) (int, error)
 	Sync() error
 	Truncate(int64) error
@@ -479,9 +482,12 @@ func appendJoinAdaptiveDecisionBytesWithInfo(file joinAdaptiveDecisionAppendFile
 		}
 		return nil, fmt.Errorf("append Join adaptive decision: %w", writeErr)
 	}
-	info, err := file.Stat()
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("stat synced Join adaptive decision file: %w", err), file.Close())
+	var info os.FileInfo
+	if statter, ok := file.(interface{ Stat() (os.FileInfo, error) }); ok {
+		info, err = statter.Stat()
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("stat synced Join adaptive decision file: %w", err), file.Close())
+		}
 	}
 	if err := file.Close(); err != nil {
 		return nil, fmt.Errorf("close synced Join adaptive decision file: %w", err)
