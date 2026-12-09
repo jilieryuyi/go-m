@@ -2242,3 +2242,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The lookup order now preserves precomputed Ranked signatures, then the bounded source cache, then Workspace memoization, and finally the sparse winner-only fallback for large state-backed sources.
 - Existing `TestJoinOrderCardinalityReservationMatchesIndependentReference` covers state-backed sources without Workspace over capacities on both sides of the bounded-cache threshold, comparing each result with the independent full-scan reference. Existing bounded-cache benchmarks cover candidate counts around the threshold.
 - Validation remains pending; recent Actions jobs still fail before runner allocation (`runner_id=0`, zero steps). No test, race, vet, or benchmark pass is claimed.
+
+## P10-1574 — Large-source reservation stress coverage
+
+- Added `TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace` for 128, 256, 512, and 1024 state-backed candidates. The production path runs without Workspace or a prepared bounded signature cache; the independent reference uses pre-ranked candidates with precomputed signatures so it does not share that lookup path.
+- Each size exercises 12 future equality keys, overlapping high-NDV/low-skew winners, stable-rank tie breaks, capacities 16 and 64, and baseline protection both enabled and disabled. Every retained result is compared with the independent full-scan reference.
+- This is coverage expansion, not a measured performance claim. Validation is pending because recent GitHub Actions jobs terminate before runner allocation (`runner_id=0`, zero steps).
