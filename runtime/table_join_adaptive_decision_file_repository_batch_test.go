@@ -1306,3 +1306,103 @@ writersFinished:
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositorySnapshotWaitsForRecoveryAcrossInstances(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "snapshot-waits-for-recovery.jsonl")
+	recoveryRepository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "snapshot-waits-for-recovery", 2)
+	if err := recoveryRepository.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	committed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partialTail := []byte("{\"snapshot_interrupted\":")
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(partialTail); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	recoverySyncEntered := make(chan struct{})
+	allowRecoverySync := make(chan struct{})
+	recoveryRepository.recoverySyncFile = func(file *os.File) error {
+		close(recoverySyncEntered)
+		<-allowRecoverySync
+		return file.Sync()
+	}
+	snapshotGateAttempted := make(chan struct{})
+	observer.acquireGate = func(directory string) (func() error, error) {
+		close(snapshotGateAttempted)
+		return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
+	}
+
+	recoveryResult := make(chan struct {
+		repaired bool
+		err error
+	}, 1)
+	go func() {
+		repaired, err := recoveryRepository.RecoverInterruptedAppend()
+		recoveryResult <- struct {
+			repaired bool
+			err error
+		}{repaired: repaired, err: err}
+	}()
+	<-recoverySyncEntered
+
+	snapshotResult := make(chan struct {
+		history []JoinAdaptiveDecisionRecord
+		err error
+	}, 1)
+	go func() {
+		history, err := observer.Snapshot(records[0].WorkloadID)
+		snapshotResult <- struct {
+			history []JoinAdaptiveDecisionRecord
+			err error
+		}{history: history, err: err}
+	}()
+	<-snapshotGateAttempted
+	select {
+	case result := <-snapshotResult:
+		t.Fatalf("snapshot completed while recovery held the shared gate: history=%+v err=%v", result.history, result.err)
+	default:
+	}
+	close(allowRecoverySync)
+
+	recoveryOutcome := <-recoveryResult
+	if recoveryOutcome.err != nil || !recoveryOutcome.repaired {
+		t.Fatalf("recovery repaired=%v err=%v, want successful repair", recoveryOutcome.repaired, recoveryOutcome.err)
+	}
+	snapshotOutcome := <-snapshotResult
+	if snapshotOutcome.err != nil {
+		t.Fatalf("snapshot after recovery: %v", snapshotOutcome.err)
+	}
+	if len(snapshotOutcome.history) != 1 || snapshotOutcome.history[0] != records[0] {
+		t.Fatalf("snapshot history=%+v, want exactly the committed prefix", snapshotOutcome.history)
+	}
+
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(contents, committed) {
+		t.Fatal("recovery did not preserve the exact committed journal prefix")
+	}
+	if bytes.Contains(contents, partialTail) {
+		t.Fatal("recovery left the interrupted tail in the journal")
+	}
+}
