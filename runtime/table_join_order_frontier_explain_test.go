@@ -195,6 +195,9 @@ func TestBuildJoinOrderCandidateAncestryEnforcesDepthLimit(t *testing.T) {
 		if wantIndex == 0 && len(step.PredicateIndexes) != 0 {
 			t.Fatalf("root ancestry unexpectedly has predicates: %+v", step)
 		}
+		if wantIndex > 0 && !reflect.DeepEqual(step.PredicateIndexes, []int{wantIndex - 1}) {
+			t.Fatalf("ancestry predicate indexes are out of order at relation %d: %+v", wantIndex, step)
+		}
 	}
 }
 
