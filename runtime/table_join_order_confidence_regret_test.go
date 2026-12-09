@@ -202,6 +202,25 @@ func TestJoinOrderConfidenceLineageTracksPartialFrequencyCoverage(t *testing.T) 
 		t.Fatalf("mixed evidence should preserve both exact and heuristic steps, got exact=%d heuristic=%d lineage=%v",
 			exactSteps, heuristicSteps, plan.EstimatedCardinalityIsHeuristicAfterStep)
 	}
+	if len(plan.CardinalityEvidenceAfterStep) != len(relations)-1 {
+		t.Fatalf("evidence lineage length=%d, want %d: %v",
+			len(plan.CardinalityEvidenceAfterStep), len(relations)-1, plan.CardinalityEvidenceAfterStep)
+	}
+	evidenceExact, evidenceUnavailable := 0, 0
+	for step, evidence := range plan.CardinalityEvidenceAfterStep {
+		switch evidence {
+		case JoinCardinalityEvidenceExact:
+			evidenceExact++
+		case JoinCardinalityEvidenceUnavailable:
+			evidenceUnavailable++
+		case JoinCardinalityEvidenceUnknown:
+			t.Fatalf("step %d has unknown evidence class: %v", step, plan.CardinalityEvidenceAfterStep)
+		}
+	}
+	if evidenceExact == 0 || evidenceUnavailable == 0 {
+		t.Fatalf("partial evidence fixture should expose exact and unavailable classes, got %v",
+			plan.CardinalityEvidenceAfterStep)
+	}
 	if !plan.UsedHeuristic {
 		t.Fatalf("partial frequency coverage must mark the overall plan heuristic: %+v", plan)
 	}
