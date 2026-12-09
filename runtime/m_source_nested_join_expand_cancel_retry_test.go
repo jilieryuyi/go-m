@@ -196,3 +196,114 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
 	}
 }
+
+
+// P10-1869 composes three distinct suspension points across the complete
+// M NestedJoin -> Expand -> Filter -> Group execution chain.
+func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing.T) {
+	hostExpand, cancelExpand := context.WithCancel(context.Background())
+	defer cancelExpand()
+	hostFilter, cancelFilter := context.WithCancel(context.Background())
+	defer cancelFilter()
+	hostGroup, cancelGroup := context.WithCancel(context.Background())
+	defer cancelGroup()
+
+	left, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}, {Name: "region", TypeName: "text"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "region", Value: TextValue("North")}),
+	})
+	if err != nil { t.Fatalf("left table: %v", err) }
+	payloadCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(7), nil })},
+		{Name: "amount", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			if payloadCalls == 1 { cancelExpand() }
+			return NumberFromInt64(9), nil
+		})},
+	})
+	right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}, {Name: "amount", TypeName: "number"}}, []Value{rightRow})
+	if err != nil { t.Fatalf("right table: %v", err) }
+
+	filterCalls, aggregateCalls := 0, 0
+	gateFilter := FunctionValue(&NativeFunction{
+		Name: "P101869FilterGate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			filterCalls++
+			if filterCalls == 1 { cancelFilter() }
+			return LogicalValue(true), nil
+		},
+	})
+	gateAggregate := FunctionValue(&NativeFunction{
+		Name: "P101869AggregateGate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			aggregateCalls++
+			if aggregateCalls == 1 { cancelGroup() }
+			return args[0], nil
+		},
+	})
+
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatalf("install stdlib: %v", err) }
+	for name, value := range map[string]Value{
+		"left": TableValue(left), "right": TableValue(right),
+		"GateFilter": gateFilter, "GateAggregate": gateAggregate,
+	} {
+		if err := environment.Define(name, value); err != nil { t.Fatalf("define %s: %v", name, err) }
+	}
+	program, diagnostics := parser.Parse(`let
+		nested = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expanded = Table.ExpandTableColumn(nested, "matches", {"amount"}, {"amount"}),
+		filtered = Table.SelectRows(expanded, each GateFilter([amount])),
+		grouped = Table.Group(filtered, {"region"}, {
+			{"rowCount", each GateAggregate(Table.RowCount(_))}
+		})
+	in
+		grouped`)
+	if len(diagnostics) != 0 { t.Fatalf("parse M source: %v", diagnostics) }
+	value, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil { t.Fatalf("evaluate M source: %v", err) }
+	grouped, ok := value.Table()
+	if !ok { t.Fatalf("M expression returned %v, want table", value.Kind()) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatalf("Iterate: %v", err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(hostExpand)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("expand boundary=(ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if payloadCalls != 1 || filterCalls != 0 || aggregateCalls != 0 {
+		t.Fatalf("after expand cancel payload/filter/aggregate=%d/%d/%d, want 1/0/0", payloadCalls, filterCalls, aggregateCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(hostFilter)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("filter boundary=(ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if payloadCalls != 2 || filterCalls != 1 || aggregateCalls != 0 {
+		t.Fatalf("after filter cancel payload/filter/aggregate=%d/%d/%d, want 2/1/0", payloadCalls, filterCalls, aggregateCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(hostGroup)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("group boundary=(ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if filterCalls != 1 || aggregateCalls != 1 {
+		t.Fatalf("after group cancel filter/aggregate=%d/%d, want 1/1", filterCalls, aggregateCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("healthy retry=(ok=%t, err=%v), want grouped result", ok, err) }
+	region, foundRegion, regionErr := row.FieldWithContext("region", NewEvaluationContext())
+	count, foundCount, countErr := row.FieldWithContext("rowCount", NewEvaluationContext())
+	if regionErr != nil || countErr != nil || !foundRegion || !foundCount {
+		t.Fatalf("group result region=(%v,%t,%v) count=(%v,%t,%v)", region, foundRegion, regionErr, count, foundCount, countErr)
+	}
+	if got := region.String(); got != `"North"` { t.Fatalf("region=%s, want North", got) }
+	if got := count.String(); got != "1" { t.Fatalf("rowCount=%s, want 1", got) }
+	if payloadCalls != 2 || filterCalls != 1 || aggregateCalls != 1 {
+		t.Fatalf("final callback counts payload/filter/aggregate=%d/%d/%d, want 2/1/1", payloadCalls, filterCalls, aggregateCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF=(ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+}
