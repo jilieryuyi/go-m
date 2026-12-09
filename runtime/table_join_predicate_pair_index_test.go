@@ -508,52 +508,103 @@ func TestJoinOrderPredicatePairIndexDensityThresholdBoundary(t *testing.T) {
 	}
 }
 
+type joinOrderPredicateExpansionCase struct {
+	candidate int
+	prefix    []int
+}
+
+func makeJoinOrderPredicateExpansionCases(relationCount int) []joinOrderPredicateExpansionCase {
+	cases := make([]joinOrderPredicateExpansionCase, 0, relationCount*3)
+	lengths := []int{2, (relationCount - 1) / 2, relationCount - 1}
+	for candidate := 0; candidate < relationCount; candidate++ {
+		for _, prefixLength := range lengths {
+			if prefixLength < 1 {
+				continue
+			}
+			prefix := make([]int, 0, prefixLength)
+			for offset := 1; offset <= prefixLength; offset++ {
+				prefix = append(prefix, (candidate+offset)%relationCount)
+			}
+			cases = append(cases, joinOrderPredicateExpansionCase{
+				candidate: candidate,
+				prefix:    prefix,
+			})
+		}
+	}
+	return cases
+}
+
+func TestJoinOrderPredicatePairIndexExpansionCasesMatchAdjacency(t *testing.T) {
+	for _, relationCount := range []int{6, 8, 10, 12} {
+		for _, coverage := range []int{25, 50, 75, 100} {
+			for _, parallel := range []int{1, 4} {
+				_, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
+				index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+				adjacent := make([][]int, relationCount)
+				for id, predicate := range predicates {
+					adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], id)
+					adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], id)
+				}
+				for _, expansion := range makeJoinOrderPredicateExpansionCases(relationCount) {
+					got := appendJoinOrderConnectingPredicates(nil, expansion.candidate, expansion.prefix, index)
+					want := appendJoinOrderConnectingPredicatesFromAdjacency(nil, expansion.candidate, expansion.prefix, adjacent, predicates)
+					sort.Ints(got)
+					sort.Ints(want)
+					if len(got) != len(want) {
+						t.Fatalf("relations=%d coverage=%d parallel=%d candidate=%d prefix=%v: CSR=%v adjacency=%v",
+							relationCount, coverage, parallel, expansion.candidate, expansion.prefix, got, want)
+					}
+					for i := range want {
+						if got[i] != want[i] {
+							t.Fatalf("relations=%d coverage=%d parallel=%d candidate=%d prefix=%v: CSR=%v adjacency=%v",
+								relationCount, coverage, parallel, expansion.candidate, expansion.prefix, got, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 func BenchmarkJoinOrderPredicatePairIndexAmortized(b *testing.B) {
 	for _, relationCount := range []int{6, 8, 10, 12} {
 		for _, coverage := range []int{25, 50, 75, 100} {
 			for _, parallel := range []int{1, 4} {
 				_, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
 				adjacent := make([][]int, relationCount)
-				for index, predicate := range predicates {
-					adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
-					adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
+				for id, predicate := range predicates {
+					adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], id)
+					adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], id)
 				}
-				prefix := make([]int, 0, relationCount-1)
-				for relation := 1; relation < relationCount; relation++ {
-					prefix = append(prefix, relation)
-				}
-				for _, expansions := range []int{1, 4, 16} {
-					name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d/expansions_%02d",
-						relationCount, coverage, parallel, expansions)
-					b.Run(name+"/adjacency", func(b *testing.B) {
-						result := make([]int, 0, len(predicates))
-						b.ReportAllocs()
-						b.ResetTimer()
-						for iteration := 0; iteration < b.N; iteration++ {
-							for expansion := 0; expansion < expansions; expansion++ {
-								candidate := 0
-								result = appendJoinOrderConnectingPredicatesFromAdjacency(
-									result[:0], candidate, prefix, adjacent, predicates)
-							}
+				expansions := makeJoinOrderPredicateExpansionCases(relationCount)
+				name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d/expansions_%02d",
+					relationCount, coverage, parallel, len(expansions))
+				b.Run(name+"/adjacency", func(b *testing.B) {
+					result := make([]int, 0, len(predicates))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						for _, expansion := range expansions {
+							result = appendJoinOrderConnectingPredicatesFromAdjacency(
+								result[:0], expansion.candidate, expansion.prefix, adjacent, predicates)
 						}
-						joinOrderPredicateCollectionBenchmarkSink = result
-					})
-					b.Run(name+"/csr_build_once", func(b *testing.B) {
-						result := make([]int, 0, len(predicates))
-						b.ReportAllocs()
-						b.ResetTimer()
-						for iteration := 0; iteration < b.N; iteration++ {
-							index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
-							for expansion := 0; expansion < expansions; expansion++ {
-								candidate := 0
-								result = appendJoinOrderConnectingPredicates(
-									result[:0], candidate, prefix, index)
-							}
+					}
+					joinOrderPredicateCollectionBenchmarkSink = result
+				})
+				b.Run(name+"/csr_build_once", func(b *testing.B) {
+					result := make([]int, 0, len(predicates))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+						for _, expansion := range expansions {
+							result = appendJoinOrderConnectingPredicates(
+								result[:0], expansion.candidate, expansion.prefix, index)
 						}
 						joinOrderPredicatePairIndexBenchmarkSink = index
-						joinOrderPredicateCollectionBenchmarkSink = result
-					})
-				}
+					}
+					joinOrderPredicateCollectionBenchmarkSink = result
+				})
 			}
 		}
 	}
