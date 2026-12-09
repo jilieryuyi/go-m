@@ -1,0 +1,158 @@
+package runtime
+
+import (
+	"fmt"
+	"math/rand"
+	"testing"
+)
+
+type joinEqualityClosureTestNode struct {
+	relation int
+	key      string
+}
+
+func joinEqualityClosureReachable(edges [][2]joinEqualityClosureTestNode, from, to joinEqualityClosureTestNode) bool {
+	adjacency := make(map[joinEqualityClosureTestNode][]joinEqualityClosureTestNode)
+	for _, edge := range edges {
+		adjacency[edge[0]] = append(adjacency[edge[0]], edge[1])
+		adjacency[edge[1]] = append(adjacency[edge[1]], edge[0])
+	}
+	seen := map[joinEqualityClosureTestNode]bool{from: true}
+	queue := []joinEqualityClosureTestNode{from}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		if current == to {
+			return true
+		}
+		for _, next := range adjacency[current] {
+			if !seen[next] {
+				seen[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+	return false
+}
+
+// TestJoinOrderRedundantEqualityClosureAgainstGraphReachability compares the
+// optimizer's union-find closure with an independent BFS oracle over generated
+// equality graphs. It covers reversed edges, multiple key namespaces,
+// disconnected components, and composite predicates.
+func TestJoinOrderRedundantEqualityClosureAgainstGraphReachability(t *testing.T) {
+	rng := rand.New(rand.NewSource(0x4a6f696e))
+	keys := []string{"account_id", "region_id", "tenant_id"}
+	for trial := 0; trial < 512; trial++ {
+		prefixSize := 2 + rng.Intn(4)
+		candidate := prefixSize
+		predicates := make([]JoinOrderPredicate, 0, 16)
+		connecting := make([]int, 0, 8)
+		prefix := make([]int, prefixSize)
+		for i := range prefix {
+			prefix[i] = i
+		}
+		var oracleEdges [][2]joinEqualityClosureTestNode
+
+		add := func(leftRelation, rightRelation int, leftKeys, rightKeys []string) int {
+			index := len(predicates)
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: leftRelation, RightRelation: rightRelation,
+				LeftKeys: append([]string(nil), leftKeys...),
+				RightKeys: append([]string(nil), rightKeys...),
+			})
+			for i := range leftKeys {
+				oracleEdges = append(oracleEdges, [2]joinEqualityClosureTestNode{
+					{relation: leftRelation, key: leftKeys[i]},
+					{relation: rightRelation, key: rightKeys[i]},
+				})
+			}
+			return index
+		}
+
+		// Generate equality edges entirely inside the already joined prefix.
+		for left := 0; left < prefixSize; left++ {
+			for right := left + 1; right < prefixSize; right++ {
+				if rng.Intn(3) == 0 {
+					continue
+				}
+				width := 1 + rng.Intn(len(keys))
+				leftKeys := append([]string(nil), keys[:width]...)
+				rightKeys := append([]string(nil), leftKeys...)
+				if rng.Intn(2) == 0 {
+					leftKeys, rightKeys = rightKeys, leftKeys
+				}
+				add(left, right, leftKeys, rightKeys)
+			}
+		}
+
+		// The first edge admits the candidate into the joined prefix.
+		first := add(0, candidate, []string{keys[rng.Intn(len(keys))]}, []string{keys[rng.Intn(len(keys))]})
+		connecting = append(connecting, first)
+
+		// Extra candidate edges may be implied or may introduce independent
+		// equalities. The oracle sees only prefix edges and the first edge.
+		extraCount := 1 + rng.Intn(5)
+		for i := 0; i < extraCount; i++ {
+			relation := rng.Intn(prefixSize)
+			width := 1 + rng.Intn(len(keys))
+			leftKeys := make([]string, width)
+			rightKeys := make([]string, width)
+			for k := 0; k < width; k++ {
+				leftKeys[k] = keys[rng.Intn(len(keys))]
+				rightKeys[k] = leftKeys[k]
+			}
+			// Occasionally change one side to model a distinct equality class.
+			if rng.Intn(4) == 0 {
+				rightKeys[rng.Intn(width)] = keys[rng.Intn(len(keys))]
+			}
+			if rng.Intn(2) == 0 {
+				leftKeys, rightKeys = rightKeys, leftKeys
+			}
+			index := add(relation, candidate, leftKeys, rightKeys)
+			connecting = append(connecting, index)
+		}
+
+		// Only prefix edges and the first candidate edge establish the closure.
+		closureEdges := append([][2]joinEqualityClosureTestNode(nil), oracleEdges[:0]...)
+		for index, predicate := range predicates {
+			if index == first {
+				for i := range predicate.LeftKeys {
+					closureEdges = append(closureEdges, [2]joinEqualityClosureTestNode{
+						{relation: predicate.LeftRelation, key: predicate.LeftKeys[i]},
+						{relation: predicate.RightRelation, key: predicate.RightKeys[i]},
+					})
+				}
+				continue
+			}
+			if predicate.LeftRelation < prefixSize && predicate.RightRelation < prefixSize {
+				for i := range predicate.LeftKeys {
+					closureEdges = append(closureEdges, [2]joinEqualityClosureTestNode{
+						{relation: predicate.LeftRelation, key: predicate.LeftKeys[i]},
+						{relation: predicate.RightRelation, key: predicate.RightKeys[i]},
+					})
+				}
+			}
+		}
+
+		got := joinOrderRedundantConnectingEqualities(candidate, first, connecting, prefix, predicates)
+		if got == nil {
+			t.Fatalf("trial %d: expected a valid closure", trial)
+		}
+		for _, index := range connecting[1:] {
+			predicate := predicates[index]
+			want := true
+			for i := range predicate.LeftKeys {
+				from := joinEqualityClosureTestNode{relation: predicate.LeftRelation, key: predicate.LeftKeys[i]}
+				to := joinEqualityClosureTestNode{relation: predicate.RightRelation, key: predicate.RightKeys[i]}
+				if !joinEqualityClosureReachable(closureEdges, from, to) {
+					want = false
+					break
+				}
+			}
+			if got[index] != want {
+				t.Fatalf("trial %d predicate %d: got redundant=%v want=%v (candidate=%d, prefix=%v, edges=%v)",
+					trial, index, got[index], want, candidate, prefix, fmt.Sprint(closureEdges))
+			}
+		}
+	}
+}
