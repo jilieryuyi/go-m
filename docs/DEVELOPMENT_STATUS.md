@@ -1,3 +1,9 @@
+## P10-1777 — Append and recovery serialization
+
+Added cross-instance coverage proving an append waits while interrupted-tail recovery owns the journal lifecycle gate, then appends against the repaired committed prefix. Added a recovery-sync-failure retry test proving the already-truncated prefix remains stable and a subsequent recovery is idempotent. See `docs/P10-1777.md`.
+
+Validation has not yet been executed locally in this session.
+
 CI follow-up for P10-1776: Actions run 48399929822 reports all five jobs failed. The Jobs API returned no step details or log URLs, and fetching the unit-test job log returned HTTP 404 BlobNotFound. The failure cause therefore remains unobservable; local `go test`, race detection, and static analysis have not been run in this session. Do not treat this run as proof that the new test failed or passed.
 
 ## P10-1776 — Concurrent exact batch retries
