@@ -1,3 +1,7 @@
+## P10-1536 — Merge Join DP signature key sorting
+
+State-signature generation now gathers distinct-statistic keys and non-zero max-frequency-only keys into one reusable workspace and sorts their disjoint union once. It emits the original two independently ordered signature sections by filtering the shared order, preserving exact encoding and zero-orphan semantics. Added an exact interleaved-key fixture, repeated-workspace determinism checks, and allocation benchmarks for 0/4/16/64 orphan keys. CI runner allocation remains unavailable before execution; no tests or benchmark gains are claimed. Details: docs/P10-1536.md.
+
 ## P10-1535 — Join DP subset-map allocation and lookup reuse
 
 The transition path now keeps each destination subset map in a local variable, reusing it for signature lookup, Pareto pruning, frontier ranking, and diagnostics rather than repeatedly indexing the outer subset map. Newly created maps reserve eight entries to reduce early growth while avoiding a full 32-entry reservation for every subset. Retained replacement maps are explicitly published back to the outer state table. Existing exhaustive-oracle (96 generated seeds, 3–7 relations), permutation, Pareto, and end-to-end allocation benchmarks cover behavior. CI runner allocation remains broken before execution; no test or performance result is claimed. Details: docs/P10-1535.md.
