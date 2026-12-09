@@ -160,6 +160,16 @@ func TestJoinOrderCoverageLineageParticipatesInStateIdentityAndDominance(t *test
 	if joinOrderDPStateDominates(base, otherCoverage) || joinOrderDPStateDominates(otherCoverage, base) {
 		t.Fatal("states with different evidence coverage must not dominate one another")
 	}
+	baseSummary := summarizeJoinOrderDPState(base)
+	otherSummary := summarizeJoinOrderDPState(otherCoverage)
+	if joinOrderDPStateDominatesSummarized(base, otherCoverage, baseSummary, otherSummary) ||
+		joinOrderDPStateDominatesSummarized(otherCoverage, base, otherSummary, baseSummary) {
+		t.Fatal("summarized Pareto path ignored evidence coverage")
+	}
+	if joinOrderDPStateDominatesMeasured(base, otherCoverage, nil) ||
+		joinOrderDPStateDominatesMeasured(otherCoverage, base, nil) {
+		t.Fatal("measured Pareto path ignored evidence coverage")
+	}
 }
 
 func TestJoinOrderTransitionEvidenceCoverageUsesConservativeInputMinimum(t *testing.T) {
