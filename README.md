@@ -9,6 +9,7 @@
 - [P10-1383 — Guard fingerprint grouping against value conflation](docs/P10-1383.md)
 - [P10-1384 — Validate nested fingerprint ownership and density workloads](docs/P10-1384.md)
 - [P10-1385 — Expand nested fingerprint invariants and scale benchmarks](docs/P10-1385.md)
+- [P10-1396 — Verify planner diagnostics transparency and measure overhead](docs/P10-1396.md)
 - [P10-1395 — Real planner workload benchmark](docs/P10-1395.md)
 - [P10-1394 — Flat grouping allocation refinement](docs/P10-1394.md)
 - [P10-1393 — Flat Pareto compatibility groups](docs/P10-1393.md)
