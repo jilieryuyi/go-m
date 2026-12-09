@@ -1,3 +1,13 @@
+## P10-1356 — Deterministic batch Join feedback quality assessment
+
+Added a side-effect-free batch API for stage feedback quality. Per-stage assessments
+are returned in stable fingerprint order with machine-readable rejection reasons
+and aggregate counts by reason. Duplicate stage fingerprints and malformed
+entries fail explicitly; the input batch is not mutated. This adds diagnostics
+only and does not change planner acceptance or defaults. Tests were authored but
+Go execution, race, vet, and benchmark validation remain unverified.
+See `docs/P10-1356.md`.
+
 ## P10-1319 — Include summary construction in Pareto benchmark comparisons
 
 Extended cached-summary benchmarks with a per-comparison summary-construction
