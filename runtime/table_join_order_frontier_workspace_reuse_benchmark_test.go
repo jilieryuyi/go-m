@@ -27,11 +27,10 @@ func joinOrderFrontierWorkspaceBenchmarkStates(count, distinct int) []joinOrderD
 				"region": uint64(1 + (i*5)%int(rows)),
 			},
 		}
-		// Repeated signatures model duplicate-heavy frontiers while retaining
-		// varying cost/order data for the winner-selection path.
+		// Exact repeated states model duplicate-heavy frontiers and exercise
+		// signature lookup without inventing partial duplicates.
 		if i >= distinct {
-			states[i].distinct["customer"] = states[i%distinct].distinct["customer"]
-			states[i].distinct["region"] = states[i%distinct].distinct["region"]
+			states[i] = states[i%distinct]
 		}
 	}
 	return states
