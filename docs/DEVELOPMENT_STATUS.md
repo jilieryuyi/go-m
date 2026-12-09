@@ -2347,3 +2347,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderStatsOverlayProbePreservesParentAndZeroValuePresence` to cover overridden values, newly added zero values, inherited zero values, missing keys, materialization, and parent immutability.
 - The probe is intentionally not wired into production. Overlay lookup may avoid cloning, but signature generation and map-wide statistics operations can force materialization or add per-key parent/delta probes. Adoption requires end-to-end planner benchmarks, not an isolated allocation claim.
 - Go tests and benchmark execution remain pending; no performance result is claimed.
+
+
+## P10-1588 — Avoid over-reserving duplicate frequency-stat keys
+
+- The Copy-on-Write branch map for maximum-frequency statistics previously reserved `len(MaxKeyFrequency) + len(KeyFrequencyHistogram)`. These metadata sources often contain the same key identities, so this could reserve capacity for duplicate keys that are never inserted.
+- Added `joinOrderMaxFrequencyStatsCapacity` to count the union of key identities, and compute that capacity once per candidate transition before the lazy map clone.
+- Added `TestJoinOrderMaxFrequencyStatsCapacityCountsUniqueKeys` for overlapping, disjoint, and empty metadata sets.
+- This reduces capacity overestimation without changing the map contents, key presence, estimates, or branch-isolation behavior. The overlay remains benchmark-only pending end-to-end evidence.
+- Validation is still pending. The P10-1587 workflow reported all five jobs failed, but GitHub exposed no step summaries and each job-log request returned 404; no Go-specific failure cause could be confirmed.
