@@ -1979,3 +1979,89 @@ func TestOptimizeInnerJoinOrderMatchesExhaustiveOracleAcrossGraphShapes(t *testi
 		})
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderExactHistogramAcrossConnectedGraphShapes(t *testing.T) {
+	// The final exact cardinality is the sum of the per-value frequency
+	// products: 3*2*5*4 + 2*4*2*4 = 184. Every connected left-deep order
+	// must preserve the same value distribution, regardless of graph shape.
+	base := []JoinOrderRelation{
+		{Name: "alpha", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "B": 2}}},
+		{Name: "bravo", Rows: 6, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2, "B": 4}}},
+		{Name: "charlie", Rows: 7, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 5, "B": 2}}},
+		{Name: "delta", Rows: 8, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 4, "B": 4}}},
+	}
+	graphs := []struct {
+		name  string
+		edges [][2]int
+	}{
+		{name: "chain", edges: [][2]int{{0, 1}, {1, 2}, {2, 3}}},
+		{name: "star", edges: [][2]int{{0, 1}, {0, 2}, {0, 3}}},
+		{name: "cycle", edges: [][2]int{{0, 1}, {1, 2}, {2, 3}, {3, 0}}},
+		{name: "branched", edges: [][2]int{{0, 1}, {0, 2}, {2, 3}}},
+	}
+	permutations := [][]int{
+		{0, 1, 2, 3}, {0, 1, 3, 2}, {0, 2, 1, 3}, {0, 2, 3, 1},
+		{0, 3, 1, 2}, {0, 3, 2, 1}, {1, 0, 2, 3}, {1, 0, 3, 2},
+		{1, 2, 0, 3}, {1, 2, 3, 0}, {1, 3, 0, 2}, {1, 3, 2, 0},
+		{2, 0, 1, 3}, {2, 0, 3, 1}, {2, 1, 0, 3}, {2, 1, 3, 0},
+		{2, 3, 0, 1}, {2, 3, 1, 0}, {3, 0, 1, 2}, {3, 0, 2, 1},
+		{3, 1, 0, 2}, {3, 1, 2, 0}, {3, 2, 0, 1}, {3, 2, 1, 0},
+	}
+	for graphIndex, graph := range graphs {
+		t.Run(graph.name, func(t *testing.T) {
+			for permutationIndex, permutation := range permutations {
+				t.Run(fmt.Sprint(permutation), func(t *testing.T) {
+					relations := make([]JoinOrderRelation, len(permutation))
+					oldToNew := make([]int, len(permutation))
+					for newIndex, oldIndex := range permutation {
+						relations[newIndex] = base[oldIndex]
+						oldToNew[oldIndex] = newIndex
+					}
+					predicates := make([]JoinOrderPredicate, len(graph.edges))
+					for i, edge := range graph.edges {
+						left, right := oldToNew[edge[0]], oldToNew[edge[1]]
+						if (graphIndex+permutationIndex+i)%2 == 1 {
+							left, right = right, left
+						}
+						predicates[i] = JoinOrderPredicate{
+							LeftRelation: left, RightRelation: right,
+							LeftKey: "k", RightKey: "k",
+						}
+					}
+					if permutationIndex%2 == 1 {
+						for left, right := 0, len(predicates)-1; left < right; left, right = left+1, right-1 {
+							predicates[left], predicates[right] = predicates[right], predicates[left]
+						}
+					}
+					plan, err := OptimizeInnerJoinOrder(relations, predicates)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := plan.EstimatedRowsAfterStep[len(plan.EstimatedRowsAfterStep)-1]; got != 184 {
+						t.Fatalf("exact four-way histogram result=%d, want 184; order=%v estimates=%v",
+							got, plan.RelationOrder, plan.EstimatedRowsAfterStep)
+					}
+					if plan.UsedHeuristic {
+						t.Fatalf("complete exact histograms became heuristic; order=%v evidence=%v",
+							plan.RelationOrder, plan.CardinalityEvidenceAfterStep)
+					}
+					for step, evidence := range plan.CardinalityEvidenceAfterStep {
+						if evidence != JoinCardinalityEvidenceExact {
+							t.Fatalf("step %d evidence=%s, want exact; plan=%+v", step, evidence, plan)
+						}
+					}
+					for step, exact := range plan.EstimatedJoinSkewIsExactAfterStep {
+						if !exact {
+							t.Fatalf("step %d lost exact skew provenance; plan=%+v", step, plan)
+						}
+					}
+				})
+			}
+		})
+	}
+}
