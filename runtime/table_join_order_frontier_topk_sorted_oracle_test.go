@@ -164,6 +164,7 @@ func TestJoinOrderFrontierTopKPermutationInvariant(t *testing.T) {
 	for index := range stableRank {
 		stableRank[index] = (index * 29) % 37
 	}
+	workspace := new(joinOrderSignatureWorkspace)
 	for _, count := range []int{17, 65, 129, 257} {
 		candidates := joinOrderFrontierRetentionOracleFixture(count)
 		for _, limit := range []int{1, 4, 16, 32, 64} {
@@ -177,9 +178,21 @@ func TestJoinOrderFrontierTopKPermutationInvariant(t *testing.T) {
 					})
 					name := fmt.Sprintf("count-%d/limit-%d/baseline-%t/seed-%d",
 						count, limit, reserveBaseline, seed)
-					t.Run(name, func(t *testing.T) {
+					t.Run(name+"/ranked-source", func(t *testing.T) {
 						got := retainJoinOrderDPFrontierGeneratedWithStableRank(
 							joinOrderFrontierCandidateSource{ranked: input},
+							limit, reserveBaseline, stableRank,
+						)
+						assertJoinOrderFrontierMatchesOracle(t, got, want)
+					})
+
+					states := make([]joinOrderDPState, len(input))
+					for index := range input {
+						states[index] = input[index].state
+					}
+					t.Run(name+"/state-source-reused-workspace", func(t *testing.T) {
+						got := retainJoinOrderDPFrontierGeneratedWithStableRank(
+							joinOrderFrontierCandidateSource{states: states, workspace: workspace},
 							limit, reserveBaseline, stableRank,
 						)
 						assertJoinOrderFrontierMatchesOracle(t, got, want)
