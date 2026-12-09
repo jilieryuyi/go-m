@@ -158,7 +158,9 @@ func TestJoinOrderFrontierRegretAcrossStatisticsConfidence(t *testing.T) {
 				left := rows / 2
 				right := rows - left
 				exactRelations[i].DistinctKeys = map[string]uint64{"k": 2}
-				exactRelations[i].MaxKeyFrequency = map[string]uint64{"k": maxUint64(left, right)}
+				maxFrequency := left
+				if right > maxFrequency { maxFrequency = right }
+				exactRelations[i].MaxKeyFrequency = map[string]uint64{"k": maxFrequency}
 				exactRelations[i].KeyFrequencyByValue = map[string]map[string]uint64{
 					"k": {"left": left, "right": right},
 				}
