@@ -84,3 +84,39 @@ func TestOptimizeInnerJoinOrderUsesJointNDVReductionRatio(t *testing.T) {
 		t.Fatalf("partially correlated equality estimate = %d, want %d", got, want)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicateOrder(t *testing.T) {
+	const joint = "region\x1fsegment"
+	makeRelation := func(name string, jointNDV uint64) JoinOrderRelation {
+		return JoinOrderRelation{
+			Name: name,
+			Rows: 100,
+			DistinctKeys: map[string]uint64{
+				"region": 10,
+				"segment": 10,
+				joint: jointNDV,
+			},
+		}
+	}
+	relations := []JoinOrderRelation{makeRelation("left", 50), makeRelation("right", 50)}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "region", RightKey: "region"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "segment", RightKey: "segment"},
+	}
+	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reversed := []JoinOrderPredicate{predicates[1], predicates[0]}
+	reordered, err := OptimizeInnerJoinOrder(relations, reversed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := reordered.EstimatedRowsAfterStep[0], baseline.EstimatedRowsAfterStep[0]; got != want {
+		t.Fatalf("reversing predicates changed joint-NDV estimate: got %d, want %d", got, want)
+	}
+	if got, want := reordered.EstimatedRowsAfterStep[0], uint64(200); got != want {
+		t.Fatalf("reordered joint-NDV estimate = %d, want %d", got, want)
+	}
+}
