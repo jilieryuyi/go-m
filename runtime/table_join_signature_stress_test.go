@@ -496,6 +496,7 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 			for key := range linearKept {
 				keys = append(keys, key)
 			}
+			sort.Strings(keys)
 			key := keys[rng.Intn(len(keys))]
 			candidate = joinOrderDPRankedState{signature: key, state: linearKept[key]}
 		}
@@ -537,49 +538,64 @@ func TestJoinOrderFrontierReservationHeapMatchesLinearSemantics(t *testing.T) {
 }
 
 func BenchmarkJoinOrderFrontierEvictionStrategies(b *testing.B) {
-	for _, count := range []int{8, 16, 32, 64, 128, 256} {
-		states := make(map[string]joinOrderDPState, count)
-		for i := 0; i < count; i++ {
-			states[fmt.Sprintf("state-%04d", i)] = joinOrderDPState{
-				work: uint64((i * 7919) % 100003), feedbackApplied: true,
-			}
-		}
-		less := func(left, right joinOrderDPRankedState) bool {
-			if left.state.work != right.state.work {
-				return left.state.work < right.state.work
-			}
-			return left.signature < right.signature
-		}
-		b.Run(fmt.Sprintf("linear/frontier_%d", count), func(b *testing.B) {
-			b.ReportAllocs()
-			for n := 0; n < b.N; n++ {
-				remaining := make(map[string]joinOrderDPState, len(states))
-				for key, state := range states {
-					remaining[key] = state
+	for _, count := range []int{16, 64, 256} {
+		for _, baselinePercent := range []int{0, 50, 90} {
+			states := make(map[string]joinOrderDPState, count)
+			eligible := 0
+			for i := 0; i < count; i++ {
+				feedbackApplied := i*100/count >= baselinePercent
+				if feedbackApplied {
+					eligible++
 				}
-				for evictions := 0; evictions < 8 && len(remaining) > 0; evictions++ {
-					var worst joinOrderDPRankedState
-					worstKey := ""
-					hasWorst := false
-					for key, state := range remaining {
-						item := joinOrderDPRankedState{signature: key, state: state}
-						if !hasWorst || less(worst, item) {
-							worst, worstKey, hasWorst = item, key, true
+				states[fmt.Sprintf("state-%04d", i)] = joinOrderDPState{
+					work: uint64((i * 7919) % 100003), feedbackApplied: feedbackApplied,
+				}
+			}
+			less := func(left, right joinOrderDPRankedState) bool {
+				if left.state.work != right.state.work {
+					return left.state.work < right.state.work
+				}
+				return left.signature < right.signature
+			}
+			for _, evictionCount := range []int{1, 8, 32} {
+				name := fmt.Sprintf("frontier_%d/baseline_%d/evictions_%d", count, baselinePercent, evictionCount)
+				b.Run("linear/"+name, func(b *testing.B) {
+					b.ReportAllocs()
+					for n := 0; n < b.N; n++ {
+						remaining := make(map[string]joinOrderDPState, len(states))
+						for key, state := range states {
+							remaining[key] = state
+						}
+						for evictions := 0; evictions < evictionCount && evictions < eligible; evictions++ {
+							var worst joinOrderDPRankedState
+							worstKey := ""
+							hasWorst := false
+							for key, state := range remaining {
+								if !state.feedbackApplied {
+									continue
+								}
+								item := joinOrderDPRankedState{signature: key, state: state}
+								if !hasWorst || less(worst, item) {
+									worst, worstKey, hasWorst = item, key, true
+								}
+							}
+							if hasWorst {
+								delete(remaining, worstKey)
+							}
 						}
 					}
-					delete(remaining, worstKey)
-				}
+				})
+				b.Run("heap/"+name, func(b *testing.B) {
+					b.ReportAllocs()
+					for n := 0; n < b.N; n++ {
+						heap := newJoinOrderFrontierEvictionHeap(states, true, less)
+						for evictions := 0; evictions < evictionCount && evictions < eligible; evictions++ {
+							heap.popWorst()
+						}
+					}
+				})
 			}
-		})
-		b.Run(fmt.Sprintf("heap/frontier_%d", count), func(b *testing.B) {
-			b.ReportAllocs()
-			for n := 0; n < b.N; n++ {
-				heap := newJoinOrderFrontierEvictionHeap(states, false, less)
-				for evictions := 0; evictions < 8; evictions++ {
-					heap.popWorst()
-				}
-			}
-		})
+		}
 	}
 }
 
