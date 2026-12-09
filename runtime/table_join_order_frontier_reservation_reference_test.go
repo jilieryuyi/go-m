@@ -920,6 +920,7 @@ func TestJoinOrderReservationUniformWinnerStagesMatchReference(t *testing.T) {
 		for keyIndex := 0; keyIndex < 128; keyIndex++ {
 			key := fmt.Sprintf("uniform-key-%03d", keyIndex)
 			state := candidates[17].state
+			state.rows = math.MaxUint64
 			state.distinct[key] = 1 << 40
 			state.maxFrequency[key] = 1
 			candidates[17].state = state
@@ -928,6 +929,7 @@ func TestJoinOrderReservationUniformWinnerStagesMatchReference(t *testing.T) {
 			for keyIndex := 0; keyIndex < 128; keyIndex++ {
 				key := fmt.Sprintf("uniform-key-%03d", keyIndex)
 				state := candidates[29].state
+				state.rows = math.MaxUint64
 				state.distinct[key] = 1 << 39
 				state.maxFrequency[key] = 1
 				candidates[29].state = state
