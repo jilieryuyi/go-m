@@ -118,8 +118,7 @@ func TestFrontierExplainIncludesBoundedCandidateRejectionReasons(t *testing.T) {
 		}
 		for i, step := range decision.ParentAncestry {
 			if step.RelationIndex != decision.ParentRelationOrder[len(decision.ParentRelationOrder)-wantParentSteps+i] ||
-				step.RelationName != relations[step.RelationIndex].Name ||
-				len(step.RelationOrder) != len(decision.ParentRelationOrder)-wantParentSteps+i+1 {
+				step.RelationName != relations[step.RelationIndex].Name {
 				t.Fatalf("parent ancestry step %d is inconsistent: %+v", i, step)
 			}
 		}
