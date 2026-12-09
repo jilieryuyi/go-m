@@ -1,3 +1,4 @@
+- [P10-1702 — Overflow-safe discarded-signature cache sizing](docs/P10-1702.md)
 - [P10-1701 — CI runner recovery and validation gate](docs/P10-1701.md)
 - [P10-1697 — Discarded Signature FIFO eviction stress](docs/P10-1697.md)
 - [P10-1700 — Nullable Record.FieldOrDefault semantics](docs/P10-1700.md)
