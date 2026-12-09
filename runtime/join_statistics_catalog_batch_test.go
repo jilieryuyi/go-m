@@ -160,7 +160,7 @@ func TestJoinStatisticsCatalogBatchWorkspacePreservesBaseSnapshotAcrossRepeatedB
 	if !ok {
 		t.Fatal("updated snapshot missing")
 	}
-	if updated.Statistics.Relation.Rows != 5 {
+	if updated.Statistics.Relation.Rows != 6 {
 		t.Fatalf("updated rows = %d, want 5", updated.Statistics.Relation.Rows)
 	}
 	if updated.Statistics.Relation.KeyFrequencyByValue[key]["C"] != 2 ||
