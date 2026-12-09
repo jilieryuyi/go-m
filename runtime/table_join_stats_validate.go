@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 )
 
 // ValidateTableJoinStatistics checks that every declared complete key vector
@@ -18,6 +19,9 @@ func ValidateTableJoinStatistics(statistics TableJoinStatistics) error {
 		for _, column := range vector {
 			if column == "" {
 				return fmt.Errorf("complete key vector %d contains an empty column", index)
+			}
+			if strings.Contains(column, "\x1f") {
+				return fmt.Errorf("complete key vector %d column %q contains the reserved composite-key separator", index, column)
 			}
 		}
 		key := joinOrderKeyName(vector)
