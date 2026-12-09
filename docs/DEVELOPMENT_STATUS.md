@@ -1,5 +1,9 @@
 ## P10-1450 — Mutually exclusive Join predicate indexes
 
+Removed duplicate index construction from dense Join graphs. Predicate validation now counts relation degrees in a fixed-size stack array. After density dispatch, dense graphs build only the CSR pair index; sparse graphs build only adjacency lists. Connectivity validation reuses the selected representation. Added AdjacencyIndexBuilds diagnostics and a regression assertion that exactly one index family is constructed. Added a fair build-plus-collection benchmark comparing adjacency, CSR, and hybrid dispatch across relation counts, pair coverage, and parallel predicate counts. Test and benchmark execution remains pending because GitHub-hosted jobs continue to fail before runner startup; no speedup is claimed. Details: docs/P10-1450.md.
+
+## P10-1450 — Mutually exclusive Join predicate indexes
+
 Removed duplicate index construction from dense Join graphs. Predicate validation now counts relation degrees in a fixed-size stack array. After density dispatch, dense graphs build only the CSR pair index; sparse graphs build only adjacency lists. Connectivity validation reuses the selected representation rather than requiring adjacency lists on every path. Added AdjacencyIndexBuilds diagnostics and strengthened the collection diagnostics test to assert exactly one index family is constructed. Focused/full execution and benchmarks remain pending on a functioning Go runner; no performance gain is claimed without measurements. Details: docs/P10-1450.md.
 
 ## P10-1449 — Dense CSR topology plan stability
