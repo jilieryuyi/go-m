@@ -1057,3 +1057,69 @@ func TestJoinOrderReservationSmallDistinctWinnerSetMatchesReference(t *testing.T
 	}
 }
 
+// TestJoinOrderReservationManyDistinctWinnerIndexesPermutationInvariant
+// verifies that source-index deduplication and Signature-cache promotion do
+// not depend on the iteration order of the candidate source. Every key has a
+// distinct NDV/skew winner; duplicate states force Signature-level dedup to
+// remain independently relevant after source-index deduplication.
+func TestJoinOrderReservationManyDistinctWinnerIndexesPermutationInvariant(t *testing.T) {
+	const (
+		candidateCount = 160
+		keyCount = 64
+		permutations = 12
+	)
+	candidates := make([]joinOrderDPRankedState, candidateCount)
+	for index := range candidates {
+		state := joinOrderDPState{
+			work: uint64(1 + index%23),
+			rows: math.MaxUint64,
+			order: []int{index % 19, (index*11 + 3) % 19},
+			confidenceLineage: uint16(index % 8),
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+			feedbackApplied: index != 0,
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("permuted-winner-key-%03d", keyIndex)
+			state.distinct[key] = uint64(100 + index)
+			state.maxFrequency[key] = math.MaxUint64
+			if index == keyIndex*2 {
+				state.distinct[key] = 1 << 40
+				state.maxFrequency[key] = 1
+			}
+		}
+		candidates[index] = joinOrderDPRankedState{state: state}
+		candidates[index].signature = joinOrderStateSignature(state)
+	}
+	// Add exact duplicate states at different source indexes. They must be
+	// deduplicated by Signature without changing the selected frontier.
+	for index := keyCount * 2; index < candidateCount; index++ {
+		source := index - keyCount*2
+		candidates[index] = candidates[source]
+	}
+	candidates[0].state.feedbackApplied = false
+	candidates[0].signature = joinOrderStateSignature(candidates[0].state)
+
+	random := rand.New(rand.NewSource(0x1642))
+	for permutation := 0; permutation < permutations; permutation++ {
+		order := random.Perm(candidateCount)
+		shuffled := make([]joinOrderDPRankedState, candidateCount)
+		for index, sourceIndex := range order {
+			shuffled[index] = candidates[sourceIndex]
+		}
+		for _, capacity := range []int{8, 32, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				want := referenceJoinOrderReservation(shuffled, capacity, reserveBaseline, nil)
+				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{ranked: shuffled},
+					capacity, reserveBaseline, nil,
+				)
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("permutation=%d capacity=%d baseline=%t: shuffled source differs from independent reference",
+						permutation, capacity, reserveBaseline)
+				}
+			}
+		}
+	}
+}
+
