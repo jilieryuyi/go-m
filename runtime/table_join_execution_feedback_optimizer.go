@@ -116,10 +116,25 @@ func OptimizeInnerJoinOrderWithRepositoryFeedback(
 	}
 	result.FeedbackDiagnostics = diagnostics
 	result.DiagnosticSummary = summary
-	for _, diagnostic := range diagnostics {
-		if diagnostic.EffectiveWeightPercent > 0 {
-			result.AppliedStageFeedbackCount++
+	for i := range diagnostics {
+		diagnostic := &diagnostics[i]
+		if diagnostic.EffectiveWeightPercent == 0 || diagnostic.MatchedPlanStage < 0 ||
+			diagnostic.MatchedPlanStage >= len(stageFeedback) {
+			continue
 		}
+		accuracy, exists := result.AccuracyByStage[diagnostic.StageFingerprint]
+		if !exists {
+			diagnostic.RejectedByAccuracy = true
+			continue
+		}
+		diagnostic.OptimizerWeightPercent = joinOrderAdaptiveConfidenceWeight(
+			diagnostic.EffectiveWeightPercent, accuracy, adaptivePolicy,
+		)
+		if diagnostic.OptimizerWeightPercent == 0 {
+			diagnostic.RejectedByAccuracy = true
+			continue
+		}
+		result.AppliedStageFeedbackCount++
 	}
 	if result.AppliedStageFeedbackCount == 0 {
 		result.Reason = "all retained stage feedback was rejected by freshness or weight gates"
