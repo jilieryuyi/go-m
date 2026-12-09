@@ -444,7 +444,7 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 	})
 	args := []Value{record, ListValue(TextValue("a"))}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 231)
+	limited := NewEvaluationContextWithLimits(nil, 10, 223)
 	if _, err := reorderRecordFields(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short reorder error = %v, want byte limit", err)
 	}
@@ -452,11 +452,11 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 		t.Fatalf("rejected reorder consumed %d bytes, want only the completed field snapshot reservation 32", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 232)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 224)
 	result, err := reorderRecordFields(args, allowed)
 	if err != nil { t.Fatalf("exact-budget reorder: %v", err) }
-	if got := allowed.BytesConsumed(); got != 232 {
-		t.Fatalf("exact-budget reorder consumed %d bytes, want 232", got)
+	if got := allowed.BytesConsumed(); got != 224 {
+		t.Fatalf("exact-budget reorder consumed %d bytes, want 224", got)
 	}
 	if got, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "1" {
 		t.Fatalf("reordered field = %v found=%v err=%v", got, found, fieldErr)
@@ -894,6 +894,18 @@ func TestRecordTableRoundTripDeterministicGeneratedRecords(t *testing.T) {
 	}
 }
 
+
+func TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames(t *testing.T) {
+	source := recordValueMustForP10682(RecordField{Name:"a", Value:NumberFromInt64(1)})
+	for _, policy := range []string{"Ignore", "UseNull"} {
+		t.Run(policy, func(t *testing.T) {
+			args := []Value{source, ListValue(TextValue("missing"), TextValue("missing")), TextValue(policy)}
+			if _, err := reorderRecordFields(args, NewEvaluationContext()); err == nil {
+				t.Fatalf("ReorderFields accepted duplicate missing names under %s", policy)
+			}
+		})
+	}
+}
 
 func TestRecordReorderFieldsLargeReverseOrder(t *testing.T) {
 	const count = 4096
