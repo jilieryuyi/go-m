@@ -518,3 +518,6 @@ CI follow-up for P10-1806: Actions run 48409618275 completed with all five jobs 
 ## P10-1807 — Process death after atomic compaction rename
 
 Added a Linux subprocess crash-boundary test that kills the compaction process after atomic rename but before directory Sync, while it still owns the shared lifecycle gate. A fresh repository must reopen the replaced journal and recover the expected newest two-record suffix. The test explicitly covers process death/visibility, not power-loss durability. See `docs/P10-1807.md`. Local test/race/vet execution remains pending.
+
+
+P10-1807 follow-up: extended the post-rename process-death regression beyond initial reopen. After recovery of the visible compacted journal, the test appends the next sequence, compacts again, and performs a second reopen to verify the newest two-record suffix. This checks that the compacted sequence boundary remains appendable across repeated restarts. See `docs/P10-1807.md`.
