@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
+	"unsafe"
 )
 
 func TestP10682RecordHasFieldsConformance(t *testing.T) {
@@ -105,6 +107,49 @@ func TestP10682RecordFieldNamesDoesNotForceFieldValues(t *testing.T) {
 	second, secondOK := names[1].Text()
 	if !firstOK || !secondOK || first != "first" || second != "second" {
 		t.Fatalf("field names = %v, want [first second]", names)
+	}
+	if calls != 0 {
+		t.Fatalf("FieldNames forced %d field values, want 0", calls)
+	}
+}
+
+
+func TestRecordFieldNamesReservesOutputBeforeAllocation(t *testing.T) {
+	calls := 0
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(2), nil
+		})},
+	})
+
+	wantBytes := int64(2) * int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, wantBytes-1)
+	if _, err := recordFieldNames([]Value{record}, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short FieldNames error = %v, want byte-limit error", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected FieldNames = %d, want 0", got)
+	}
+	if calls != 0 {
+		t.Fatalf("FieldNames forced %d field values, want 0", calls)
+	}
+
+	admitted := NewEvaluationContextWithLimits(nil, 10, wantBytes)
+	result, err := recordFieldNames([]Value{record}, admitted)
+	if err != nil {
+		t.Fatalf("exact-budget FieldNames: %v", err)
+	}
+	names, ok := result.List()
+	if !ok || len(names) != 2 || names[0].String() != ""first"" || names[1].String() != ""second"" {
+		t.Fatalf("FieldNames result = %v, want {"first", "second"}", result)
+	}
+	if got := admitted.BytesConsumed(); got != wantBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, wantBytes)
 	}
 	if calls != 0 {
 		t.Fatalf("FieldNames forced %d field values, want 0", calls)
