@@ -17,6 +17,32 @@ type JoinOrderFrontierCandidateDecision struct {
 	EstimatedWork uint64 `json:"estimatedWork"`
 	Reason string `json:"reason"`
 	DominatedBySignature string `json:"dominatedBySignature,omitempty"`
+	ParentSignature string `json:"parentSignature,omitempty"`
+	ParentRelationOrder []int `json:"parentRelationOrder,omitempty"`
+	ParentEstimatedRows uint64 `json:"parentEstimatedRows,omitempty"`
+	ParentEstimatedWork uint64 `json:"parentEstimatedWork,omitempty"`
+	AddedRelationIndex int `json:"addedRelationIndex"`
+	PredicateIndexes []int `json:"predicateIndexes,omitempty"`
+	Rank int `json:"rank,omitempty"`
+	RetentionBudget int `json:"retentionBudget,omitempty"`
+}
+
+func joinOrderCandidateLineageDecisionFields(lineage *joinOrderDPLineage) JoinOrderFrontierCandidateDecision {
+	decision := JoinOrderFrontierCandidateDecision{AddedRelationIndex: -1}
+	if lineage == nil { return decision }
+	decision.AddedRelationIndex = lineage.relationIndex
+	decision.PredicateIndexes = append([]int(nil), lineage.predicateIndexes...)
+	if lineage.parent == nil { return decision }
+	decision.ParentSignature = lineage.parent.signature
+	decision.ParentEstimatedRows = lineage.parent.rows
+	decision.ParentEstimatedWork = lineage.parent.work
+	nodes := make([]int, 0, 12)
+	for node := lineage.parent; node != nil; node = node.parent {
+		nodes = append(nodes, node.relationIndex)
+	}
+	decision.ParentRelationOrder = make([]int, len(nodes))
+	for i := range nodes { decision.ParentRelationOrder[i] = nodes[len(nodes)-1-i] }
+	return decision
 }
 
 func recordJoinOrderFrontierCandidateDecision(diagnostics *joinOrderFrontierDiagnostics, decision JoinOrderFrontierCandidateDecision) {
