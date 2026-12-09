@@ -1,3 +1,11 @@
+## P10-1371 — Join decision graph self-edge regression
+
+Fixed a builder/validator contract gap: repeated signatures in lineage or
+ancestry no longer produce self-referential edges. Such edges are omitted and
+counted in `OmittedEdges`; external self-loop graphs remain invalid. Added
+regression tests for analyzer rejection and builder validity. Tests remain
+unverified pending CI. Details: `docs/P10-1371.md`.
+
 ## P10-1370 — Join decision graph self-edge validation
 
 The public graph validator now rejects self-referential edges across all
