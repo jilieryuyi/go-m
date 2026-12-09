@@ -359,14 +359,14 @@ func TestJoinOrderStatsCopyOnWritePreservesParentState(t *testing.T) {
 	}
 
 	// Writing the same value must preserve sharing and avoid a private copy.
-	setJoinOrderStatsValue(&current, parent, "unchanged", 7)
+	setJoinOrderStatsValue(&current, parent, "unchanged", 7, 0)
 	if current != nil {
 		t.Fatal("unchanged value unexpectedly allocated a branch map")
 	}
 
 	// The first real mutation copies the parent; later writes stay branch-local.
-	setJoinOrderStatsValue(&current, parent, "changed", 3)
-	setJoinOrderStatsValue(&current, parent, "added", 5)
+	setJoinOrderStatsValue(&current, parent, "changed", 3, 0)
+	setJoinOrderStatsValue(&current, parent, "added", 5, 0)
 	if parent["changed"] != 11 {
 		t.Fatalf("parent map was mutated: changed=%d", parent["changed"])
 	}
@@ -383,10 +383,10 @@ func TestJoinOrderStatsCopyOnWriteSiblingBranchesRemainIsolated(t *testing.T) {
 	parent := map[string]uint64{"shared": 9, "left": 4, "right": 6}
 	var leftBranch, rightBranch map[string]uint64
 
-	setJoinOrderStatsValue(&leftBranch, parent, "left", 2)
-	setJoinOrderStatsValue(&leftBranch, parent, "left-only", 3)
-	setJoinOrderStatsValue(&rightBranch, parent, "right", 1)
-	setJoinOrderStatsValue(&rightBranch, parent, "right-only", 5)
+	setJoinOrderStatsValue(&leftBranch, parent, "left", 2, 0)
+	setJoinOrderStatsValue(&leftBranch, parent, "left-only", 3, 0)
+	setJoinOrderStatsValue(&rightBranch, parent, "right", 1, 0)
+	setJoinOrderStatsValue(&rightBranch, parent, "right-only", 5, 0)
 
 	if parent["left"] != 4 || parent["right"] != 6 {
 		t.Fatalf("parent mutated by child branch: %#v", parent)
