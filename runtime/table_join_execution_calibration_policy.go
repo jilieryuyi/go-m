@@ -10,6 +10,10 @@ import (
 type JoinExecutionCalibrationPolicy struct {
 	MinSamples int
 	MaxRelativeSpreadPercent uint64
+	// MaxMedianRelativeErrorPercent is an optional guardrail comparing the
+	// observed median with the optimizer estimate. Zero disables this gate.
+	// A large error is diagnostic by default, not proof of unreliable feedback.
+	MaxMedianRelativeErrorPercent uint64
 }
 
 // JoinExecutionCalibrationAssessment records whether a calibration is suitable
@@ -25,6 +29,9 @@ type JoinExecutionCalibrationAssessment struct {
 	MinRowsAfterStep []uint64
 	MaxRowsAfterStep []uint64
 	RelativeSpreadPercent []uint64
+	// MedianRelativeErrorPercent is abs(observed median - estimate) /
+	// max(estimate, 1), rounded up to an integer percentage.
+	MedianRelativeErrorPercent []uint64
 }
 
 // AssessJoinExecutionCalibration checks sample sufficiency and per-stage
@@ -36,6 +43,9 @@ func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutio
 	}
 	if policy.MaxRelativeSpreadPercent > 10000 {
 		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration maximum spread percent must not exceed 10000")
+	}
+	if policy.MaxMedianRelativeErrorPercent > 1000000 {
+		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration maximum median relative error percent must not exceed 1000000")
 	}
 	if calibration.PlanID == "" {
 		return JoinExecutionCalibrationAssessment{}, fmt.Errorf("Join calibration requires a plan identity")
@@ -66,6 +76,7 @@ func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutio
 		MinRowsAfterStep: append([]uint64(nil), calibration.MinRowsAfterStep...),
 		MaxRowsAfterStep: append([]uint64(nil), calibration.MaxRowsAfterStep...),
 		RelativeSpreadPercent: make([]uint64, stageCount),
+		MedianRelativeErrorPercent: make([]uint64, stageCount),
 	}
 	if calibration.SampleCount < policy.MinSamples {
 		out.Reason = fmt.Sprintf("insufficient independent executions: got %d, require %d", calibration.SampleCount, policy.MinSamples)
@@ -87,6 +98,32 @@ func AssessJoinExecutionCalibration(plan JoinOrderPlan, calibration JoinExecutio
 		if !quotient.IsUint64() { out.RelativeSpreadPercent[i] = ^uint64(0) } else { out.RelativeSpreadPercent[i] = quotient.Uint64() }
 		if out.RelativeSpreadPercent[i] > policy.MaxRelativeSpreadPercent {
 			out.Reason = fmt.Sprintf("stage %d execution spread %d%% exceeds policy limit %d%%", i+1, out.RelativeSpreadPercent[i], policy.MaxRelativeSpreadPercent)
+			return out, nil
+		}
+
+		estimate := plan.EstimatedRowsAfterStep[i]
+		observed := calibration.MedianRowsAfterStep[i]
+		errorRows := estimate
+		if observed > estimate {
+			errorRows = observed - estimate
+		} else {
+			errorRows = estimate - observed
+		}
+		errorDenominator := estimate
+		if errorDenominator == 0 { errorDenominator = 1 }
+		errorNumerator := new(big.Int).Mul(new(big.Int).SetUint64(errorRows), big.NewInt(100))
+		errorDivisor := new(big.Int).SetUint64(errorDenominator)
+		errorQuotient, errorRemainder := new(big.Int), new(big.Int)
+		errorQuotient.QuoRem(errorNumerator, errorDivisor, errorRemainder)
+		if errorRemainder.Sign() > 0 { errorQuotient.Add(errorQuotient, big.NewInt(1)) }
+		if !errorQuotient.IsUint64() {
+			out.MedianRelativeErrorPercent[i] = ^uint64(0)
+		} else {
+			out.MedianRelativeErrorPercent[i] = errorQuotient.Uint64()
+		}
+		if policy.MaxMedianRelativeErrorPercent > 0 &&
+			out.MedianRelativeErrorPercent[i] > policy.MaxMedianRelativeErrorPercent {
+			out.Reason = fmt.Sprintf("stage %d median estimate error %d%% exceeds policy limit %d%%", i+1, out.MedianRelativeErrorPercent[i], policy.MaxMedianRelativeErrorPercent)
 			return out, nil
 		}
 	}
