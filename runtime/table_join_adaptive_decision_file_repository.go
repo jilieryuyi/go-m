@@ -124,6 +124,30 @@ func (repository *FileJoinAdaptiveDecisionRepository) refreshAfterRecoveryLocked
 // RecoverInterruptedAppend repairs only the final unterminated JSONL record.
 // A complete valid tail is terminated; an invalid partial tail is discarded.
 // The validated prefix must be sound before any mutation is made.
+const joinAdaptiveDecisionRecoveryScanChunkBytes = 64 * 1024
+
+// findJoinAdaptiveDecisionLastNewline scans backwards in bounded chunks. It
+// returns -1 when the file contains no newline and never allocates in
+// proportion to the journal's total size.
+func findJoinAdaptiveDecisionLastNewline(file *os.File, size int64) (int64, error) {
+	var chunk [joinAdaptiveDecisionRecoveryScanChunkBytes]byte
+	for end := size; end > 0; {
+		start := end - int64(len(chunk))
+		if start < 0 {
+			start = 0
+		}
+		n := int(end - start)
+		if _, err := file.ReadAt(chunk[:n], start); err != nil {
+			return -1, fmt.Errorf("read Join adaptive decision recovery scan chunk: %w", err)
+		}
+		if offset := bytes.LastIndexByte(chunk[:n], '\n'); offset >= 0 {
+			return start + int64(offset), nil
+		}
+		end = start
+	}
+	return -1, nil
+}
+
 func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend() (repaired bool, retErr error) {
 	if repository == nil {
 		return false, fmt.Errorf("Join adaptive decision file repository is nil")
@@ -165,20 +189,45 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 		}
 		return false, fmt.Errorf("Join adaptive decision journal path changed during recovery")
 	}
-	data, err := io.ReadAll(file)
+	info, err = file.Stat()
 	if err != nil {
-		return false, fmt.Errorf("read Join adaptive decision journal for recovery: %w", err)
+		return false, fmt.Errorf("stat opened Join adaptive decision journal: %w", err)
 	}
-	if len(data) == 0 || data[len(data)-1] == '\n' {
+	originalSize := info.Size()
+	if originalSize == 0 {
 		if err := repository.refreshAfterRecoveryLocked(); err != nil {
 			return false, err
 		}
 		return false, nil
 	}
-	lastNewline := bytes.LastIndexByte(data, '\n')
-	prefix := data[:lastNewline+1]
+	var lastByte [1]byte
+	if _, err := file.ReadAt(lastByte[:], originalSize-1); err != nil {
+		return false, fmt.Errorf("inspect Join adaptive decision recovery terminator: %w", err)
+	}
+	if lastByte[0] == '\n' {
+		if err := repository.refreshAfterRecoveryLocked(); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+
+	lastNewline, err := findJoinAdaptiveDecisionLastNewline(file, originalSize)
+	if err != nil {
+		return false, err
+	}
+	prefixSize := lastNewline + 1
+	tailSize := originalSize - prefixSize
+	if tailSize <= 0 || tailSize > maxJoinAdaptiveDecisionRecordBytes {
+		return false, fmt.Errorf("unterminated Join adaptive decision tail size %d exceeds recovery limit %d", tailSize, maxJoinAdaptiveDecisionRecordBytes)
+	}
+
+	// Validate the committed prefix with the same per-record bound as normal
+	// loading, without materializing the complete journal in memory.
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return false, fmt.Errorf("rewind Join adaptive decision recovery prefix: %w", err)
+	}
 	store := &JoinAdaptiveDecisionStore{}
-	scanner := bufio.NewScanner(bytes.NewReader(prefix))
+	scanner := bufio.NewScanner(io.LimitReader(file, prefixSize))
 	scanner.Buffer(make([]byte, 64*1024), maxJoinAdaptiveDecisionRecordBytes)
 	lineNumber := 0
 	for scanner.Scan() {
@@ -195,8 +244,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 		return false, fmt.Errorf("scan recovery prefix: %w", err)
 	}
 
-	originalSize := int64(len(data))
-	tail := data[lastNewline+1:]
+	tail := make([]byte, int(tailSize))
+	if _, err := file.ReadAt(tail, prefixSize); err != nil {
+		return false, fmt.Errorf("read bounded Join adaptive decision recovery tail: %w", err)
+	}
 	var complete JoinAdaptiveDecisionRecord
 	if err := json.Unmarshal(tail, &complete); err == nil {
 		if err := store.Append(complete); err == nil {
@@ -215,20 +266,15 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 				if rollbackErr == nil {
 					rollbackErr = file.Sync()
 				}
-				// A fully synced rollback restores the original bytes; report
-				// repaired only when the failed write may still be observable.
 				repaired = rollbackErr != nil
 				return repaired, fmt.Errorf("terminate recovered Join adaptive decision record: %w", errors.Join(writeErr, rollbackErr))
 			}
 			repaired = true
 		} else {
-			// Syntactically valid JSON is not necessarily a valid journal event.
-			// Do not silently discard a semantically invalid complete record:
-			// that may indicate sequence corruption or a conflicting writer.
 			return false, fmt.Errorf("validate interrupted Join adaptive decision record: %w", err)
 		}
 	} else {
-		if err := file.Truncate(int64(lastNewline + 1)); err != nil {
+		if err := file.Truncate(prefixSize); err != nil {
 			return false, fmt.Errorf("discard incomplete Join adaptive decision tail: %w", err)
 		}
 		repaired = true
