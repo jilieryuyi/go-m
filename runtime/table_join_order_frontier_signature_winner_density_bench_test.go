@@ -198,7 +198,7 @@ func BenchmarkJoinOrderFrontierReservationFrequencyOnlyKeys(b *testing.B) {
 func BenchmarkJoinOrderFrontierReservationCandidateScale(b *testing.B) {
 	const frontierLimit = 32
 	for _, candidateCount := range []int{128, 256, 512, 1024} {
-		for _, keyCount := range []int{4, 32} {
+		for _, keyCount := range []int{4, 32, 128, 256} {
 			for _, density := range []string{"sparse_winner", "many_winners"} {
 				for _, workspaceMode := range []string{"reused_workspace", "no_workspace"} {
 					name := fmt.Sprintf("candidates_%04d/keys_%02d/%s/%s", candidateCount, keyCount, density, workspaceMode)
