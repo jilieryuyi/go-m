@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 // Exercise the production maximum cache capacity with sustained unique
 // signatures. The cache must remain bounded through multiple ring rotations,
@@ -22,7 +25,7 @@ func TestJoinOrderDiscardedSignatureCacheHighCardinalityBound(t *testing.T) {
 	cache := joinOrderDiscardedSignatureCache{limit: limit}
 	remember := func(index int, work uint64) {
 		cache.remember(joinOrderDPRankedState{
-			signature: "signature-" + strconvItoa(index),
+			signature: "signature-" + strconv.Itoa(index),
 			state:     joinOrderDPState{work: work},
 		}, less)
 	}
@@ -41,7 +44,7 @@ func TestJoinOrderDiscardedSignatureCacheHighCardinalityBound(t *testing.T) {
 			len(cache.entries), len(cache.order), limit)
 	}
 	for index := 0; index < insertCount; index++ {
-		_, exists := cache.get("signature-" + strconvItoa(index))
+		_, exists := cache.get("signature-" + strconv.Itoa(index))
 		want := index >= oldestRetained
 		if exists != want {
 			t.Fatalf("signature %d retained=%t, want %t (retained window %d..%d)",
@@ -52,11 +55,11 @@ func TestJoinOrderDiscardedSignatureCacheHighCardinalityBound(t *testing.T) {
 	// Improving a retained representative must not refresh its FIFO age.
 	improvedIndex := oldestRetained + limit/2
 	remember(improvedIndex, 1)
-	if got := cache.order[cache.next]; got != "signature-"+strconvItoa(oldestRetained) {
+	if got := cache.order[cache.next]; got != "signature-"+strconv.Itoa(oldestRetained) {
 		t.Fatalf("next eviction=%q, want oldest retained signature %d",
 			got, oldestRetained)
 	}
-	item, exists := cache.get("signature-" + strconvItoa(improvedIndex))
+	item, exists := cache.get("signature-" + strconv.Itoa(improvedIndex))
 	if !exists || item.state.work != 1 {
 		t.Fatalf("improved representative=%+v exists=%t, want work=1", item, exists)
 	}
@@ -64,10 +67,10 @@ func TestJoinOrderDiscardedSignatureCacheHighCardinalityBound(t *testing.T) {
 	// One more unique signature evicts the original oldest entry, not the
 	// improved middle entry.
 	remember(insertCount, uint64(insertCount+1))
-	if _, exists := cache.get("signature-" + strconvItoa(oldestRetained)); exists {
+	if _, exists := cache.get("signature-" + strconv.Itoa(oldestRetained)); exists {
 		t.Fatal("oldest retained signature survived the next FIFO eviction")
 	}
-	if item, exists := cache.get("signature-" + strconvItoa(improvedIndex)); !exists || item.state.work != 1 {
+	if item, exists := cache.get("signature-" + strconv.Itoa(improvedIndex)); !exists || item.state.work != 1 {
 		t.Fatalf("improved signature was evicted or regressed: %+v exists=%t", item, exists)
 	}
 	if len(cache.entries) != limit || len(cache.order) != limit {
@@ -76,17 +79,3 @@ func TestJoinOrderDiscardedSignatureCacheHighCardinalityBound(t *testing.T) {
 	}
 }
 
-// strconvItoa keeps this stress fixture independent of fmt formatting paths.
-func strconvItoa(value int) string {
-	if value == 0 {
-		return "0"
-	}
-	var buffer [20]byte
-	index := len(buffer)
-	for value > 0 {
-		index--
-		buffer[index] = byte('0' + value%10)
-		value /= 10
-	}
-	return string(buffer[index:])
-}
