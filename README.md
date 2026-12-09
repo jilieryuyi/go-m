@@ -1,3 +1,4 @@
+- [P10-1717 — End-to-end execution feedback re-enters adaptive Join optimization](docs/P10-1717.md)
 - [P10-1715 — Real optimizer-to-pipeline execution integration](docs/P10-1715.md)
 - [P10-1714 — End-to-end Join Frontier retention differential](docs/P10-1714.md)
 - [P10-1713 — Randomized bounded signature-cache policy differential](docs/P10-1713.md)
