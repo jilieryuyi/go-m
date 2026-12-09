@@ -1918,3 +1918,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Cover zero rows, zero NDV, zero frequency, incomplete skew evidence, and near-maximum uint64 statistics.
 - [x] Compare production retention with the independent full-scan reference at linear and indexed-heap capacities, with baseline protection on/off and deterministic input shuffles.
 - [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
+
+# P10-1571 — Sparse selected-signature reuse for every candidate source
+
+- [x] Extend the reservation-local selected-signature cache to state-backed candidate sources that have neither a reusable signature workspace nor a prepared bounded source-index cache.
+- [x] Keep the cache sparse: allocate it only when a selected candidate lacks a precomputed signature, and store only selected source indexes.
+- [x] Reuse the same selected signature across per-key winner deduplication and the NDV/Skew reservation phases.
+- [x] Preserve the existing source-backed workspace and bounded-cache paths without adding a second O(N) signature array.
+- [ ] Run the reservation reference differential, workspace-reuse tests, full runtime tests, race detector, vet, and repeated no-workspace/reused-workspace benchmarks on a functioning Go runner.
+- [ ] Confirm allocation and latency effects before making performance claims.
