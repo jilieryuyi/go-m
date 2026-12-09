@@ -203,8 +203,12 @@ func TestFileJoinAdaptiveDecisionRecoveryRetriesDurabilityBarriersIdempotently(t
 			if fileSyncCalls != 2 {
 				t.Fatalf("file sync calls after retry=%d, want 2", fileSyncCalls)
 			}
-			if dirSyncCalls != 1 && dirSyncCalls != 2 {
-				t.Fatalf("directory sync calls after retry=%d, want 1 or 2 depending on failed barrier", dirSyncCalls)
+			wantDirSyncCalls := 1
+			if failStage == "directory-sync" {
+				wantDirSyncCalls = 2
+			}
+			if dirSyncCalls != wantDirSyncCalls {
+				t.Fatalf("directory sync calls after retry=%d, want %d", dirSyncCalls, wantDirSyncCalls)
 			}
 			got, err := os.ReadFile(path)
 			if err != nil {
