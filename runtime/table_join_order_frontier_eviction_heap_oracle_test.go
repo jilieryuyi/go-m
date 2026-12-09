@@ -204,4 +204,27 @@ func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
 			}
 		})
 	}
+		if size <= 2048 {
+			b.Run(fmt.Sprintf("linear-build-and-drain/%d", size), func(b *testing.B) {
+				b.ReportAllocs()
+				for iteration := 0; iteration < b.N; iteration++ {
+					items := make([]joinOrderDPRankedState, 0, size)
+					for signature, state := range states {
+						items = append(items, joinOrderDPRankedState{state: state, signature: signature})
+					}
+					for len(items) > 0 {
+						worst := 0
+						for index := 1; index < len(items); index++ {
+							if less(items[worst], items[index]) {
+								worst = index
+							}
+						}
+						last := len(items)-1
+						items[worst] = items[last]
+						items = items[:last]
+					}
+				}
+			})
+		}
+
 }
