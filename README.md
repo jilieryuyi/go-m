@@ -1,3 +1,4 @@
+- [P10-1707 — Discarded-cache capacity benchmarks](docs/P10-1707.md)
 - [P10-1706 — Duplicate-safe discarded-cache sizing](docs/P10-1706.md)
 - [P10-1705 — Pre-size the bounded discarded-signature cache](docs/P10-1705.md)
 - [P10-1704 — Randomized discarded-signature FIFO differential](docs/P10-1704.md)
