@@ -215,3 +215,7 @@ Added a repository-level fault-injection regression: instance A compacts six rec
 ## P10-1750 — Bounded-memory decision journal tail recovery
 
 Reworked `RecoverInterruptedAppend` to avoid `io.ReadAll` over the complete journal. Recovery now scans backwards in fixed-size chunks to find the final newline, validates the committed prefix with a streaming scanner, and reads only the bounded unterminated tail. Oversized tails are rejected without mutation; complete semantic validation and existing sync/rollback boundaries are preserved. Added chunk-boundary and oversized-tail no-mutation tests. Tests are committed but not executed; current Actions runs have not yielded usable step logs. Details: `docs/P10-1750.md`.
+
+## P10-1751 — Recovery and compaction serialization
+
+Added a deterministic two-instance regression for recovery racing with compaction. Recovery pauses after truncating an interrupted tail but before syncing; a separately opened compactor attempts to acquire the shared lifecycle gate. Once recovery completes, compaction must refresh the repaired journal and retain the correct newest sequence checkpoint. Reopen verifies the one-record suffix. Test is committed but not executed; current Actions failures have not exposed actionable step logs. Details: `docs/P10-1751.md`.
