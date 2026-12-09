@@ -215,7 +215,7 @@ func benchmarkJoinOrderFeedbackFixture() ([]JoinOrderRelation, []JoinOrderPredic
 	return relations, predicates
 }
 
-// BenchmarkJoinOrderOptimizerHighCardinality measures planning cost for a
+// BenchmarkJoinOrderOptimizerTenRelations measures planning cost for a
 // moderately wide Join graph. Keep fixture construction outside the timer.
 func BenchmarkJoinOrderOptimizerHighCardinality(b *testing.B) {
 	relations, predicates := benchmarkJoinOrderFeedbackFixture()
