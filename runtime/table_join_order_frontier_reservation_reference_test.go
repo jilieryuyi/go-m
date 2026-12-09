@@ -184,7 +184,7 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 				state.maxFrequency[key] = uint64(1 + (scenario*13+i*17+keyIndex*7)%int(rows))
 			}
 			candidates[i] = joinOrderDPRankedState{
-				signature: fmt.Sprintf("case-%02d-candidate-%02d", scenario, i),
+				signature: joinOrderStateSignature(state),
 				state: state,
 			}
 		}
@@ -206,6 +206,20 @@ func TestJoinOrderCardinalityReservationMatchesIndependentReference(t *testing.T
 					t.Fatalf("scenario=%d capacity=%d baseline=%t: optimized reservation differs from reference\ngot=%#v\nwant=%#v",
 						scenario, capacity, baseline, got, want)
 				}
+				states := make([]joinOrderDPState, len(candidates))
+				for i := range candidates {
+					states[i] = candidates[i].state
+				}
+				stateSourceGot := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					joinOrderFrontierCandidateSource{
+						states: states,
+						workspace: new(joinOrderSignatureWorkspace),
+					}, capacity, baseline, stableRank,
+				)
+				if !reflect.DeepEqual(stateSourceGot, want) {
+					t.Fatalf("scenario=%d capacity=%d baseline=%t: state-source reservation differs from reference", scenario, capacity, baseline)
+				}
+
 			}
 		}
 	}
