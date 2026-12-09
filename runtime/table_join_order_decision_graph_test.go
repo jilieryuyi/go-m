@@ -196,3 +196,55 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphRejectsInvalidInput(t *testing.T) 
 		t.Fatal("expected invalid graph to be rejected")
 	}
 }
+
+
+func TestAnalyzeJoinOrderFrontierDecisionGraphReportsComponentsAndCycles(t *testing.T) {
+	graph := JoinOrderFrontierDecisionGraph{
+		SchemaVersion: 1,
+		NodeLimit: joinOrderDecisionGraphNodeLimit,
+		EdgeLimit: joinOrderDecisionGraphEdgeLimit,
+		Nodes: []JoinOrderFrontierDecisionGraphNode{
+			{Signature: "A", RelationIndex: 0},
+			{Signature: "B", RelationIndex: 1},
+			{Signature: "C", RelationIndex: 2},
+		},
+		Edges: []JoinOrderFrontierDecisionGraphEdge{
+			{FromSignature: "A", ToSignature: "B", Kind: "selected-path"},
+			{FromSignature: "B", ToSignature: "A", Kind: "candidate-parent"},
+		},
+	}
+	stats, err := AnalyzeJoinOrderFrontierDecisionGraph(graph)
+	if err != nil {
+		t.Fatalf("analyze cyclic graph: %v", err)
+	}
+	if stats.ConnectedComponentCount != 2 {
+		t.Fatalf("expected two weakly connected components, got %+v", stats)
+	}
+	if stats.DirectedCycleCount != 1 {
+		t.Fatalf("expected one directed back edge, got %+v", stats)
+	}
+	if stats.IsolatedNodeCount != 1 {
+		t.Fatalf("expected one isolated node, got %+v", stats)
+	}
+}
+
+func TestAnalyzeJoinOrderFrontierDecisionGraphReportsSelfLoop(t *testing.T) {
+	graph := JoinOrderFrontierDecisionGraph{
+		SchemaVersion: 1,
+		NodeLimit: joinOrderDecisionGraphNodeLimit,
+		EdgeLimit: joinOrderDecisionGraphEdgeLimit,
+		Nodes: []JoinOrderFrontierDecisionGraphNode{
+			{Signature: "A", RelationIndex: 0},
+		},
+		Edges: []JoinOrderFrontierDecisionGraphEdge{
+			{FromSignature: "A", ToSignature: "A", Kind: "candidate-parent"},
+		},
+	}
+	stats, err := AnalyzeJoinOrderFrontierDecisionGraph(graph)
+	if err != nil {
+		t.Fatalf("analyze self-loop graph: %v", err)
+	}
+	if stats.DirectedCycleCount != 1 {
+		t.Fatalf("expected self-loop to be counted as a cycle, got %+v", stats)
+	}
+}
