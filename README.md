@@ -1,3 +1,4 @@
+- [Join optimizer joint-NDV estimation](docs/join-joint-ndv-estimation.md)
 - [Join statistics key-vector validation](docs/join-statistics-key-validation.md)
 - [Join key-vector encoding constraints](docs/join-key-vector-encoding.md)
 - [Join statistics copy-on-write invariants](docs/join-statistics-copy-on-write-invariants.md)
