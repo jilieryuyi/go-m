@@ -2,9 +2,11 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestReplaceJoinAdaptiveDecisionFilePreRenameFailuresPreserveOriginal(t *testing.T) {
@@ -66,4 +68,72 @@ func TestReplaceJoinAdaptiveDecisionFileSuccessfulReplacement(t *testing.T) {
 	info, err := os.Stat(path)
 	if err != nil { t.Fatal(err) }
 	if info.Mode().Perm() != 0600 { t.Fatalf("permissions=%o, want 0600", info.Mode().Perm()) }
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryStaleInstanceRefreshesAfterPostRenameCompactError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "post-rename-refresh.jsonl")
+	compactor, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleWriter, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	journal := &JoinAdaptiveDecisionJournal{}
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 3}
+	now := time.Date(2026, 12, 10, 23, 0, 0, 0, time.UTC)
+	records := make([]JoinAdaptiveDecisionRecord, 7)
+	for i := range records {
+		base := outcomeTestReport("post-rename-base", fmt.Sprintf("base-%d", i), []int{0, 1, 2}, []uint64{100, 0})
+		candidate := outcomeTestReport("post-rename-candidate", fmt.Sprintf("candidate-%d", i), []int{2, 0, 1}, []uint64{80, 0})
+		records[i], err = journal.Observe(base, candidate, now.Add(time.Duration(i)*time.Minute), policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i > 0 && (records[i].WorkloadID != records[0].WorkloadID || records[i].Sequence != records[i-1].Sequence+1) {
+			t.Fatalf("invalid record fixture at %d: previous=%+v current=%+v", i, records[i-1], records[i])
+		}
+		if i < 6 {
+			if err := compactor.Append(records[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	renameFailure := errors.New("injected failure after journal rename")
+	compactor.compactionHooks.afterRename = func() error { return renameFailure }
+	dropped, err := compactor.Compact(3)
+	if !errors.Is(err, renameFailure) {
+		t.Fatalf("compact error=%v, want injected post-rename failure", err)
+	}
+	if dropped != 3 {
+		t.Fatalf("dropped=%d, want 3 records after visible replacement", dropped)
+	}
+
+	// This repository still has the pre-compaction in-memory view. Append must
+	// acquire the shared gate and reload the replacement before validating seq 7.
+	if err := staleWriter.Append(records[6]); err != nil {
+		t.Fatalf("append from stale instance after visible compaction: %v", err)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 4 {
+		t.Fatalf("reopened history length=%d, want compacted suffix 4 plus append", len(history))
+	}
+	for i, record := range history {
+		want := records[i+3]
+		if record != want {
+			t.Fatalf("history[%d]=%+v, want %+v", i, record, want)
+		}
+	}
 }
