@@ -137,6 +137,46 @@ func TestJoinOrderParetoSummarizedDominanceMatchesMeasuredAtBoundaries(t *testin
 }
 
 
+func TestJoinOrderSummarizedDominanceUsesFingerprintAsRejectFilterOnly(t *testing.T) {
+	left := joinOrderDPState{
+		work: 1, rows: 1,
+		distinct: map[string]uint64{"a": 2, "b": 2},
+		maxFrequency: map[string]uint64{"a": 1, "b": 1},
+		valueFrequency: map[string]map[string]uint64{"h": {"x": 2, "y": 3}},
+	}
+	right := joinOrderDPState{
+		work: 2, rows: 2,
+		distinct: map[string]uint64{"a": 1, "b": 1},
+		maxFrequency: map[string]uint64{"a": 2, "b": 2},
+		valueFrequency: map[string]map[string]uint64{"h": {"x": 3, "y": 2}},
+	}
+	leftSummary := summarizeJoinOrderDPState(left)
+	rightSummary := summarizeJoinOrderDPState(right)
+	if leftSummary.histogramContentSum == rightSummary.histogramContentSum &&
+		leftSummary.histogramContentXOR == rightSummary.histogramContentXOR {
+		t.Fatal("fixture requires different histogram content fingerprints")
+	}
+	if joinOrderDPStateDominatesSummarized(left, right, leftSummary, rightSummary) {
+		t.Fatal("different histogram content must reject dominance")
+	}
+
+	// Simulate a content-fingerprint collision: equal summary hashes must not
+	// bypass the exact nested-map comparison.
+	collidingSummary := rightSummary
+	collidingSummary.histogramContentSum = leftSummary.histogramContentSum
+	collidingSummary.histogramContentXOR = leftSummary.histogramContentXOR
+	if joinOrderDPStateDominatesSummarized(left, right, leftSummary, collidingSummary) {
+		t.Fatal("matching fingerprints must not bypass exact histogram equality")
+	}
+
+	equalHistogram := right
+	equalHistogram.valueFrequency = map[string]map[string]uint64{"h": {"x": 2, "y": 3}}
+	equalSummary := summarizeJoinOrderDPState(equalHistogram)
+	if !joinOrderDPStateDominatesSummarized(left, equalHistogram, leftSummary, equalSummary) {
+		t.Fatal("equal exact histograms with improved remaining dimensions should dominate")
+	}
+}
+
 var joinOrderParetoSummaryBenchmarkSink int
 
 // BenchmarkJoinOrderParetoSummaryAmortization compares repeated measured
