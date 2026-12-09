@@ -1,3 +1,9 @@
+## P10-1876 — Nested Expand close ownership and error replay
+
+Added a close-probe regression for Expand that checks nested and outer iterators are each closed exactly once, independent cleanup errors remain discoverable, pending state/references are released, and repeated Close replays the stable result. See `docs/P10-1876.md`.
+
+Validation has not yet been executed locally. No passing CI result is claimed.
+
 ## P10-1875 — Repeated Nested Expand budget failures remain retryable
 
 Added an M-source regression that subjects one NestedJoin/Expand iterator to three consecutive byte-budget failures and a canceled retry before recovering with a sufficient context. It verifies zero retained byte charges, preservation of the pending row, ordered full traversal, and clean EOF. See `docs/P10-1875.md`.
