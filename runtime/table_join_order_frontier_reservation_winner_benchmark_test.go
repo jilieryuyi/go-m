@@ -398,3 +398,53 @@ func BenchmarkJoinOrderFrontierReservationMixedEvidence(b *testing.B) {
 		}
 	}
 }
+
+
+// joinOrderFrontierReservationDisjointKeyStates gives each candidate its own
+// equality-key namespace. Unlike the shared-key fixtures, the winner map's
+// union cardinality grows with candidate count instead of remaining equal to
+// the first candidate's key count.
+func joinOrderFrontierReservationDisjointKeyStates(count, keysPerCandidate int) []joinOrderDPState {
+	states := make([]joinOrderDPState, count)
+	for index := range states {
+		rows := uint64(1000 + index)
+		state := joinOrderDPState{
+			rows: rows,
+			work: uint64(index + 1),
+			order: []int{index},
+			distinct: make(map[string]uint64, keysPerCandidate),
+		}
+		for keyIndex := 0; keyIndex < keysPerCandidate; keyIndex++ {
+			key := fmt.Sprintf("candidate-%05d-key-%03d", index, keyIndex)
+			state.distinct[key] = rows
+		}
+		states[index] = state
+	}
+	return states
+}
+
+// BenchmarkJoinOrderFrontierReservationDisjointKeyGrowth exposes winner-map
+// growth when equality-key namespaces do not overlap between candidates.
+// It complements shared-key benchmarks where len(first.distinct) is a good
+// approximation of the final per-key winner map size.
+func BenchmarkJoinOrderFrontierReservationDisjointKeyGrowth(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096} {
+		for _, keysPerCandidate := range []int{1, 4, 16} {
+			states := joinOrderFrontierReservationDisjointKeyStates(count, keysPerCandidate)
+			source := joinOrderFrontierCandidateSource{
+				states: states,
+				workspace: new(joinOrderSignatureWorkspace),
+			}
+			b.Run(fmt.Sprintf("states_%05d/keys_per_candidate_%02d", count, keysPerCandidate), func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					joinOrderFrontierReservationWinnerBenchmarkSink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, 64, true, nil,
+						)
+				}
+			})
+		}
+	}
+}
