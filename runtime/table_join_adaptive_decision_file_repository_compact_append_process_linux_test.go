@@ -687,3 +687,78 @@ func TestFileJoinAdaptiveDecisionRepositoryKeepsSyncedRecordAfterWriterDiesBefor
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryCrossProcessRecoveryAppendCompactLifecycle(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "process-recovery-append-compact.jsonl")
+	records := makeAppendCloneFixture(t, "process-recovery-append-compact", 5)
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(records[1]); err != nil {
+		t.Fatal(err)
+	}
+	prefix := append(append(append([]byte(nil), mustMarshalJoinAdaptiveDecisionRecord(t, records[0])...), '\n'), mustMarshalJoinAdaptiveDecisionRecord(t, records[1])...)
+	prefix = append(prefix, '\n')
+	interrupted := append(append([]byte(nil), prefix...), []byte("{\"interrupted\":")...)
+	if err := os.WriteFile(path, interrupted, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(mode string, payload []byte) {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+		cmd.Env = append(os.Environ(),
+			joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"="+mode,
+			"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		)
+		if payload != nil {
+			cmd.Env = append(cmd.Env, joinAdaptiveDecisionProcessCompactAppendBatchEnvV1+"="+string(payload))
+		}
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("process mode %q failed: %v; output=%s", mode, err, output)
+		}
+	}
+
+	// Recovery, append, and compaction each run in a separate process. The
+	// only state transferred between them is the on-disk JSONL journal.
+	run("recover", nil)
+	batch, err := json.Marshal(records[2:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	run("append-batch", batch)
+	run("compact", nil)
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after cross-process lifecycle: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 2 || history[0] != records[3] || history[1] != records[4] {
+		t.Fatalf("cross-process compacted history=%+v, want final sequence suffix [%d,%d]", history, records[3].Sequence, records[4].Sequence)
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 2 {
+		t.Fatalf("compacted journal has %d lines, want 2", got)
+	}
+}
+
+func mustMarshalJoinAdaptiveDecisionRecord(t *testing.T, record JoinAdaptiveDecisionRecord) []byte {
+	t.Helper()
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
+}
