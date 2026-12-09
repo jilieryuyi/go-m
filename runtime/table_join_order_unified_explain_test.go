@@ -37,8 +37,17 @@ func TestBuildJoinOrderExplainReportWithFrontierUnifiesActualOptimizerDecisions(
 		tablePlan, relations, predicates, nil, JoinOrderStageFeedbackPolicy{}, 0,
 	)
 	if err != nil { t.Fatal(err) }
-	if report.SchemaVersion != 2 || report.Frontier == nil {
-		t.Fatalf("unified report missing schema-v2 frontier section: %+v", report)
+	if report.SchemaVersion != 2 || report.Frontier == nil || report.DecisionGraph == nil {
+		t.Fatalf("unified report missing schema-v2 frontier or decision graph: %+v", report)
+	}
+	if report.DecisionGraph.SchemaVersion != 1 ||
+		len(report.DecisionGraph.Nodes) == 0 ||
+		len(report.DecisionGraph.Edges) == 0 {
+		t.Fatalf("unified report contains an empty or invalid decision graph: %+v", report.DecisionGraph)
+	}
+	if len(report.DecisionGraph.Nodes) > report.DecisionGraph.NodeLimit ||
+		len(report.DecisionGraph.Edges) > report.DecisionGraph.EdgeLimit {
+		t.Fatalf("decision graph exceeded resource limits: %+v", report.DecisionGraph)
 	}
 	if len(report.RelationOrder) != len(relations) || len(report.Stages) != len(relations)-1 {
 		t.Fatalf("unified report missing selected plan stages: %+v", report)
