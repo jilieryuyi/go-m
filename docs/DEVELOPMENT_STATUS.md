@@ -286,4 +286,4 @@ Extracted shared non-mutating decision validation and changed file-backed Append
 
 ## P10-1768 — Per-workload decision validation indexes
 
-Added per-workload sequence and candidate-execution indexes to avoid retained-history scans for exact retry/conflict and repeated candidate evidence checks. Indexes update with Store.Append; journal loading and compaction rebuild them through the same append path. Added index correctness tests plus 10,000-workload and 10,000-record history benchmarks. Tests/benchmarks are committed but not executed in this session. Details: `docs/P10-1768.md`.
+Added per-workload sequence and candidate-execution indexes to avoid retained-history scans for exact retry/conflict and repeated candidate evidence checks. Indexes update with Store.Append; journal loading and compaction rebuild them through the same append path. Added index correctness tests plus 10,000-workload and 10,000-record history benchmarks. Tests/benchmarks were not executed locally. Actions run 48395279294 marked all five jobs failed; steps were empty and logs returned 404 BlobNotFound, so the cause is unverified. Details: `docs/P10-1768.md`.
