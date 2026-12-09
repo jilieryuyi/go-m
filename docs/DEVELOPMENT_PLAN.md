@@ -1,3 +1,11 @@
+# P10-1452 — Reuse Pareto compatibility-group frontier storage
+
+- [x] Determine the largest compatibility-group width before pruning.
+- [x] Allocate the summarized frontier buffer once and reuse it across groups.
+- [x] Preserve compatibility-group order, candidate order, and exact dominance checks.
+- [x] Add a regression test with increasing group widths that asserts one frontier-buffer allocation.
+- [ ] Run Pareto differential/property tests, full runtime tests, race detector, vet, and real-planner benchmarks on a functioning runner.
+
 # P10-1451 — Single-growth CSR candidate collection
 
 - [x] Count candidate predicates across selected CSR buckets before appending.
