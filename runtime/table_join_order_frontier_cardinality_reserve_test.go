@@ -342,3 +342,36 @@ func TestJoinOrderFrontierCombinedSignalCollectionKeepsIndependentNDVAndSkewWinn
 		t.Fatalf("ordinary Top-K candidate should yield its slot to the least-skew continuation: %#v", got)
 	}
 }
+
+
+func TestJoinOrderFrontierContinuationSignatureDedupAcrossKeys(t *testing.T) {
+	candidates := []joinOrderDPRankedState{
+		{
+			state: joinOrderDPState{
+				work: 1, rows: 100,
+				distinct: map[string]uint64{"key-a": 90, "key-b": 80},
+				maxFrequency: map[string]uint64{"key-a": 2, "key-b": 2},
+				order: []int{0},
+			},
+			signature: "multi-key-winner",
+		},
+		{
+			state: joinOrderDPState{
+				work: 2, rows: 1000,
+				distinct: map[string]uint64{"key-a": 10, "key-b": 10},
+				maxFrequency: map[string]uint64{"key-a": 9, "key-b": 9},
+				order: []int{1},
+			},
+			signature: "ordinary",
+		},
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: candidates}, 1, false, nil,
+	)
+	if len(got) != 1 {
+		t.Fatalf("same candidate selected by multiple keys must be deduplicated: %#v", got)
+	}
+	if _, exists := got["multi-key-winner"]; !exists {
+		t.Fatalf("multi-key NDV/skew winner was not retained: %#v", got)
+	}
+}
