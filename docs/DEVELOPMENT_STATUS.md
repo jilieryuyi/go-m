@@ -1581,3 +1581,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added tests for near-boundary expansion, remote-candidate non-expansion, permutation invariance, invalid budgets, and capacity bounds.
 - During review, updated older Join DP history tests to pass and assert the new per-step confidence field.
 - Go formatting, focused/full tests, race, vet, and benchmarks remain unverified because GitHub Actions runners have not started (runner_id=0, steps=0). Details: docs/P10-1348.md.
+
+
+## P10-1349 — Join plan confidence/regret measurement
+
+- Added a deterministic capacity matrix that compares bounded Join DP work with the independent exhaustive connected-order oracle.
+- The test reports per-step heuristic cardinality transitions and confidence coverage alongside scalar work regret, avoiding the mistake of treating evidence quality as a cost metric.
+- Repeated runs at each capacity must reproduce both the selected relation order and confidence lineage.
+- Exact-frequency/mixed-evidence fixtures and executable CI validation remain follow-up work; local Go tests were not run in this session.
