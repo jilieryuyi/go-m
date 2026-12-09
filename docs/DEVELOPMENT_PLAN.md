@@ -1252,3 +1252,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Test over/under-estimation, opt-in rejection, and uint64 boundary behavior.
 - [ ] Add per-stage evidence provenance to public assessment and feedback lineage.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1354 — Join feedback provenance propagation
+
+- [x] Count timestamped execution samples independently from complete timestamp-window availability.
+- [x] Preserve assessment provenance: source plan identity, execution IDs, sample count, timestamp coverage, and complete observation-window bounds.
+- [x] Snapshot the exact calibration policy used for assessment.
+- [x] Carry source plan, timestamp coverage, time bounds, per-stage dispersion/error, policy, and assessment reason into each projected stage feedback item.
+- [x] Add tests for partial timestamp coverage, detached provenance snapshots, and stage-level diagnostic propagation.
+- [ ] Validate all new paths with gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
