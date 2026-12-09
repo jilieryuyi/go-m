@@ -27,7 +27,7 @@ type joinStatisticsCatalogEntry struct {
 // It deliberately does not infer source mutations: callers provide a source
 // version and stale snapshots are never returned for a different version.
 type JoinStatisticsCatalog struct {
-	mu sync.Mutex
+	mu sync.RWMutex
 	entries map[string]joinStatisticsCatalogEntry
 	maxEntries int
 	maxBytes int64
@@ -127,14 +127,14 @@ func (catalog *JoinStatisticsCatalog) Get(name string, sourceVersion uint64) (Jo
 	if catalog == nil {
 		return JoinStatisticsSnapshot{}, false
 	}
-	catalog.mu.Lock()
+	catalog.mu.RLock()
 	entry, ok := catalog.entries[name]
 	if !ok || entry.snapshot.SourceVersion != sourceVersion {
-		catalog.mu.Unlock()
+		catalog.mu.RUnlock()
 		return JoinStatisticsSnapshot{}, false
 	}
-	snapshot := entry.snapshot
-	catalog.mu.Unlock()
+	 snapshot := entry.snapshot
+	catalog.mu.RUnlock()
 	// Published snapshots are immutable inside the catalog. Clone after
 	// releasing the lock so large statistics maps do not block publishers.
 	return cloneJoinStatisticsSnapshot(snapshot), true
@@ -196,8 +196,8 @@ func (catalog *JoinStatisticsCatalog) Usage() JoinStatisticsCatalogUsage {
 	if catalog == nil {
 		return JoinStatisticsCatalogUsage{}
 	}
-	catalog.mu.Lock()
-	defer catalog.mu.Unlock()
+	catalog.mu.RLock()
+	defer catalog.mu.RUnlock()
 	return JoinStatisticsCatalogUsage{
 		Entries: len(catalog.entries),
 		RetainedBytes: catalog.retainedBytes,
@@ -420,8 +420,8 @@ func estimateTableJoinStatisticsBytes(name string, statistics TableJoinStatistic
 // SortedNames returns a stable list of currently retained snapshot names.
 func (catalog *JoinStatisticsCatalog) SortedNames() []string {
 	if catalog == nil { return nil }
-	catalog.mu.Lock()
-	defer catalog.mu.Unlock()
+	catalog.mu.RLock()
+	defer catalog.mu.RUnlock()
 	names := make([]string, 0, len(catalog.entries))
 	for name := range catalog.entries { names = append(names, name) }
 	sort.Strings(names)
@@ -527,10 +527,10 @@ func (catalog *JoinStatisticsCatalog) ApplyDeltaAndPublish(name string, expected
 // matches the requested revision.
 func (catalog *JoinStatisticsCatalog) GetByRevision(name string, revision uint64) (JoinStatisticsSnapshot, bool) {
 	if catalog == nil || revision == 0 { return JoinStatisticsSnapshot{}, false }
-	catalog.mu.Lock()
+	catalog.mu.RLock()
 	entry, ok := catalog.entries[name]
 	if !ok || entry.snapshot.Revision != revision {
-		catalog.mu.Unlock()
+		catalog.mu.RUnlock()
 		return JoinStatisticsSnapshot{}, false
 	}
 	snapshot := entry.snapshot
