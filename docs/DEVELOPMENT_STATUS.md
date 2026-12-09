@@ -1,3 +1,7 @@
+## P10-1722 — Concurrent Join execution feedback store
+
+Added zero-value-ready `JoinExecutionFeedbackStore` with plan-scoped idempotent insertion, conflicting-duplicate rejection, deterministic detached snapshots, counts, atomic retention, and snapshot-based calibration outside the lock. Regression coverage includes concurrent writes, snapshots, duplicate insertion, retention races, plan isolation, and failed-retention atomicity. Local Go tests were not executed in this session; see `docs/P10-1722.md`.
+
 ## P10-1721 — Bounded Join execution feedback retention
 
 Added bounded, plan-scoped retention for Join execution feedback with deterministic newest-sample selection, age filtering, duplicate/cross-plan/future-timestamp validation, detached copies, and eviction diagnostics. Added `CalibrateRetainedJoinExecutionFeedback` to apply retention before median calibration and explicitly reject an empty retained window. Regression coverage includes time cutoff, capacity, ordering, input validation, alias isolation, and retained-window calibration. Go test execution remains unverified; see `docs/P10-1721.md`.
