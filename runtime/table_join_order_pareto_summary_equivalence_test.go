@@ -535,3 +535,75 @@ func BenchmarkJoinOrderParetoFusedGroupingAndSummary(b *testing.B) {
 		})
 	}
 }
+
+
+// TestJoinOrderNestedHistogramFingerprintOrderIndependenceAndFrequencySensitivity
+// verifies that nested map insertion order does not affect fingerprints, while
+// frequency changes affect only the content fingerprint and not the key-set
+// fingerprint used for compatibility partitioning.
+func TestJoinOrderNestedHistogramFingerprintOrderIndependenceAndFrequencySensitivity(t *testing.T) {
+	first := map[string]map[string]uint64{
+		"region": {"east": 4, "west": 6},
+		"channel": {"web": 3, "store": 7},
+	}
+	reordered := make(map[string]map[string]uint64)
+	reordered["channel"] = map[string]uint64{"store": 7, "web": 3}
+	reordered["region"] = map[string]uint64{"west": 6, "east": 4}
+
+	fingerprint := func(values map[string]map[string]uint64) [6]uint64 {
+		sum, xor, maps, buckets, contentSum, contentXOR := joinOrderNestedMapKeyFingerprintWithCounts(values)
+		return [6]uint64{sum, xor, uint64(maps), uint64(buckets), contentSum, contentXOR}
+	}
+	want := fingerprint(first)
+	if got := fingerprint(reordered); got != want {
+		t.Fatalf("fingerprint depends on map insertion order: got=%v want=%v", got, want)
+	}
+
+	changedFrequency := map[string]map[string]uint64{
+		"region": {"east": 5, "west": 5},
+		"channel": {"web": 3, "store": 7},
+	}
+	got := fingerprint(changedFrequency)
+	if got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("frequency change altered key-set fingerprint: got=%v want=%v", got[:2], want[:2])
+	}
+	if got[4] == want[4] && got[5] == want[5] {
+		t.Fatalf("frequency change did not alter content fingerprint: got=%v", got[4:])
+	}
+
+	changedDomain := map[string]map[string]uint64{
+		"region": {"north": 4, "south": 6},
+		"channel": {"web": 3, "store": 7},
+	}
+	domain := fingerprint(changedDomain)
+	if domain[0] == want[0] && domain[1] == want[1] {
+		t.Fatalf("key-domain change unexpectedly retained both key-set fingerprints: got=%v", domain[:2])
+	}
+}
+
+// BenchmarkJoinOrderHistogramFingerprintScale measures nested histogram
+// fingerprint cost across increasing candidate populations. Fixture creation
+// stays outside the timed loop so the benchmark isolates fingerprint work.
+func BenchmarkJoinOrderHistogramFingerprintScale(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		states := makeFingerprintDensityBenchmarkStates(size, 16)
+		histograms := make([]map[string]map[string]uint64, 0, len(states))
+		for _, state := range states {
+			if len(state.valueFrequency) != 0 {
+				histograms = append(histograms, state.valueFrequency)
+			}
+		}
+		b.Run(fmt.Sprintf("candidates=%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			var sink uint64
+			for i := 0; i < b.N; i++ {
+				for _, histogram := range histograms {
+					sum, xor, maps, buckets, contentSum, contentXOR :=
+						joinOrderNestedMapKeyFingerprintWithCounts(histogram)
+					sink += sum ^ xor ^ uint64(maps) ^ uint64(buckets) ^ contentSum ^ contentXOR
+				}
+			}
+			joinOrderParetoSummaryBenchmarkSink = int(sink)
+		})
+	}
+}
