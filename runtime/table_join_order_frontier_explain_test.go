@@ -406,3 +406,61 @@ func TestValidateJoinOrderFrontierExplainReportAcceptsNoRetentionEvents(t *testi
 		t.Fatalf("empty report with no retention events should validate: %v", err)
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsNonCanonicalSubsetOrder(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "A"}, {Name: "B"}, {Name: "C"}, {Name: "D"},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 2, RightRelation: 3, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 0, RightRelation: 3, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 3, LeftKey: "k", RightKey: "k"},
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate: %v", err)
+	}
+	if len(report.Decisions) == 0 {
+		t.Fatal("fixture did not produce retention decisions")
+	}
+
+	nonCanonical := report
+	nonCanonical.Decisions = append([]JoinOrderFrontierDecision(nil), report.Decisions...)
+	nonCanonical.Decisions[0].SubsetRelationIndexes = append([]int(nil), report.Decisions[0].SubsetRelationIndexes...)
+	nonCanonical.Decisions[0].SubsetRelationIndexes[0], nonCanonical.Decisions[0].SubsetRelationIndexes[1] =
+		nonCanonical.Decisions[0].SubsetRelationIndexes[1], nonCanonical.Decisions[0].SubsetRelationIndexes[0]
+	if err := ValidateJoinOrderFrontierExplainReport(nonCanonical, relations, predicates); err == nil {
+		t.Fatal("expected non-canonical subset relation order to be rejected")
+	}
+}
+
+func TestValidateJoinOrderFrontierExplainReportRequiresZeroWorkAtRoot(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "A", Rows: 10, DistinctKeys: map[string]uint64{"k": 5}},
+		{Name: "B", Rows: 20, DistinctKeys: map[string]uint64{"k": 7}},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate: %v", err)
+	}
+
+	badRootWork := report
+	badRootWork.SelectedLineage = append([]JoinOrderFrontierLineageStep(nil), report.SelectedLineage...)
+	badRootWork.SelectedLineage[0].EstimatedWork = 1
+	if err := ValidateJoinOrderFrontierExplainReport(badRootWork, relations, predicates); err == nil {
+		t.Fatal("expected non-zero root estimated work to be rejected")
+	}
+}
