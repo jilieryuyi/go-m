@@ -33,7 +33,7 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 		record.IncumbentPlanID == "" || record.CandidatePlanID == "" ||
 		record.IncumbentExecutionID == "" || record.CandidateExecutionID == "" ||
 		record.IncumbentExecutionID == record.CandidateExecutionID ||
-		record.ObservedAt.IsZero() || record.Reason == "" {
+		record.ObservedAt.IsZero() || record.LastSwitchAt.After(record.ObservedAt) || record.Reason == "" {
 		return fmt.Errorf("Join adaptive decision record is incomplete")
 	}
 	if record.Comparison.BaselinePlanID != record.IncumbentPlanID ||
