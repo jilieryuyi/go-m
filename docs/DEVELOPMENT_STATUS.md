@@ -2221,3 +2221,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Extended `runtime/table_join_order_frontier_reservation_reference_test.go` with a 40-candidate, nine-key scenario. One candidate wins NDV across all keys and another wins low-skew across all keys, directly exercising cross-key signature deduplication.
 - Added zero-row, zero-NDV, zero-frequency, and extreme uint64 statistics. The production result is compared against the independent full-scan reference across linear/heap capacities, baseline protection modes, and deterministic input permutations.
 - The separate P10-1569 `math/big` oracle independently validates the exact skew-ratio arithmetic. Tests are authored but not executed locally; latest CI must be checked for runner availability.
+
+## P10-1571 — Sparse selected-signature reuse for every candidate source
+
+- Extended the reservation-local selected-signature cache to state-backed sources without a signature workspace or prepared bounded source-index cache. Previously, only ranked sources populated this sparse fallback, so a state-backed winner could be re-encoded when it won multiple keys or appeared in both NDV and Skew reservation passes.
+- The cache remains lazy and winner-only: it is allocated only when a selected candidate has no precomputed signature, and stores only selected source indexes rather than an O(N) signature array.
+- Existing state-source differential/workspace-reuse coverage and no-workspace allocation benchmarks exercise the affected path.
+- Validation remains pending. The latest observed Actions runs fail before runner allocation (runner_id=0, zero steps); no Go test, race, vet, or benchmark pass is claimed.
