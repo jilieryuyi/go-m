@@ -3177,16 +3177,17 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return true
 	}
 
+	const smallWinnerLimit = 4
 	var bySignature map[string]int
 	var continuations []joinOrderDPRankedState
 	collectAndReserveWinners := func(skew bool) {
-		if bySignature == nil {
-			bySignature = make(map[string]int, len(byKey))
-			continuations = make([]joinOrderDPRankedState, 0, len(byKey))
-		} else {
-			clear(bySignature)
-			continuations = continuations[:0]
-		}
+		// Most partially-overlapping workloads still have only a handful of
+		// distinct winning candidates. Keep those continuations in a bounded
+		// local array and use linear signature lookup; promote to the reusable
+		// map/slice only when the number of distinct signatures exceeds it.
+		var small [smallWinnerLimit]joinOrderDPRankedState
+		smallCount := 0
+		promoted := false
 		for _, winners := range byKey {
 			indexPlusOne := winners.highestIndexPlusOne
 			if skew {
@@ -3197,13 +3198,52 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			}
 			candidate := candidateAt(indexPlusOne - 1)
 			candidate.signature = signatureOf(candidate)
+			if !promoted {
+				found := false
+				for index := 0; index < smallCount; index++ {
+					if small[index].signature == candidate.signature {
+						// Match the previous map path's last-winner behavior.
+						small[index] = candidate
+						found = true
+						break
+					}
+				}
+				if found {
+					continue
+				}
+				if smallCount < smallWinnerLimit {
+					small[smallCount] = candidate
+					smallCount++
+					continue
+				}
+
+				if bySignature == nil {
+					bySignature = make(map[string]int, len(byKey))
+					continuations = make([]joinOrderDPRankedState, 0, len(byKey))
+				} else {
+					clear(bySignature)
+					continuations = continuations[:0]
+				}
+				for index := 0; index < smallCount; index++ {
+					bySignature[small[index].signature] = index
+					continuations = append(continuations, small[index])
+				}
+				promoted = true
+			}
 			if index, exists := bySignature[candidate.signature]; exists {
-				// Preserve last-winner behavior for duplicate signatures.
 				continuations[index] = candidate
 				continue
 			}
 			bySignature[candidate.signature] = len(continuations)
 			continuations = append(continuations, candidate)
+		}
+
+		if !promoted {
+			slices.SortFunc(small[:smallCount], compare)
+			for _, candidate := range small[:smallCount] {
+				reserve(candidate)
+			}
+			return
 		}
 		slices.SortFunc(continuations, compare)
 		for _, candidate := range continuations {
