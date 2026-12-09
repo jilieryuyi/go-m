@@ -7,7 +7,7 @@ import (
 
 var recordShapeBenchmarkSink Value
 
-func benchmarkRecordShapeInput(count int) (Value, Value, Value) {
+func benchmarkRecordShapeInput(count int) (Value, Value, Value, Value) {
 	fields := make([]LazyRecordField, count)
 	removeNames := make([]Value, 0, count/2)
 	selectNames := make([]Value, 0, count/2)
