@@ -5,7 +5,7 @@ import (
 	"sync"
 )
 
-// JoinAdaptiveDecisionRepository is the durable boundary for ordered
+// JoinAdaptiveDecisionRepository is the storage boundary for ordered
 // per-workload optimizer decisions. Append must be atomic and idempotent for
 // an identical sequence record; conflicting records must be rejected.
 type JoinAdaptiveDecisionRepository interface {
@@ -62,11 +62,16 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	history := store.byWorkload[record.WorkloadID]
 	if len(history) > 0 {
 		latest := history[len(history)-1]
-		if record.Sequence == latest.Sequence {
-			if record == latest {
-				return nil
+		if record.Sequence <= latest.Sequence {
+			for _, previous := range history {
+				if previous.Sequence == record.Sequence {
+					if record == previous {
+						return nil
+					}
+					return fmt.Errorf("Join adaptive decision sequence %d conflicts with stored record", record.Sequence)
+				}
 			}
-			return fmt.Errorf("Join adaptive decision sequence %d conflicts with stored record", record.Sequence)
+			return fmt.Errorf("Join adaptive decision sequence %d is older than retained repository history", record.Sequence)
 		}
 		if record.Sequence != latest.Sequence+1 {
 			return fmt.Errorf("Join adaptive decision sequence %d is not the next sequence after %d", record.Sequence, latest.Sequence)
