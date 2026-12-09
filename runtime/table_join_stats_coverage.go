@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/bits"
 	"sort"
+	"strings"
 )
 
 // JoinStatisticsConfidence describes how strongly a relation's key statistics
@@ -55,6 +56,9 @@ func ClassifyJoinOrderKeyStatistics(relation JoinOrderRelation, keys []string) J
 	for _, key := range keys {
 		if key == "" {
 			return JoinStatisticsCoverage{Confidence: JoinStatisticsUnavailable, Rows: relation.Rows, Reason: "join key vector contains an empty column"}
+		}
+		if strings.Contains(key, "\x1f") {
+			return JoinStatisticsCoverage{Confidence: JoinStatisticsUnavailable, Rows: relation.Rows, Reason: "join key vector contains the reserved composite-key separator"}
 		}
 	}
 	name := joinOrderKeyName(keys)
