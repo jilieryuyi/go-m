@@ -46,7 +46,7 @@ func FuzzJoinOrderExpandableRelationMaskMatchesScan(f *testing.F) {
 			order = append(order, bits.TrailingZeros64(remaining))
 		}
 
-		got := joinOrderExpandableRelationMask(mask, order, neighborMasks)
+		got := joinOrderExpandableRelationMask(mask, neighborMasks)
 		var want uint64
 		for candidate := 0; candidate < n; candidate++ {
 			bit := uint64(1) << candidate
@@ -93,7 +93,7 @@ func TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := joinOrderExpandableRelationMask(test.mask, test.order, test.neighbors); got != test.want {
+			if got := joinOrderExpandableRelationMask(test.mask, test.neighbors); got != test.want {
 				t.Fatalf("got %04b, want %04b", got, test.want)
 			}
 		})
