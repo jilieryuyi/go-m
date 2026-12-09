@@ -114,7 +114,7 @@ func BenchmarkJoinOrderParetoPruningByCompatibilityDensity(b *testing.B) {
 			input := makeFingerprintDensityBenchmarkStates(size, groups)
 			b.Run(fmt.Sprintf("n=%d/groups=%d/pairwise", size, groups), func(b *testing.B) {
 				for i := 0; i < b.N; i++ {
-					states := cloneJoinOrderParetoTestStates(input)
+					states := cloneJoinOrderParetoPruningStates(input)
 					pruneJoinOrderDominatedStatesPairwise(states, nil)
 				}
 			})
@@ -271,6 +271,15 @@ func BenchmarkJoinOrderParetoFingerprintAndSummaryStages(b *testing.B) {
 	}
 }
 
+
+
+func cloneJoinOrderParetoPruningStates(states map[string]joinOrderDPState) map[string]joinOrderDPState {
+	clone := make(map[string]joinOrderDPState, len(states))
+	for key, state := range states {
+		clone[key] = state
+	}
+	return clone
+}
 
 var joinOrderParetoPruningBenchmarkSink int
 
