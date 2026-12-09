@@ -122,3 +122,75 @@ func TestJoinStatisticsCatalogApplyDeltasAndPublishDeterministicDifferentialBatc
 		})
 	}
 }
+
+
+func TestJoinStatisticsCatalogBatchDefersHistogramAndCancelsIntermediateFrequencies(t *testing.T) {
+	initial := deltaFixture()
+	first := deltaForTokenChangesForTest(map[string]uint64{"C": 1}, map[string]uint64{"A": 1})
+	second := deltaForTokenChangesForTest(map[string]uint64{"D": 1}, map[string]uint64{"C": 1})
+
+	expected, err := ApplyTableJoinStatisticsDelta(initial, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err = ApplyTableJoinStatisticsDelta(expected, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	catalog, err := NewJoinStatisticsCatalog(2, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := catalog.Publish("events", 1, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, published, err := catalog.ApplyDeltasAndPublish("events", revision, 2, []TableJoinStatisticsDelta{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !published {
+		t.Fatal("expected batch publication")
+	}
+	actual, ok := catalog.GetByRevision("events", next)
+	if !ok {
+		t.Fatal("published batch snapshot is missing")
+	}
+	if !reflect.DeepEqual(actual.Statistics, expected) {
+		t.Fatalf("deferred histogram batch differs from sequential updates:\nactual:   %+v\nexpected: %+v", actual.Statistics.Relation, expected.Relation)
+	}
+	if err := ValidateTableJoinStatistics(actual.Statistics); err != nil {
+		t.Fatalf("deferred batch result is invalid: %v", err)
+	}
+	if err := ValidateTableJoinStatistics(initial); err != nil {
+		t.Fatalf("original published snapshot was mutated: %v", err)
+	}
+}
+
+func TestCancelJoinFrequencyHistogramChanges(t *testing.T) {
+	tests := []struct {
+		name string
+		removed []uint64
+		added []uint64
+		wantRemoved []uint64
+		wantAdded []uint64
+	}{
+		{name: "cancel equal events", removed: []uint64{5, 3, 3, 1}, added: []uint64{4, 3, 2, 1}, wantRemoved: []uint64{5, 3}, wantAdded: []uint64{4, 2}},
+		{name: "cancel duplicate multiplicity", removed: []uint64{7, 7, 2}, added: []uint64{7, 7, 7}, wantRemoved: []uint64{2}, wantAdded: []uint64{7}},
+		{name: "only removals", removed: []uint64{5, 2}, wantRemoved: []uint64{5, 2}},
+		{name: "only additions", added: []uint64{6, 4}, wantAdded: []uint64{6, 4}},
+		{name: "complete cancellation", removed: []uint64{9, 4, 4}, added: []uint64{9, 4, 4}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			removed, added := cancelJoinFrequencyHistogramChanges(
+				append([]uint64(nil), tc.removed...),
+				append([]uint64(nil), tc.added...),
+			)
+			if !reflect.DeepEqual(removed, tc.wantRemoved) || !reflect.DeepEqual(added, tc.wantAdded) {
+				t.Fatalf("cancellation got removed=%v added=%v; want removed=%v added=%v", removed, added, tc.wantRemoved, tc.wantAdded)
+			}
+		})
+	}
+}
