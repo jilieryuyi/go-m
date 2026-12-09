@@ -85,3 +85,60 @@ func TestJoinOrderExhaustiveOracleIsPermutationStable(t *testing.T) {
 		t.Fatalf("predicate permutation changed exhaustive work: %d != %d", first.EstimatedWork, second.EstimatedWork)
 	}
 }
+
+
+// TestJoinOrderFrontierRegretBudgetMatrix records how plan quality changes
+// across explicit capacity levels. The matrix intentionally logs measurements
+// instead of imposing a universal regret threshold across graph topologies.
+func TestJoinOrderFrontierRegretBudgetMatrix(t *testing.T) {
+	cases := []struct {
+		topology string
+		count int
+	}{
+		{"chain", 8}, {"star", 8}, {"sparse", 8}, {"dense", 8},
+		{"chain", 10}, {"star", 10}, {"sparse", 10},
+	}
+	for _, tc := range cases {
+		t.Run(tc.topology+"/relations_"+string(rune('0'+tc.count/10))+string(rune('0'+tc.count%10)), func(t *testing.T) {
+			relations, predicates := joinFrontierOracleFixture(tc.topology, tc.count)
+			oracle, err := exhaustiveJoinOracle(relations, predicates)
+			if err != nil { t.Fatalf("oracle: %v", err) }
+			for _, budget := range []int{1, 4, 16, 64} {
+				plan, planErr := optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, nil, budget)
+				if planErr != nil { t.Fatalf("budget %d: %v", budget, planErr) }
+				if len(plan.RelationOrder) != tc.count {
+					t.Fatalf("budget %d returned incomplete order %v", budget, plan.RelationOrder)
+				}
+				if plan.EstimatedWork < oracle.EstimatedWork {
+					t.Fatalf("budget %d beats exhaustive reference: bounded=%d oracle=%d",
+						budget, plan.EstimatedWork, oracle.EstimatedWork)
+				}
+				regret := float64(0)
+				if oracle.EstimatedWork > 0 {
+					regret = float64(plan.EstimatedWork-oracle.EstimatedWork) / float64(oracle.EstimatedWork)
+				}
+				t.Logf("topology=%s relations=%d budget=%d oracle=%d bounded=%d regret=%.6f",
+					tc.topology, tc.count, budget, oracle.EstimatedWork, plan.EstimatedWork, regret)
+			}
+		})
+	}
+}
+
+// BenchmarkJoinOrderFrontierTopologyScales measures planner CPU and
+// allocations for all supported fixture graph families at 8/10/12 relations.
+func BenchmarkJoinOrderFrontierTopologyScales(b *testing.B) {
+	for _, topology := range []string{"chain", "star", "sparse", "dense"} {
+		for _, count := range []int{8, 10, 12} {
+			b.Run(topology+"/relations_"+string(rune('0'+count/10))+string(rune('0'+count%10)), func(b *testing.B) {
+				relations, predicates := joinFrontierOracleFixture(topology, count)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					if _, err := OptimizeInnerJoinOrder(relations, predicates); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
