@@ -240,24 +240,56 @@ func planJoinStatisticsCatalogEvictions(
 			name: name, order: entry.order, bytes: entry.snapshot.EstimatedBytes,
 		})
 	}
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].order == candidates[j].order {
-			return candidates[i].name < candidates[j].name
-		}
-		return candidates[i].order < candidates[j].order
-	})
+	// Build a min-heap in linear time. A full sort does unnecessary work
+	// when only a small prefix of the FIFO order must be evicted.
+	for i := len(candidates)/2 - 1; i >= 0; i-- {
+		siftJoinStatisticsCatalogMinHeap(candidates, i)
+	}
 
 	evictions := make([]string, 0)
 	for projectedEntries >= maxEntries || baseBytes > maxBytes-incomingBytes {
-		if len(evictions) >= len(candidates) {
+		if len(candidates) == 0 {
 			return nil, 0, fmt.Errorf("statistics catalog cannot satisfy capacity constraints")
 		}
-		candidate := candidates[len(evictions)]
+		candidate := candidates[0]
+		last := len(candidates) - 1
+		candidates[0] = candidates[last]
+		candidates = candidates[:last]
+		if len(candidates) > 0 {
+			siftJoinStatisticsCatalogMinHeap(candidates, 0)
+		}
 		evictions = append(evictions, candidate.name)
 		projectedEntries--
 		baseBytes -= candidate.bytes
 	}
 	return evictions, baseBytes, nil
+}
+
+func joinStatisticsCatalogCandidateLess(left, right joinStatisticsCatalogEvictionCandidate) bool {
+	if left.order != right.order {
+		return left.order < right.order
+	}
+	return left.name < right.name
+}
+
+// siftJoinStatisticsCatalogMinHeap restores the FIFO min-heap from root down.
+func siftJoinStatisticsCatalogMinHeap(candidates []joinStatisticsCatalogEvictionCandidate, root int) {
+	for {
+		left := root*2 + 1
+		if left >= len(candidates) {
+			return
+		}
+		smallest := left
+		right := left + 1
+		if right < len(candidates) && joinStatisticsCatalogCandidateLess(candidates[right], candidates[left]) {
+			smallest = right
+		}
+		if !joinStatisticsCatalogCandidateLess(candidates[smallest], candidates[root]) {
+			return
+		}
+		candidates[root], candidates[smallest] = candidates[smallest], candidates[root]
+		root = smallest
+	}
 }
 
 func boolInt(value bool) int {
