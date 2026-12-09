@@ -1755,3 +1755,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a three-pass benchmark comparing on-demand signature recomputation with prepared per-candidate signature caching.
 - [ ] Run correctness tests and repeated allocation/latency samples on a functioning Go runner.
 - [ ] Keep the cache opt-in; do not add O(candidate-count) retained strings to the single-pass production path without benchmark evidence.
+
+
+# P10-1553 — Frontier per-key index allocation
+
+- [x] Seed the cardinality-reservation per-key winner map from the first candidate's statistics-key shape.
+- [x] Preserve normal map growth when later candidates introduce keys absent from the first candidate.
+- [x] Add a regression with an empty first candidate and a later high-NDV continuation.
+- [ ] Run frontier oracle, cardinality-reservation, and allocation benchmarks on a functioning Go runner.
+- [ ] Compare allocation counts for stable and heterogeneous statistics-key shapes before further tuning.
