@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -22,7 +23,7 @@ func TestFileJoinAdaptiveDecisionRepositoryRefreshesAfterDeleteAndRecreate(t *te
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	encoded, err := encodeJoinAdaptiveDecisionRecords([]JoinAdaptiveDecisionRecord{replacement[0]})
+	encoded, err := marshalJoinAdaptiveDecisionRecordsForPathIdentityTest([]JoinAdaptiveDecisionRecord{replacement[0]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,4 +136,17 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoveryAndCompactionRejectReplacedSy
 			}
 		})
 	}
+}
+
+func marshalJoinAdaptiveDecisionRecordsForPathIdentityTest(records []JoinAdaptiveDecisionRecord) ([]byte, error) {
+	var contents []byte
+	for _, record := range records {
+		encoded, err := json.Marshal(record)
+		if err != nil {
+			return nil, err
+		}
+		contents = append(contents, encoded...)
+		contents = append(contents, '\n')
+	}
+	return contents, nil
 }
