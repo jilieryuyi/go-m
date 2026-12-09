@@ -2853,11 +2853,16 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	strongestConfidenceRank := 0
 	hasStrongestConfidence := false
 	var smallestIndex int
+	var smallestRows uint64
 	hasSmallest := false
 	type keyWinners struct {
 		highestIndex int
+		highestNDV uint64
 		hasHighest bool
 		leastSkewIndex int
+		leastSkewFrequency uint64
+		leastSkewNDV uint64
+		leastSkewRows uint64
 		hasLeastSkew bool
 	}
 	// Only candidates selected as reservation winners need a signature in
@@ -2908,18 +2913,19 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			(itemConfidenceRank == strongestConfidenceRank && less(candidateAt(i), candidateAt(strongestConfidenceIndex))) {
 			strongestConfidenceIndex, strongestConfidenceRank, hasStrongestConfidence = i, itemConfidenceRank, true
 		}
-		if !hasSmallest || item.state.rows < source.stateAt(smallestIndex).state.rows ||
-			(item.state.rows == source.stateAt(smallestIndex).state.rows && less(candidateAt(i), candidateAt(smallestIndex))) {
-			smallestIndex, hasSmallest = i, true
+		if !hasSmallest || item.state.rows < smallestRows ||
+			(item.state.rows == smallestRows && less(candidateAt(i), candidateAt(smallestIndex))) {
+			smallestIndex, smallestRows, hasSmallest = i, item.state.rows, true
 		}
 		// NDV and skew share the future equality-join key. Keep source
 		// indexes rather than copying ranked states into every key winner.
 		for key, ndv := range item.state.distinct {
 			winners := byKey[key]
 			changed := false
-			if !winners.hasHighest || ndv > source.stateAt(winners.highestIndex).state.distinct[key] ||
-				(ndv == source.stateAt(winners.highestIndex).state.distinct[key] && less(candidateAt(i), candidateAt(winners.highestIndex))) {
+			if !winners.hasHighest || ndv > winners.highestNDV ||
+				(ndv == winners.highestNDV && less(candidateAt(i), candidateAt(winners.highestIndex))) {
 				winners.highestIndex = i
+				winners.highestNDV = ndv
 				winners.hasHighest = true
 				changed = true
 			}
@@ -2928,15 +2934,17 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if frequency != 0 && ndv != 0 && item.state.rows != 0 {
 				comparison := -1
 				if winners.hasLeastSkew {
-					current := source.stateAt(winners.leastSkewIndex).state
 					comparison = compareJoinOrderSkewRatio(
 						frequency, ndv, item.state.rows,
-						current.maxFrequency[key], current.distinct[key], current.rows,
+						winners.leastSkewFrequency, winners.leastSkewNDV, winners.leastSkewRows,
 					)
 				}
 				if !winners.hasLeastSkew || comparison < 0 ||
 					(comparison == 0 && less(candidateAt(i), candidateAt(winners.leastSkewIndex))) {
 					winners.leastSkewIndex = i
+					winners.leastSkewFrequency = frequency
+					winners.leastSkewNDV = ndv
+					winners.leastSkewRows = item.state.rows
 					winners.hasLeastSkew = true
 					changed = true
 				}
