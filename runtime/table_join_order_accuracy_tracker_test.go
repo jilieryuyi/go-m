@@ -206,3 +206,89 @@ func TestJoinOrderAccuracyTrackerRejectsPlansWithoutJoinStages(t *testing.T) {
 		t.Fatal("a plan without Join stages must be rejected")
 	}
 }
+
+
+func TestJoinOrderAccuracyTrackerConcurrentObservationsAreAtomic(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	const workers = 32
+	tracker, err := NewJoinOrderAccuracyTracker(workers)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wait sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wait.Add(1)
+		go func(index int) {
+			defer wait.Done()
+			feedback, feedbackErr := NewJoinExecutionFeedbackForExecution(
+				planID, fmt.Sprintf("concurrent-%02d", index), plan.EstimatedRowsAfterStep,
+			)
+			if feedbackErr != nil {
+				errs <- feedbackErr
+				return
+			}
+			if observeErr := tracker.Observe(planID, relations, predicates, plan, feedback); observeErr != nil {
+				errs <- observeErr
+			}
+		}(i)
+	}
+	wait.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent observation failed: %v", err)
+	}
+
+	snapshot := tracker.Snapshot()
+	if len(snapshot) != len(plan.EstimatedRowsAfterStep) {
+		t.Fatalf("concurrent stage summaries=%d, want %d", len(snapshot), len(plan.EstimatedRowsAfterStep))
+	}
+	for fingerprint, accuracy := range snapshot {
+		if accuracy.SampleCount != workers {
+			t.Fatalf("stage %s retained %d samples, want %d", fingerprint, accuracy.SampleCount, workers)
+		}
+		if accuracy.MeanAbsoluteErrorPercent != 0 || accuracy.MaxAbsoluteErrorPercent != 0 {
+			t.Fatalf("identical estimates should have zero error: %+v", accuracy)
+		}
+	}
+}
+
+func TestJoinOrderAccuracyTrackerConcurrentDuplicateExecutionHasSingleWinner(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const workers = 24
+	var wait sync.WaitGroup
+	var successCount int
+	var successMu sync.Mutex
+	for i := 0; i < workers; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			feedback, feedbackErr := NewJoinExecutionFeedbackForExecution(
+				planID, "same-concurrent-execution", plan.EstimatedRowsAfterStep,
+			)
+			if feedbackErr != nil {
+				t.Errorf("construct feedback: %v", feedbackErr)
+				return
+			}
+			if observeErr := tracker.Observe(planID, relations, predicates, plan, feedback); observeErr == nil {
+				successMu.Lock()
+				successCount++
+				successMu.Unlock()
+			}
+		}()
+	}
+	wait.Wait()
+	if successCount != 1 {
+		t.Fatalf("duplicate execution accepted %d times, want exactly one", successCount)
+	}
+	for fingerprint, accuracy := range tracker.Snapshot() {
+		if accuracy.SampleCount != 1 {
+			t.Fatalf("stage %s retained %d samples after duplicate race, want 1", fingerprint, accuracy.SampleCount)
+		}
+	}
+}
