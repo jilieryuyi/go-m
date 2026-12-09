@@ -201,3 +201,34 @@ func BenchmarkJoinOrderFrontierReservationPartialOverlap(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkJoinOrderFrontierReservationWithoutEqualityKeys measures the
+// confidence/minimum-row reservation path when no equality-key statistics
+// exist. It isolates the empty-key fast path from NDV/skew winner collection.
+func BenchmarkJoinOrderFrontierReservationWithoutEqualityKeys(b *testing.B) {
+	for _, count := range []int{256, 1024, 4096, 16384} {
+		states := make([]joinOrderDPState, count)
+		for index := range states {
+			states[index] = joinOrderDPState{
+				rows: uint64(1000 + (index*113)%7919),
+				work: uint64(1 + (index*37)%997),
+				order: []int{index % 23, (index*7 + 5) % 23},
+				confidenceLineage: uint16((index * 13) % 32),
+			}
+		}
+		source := joinOrderFrontierCandidateSource{
+			states: states,
+			workspace: new(joinOrderSignatureWorkspace),
+		}
+		b.Run(fmt.Sprintf("states_%05d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				joinOrderFrontierReservationWinnerBenchmarkSink =
+					retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+						source, 64, true, nil,
+					)
+			}
+		})
+	}
+}
