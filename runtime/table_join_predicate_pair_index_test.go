@@ -223,41 +223,45 @@ func TestJoinOrderPredicatePairIndexDensityThresholdAndParallelEdges(t *testing.
 }
 
 func BenchmarkJoinOrderPredicateDensityMatrix(b *testing.B) {
-	for _, coverage := range []int{25, 50, 75, 100} {
-		for _, parallel := range []int{1, 4} {
-			name := fmt.Sprintf("coverage_%02d/parallel_%d", coverage, parallel)
-			_, predicates := makeJoinOrderPredicateDensityInput(12, coverage, parallel)
-			adjacent := make([][]int, 12)
-			for index, predicate := range predicates {
-				adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
-				adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
-			}
-			prefix := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
-			candidate := 0
-			b.Run(name+"/adjacency", func(b *testing.B) {
-				result := make([]int, 0, len(predicates))
-				b.ReportAllocs()
-				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
-					result = appendJoinOrderConnectingPredicatesFromAdjacency(result[:0], candidate, prefix, adjacent, predicates)
+	for _, relationCount := range []int{6, 8, 10, 12} {
+		for _, coverage := range []int{25, 50, 75, 100} {
+			for _, parallel := range []int{1, 4} {
+				name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d", relationCount, coverage, parallel)
+				_, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
+				adjacent := make([][]int, relationCount)
+				for index, predicate := range predicates {
+					adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
+					adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
 				}
-				if len(result) == 0 { b.Fatal("empty result") }
-			})
-			b.Run(name+"/hybrid_setup_included", func(b *testing.B) {
-				result := make([]int, 0, len(predicates))
-				b.ReportAllocs()
-				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
-					var byPair joinOrderPredicatePairIndex
-					if shouldUseJoinOrderPredicatePairIndex(12, predicates) {
-						byPair = buildJoinOrderPredicatePairIndex(12, predicates)
-						result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, byPair)
-					} else {
+				prefix := make([]int, 0, relationCount-1)
+				for relation := 1; relation < relationCount; relation++ {
+					prefix = append(prefix, relation)
+				}
+				candidate := 0
+				b.Run(name+"/adjacency", func(b *testing.B) {
+					result := make([]int, 0, len(predicates))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
 						result = appendJoinOrderConnectingPredicatesFromAdjacency(result[:0], candidate, prefix, adjacent, predicates)
 					}
-				}
-				if len(result) == 0 { b.Fatal("empty result") }
-			})
+					if len(result) == 0 { b.Fatal("empty result") }
+				})
+				b.Run(name+"/hybrid_setup_included", func(b *testing.B) {
+					result := make([]int, 0, len(predicates))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						if shouldUseJoinOrderPredicatePairIndex(relationCount, predicates) {
+							index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+							result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, index)
+						} else {
+							result = appendJoinOrderConnectingPredicatesFromAdjacency(result[:0], candidate, prefix, adjacent, predicates)
+						}
+					}
+					if len(result) == 0 { b.Fatal("empty result") }
+				})
+			}
 		}
 	}
 }
