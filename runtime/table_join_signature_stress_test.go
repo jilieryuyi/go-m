@@ -417,6 +417,51 @@ func TestJoinOrderFrontierEvictionHeapRemovesProtectedCandidates(t *testing.T) {
 	}
 }
 
+func TestJoinOrderFrontierEvictionHeapRandomRemovalsMatchLinearReference(t *testing.T) {
+	const count = 257
+	states := make(map[string]joinOrderDPState, count)
+	remaining := make(map[string]joinOrderDPState, count)
+	for i := 0; i < count; i++ {
+		signature := fmt.Sprintf("random-%04d", i)
+		state := joinOrderDPState{work: uint64((i*104729)%4093), feedbackApplied: true}
+		states[signature] = state
+		remaining[signature] = state
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		return left.signature < right.signature
+	}
+	heap := newJoinOrderFrontierEvictionHeap(states, false, less)
+	permutation := rand.New(rand.NewSource(1546)).Perm(count)
+	for _, index := range permutation[:count/3] {
+		signature := fmt.Sprintf("random-%04d", index)
+		if !heap.remove(signature) {
+			t.Fatalf("failed to remove %q", signature)
+		}
+		delete(remaining, signature)
+	}
+	for len(remaining) > 0 {
+		var expected joinOrderDPRankedState
+		hasExpected := false
+		for signature, state := range remaining {
+			item := joinOrderDPRankedState{state: state, signature: signature}
+			if !hasExpected || less(expected, item) {
+				expected, hasExpected = item, true
+			}
+		}
+		got, ok := heap.popWorst()
+		if !ok || got.signature != expected.signature {
+			t.Fatalf("heap pop = (%q,%v), linear reference = %q", got.signature, ok, expected.signature)
+		}
+		delete(remaining, expected.signature)
+	}
+	if len(heap.index) != 0 || len(heap.items) != 0 {
+		t.Fatalf("heap not empty after removals: index=%d items=%d", len(heap.index), len(heap.items))
+	}
+}
+
 func TestJoinFrontierReservationScratchReuseMatchesRankedSources(t *testing.T) {
 	const count = 256
 	for _, keyCount := range []int{4, count} {
