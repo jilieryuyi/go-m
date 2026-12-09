@@ -2207,3 +2207,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderReservationCrossStageWinnerPrecedence` with deliberately distinct Confidence/Smallest Rows, NDV, and Skew winner candidates, plus sparse frequency evidence that is valid for NDV but invalid for Skew.
 - The differential test covers capacities 3/6 (linear reservation path) and 34/36 (indexed heap path), baseline protection on/off, deterministic input permutations, and independent reference agreement.
 - This tests cross-stage interactions and candidate-order stability without claiming internal event tracing of the production reservation closure. CI/local execution remains unverified; no test pass is claimed.
+
+
+## P10-1569 — Skew ratio arithmetic boundary oracle
+
+- Added `runtime/table_join_order_skew_ratio_oracle_test.go`. The test compares `compareJoinOrderSkewRatio` against an independent `math/big` cross-product implementation, avoiding reuse of the production 192-bit multiplication logic.
+- Coverage includes equal and near-equal ratios, maximum/near-maximum uint64 values, large powers of two, zero arithmetic operands, and 512 deterministic mixed random cases. Zero operands here validate the comparator's arithmetic identity; reservation eligibility still separately rejects zero rows/NDV/frequency for skew winners.
+- Tests have been authored but not executed in this environment. CI execution must be confirmed before claiming a pass.
