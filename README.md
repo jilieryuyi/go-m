@@ -1,3 +1,4 @@
+- [P10-1664 — Mixed reservation evidence promotion correctness](docs/P10-1664.md)
 - [P10-1663 — Reservation evidence fixture boundary coverage](docs/P10-1663.md)
 - [P10-1662 — Validate paired reservation evidence benchmark fixtures](docs/P10-1662.md)
 - [P10-1661 — Reservation evidence-mode benchmarks](docs/P10-1661.md)
