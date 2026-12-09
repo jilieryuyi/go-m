@@ -10,7 +10,8 @@ func TestJoinOrderDiscardedSignatureCacheInitialCapacity(t *testing.T) {
 		want int
 	}{
 		{name: "disabled", candidates: 4096, cacheLimit: 0, want: 0},
-		{name: "duplicate-heavy before heap fills", candidates: 128, cacheLimit: 1024, want: 256},
+		{name: "negative candidate count", candidates: -1, cacheLimit: 1024, want: 0},
+		{name: "candidate bound independent of heap fill", candidates: 128, cacheLimit: 1024, want: 256},
 		{name: "small input keeps minimum", candidates: 4, cacheLimit: 1024, want: 8},
 		{name: "two insertions per candidate", candidates: 265, cacheLimit: 1024, want: 530},
 		{name: "estimate capped at cache limit", candidates: 512, cacheLimit: 1024, want: 1024},
