@@ -231,3 +231,65 @@ func BenchmarkJoinOrderEqualityClosureCandidateBatch(b *testing.B) {
 		}
 	}
 }
+
+
+func TestJoinOrderEqualityCandidateBatchMatchesCloneAcrossCandidates(t *testing.T) {
+	predicates, prefixClosure, candidates :=
+		makeJoinOrderEqualityCandidateBatchBenchmarkInput(8, 6)
+	if prefixClosure == nil {
+		t.Fatal("expected prefix equality closure")
+	}
+	baseParent := append([]int(nil), prefixClosure.parent...)
+	baseRank := append([]uint8(nil), prefixClosure.rank...)
+	baseNodeIDs := make(map[joinOrderEqualityNode]int, len(prefixClosure.nodeIDs))
+	for node, id := range prefixClosure.nodeIDs {
+		baseNodeIDs[node] = id
+	}
+	workspace := &joinOrderEqualityRollbackWorkspace{
+		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+	}
+	var rollbackResult, cloneResult []bool
+	for round := 0; round < 12; round++ {
+		for offset := range candidates {
+			candidate := candidates[(offset+round)%len(candidates)]
+			cloneResult = joinOrderRedundantConnectingEqualitiesFromPrefixInto(
+				cloneResult[:0], candidate.relation, candidate.firstIndex,
+				candidate.connecting, prefixClosure, predicates)
+			rollbackResult = joinOrderRedundantConnectingEqualitiesRollbackInto(
+				rollbackResult[:0], workspace, candidate.relation, candidate.firstIndex,
+				candidate.connecting, prefixClosure, predicates)
+			if len(rollbackResult) != len(cloneResult) {
+				t.Fatalf("round %d candidate %d: rollback result length=%d, clone=%d",
+					round, candidate.relation, len(rollbackResult), len(cloneResult))
+			}
+			for i := range cloneResult {
+				if rollbackResult[i] != cloneResult[i] {
+					t.Fatalf("round %d candidate %d predicate %d: rollback=%v clone=%v",
+						round, candidate.relation, i, rollbackResult[i], cloneResult[i])
+				}
+			}
+			if len(workspace.changes) != 0 || len(workspace.nodeIDs) != 0 {
+				t.Fatalf("round %d candidate %d: workspace retained state", round, candidate.relation)
+			}
+			if len(prefixClosure.parent) != len(baseParent) ||
+				len(prefixClosure.rank) != len(baseRank) ||
+				len(prefixClosure.nodeIDs) != len(baseNodeIDs) {
+				t.Fatalf("round %d candidate %d: prefix closure shape changed",
+					round, candidate.relation)
+			}
+			for i := range baseParent {
+				if prefixClosure.parent[i] != baseParent[i] ||
+					prefixClosure.rank[i] != baseRank[i] {
+					t.Fatalf("round %d candidate %d: prefix union-find changed at %d",
+						round, candidate.relation, i)
+				}
+			}
+			for node, id := range baseNodeIDs {
+				if got, ok := prefixClosure.nodeIDs[node]; !ok || got != id {
+					t.Fatalf("round %d candidate %d: prefix node mapping changed for %+v",
+						round, candidate.relation, node)
+				}
+			}
+		}
+	}
+}
