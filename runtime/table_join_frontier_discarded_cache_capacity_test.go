@@ -13,10 +13,11 @@ func TestJoinOrderDiscardedSignatureCacheInitialCapacity(t *testing.T) {
 		{name: "disabled", candidates: 4096, frontier: 256, cacheLimit: 0, want: 0},
 		{name: "all fit", candidates: 128, frontier: 256, cacheLimit: 1024, want: 8},
 		{name: "small excess keeps minimum", candidates: 264, frontier: 256, cacheLimit: 1024, want: 8},
-		{name: "excess estimate", candidates: 265, frontier: 256, cacheLimit: 1024, want: 9},
-		{name: "estimate below limit", candidates: 512, frontier: 256, cacheLimit: 1024, want: 256},
+		{name: "two insertions per excess candidate", candidates: 265, frontier: 256, cacheLimit: 1024, want: 18},
+		{name: "estimate below limit", candidates: 512, frontier: 256, cacheLimit: 1024, want: 512},
 		{name: "estimate capped", candidates: 4096, frontier: 256, cacheLimit: 1024, want: 1024},
 		{name: "negative cache limit", candidates: 4096, frontier: 256, cacheLimit: -1, want: 0},
+		{name: "saturates before overflow", candidates: int(^uint(0) >> 1), frontier: 1, cacheLimit: 4096, want: 4096},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
