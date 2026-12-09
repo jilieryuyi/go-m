@@ -3136,13 +3136,15 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	equalityRollbackWorkspace := &joinOrderEqualityRollbackWorkspace{
 		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
 		addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
+		nodeIDs: make(map[joinOrderEqualityNode]int, 2*len(predicates)),
 	}
 	// Prefix equality closure depends only on the joined relation subset and
 	// the immutable predicate list, not on a DP state's cardinality/statistics
 	// signature or the order in which that subset was reached. Cache one
-	// read-only closure per subset and clone it only when testing an admission
-	// edge. This avoids rebuilding the same O(predicate-count) structure for
-	// every Pareto state retained for a subset.
+	// read-only closure per subset and temporarily extend it with rollback
+	// when testing an admission edge. Candidate-only node IDs live in a reusable
+	// workspace map, so the cached prefix map is never mutated. This avoids
+	// rebuilding the same O(predicate-count) structure for every Pareto state.
 	var prefixEqualityClosures map[uint64]*joinOrderEqualityClosure
 	for start, relation := range relations {
 		mask := uint64(1) << start
