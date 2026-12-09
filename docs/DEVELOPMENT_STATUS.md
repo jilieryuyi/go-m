@@ -1,3 +1,7 @@
+## P10-1710 — Randomized signature workspace differential
+
+Added a deterministic 512-state differential regression that reuses one signature workspace across changing cardinalities, nil/empty maps, overlapping statistics domains, empty keys and values, nested histograms, and repeated relation indexes. Each state is checked against the fresh encoder, then reconstructed with reverse map insertion order and checked again. This is validation-only: no production behavior or cache policy changed. Focused and full Go execution remain unverified because the latest Actions run failed all five jobs before runner allocation (runner_id=0, zero steps). Details: docs/P10-1710.md.
+
 ## P10-1709 — Signature workspace shape matrix
 
 Audited the signature encoder's scratch-buffer reuse and bounded source-index cache. Added a regression test proving that the empty-string cache sentinel is safe for the zero-value DP state, plus `BenchmarkJoinOrderSignatureWorkspaceShapeMatrix` covering empty, singleton, mixed, wide-key, and wide-distribution states with fresh-versus-reused workspace allocation reporting. Existing encoder behavior already merges sorted key domains, reuses scratch storage, clears string references, and releases oversized buffers; no speculative production change was made. Latest run `48337914747` failed before runner allocation in all five jobs (`runner_id=0`, zero executed steps); test and benchmark execution remain pending. Details: `docs/P10-1709.md`.
