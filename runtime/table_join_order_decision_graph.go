@@ -1,0 +1,149 @@
+package runtime
+
+import "sort"
+
+const (
+	joinOrderDecisionGraphNodeLimit = 4096
+	joinOrderDecisionGraphEdgeLimit = 8192
+)
+
+// JoinOrderFrontierDecisionGraphNode is a deduplicated DP state referenced by
+// its stable optimizer signature.
+type JoinOrderFrontierDecisionGraphNode struct {
+	Signature string `json:"signature"`
+	RelationIndex int `json:"relationIndex"`
+	RelationName string `json:"relationName,omitempty"`
+	EstimatedRows uint64 `json:"estimatedRows"`
+	EstimatedWork uint64 `json:"estimatedWork"`
+}
+
+// JoinOrderFrontierDecisionGraphEdge points from a source state to the state
+// it generated, selected, or dominated.
+type JoinOrderFrontierDecisionGraphEdge struct {
+	FromSignature string `json:"fromSignature"`
+	ToSignature string `json:"toSignature"`
+	Kind string `json:"kind"`
+}
+
+// JoinOrderFrontierDecisionGraph is a bounded, deterministic projection of
+// selected and rejected DP paths.
+type JoinOrderFrontierDecisionGraph struct {
+	SchemaVersion int `json:"schemaVersion"`
+	Nodes []JoinOrderFrontierDecisionGraphNode `json:"nodes"`
+	Edges []JoinOrderFrontierDecisionGraphEdge `json:"edges"`
+	NodeLimit int `json:"nodeLimit"`
+	EdgeLimit int `json:"edgeLimit"`
+	OmittedNodes int `json:"omittedNodes"`
+	OmittedEdges int `json:"omittedEdges"`
+}
+
+// BuildJoinOrderFrontierDecisionGraph deduplicates state nodes by signature
+// and connects selected paths, candidate ancestry, and Pareto dominance.
+func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport) JoinOrderFrontierDecisionGraph {
+	graph := JoinOrderFrontierDecisionGraph{
+		SchemaVersion: 1,
+		Nodes: make([]JoinOrderFrontierDecisionGraphNode, 0),
+		Edges: make([]JoinOrderFrontierDecisionGraphEdge, 0),
+		NodeLimit: joinOrderDecisionGraphNodeLimit,
+		EdgeLimit: joinOrderDecisionGraphEdgeLimit,
+	}
+	nodeIndexes := make(map[string]int)
+	edgeSet := make(map[JoinOrderFrontierDecisionGraphEdge]struct{})
+	addNode := func(node JoinOrderFrontierDecisionGraphNode) bool {
+		if node.Signature == "" { return false }
+		if index, exists := nodeIndexes[node.Signature]; exists {
+			existing := &graph.Nodes[index]
+			if existing.RelationIndex < 0 && node.RelationIndex >= 0 {
+				existing.RelationIndex = node.RelationIndex
+				existing.RelationName = node.RelationName
+			}
+			if existing.EstimatedRows == 0 { existing.EstimatedRows = node.EstimatedRows }
+			if existing.EstimatedWork == 0 { existing.EstimatedWork = node.EstimatedWork }
+			return true
+		}
+		if len(graph.Nodes) >= joinOrderDecisionGraphNodeLimit {
+			graph.OmittedNodes++
+			return false
+		}
+		nodeIndexes[node.Signature] = len(graph.Nodes)
+		graph.Nodes = append(graph.Nodes, node)
+		return true
+	}
+	addEdge := func(from, to, kind string) {
+		if from == "" || to == "" { return }
+		if _, ok := nodeIndexes[from]; !ok { graph.OmittedEdges++; return }
+		if _, ok := nodeIndexes[to]; !ok { graph.OmittedEdges++; return }
+		edge := JoinOrderFrontierDecisionGraphEdge{FromSignature: from, ToSignature: to, Kind: kind}
+		if _, exists := edgeSet[edge]; exists { return }
+		if len(graph.Edges) >= joinOrderDecisionGraphEdgeLimit {
+			graph.OmittedEdges++
+			return
+		}
+		edgeSet[edge] = struct{}{}
+		graph.Edges = append(graph.Edges, edge)
+	}
+	addAncestry := func(steps []JoinOrderFrontierCandidateAncestryStep, kind string) string {
+		previous := ""
+		for _, step := range steps {
+			addNode(JoinOrderFrontierDecisionGraphNode{
+				Signature: step.Signature, RelationIndex: step.RelationIndex,
+				RelationName: step.RelationName, EstimatedRows: step.EstimatedRows,
+				EstimatedWork: step.EstimatedWork,
+			})
+			if previous != "" { addEdge(previous, step.Signature, kind) }
+			previous = step.Signature
+		}
+		return previous
+	}
+
+	previousSelected := ""
+	for _, step := range frontier.SelectedLineage {
+		addNode(JoinOrderFrontierDecisionGraphNode{
+			Signature: step.Signature, RelationIndex: step.RelationIndex,
+			RelationName: step.RelationName, EstimatedRows: step.EstimatedRows,
+			EstimatedWork: step.EstimatedWork,
+		})
+		if previousSelected != "" { addEdge(previousSelected, step.Signature, "selected-path") }
+		previousSelected = step.Signature
+	}
+
+	for _, decision := range frontier.CandidateDecisions {
+		parentTail := addAncestry(decision.ParentAncestry, "candidate-ancestry")
+		if parentTail == "" && decision.ParentSignature != "" {
+			parentRelation := -1
+			parentName := ""
+			if len(decision.ParentRelationOrder) > 0 {
+				parentRelation = decision.ParentRelationOrder[len(decision.ParentRelationOrder)-1]
+			}
+			addNode(JoinOrderFrontierDecisionGraphNode{
+				Signature: decision.ParentSignature, RelationIndex: parentRelation,
+				RelationName: parentName, EstimatedRows: decision.ParentEstimatedRows,
+				EstimatedWork: decision.ParentEstimatedWork,
+			})
+			parentTail = decision.ParentSignature
+		}
+		addNode(JoinOrderFrontierDecisionGraphNode{
+			Signature: decision.Signature, RelationIndex: decision.AddedRelationIndex,
+			EstimatedRows: decision.EstimatedRows, EstimatedWork: decision.EstimatedWork,
+		})
+		if parentTail == "" { parentTail = decision.ParentSignature }
+		addEdge(parentTail, decision.Signature, "candidate-parent")
+
+		dominatorTail := addAncestry(decision.DominatorAncestry, "dominator-ancestry")
+		if dominatorTail == "" { dominatorTail = decision.DominatedBySignature }
+		if decision.Reason == "pareto-dominated" {
+			addEdge(dominatorTail, decision.Signature, "pareto-dominates")
+		}
+	}
+
+	sort.Slice(graph.Nodes, func(i, j int) bool {
+		return graph.Nodes[i].Signature < graph.Nodes[j].Signature
+	})
+	sort.Slice(graph.Edges, func(i, j int) bool {
+		left, right := graph.Edges[i], graph.Edges[j]
+		if left.FromSignature != right.FromSignature { return left.FromSignature < right.FromSignature }
+		if left.ToSignature != right.ToSignature { return left.ToSignature < right.ToSignature }
+		return left.Kind < right.Kind
+	})
+	return graph
+}
