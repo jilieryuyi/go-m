@@ -600,3 +600,10 @@ Local Go tests, race detector, and vet have not been executed in this session; G
 Append and AppendBatch now verify the opened inode still matches the path after descriptor write/sync and invalidate the cache with an error if bytes landed on a detached inode. Compaction rechecks source identity immediately before rename; Recovery rechecks before tail mutation. Deterministic hook-driven tests cover all four paths, replacement-byte preservation, and subsequent cache refresh. These checks narrow but cannot eliminate the final check-to-syscall race against an uncooperative external process. Details: docs/P10-1821.md.
 
 Local Go tests, race detector, and vet have not been executed in this session; recent GitHub Actions failures expose no usable job logs.
+
+
+## P10-1822 — No-follow journal descriptor opens
+
+All journal descriptor opens now route through a platform helper. Linux uses `open(2)` with `O_NOFOLLOW|O_CLOEXEC`, atomically rejecting a final-component symlink; descriptor/path identity checks remain in place. Non-Linux retains a standard-library fallback without claiming identical atomic semantics. A Linux test verifies `ELOOP` and unchanged symlink target bytes. See `docs/P10-1822.md`.
+
+Local Go tests, race detector, and vet remain unexecuted in this session.
