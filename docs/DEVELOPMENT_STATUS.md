@@ -1,3 +1,7 @@
+## P10-1474 — Owned publication for exact Join-statistics deltas
+
+Removed redundant full-snapshot copies from the delta workflows. A private `snapshotByRevision` captures an immutable shallow snapshot view; public `GetByRevision` still deep-clones before returning. A private `publishIfRevision` accepts ownership only for fresh `ApplyTableJoinStatisticsDelta` results, while public `PublishIfRevision` always retains defensive cloning. Both `ApplyDeltaAndPublish` and `CollectDeltaAndPublish` now use this internal path, preserving revision CAS and snapshot immutability. Added detached-read regression coverage and an allocation benchmark. Tests/race/benchmarks have not been run; no speedup is claimed. Details: docs/P10-1474.md.
+
 ## P10-1473 — Relation-only cloning for Join statistics catalog
 
 `GetRelation` no longer deep-clones the complete snapshot and discards `CompleteKeyVectors`; it captures the immutable relation under the shared lock, unlocks, and clones only the relation maps/slices returned to the optimizer. Added `cloneJoinOrderRelation` and reused it in full snapshot cloning to centralize nested-map isolation and remove duplicate copy code. Added mutation-isolation/source-version coverage and an allocation benchmark with 512 complete key vectors. Tests and benchmarks have not yet been executed; no performance result is claimed. Details: docs/P10-1473.md.
