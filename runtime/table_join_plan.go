@@ -139,6 +139,29 @@ type JoinPredicateStatisticsEvidence struct {
 	Reason string
 }
 
+// JoinCardinalityEvidence classifies the evidence used for one cardinality transition.
+type JoinCardinalityEvidence uint8
+
+const (
+	JoinCardinalityEvidenceUnknown JoinCardinalityEvidence = iota
+	JoinCardinalityEvidenceExact
+	JoinCardinalityEvidenceEstimated
+	JoinCardinalityEvidenceUnavailable
+	JoinCardinalityEvidenceFeedbackAdjusted
+	JoinCardinalityEvidenceCompound
+)
+
+func (e JoinCardinalityEvidence) String() string {
+	switch e {
+	case JoinCardinalityEvidenceExact: return "exact"
+	case JoinCardinalityEvidenceEstimated: return "estimated"
+	case JoinCardinalityEvidenceUnavailable: return "unavailable"
+	case JoinCardinalityEvidenceFeedbackAdjusted: return "feedback-adjusted"
+	case JoinCardinalityEvidenceCompound: return "compound"
+	default: return "unknown"
+	}
+}
+
 // JoinOrderPlan is a left-deep inner-join order. EstimatedRowsAfterStep and
 // EstimatedWork are heuristic planning values, not execution measurements.
 type JoinOrderPlan struct {
@@ -156,6 +179,9 @@ type JoinOrderPlan struct {
 	// EstimatedCardinalityIsHeuristicAfterStep identifies which individual
 	// join transitions used heuristic cardinality evidence.
 	EstimatedCardinalityIsHeuristicAfterStep []bool
+	// CardinalityEvidenceAfterStep preserves the evidence class for each
+	// transition. It is more expressive than the compatibility heuristic flag.
+	CardinalityEvidenceAfterStep []JoinCardinalityEvidence
 	EstimatedWork uint64
 	UsedHeuristic bool
 	// FeedbackRejectedReason explains when a feedback-aware entry point safely
@@ -193,6 +219,7 @@ type joinOrderDPHistory struct {
 	skewRatio float64
 	skewExact bool
 	stepHeuristic bool
+	stepEvidence JoinCardinalityEvidence
 	depth int
 }
 
@@ -203,6 +230,8 @@ type joinOrderDPState struct {
 	// confidenceLineage records per-step cardinality confidence in execution
 	// order. A set bit means that step used a heuristic estimate.
 	confidenceLineage uint16
+	// evidenceLineage stores three bits per transition in execution order.
+	evidenceLineage uint64
 	feedbackApplied bool
 	order []int
 	distinct map[string]uint64
@@ -215,12 +244,15 @@ type joinOrderDPState struct {
 
 // appendJoinOrderDPHistory adds one immutable step without copying the
 // accumulated metric slices. A candidate state owns only this small node.
-func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool) *joinOrderDPHistory {
+func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool, evidence ...JoinCardinalityEvidence) *joinOrderDPHistory {
 	depth := 1
 	if parent != nil {
 		depth = parent.depth + 1
 	}
-	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, stepHeuristic: stepHeuristic, depth: depth}
+	stepEvidence := JoinCardinalityEvidenceExact
+	if stepHeuristic { stepEvidence = JoinCardinalityEvidenceEstimated }
+	if len(evidence) > 0 { stepEvidence = evidence[0] }
+	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, stepHeuristic: stepHeuristic, stepEvidence: stepEvidence, depth: depth}
 }
 
 // materializeJoinOrderDPHistory restores the public plan slices in forward
@@ -238,6 +270,16 @@ func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uin
 		rows[index], ndv[index], skewRatio[index], skewExact[index], stepHeuristic[index] = node.rows, node.ndv, node.skewRatio, node.skewExact, node.stepHeuristic
 	}
 	return rows, ndv, skewRatio, skewExact, stepHeuristic
+}
+
+// materializeJoinOrderEvidence restores per-transition evidence classes.
+func materializeJoinOrderEvidence(history *joinOrderDPHistory) []JoinCardinalityEvidence {
+	if history == nil { return nil }
+	evidence := make([]JoinCardinalityEvidence, history.depth)
+	for node, index := history, history.depth-1; node != nil; node, index = node.parent, index-1 {
+		evidence[index] = node.stepEvidence
+	}
+	return evidence
 }
 
 // joinOrderStatsValue reads a branch-local statistics map, falling back to
@@ -472,6 +514,9 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	if state.heuristic { _ = encoded.WriteString("1|") } else { _ = encoded.WriteString("0|") }
 	_ = encoded.WriteByte('C')
 	writeJoinOrderSignatureUint(&encoded, uint64(state.confidenceLineage))
+	_ = encoded.WriteByte('|')
+	_ = encoded.WriteByte('E')
+	writeJoinOrderSignatureUint(&encoded, state.evidenceLineage)
 	_ = encoded.WriteByte('|')
 	appendDistinct := func(key string) {
 		writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
@@ -1066,6 +1111,7 @@ func summarizeJoinOrderDPStateMeasured(state joinOrderDPState, stats *joinOrderP
 func joinOrderDPStateDominatesSummarized(left, right joinOrderDPState, leftSummary, rightSummary joinOrderDPStateSummary) bool {
 	if left.feedbackApplied != right.feedbackApplied ||
 		left.confidenceLineage != right.confidenceLineage ||
+		left.evidenceLineage != right.evidenceLineage ||
 		(left.heuristic && !right.heuristic) ||
 		left.work > right.work || left.rows > right.rows {
 		return false
@@ -2711,19 +2757,33 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 			stepHeuristic := estimate.UsedHeuristic || len(connecting) > 1 || len(factors) > 0 ||
 				feedbackApplied || (exactFrequencyAttempted && !exactDistributionAvailable) ||
 				(residualDistributionRequested && !residualDistributionApplied)
+			stepEvidence := JoinCardinalityEvidenceExact
+			switch {
+			case len(connecting) > 1 || len(factors) > 0:
+				stepEvidence = JoinCardinalityEvidenceCompound
+			case feedbackApplied:
+				stepEvidence = JoinCardinalityEvidenceFeedbackAdjusted
+			case (exactFrequencyAttempted && !exactDistributionAvailable) ||
+				(residualDistributionRequested && !residualDistributionApplied):
+				stepEvidence = JoinCardinalityEvidenceUnavailable
+			case stepHeuristic:
+				stepEvidence = JoinCardinalityEvidenceEstimated
+			}
 			confidenceLineage := (state.confidenceLineage << 1)
 			if stepHeuristic { confidenceLineage |= 1 }
+			evidenceLineage := (state.evidenceLineage << 3) | uint64(stepEvidence)
 			next := joinOrderDPState{
 				rows: nextRows,
 				work: nextWork,
 				heuristic: state.heuristic || stepHeuristic,
 				confidenceLineage: confidenceLineage,
+				evidenceLineage: evidenceLineage,
 				feedbackApplied: state.feedbackApplied || feedbackApplied,
 				order: nextOrder,
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
-				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic),
+				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence),
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
@@ -2828,6 +2888,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 		}
 	}
 	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter, stepHeuristicAfter := materializeJoinOrderDPHistory(best.history)
+	evidenceAfter := materializeJoinOrderEvidence(best.history)
 	return JoinOrderPlan{
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: rowsAfter,
@@ -2835,6 +2896,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				EstimatedJoinSkewRatioAfterStep: skewRatioAfter,
 		EstimatedJoinSkewIsExactAfterStep: skewExactAfter,
 		EstimatedCardinalityIsHeuristicAfterStep: stepHeuristicAfter,
+		CardinalityEvidenceAfterStep: evidenceAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
 		StatisticsEvidence: statisticsEvidence,
