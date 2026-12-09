@@ -64,6 +64,21 @@ func TestJoinOrderStatsCopyOnWriteIsolation(t *testing.T) {
 	})
 }
 
+func TestJoinOrderStatsCopyOnWriteCapacityHint(t *testing.T) {
+	parent := map[string]uint64{"a": 1, "b": 2}
+	var branch map[string]uint64
+	setJoinOrderStatsValue(&branch, parent, "a", 3, 4)
+	for i := 0; i < 4; i++ {
+		branch[string(rune('c'+i))] = uint64(i + 4)
+	}
+	if len(branch) != len(parent)+4 {
+		t.Fatalf("branch length = %d, want %d", len(branch), len(parent)+4)
+	}
+	if parent["a"] != 1 || len(parent) != 2 {
+		t.Fatalf("capacity-hinted copy mutated parent: %v", parent)
+	}
+}
+
 func BenchmarkJoinOrderStatsCopyOnWrite(b *testing.B) {
 	parent := map[string]uint64{
 		"customer": 1200,
