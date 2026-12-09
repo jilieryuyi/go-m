@@ -1,3 +1,4 @@
+- [P10-1881 — Nested iterator wrapper error propagation](docs/P10-1881.md)
 - [P10-1880 — EOF and panic-boundary lifecycle consistency](docs/P10-1880.md)
 - [P10-1879 — Consistent terminal-error replay across iterator wrappers](docs/P10-1879.md)
 - [P10-1878 — Expand repeated Close replays the terminal result](docs/P10-1878.md)
