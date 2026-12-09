@@ -1,3 +1,7 @@
+## P10-1717 — End-to-end execution feedback re-enters adaptive Join optimization
+
+Added a production-path feedback-loop integration test for three-, four-, and five-relation workloads. It executes optimizer-built lazy pipelines with per-node statistics, creates strict execution reports, converts three independently timestamped executions into calibration evidence, projects accepted evidence onto stage fingerprints, and feeds it through freshness/accuracy-gated adaptive optimization. Assertions verify feedback diagnostics and feedback-adjusted cardinality lineage without assuming the relation order must change. Actions run 21306 failed in all five jobs; job metadata exposed no step details (`steps: null`), so Go execution remains unverified. Details: `docs/P10-1717.md`.
+
 ## P10-1716 — Predicate-order permutation integration differential
 
 Added a deterministic 32-permutation test for a five-relation complete equality graph. Each permutation re-runs the public optimizer, translates the returned plan, verifies exact-once predicate assignment, builds the production lazy pipeline, and checks its executed row count against the baseline. GitHub Actions run 21303 failed in all five jobs; job metadata contained no steps and step endpoints returned empty arrays. Go test execution remains unverified. Details: `docs/P10-1716.md`.
