@@ -1,3 +1,7 @@
+## P10-1535 — Join DP subset-map allocation and lookup reuse
+
+The transition path now keeps each destination subset map in a local variable, reusing it for signature lookup, Pareto pruning, frontier ranking, and diagnostics rather than repeatedly indexing the outer subset map. Newly created maps reserve eight entries to reduce early growth while avoiding a full 32-entry reservation for every subset. Retained replacement maps are explicitly published back to the outer state table. Existing exhaustive-oracle (96 generated seeds, 3–7 relations), permutation, Pareto, and end-to-end allocation benchmarks cover behavior. CI runner allocation remains broken before execution; no test or performance result is claimed. Details: docs/P10-1535.md.
+
 ## P10-1534 — Reuse candidate masks across Pareto states
 
 Moved Join DP candidate-mask computation from each retained state to the relation-subset bucket. Since adjacency union depends only on the subset, all Pareto states now reuse the same scalar candidate mask. Updated scan-equivalence fuzz and sparse/dense tests, and added eight-state recompute-vs-reuse benchmark cases. CI runner allocation remains broken before steps execute (runner_id=0); tests and benchmark results are pending. Details: docs/P10-1534.md.
