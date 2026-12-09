@@ -130,8 +130,14 @@ func TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan(t *testing.T) {
 			if !reflect.DeepEqual(observed, plain) {
 				t.Fatalf("diagnostics changed the plan: with=%#v without=%#v", observed, plain)
 			}
-			if diagnostics.ParetoPrunedCandidates < 0 || diagnostics.PeakCandidates < 0 {
-				t.Fatalf("diagnostics contain negative counters: %+v", diagnostics)
+			if diagnostics.PruneEvents == 0 || diagnostics.PeakCandidates == 0 {
+				t.Fatalf("expected populated frontier diagnostics, got %+v", diagnostics)
+			}
+			if diagnostics.CandidatesBeforeRetention < diagnostics.CandidatesAfterRetention {
+				t.Fatalf("retention increased candidate count: %+v", diagnostics)
+			}
+			if diagnostics.CandidatesAfterRetention == 0 {
+				t.Fatalf("diagnostics report no retained candidates: %+v", diagnostics)
 			}
 		})
 	}
@@ -173,6 +179,40 @@ func BenchmarkJoinOrderParetoDiagnosticsOverhead(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+// TestJoinOrderParetoPlannerDiagnosticsAggregateBoundedRetention verifies that
+// per-run counters and retention events agree when a deliberately tight
+// frontier ceiling forces candidate truncation.
+func TestJoinOrderParetoPlannerDiagnosticsAggregateBoundedRetention(t *testing.T) {
+	relations, predicates := makeJoinOrderParetoPlannerWorkload(12, true)
+	diagnostics := new(joinOrderFrontierDiagnostics)
+	plan, err := optimizeInnerJoinOrderWithFrontierDiagnostics(relations, predicates, nil, 1, diagnostics)
+	if err != nil {
+		t.Fatalf("optimize with one-candidate frontier ceiling: %v", err)
+	}
+	if len(plan.RelationOrder) != len(relations) {
+		t.Fatalf("plan has %d relations, want %d", len(plan.RelationOrder), len(relations))
+	}
+	if diagnostics.CapacityLimitedEvents == 0 || len(diagnostics.RetentionEvents) == 0 {
+		t.Fatalf("expected capacity-limited retention events, got %+v", diagnostics)
+	}
+	if diagnostics.CandidatesBeforeRetention <= diagnostics.CandidatesAfterRetention {
+		t.Fatalf("tight frontier ceiling did not reduce retained candidates: %+v", diagnostics)
+	}
+	var eventCandidates int
+	for i, event := range diagnostics.RetentionEvents {
+		if event.CandidateCount <= event.Budget {
+			t.Fatalf("event %d records no truncation: %+v", i, event)
+		}
+		if event.Budget <= 0 {
+			t.Fatalf("event %d has non-positive budget: %+v", i, event)
+		}
+		eventCandidates += event.CandidateCount
+	}
+	if eventCandidates == 0 {
+		t.Fatal("retention events did not account for any candidates")
 	}
 }
 
