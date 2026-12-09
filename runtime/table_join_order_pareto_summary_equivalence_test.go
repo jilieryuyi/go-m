@@ -654,3 +654,28 @@ func TestJoinOrderNestedHistogramFingerprintMatchesLegacyAcrossGeneratedMaps(t *
 		}
 	}
 }
+
+
+// BenchmarkJoinOrderParetoFlatPruneLargeFrontiers measures the complete
+// flat-partitioned Pareto pruning pass at larger candidate populations.
+// The state fixtures are immutable and shared; only the candidate map is
+// copied per iteration because pruning deletes dominated entries from it.
+func BenchmarkJoinOrderParetoFlatPruneLargeFrontiers(b *testing.B) {
+	for _, size := range []int{1024, 4096, 8192} {
+		fixture := makeFingerprintDensityBenchmarkStates(size, 16)
+		b.Run(fmt.Sprintf("candidates=%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			var retained int
+			for i := 0; i < b.N; i++ {
+				states := make(map[string]joinOrderDPState, len(fixture))
+				for key, state := range fixture {
+					states[key] = state
+				}
+				pruneJoinOrderDominatedStatesFlatPartitioned(states, nil)
+				retained += len(states)
+			}
+			joinOrderParetoSummaryBenchmarkSink = retained
+		})
+	}
+}
