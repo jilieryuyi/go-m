@@ -1909,3 +1909,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Cover equal ratios, maximum uint64 operands, near-maximum operands, large powers of two, and zero-valued arithmetic boundaries.
 - [x] Add 512 deterministic mixed random comparisons, emphasizing zero, one, 32-bit, 63-bit, and maximum uint64 values.
 - [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
+
+
+# P10-1570 — Duplicate reservation winners and sparse-statistics boundaries
+
+- [x] Exercise a candidate winning NDV reservations across nine independent equality keys; verify signature deduplication does not multiply its slot usage.
+- [x] Exercise a second candidate winning low-skew reservations across the same keys.
+- [x] Cover zero rows, zero NDV, zero frequency, incomplete skew evidence, and near-maximum uint64 statistics.
+- [x] Compare production retention with the independent full-scan reference at linear and indexed-heap capacities, with baseline protection on/off and deterministic input shuffles.
+- [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
