@@ -1,3 +1,7 @@
+## P10-1455 — Early histogram fingerprint rejection
+
+Summarized dominance now compares histogram content fingerprints before traversing exact statistics maps. A mismatch rejects immediately; a match still requires exact nested-map equality, so fingerprints are only a negative filter and never proof of equality. Added regression coverage for mismatch, simulated collision, and exact equality. Test and benchmark execution remains pending due hosted runner startup failures. Details: docs/P10-1455.md.
+
 ## P10-1454 — Cache candidate states in flat Pareto entries
 
 Flat compatibility-group entries now retain each candidate's `joinOrderDPState` value beside its key and immutable summary. The in-place frontier loop uses those cached values for exact dominance comparisons instead of repeatedly looking up states by key in the map. Struct copies retain nested map references rather than cloning statistic maps; the original map remains authoritative and deletion still uses stable keys. This removes repeated map lookups from the comparison hot loop without changing pruning semantics. Test execution and benchmarks remain pending because hosted Actions fail before runner startup. Details: docs/P10-1454.md.
