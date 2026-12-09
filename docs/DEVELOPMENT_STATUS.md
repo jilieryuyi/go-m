@@ -1752,3 +1752,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Verified raw output order across multiple prefix permutations and mixed predicate endpoint orientations: prefix order first, original input order within each pair bucket.
 - The test deliberately avoids sorting results, so it detects accidental ordering changes that the existing set-equivalence test would hide.
 - Test execution remains outstanding; no passing result is claimed.
+
+## P10-1438 — Deterministic CSR differential coverage
+
+- Added reproducible graph cases for relation counts 2–12, 40 variants per size.
+- Covers sparse/dense graph patterns and parallel predicates; compares CSR collection with adjacency collection for every candidate relation.
+- Keeps traversal-order verification separate: this differential test compares predicate membership, while P10-1437 asserts the CSR ordering contract.
+- Validation is pending. The previous Actions run failed all jobs without step records, and logs were unavailable; do not interpret it as a confirmed source failure or a passing run.
