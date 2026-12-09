@@ -383,6 +383,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNativeNames(stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AllTrue: %w", err) }
+				defer iterator.Close()
 				for index := int64(0); ; index++ {
 					item, ok, nextErr := iterator.NextWithContext(ctx)
 					if nextErr != nil { return Value{}, fmt.Errorf("List.AllTrue item %d: %w", index, nextErr) }
@@ -395,6 +396,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNativeNames(stdlibFunction("List.AnyTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AnyTrue: %w", err) }
+				defer iterator.Close()
 				for index := int64(0); ; index++ {
 					item, ok, nextErr := iterator.NextWithContext(ctx)
 					if nextErr != nil { return Value{}, fmt.Errorf("List.AnyTrue item %d: %w", index, nextErr) }
