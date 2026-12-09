@@ -1,3 +1,7 @@
+## P10-1497 — Direct merge from compact histogram multiplicities
+
+Batch histogram finalization now merges compact (frequency, multiplicity) entries directly: it sorts distinct removal/addition entries, streams the immutable source histogram while consuming removals, and builds one final output slice. It no longer expands event-sized removed/added slices or creates a full-size retained-histogram copy. Added 4,000 deterministic randomized comparisons against the expanded reference, invalid-removal regressions, and allocation benchmarks (128/2,048/16,384 events; 8/128 distinct frequencies). Actions runner startup still fails before test execution; tests/race/vet/benchmarks remain pending, with no measured performance claim. Details: docs/P10-1497.md.
+
 ## P10-1496 — Exact-capacity histogram event materialization
 
 Batch finalization now counts compact event multiplicities with an explicit maximum-slice-length guard, allocates each expanded removed/added frequency slice at exact capacity, and fills it once. Finalization returns contextual errors and the Catalog batch API propagates them before publication. Added exact capacity/multiset/empty/oversized-count tests and allocation-reporting benchmarks against geometric append growth (128/2,048/16,384 events; 8/128 distinct frequencies). CI runner startup still fails; tests/race/vet/benchmarks remain pending and no measured performance claim is made. Details: docs/P10-1496.md.
