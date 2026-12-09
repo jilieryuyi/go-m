@@ -1,3 +1,7 @@
+## P10-1721 — Bounded Join execution feedback retention
+
+Added bounded, plan-scoped retention for Join execution feedback with deterministic newest-sample selection, age filtering, duplicate/cross-plan/future-timestamp validation, detached copies, and eviction diagnostics. Added `CalibrateRetainedJoinExecutionFeedback` to apply retention before median calibration and explicitly reject an empty retained window. Regression coverage includes time cutoff, capacity, ordering, input validation, alias isolation, and retained-window calibration. Go test execution remains unverified; see `docs/P10-1721.md`.
+
 ## P10-1720 — Join calibration timestamp provenance validation
 
 Hardened `AssessJoinExecutionCalibration` to reject one-sided timestamp bounds, bounds without timestamped samples, missing bounds for fully timestamped samples, and reversed oldest/latest timestamps. Valid partial timestamp coverage remains supported. Added table-driven rejection tests and a positive partial-coverage test. Production validation and regression tests are committed; Go execution remains unverified pending actionable runner logs. Details: `docs/P10-1720.md`.
