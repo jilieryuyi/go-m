@@ -106,7 +106,7 @@ func TestJoinOrderStateSignatureSharedKeySortPreservesSectionEncoding(t *testing
 			"ignored-zero-orphan": 0,
 		},
 	}
-	const want = "17|F0|H0|C0|E0|V0|10:a-distinct=5/13;10:m-distinct=7/17;10:z-distinct=3/11;O2|9:b-orphan=19;8:y-orphan=23;"
+	const want = "17|F0|H0|C0|E0|V0|10:a-distinct=5/13;10:m-distinct=7/17;10:z-distinct=3/11;O2|8:b-orphan=19;8:y-orphan=23;"
 	if got := joinOrderStateSignature(state); got != want {
 		t.Fatalf("shared key sort changed signature encoding:\n got %q\nwant %q", got, want)
 	}
