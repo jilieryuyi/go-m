@@ -341,6 +341,12 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 // removed and added multisets. Both inputs are sorted in descending order;
 // returned slices reuse their input storage.
 func cancelJoinFrequencyHistogramChanges(removed, added []uint64) ([]uint64, []uint64) {
+	if len(removed) == 0 {
+		return removed, added
+	}
+	if len(added) == 0 {
+		return removed, added
+	}
 	if !isUint64Descending(removed) {
 		slices.SortFunc(removed, compareUint64Descending)
 	}
