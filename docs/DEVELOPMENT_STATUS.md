@@ -1,3 +1,9 @@
+## P10-1779 — Append refresh after recovery sync failure
+
+Added a cross-instance test for recovery truncation followed by an injected file-sync error and a subsequent append from another repository instance. It verifies on-disk refresh before append, preservation of the committed prefix, and identical ordered snapshots across recovery, observer, appender, and reopened instances. See `docs/P10-1779.md`.
+
+Validation has not yet been executed locally in this session.
+
 CI follow-up for P10-1778: Actions run 48400493883 reports all five jobs failed. The Jobs API returned no step details or log URLs, so no failure cause can be established from the available run metadata. Local unit tests and race detection have not been executed in this session.
 
 ## P10-1778 — Concurrent recovery across instances
