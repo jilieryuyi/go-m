@@ -160,3 +160,41 @@ func TestRecordFrontierCandidateDecisionEnforcesHardLimit(t *testing.T) {
 			len(diagnostics.CandidateDecisions), diagnostics.OmittedCandidateDecisions)
 	}
 }
+
+func TestBuildJoinOrderCandidateAncestryEnforcesDepthLimit(t *testing.T) {
+	relations := make([]JoinOrderRelation, 12)
+	var lineage *joinOrderDPLineage
+	for i := range relations {
+		relations[i] = JoinOrderRelation{Name: fmt.Sprintf("R%d", i)}
+		lineage = &joinOrderDPLineage{
+			signature: fmt.Sprintf("state-%02d", i),
+			relationIndex: i,
+			predicateIndexes: func() []int {
+				if i == 0 { return nil }
+				return []int{i - 1}
+			}(),
+			rows: uint64(100 + i),
+			work: uint64(200 + i),
+			parent: lineage,
+		}
+	}
+	steps, omitted := buildJoinOrderCandidateAncestry(lineage, relations)
+	if len(steps) != joinOrderFrontierExplainAncestryDepthLimit ||
+		omitted != len(relations)-joinOrderFrontierExplainAncestryDepthLimit {
+		t.Fatalf("ancestry depth bound mismatch: steps=%d omitted=%d", len(steps), omitted)
+	}
+	for i, step := range steps {
+		wantIndex := len(relations)-len(steps)+i
+		if step.RelationIndex != wantIndex ||
+			step.RelationName != relations[wantIndex].Name ||
+			step.Signature != fmt.Sprintf("state-%02d", wantIndex) ||
+			step.EstimatedRows != uint64(100+wantIndex) ||
+			step.EstimatedWork != uint64(200+wantIndex) {
+			t.Fatalf("ancestry step %d is out of order or incomplete: %+v", i, step)
+		}
+		if wantIndex == 0 && len(step.PredicateIndexes) != 0 {
+			t.Fatalf("root ancestry unexpectedly has predicates: %+v", step)
+		}
+	}
+}
+
