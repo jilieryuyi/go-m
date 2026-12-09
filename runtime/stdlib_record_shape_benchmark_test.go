@@ -71,7 +71,7 @@ func BenchmarkRecordShapeOperations(b *testing.B) {
 
 
 func BenchmarkRecordReorderFields(b *testing.B) {
-	for _, count := range []int{256, 1024, 4096} {
+	for _, count := range []int{256, 1024, 4096, 10000} {
 		sourceFields := make([]LazyRecordField, count)
 		names := make([]Value, count)
 		for i := 0; i < count; i++ {
