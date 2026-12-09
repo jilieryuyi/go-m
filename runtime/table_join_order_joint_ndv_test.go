@@ -120,3 +120,34 @@ func TestOptimizeInnerJoinOrderJointNDVIsInvariantToPredicateOrder(t *testing.T)
 		t.Fatalf("reordered joint-NDV estimate = %d, want %d", got, want)
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderDoesNotReuseSourceJointNDVAfterPrefixJoin(t *testing.T) {
+	makeRelation := func(name string, keys map[string]uint64) JoinOrderRelation {
+		return JoinOrderRelation{Name: name, Rows: 100, DistinctKeys: keys}
+	}
+	const joint = "region\x1fsegment"
+	relations := []JoinOrderRelation{
+		makeRelation("a", map[string]uint64{"id": 100}),
+		makeRelation("b", map[string]uint64{"id": 100, "region": 10, "segment": 10, joint: 50}),
+		makeRelation("c", map[string]uint64{"region": 10, "segment": 10, joint: 50}),
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "region", RightKey: "region"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "segment", RightKey: "segment"},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.EstimatedRowsAfterStep) != 2 {
+		t.Fatalf("expected two join steps, got %v", plan.EstimatedRowsAfterStep)
+	}
+	// The source joint NDV for b is no longer guaranteed to describe b's
+	// surviving rows after joining a. The second transition must therefore
+	// retain the marginal fallback (1/10 for the additional equality).
+	if got, want := plan.EstimatedRowsAfterStep[1], uint64(100); got != want {
+		t.Fatalf("multi-stage estimate reused stale joint NDV: got %d, want %d (order %v)", got, want, plan.RelationOrder)
+	}
+}
