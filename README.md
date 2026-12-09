@@ -1,3 +1,4 @@
+- [P10-1630 — Reservation winner-overlap benchmark](docs/P10-1630.md)
 - [P10-1629 — Isolate Skew Winner numerator reuse](docs/P10-1629.md)
 - [P10-1628 — Cache exact Skew Reservation numerators](docs/P10-1628.md)
 - [P10-1627 — Reused-workspace reservation permutation coverage](docs/P10-1627.md)
