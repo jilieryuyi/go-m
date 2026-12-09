@@ -3,10 +3,13 @@ package runtime
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
 var joinOrderReservationWinnerDensitySink map[string]joinOrderDPState
+var joinOrderContinuationRankedSink []joinOrderDPRankedState
+var joinOrderContinuationIndexesSink []int
 
 // BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity isolates the
 // second-pass signature work at two ends of the winner-density spectrum.
@@ -281,7 +284,7 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				items := append([]joinOrderDPRankedState(nil), ranked...)
 				slices.SortFunc(items, compare)
-				joinOrderReservationWinnerDensitySink = nil
+				joinOrderContinuationRankedSink = items
 			}
 		})
 		b.Run(fmt.Sprintf("candidates_%04d/compact_indexes", candidateCount), func(b *testing.B) {
@@ -292,7 +295,7 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 				slices.SortFunc(indexes, func(left, right int) int {
 					return compare(ranked[left], ranked[right])
 				})
-				joinOrderReservationWinnerDensitySink = nil
+				joinOrderContinuationIndexesSink = indexes
 			}
 		})
 	}
