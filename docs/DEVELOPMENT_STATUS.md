@@ -2228,3 +2228,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The cache remains lazy and winner-only: it is allocated only when a selected candidate has no precomputed signature, and stores only selected source indexes rather than an O(N) signature array.
 - Existing state-source differential/workspace-reuse coverage and no-workspace allocation benchmarks exercise the affected path.
 - Validation remains pending. The latest observed Actions runs fail before runner allocation (runner_id=0, zero steps); no Go test, race, vet, or benchmark pass is claimed.
+
+## P10-1572 — Make sparse reservation signatures effective without Workspace
+
+- Fixed the no-Workspace state-backed path: the selected-winner helper previously called `source.at`, which eagerly generated a signature and bypassed the helper's sparse memoization branch. It now reads `source.stateAt` directly and computes/caches only a missing selected signature.
+- Kept the cache sparse and avoided extra map allocation for precomputed ranked signatures and Workspace-backed sources, which already have their own memoization.
+- Extended `TestJoinOrderCardinalityReservationMatchesIndependentReference` so each scenario/capacity/baseline combination also compares a state-backed source without Workspace against the independent full-scan reference.
+- Validation is pending. Do not interpret GitHub Actions failures with runner_id=0 and zero steps as Go test failures or passes.
