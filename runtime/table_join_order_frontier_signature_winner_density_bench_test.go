@@ -312,6 +312,40 @@ func BenchmarkJoinOrderContinuationRepresentation(b *testing.B) {
 	}
 }
 
+func TestJoinOrderStatsOverlayProbePreservesParentAndZeroValuePresence(t *testing.T) {
+	parent := map[string]uint64{"unchanged": 7, "overridden": 11, "present-zero": 0}
+	delta := map[string]uint64{"overridden": 13, "new-zero": 0}
+	overlay := joinOrderStatsOverlayProbe{parent: parent, delta: delta}
+	cases := []struct {
+		key string
+		want uint64
+		present bool
+	}{
+		{"unchanged", 7, true},
+		{"overridden", 13, true},
+		{"present-zero", 0, true},
+		{"new-zero", 0, true},
+		{"missing", 0, false},
+	}
+	for _, tc := range cases {
+		if got := overlay.value(tc.key); got != tc.want {
+			t.Errorf("value(%q) = %d, want %d", tc.key, got, tc.want)
+		}
+		if got := overlay.has(tc.key); got != tc.present {
+			t.Errorf("has(%q) = %v, want %v", tc.key, got, tc.present)
+		}
+	}
+	materialized := overlay.materialize()
+	if !reflect.DeepEqual(materialized, map[string]uint64{
+		"unchanged": 7, "overridden": 13, "present-zero": 0, "new-zero": 0,
+	}) {
+		t.Fatalf("materialized overlay = %v", materialized)
+	}
+	if !reflect.DeepEqual(parent, map[string]uint64{"unchanged": 7, "overridden": 11, "present-zero": 0}) {
+		t.Fatalf("overlay mutated parent map: %v", parent)
+	}
+}
+
 func TestJoinOrderDiagnosticCompactRankHelperPreservesFirstDuplicateRank(t *testing.T) {
 	ranked := make([]joinOrderDPRankedState, 0, 8)
 	appendState := func(work uint64, order []int, distinct uint64) {
