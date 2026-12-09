@@ -49,6 +49,7 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 			return fmt.Errorf("Join frontier retention decision %d has inconsistent capacity truncation", index)
 		}
 		seen := make(map[int]struct{}, len(decision.SubsetRelationIndexes))
+		previousRelationIndex := -1
 		for _, relationIndex := range decision.SubsetRelationIndexes {
 			if relationIndex < 0 || relationIndex >= len(relations) {
 				return fmt.Errorf("Join frontier retention decision %d has an invalid relation index", index)
@@ -56,6 +57,10 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 			if _, exists := seen[relationIndex]; exists {
 				return fmt.Errorf("Join frontier retention decision %d repeats a relation index", index)
 			}
+			if relationIndex <= previousRelationIndex {
+				return fmt.Errorf("Join frontier retention decision %d relation indexes are not strictly increasing", index)
+			}
+			previousRelationIndex = relationIndex
 			seen[relationIndex] = struct{}{}
 		}
 	}
@@ -114,6 +119,9 @@ func validateJoinOrderFrontierSelectedLineage(lineage []JoinOrderFrontierLineage
 		if index == 0 {
 			if len(step.PredicateIndexes) != 0 {
 				return fmt.Errorf("root step must not contain join predicates")
+			}
+			if step.EstimatedWork != 0 {
+				return fmt.Errorf("root step must have zero estimated work")
 			}
 			continue
 		}
