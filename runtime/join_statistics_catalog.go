@@ -299,10 +299,7 @@ func boolInt(value bool) int {
 
 func cloneTableJoinStatistics(source TableJoinStatistics) TableJoinStatistics {
 	result := TableJoinStatistics{
-		Relation: JoinOrderRelation{
-			Name: source.Relation.Name,
-			Rows: source.Relation.Rows,
-		},
+		Relation: cloneJoinOrderRelation(source.Relation),
 		CompleteKeyVectors: make([][]string, len(source.CompleteKeyVectors)),
 	}
 	for i := range source.CompleteKeyVectors {
@@ -328,6 +325,40 @@ func cloneTableJoinStatistics(source TableJoinStatistics) TableJoinStatistics {
 			copied := make(map[string]uint64, len(buckets))
 			for value, frequency := range buckets { copied[value] = frequency }
 			result.Relation.KeyFrequencyByValue[key] = copied
+		}
+	}
+	return result
+}
+
+// cloneJoinOrderRelation detaches all mutable relation statistics maps.
+func cloneJoinOrderRelation(source JoinOrderRelation) JoinOrderRelation {
+	result := JoinOrderRelation{Name: source.Name, Rows: source.Rows}
+	if source.DistinctKeys != nil {
+		result.DistinctKeys = make(map[string]uint64, len(source.DistinctKeys))
+		for key, value := range source.DistinctKeys {
+			result.DistinctKeys[key] = value
+		}
+	}
+	if source.MaxKeyFrequency != nil {
+		result.MaxKeyFrequency = make(map[string]uint64, len(source.MaxKeyFrequency))
+		for key, value := range source.MaxKeyFrequency {
+			result.MaxKeyFrequency[key] = value
+		}
+	}
+	if source.KeyFrequencyHistogram != nil {
+		result.KeyFrequencyHistogram = make(map[string][]uint64, len(source.KeyFrequencyHistogram))
+		for key, values := range source.KeyFrequencyHistogram {
+			result.KeyFrequencyHistogram[key] = append([]uint64(nil), values...)
+		}
+	}
+	if source.KeyFrequencyByValue != nil {
+		result.KeyFrequencyByValue = make(map[string]map[string]uint64, len(source.KeyFrequencyByValue))
+		for key, buckets := range source.KeyFrequencyByValue {
+			copied := make(map[string]uint64, len(buckets))
+			for value, frequency := range buckets {
+				copied[value] = frequency
+			}
+			result.KeyFrequencyByValue[key] = copied
 		}
 	}
 	return result
@@ -453,11 +484,18 @@ func CollectAndPublishTableJoinStatistics(
 // GetRelation returns a detached optimizer relation for the requested source
 // version. It can be passed directly to OptimizeInnerJoinOrder.
 func (catalog *JoinStatisticsCatalog) GetRelation(snapshotName string, sourceVersion uint64) (JoinOrderRelation, bool) {
-	snapshot, ok := catalog.Get(snapshotName, sourceVersion)
-	if !ok {
+	if catalog == nil {
 		return JoinOrderRelation{}, false
 	}
-	return snapshot.Statistics.Relation, true
+	catalog.mu.RLock()
+	entry, ok := catalog.entries[snapshotName]
+	if !ok || entry.snapshot.SourceVersion != sourceVersion {
+		catalog.mu.RUnlock()
+		return JoinOrderRelation{}, false
+	}
+	relation := entry.snapshot.Statistics.Relation
+	catalog.mu.RUnlock()
+	return cloneJoinOrderRelation(relation), true
 }
 
 
