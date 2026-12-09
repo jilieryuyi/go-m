@@ -1,3 +1,7 @@
+## P10-1472 — Concurrent read paths for Join statistics catalog
+
+Changed the catalog's synchronization primitive to `sync.RWMutex`. `Get`, `GetByRevision`, `Usage`, and `SortedNames` now take shared read locks; publication, invalidation, removal, and compare-and-publish retain exclusive locks. Snapshot cloning remains outside the lock because catalog-owned snapshots are immutable after publication. Added concurrent reader/writer stress coverage and a parallel-read allocation benchmark. Also corrected a mismatched read unlock in `GetByRevision` discovered during the lock conversion, and removed a duplicate `fmt` import in the existing catalog test file. Go tests and benchmarks remain unexecuted; hosted Actions jobs have continued to fail before running steps. Details: docs/P10-1472.md.
+
 ## P10-1471 — Min-heap FIFO eviction for Join statistics catalog
 
 The capacity-pressure path now builds a local FIFO min-heap instead of sorting every eligible snapshot. Heap construction is O(n), and removing k oldest entries costs O(k log n), while the no-eviction path still returns before candidate allocation. Replacement exclusion and deterministic publication-order/name ordering are preserved. Added deterministic equivalence coverage against a sorted FIFO reference, including tied order values, plus allocation-reporting benchmarks at 256, 4,096, and 16,384 entries across eviction fractions. Tests and benchmarks remain unexecuted because GitHub Actions jobs fail before recording any steps. Details: docs/P10-1471.md.
