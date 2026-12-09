@@ -318,7 +318,7 @@ func BenchmarkJoinHistogramCompactCountMerge(b *testing.B) {
 			b.Run(fmt.Sprintf("events-%d/unique-%d/compact", eventCount, cardinality), func(b *testing.B) {
 				b.ReportAllocs()
 				for i := 0; i < b.N; i++ {
-					result, err := mergeJoinFrequencyHistogramCounts(existing, cloneUint64FrequencyCountsForBenchmark(removed), cloneUint64FrequencyCountsForBenchmark(added))
+					result, err := mergeJoinFrequencyHistogramCounts(existing, removed, added)
 					if err != nil { b.Fatal(err) }
 					if len(result) != eventCount { b.Fatalf("result length = %d, want %d", len(result), eventCount) }
 				}
@@ -327,8 +327,3 @@ func BenchmarkJoinHistogramCompactCountMerge(b *testing.B) {
 	}
 }
 
-func cloneUint64FrequencyCountsForBenchmark(source map[uint64]uint64) map[uint64]uint64 {
-	result := make(map[uint64]uint64, len(source))
-	for frequency, count := range source { result[frequency] = count }
-	return result
-}
