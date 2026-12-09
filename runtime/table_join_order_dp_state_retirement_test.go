@@ -7,7 +7,7 @@ import (
 
 func TestOptimizeInnerJoinOrderRetiresProcessedSubsetsWithoutChangingPlan(t *testing.T) {
 	relations := []JoinOrderRelation{
-		{Name: "orders", Rows: 1000, DistinctKeys: map[string]uint64{"customer_id": 900, "region_id": 20}},
+		{Name: "orders", Rows: 1000, DistinctKeys: map[string]uint64{"customer_id": 900, "region_id": 20, "id": 1000}},
 		{Name: "customers", Rows: 500, DistinctKeys: map[string]uint64{"id": 500, "region_id": 20}},
 		{Name: "regions", Rows: 20, DistinctKeys: map[string]uint64{"id": 20}},
 		{Name: "payments", Rows: 2000, DistinctKeys: map[string]uint64{"order_id": 1000}},
