@@ -326,3 +326,64 @@ func TestJoinOrderEqualityCandidateBatchMatchesCloneAcrossCandidates(t *testing.
 		}
 	}
 }
+
+
+func TestJoinOrderPreparedPredicateKeysMatchDirectClosure(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 2,
+			LeftKeys: []string{"account_id", "tenant_id"},
+			RightKeys: []string{"account_id", "tenant_id"}},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "region_id", RightKey: "region_id"},
+		{LeftRelation: 0, RightRelation: 3, LeftKey: "bad\x1fkey", RightKey: "bad\x1fkey"},
+	}
+	prepared := prepareJoinOrderPredicateKeys(predicates)
+	if len(prepared) != len(predicates) {
+		t.Fatalf("prepared key count=%d, want %d", len(prepared), len(predicates))
+	}
+	for i := range predicates {
+		_, _, valid := joinOrderPredicateKeys(predicates[i])
+		if prepared[i].valid != valid {
+			t.Fatalf("predicate %d: prepared valid=%v, direct valid=%v", i, prepared[i].valid, valid)
+		}
+	}
+	prefix := []int{0, 1, 2}
+	got := newJoinOrderPrefixEqualityClosurePrepared(prefix, predicates, prepared)
+	want := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+	if got == nil || want == nil {
+		t.Fatal("expected both prepared and direct prefix closures")
+	}
+	if len(got.nodeIDs) != len(want.nodeIDs) || len(got.parent) != len(want.parent) ||
+		len(got.rank) != len(want.rank) {
+		t.Fatalf("closure shapes differ: prepared nodes=%d parents=%d, direct nodes=%d parents=%d",
+			len(got.nodeIDs), len(got.parent), len(want.nodeIDs), len(want.parent))
+	}
+	for node, id := range want.nodeIDs {
+		if gotID, ok := got.nodeIDs[node]; !ok || gotID != id {
+			t.Fatalf("prepared node mapping for %+v = %d (%v), want %d",
+				node, gotID, ok, id)
+		}
+	}
+	for i := range want.parent {
+		if got.parent[i] != want.parent[i] || got.rank[i] != want.rank[i] {
+			t.Fatalf("prepared closure differs at node %d: parent/rank=%d/%d, want %d/%d",
+				i, got.parent[i], got.rank[i], want.parent[i], want.rank[i])
+		}
+	}
+}
+
+func TestJoinOrderPreparedRollbackRejectsMismatchedKeyCache(t *testing.T) {
+	_, connecting, predicates, prefixClosure := makeJoinOrderEqualityClosureBenchmarkInput(4)
+	workspace := &joinOrderEqualityRollbackWorkspace{
+		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+	}
+	prepared := prepareJoinOrderPredicateKeys(predicates[:len(predicates)-1])
+	if got := joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
+		nil, workspace, 4, connecting[0], connecting, prefixClosure, predicates, prepared); got != nil {
+		t.Fatalf("mismatched prepared key cache returned %v, want nil", got)
+	}
+	if len(workspace.changes) != 0 || len(workspace.nodeIDs) != 0 {
+		t.Fatalf("mismatched cache mutated workspace: changes=%d nodes=%d",
+			len(workspace.changes), len(workspace.nodeIDs))
+	}
+}
