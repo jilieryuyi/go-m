@@ -1646,3 +1646,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Rotate predicate order and reverse endpoint/key orientation while preserving relation order, estimated work, row estimates, and Join-key NDV estimates.
 - [ ] Run focused sparse/dense topology tests, full runtime suite, race detector, vet, and benchmark matrix on a functioning Go runner.
 - [ ] Use measured CSR/adjacency crossover data before changing the hybrid dispatch threshold.
+
+
+## P10-1500 — No-op histogram merge fast path
+
+- [x] Bypass compact event-list construction and merge cursors when both event maps are empty.
+- [x] Preserve detached-result semantics so callers cannot mutate the source histogram through the returned slice.
+- [x] Cover nil/empty and populated histograms with regression tests.
+- [x] Add allocation-reporting benchmarks across empty, singleton, medium, and large histograms.
+- [ ] Run focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
