@@ -296,3 +296,118 @@ func TestMSourceNestedJoinExpandConsumersIsolateByteBudgets(t *testing.T) {
 		t.Fatalf("limited consumer EOF=(%t,%v), want clean EOF", ok, err)
 	}
 }
+
+// P10-1874 verifies that a concurrent consumer failing its Expand working-set
+// reservation cannot affect a sibling's traversal, and that the failed
+// consumer can retry independently with a sufficient budget.
+func TestMSourceNestedJoinExpandConcurrentByteBudgetFailureIsIsolated(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, label = "alpha"],
+			[key = 1, label = "beta"],
+			[key = 1, label = "gamma"]
+		}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expanded = Table.ExpandTableColumn(joined, "matches", {"label"}, {"label"})
+	in
+		expanded`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("expanded result kind=%v, want table", value.Kind())
+	}
+
+	limitedIterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("limited Iterate: %v", err)
+	}
+	defer limitedIterator.Close()
+	healthyIterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("healthy Iterate: %v", err)
+	}
+	defer healthyIterator.Close()
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	limitedContext := NewEvaluationContextWithLimits(nil, 100, 47)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		if _, hasRow, nextErr := limitedIterator.Next(limitedContext); hasRow || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+			errs <- fmt.Errorf("limited consumer Next=(%t,%v), want byte-limit error", hasRow, nextErr)
+			return
+		}
+		if consumed := limitedContext.BytesConsumed(); consumed != 0 {
+			errs <- fmt.Errorf("limited consumer retained %d bytes after failed reservation, want 0", consumed)
+		}
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		ctx := NewEvaluationContext()
+		want := []string{"alpha", "beta", "gamma"}
+		for index, expected := range want {
+			row, hasRow, nextErr := healthyIterator.Next(ctx)
+			if nextErr != nil || !hasRow {
+				errs <- fmt.Errorf("healthy consumer row %d Next=(%t,%v)", index, hasRow, nextErr)
+				return
+			}
+			field, found, fieldErr := row.FieldWithContext("label", ctx)
+			if fieldErr != nil || !found {
+				errs <- fmt.Errorf("healthy consumer row %d label found=%t err=%v", index, found, fieldErr)
+				return
+			}
+			got, textOK := field.Text()
+			if !textOK || got != expected {
+				errs <- fmt.Errorf("healthy consumer row %d label=%q, want %q", index, got, expected)
+				return
+			}
+		}
+		if _, hasRow, nextErr := healthyIterator.Next(ctx); nextErr != nil || hasRow {
+			errs <- fmt.Errorf("healthy consumer EOF=(%t,%v), want clean EOF", hasRow, nextErr)
+		}
+	}()
+
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+
+	retryContext := NewEvaluationContext()
+	row, hasRow, err := limitedIterator.Next(retryContext)
+	if err != nil || !hasRow {
+		t.Fatalf("limited consumer retry Next=(%t,%v), want first row", hasRow, err)
+	}
+	field, found, err := row.FieldWithContext("label", retryContext)
+	if err != nil || !found {
+		t.Fatalf("limited consumer retry label found=%t err=%v", found, err)
+	}
+	if got, textOK := field.Text(); !textOK || got != "alpha" {
+		t.Fatalf("limited consumer retry label=%q valid=%t, want alpha", got, textOK)
+	}
+	for index, expected := range []string{"beta", "gamma"} {
+		row, hasRow, err = limitedIterator.Next(retryContext)
+		if err != nil || !hasRow {
+			t.Fatalf("limited consumer continuation row %d Next=(%t,%v)", index, hasRow, err)
+		}
+		field, found, err = row.FieldWithContext("label", retryContext)
+		if err != nil || !found {
+			t.Fatalf("limited consumer continuation row %d label found=%t err=%v", index, found, err)
+		}
+		if got, textOK := field.Text(); !textOK || got != expected {
+			t.Fatalf("limited consumer continuation row %d label=%q valid=%t, want %q", index, got, textOK, expected)
+		}
+	}
+	if _, hasRow, err := limitedIterator.Next(retryContext); err != nil || hasRow {
+		t.Fatalf("limited consumer EOF=(%t,%v), want clean EOF", hasRow, err)
+	}
+}
