@@ -98,7 +98,7 @@ type joinOrderEqualityNode struct {
 // joined prefix plus the first edge admitting candidate. It identifies extra
 // connecting edges whose equality conditions are already implied. Residual
 // filters remain independent and are never classified as redundant here.
-func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connecting, prefix []int, predicates []JoinOrderPredicate) map[int]bool {
+func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connecting, prefix []int, predicates []JoinOrderPredicate) []bool {
 	nodeIDs := make(map[joinOrderEqualityNode]int)
 	parent := make([]int, 0, 2*len(predicates))
 	rank := make([]uint8, 0, 2*len(predicates))
@@ -174,7 +174,7 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 	if !addPredicate(predicates[firstIndex]) {
 		return nil
 	}
-	redundant := make(map[int]bool, len(connecting)-1)
+	redundant := make([]bool, len(predicates))
 	for _, predicateIndex := range connecting[1:] {
 		if predicateIndex < 0 || predicateIndex >= len(predicates) {
 			continue
