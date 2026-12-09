@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"fmt"
-	"fmt"
 	"reflect"
 	"sync"
 	"testing"
