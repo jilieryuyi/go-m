@@ -561,3 +561,14 @@ Added a two-workload/two-repository regression. Compaction retains each workload
 ## P10-1815 — Multi-workload refresh after recovery directory-sync failure
 
 Added a two-workload regression for recovery that repairs an invalid unterminated tail, then encounters an injected directory-sync failure. The recovery instance must refresh both cached histories despite returning the durability-barrier error; retry repeats the barrier without reporting a second repair. A fresh open verifies both two-record histories and four JSONL rows. Local tests/race/vet remain pending; CI failures still lack usable step logs. Details: docs/P10-1815.md.
+
+
+## P10-1816 — Recovery and concurrent multi-workload AppendBatch
+
+Added a deterministic lifecycle-gate interleaving: recovery repairs an invalid tail and pauses at directory sync while holding the gate; a stale second repository attempts a two-workload AppendBatch and proceeds only after recovery releases the gate. The batch must refresh and append both next-sequence records. A fresh open verifies exact histories and four JSONL rows. Details: docs/P10-1816.md.
+
+## P10-1817 — Recovery and concurrent compaction
+
+Added a deterministic interleaving in which compaction has renamed the replacement journal and pauses before directory sync while holding the lifecycle gate. A second repository attempts recovery and must wait, then refresh from the compacted one-record checkpoint after compaction releases the gate. The recovering instance and fresh open must agree. Details: docs/P10-1817.md.
+
+Local Go tests, race detector, and vet have not been executed in this session; GitHub Actions failures remain without usable step logs.
