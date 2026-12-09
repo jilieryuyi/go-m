@@ -153,7 +153,8 @@ func TestJoinFilterGroupCommitsEachCompletedAggregationAcrossContexts(t *testing
 	if err != nil || !ok { t.Fatalf("group A retry=(ok=%t, err=%v), want row", ok, err) }
 	teamA, found := rowA.Field("team")
 	countA, countFound := rowA.Field("member_count")
-	if !found || !countFound || teamA.String() != ""A"" || countA.String() != "1" {
+	teamAText, teamAOK := teamA.Text()
+	if !found || !countFound || !teamAOK || teamAText != "A" || countA.String() != "1" {
 		t.Fatalf("group A result team=%v found=%t count=%v found=%t, want A/1", teamA, found, countA, countFound)
 	}
 	if aggregationCalls != 1 { t.Fatalf("group A aggregation replayed: calls=%d, want 1", aggregationCalls) }
@@ -168,7 +169,8 @@ func TestJoinFilterGroupCommitsEachCompletedAggregationAcrossContexts(t *testing
 	if err != nil || !ok { t.Fatalf("group B retry=(ok=%t, err=%v), want row", ok, err) }
 	teamB, found := rowB.Field("team")
 	countB, countFound := rowB.Field("member_count")
-	if !found || !countFound || teamB.String() != ""B"" || countB.String() != "1" {
+	teamBText, teamBOK := teamB.Text()
+	if !found || !countFound || !teamBOK || teamBText != "B" || countB.String() != "1" {
 		t.Fatalf("group B result team=%v found=%t count=%v found=%t, want B/1", teamB, found, countB, countFound)
 	}
 	if aggregationCalls != 2 || predicateCalls != 2 {
