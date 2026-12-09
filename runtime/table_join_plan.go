@@ -2896,10 +2896,27 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				// statistics appear Pareto-comparable.
 				if len(feedbackByStage) == 0 {
 					beforePareto := len(states[nextMask])
+					var beforeStates map[string]joinOrderDPState
+					if diagnostics != nil {
+						beforeStates = make(map[string]joinOrderDPState, beforePareto)
+						for signature, state := range states[nextMask] { beforeStates[signature] = state }
+					}
 					pruneJoinOrderDominatedStates(states[nextMask])
 					paretoPruned = beforePareto - len(states[nextMask])
 					if diagnostics != nil {
 						diagnostics.ParetoPrunedCandidates += paretoPruned
+						for signature, candidate := range beforeStates {
+							if _, kept := states[nextMask][signature]; kept { continue }
+							dominator := ""
+							for otherSignature, other := range states[nextMask] {
+								if joinOrderDPStateDominates(other, candidate) { dominator = otherSignature; break }
+							}
+							recordJoinOrderFrontierCandidateDecision(diagnostics, JoinOrderFrontierCandidateDecision{
+								Signature: signature, RelationOrder: append([]int(nil), candidate.order...),
+								EstimatedRows: candidate.rows, EstimatedWork: candidate.work,
+								Reason: "pareto-dominated", DominatedBySignature: dominator,
+							})
+						}
 					}
 				}
 				frontierCandidates = frontierCandidates[:0]
@@ -2965,6 +2982,25 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 						joinOrderFrontierCandidateSource{ranked: frontierCandidates},
 						budget, len(feedbackByStage) > 0, stableRank)
 					if diagnostics != nil {
+						ranked := append([]joinOrderDPRankedState(nil), frontierCandidates...)
+						sort.Slice(ranked, func(i, j int) bool {
+							if ranked[i].state.work != ranked[j].state.work { return ranked[i].state.work < ranked[j].state.work }
+							order := compareJoinOrderByStableRank(ranked[i].state.order, ranked[j].state.order, stableRank)
+							if order != 0 { return order < 0 }
+							return ranked[i].signature < ranked[j].signature
+						})
+						rankBySignature := make(map[string]int, len(ranked))
+						for rank, item := range ranked { if _, exists := rankBySignature[item.signature]; !exists { rankBySignature[item.signature] = rank+1 } }
+						for _, item := range frontierCandidates {
+							if _, kept := states[nextMask][item.signature]; kept { continue }
+							reason := "top-k-rank-cutoff"
+							if rankBySignature[item.signature] <= budget { reason = "reservation-displacement" }
+							recordJoinOrderFrontierCandidateDecision(diagnostics, JoinOrderFrontierCandidateDecision{
+								Signature: item.signature, RelationOrder: append([]int(nil), item.state.order...),
+								EstimatedRows: item.state.rows, EstimatedWork: item.state.work,
+								Reason: reason,
+							})
+						}
 						diagnostics.CandidatesAfterRetention += len(states[nextMask])
 					}
 				} else if diagnostics != nil {
