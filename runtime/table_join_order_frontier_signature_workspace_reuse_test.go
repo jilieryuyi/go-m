@@ -142,3 +142,39 @@ func TestJoinOrderSignatureWorkspaceReleasesOversizedScratchBuffers(t *testing.T
 		t.Fatalf("retained value scratch capacity = %d, want at most %d", cap(workspace.values), joinOrderSignatureWorkspaceMaxRetainedEntries)
 	}
 }
+
+
+// Ordinary workloads should still reuse the backing arrays. The retention
+// limit is a safety valve for unusually wide states, not a disable switch.
+func TestJoinOrderSignatureWorkspaceRetainsOrdinaryScratchBuffers(t *testing.T) {
+	const count = 128
+	workspace := new(joinOrderSignatureWorkspace)
+	state := joinOrderDPState{
+		rows: 10000,
+		distinct: make(map[string]uint64, count),
+		valueFrequency: make(map[string]map[string]uint64, count),
+	}
+	for i := 0; i < count; i++ {
+		key := fmt.Sprintf("key-%03d", i)
+		state.distinct[key] = uint64(i + 1)
+		state.valueFrequency[key] = map[string]uint64{
+			"north": uint64(i + 1),
+			"south": uint64(i + 2),
+		}
+	}
+
+	first := workspace.signature(state)
+	keyCapacity := cap(workspace.keys)
+	valueCapacity := cap(workspace.values)
+	if keyCapacity == 0 || valueCapacity == 0 {
+		t.Fatalf("ordinary signature did not retain scratch buffers: keys=%d values=%d", keyCapacity, valueCapacity)
+	}
+	second := workspace.signature(state)
+	if first != second {
+		t.Fatal("reusing ordinary scratch buffers changed the signature")
+	}
+	if cap(workspace.keys) != keyCapacity || cap(workspace.values) != valueCapacity {
+		t.Fatalf("ordinary scratch capacities changed: keys=%d/%d values=%d/%d",
+			cap(workspace.keys), keyCapacity, cap(workspace.values), valueCapacity)
+	}
+}
