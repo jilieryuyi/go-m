@@ -14,7 +14,11 @@ import (
 	"time"
 )
 
-const maxJoinAdaptiveDecisionRecordBytes = 16 << 20
+const (
+	maxJoinAdaptiveDecisionRecordBytes = 16 << 20
+	maxJoinAdaptiveDecisionBatchRecords = 256
+	maxJoinAdaptiveDecisionBatchBytes = 16 << 20
+)
 
 // FileJoinAdaptiveDecisionRepository stores one JSON decision per line. Each
 // append is synced before it becomes visible through the in-memory index.
@@ -519,6 +523,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	if err != nil {
 		return fmt.Errorf("encode Join adaptive decision: %w", err)
 	}
+	if len(encoded) > maxJoinAdaptiveDecisionRecordBytes {
+		return fmt.Errorf("Join adaptive decision record size %d exceeds limit %d", len(encoded), maxJoinAdaptiveDecisionRecordBytes)
+	}
 	encoded = append(encoded, '\n')
 	file, err := os.OpenFile(repository.path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
@@ -549,6 +556,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 	}
 	if len(records) == 0 {
 		return nil
+	}
+	if len(records) > maxJoinAdaptiveDecisionBatchRecords {
+		return fmt.Errorf("Join adaptive decision batch has %d records; limit is %d", len(records), maxJoinAdaptiveDecisionBatchRecords)
 	}
 	if len(records) == 1 {
 		return repository.Append(records[0])
@@ -585,7 +595,6 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 
 	newRecords := make([]JoinAdaptiveDecisionRecord, 0, len(records))
 	var encoded bytes.Buffer
-	encoder := json.NewEncoder(&encoded)
 	for _, record := range records {
 		before := len(staged.byWorkload[record.WorkloadID])
 		if err := staged.Append(record); err != nil {
@@ -595,8 +604,21 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 			continue // Exact retry: already durable.
 		}
 		newRecords = append(newRecords, record)
-		if err := encoder.Encode(record); err != nil {
+		line, err := json.Marshal(record)
+		if err != nil {
 			return fmt.Errorf("encode Join adaptive decision batch: %w", err)
+		}
+		if len(line) > maxJoinAdaptiveDecisionRecordBytes {
+			return fmt.Errorf("Join adaptive decision record size %d exceeds limit %d", len(line), maxJoinAdaptiveDecisionRecordBytes)
+		}
+		if encoded.Len() > maxJoinAdaptiveDecisionBatchBytes-len(line)-1 {
+			return fmt.Errorf("Join adaptive decision batch exceeds encoded byte limit %d", maxJoinAdaptiveDecisionBatchBytes)
+		}
+		if _, err := encoded.Write(line); err != nil {
+			return fmt.Errorf("buffer Join adaptive decision batch: %w", err)
+		}
+		if err := encoded.WriteByte('\n'); err != nil {
+			return fmt.Errorf("terminate Join adaptive decision batch record: %w", err)
 		}
 	}
 	if len(newRecords) == 0 {
