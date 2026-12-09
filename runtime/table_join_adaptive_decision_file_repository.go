@@ -353,14 +353,21 @@ func (repository *FileJoinAdaptiveDecisionRepository) acquireFileGateAndRefreshL
 	return release, nil
 }
 
-func cloneJoinAdaptiveDecisionStore(source *JoinAdaptiveDecisionStore) *JoinAdaptiveDecisionStore {
+// cloneJoinAdaptiveDecisionStoreForAppend copies the index map and only the
+// target workload history. Other histories are immutable after publication
+// and can be shared between successive repository snapshots.
+func cloneJoinAdaptiveDecisionStoreForAppend(source *JoinAdaptiveDecisionStore, workloadID string) *JoinAdaptiveDecisionStore {
 	clone := &JoinAdaptiveDecisionStore{byWorkload: make(map[string][]JoinAdaptiveDecisionRecord)}
 	if source == nil {
 		return clone
 	}
 	source.mu.RLock()
-	for workloadID, history := range source.byWorkload {
-		clone.byWorkload[workloadID] = append([]JoinAdaptiveDecisionRecord(nil), history...)
+	for id, history := range source.byWorkload {
+		if id == workloadID {
+			clone.byWorkload[id] = append([]JoinAdaptiveDecisionRecord(nil), history...)
+		} else {
+			clone.byWorkload[id] = history
+		}
 	}
 	source.mu.RUnlock()
 	return clone
@@ -434,7 +441,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 			}
 		}
 	}
-	nextStore := cloneJoinAdaptiveDecisionStore(repository.store)
+	nextStore := cloneJoinAdaptiveDecisionStoreForAppend(repository.store, record.WorkloadID)
 	if err := nextStore.Append(record); err != nil {
 		return err
 	}
