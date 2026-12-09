@@ -873,3 +873,66 @@ func TestRecordRenameFieldsRandomizedMissingPolicyDifferential(t *testing.T) {
 		}
 	}
 }
+
+
+func TestRecordRenameFieldsUsesExactCaseForLookupAndCollision(t *testing.T) {
+	source := recordValueMustForP10682(
+		RecordField{Name:"Name", Value:TextValue("upper")},
+		RecordField{Name:"name", Value:TextValue("lower")},
+	)
+	result, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("Name"), TextValue("NAME")))}, NewEvaluationContext())
+	if err != nil { t.Fatalf("case-distinct rename: %v", err) }
+	if got, want := result.String(), `[NAME = "upper", name = "lower"]`; got != want {
+		t.Fatalf("case-distinct rename = %s, want %s", got, want)
+	}
+	if _, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("Name"), TextValue("name")))}, NewEvaluationContext()); err == nil {
+		t.Fatal("RenameFields accepted a case-sensitive final-name collision")
+	}
+	ignored, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("NAME"), TextValue("renamed"))), TextValue("Ignore")}, NewEvaluationContext())
+	if err != nil { t.Fatalf("case-mismatched Ignore: %v", err) }
+	if got, want := ignored.String(), source.String(); got != want {
+		t.Fatalf("case-mismatched Ignore = %s, want unchanged %s", got, want)
+	}
+	missing, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("NAME"), TextValue("renamed"))), TextValue("UseNull")}, NewEvaluationContext())
+	if err != nil { t.Fatalf("case-mismatched UseNull: %v", err) }
+	if got, want := missing.String(), `[Name = "upper", name = "lower", renamed = null]`; got != want {
+		t.Fatalf("case-mismatched UseNull = %s, want %s", got, want)
+	}
+}
+
+func TestRecordRenameFieldsRandomizedFinalCollisionOracle(t *testing.T) {
+	rng := mathrand.New(mathrand.NewSource(18501))
+	for iteration := 0; iteration < 100; iteration++ {
+		count := 2 + rng.Intn(32)
+		fields := make([]LazyRecordField, count)
+		pairs := make([]Value, 0, count/2)
+		finalNames := make([]string, count)
+		for i := 0; i < count; i++ {
+			finalNames[i] = "source_" + strconv.Itoa(i)
+			fields[i] = LazyRecordField{Name:finalNames[i], Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })}
+		}
+		operationCount := 1 + rng.Intn(count-1)
+		for i := 0; i < operationCount; i++ {
+			oldName := "source_" + strconv.Itoa(i)
+			newName := "target_" + strconv.Itoa(iteration) + "_" + strconv.Itoa(i)
+			if iteration%2 == 0 && i == 0 {
+				newName = finalNames[count-1]
+			}
+			pairs = append(pairs, ListValue(TextValue(oldName), TextValue(newName)))
+			finalNames[i] = newName
+		}
+		seen := make(map[string]struct{}, count)
+		wantCollision := false
+		for _, name := range finalNames {
+			if _, exists := seen[name]; exists { wantCollision = true; break }
+			seen[name] = struct{}{}
+		}
+		_, err := recordRenameFields([]Value{lazyRecordValue(fields), ListValue(pairs...)}, NewEvaluationContextWithLimits(nil, 10000, 1<<30))
+		if wantCollision && err == nil {
+			t.Fatalf("iteration %d: accepted duplicate final names %v", iteration, finalNames)
+		}
+		if !wantCollision && err != nil {
+			t.Fatalf("iteration %d: rejected unique final names: %v", iteration, err)
+		}
+	}
+}
