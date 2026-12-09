@@ -3223,6 +3223,9 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		// map/slice only when the number of distinct signatures exceeds it.
 		var small [smallWinnerLimit]joinOrderDPRankedState
 		smallCount := 0
+		var smallSourceIndexes [smallWinnerLimit]int
+		smallSourceIndexCount := 0
+		var seenSourceIndexes map[int]struct{}
 		promoted := false
 		for _, winners := range byKey {
 			indexPlusOne := winners.highestIndexPlusOne
@@ -3232,8 +3235,34 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			if indexPlusOne == 0 {
 				continue
 			}
-			candidate := candidateAt(indexPlusOne - 1)
-			candidate.signature = winnerSignature(indexPlusOne-1, candidate)
+			sourceIndex := indexPlusOne - 1
+			if _, exists := seenSourceIndexes[sourceIndex]; exists {
+				continue
+			}
+			seenSmall := false
+			for index := 0; index < smallSourceIndexCount; index++ {
+				if smallSourceIndexes[index] == sourceIndex {
+					seenSmall = true
+					break
+				}
+			}
+			if seenSmall {
+				continue
+			}
+			if smallSourceIndexCount < len(smallSourceIndexes) {
+				smallSourceIndexes[smallSourceIndexCount] = sourceIndex
+				smallSourceIndexCount++
+			} else if seenSourceIndexes == nil {
+				seenSourceIndexes = make(map[int]struct{}, len(byKey))
+				for index := 0; index < smallSourceIndexCount; index++ {
+					seenSourceIndexes[smallSourceIndexes[index]] = struct{}{}
+				}
+				seenSourceIndexes[sourceIndex] = struct{}{}
+			} else {
+				seenSourceIndexes[sourceIndex] = struct{}{}
+			}
+			candidate := candidateAt(sourceIndex)
+			candidate.signature = winnerSignature(sourceIndex, candidate)
 			if !promoted {
 				found := false
 				for index := 0; index < smallCount; index++ {
