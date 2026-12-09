@@ -46,3 +46,48 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoveryReportsMutationOnSyncFailure(
 		})
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryRetriesFileSyncForTerminatedJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "terminated-sync-retry.jsonl")
+	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+	committed := append(append([]byte(nil), encoded...), '\n')
+	if err := os.WriteFile(path, committed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("injected already-terminated file sync failure")
+	repository := &FileJoinAdaptiveDecisionRepository{
+		path: path,
+		acquireGate: func(string) (func() error, error) {
+			return func() error { return nil }, nil
+		},
+		recoverySyncFile: func(*os.File) error { return failure },
+	}
+	repaired, err := repository.RecoverInterruptedAppend()
+	if repaired || !errors.Is(err, failure) {
+		t.Fatalf("first recovery=(%v, %v), want repaired=false and sync failure", repaired, err)
+	}
+
+	fileSyncCalls := 0
+	repository.recoverySyncFile = func(file *os.File) error {
+		fileSyncCalls++
+		return file.Sync()
+	}
+	repaired, err = repository.RecoverInterruptedAppend()
+	if err != nil {
+		t.Fatalf("retry recovery: %v", err)
+	}
+	if repaired {
+		t.Fatal("retry recovery reported a structural repair")
+	}
+	if fileSyncCalls != 1 {
+		t.Fatalf("retry file sync calls=%d, want 1", fileSyncCalls)
+	}
+	history, err := repository.Snapshot(record.WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 1 || history[0] != record {
+		t.Fatalf("history after sync retry=%+v, want committed record", history)
+	}
+}
