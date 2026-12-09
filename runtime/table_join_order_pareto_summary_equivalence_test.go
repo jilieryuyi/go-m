@@ -199,6 +199,36 @@ func BenchmarkJoinOrderParetoSummaryAmortization(b *testing.B) {
 }
 
 
+func TestJoinOrderProductionBatchReusesOneSummaryPerCandidate(t *testing.T) {
+	for _, size := range []int{
+		joinOrderParetoPartitionThreshold,
+		joinOrderParetoPartitionThreshold + 1,
+		64,
+		256,
+	} {
+		input := makeFingerprintDensityBenchmarkStates(size, 16)
+		want := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesPairwise(want, nil)
+
+		got := cloneJoinOrderParetoTestStates(input)
+		stats := new(joinOrderParetoPruneStats)
+		pruneJoinOrderDominatedStatesMeasured(got, stats)
+		if actual, expected := joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(want); !reflect.DeepEqual(actual, expected) {
+			t.Fatalf("n=%d: production summarized frontier mismatch: got=%v want=%v", size, actual, expected)
+		}
+		wantSummaries := 0
+		if size > joinOrderParetoPartitionThreshold {
+			wantSummaries = size
+		}
+		if stats.SummaryBuilds != wantSummaries {
+			t.Fatalf("n=%d: production built %d summaries, want %d", size, stats.SummaryBuilds, wantSummaries)
+		}
+		if size > joinOrderParetoPartitionThreshold && stats.SummaryHistogramBucketsCounted == 0 {
+			t.Fatalf("n=%d: production summary path did not count histogram buckets", size)
+		}
+	}
+}
+
 func TestJoinOrderSummarizedBatchBuildsOneSummaryPerCandidate(t *testing.T) {
 	for _, fixture := range []struct {
 		size, groups int
