@@ -2292,3 +2292,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The test uses a non-identity stable-rank mapping and generated work/statistics values; it also checks index bounds, index uniqueness/completeness, comparator monotonicity, and the final signature sequence.
 - This closes a gap between the direct ranked-slice/index microbenchmark and the source-indirection benchmark path. It does not change the production representation or claim a performance win.
 - Validation remains pending. The latest observed push workflow for the preceding HEAD completed with failure across five jobs; job details did not expose executable steps, so this is not evidence of a specific Go test failure. Run focused tests, full tests, race, vet, and repeated benchmarks when a runner can execute them.
+
+
+## P10-1582 — Continuation comparator ordering laws
+
+- Added `TestJoinOrderContinuationComparatorLawsAcrossGeneratedCandidates` over 257 deterministic generated candidates with a non-identity stable-rank mapping.
+- Checks reflexivity, pairwise antisymmetry, sampled transitivity, and exact pairwise comparator equivalence between source-backed lookup and pre-ranked candidate records.
+- The test targets a critical prerequisite for sorting compact indexes: the comparator must define a consistent ordering independent of operand direction and source representation.
+- No production code or representation changed. Validation is pending until GitHub Actions can execute Go jobs; no performance claim is made.
