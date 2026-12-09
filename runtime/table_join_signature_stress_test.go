@@ -332,6 +332,9 @@ func TestJoinFrontierCombinedReservationScanMatchesRankedSource(t *testing.T) {
 	}
 	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		generated, limit, true, nil)
+	if generated.signatureCache != nil {
+		t.Fatalf("generated reservation path allocated a full signature cache for %d candidates", len(states))
+	}
 	want := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		joinOrderFrontierCandidateSource{ranked: ranked}, limit, true, nil)
 	if !reflect.DeepEqual(got, want) {
