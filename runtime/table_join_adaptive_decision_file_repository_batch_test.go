@@ -529,7 +529,7 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoverySyncFailuresRemainRetryable(t
 			if err != nil {
 				t.Fatal(err)
 			}
-			partial := []byte(`{"interrupted":`)
+			partial := []byte("{\"interrupted\":")
 			if err := os.WriteFile(path, append(append([]byte(nil), committed...), partial...), 0600); err != nil {
 				t.Fatal(err)
 			}
