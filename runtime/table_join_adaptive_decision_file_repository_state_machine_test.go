@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/rand"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -12,7 +13,7 @@ func TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine(t
 		seed = int64(0x5eed1818)
 		workloadCount = 3
 		recordsPerWorkload = 32
-		steps = 360
+		steps = 420
 	)
 	type workloadModel struct {
 		name string
@@ -58,7 +59,7 @@ func TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine(t
 	for step := 0; step < steps; step++ {
 		workloadIndex := random.Intn(len(workloads))
 		workload := &workloads[workloadIndex]
-		operation := random.Intn(5)
+		operation := random.Intn(6)
 		switch operation {
 		case 0, 1:
 			if workload.next >= len(workload.records) {
@@ -102,6 +103,30 @@ func TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine(t
 				t.Fatalf("seed=%d step=%d clean journal unexpectedly reported repair", seed, step)
 			}
 			checkpoint(step, "recover")
+		case 5:
+			// Inject a torn final JSONL fragment, then require recovery to
+			// restore the exact committed prefix without changing model state.
+			contents, readErr := os.ReadFile(path)
+			if readErr != nil {
+				t.Fatalf("seed=%d step=%d read before torn-tail injection: %v", seed, step, readErr)
+			}
+			file, openErr := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
+			if openErr != nil {
+				t.Fatalf("seed=%d step=%d open for torn-tail injection: %v", seed, step, openErr)
+			}
+			if _, writeErr := file.Write([]byte("{\\"randomized_torn_tail\\":")); writeErr != nil {
+				_ = file.Close()
+				t.Fatalf("seed=%d step=%d inject torn tail: %v", seed, step, writeErr)
+			}
+			if closeErr := file.Close(); closeErr != nil {
+				t.Fatalf("seed=%d step=%d close injected torn tail: %v", seed, step, closeErr)
+			}
+			repaired, recoverErr := repository.RecoverInterruptedAppend()
+			if recoverErr != nil || !repaired {
+				t.Fatalf("seed=%d step=%d torn-tail recovery=(%v,%v), want true,nil; prefix bytes=%d",
+					seed, step, repaired, recoverErr, len(contents))
+			}
+			checkpoint(step, "torn-tail-recovery")
 		}
 	}
 
