@@ -52,7 +52,9 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 	}
 	present := make(map[string]struct{}, len(fields))
 	for _, field := range fields {
-		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, err
+		}
 		present[field.Name] = struct{}{}
 	}
 	remove := make(map[string]struct{}, len(names))
