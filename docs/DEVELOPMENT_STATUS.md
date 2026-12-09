@@ -267,3 +267,7 @@ Fixed the missing standard-library `bytes` import required by `findJoinAdaptiveD
 ## P10-1763 — Bounded recovery scan boundary coverage
 
 Added direct table-driven tests for empty input, multi-chunk files without newlines, offsets immediately before/at/after the 64 KiB scan boundary, last-newline selection across chunks, and a newline at EOF. Tests are committed but not executed; CI validation remains pending. Details: `docs/P10-1763.md`.
+
+## P10-1764 — Regular-file identity checks for decision journals
+
+Unified normal load and Append with recovery's file-type policy through post-open descriptor/path identity validation. Rejects symlink and non-regular journal paths and detects path replacement between open and check. Added symlink-open and symlink-replacement regressions, including verification that the target bytes remain unchanged. Tests are committed but not executed; CI validation pending. Details: `docs/P10-1764.md`.
