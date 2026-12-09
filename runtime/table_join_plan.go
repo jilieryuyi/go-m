@@ -2090,19 +2090,12 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 		return
 	}
 	groups := buildJoinOrderParetoFlatCompatibilityGroups(states, stats)
-	// Group ordering is based on compatibility keys, not group width. Reserve
-	// the largest frontier once so a later, wider group cannot force another
-	// backing-array allocation after earlier groups have already been pruned.
-	maxGroupWidth := 0
+	// Candidates are already sorted by compatibility group and stable key.
+	// Compact each group's Pareto frontier into its own consumed prefix instead
+	// of allocating a second frontier slice. The write cursor never advances
+	// beyond the current read position, so unread candidates remain intact.
 	for _, group := range groups.groups {
-		if width := group.end - group.start; width > maxGroupWidth {
-			maxGroupWidth = width
-		}
-	}
-	frontier := make([]joinOrderDPFrontierEntry, 0, maxGroupWidth)
-	if stats != nil && maxGroupWidth > 0 { stats.FrontierBufferAllocations++ }
-	for _, group := range groups.groups {
-		frontier = frontier[:0]
+		frontier := groups.entries[group.start:group.start]
 		for index := group.start; index < group.end; index++ {
 			candidate := groups.entries[index]
 			dominated := false
@@ -2113,25 +2106,20 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 					break
 				}
 			}
-			if dominated { continue }
+			if dominated {
+				delete(states, candidate.key)
+				continue
+			}
 			kept := frontier[:0]
 			for _, existing := range frontier {
 				if stats != nil { stats.DominanceComparisons++ }
 				if joinOrderDPStateDominatesSummarized(states[candidate.key], states[existing.key], candidate.summary, existing.summary) {
+					delete(states, existing.key)
 					continue
 				}
 				kept = append(kept, existing)
 			}
-			frontier = append(kept, joinOrderDPFrontierEntry{key: candidate.key, summary: candidate.summary})
-		}
-		frontierIndex := 0
-		for index := group.start; index < group.end; index++ {
-			key := groups.entries[index].key
-			if frontierIndex < len(frontier) && frontier[frontierIndex].key == key {
-				frontierIndex++
-				continue
-			}
-			delete(states, key)
+			frontier = append(kept, candidate)
 		}
 	}
 }
