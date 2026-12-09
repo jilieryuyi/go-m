@@ -1,3 +1,7 @@
+## P10-1457 — Reuse compatibility key fingerprints
+
+Flat compatibility grouping now passes its already-computed NDV and MaxFrequency key-set fingerprints into candidate summary construction, eliminating the duplicate map walks. Summary-only key fingerprint counters and a regression test verify the grouping path performs no second pass and retains identical summary fingerprints. Tests and benchmarks remain pending due hosted runner startup failures. Details: docs/P10-1457.md.
+
 ## P10-1456 — Statistic key-set fingerprint prefilters
 
 Candidate summaries now cache order-independent key-set fingerprints for NDV and MaxFrequency maps. A mismatch rejects incompatible statistic domains before repeated exact map walks; a match still requires the original exact per-key checks. Regression coverage includes different domains, synthetic collisions, and valid same-domain dominance. CI execution remains pending; no runtime speedup is claimed. Details: docs/P10-1456.md.
