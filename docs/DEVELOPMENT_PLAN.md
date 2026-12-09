@@ -1892,3 +1892,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Verify repeated winner signals are idempotent and cannot reinsert a protected candidate.
 - [x] Verify reservation skips when all remaining candidates are protected and no legal victim exists.
 - [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
+
+
+# P10-1568 — Cross-stage reservation winner precedence
+
+- [x] Add targeted candidates for independent Confidence, Smallest Rows, NDV, and Skew winners.
+- [x] Include a candidate with NDV evidence but no valid frequency evidence, ensuring it cannot become a Skew winner.
+- [x] Compare optimized and independent reference results at linear and indexed-heap frontier capacities.
+- [x] Shuffle candidate input deterministically and verify result stability and reference agreement.
+- [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
