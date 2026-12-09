@@ -1280,15 +1280,6 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 	if limit <= 0 {
 		return map[string]joinOrderDPState{}
 	}
-	signatureOf := func(item joinOrderDPRankedState) string {
-		if item.signature != "" {
-			return item.signature
-		}
-		if source.workspace != nil {
-			return source.workspace.signature(item.state)
-		}
-		return joinOrderStateSignature(item.state)
-	}
 	less := func(left, right joinOrderDPRankedState) bool {
 		if left.state.work != right.state.work {
 			return left.state.work < right.state.work
@@ -1300,7 +1291,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRank(
 		if order != 0 {
 			return order < 0
 		}
-		return signatureOf(left) < signatureOf(right)
+		return left.signature < right.signature
 	}
 
 	// When every input candidate fits in the requested frontier, no Top-K
@@ -2633,6 +2624,15 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return kept
 	}
 
+	signatureOf := func(item joinOrderDPRankedState) string {
+		if item.signature != "" {
+			return item.signature
+		}
+		if source.workspace != nil {
+			return source.workspace.signature(item.state)
+		}
+		return joinOrderStateSignature(item.state)
+	}
 	less := func(left, right joinOrderDPRankedState) bool {
 		if left.state.work != right.state.work {
 			return left.state.work < right.state.work
@@ -2644,7 +2644,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		if order != 0 {
 			return order < 0
 		}
-		return left.signature < right.signature
+		return signatureOf(left) < signatureOf(right)
 	}
 
 	// Keep the baseline and each selected continuation signal protected
