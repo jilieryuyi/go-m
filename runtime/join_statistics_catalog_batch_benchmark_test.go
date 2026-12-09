@@ -288,3 +288,47 @@ func BenchmarkJoinHistogramEventExpansion(b *testing.B) {
 		}
 	}
 }
+
+
+// BenchmarkJoinHistogramCompactCountMerge compares direct multiplicity-map
+// merging with expansion into per-event slices followed by the legacy merge.
+func BenchmarkJoinHistogramCompactCountMerge(b *testing.B) {
+	for _, eventCount := range []int{128, 2048, 16384} {
+		for _, cardinality := range []int{8, 128} {
+			existing := make([]uint64, eventCount)
+			removed := make(map[uint64]uint64, cardinality)
+			added := make(map[uint64]uint64, cardinality)
+			for i := range existing {
+				existing[i] = uint64(i%cardinality + 1)
+			}
+			slices.SortFunc(existing, compareUint64Descending)
+			for i := 0; i < eventCount/2; i++ { removed[existing[i]]++ }
+			for i := 0; i < eventCount/2; i++ { added[uint64((i*3)%cardinality+1)]++ }
+			b.Run(fmt.Sprintf("events-%d/unique-%d/expanded", eventCount, cardinality), func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					removedEvents, err := expandJoinHistogramFrequencyCounts(removed)
+					if err != nil { b.Fatal(err) }
+					addedEvents, err := expandJoinHistogramFrequencyCounts(added)
+					if err != nil { b.Fatal(err) }
+					result := mergeJoinFrequencyHistogram(existing, removedEvents, addedEvents)
+					if len(result) != eventCount { b.Fatalf("result length = %d, want %d", len(result), eventCount) }
+				}
+			})
+			b.Run(fmt.Sprintf("events-%d/unique-%d/compact", eventCount, cardinality), func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					result, err := mergeJoinFrequencyHistogramCounts(existing, cloneUint64FrequencyCountsForBenchmark(removed), cloneUint64FrequencyCountsForBenchmark(added))
+					if err != nil { b.Fatal(err) }
+					if len(result) != eventCount { b.Fatalf("result length = %d, want %d", len(result), eventCount) }
+				}
+			})
+		}
+	}
+}
+
+func cloneUint64FrequencyCountsForBenchmark(source map[uint64]uint64) map[uint64]uint64 {
+	result := make(map[uint64]uint64, len(source))
+	for frequency, count := range source { result[frequency] = count }
+	return result
+}
