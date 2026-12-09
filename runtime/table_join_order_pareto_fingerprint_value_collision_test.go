@@ -502,8 +502,12 @@ func BenchmarkJoinOrderParetoFlatEntrySortMatrix(b *testing.B) {
 							})
 						} else {
 							slices.SortFunc(entries, func(left, right joinOrderParetoFlatEntry) int {
-								if joinOrderParetoFlatEntryLess(left, right) { return -1 }
-								if joinOrderParetoFlatEntryLess(right, left) { return 1 }
+								if left.groupKey != right.groupKey {
+									if joinOrderParetoCompatibilityKeyLess(left.groupKey, right.groupKey) { return -1 }
+									return 1
+								}
+								if left.key < right.key { return -1 }
+								if left.key > right.key { return 1 }
 								return 0
 							})
 						}
