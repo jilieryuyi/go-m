@@ -2193,3 +2193,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `runtime/table_join_order_frontier_eviction_heap_oracle_test.go`. For 48 deterministic candidate sets and both baseline modes, the test compares every heap `popWorst` event against a fresh linear scan of eligible candidates.
 - The test also exercises explicit signature removals (modeling a reservation becoming protected), confirms baseline candidates are excluded from eviction, checks missing and empty removals, and validates heap ordering plus the signature-to-index map after every mutation.
 - This supplements the end-to-end Reservation Reference differential: it isolates heap maintenance and identifies the exact event if the heap diverges from the simple oracle. Execution remains pending because current Actions jobs fail before runner allocation (runner ID 0, zero steps); no test pass is claimed.
+
+
+## P10-1567 — Reservation protection lifecycle
+
+- Extended the eviction-heap oracle tests with a targeted lifecycle scenario: baseline candidates are never indexed as evictable; a winner is removed once; duplicate winner signals are harmless; and an empty eligible set yields no eviction victim.
+- This isolates the heap-side protection transition and baseline exclusion used by Reservation. End-to-end final-frontier/reference tests from P10-1564/1565 remain complementary; this test does not claim to expose or compare internal production reservation events.
+- CI execution remains pending because the latest workflow jobs fail before runner allocation (runner ID 0, zero steps). No passing test result is claimed.
