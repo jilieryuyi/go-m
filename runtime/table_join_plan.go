@@ -3208,13 +3208,6 @@ func compareJoinOrderSkewProducts(
 	return 0
 }
 
-// multiplyJoinOrderSkewProduct returns the exact 192-bit product a*b*c as
-// three big-endian uint64 limbs. bits.Mul64 and bits.Add64 avoid overflow.
-func multiplyJoinOrderSkewProduct(a, b, c uint64) (high, middle, low uint64) {
-	productHigh, productLow := bits.Mul64(a, b)
-	return multiplyJoinOrderSkewProduct128(productHigh, productLow, c)
-}
-
 // multiplyJoinOrderSkewProduct128 multiplies an existing 128-bit value by a
 // uint64 and returns the exact 192-bit result in big-endian limbs.
 func multiplyJoinOrderSkewProduct128(productHigh, productLow, c uint64) (high, middle, low uint64) {
