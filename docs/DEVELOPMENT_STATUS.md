@@ -469,3 +469,8 @@ Added private recovery write/truncate seams and tests for partial terminator wri
 ## P10-1799 — Cache consistency after recovery failures
 
 Added multi-instance regressions for two failure outcomes: a failed terminator-write rollback that leaves a valid terminated record, and a failed malformed-tail truncate that leaves the journal invalid. In both cases, the recovering repository and an independent observer must refresh from disk; the former must see the durable-format record, while the latter must fail closed rather than serve stale cached history. Details: docs/P10-1799.md. Validation remains pending; no test/build/race/vet/fuzz success is claimed.
+
+
+## P10-1800 — Append serialization across recovery barrier failures
+
+Added a cross-instance regression that blocks recovery inside its file-sync barrier, queues an append from another repository instance, then injects a sync failure after the terminator has repaired the JSONL tail. The queued append must wait for gate release, refresh from disk, and persist the next sequence; reopening verifies order and integrity. Details: docs/P10-1800.md. Tests have not been executed locally; no validation success is claimed.
