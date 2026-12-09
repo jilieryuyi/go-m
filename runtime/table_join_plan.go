@@ -2676,19 +2676,19 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	// their historical order so protected-slot and eviction semantics do not
 	// change.
 	var strongestConfidence joinOrderDPRankedState
+	strongestConfidenceRank := 0
 	hasStrongestConfidence := false
 	var smallest joinOrderDPRankedState
 	hasSmallest := false
 	highestByKey := make(map[string]joinOrderDPRankedState)
 	leastSkewByKey := make(map[string]joinOrderDPRankedState)
-	confidenceRank := func(lineage uint16) int { return bits.OnesCount16(lineage) }
 
 	for i := 0; i < source.len(); i++ {
 		item := source.at(i)
-		if !hasStrongestConfidence ||
-			confidenceRank(item.state.confidenceLineage) < confidenceRank(strongestConfidence.state.confidenceLineage) ||
-			(confidenceRank(item.state.confidenceLineage) == confidenceRank(strongestConfidence.state.confidenceLineage) && less(item, strongestConfidence)) {
-			strongestConfidence, hasStrongestConfidence = item, true
+		itemConfidenceRank := bits.OnesCount16(item.state.confidenceLineage)
+		if !hasStrongestConfidence || itemConfidenceRank < strongestConfidenceRank ||
+			(itemConfidenceRank == strongestConfidenceRank && less(item, strongestConfidence)) {
+			strongestConfidence, strongestConfidenceRank, hasStrongestConfidence = item, itemConfidenceRank, true
 		}
 		if !hasSmallest || item.state.rows < smallest.state.rows ||
 			(item.state.rows == smallest.state.rows && less(item, smallest)) {
