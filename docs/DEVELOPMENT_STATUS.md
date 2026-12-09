@@ -1,3 +1,5 @@
+CI follow-up for P10-1779: Actions run 48400742443 reports all five jobs failed. The Jobs API returned no step details or log URLs, so the failure cause cannot be determined from available metadata. Local unit tests, fuzz campaigns, static analysis, and race detection have not been executed in this session.
+
 ## P10-1779 — Append refresh after recovery sync failure
 
 Added a cross-instance test for recovery truncation followed by an injected file-sync error and a subsequent append from another repository instance. It verifies on-disk refresh before append, preservation of the committed prefix, and identical ordered snapshots across recovery, observer, appender, and reopened instances. See `docs/P10-1779.md`.
