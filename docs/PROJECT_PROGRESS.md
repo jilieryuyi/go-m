@@ -1,3 +1,7 @@
+## P10-1710 — Join signature workspace differential coverage
+
+Added deterministic randomized differential coverage across 512 generated DP-state shapes and reverse map insertion order. This strengthens correctness evidence for the existing reusable signature workspace but does not change whole-project capability coverage. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)** from the last capability-weighted baseline; no percentage increase is claimed for test-only coverage. Execution remains unverified while Actions jobs fail before runner allocation.
+
 ## P10-1700 — Runtime standard-library correctness checkpoint
 
 Fixed nullable-record behavior for `Record.FieldOrDefault` and added M-source regression coverage. The milestone is implemented and documented; Go execution remains unverified.
