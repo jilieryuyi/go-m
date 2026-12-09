@@ -197,6 +197,15 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 			case "Ignore":
 				continue
 			case "UseNull":
+				// MissingField.UseNull grows the retained output shape after the
+				// initial field/pair reservation. Charge the appended field and
+				// its thunk before allowing the slice to grow.
+				if err := reserveRecordOperationStorage(context, "Record.RenameFields missing-field output", 1, 96); err != nil {
+					return Value{}, err
+				}
+				if err := context.HostContext().Err(); err != nil {
+					return Value{}, err
+				}
 				fields = append(fields, LazyRecordField{Name:newName, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
 				continue
 			default:
