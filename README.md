@@ -1,3 +1,4 @@
+- [P10-1825 — Walk journal paths through no-follow directory descriptors](docs/P10-1825.md)
 - [P10-1824 — Reject special journal paths without blocking](docs/P10-1824.md)
 - [P10-1823 — Journal descriptor creation and inheritance guarantees](docs/P10-1823.md)
 - [P10-1822 — No-follow journal descriptor opens](docs/P10-1822.md)
