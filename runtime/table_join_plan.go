@@ -3150,6 +3150,18 @@ func multiplyJoinOrderSkewProduct(a, b, c uint64) (high, middle, low uint64) {
 // relation/key identity cache. Statistics and predicate keys are counted
 // separately because their names may overlap; a modest overestimate is
 // preferable to repeated map growth in the transition hot path.
+// joinOrderRelationIdentityPrefixes formats the relation portion of
+// internal key identities once per optimization run. The resulting strings
+// are immutable and shared by all key identities belonging to each relation.
+func joinOrderRelationIdentityPrefixes(relationCount int) []string {
+	if relationCount <= 0 { return nil }
+	prefixes := make([]string, relationCount)
+	for relation := range prefixes {
+		prefixes[relation] = strconv.Itoa(relation) + ":"
+	}
+	return prefixes
+}
+
 func joinOrderIdentityCacheCapacity(relations []JoinOrderRelation, predicates []JoinOrderPredicate) int {
 	capacity := 0
 	add := func(n int) {
@@ -3751,10 +3763,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		key      string
 	}
 	joinKeyIDs := make(map[joinKeyIdentity]string, joinOrderIdentityCacheCapacity(relations, predicates))
-	relationIdentityPrefixes := make([]string, len(relations))
-	for relationIndex := range relationIdentityPrefixes {
-		relationIdentityPrefixes[relationIndex] = strconv.Itoa(relationIndex) + ":"
-	}
+	relationIdentityPrefixes := joinOrderRelationIdentityPrefixes(len(relations))
 	joinKeyID := func(relation int, key string) string {
 		identity := joinKeyIdentity{relation: relation, key: key}
 		if id, ok := joinKeyIDs[identity]; ok {
