@@ -122,6 +122,14 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			return fmt.Errorf("parent ancestry step %d: %w", index, err)
 		}
 	}
+	if wantParentSteps > 0 {
+		lastParent := decision.ParentAncestry[len(decision.ParentAncestry)-1]
+		if lastParent.Signature != decision.ParentSignature ||
+			lastParent.EstimatedRows != decision.ParentEstimatedRows ||
+			lastParent.EstimatedWork != decision.ParentEstimatedWork {
+			return fmt.Errorf("immediate parent ancestry does not match parent identity and estimates")
+		}
+	}
 
 	if len(decision.PredicateIndexes) == 0 {
 		return fmt.Errorf("candidate has no connecting predicates")
@@ -174,10 +182,22 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 		if len(decision.DominatorAncestry) > joinOrderFrontierExplainAncestryDepthLimit {
 			return fmt.Errorf("dominator ancestry exceeds its depth limit")
 		}
+		subset := make(map[int]struct{}, len(decision.RelationOrder))
+		for _, relationIndex := range decision.RelationOrder {
+			subset[relationIndex] = struct{}{}
+		}
+		seenDominatorRelations := make(map[int]struct{}, len(decision.DominatorAncestry))
 		for index, step := range decision.DominatorAncestry {
 			if err := validateJoinOrderAncestryStep(step, len(relations), len(predicates)); err != nil {
 				return fmt.Errorf("dominator ancestry step %d: %w", index, err)
 			}
+			if _, exists := subset[step.RelationIndex]; !exists {
+				return fmt.Errorf("dominator ancestry step %d is outside the candidate relation subset", index)
+			}
+			if _, exists := seenDominatorRelations[step.RelationIndex]; exists {
+				return fmt.Errorf("dominator ancestry repeats relation index %d", step.RelationIndex)
+			}
+			seenDominatorRelations[step.RelationIndex] = struct{}{}
 		}
 	case "top-k-rank-cutoff":
 		if decision.Rank <= decision.RetentionBudget || decision.RetentionBudget <= 0 {
