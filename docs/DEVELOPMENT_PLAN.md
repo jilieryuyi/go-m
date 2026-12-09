@@ -1737,3 +1737,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare every reused-workspace result with the fresh signature encoder over repeated shape transitions.
 - [ ] Run the focused test, full test suite, race detector, vet, and signature benchmark matrix on a functioning Go runner.
 - [ ] Collect benchmark output before making any allocation or latency claims.
+
+
+# P10-1551 — Signature workspace shape-transition benchmark
+
+- [x] Add a repeatable benchmark that cycles one workspace through empty, singleton, medium, dense, sparse, and empty states.
+- [x] Include orphan maximum-frequency keys and exact value-frequency distributions in the transition sequence.
+- [x] Compare fresh-workspace-per-state behavior with one workspace reused across the complete sequence.
+- [ ] Run repeated benchmark samples with allocation reporting on a functioning Go runner.
+- [ ] Compare results with the stable-shape benchmark before considering production changes.
