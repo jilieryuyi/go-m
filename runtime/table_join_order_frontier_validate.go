@@ -1,0 +1,205 @@
+package runtime
+
+import (
+	"fmt"
+)
+
+// ValidateJoinOrderFrontierExplainReport checks that a bounded Explain report
+// is internally consistent with the input relations and join predicates.
+// It does not rerun the optimizer or modify the report.
+func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainReport, relations []JoinOrderRelation, predicates []JoinOrderPredicate) error {
+	if report.SchemaVersion != 1 {
+		return fmt.Errorf("unsupported Join frontier Explain schema version %d", report.SchemaVersion)
+	}
+	if report.CandidateDecisionLimit != joinOrderFrontierExplainCandidateDecisionLimit {
+		return fmt.Errorf("Join frontier Explain candidate limit does not match schema")
+	}
+	if report.RetentionEvents < 0 || report.ParetoPrunedCandidates < 0 ||
+		report.CapacityLimitedEvents < 0 || report.PeakCandidates < 0 ||
+		report.CandidatesBeforeRetention < 0 || report.CandidatesAfterRetention < 0 ||
+		report.OmittedCandidateDecisions < 0 {
+		return fmt.Errorf("Join frontier Explain counters must be non-negative")
+	}
+	if report.RetentionEvents != len(report.Decisions) {
+		return fmt.Errorf("Join frontier Explain retention event count does not match decisions")
+	}
+	if len(report.CandidateDecisions) > report.CandidateDecisionLimit {
+		return fmt.Errorf("Join frontier Explain candidate decisions exceed their limit")
+	}
+	if report.DominancePruningEnabled && len(reportDecisionsWithReason(report, "pareto-dominated")) > 0 && report.ParetoPrunedCandidates == 0 {
+		return fmt.Errorf("Join frontier Explain contains Pareto rejections but reports no Pareto pruning")
+	}
+
+	for index, decision := range report.Decisions {
+		if len(decision.SubsetRelationIndexes) < 2 || decision.CandidateCount < 0 ||
+			decision.ParetoPrunedCandidates < 0 || decision.BaselineBudget < 0 ||
+			decision.FinalBudget < 0 || decision.CapacityTruncatedCandidates < 0 {
+			return fmt.Errorf("Join frontier retention decision %d contains invalid counts", index)
+		}
+		if decision.FinalBudget > decision.CandidateCount ||
+			decision.CapacityTruncatedCandidates != decision.CandidateCount-decision.FinalBudget {
+			return fmt.Errorf("Join frontier retention decision %d has inconsistent capacity truncation", index)
+		}
+		seen := make(map[int]struct{}, len(decision.SubsetRelationIndexes))
+		for _, relationIndex := range decision.SubsetRelationIndexes {
+			if relationIndex < 0 || relationIndex >= len(relations) {
+				return fmt.Errorf("Join frontier retention decision %d has an invalid relation index", index)
+			}
+			if _, exists := seen[relationIndex]; exists {
+				return fmt.Errorf("Join frontier retention decision %d repeats a relation index", index)
+			}
+			seen[relationIndex] = struct{}{}
+		}
+	}
+
+	for index, decision := range report.CandidateDecisions {
+		if err := validateJoinOrderFrontierCandidateDecision(decision, relations, predicates); err != nil {
+			return fmt.Errorf("Join frontier candidate decision %d: %w", index, err)
+		}
+	}
+	return nil
+}
+
+func reportDecisionsWithReason(report JoinOrderFrontierExplainReport, reason string) []JoinOrderFrontierCandidateDecision {
+	result := make([]JoinOrderFrontierCandidateDecision, 0)
+	for _, decision := range report.CandidateDecisions {
+		if decision.Reason == reason {
+			result = append(result, decision)
+		}
+	}
+	return result
+}
+
+func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandidateDecision, relations []JoinOrderRelation, predicates []JoinOrderPredicate) error {
+	if decision.Signature == "" || decision.Reason == "" || len(decision.RelationOrder) == 0 {
+		return fmt.Errorf("candidate signature, reason, and relation order are required")
+	}
+	if decision.ParentSignature == "" || len(decision.ParentRelationOrder)+1 != len(decision.RelationOrder) {
+		return fmt.Errorf("candidate parent lineage is incomplete")
+	}
+	if decision.AddedRelationIndex < 0 || decision.AddedRelationIndex >= len(relations) {
+		return fmt.Errorf("added relation index is out of range")
+	}
+	if decision.RelationOrder[len(decision.RelationOrder)-1] != decision.AddedRelationIndex {
+		return fmt.Errorf("added relation does not match candidate relation order")
+	}
+	for index, relationIndex := range decision.RelationOrder {
+		if relationIndex < 0 || relationIndex >= len(relations) {
+			return fmt.Errorf("relation order index %d is out of range", index)
+		}
+		for prior := 0; prior < index; prior++ {
+			if decision.RelationOrder[prior] == relationIndex {
+				return fmt.Errorf("relation order repeats relation index %d", relationIndex)
+			}
+		}
+	}
+	for index, relationIndex := range decision.ParentRelationOrder {
+		if relationIndex != decision.RelationOrder[index] {
+			return fmt.Errorf("parent relation order is not the candidate prefix")
+		}
+	}
+	if decision.OmittedParentAncestrySteps < 0 || decision.OmittedDominatorAncestrySteps < 0 {
+		return fmt.Errorf("omitted ancestry counts must be non-negative")
+	}
+
+	wantParentSteps := len(decision.ParentRelationOrder)
+	if wantParentSteps > joinOrderFrontierExplainAncestryDepthLimit {
+		wantParentSteps = joinOrderFrontierExplainAncestryDepthLimit
+	}
+	if len(decision.ParentAncestry) != wantParentSteps ||
+		decision.OmittedParentAncestrySteps != len(decision.ParentRelationOrder)-wantParentSteps {
+		return fmt.Errorf("parent ancestry does not match its depth limit")
+	}
+	for index, step := range decision.ParentAncestry {
+		wantRelation := decision.ParentRelationOrder[len(decision.ParentRelationOrder)-wantParentSteps+index]
+		if step.Signature == "" || step.RelationIndex != wantRelation {
+			return fmt.Errorf("parent ancestry step %d does not match the retained parent suffix", index)
+		}
+		if step.RelationName != relations[wantRelation].Name {
+			return fmt.Errorf("parent ancestry step %d has a mismatched relation name", index)
+		}
+		if err := validateJoinOrderAncestryStep(step, len(relations), len(predicates)); err != nil {
+			return fmt.Errorf("parent ancestry step %d: %w", index, err)
+		}
+	}
+
+	if len(decision.PredicateIndexes) == 0 {
+		return fmt.Errorf("candidate has no connecting predicates")
+	}
+	for _, predicateIndex := range decision.PredicateIndexes {
+		if predicateIndex < 0 || predicateIndex >= len(predicates) {
+			return fmt.Errorf("predicate index %d is out of range", predicateIndex)
+		}
+		predicate := predicates[predicateIndex]
+		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
+			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) ||
+			predicate.LeftRelation == predicate.RightRelation {
+			return fmt.Errorf("predicate %d has invalid relation endpoints", predicateIndex)
+		}
+		if predicate.LeftRelation != decision.AddedRelationIndex && predicate.RightRelation != decision.AddedRelationIndex {
+			return fmt.Errorf("predicate %d does not reference the added relation", predicateIndex)
+		}
+		other := predicate.LeftRelation
+		if other == decision.AddedRelationIndex {
+			other = predicate.RightRelation
+		}
+		found := false
+		for _, parentRelation := range decision.ParentRelationOrder {
+			if parentRelation == other {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("predicate %d does not connect to the parent relation prefix", predicateIndex)
+		}
+	}
+
+	switch decision.Reason {
+	case "pareto-dominated":
+		if decision.DominatedBySignature == "" || len(decision.DominatorAncestry) == 0 {
+			return fmt.Errorf("Pareto rejection is missing its dominator witness")
+		}
+		last := decision.DominatorAncestry[len(decision.DominatorAncestry)-1]
+		if last.Signature != decision.DominatedBySignature {
+			return fmt.Errorf("dominator ancestry does not terminate at the dominator")
+		}
+		if len(decision.DominatorAncestry) > joinOrderFrontierExplainAncestryDepthLimit {
+			return fmt.Errorf("dominator ancestry exceeds its depth limit")
+		}
+		for index, step := range decision.DominatorAncestry {
+			if err := validateJoinOrderAncestryStep(step, len(relations), len(predicates)); err != nil {
+				return fmt.Errorf("dominator ancestry step %d: %w", index, err)
+			}
+		}
+	case "top-k-rank-cutoff":
+		if decision.Rank <= decision.RetentionBudget || decision.RetentionBudget <= 0 {
+			return fmt.Errorf("rank-cutoff rank and retention budget are inconsistent")
+		}
+		if decision.DominatedBySignature != "" || len(decision.DominatorAncestry) != 0 {
+			return fmt.Errorf("rank-cutoff rejection must not carry a Pareto dominator")
+		}
+	case "reservation-displacement":
+		if decision.Rank <= 0 || decision.Rank > decision.RetentionBudget || decision.RetentionBudget <= 0 {
+			return fmt.Errorf("reservation-displacement rank and retention budget are inconsistent")
+		}
+		if decision.DominatedBySignature != "" || len(decision.DominatorAncestry) != 0 {
+			return fmt.Errorf("reservation-displacement must not carry a Pareto dominator")
+		}
+	default:
+		return fmt.Errorf("unknown candidate rejection reason %q", decision.Reason)
+	}
+	return nil
+}
+
+func validateJoinOrderAncestryStep(step JoinOrderFrontierCandidateAncestryStep, relationCount, predicateCount int) error {
+	if step.Signature == "" || step.RelationIndex < 0 || step.RelationIndex >= relationCount {
+		return fmt.Errorf("ancestry signature or relation index is invalid")
+	}
+	for _, predicateIndex := range step.PredicateIndexes {
+		if predicateIndex < 0 || predicateIndex >= predicateCount {
+			return fmt.Errorf("ancestry predicate index %d is out of range", predicateIndex)
+		}
+	}
+	return nil
+}
