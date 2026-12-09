@@ -197,8 +197,8 @@ func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessRecoveryA
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefix := append(first, '\\n')
-	interrupted := append(append([]byte(nil), prefix...), []byte("{\\"interrupted\\":")...)
+	prefix := append(first, '\n')
+	interrupted := append(append([]byte(nil), prefix...), []byte("{\"interrupted\":")...)
 	if err := os.WriteFile(path, interrupted, 0600); err != nil {
 		t.Fatal(err)
 	}
