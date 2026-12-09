@@ -550,7 +550,7 @@ func BenchmarkJoinOrderPredicatePairIndexAmortized(b *testing.B) {
 									result[:0], candidate, prefix, index)
 							}
 						}
-						joinOrderPredicatePairIndexBenchmarkSink = buildJoinOrderPredicatePairIndex(relationCount, predicates)
+						joinOrderPredicatePairIndexBenchmarkSink = index
 						joinOrderPredicateCollectionBenchmarkSink = result
 					})
 				}
