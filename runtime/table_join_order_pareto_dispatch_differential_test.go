@@ -520,7 +520,7 @@ func TestJoinOrderNestedFingerprintReturnsTraversalCounts(t *testing.T) {
 	}
 	for fixtureIndex, fixture := range fixtures {
 		wantSum, wantXOR := joinOrderNestedMapKeyFingerprint(fixture)
-		gotSum, gotXOR, outerMaps, bucketCount := joinOrderNestedMapKeyFingerprintWithCounts(fixture)
+		gotSum, gotXOR, outerMaps, bucketCount, _, _ := joinOrderNestedMapKeyFingerprintWithCounts(fixture)
 		if gotSum != wantSum || gotXOR != wantXOR {
 			t.Fatalf("fixture %d fingerprint changed: got=(%d,%d) want=(%d,%d)", fixtureIndex, gotSum, gotXOR, wantSum, wantXOR)
 		}
