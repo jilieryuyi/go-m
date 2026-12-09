@@ -209,6 +209,30 @@ func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredi
 	return newJoinOrderPrefixEqualityClosurePrepared(prefix, predicates, prepareJoinOrderPredicateKeys(predicates))
 }
 
+const joinOrderPrefixEqualityClosureCacheMaxEntries = 256
+
+// joinOrderPrefixEqualityClosureForMask bounds the per-optimization cache.
+// The cache is local to one planning call, but a wide relation graph can still
+// visit many subsets; retaining one O(predicate-count) closure per subset can
+// otherwise dominate the planner's peak memory. Once the small cache is full,
+// later subsets are built on demand without being retained.
+func joinOrderPrefixEqualityClosureForMask(
+	cache map[uint64]*joinOrderEqualityClosure,
+	mask uint64,
+	prefix []int,
+	predicates []JoinOrderPredicate,
+	prepared []joinOrderPredicateKeyPair,
+) (*joinOrderEqualityClosure, bool) {
+	if closure, ok := cache[mask]; ok {
+		return closure, true
+	}
+	closure := newJoinOrderPrefixEqualityClosurePrepared(prefix, predicates, prepared)
+	if len(cache) < joinOrderPrefixEqualityClosureCacheMaxEntries {
+		cache[mask] = closure
+	}
+	return closure, false
+}
+
 func newJoinOrderPrefixEqualityClosurePrepared(
 	prefix []int,
 	predicates []JoinOrderPredicate,
@@ -3947,13 +3971,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				if prefixEqualityClosures == nil {
 					prefixEqualityClosures = make(map[uint64]*joinOrderEqualityClosure)
 				}
-				prefixEqualityClosure, cached := prefixEqualityClosures[mask]
+				prefixEqualityClosure, cached := joinOrderPrefixEqualityClosureForMask(
+					prefixEqualityClosures, mask, state.order, predicates, preparedPredicateKeys)
 				if cached {
 					if diagnostics != nil { diagnostics.PrefixEqualityClosureCacheHits++ }
-				} else {
-					prefixEqualityClosure = newJoinOrderPrefixEqualityClosurePrepared(state.order, predicates, preparedPredicateKeys)
-					prefixEqualityClosures[mask] = prefixEqualityClosure
-					if diagnostics != nil { diagnostics.PrefixEqualityClosureBuilds++ }
+				} else if diagnostics != nil {
+					diagnostics.PrefixEqualityClosureBuilds++
 				}
 				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesRollbackPreparedInto(
 					redundantConnectingEqualitiesScratch[:0], equalityRollbackWorkspace,
