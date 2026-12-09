@@ -136,3 +136,56 @@ func TestOpenJoinAdaptiveDecisionJournalFileAllowsNestedRealDirectories(t *testi
 		t.Fatalf("verify nested regular path: %v", err)
 	}
 }
+
+func TestOpenJoinAdaptiveDecisionJournalFileAtPinsRenamedParent(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, "parent")
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	originalPath := filepath.Join(parent, "journal.jsonl")
+	if err := os.WriteFile(originalPath, []byte("original journal\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	attackerDir := filepath.Join(root, "attacker")
+	if err := os.Mkdir(attackerDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(attackerDir, "journal.jsonl"), []byte("redirected journal\\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	parentFD, finalComponent, err := openJoinAdaptiveDecisionJournalParent(originalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(parentFD)
+
+	movedParent := filepath.Join(root, "moved-parent")
+	if err := os.Rename(parent, movedParent); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(attackerDir, parent); err != nil {
+		t.Skipf("symlink creation unavailable: %v", err)
+	}
+
+	file, err := openJoinAdaptiveDecisionJournalFileAt(parentFD, finalComponent, os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatalf("open through pinned parent descriptor: %v", err)
+	}
+	defer file.Close()
+	got, err := os.ReadFile(file.Name())
+	if err == nil {
+		t.Fatal("os.ReadFile(file.Name()) unexpectedly used the descriptor")
+	}
+	if _, err := file.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	content := make([]byte, len("original journal\\n"))
+	if _, err := file.Read(content); err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "original journal\\n" {
+		t.Fatalf("opened content = %q, want original journal", content)
+	}
+}
