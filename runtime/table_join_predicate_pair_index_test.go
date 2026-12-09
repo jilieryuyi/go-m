@@ -11,6 +11,10 @@ func TestJoinOrderPredicatePairIndexMatchesAdjacencyScan(t *testing.T) {
 			relations, predicates := makeJoinOrderCompositeBenchmarkInput(relationCount, dense)
 			_ = relations
 			byPair := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+			usePairIndex := shouldUseJoinOrderPredicatePairIndex(relationCount, predicates)
+			if relationCount == 12 && usePairIndex != dense {
+				t.Fatalf("relations=%d dense=%v: pair index selection=%v", relationCount, dense, usePairIndex)
+			}
 			for candidate := 0; candidate < relationCount; candidate++ {
 				prefix := make([]int, 0, relationCount-1)
 				for relation := 0; relation < relationCount; relation++ {
@@ -19,6 +23,17 @@ func TestJoinOrderPredicatePairIndexMatchesAdjacencyScan(t *testing.T) {
 					}
 				}
 				got := appendJoinOrderConnectingPredicates(nil, candidate, prefix, byPair)
+				hybrid := append([]int(nil), got...)
+				if !usePairIndex {
+					hybrid = appendJoinOrderConnectingPredicatesFromAdjacency(nil, candidate, prefix, func() [][]int {
+						adjacent := make([][]int, relationCount)
+						for index, predicate := range predicates {
+							adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
+							adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
+						}
+						return adjacent
+					}(), predicates)
+				}
 				want := make([]int, 0, len(got))
 				inPrefix := make([]bool, relationCount)
 				for _, relation := range prefix {
@@ -38,7 +53,18 @@ func TestJoinOrderPredicatePairIndexMatchesAdjacencyScan(t *testing.T) {
 					}
 				}
 				sort.Ints(got)
+				sort.Ints(hybrid)
 				sort.Ints(want)
+				if len(hybrid) != len(want) {
+					t.Fatalf("hybrid mismatch relations=%d dense=%v candidate=%d prefix=%v: got %v, want %v",
+						relationCount, dense, candidate, prefix, hybrid, want)
+				}
+				for i := range want {
+					if hybrid[i] != want[i] {
+						t.Fatalf("hybrid mismatch relations=%d dense=%v candidate=%d prefix=%v: got %v, want %v",
+							relationCount, dense, candidate, prefix, hybrid, want)
+					}
+				}
 				if len(got) != len(want) {
 					t.Fatalf("relations=%d dense=%v candidate=%d prefix=%v: got %v, want %v",
 						relationCount, dense, candidate, prefix, got, want)
@@ -103,6 +129,22 @@ func BenchmarkJoinOrderConnectingPredicateCollection(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, byPair)
+				}
+				if len(result) == 0 {
+					b.Fatal("empty connecting predicate result")
+				}
+			})
+			usePairIndex := shouldUseJoinOrderPredicatePairIndex(relationCount, predicates)
+			b.Run(name+"/hybrid", func(b *testing.B) {
+				result := make([]int, 0, len(predicates))
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					if usePairIndex {
+						result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, byPair)
+					} else {
+						result = appendJoinOrderConnectingPredicatesFromAdjacency(result[:0], candidate, prefix, adjacent, predicates)
+					}
 				}
 				if len(result) == 0 {
 					b.Fatal("empty connecting predicate result")
