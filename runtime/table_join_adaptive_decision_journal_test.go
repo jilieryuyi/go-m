@@ -49,25 +49,31 @@ func TestJoinAdaptiveDecisionJournalRequiresConsecutiveMeasuredWins(t *testing.T
 func TestJoinAdaptiveDecisionJournalResetsStreakAndHonorsCooldown(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	journal := &JoinAdaptiveDecisionJournal{}
-	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:2, Cooldown:time.Hour}
-	observe := func(baseID, baseExec, candidateID, candidateExec string, baseWork, candidateWork uint64, at time.Time) JoinAdaptiveDecisionRecord {
+	seedPolicy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:1}
+	seedBase := outcomeTestReport("base","seed-base",[]int{0,1,2},[]uint64{100,0})
+	seedCandidate := outcomeTestReport("candidate-a","seed-candidate",[]int{2,0,1},[]uint64{80,0})
+	seed,err:=journal.Observe(seedBase,seedCandidate,now,seedPolicy)
+	if err!=nil || !seed.Switched { t.Fatalf("failed to establish initial incumbent: %+v, %v",seed,err) }
+
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:2,Cooldown:time.Hour}
+	observe := func(baseExec, candidateID, candidateExec string, baseWork, candidateWork uint64, at time.Time) JoinAdaptiveDecisionRecord {
 		t.Helper()
-		baseline := outcomeTestReport(baseID, baseExec, []int{0,1,2}, []uint64{baseWork,0})
-		candidate := outcomeTestReport(candidateID, candidateExec, []int{2,0,1}, []uint64{candidateWork,0})
+		baseline := outcomeTestReport("candidate-a",baseExec,[]int{0,1,2},[]uint64{baseWork,0})
+		candidate := outcomeTestReport(candidateID,candidateExec,[]int{2,0,1},[]uint64{candidateWork,0})
 		record, err := journal.Observe(baseline,candidate,at,policy)
 		if err != nil { t.Fatal(err) }
 		return record
 	}
-	first := observe("base","b1","candidate-a","a1",100,80,now)
+	first := observe("b1","candidate-b","a1",100,80,now.Add(time.Minute))
 	if first.ConsecutiveWins != 1 || first.Switched { t.Fatalf("first observation: %+v",first) }
-	neutral := observe("base","b2","candidate-a","a2",100,100,now.Add(time.Minute))
+	neutral := observe("b2","candidate-b","a2",100,100,now.Add(2*time.Minute))
 	if neutral.ConsecutiveWins != 0 || neutral.Switched { t.Fatalf("neutral did not reset streak: %+v",neutral) }
-	one := observe("base","b3","candidate-a","a3",100,80,now.Add(2*time.Minute))
+	one := observe("b3","candidate-b","a3",100,80,now.Add(3*time.Minute))
 	if one.ConsecutiveWins != 1 || one.Switched { t.Fatalf("streak did not restart: %+v",one) }
-	two := observe("base","b4","candidate-a","a4",100,80,now.Add(3*time.Minute))
-	if two.Switched { t.Fatalf("cooldown should prevent switch: %+v",two) }
-	three := observe("base","b5","candidate-a","a5",100,80,now.Add(4*time.Minute))
-	if three.Switched { t.Fatalf("cooldown should remain active: %+v",three) }
+	two := observe("b4","candidate-b","a4",100,80,now.Add(4*time.Minute))
+	if two.Switched || two.ConsecutiveWins != 2 { t.Fatalf("cooldown should prevent switch while preserving evidence: %+v",two) }
+	three := observe("b5","candidate-b","a5",100,80,now.Add(61*time.Minute))
+	if !three.Switched { t.Fatalf("candidate should switch after cooldown: %+v",three) }
 }
 
 func TestJoinAdaptiveDecisionJournalRejectsStaleIncumbentAndDifferentWorkload(t *testing.T) {
