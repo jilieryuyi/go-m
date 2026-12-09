@@ -91,6 +91,44 @@ func TestJoinOrderParetoFingerprintGroupsDoNotAssumeEqualStatisticsValues(t *tes
 	}
 }
 
+func TestJoinOrderHistogramContentFingerprintDistinguishesFrequencies(t *testing.T) {
+	left := joinOrderDPState{
+		valueFrequency: map[string]map[string]uint64{
+			"region": {"east": 4, "west": 6},
+			"channel": {"web": 3, "store": 7},
+		},
+	}
+	reordered := joinOrderDPState{
+		valueFrequency: map[string]map[string]uint64{
+			"channel": {"store": 7, "web": 3},
+			"region": {"west": 6, "east": 4},
+		},
+	}
+	redistributed := joinOrderDPState{
+		valueFrequency: map[string]map[string]uint64{
+			"region": {"east": 5, "west": 5},
+			"channel": {"web": 3, "store": 7},
+		},
+	}
+	leftSummary := summarizeJoinOrderDPState(left)
+	reorderedSummary := summarizeJoinOrderDPState(reordered)
+	redistributedSummary := summarizeJoinOrderDPState(redistributed)
+	if leftSummary.histogramContentSum != reorderedSummary.histogramContentSum ||
+		leftSummary.histogramContentXOR != reorderedSummary.histogramContentXOR {
+		t.Fatal("content fingerprint depends on Go map iteration order")
+	}
+	if leftSummary.histogramContentSum == redistributedSummary.histogramContentSum &&
+		leftSummary.histogramContentXOR == redistributedSummary.histogramContentXOR {
+		t.Fatal("content fingerprint failed to distinguish changed frequencies")
+	}
+	if joinOrderDPStateDominatesSummarized(left, redistributed, leftSummary, redistributedSummary) {
+		t.Fatal("summarized dominance accepted unequal exact frequency distributions")
+	}
+	if joinOrderDPStateDominates(left, redistributed) {
+		t.Fatal("reference dominance accepted unequal exact frequency distributions")
+	}
+}
+
 func TestJoinOrderNestedFingerprintPreservesOuterBucketOwnership(t *testing.T) {
 	left := map[string]map[string]uint64{
 		"region": {"east": 4, "west": 6},
