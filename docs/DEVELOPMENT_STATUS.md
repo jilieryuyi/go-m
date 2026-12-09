@@ -119,3 +119,8 @@ Added `JoinAdaptiveDecisionCompactionPolicy` and `CompactWithPolicy`, supporting
 ## P10-1732 — Concurrent journal operations and checkpoint-safe retention
 
 Fixed a retention edge case: a future age cutoff can no longer remove every record for a workload; the newest record remains as the sequence/incumbent checkpoint so restore and append can continue. Added regression coverage for future cutoffs and a concurrent single-instance Append/Compact/Snapshot stress test that checks continuous retained sequence suffixes. This does not add multi-instance or cross-process locking. Go compilation/unit/race results remain unverified because Actions jobs currently fail before exposing step logs. Details: `docs/P10-1732.md`.
+
+
+## P10-1733 — Shared file-repository coordination
+
+File-backed decision repository construction, Append, Snapshot, and Compact now acquire the shared WAL writer-lifecycle gate. Each operation refreshes its in-memory index from the journal while holding that gate, preventing stale Repository instances from making sequence/compaction decisions against outdated state. On Linux the existing persistent-inode `flock` gate coordinates cooperating instances and processes; the non-Linux helper remains a no-op, so equivalent cross-process guarantees are not claimed there. Added multi-instance refresh, compaction visibility, and stale-conflicting-append tests. Go compilation/unit/vet/race results remain unverified. Details: `docs/P10-1733.md`.
