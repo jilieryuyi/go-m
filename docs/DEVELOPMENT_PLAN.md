@@ -1366,3 +1366,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add ancestry, predicate-connectivity, and rank/budget assertions.
 - [ ] Add opt-in bounded multi-level rejected-candidate ancestry expansion.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1364 — Bounded rejected-candidate ancestry
+
+- [x] Add deterministic, ordered ancestry snapshots for rejected candidates.
+- [x] Cap parent ancestry and Pareto dominator ancestry independently at eight steps.
+- [x] Report omitted ancestry depth.
+- [x] Materialize ancestry only for candidate decisions within the existing 256-record budget.
+- [x] Deep-copy nested ancestry predicate indexes in unified Explain.
+- [x] Test ordering, identity, estimates, dominator linkage, and depth cap.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
