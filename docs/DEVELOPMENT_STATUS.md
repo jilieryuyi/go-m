@@ -436,3 +436,6 @@ Added a Linux-only integration regression that opens a repository observer befor
 ## P10-1793 — Concurrent stale AppendBatch writers after lifecycle-gate holder death
 
 Added a Linux-only integration regression in which two repository instances retain stale snapshots, a separate process is killed while holding the persistent WAL writer-lifecycle gate, and both instances race to append adjacent multi-record batches. The test permits a later batch to be rejected for a sequence gap and retries in sequence order, then verifies exact reopened history and JSONL line count. The regression is committed but has not been executed locally. No build, test, race, vet, or fuzz success is claimed. Details: docs/P10-1793.md.
+
+
+P10-1793 follow-up: tightened the concurrent race regression so the earlier contiguous batch must succeed on its first attempt; only the later batch may be retried after a sequence-gap rejection. This prevents an unexpected earlier-writer failure from being hidden by a successful retry. The test remains unexecuted locally.
