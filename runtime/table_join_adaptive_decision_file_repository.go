@@ -28,6 +28,7 @@ type FileJoinAdaptiveDecisionRepository struct {
 	// acquireGate is an internal seam for deterministic coordination-failure tests.
 	// Production repositories use the platform lifecycle gate when it is nil.
 	acquireGate func(string) (func() error, error)
+	appendJournalBytes func(joinAdaptiveDecisionAppendFile, []byte) (os.FileInfo, error)
 	recoverySyncFile func(*os.File) error
 	recoverySyncDir func(string) error
 	compactionHooks joinAdaptiveDecisionCompactionHooks
