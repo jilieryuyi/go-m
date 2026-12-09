@@ -1,3 +1,5 @@
+CI follow-up for the P10-1775 batch append tests: Actions run 48399710680 reports all five jobs failed, but the Jobs API again provides no step details or log URLs. The cause is not observable. Do not interpret this as proof of a source-level test failure or a passing validation; local Go test/race/static-analysis execution remains outstanding.
+
 P10-1775 follow-up: extended append lifecycle fault coverage to multi-record batches. A short write without an explicit error must become `io.ErrShortWrite` and roll back the entire batch; a post-sync close error must remain visible while an exact batch retry reloads disk state and avoids duplicate records. Details: `docs/P10-1775.md`.
 
 CI follow-up for P10-1775: Actions run 48399459160 reports all five jobs failed. The GitHub Jobs API returned no step details or log URLs for any job, so the failure cause remains unavailable. This does not establish that the new Go tests failed; local `go test`, `go test -race`, and static analysis remain necessary.
