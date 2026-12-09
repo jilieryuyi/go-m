@@ -1,5 +1,6 @@
 - [P10-1355 — Exact histogram propagation across Join graph shapes](docs/P10-1355.md)
 - [P10-1376 — Validate complete Join transition predicate coverage](docs/P10-1376.md)
+- [P10-1377 — Validate predicate coverage throughout Join frontier ancestry](docs/P10-1377.md)
 - [Join optimizer joint-NDV estimation](docs/join-joint-ndv-estimation.md)
 - [Join statistics key-vector validation](docs/join-statistics-key-validation.md)
 - [Join key-vector encoding constraints](docs/join-key-vector-encoding.md)
