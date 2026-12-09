@@ -488,3 +488,48 @@ func BenchmarkJoinOrderFrontierContinuationSort(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkJoinOrderFrontierCardinalityReserveCandidateScaling measures how
+// reservation cost grows with candidate count independently from key density.
+// Keep key names shared so each candidate competes in the same per-key winner
+// sets; this complements the heterogeneous-key benchmark above.
+func BenchmarkJoinOrderFrontierCardinalityReserveCandidateScaling(b *testing.B) {
+	for _, candidateCount := range []int{128, 512, 2048} {
+		for _, keyCount := range []int{4, 16, 64} {
+			b.Run(fmt.Sprintf("candidates=%d/keys=%d", candidateCount, keyCount), func(b *testing.B) {
+				candidates := make([]joinOrderDPRankedState, candidateCount)
+				for i := range candidates {
+					distinct := make(map[string]uint64, keyCount)
+					maxFrequency := make(map[string]uint64, keyCount)
+					for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+						key := fmt.Sprintf("shared-key-%03d", keyIndex)
+						distinct[key] = uint64(1 + (i*17+keyIndex*31)%(10000+i+1))
+						maxFrequency[key] = uint64(1 + (i*13+keyIndex*19)%(1000+i+1))
+					}
+					state := joinOrderDPState{
+						work: uint64(i + 1),
+						rows: uint64(10000 + i),
+						order: []int{i % 97, (i * 7) % 97},
+						distinct: distinct,
+						maxFrequency: maxFrequency,
+					}
+					candidates[i] = joinOrderDPRankedState{
+						state: state,
+						signature: fmt.Sprintf("scale-%05d", i),
+					}
+				}
+				source := joinOrderFrontierCandidateSource{ranked: candidates}
+				b.ReportAllocs()
+				b.SetBytes(int64(candidateCount * keyCount))
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					joinOrderCardinalityKeyShapeBenchmarkSink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, 48, false, nil,
+						)
+				}
+			})
+		}
+	}
+}
+
