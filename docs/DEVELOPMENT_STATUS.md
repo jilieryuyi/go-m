@@ -1,3 +1,7 @@
+## P10-1533 — Bitmask-based Join DP candidate enumeration
+
+Replaced the per-state full relation scan with a neighbor-mask union over the current prefix, then enumerated only unjoined adjacent relations via set bits. Predicate collection and estimation paths are unchanged. Added scan-equivalence fuzz/property coverage, sparse/dense boundary tests, a scan-vs-mask benchmark, and a dedicated CI fuzz campaign. Actions runner allocation remains broken before execution (`runner_id=0`); validation and benchmark results are pending. Details: docs/P10-1533.md.
+
 ## P10-1532 — Fuzz equivalence for Join-order Pareto summaries
 
 Added a bounded fuzz target comparing summary-assisted DP-state dominance with the exact measured predicate in both directions. Generated states vary sparse/empty statistic maps, nested histograms, zero-valued entries, and feedback/accuracy lineage. Added a dedicated one-minute CI fuzz campaign. Actions still fails before runner allocation (`runner_id=0`, zero executed steps), so compilation and all test/benchmark results remain unverified. Details: docs/P10-1532.md.
