@@ -78,7 +78,8 @@ func joinExecutionWorkloadFingerprint(report JoinExecutionReport) (string, error
 	predicates := make([]int, 0)
 	seenPredicates := make(map[int]struct{})
 	for stageIndex, stage := range report.Stages {
-		if stage.Ordinal != stageIndex+1 || stage.RelationIndex < 0 {
+		if stage.Ordinal != stageIndex+1 || stage.RelationIndex < 0 ||
+			stage.RelationIndex != report.RelationOrder[stageIndex+1] {
 			return "", fmt.Errorf("Join workload fingerprint has invalid stage metadata at %d", stageIndex+1)
 		}
 		for _, predicate := range stage.PredicateIndexes {
