@@ -1785,7 +1785,13 @@ func joinOrderMapKeyFingerprint[T any](values map[string]T) (sum, xor uint64) {
 }
 
 func joinOrderFrequencyEntryFingerprint(value string, frequency uint64) uint64 {
-	hash := joinOrderStringKeyFingerprint(value)
+	return joinOrderFrequencyEntryFingerprintFromKeyHash(joinOrderStringKeyFingerprint(value), frequency)
+}
+
+// joinOrderFrequencyEntryFingerprintFromKeyHash avoids hashing a bucket key
+// twice when its key-set and frequency fingerprints are built together.
+func joinOrderFrequencyEntryFingerprintFromKeyHash(keyHash, frequency uint64) uint64 {
+	hash := keyHash
 	hash ^= frequency + 0x517cc1b727220a95
 	hash ^= hash >> 30
 	hash *= 0xbf58476d1ce4e5b9
@@ -1808,7 +1814,7 @@ func joinOrderNestedMapKeyFingerprintWithCounts(values map[string]map[string]uin
 			keyHash := joinOrderStringKeyFingerprint(value)
 			innerSum += keyHash
 			innerXOR ^= keyHash
-			entry := joinOrderFrequencyEntryFingerprint(value, frequency)
+			entry := joinOrderFrequencyEntryFingerprintFromKeyHash(keyHash, frequency)
 			valueSum += entry
 			valueXOR ^= entry
 		}
