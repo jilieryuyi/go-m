@@ -7,7 +7,7 @@ func TestJoinOrderStatsCopyOnWriteIsolation(t *testing.T) {
 
 	t.Run("unchanged value keeps sharing", func(t *testing.T) {
 		var branch map[string]uint64
-		setJoinOrderStatsValue(&branch, parent, "a", 10)
+		setJoinOrderStatsValue(&branch, parent, "a", 10, 0)
 		if branch != nil {
 			t.Fatal("unchanged write must not allocate a branch map")
 		}
@@ -18,7 +18,7 @@ func TestJoinOrderStatsCopyOnWriteIsolation(t *testing.T) {
 
 	t.Run("first mutation clones and isolates", func(t *testing.T) {
 		var branch map[string]uint64
-		setJoinOrderStatsValue(&branch, parent, "a", 11)
+		setJoinOrderStatsValue(&branch, parent, "a", 11, 0)
 		if branch == nil {
 			t.Fatal("changed value must create a branch-owned map")
 		}
@@ -36,8 +36,8 @@ func TestJoinOrderStatsCopyOnWriteIsolation(t *testing.T) {
 
 	t.Run("siblings remain independent", func(t *testing.T) {
 		var left, right map[string]uint64
-		setJoinOrderStatsValue(&left, parent, "a", 11)
-		setJoinOrderStatsValue(&right, parent, "b", 22)
+		setJoinOrderStatsValue(&left, parent, "a", 11, 0)
+		setJoinOrderStatsValue(&right, parent, "b", 22, 0)
 		if left["a"] != 11 || left["b"] != 20 {
 			t.Fatalf("left branch = %v", left)
 		}
@@ -51,7 +51,7 @@ func TestJoinOrderStatsCopyOnWriteIsolation(t *testing.T) {
 
 	t.Run("present zero differs from absent", func(t *testing.T) {
 		var branch map[string]uint64
-		setJoinOrderStatsValue(&branch, parent, "new", 0)
+		setJoinOrderStatsValue(&branch, parent, "new", 0, 0)
 		if branch == nil {
 			t.Fatal("inserting an absent zero must still create an owned map")
 		}
@@ -77,7 +77,7 @@ func BenchmarkJoinOrderStatsCopyOnWrite(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			var branch map[string]uint64
-			setJoinOrderStatsValue(&branch, parent, "customer", 1200)
+			setJoinOrderStatsValue(&branch, parent, "customer", 1200, 0)
 			if branch != nil {
 				b.Fatal("unexpected copy")
 			}
@@ -87,7 +87,7 @@ func BenchmarkJoinOrderStatsCopyOnWrite(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			var branch map[string]uint64
-			setJoinOrderStatsValue(&branch, parent, "customer", 1201)
+			setJoinOrderStatsValue(&branch, parent, "customer", 1201, 0)
 			if len(branch) != len(parent) {
 				b.Fatal("incomplete branch copy")
 			}
