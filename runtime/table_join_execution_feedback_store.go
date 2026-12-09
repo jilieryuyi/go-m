@@ -82,6 +82,8 @@ func (store *JoinExecutionFeedbackStore) Snapshot(planID string) ([]JoinExecutio
 // Retain uses optimistic snapshot/commit so filtering and sorting do not
 // hold the write lock. A concurrent mutation changes the store version and
 // forces this operation to retry rather than overwrite newly added evidence.
+const joinExecutionFeedbackStoreMaxOptimisticRetries = 8
+
 func (store *JoinExecutionFeedbackStore) Retain(
 	planID string,
 	policy JoinExecutionFeedbackRetentionPolicy,
@@ -89,7 +91,16 @@ func (store *JoinExecutionFeedbackStore) Retain(
 	if planID == "" {
 		return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback retention requires a non-empty plan ID")
 	}
-	for {
+	for attempts := 0; ; attempts++ {
+		if attempts >= joinExecutionFeedbackStoreMaxOptimisticRetries {
+			// Under sustained write contention, stop retrying indefinitely and
+			// complete one retention pass while holding the write lock.
+			store.mu.Lock()
+			result, err := store.retainLocked(planID, policy)
+			store.mu.Unlock()
+			return result, err
+		}
+
 		store.mu.RLock()
 		slot := joinExecutionFeedbackStoreVersionSlot(planID)
 		version := store.versions[slot]
@@ -126,6 +137,38 @@ func (store *JoinExecutionFeedbackStore) Retain(
 		store.mu.Unlock()
 		return result, nil
 	}
+}
+
+// retainLocked performs the complete retention transaction while the caller
+// holds store.mu for writing. It is the progress-guaranteeing fallback used
+// after repeated optimistic conflicts.
+func (store *JoinExecutionFeedbackStore) retainLocked(
+	planID string,
+	policy JoinExecutionFeedbackRetentionPolicy,
+) (JoinExecutionFeedbackRetentionResult, error) {
+	executions := store.byPlan[planID]
+	samples := make([]JoinExecutionFeedback, 0, len(executions))
+	for _, feedback := range executions {
+		samples = append(samples, feedback.Clone())
+	}
+	result, err := RetainJoinExecutionFeedback(planID, samples, policy)
+	if err != nil {
+		return JoinExecutionFeedbackRetentionResult{}, err
+	}
+	retained := make(map[string]JoinExecutionFeedback, len(result.Retained))
+	for _, feedback := range result.Retained {
+		retained[feedback.ExecutionID] = feedback.Clone()
+	}
+	if len(retained) == 0 {
+		delete(store.byPlan, planID)
+	} else {
+		if store.byPlan == nil {
+			store.byPlan = make(map[string]map[string]JoinExecutionFeedback)
+		}
+		store.byPlan[planID] = retained
+	}
+	store.versions[joinExecutionFeedbackStoreVersionSlot(planID)]++
+	return result, nil
 }
 
 // Count reports the number of stored executions for one exact plan.
