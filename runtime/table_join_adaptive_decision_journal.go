@@ -50,6 +50,7 @@ type JoinAdaptiveDecisionJournal struct {
 type joinAdaptiveDecisionState struct {
 	incumbentPlanID string
 	lastSwitchAt time.Time
+	lastObservedAt time.Time
 	pendingCandidateID string
 	consecutiveWins int
 	nextSequence uint64
@@ -156,8 +157,14 @@ func (journal *JoinAdaptiveDecisionJournal) Observe(
 	if state.incumbentPlanID != incumbent.PlanID {
 		return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join decision baseline %q is not current incumbent %q", incumbent.PlanID, state.incumbentPlanID)
 	}
-	if state.lastSwitchAt.After(observedAt) {
-		return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join decision observation time precedes the last plan switch")
+	if state.lastObservedAt.After(observedAt) {
+		return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join decision observation time is older than the latest recorded observation")
+	}
+	for _, previous := range state.history {
+		if previous.CandidatePlanID == candidate.PlanID &&
+			previous.CandidateExecutionID == candidate.ExecutionID {
+			return JoinAdaptiveDecisionRecord{}, fmt.Errorf("Join candidate execution %q for plan %q was already journaled", candidate.ExecutionID, candidate.PlanID)
+		}
 	}
 
 	record := JoinAdaptiveDecisionRecord{
@@ -202,6 +209,7 @@ func (journal *JoinAdaptiveDecisionJournal) Observe(
 		}
 	}
 	state.nextSequence = record.Sequence
+	state.lastObservedAt = observedAt
 	state.history = append(state.history, record)
 	if policy.MaxHistory > 0 && len(state.history) > policy.MaxHistory {
 		state.history = append([]JoinAdaptiveDecisionRecord(nil), state.history[len(state.history)-policy.MaxHistory:]...)
