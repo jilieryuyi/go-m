@@ -256,11 +256,6 @@ func joinOrderAccuracyPercentile(sorted []uint64, percentile int) uint64 {
 	return sorted[rank-1]
 }
 
-// Snapshot returns detached mean-error summaries for all retained stage
-// fingerprints. MeanAbsoluteErrorPercent is conservatively rounded up to an
-// integer percentage so aggregation cannot understate observed estimation error.
-// A zero/non-zero estimate pair is represented by MaxUint64 and is therefore
-// always rejected by ordinary finite error thresholds.
 // joinOrderAccuracyErrorPercent computes ceil(abs(estimated-actual)*100/actual)
 // without allocating big integers. Overflow saturates at MaxUint64.
 func joinOrderAccuracyErrorPercent(estimated, actual uint64) uint64 {
