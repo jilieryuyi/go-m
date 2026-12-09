@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -397,5 +398,96 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentMultiWorkloadInstances(t *t
 				t.Fatalf("workload %d retained suffix is discontinuous: %+v", workload, history)
 			}
 		}
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendWaitsForRecoveryBarrierFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery-sync-failure-append-race.jsonl")
+	journal := &JoinAdaptiveDecisionJournal{}
+	now := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	base := outcomeTestReport("barrier-race-base", "barrier-race-base-1", []int{0, 1, 2}, []uint64{100, 0})
+	candidate := outcomeTestReport("barrier-race-candidate", "barrier-race-candidate-1", []int{2, 0, 1}, []uint64{80, 0})
+	first, err := journal.Observe(base, candidate, now, JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.ExecutionID = "barrier-race-base-2"
+	candidate.ExecutionID = "barrier-race-candidate-2"
+	second, err := journal.Observe(base, candidate, now.Add(time.Minute), JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	seed, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Append(first); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("{\"interrupted\":")); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	barrierFailure := errors.New("injected recovery file-sync failure")
+	recoveryEntered := make(chan struct{})
+	releaseRecovery := make(chan struct{})
+	recovery := &FileJoinAdaptiveDecisionRepository{
+		path: path,
+		recoverySyncFile: func(*os.File) error {
+			close(recoveryEntered)
+			<-releaseRecovery
+			return barrierFailure
+		},
+	}
+	appendGateRequested := make(chan struct{})
+	appender := &FileJoinAdaptiveDecisionRepository{
+		path: path,
+		acquireGate: func(dir string) (func() error, error) {
+			close(appendGateRequested)
+			return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(dir)
+		},
+	}
+
+	recoveryResult := make(chan error, 1)
+	go func() {
+		repaired, err := recovery.RecoverInterruptedAppend()
+		if !repaired || !errors.Is(err, barrierFailure) {
+			err = fmt.Errorf("recovery=(%v, %v), want repaired=true and injected sync failure", repaired, err)
+		}
+		recoveryResult <- err
+	}()
+	<-recoveryEntered
+
+	appendResult := make(chan error, 1)
+	go func() { appendResult <- appender.Append(second) }()
+	<-appendGateRequested // append is queued behind recovery's held lifecycle gate
+	close(releaseRecovery)
+
+	if err := <-recoveryResult; err != nil {
+		t.Fatalf("recovery result: %v", err)
+	}
+	if err := <-appendResult; err != nil {
+		t.Fatalf("append after failed recovery barrier: %v", err)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := reopened.Snapshot(first.WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 2 || history[0] != first || history[1] != second {
+		t.Fatalf("final history=%+v, want first and second records in order", history)
 	}
 }
