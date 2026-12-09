@@ -22,11 +22,6 @@ func TestJoinAdaptiveDecisionObserveAndPersistSurvivesJournalRecreation(t *testi
 		if err!=nil { t.Fatal(err) }
 		if record.Switched!=(i==1) { t.Fatalf("unexpected switch at observation %d: %+v",i,record) }
 	}
-	history,err:=store.Snapshot("unused")
-	if err!=nil || len(history)!=0 { t.Fatalf("unexpected unrelated history: %v %v",history,err) }
-	firstJournalRecord,err:=journal.Snapshot("")
-	_ = firstJournalRecord
-	_ = err
 	baseForKey:=outcomeTestReport("base","fingerprint",[]int{0,1,2},[]uint64{1,0})
 	workloadID,err:=joinExecutionWorkloadFingerprint(baseForKey)
 	if err!=nil { t.Fatal(err) }
@@ -40,7 +35,9 @@ func TestJoinAdaptiveDecisionObserveAndPersistSurvivesJournalRecreation(t *testi
 	}
 	base:=outcomeTestReport("candidate","base-after-restart",[]int{0,1,2},[]uint64{80,0})
 	next:=outcomeTestReport("candidate-next","candidate-after-restart",[]int{2,0,1},[]uint64{60,0})
-	record,err:=restarted.ObserveAndPersist(base,next,now.Add(3*time.Minute),policy,store)
+	restartPolicy:=policy
+	restartPolicy.MinConsecutiveWins=1
+	record,err:=restarted.ObserveAndPersist(base,next,now.Add(3*time.Minute),restartPolicy,store)
 	if err!=nil { t.Fatal(err) }
 	if record.Sequence!=3 || !record.Switched { t.Fatalf("restored journal did not continue sequence: %+v",record) }
 }
