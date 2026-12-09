@@ -1,0 +1,162 @@
+package runtime
+
+import (
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestJoinExecutionFeedbackStoreAddIsIdempotentAndDetectsConflict(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	feedback := JoinExecutionFeedback{
+		PlanID: "plan-a", ExecutionID: "exec-1",
+		ObservedAt: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC),
+		ActualRowsAfterStep: []uint64{10, 20},
+	}
+	inserted, err := store.Add(feedback)
+	if err != nil || !inserted {
+		t.Fatalf("first Add = (%v, %v), want (true, nil)", inserted, err)
+	}
+	inserted, err = store.Add(feedback.Clone())
+	if err != nil || inserted {
+		t.Fatalf("identical Add = (%v, %v), want (false, nil)", inserted, err)
+	}
+	conflict := feedback.Clone()
+	conflict.ActualRowsAfterStep[1]++
+	if inserted, err = store.Add(conflict); err == nil || inserted {
+		t.Fatalf("conflicting Add = (%v, %v), want error", inserted, err)
+	}
+	if count, _ := store.Count("plan-a"); count != 1 {
+		t.Fatalf("count=%d, want 1", count)
+	}
+}
+
+func TestJoinExecutionFeedbackStorePartitionsPlansAndDetachesSnapshots(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	first := JoinExecutionFeedback{PlanID: "a", ExecutionID: "same-id", ActualRowsAfterStep: []uint64{1}}
+	second := JoinExecutionFeedback{PlanID: "b", ExecutionID: "same-id", ActualRowsAfterStep: []uint64{2}}
+	if _, err := store.Add(first); err != nil { t.Fatal(err) }
+	if _, err := store.Add(second); err != nil { t.Fatal(err) }
+
+	snapshot, err := store.Snapshot("a")
+	if err != nil { t.Fatal(err) }
+	snapshot[0].ActualRowsAfterStep[0] = 99
+	again, err := store.Snapshot("a")
+	if err != nil { t.Fatal(err) }
+	if again[0].ActualRowsAfterStep[0] != 1 {
+		t.Fatal("snapshot mutation leaked into stored feedback")
+	}
+	if count, _ := store.Count("b"); count != 1 {
+		t.Fatalf("other plan count=%d, want 1", count)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreSnapshotHasStableOrder(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	for _, sample := range []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "z", ObservedAt: now},
+		{PlanID: "p", ExecutionID: "b", ObservedAt: now},
+		{PlanID: "p", ExecutionID: "unknown"},
+		{PlanID: "p", ExecutionID: "a", ObservedAt: now},
+	} {
+		if _, err := store.Add(sample); err != nil { t.Fatal(err) }
+	}
+	got, err := store.Snapshot("p")
+	if err != nil { t.Fatal(err) }
+	want := []string{"unknown", "a", "b", "z"}
+	for i, id := range want {
+		if got[i].ExecutionID != id {
+			t.Fatalf("snapshot order[%d]=%q, want %q", i, got[i].ExecutionID, id)
+		}
+	}
+}
+
+func TestJoinExecutionFeedbackStoreRetainIsAtomicAndPlanScoped(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for i, age := range []time.Duration{-2 * time.Hour, -10 * time.Minute, -time.Minute} {
+		_, err := store.Add(JoinExecutionFeedback{
+			PlanID: "p", ExecutionID: fmt.Sprintf("e%d", i),
+			ObservedAt: now.Add(age), ActualRowsAfterStep: []uint64{uint64(i + 1)},
+		})
+		if err != nil { t.Fatal(err) }
+	}
+	_, err := store.Add(JoinExecutionFeedback{PlanID: "other", ExecutionID: "keep"})
+	if err != nil { t.Fatal(err) }
+
+	result, err := store.Retain("p", JoinExecutionFeedbackRetentionPolicy{
+		Now: now, MaxAge: time.Hour, MaxSamples: 1,
+	})
+	if err != nil { t.Fatal(err) }
+	if result.DroppedExpired != 1 || result.DroppedByCapacity != 1 || len(result.Retained) != 1 {
+		t.Fatalf("unexpected retention result: %+v", result)
+	}
+	got, err := store.Snapshot("p")
+	if err != nil { t.Fatal(err) }
+	if len(got) != 1 || got[0].ExecutionID != "e2" {
+		t.Fatalf("stored retained evidence = %+v", got)
+	}
+	if count, _ := store.Count("other"); count != 1 {
+		t.Fatalf("unrelated plan was affected: count=%d", count)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreConcurrentIdempotentAdds(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	feedback := JoinExecutionFeedback{PlanID: "p", ExecutionID: "shared", ActualRowsAfterStep: []uint64{7}}
+	const workers = 64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	errs := make(chan error, workers)
+	inserted := make(chan bool, workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			ok, err := store.Add(feedback)
+			if err != nil { errs <- err; return }
+			inserted <- ok
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	close(inserted)
+	for err := range errs { t.Errorf("concurrent Add: %v", err) }
+	insertCount := 0
+	for ok := range inserted { if ok { insertCount++ } }
+	if insertCount != 1 {
+		t.Fatalf("successful insertions=%d, want exactly one", insertCount)
+	}
+	if count, _ := store.Count("p"); count != 1 {
+		t.Fatalf("stored count=%d, want 1", count)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreConcurrentIndependentWritesAndSnapshots(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	const writers = 24
+	const perWriter = 20
+	var wg sync.WaitGroup
+	errs := make(chan error, writers*perWriter)
+	for worker := 0; worker < writers; worker++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for n := 0; n < perWriter; n++ {
+				_, err := store.Add(JoinExecutionFeedback{
+					PlanID: "p", ExecutionID: fmt.Sprintf("%02d-%02d", worker, n),
+					ActualRowsAfterStep: []uint64{uint64(worker*perWriter + n)},
+				})
+				if err != nil { errs <- err }
+				if _, err := store.Snapshot("p"); err != nil { errs <- err }
+			}
+		}(worker)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Errorf("concurrent store operation: %v", err) }
+	if count, _ := store.Count("p"); count != writers*perWriter {
+		t.Fatalf("stored count=%d, want %d", count, writers*perWriter)
+	}
+}
