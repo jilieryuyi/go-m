@@ -1377,3 +1377,15 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Deep-copy nested ancestry predicate indexes in unified Explain.
 - [x] Test ordering, identity, estimates, dominator linkage, and depth cap.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1365 — Join Frontier decision graph
+
+- [x] Expose selected-lineage DP signatures for stable node identity.
+- [x] Build a deduplicated graph from selected paths and rejected-candidate ancestry.
+- [x] Add Pareto dominator lineage and dominance edges.
+- [x] Add Top-K candidate-parent edges.
+- [x] Attach the graph only to unified Explain schema v2.
+- [x] Enforce 4,096-node and 8,192-edge limits with omitted counters.
+- [x] Add deterministic ordering and graph connectivity/budget tests.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
