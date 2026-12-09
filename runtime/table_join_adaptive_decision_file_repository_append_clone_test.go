@@ -53,7 +53,6 @@ func TestCloneJoinAdaptiveDecisionStoreForAppendCopiesOnlyTargetHistory(t *testi
 	next.Comparison.CandidateExecutionID = "target-next-candidate"
 	next.CandidateExecutionID = "target-next-candidate"
 	next.Comparison.BaselineExecutionID = next.IncumbentExecutionID
-	next.Reason = next.Reason
 	if err := clone.Append(next); err != nil {
 		t.Fatalf("append to detached target history: %v", err)
 	}
