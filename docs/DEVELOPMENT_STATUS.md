@@ -1,3 +1,7 @@
+## P10-1529 — Single-frequency histogram delta merge
+
+Histogram deltas with at most one distinct removed and one distinct added frequency now use a dedicated one-pass merge path. It validates multiplicities and output-length bounds, and avoids temporary compact frequency slices plus the general sorting setup. Added 2,000 randomized differential cases against the expanded-event reference and invalid-input/immutability coverage. CI tests remain pending because hosted runner allocation is failing before steps begin; no measured speedup is claimed. Details: docs/P10-1529.md.
+
 ## P10-1499 — Skip sorting singleton histogram frequency sets
 
 Compact histogram merging now bypasses sorting for zero- and one-entry removed/added frequency sets, while retaining the general sort for larger sets. Added a single-frequency merge regression that also verifies input histogram/maps are not mutated. Extended benchmark cardinalities to 1/8/128. No measured performance claim is made; CI runner startup remains unavailable, so tests/race/vet/benchmarks are pending. Details: docs/P10-1499.md.
