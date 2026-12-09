@@ -1,3 +1,9 @@
+## P10-1776 — Concurrent exact batch retries
+
+Added a concurrent two-instance exact-retry test using a shared journal. Both writers submit the same 32-record batch concurrently; the test verifies one durable copy, observer consistency, and exact reconstruction after reopening from disk. See `docs/P10-1776.md`.
+
+Validation has not yet been executed locally. The new Actions run will be inspected, but a failure without step details/logs is not sufficient to attribute a source defect.
+
 CI follow-up for the P10-1775 batch append tests: Actions run 48399710680 reports all five jobs failed, but the Jobs API again provides no step details or log URLs. The cause is not observable. Do not interpret this as proof of a source-level test failure or a passing validation; local Go test/race/static-analysis execution remains outstanding.
 
 P10-1775 follow-up: extended append lifecycle fault coverage to multi-record batches. A short write without an explicit error must become `io.ErrShortWrite` and roll back the entire batch; a post-sync close error must remain visible while an exact batch retry reloads disk state and avoids duplicate records. Details: `docs/P10-1775.md`.
