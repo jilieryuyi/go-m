@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"reflect"
@@ -661,5 +662,113 @@ func TestJoinStatisticsCatalogDeltaBatchFailureIsAtomic(t *testing.T) {
 	updated, ok := catalog.Get("events", 11)
 	if !ok || updated.Statistics.Relation.Rows != 4 {
 		t.Fatalf("valid retry missing after aborted batch: %+v", updated)
+	}
+}
+
+
+func TestApplyTableJoinStatisticsDeltaRandomizedAgainstFullRebuild(t *testing.T) {
+	const seed int64 = 1505
+	rng := rand.New(rand.NewSource(seed))
+	vectors := [][]string{{"key"}, {"tenant", "account"}, {"region", "product", "channel"}}
+	vectorKeys := make([]string, len(vectors))
+	for i, vector := range vectors {
+		vectorKeys[i] = joinOrderKeyName(vector)
+	}
+	type generatedRow map[string]string
+	newRow := func() generatedRow {
+		row := make(generatedRow, len(vectorKeys))
+		for vectorIndex, key := range vectorKeys {
+			// Include both repeated and newly appearing values.
+			row[key] = fmt.Sprintf("v%d-%d", vectorIndex, rng.Intn(7))
+		}
+		return row
+	}
+	buildStatistics := func(rows []generatedRow) TableJoinStatistics {
+		stats := TableJoinStatistics{
+			Relation: JoinOrderRelation{
+				Name: "randomized", Rows: uint64(len(rows)),
+				DistinctKeys: make(map[string]uint64, len(vectorKeys)),
+				MaxKeyFrequency: make(map[string]uint64, len(vectorKeys)),
+				KeyFrequencyHistogram: make(map[string][]uint64, len(vectorKeys)),
+				KeyFrequencyByValue: make(map[string]map[string]uint64, len(vectorKeys)),
+			},
+			CompleteKeyVectors: make([][]string, len(vectors)),
+		}
+		for i, vector := range vectors {
+			stats.CompleteKeyVectors[i] = append([]string(nil), vector...)
+			key := vectorKeys[i]
+			counts := make(map[string]uint64)
+			for _, row := range rows {
+				counts[row[key]]++
+			}
+			histogram := make([]uint64, 0, len(counts))
+			var maximum uint64
+			for _, count := range counts {
+				histogram = append(histogram, count)
+				if count > maximum { maximum = count }
+			}
+			sort.Slice(histogram, func(a, b int) bool { return histogram[a] > histogram[b] })
+			stats.Relation.KeyFrequencyByValue[key] = counts
+			stats.Relation.DistinctKeys[key] = uint64(len(counts))
+			stats.Relation.MaxKeyFrequency[key] = maximum
+			stats.Relation.KeyFrequencyHistogram[key] = histogram
+		}
+		return stats
+	}
+	buildDelta := func(added, removed []generatedRow) TableJoinStatisticsDelta {
+		delta := TableJoinStatisticsDelta{
+			RowsAdded: uint64(len(added)), RowsRemoved: uint64(len(removed)),
+			AddedKeyFrequencyByValue: make(map[string]map[string]uint64, len(vectorKeys)),
+			RemovedKeyFrequencyByValue: make(map[string]map[string]uint64, len(vectorKeys)),
+		}
+		for _, key := range vectorKeys {
+			delta.AddedKeyFrequencyByValue[key] = make(map[string]uint64)
+			delta.RemovedKeyFrequencyByValue[key] = make(map[string]uint64)
+			for _, row := range added { delta.AddedKeyFrequencyByValue[key][row[key]]++ }
+			for _, row := range removed { delta.RemovedKeyFrequencyByValue[key][row[key]]++ }
+		}
+		return delta
+	}
+
+	for scenario := 0; scenario < 120; scenario++ {
+		rows := make([]generatedRow, rng.Intn(30)+1)
+		for i := range rows { rows[i] = newRow() }
+		current := buildStatistics(rows)
+		if err := ValidateTableJoinStatistics(current); err != nil {
+			t.Fatalf("seed=%d scenario=%d initial stats invalid: %v", seed, scenario, err)
+		}
+		for step := 0; step < 12; step++ {
+			removeCount := 0
+			if len(rows) > 0 { removeCount = rng.Intn(len(rows)+1) }
+			permutation := rng.Perm(len(rows))
+			removed := make([]generatedRow, removeCount)
+			removedIndexes := make(map[int]struct{}, removeCount)
+			for i := 0; i < removeCount; i++ {
+				index := permutation[i]
+				removedIndexes[index] = struct{}{}
+				removed[i] = rows[index]
+			}
+			added := make([]generatedRow, rng.Intn(9))
+			for i := range added { added[i] = newRow() }
+
+			delta := buildDelta(added, removed)
+			updated, err := ApplyTableJoinStatisticsDelta(current, delta)
+			if err != nil {
+				t.Fatalf("seed=%d scenario=%d step=%d apply failed: %v", seed, scenario, step, err)
+			}
+			nextRows := make([]generatedRow, 0, len(rows)-removeCount+len(added))
+			for i, row := range rows {
+				if _, remove := removedIndexes[i]; !remove { nextRows = append(nextRows, row) }
+			}
+			nextRows = append(nextRows, added...)
+			want := buildStatistics(nextRows)
+			if !reflect.DeepEqual(updated, want) {
+				t.Fatalf("seed=%d scenario=%d step=%d incremental result differs from full rebuild\n got: %#v\nwant: %#v", seed, scenario, step, updated, want)
+			}
+			if err := ValidateTableJoinStatistics(updated); err != nil {
+				t.Fatalf("seed=%d scenario=%d step=%d result invalid: %v", seed, scenario, step, err)
+			}
+			rows, current = nextRows, updated
+		}
 	}
 }
