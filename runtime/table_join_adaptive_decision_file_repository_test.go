@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"os"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -78,4 +79,28 @@ func TestFileJoinAdaptiveDecisionRepositoryRejectsNilAndEmptyInputs(t *testing.T
 	var repository *FileJoinAdaptiveDecisionRepository
 	if err:=repository.Append(JoinAdaptiveDecisionRecord{});err==nil { t.Fatal("expected nil repository append error") }
 	if _,err:=repository.Snapshot("workload");err==nil { t.Fatal("expected nil repository snapshot error") }
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryRejectsCorruptionBetweenValidRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "corrupt-middle.jsonl")
+	now := time.Date(2026, 12, 10, 23, 59, 0, 0, time.UTC)
+	journal := &JoinAdaptiveDecisionJournal{}
+	base := outcomeTestReport("valid-before-corruption", "before-exec", []int{0, 1, 2}, []uint64{100, 0})
+	candidate := outcomeTestReport("valid-candidate", "candidate-exec", []int{2, 0, 1}, []uint64{80, 0})
+	record, err := journal.Observe(base, candidate, now, JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 2})
+	if err != nil { t.Fatal(err) }
+	encoded, err := json.Marshal(record)
+	if err != nil { t.Fatal(err) }
+	raw := append(append(append([]byte(nil), encoded...), '\\n'), []byte("{invalid-middle-record}\n")...)
+	raw = append(raw, encoded...)
+	raw = append(raw, '\\n')
+	if err := os.WriteFile(path, raw, 0600); err != nil { t.Fatal(err) }
+	if _, err := NewFileJoinAdaptiveDecisionRepository(path); err == nil {
+		t.Fatal("expected middle-record corruption to fail closed")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	if string(after) != string(raw) {
+		t.Fatal("opening a corrupt journal unexpectedly modified its contents")
+	}
 }
