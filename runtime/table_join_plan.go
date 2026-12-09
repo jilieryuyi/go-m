@@ -1821,6 +1821,7 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 		})
 	}
 	sort.Slice(result.entries, func(i, j int) bool {
+		if stats != nil { stats.SortComparisons++ }
 		a, b := result.entries[i], result.entries[j]
 		if a.groupKey != b.groupKey { return joinOrderParetoCompatibilityKeyLess(a.groupKey, b.groupKey) }
 		return a.key < b.key
@@ -1871,7 +1872,7 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 			dominated := false
 			for _, existing := range frontier {
 				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesSummarized(existingState(states, existing.key), candidate.state, existing.summary, candidate.summary) {
+				if joinOrderDPStateDominatesSummarized(states[existing.key], candidate.state, existing.summary, candidate.summary) {
 					dominated = true
 					break
 				}
@@ -1899,10 +1900,6 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 	}
 }
 
-// existingState is a tiny helper kept inlineable for map-backed state access.
-func existingState(states map[string]joinOrderDPState, key string) joinOrderDPState {
-	return states[key]
-}
 
 // buildJoinOrderParetoCompatibilityGroups fingerprints each candidate once.
 // Fingerprint collisions only merge groups; the exact dominance predicate
