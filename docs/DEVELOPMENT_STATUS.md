@@ -1,3 +1,7 @@
+## P10-1706 — Duplicate-safe discarded-cache sizing
+
+Corrected P10-1705's initial-capacity estimate: candidate streams may produce discarded-cache writes before the heap fills, so frontier capacity cannot be subtracted. The bound is now `min(cacheLimit, max(8, 2*candidateCount))`, accounting for at most an incoming rejected representative and a displaced heap root per candidate, with saturation before overflow. FIFO retention semantics are unchanged and allocation remains lazy. Added duplicate-first and capacity-hint tests. Tests remain unexecuted due to Actions runner allocation failures. Details: `docs/P10-1706.md`.
+
 ## P10-1705 CI status
 
 Push runs `48335510870`, `48335568579`, and `48335585312` all failed before runner allocation across the five workflow jobs (`runner_id=0`, zero executed steps). The Go toolchain therefore did not run; formatting, unit tests, race detection, vet, fuzzing, and benchmarks remain unverified. These are runner-startup failures, not Go test failures.
