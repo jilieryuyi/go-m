@@ -1401,3 +1401,9 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add deterministic sparse/dense graph variants for relation counts 2–12.
 - [x] Cover parallel predicates and compare CSR results against adjacency results across every candidate relation.
 - [ ] Verify gofmt, focused tests, full tests, race detector, vet, and density benchmarks on a functioning runner.
+
+## P10-1439 — CSR structural invariant checks
+
+- [x] Validate CSR offset dimensions, boundaries, monotonicity, and bounds in tests.
+- [x] Validate predicate ID range, endpoint-to-bucket correspondence, and exactly-two-occurrences invariant.
+- [ ] Confirm focused/full/race tests and benchmarks through a successful CI run.
