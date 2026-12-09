@@ -194,3 +194,61 @@ func TestJoinOrderReservationMixedEvidencePromotionPreservesPerKeyWinners(t *tes
 		}
 	}
 }
+
+
+func TestJoinOrderReservationMixedEvidenceWinnerSetIsPermutationStable(t *testing.T) {
+	const candidateCount = 8
+	const keyA = "permutation-key-a"
+	const keyB = "permutation-key-b"
+	states := make([]joinOrderDPState, candidateCount)
+	for index := range states {
+		state := joinOrderDPState{
+			rows: uint64(1000 + index*100),
+			work: uint64(100 + index*13),
+			order: []int{index},
+			distinct: map[string]uint64{
+				keyA: uint64(10 + index),
+				keyB: uint64(20 + index),
+			},
+		}
+		if index == 3 {
+			state.distinct[keyA] = 500
+		}
+		if index == 2 {
+			state.distinct[keyB] = 600
+		}
+		if index == 7 {
+			state.maxFrequency = map[string]uint64{keyB: 1}
+		}
+		states[index] = state
+	}
+
+	retainedSignatures := func(candidates []joinOrderDPState) map[string]struct{} {
+		source := joinOrderFrontierCandidateSource{
+			states: candidates,
+			workspace: new(joinOrderSignatureWorkspace),
+		}
+		kept := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 4, false, nil)
+		signatures := make(map[string]struct{}, len(kept))
+		for signature := range kept {
+			signatures[signature] = struct{}{}
+		}
+		return signatures
+	}
+
+	want := retainedSignatures(states)
+	reversed := make([]joinOrderDPState, len(states))
+	for index := range states {
+		reversed[len(states)-1-index] = states[index]
+	}
+	if got := retainedSignatures(reversed); !reflect.DeepEqual(got, want) {
+		t.Fatalf("reversing mixed-evidence candidates changed retained signatures: got %v, want %v", got, want)
+	}
+
+	rotated := make([]joinOrderDPState, len(states))
+	copy(rotated, states[3:])
+	copy(rotated[len(states)-3:], states[:3])
+	if got := retainedSignatures(rotated); !reflect.DeepEqual(got, want) {
+		t.Fatalf("rotating mixed-evidence candidates changed retained signatures: got %v, want %v", got, want)
+	}
+}
