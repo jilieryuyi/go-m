@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -107,3 +109,87 @@ func TestAppendJoinAdaptiveDecisionBytesReportsCloseFailureAfterDurableWrite(t *
 		t.Fatalf("sync calls=%d closed=%v, want one sync and closed file", file.syncCalls, file.closed)
 	}
 }
+
+type repositoryAppendFaultOSFile struct {
+	*os.File
+	failMode string
+	syncCalls int
+}
+
+func (file *repositoryAppendFaultOSFile) Write(contents []byte) (int, error) {
+	if file.failMode == "partial-write" {
+		n := len(contents) / 2
+		written, err := file.File.Write(contents[:n])
+		if err != nil {
+			return written, err
+		}
+		return written, errors.New("injected repository partial write")
+	}
+	return file.File.Write(contents)
+}
+
+func (file *repositoryAppendFaultOSFile) Sync() error {
+	file.syncCalls++
+	if file.failMode == "sync" && file.syncCalls == 1 {
+		return errors.New("injected repository sync failure")
+	}
+	return file.File.Sync()
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRollsBackRepositoryFailures(t *testing.T) {
+	for _, mode := range []string{"partial-write", "sync"} {
+		t.Run(mode, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "repository-batch-fault.jsonl")
+			repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			records := makeAppendCloneFixture(t, "repository-batch-fault-"+mode, 3)
+			if err := repository.Append(records[0]); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repository.appendJournalBytes = func(file joinAdaptiveDecisionAppendFile, encoded []byte) (os.FileInfo, error) {
+				realFile, ok := file.(*os.File)
+				if !ok {
+					t.Fatalf("append file type=%T, want *os.File", file)
+				}
+				faultFile := &repositoryAppendFaultOSFile{File: realFile, failMode: mode}
+				return appendJoinAdaptiveDecisionBytesWithInfo(faultFile, encoded)
+			}
+			if err := repository.AppendBatch(records[1:]); err == nil {
+				t.Fatal("expected injected repository batch failure")
+			}
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(after, before) {
+				t.Fatalf("journal changed after %s failure: before=%d bytes after=%d bytes", mode, len(before), len(after))
+			}
+			history, err := repository.Snapshot(records[0].WorkloadID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(history) != 1 || history[0] != records[0] {
+				t.Fatalf("in-memory history after rollback=%+v, want only original record", history)
+			}
+
+			repository.appendJournalBytes = nil
+			if err := repository.AppendBatch(records[1:]); err != nil {
+				t.Fatalf("retry batch after rollback: %v", err)
+			}
+			history, err = repository.Snapshot(records[0].WorkloadID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(history) != len(records) {
+				t.Fatalf("history after successful retry=%d, want %d", len(history), len(records))
+			}
+		})
+	}
+}
+
