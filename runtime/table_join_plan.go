@@ -2910,8 +2910,11 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 						for signature, candidate := range beforeStates {
 							if _, kept := states[nextMask][signature]; kept { continue }
 							dominator := ""
-							for otherSignature, other := range states[nextMask] {
-								if joinOrderDPStateDominates(other, candidate) { dominator = otherSignature; break }
+							for otherSignature, other := range beforeStates {
+								if otherSignature != signature && joinOrderDPStateDominates(other, candidate) {
+									dominator = otherSignature
+									break
+								}
 							}
 							recordJoinOrderFrontierCandidateDecision(diagnostics, JoinOrderFrontierCandidateDecision{
 								Signature: signature, RelationOrder: append([]int(nil), candidate.order...),
