@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func denseJoinExplainFixture() ([]JoinOrderRelation, []JoinOrderPredicate) {
 	relations := make([]JoinOrderRelation, 5)
