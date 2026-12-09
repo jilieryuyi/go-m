@@ -1800,3 +1800,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added a build/allocation benchmark across relation count, pair coverage, and parallel predicate count.
 - Documented the payload formula as `(relationCount² + 1 + 2 × predicateCount) × sizeof(int)`; this excludes slice headers and allocator metadata and makes no unsupported comparison with adjacency allocation.
 - Execution remains unverified because GitHub Actions jobs terminate before runner assignment.
+
+## P10-1445 — End-to-end Join optimizer density benchmark
+
+- Added a benchmark for the public `OptimizeInnerJoinOrder` API across relation counts 6/8/10/12, pair coverage 50/75/100%, and parallel predicate counts 1/4.
+- This captures validation, statistics preparation, index selection/build, DP search, and plan construction together; it complements lower-level CSR collection/build benchmarks and does not claim to isolate CSR's causal contribution.
+- 25% density is excluded from this end-to-end matrix because the smallest generated graphs are disconnected at that density.
+- Benchmark execution remains pending a functioning Actions runner; no performance claims are made.
