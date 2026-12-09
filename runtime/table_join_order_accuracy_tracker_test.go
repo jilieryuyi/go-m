@@ -577,3 +577,88 @@ func TestAccuracyTrackerDoesNotApplyOldStatisticsFeedbackToNewPlan(t *testing.T)
 		t.Fatalf("fresh matching feedback did not alter stage estimates: got %v", adapted.EstimatedRowsAfterStep)
 	}
 }
+
+
+func TestJoinOrderAccuracyTrackerRetainStageFingerprintsPreservesExecutionDeduplication(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedback, err := NewJoinExecutionFeedbackForExecution(planID, "retention-execution", plan.EstimatedRowsAfterStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.EstimatedRowsAfterStep) < 2 {
+		t.Fatal("fixture must contain at least two stages")
+	}
+	keep, err := joinOrderStageFingerprint(relations, predicates, plan.RelationOrder[:2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed, err := tracker.RetainStageFingerprints([]string{keep, keep})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != len(plan.EstimatedRowsAfterStep)-1 {
+		t.Fatalf("removed %d fingerprints, want %d", removed, len(plan.EstimatedRowsAfterStep)-1)
+	}
+	snapshot := tracker.Snapshot()
+	if len(snapshot) != 1 {
+		t.Fatalf("retained %d stage histories, want 1", len(snapshot))
+	}
+	if got := snapshot[keep].SampleCount; got != 1 {
+		t.Fatalf("retained sample count=%d, want 1", got)
+	}
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err == nil {
+		t.Fatal("pruning stage history must not permit duplicate execution ingestion")
+	}
+	exported, err := tracker.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := RestoreJoinOrderAccuracyTracker(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(restored.Snapshot()); got != 1 {
+		t.Fatalf("restored retained stage histories=%d, want 1", got)
+	}
+	if err := restored.Observe(planID, relations, predicates, plan, feedback); err == nil {
+		t.Fatal("restored tracker must preserve execution deduplication after pruning")
+	}
+}
+
+func TestJoinOrderAccuracyTrackerRetainStageFingerprintsRejectsInvalidInputAtomically(t *testing.T) {
+	relations, predicates, plan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedback, err := NewJoinExecutionFeedbackForExecution(planID, "retention-atomic", plan.EstimatedRowsAfterStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.Observe(planID, relations, predicates, plan, feedback); err != nil {
+		t.Fatal(err)
+	}
+	before := tracker.Snapshot()
+	if _, err := tracker.RetainStageFingerprints([]string{"valid", ""}); err == nil {
+		t.Fatal("empty fingerprint must be rejected")
+	}
+	after := tracker.Snapshot()
+	if len(after) != len(before) {
+		t.Fatalf("invalid retention request changed history size: before=%d after=%d", len(before), len(after))
+	}
+	for fingerprint, accuracy := range before {
+		if got, exists := after[fingerprint]; !exists || got != accuracy {
+			t.Fatalf("invalid retention request changed stage %q: before=%+v after=%+v", fingerprint, accuracy, got)
+		}
+	}
+	if _, err := (*JoinOrderAccuracyTracker)(nil).RetainStageFingerprints(nil); err == nil {
+		t.Fatal("nil tracker must be rejected")
+	}
+}
