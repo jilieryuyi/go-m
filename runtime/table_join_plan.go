@@ -1438,12 +1438,13 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 	cache.entries[item.signature] = item
 }
 
-// joinOrderDiscardedSignatureCacheInitialCapacity estimates the maximum
-// number of distinct signatures remembered in this scan. Each candidate
-// beyond the initial frontier fill can add its own rejected signature and,
-// when it enters the heap, the signature of the evicted root. The estimate
-// therefore allows two insertions per excess candidate and is capped before
-// multiplication to avoid integer overflow. The cache remains lazy.
+// joinOrderDiscardedSignatureCacheInitialCapacity estimates a safe upper
+// bound for the cache's first allocation. A candidate can add its rejected
+// signature and can also displace a heap root, so reserve for up to two
+// insertions per candidate. Duplicate-heavy streams may write before the
+// heap fills; the estimate therefore does not subtract frontier capacity.
+// The result is capped before multiplication to avoid integer overflow. The
+// cache remains lazy until the first rejected signature is remembered.
 func joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, cacheLimit int) int {
 	if cacheLimit <= 0 || candidateCount <= 0 {
 		return 0
