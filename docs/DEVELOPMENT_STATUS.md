@@ -479,3 +479,8 @@ Added a cross-instance regression that blocks recovery inside its file-sync barr
 ## P10-1801 — Reject append after unrecoverable journal tail
 
 Added a multi-instance fail-closed regression: one instance retains a valid cached journal, an interrupted malformed tail is introduced, recovery is forced to fail its truncate, and the cached instance then attempts Append and Snapshot. Both operations must reject the malformed on-disk journal; the rejected append must leave the exact bytes unchanged. Details: docs/P10-1801.md. Tests have not been executed locally; no validation success is claimed.
+
+
+## P10-1802 — Reject batch append after unrecoverable journal tail
+
+Extended P10-1801's stale-cache fail-closed regression to ordered AppendBatch. After recovery is forced to fail truncating an unterminated malformed tail, an independently cached repository must reject a contiguous two-record batch before writing, preserve the exact journal bytes, and refuse to serve stale Snapshot history. Test committed; local execution and CI validation remain pending. Details: docs/P10-1802.md.
