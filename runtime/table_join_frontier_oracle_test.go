@@ -319,3 +319,65 @@ func TestJoinOrderMatchesIndependentExactStarEnumeration(t *testing.T) {
 		})
 	}
 }
+
+
+// exactStarJoinFixtureWithSeed varies complete frequency distributions while
+// preserving a connected star graph. All arithmetic remains small enough for
+// exact uint64 evaluation, making it suitable for a factorial reference search.
+func exactStarJoinFixtureWithSeed(count, seed int) ([]JoinOrderRelation, []JoinOrderPredicate) {
+	relations := make([]JoinOrderRelation, count)
+	for i := range relations {
+		buckets := make(map[string]uint64, 3)
+		var rows uint64
+		for bucket := 0; bucket < 3; bucket++ {
+			frequency := uint64(1 + (seed*13+i*7+bucket*11)%17)
+			buckets[string(rune('a'+bucket))] = frequency
+			rows += frequency
+		}
+		maxFrequency := uint64(0)
+		for _, frequency := range buckets {
+			if frequency > maxFrequency { maxFrequency = frequency }
+		}
+		relations[i] = JoinOrderRelation{
+			Name: "seeded_star_" + string(rune('A'+i)),
+			Rows: rows,
+			DistinctKeys: map[string]uint64{"k": 3},
+			MaxKeyFrequency: map[string]uint64{"k": maxFrequency},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": buckets},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, count-1)
+	for i := 1; i < count; i++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: 0, RightRelation: i, LeftKey: "k", RightKey: "k",
+		})
+	}
+	return relations, predicates
+}
+
+func TestJoinOrderIndependentOracleAcrossExactFrequencySeeds(t *testing.T) {
+	for _, count := range []int{5, 6, 7} {
+		for seed := 0; seed < 12; seed++ {
+			t.Run("n"+string(rune('0'+count))+"_seed"+string(rune('0'+seed/10))+string(rune('0'+seed%10)), func(t *testing.T) {
+				relations, predicates := exactStarJoinFixtureWithSeed(count, seed)
+				oracleWork, oracleOrder := exactStarJoinOracle(relations, 0)
+				for _, budget := range []int{1, 4, 16, 1 << 20} {
+					plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+						relations, predicates, nil, 0, nil, false, nil, budget)
+					if err != nil { t.Fatalf("budget=%d: %v", budget, err) }
+					if len(plan.RelationOrder) != count {
+						t.Fatalf("budget=%d incomplete plan=%v", budget, plan.RelationOrder)
+					}
+					if plan.EstimatedWork < oracleWork {
+						t.Fatalf("budget=%d planner work=%d below independent optimum=%d order=%v oracle_order=%v",
+							budget, plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+					}
+					if budget == 1<<20 && plan.EstimatedWork != oracleWork {
+						t.Fatalf("unbounded planner differs from independent optimum: planner=%d oracle=%d order=%v oracle_order=%v",
+							plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
+					}
+				}
+			})
+		}
+	}
+}
