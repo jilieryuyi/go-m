@@ -527,3 +527,36 @@ func TestJoinHistogramCompactCountMergeFullyCanceledRejectsZeroMultiplicity(t *t
 		})
 	}
 }
+
+
+func TestFinalizeJoinStatisticsDeltaWorkspaceSkipsEmptyHistogramEvents(t *testing.T) {
+	statistics := deltaFixture()
+	key := joinOrderKeyName([]string{"key"})
+	histogram := statistics.Relation.KeyFrequencyHistogram[key]
+	if len(histogram) == 0 {
+		t.Fatal("fixture histogram must be non-empty")
+	}
+	maximum := statistics.Relation.MaxKeyFrequency[key]
+	workspace := &tableJoinStatisticsDeltaWorkspace{
+		deferHistograms: true,
+		pendingRemovedHistogramCounts: map[string]map[uint64]uint64{
+			key: {},
+		},
+		pendingAddedHistogramCounts: map[string]map[uint64]uint64{
+			key: {},
+		},
+	}
+	if err := finalizeTableJoinStatisticsDeltaWorkspaceHistograms(&statistics, workspace); err != nil {
+		t.Fatal(err)
+	}
+	updated := statistics.Relation.KeyFrequencyHistogram[key]
+	if len(updated) == 0 || &updated[0] != &histogram[0] {
+		t.Fatal("empty pending events should preserve the immutable histogram backing array")
+	}
+	if statistics.Relation.MaxKeyFrequency[key] != maximum {
+		t.Fatalf("maximum frequency changed from %d to %d", maximum, statistics.Relation.MaxKeyFrequency[key])
+	}
+	if err := ValidateTableJoinStatistics(statistics); err != nil {
+		t.Fatalf("statistics became invalid: %v", err)
+	}
+}
