@@ -2067,3 +2067,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The invalidation-wins branch retries publication and checks revision advancement, ensuring failed compare-and-publish does not publish a partial snapshot.
 - Added concurrent multi-name publication, delayed source-version/revision invalidation, reads, usage inspection, sorted-name inspection, and FIFO eviction pressure. A locked invariant checker recomputes retained bytes from entries and checks revision/order validity and both capacity limits.
 - These tests are committed but not yet executed locally or by CI; passing status is not claimed.
+
+
+## P10-1550 — Signature workspace shape-transition correctness
+
+- Added a regression that reuses one `joinOrderSignatureWorkspace` across empty, dense, sparse, singleton, and empty-map states.
+- The fixture includes separator-heavy keys/values, exact value-frequency maps, and an orphan maximum-frequency entry; each iteration compares the reusable workspace output with the fresh `joinOrderStateSignature` encoder.
+- Added the P10-1550 acceptance record to `docs/DEVELOPMENT_PLAN.md`.
+- Validation is pending: the latest observed Actions run had five jobs with `runner_id=0` and no steps, and the P10-1550 commit currently has no reported status checks. No test, race, vet, or benchmark pass is claimed.
