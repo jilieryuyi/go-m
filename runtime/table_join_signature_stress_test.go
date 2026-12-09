@@ -608,12 +608,12 @@ func TestJoinFrontierReservationScratchReuseMatchesRankedSources(t *testing.T) {
 						signature: joinOrderStateSignature(states[i]),
 					}
 				}
-			generated := joinOrderFrontierCandidateSource{
-				states: states,
-				workspace: new(joinOrderSignatureWorkspace),
-			}
-			got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-				generated, limit, true, nil)
+				generated := joinOrderFrontierCandidateSource{
+					states: states,
+					workspace: new(joinOrderSignatureWorkspace),
+				}
+				got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+					generated, limit, true, nil)
 				if generated.signatureCache != nil {
 					t.Fatalf("generated source allocated a full signature cache for %d candidates", count)
 				}
