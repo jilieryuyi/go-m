@@ -1183,21 +1183,26 @@ func compareJoinOrderByStableRank(left, right, stableRank []int) int {
 	return 0
 }
 
-// compareJoinOrderDPRankedState is the canonical total ordering for frontier
- // candidates. Keep work, relation identity, and signature tie-breaking in one
- // place so the Top-K scan and continuation reservation cannot drift apart.
-func compareJoinOrderDPRankedState(left, right joinOrderDPRankedState, stableRank []int) int {
-	if left.state.work < right.state.work {
+// compareJoinOrderDPStateRank compares the inexpensive primary ordering
+// dimensions. Callers should compute signatures only when this returns zero.
+func compareJoinOrderDPStateRank(left, right joinOrderDPState, stableRank []int) int {
+	if left.work < right.work {
 		return -1
 	}
-	if left.state.work > right.state.work {
+	if left.work > right.work {
 		return 1
 	}
-	order := compareJoinOrderRelationOrder(left.state.order, right.state.order)
+	order := compareJoinOrderRelationOrder(left.order, right.order)
 	if len(stableRank) > 0 {
-		order = compareJoinOrderByStableRank(left.state.order, right.state.order, stableRank)
+		order = compareJoinOrderByStableRank(left.order, right.order, stableRank)
 	}
-	if order != 0 {
+	return order
+}
+
+// compareJoinOrderDPRankedState is the canonical total ordering for ranked
+// candidates, including the deterministic signature tie-break.
+func compareJoinOrderDPRankedState(left, right joinOrderDPRankedState, stableRank []int) int {
+	if order := compareJoinOrderDPStateRank(left.state, right.state, stableRank); order != 0 {
 		return order
 	}
 	return strings.Compare(left.signature, right.signature)
@@ -2768,14 +2773,16 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return joinOrderStateSignature(item.state)
 	}
 	less := func(left, right joinOrderDPRankedState) bool {
-		left.signature = signatureOf(left)
-		right.signature = signatureOf(right)
-		return compareJoinOrderDPRankedState(left, right, stableRank) < 0
+		if order := compareJoinOrderDPStateRank(left.state, right.state, stableRank); order != 0 {
+			return order < 0
+		}
+		return signatureOf(left) < signatureOf(right)
 	}
 	compare := func(left, right joinOrderDPRankedState) int {
-		left.signature = signatureOf(left)
-		right.signature = signatureOf(right)
-		return compareJoinOrderDPRankedState(left, right, stableRank)
+		if order := compareJoinOrderDPStateRank(left.state, right.state, stableRank); order != 0 {
+			return order
+		}
+		return strings.Compare(signatureOf(left), signatureOf(right))
 	}
 
 	// Small frontiers use a protected-set linear scan to avoid allocating a
