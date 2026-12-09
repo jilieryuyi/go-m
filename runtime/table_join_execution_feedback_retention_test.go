@@ -82,3 +82,33 @@ func TestRetainJoinExecutionFeedbackKeepsBoundaryTimestamp(t *testing.T) {
 		t.Fatalf("sample exactly at age cutoff should be retained: %+v", got)
 	}
 }
+
+
+func TestCalibrateRetainedJoinExecutionFeedbackUsesOnlyRetainedWindow(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	samples := []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "expired", ObservedAt: now.Add(-2 * time.Hour), ActualRowsAfterStep: []uint64{1000}},
+		{PlanID: "p", ExecutionID: "fresh-a", ObservedAt: now.Add(-2 * time.Minute), ActualRowsAfterStep: []uint64{10}},
+		{PlanID: "p", ExecutionID: "fresh-b", ObservedAt: now.Add(-time.Minute), ActualRowsAfterStep: []uint64{20}},
+	}
+	calibration, retained, err := CalibrateRetainedJoinExecutionFeedback("p", samples,
+		JoinExecutionFeedbackRetentionPolicy{Now: now, MaxAge: time.Hour, MaxSamples: 2})
+	if err != nil { t.Fatal(err) }
+	if retained.DroppedExpired != 1 || calibration.SampleCount != 2 {
+		t.Fatalf("retention/calibration mismatch: retained=%+v calibration=%+v", retained, calibration)
+	}
+	if calibration.MedianRowsAfterStep[0] != 15 {
+		t.Fatalf("median=%d, want 15 from fresh samples only", calibration.MedianRowsAfterStep[0])
+	}
+}
+
+func TestCalibrateRetainedJoinExecutionFeedbackRejectsEmptyWindow(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	sample := JoinExecutionFeedback{PlanID: "p", ExecutionID: "expired", ObservedAt: now.Add(-2 * time.Hour), ActualRowsAfterStep: []uint64{1}}
+	_, retained, err := CalibrateRetainedJoinExecutionFeedback("p", []JoinExecutionFeedback{sample},
+		JoinExecutionFeedbackRetentionPolicy{Now: now, MaxAge: time.Hour, MaxSamples: 2})
+	if err == nil { t.Fatal("expected empty retained window to fail calibration") }
+	if retained.DroppedExpired != 1 || len(retained.Retained) != 0 {
+		t.Fatalf("retention diagnostics lost on empty window: %+v", retained)
+	}
+}
