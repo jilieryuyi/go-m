@@ -26,6 +26,7 @@ type FileJoinAdaptiveDecisionRepository struct {
 	acquireGate func(string) (func() error, error)
 	recoverySyncFile func(*os.File) error
 	recoverySyncDir func(string) error
+	compactionHooks joinAdaptiveDecisionCompactionHooks
 	path string
 	loaded bool
 	store *JoinAdaptiveDecisionStore
@@ -531,7 +532,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 	if err := writer.Flush(); err != nil {
 		return 0, fmt.Errorf("flush compacted Join adaptive decision history: %w", err)
 	}
-	replaced, err := replaceJoinAdaptiveDecisionFile(repository.path, encoded.Bytes(), joinAdaptiveDecisionCompactionHooks{})
+	replaced, err := replaceJoinAdaptiveDecisionFile(repository.path, encoded.Bytes(), repository.compactionHooks)
 	if replaced {
 		repository.store = compacted
 	}
