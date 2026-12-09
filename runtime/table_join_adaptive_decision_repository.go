@@ -31,6 +31,7 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 	}
 	if record.WorkloadID == "" || record.Sequence == 0 ||
 		record.IncumbentPlanID == "" || record.CandidatePlanID == "" ||
+		record.IncumbentPlanID == record.CandidatePlanID ||
 		record.IncumbentExecutionID == "" || record.CandidateExecutionID == "" ||
 		record.IncumbentExecutionID == record.CandidateExecutionID ||
 		record.ObservedAt.IsZero() || record.LastSwitchAt.After(record.ObservedAt) || record.Reason == "" {
