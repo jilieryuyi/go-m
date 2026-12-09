@@ -1,3 +1,4 @@
+- [P10-1592 — Bound retained Join signature workspace capacity](docs/P10-1592.md)
 - [P10-1518 — Frontier Explain aggregate-counter validation](docs/P10-1518.md)
 - [P10-1519 — Canonical Frontier Explain validation](docs/P10-1519.md)
 - [P10-1560 — Reservation signature cache lifecycle and differential coverage](docs/P10-1560.md)
