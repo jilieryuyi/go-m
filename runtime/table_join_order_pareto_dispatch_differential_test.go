@@ -93,6 +93,9 @@ func TestJoinOrderParetoImplementationsMatchPairwiseOracle(t *testing.T) {
 		{name: "summarized_batch", prune: func(states map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesSummarizedBatch(states, nil)
 		}},
+		{name: "flat_partitioned", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesFlatPartitioned(states, nil)
+		}},
 		{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
 			pruneJoinOrderDominatedStatesAdaptive(states, nil)
 		}},
@@ -799,6 +802,34 @@ func BenchmarkJoinOrderParetoFlatPartitionedPruning(b *testing.B) {
 					joinOrderParetoPruningBenchmarkSink = sink
 				})
 			}
+		}
+	}
+}
+
+
+func TestJoinOrderFlatPartitionedRandomizedLargeFrontiersMatchPairwiseOracle(t *testing.T) {
+	next := func(seed *uint64) uint64 {
+		*seed = *seed*6364136223846793005 + 1442695040888963407
+		return *seed
+	}
+	for seed := uint64(1); seed <= 48; seed++ {
+		rng := seed * 7919
+		size := 257 + int(next(&rng)%96)
+		groupCount := 1 + int(next(&rng)%80)
+		input := makeJoinOrderParetoPartitionedBenchmarkStates(size, groupCount)
+		// Perturb scalar costs without changing compatibility fingerprints.
+		for key, state := range input {
+			state.rows += next(&rng) % 100
+			state.work += next(&rng) % 100
+			input[key] = state
+		}
+		want := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesPairwise(want, nil)
+		got := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesFlatPartitioned(got, nil)
+		if actual, expected := joinOrderParetoTestSignatures(got), joinOrderParetoTestSignatures(want); !reflect.DeepEqual(actual, expected) {
+			t.Fatalf("seed=%d size=%d groups=%d: flat frontier differs from pairwise oracle: got=%v want=%v",
+				seed, size, groupCount, actual, expected)
 		}
 	}
 }
