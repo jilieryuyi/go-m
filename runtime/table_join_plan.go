@@ -166,6 +166,34 @@ func (e JoinCardinalityEvidence) String() string {
 	}
 }
 
+// joinOrderTransitionEvidenceCoverage returns the minimum row coverage
+// across both inputs of every equality predicate used by this transition.
+// A joined intermediate contributes coverage only when its exact value
+// distribution was propagated; stale base-table coverage is never reused.
+func joinOrderTransitionEvidenceCoverage(state joinOrderDPState, candidate int, connecting []int, predicates []JoinOrderPredicate, relations []JoinOrderRelation) uint16 {
+	coverage := uint16(10000)
+	for _, predicateIndex := range connecting {
+		predicate := predicates[predicateIndex]
+		leftKeys, rightKeys, _ := joinOrderPredicateKeys(predicate)
+		priorRelation, priorKeys, candidateKeys := predicate.LeftRelation, leftKeys, rightKeys
+		if predicate.LeftRelation == candidate {
+			priorRelation, priorKeys, candidateKeys = predicate.RightRelation, rightKeys, leftKeys
+		}
+		priorCoverage := uint16(0)
+		priorID := joinKeyID(priorRelation, joinOrderKeyName(priorKeys))
+		if buckets, ok := state.valueFrequency[priorID]; ok && len(buckets) > 0 {
+			priorCoverage = 10000
+		} else if len(state.order) == 1 {
+			priorCoverage = ClassifyJoinOrderKeyStatistics(relations[priorRelation], priorKeys).CoverageBasisPoints
+		}
+		candidateCoverage := ClassifyJoinOrderKeyStatistics(relations[candidate], candidateKeys).CoverageBasisPoints
+		if priorCoverage < coverage { coverage = priorCoverage }
+		if candidateCoverage < coverage { coverage = candidateCoverage }
+	}
+	if len(connecting) == 0 { return 0 }
+	return coverage
+}
+
 // classifyJoinCardinalityEvidence assigns one stable evidence class to a
 // transition. Compound takes precedence over a single-source estimate, while
 // feedback remains visible when it adjusts a compound estimate.
@@ -268,7 +296,7 @@ type joinOrderDPState struct {
 
 // appendJoinOrderDPHistory adds one immutable step without copying the
 // accumulated metric slices. A candidate state owns only this small node.
-func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool, evidence ...JoinCardinalityEvidence, coverage ...uint16) *joinOrderDPHistory {
+func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool, evidence ...JoinCardinalityEvidence) *joinOrderDPHistory {
 	depth := 1
 	if parent != nil {
 		depth = parent.depth + 1
@@ -276,9 +304,15 @@ func appendJoinOrderDPHistory(parent *joinOrderDPHistory, rows, ndv uint64, skew
 	stepEvidence := JoinCardinalityEvidenceExact
 	if stepHeuristic { stepEvidence = JoinCardinalityEvidenceEstimated }
 	if len(evidence) > 0 { stepEvidence = evidence[0] }
-	stepCoverage := uint16(0)
-	if len(coverage) > 0 { stepCoverage = coverage[0] }
-	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, stepHeuristic: stepHeuristic, stepEvidence: stepEvidence, stepCoverageBasisPoints: stepCoverage, depth: depth}
+	return &joinOrderDPHistory{parent: parent, rows: rows, ndv: ndv, skewRatio: skewRatio, skewExact: skewExact, stepHeuristic: stepHeuristic, stepEvidence: stepEvidence, depth: depth}
+}
+
+// appendJoinOrderDPHistoryWithCoverage preserves the legacy helper signature
+// while attaching coverage to the newly allocated immutable history node.
+func appendJoinOrderDPHistoryWithCoverage(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic bool, evidence JoinCardinalityEvidence, coverage uint16) *joinOrderDPHistory {
+	history := appendJoinOrderDPHistory(parent, rows, ndv, skewRatio, skewExact, stepHeuristic, evidence)
+	history.stepCoverageBasisPoints = coverage
+	return history
 }
 
 // materializeJoinOrderDPHistory restores the public plan slices in forward
@@ -1253,6 +1287,9 @@ func joinOrderDPStateDominates(left, right joinOrderDPState) bool {
 func joinOrderDPStateDominatesMeasured(left, right joinOrderDPState, stats *joinOrderParetoPruneStats) bool {
 	if stats != nil { stats.ScalarChecks++ }
 	if left.feedbackApplied != right.feedbackApplied ||
+		left.confidenceLineage != right.confidenceLineage ||
+		left.evidenceLineage != right.evidenceLineage ||
+		left.coverageLineage != right.coverageLineage ||
 		(left.heuristic && !right.heuristic) ||
 		left.work > right.work || left.rows > right.rows {
 		if stats != nil { stats.ScalarRejects++ }
@@ -2809,6 +2846,8 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				exactFrequencyAttempted && !exactDistributionAvailable,
 				residualDistributionRequested && !residualDistributionApplied,
 			)
+			stepCoverage := joinOrderTransitionEvidenceCoverage(state, candidate, connecting, predicates, relations)
+			coverageLineage := state.coverageLineage + string([]byte{byte(stepCoverage >> 8), byte(stepCoverage)})
 			confidenceLineage := (state.confidenceLineage << 1)
 			if stepHeuristic { confidenceLineage |= 1 }
 			evidenceLineage := (state.evidenceLineage << 3) | uint64(stepEvidence)
@@ -2818,12 +2857,13 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 				heuristic: state.heuristic || stepHeuristic,
 				confidenceLineage: confidenceLineage,
 				evidenceLineage: evidenceLineage,
+				coverageLineage: coverageLineage,
 				feedbackApplied: state.feedbackApplied || feedbackApplied,
 				order: nextOrder,
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
-				history: appendJoinOrderDPHistory(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence),
+				history: appendJoinOrderDPHistoryWithCoverage(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence, stepCoverage),
 			}
 			nextMask := mask | bit
 			if states[nextMask] == nil { states[nextMask] = make(map[string]joinOrderDPState) }
@@ -2929,6 +2969,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 	}
 	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter, stepHeuristicAfter := materializeJoinOrderDPHistory(best.history)
 	evidenceAfter := materializeJoinOrderEvidence(best.history)
+	evidenceCoverageAfter := materializeJoinOrderEvidenceCoverage(best.history)
 	return JoinOrderPlan{
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: rowsAfter,
@@ -2937,6 +2978,7 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 		EstimatedJoinSkewIsExactAfterStep: skewExactAfter,
 		EstimatedCardinalityIsHeuristicAfterStep: stepHeuristicAfter,
 		CardinalityEvidenceAfterStep: evidenceAfter,
+		EvidenceCoverageBasisPointsAfterStep: evidenceCoverageAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
 		StatisticsEvidence: statisticsEvidence,
