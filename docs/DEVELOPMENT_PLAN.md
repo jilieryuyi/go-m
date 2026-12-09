@@ -1,3 +1,12 @@
+# P10-1645 — Extend memoized and uniform winner stress coverage
+
+- [x] Extend WinnerMemo to 8192 candidates and 256 equality keys.
+- [x] Extend UniformWinners to 8192 candidates and 256 equality keys.
+- [x] Keep the 16384-candidate ceiling on distinct/partial-overlap matrices, while avoiding that largest fully dense fixture in every workload family.
+- [ ] Execute focused reservation differential tests and full runtime tests on a functioning Go runner.
+- [ ] Capture benchmark ns/op, B/op, and allocs/op; use measurements before changing production thresholds.
+- [ ] Run race detector and vet.
+
 # P10-1644 — Extend Join winner benchmarks to stress-scale frontiers
 
 - [x] Extend distinct-winner benchmarks from 256/1024/4096 to 256/1024/4096/8192/16384 candidates.
