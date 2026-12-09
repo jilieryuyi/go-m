@@ -1974,3 +1974,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - This preserves the original immutable histogram backing array and avoids a full histogram clone when all batch events cancel online.
 - Added a regression test for backing-array identity, maximum-frequency stability, and statistics validity; added allocation benchmarks for 1/8/128/1024 vectors.
 - CI execution remains unverified; no pass or measured performance gain is claimed.
+
+
+## P10-1503 — Public no-op statistics delta fast path
+
+- After validating the current snapshot, the public detached-update API now validates the complete zero-row delta shape and clones the snapshot once, bypassing per-vector mutation and histogram maintenance.
+- The shortcut rejects missing/extra vectors and non-empty frequency changes, and preserves deep detached ownership of distributions, histograms, and complete-key-vector slices.
+- Added regression tests for deep isolation and unknown-vector rejection, plus allocation benchmarks for 1/8/64 complete key vectors.
+- CI execution and benchmark measurements remain pending a functioning runner; no pass or speedup is claimed.
