@@ -1,8 +1,10 @@
+## P10-1716 — Predicate-order permutation integration differential
+
+Added a deterministic 32-permutation test for a five-relation complete equality graph. Each permutation re-runs the public optimizer, translates the returned plan, verifies exact-once predicate assignment, builds the production lazy pipeline, and checks its executed row count against the baseline. GitHub Actions run 21303 failed in all five jobs; job metadata contained no steps and step endpoints returned empty arrays. Go test execution remains unverified. Details: `docs/P10-1716.md`.
+
 ## P10-1715 — Real optimizer-to-pipeline execution integration
 
 Added a production-path integration test for three-, four-, and five-relation equality graphs. The test obtains the plan from `OptimizeInnerJoinOrder`, verifies exact-once predicate-to-stage assignment, builds the lazy pipeline from that plan, checks the builder descriptor, and executes it against matching three-row tables. Added a complete plan-to-pipeline-to-row-consumption benchmark with allocation reporting. Actions run 21297 failed in all five jobs; each job's step endpoint returned an empty list. A failed-job rerun was requested, but Go execution remains unverified because no actionable logs are available. Details: `docs/P10-1715.md`.
-
-Added a production-path integration test for three-, four-, and five-relation equality graphs. The test obtains the plan from `OptimizeInnerJoinOrder`, verifies exact-once predicate-to-stage assignment, builds the lazy pipeline from that plan, checks the builder descriptor, and executes it against matching three-row tables. Added a complete plan-to-pipeline-to-row-consumption benchmark with allocation reporting. Validation remains pending usable GitHub Actions output; no local Go test result is claimed. Details: `docs/P10-1715.md`.
 
 ## P10-1714 — End-to-end Join Frontier retention differential
 
