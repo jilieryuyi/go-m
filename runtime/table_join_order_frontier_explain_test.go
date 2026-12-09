@@ -79,10 +79,30 @@ func TestFrontierExplainIncludesBoundedCandidateRejectionReasons(t *testing.T) {
 		if decision.Signature == "" || len(decision.RelationOrder) == 0 || decision.Reason == "" {
 			t.Fatalf("incomplete candidate decision: %+v", decision)
 		}
+		if decision.AddedRelationIndex < 0 || decision.AddedRelationIndex >= len(relations) ||
+			len(decision.PredicateIndexes) == 0 ||
+			len(decision.ParentRelationOrder)+1 != len(decision.RelationOrder) ||
+			decision.ParentSignature == "" {
+			t.Fatalf("candidate decision is missing its source lineage: %+v", decision)
+		}
+		if decision.RelationOrder[len(decision.RelationOrder)-1] != decision.AddedRelationIndex {
+			t.Fatalf("added relation does not match candidate order: %+v", decision)
+		}
+		if !reflect.DeepEqual(decision.ParentRelationOrder, decision.RelationOrder[:len(decision.RelationOrder)-1]) {
+			t.Fatalf("parent relation order does not match candidate prefix: %+v", decision)
+		}
+		for _, predicateIndex := range decision.PredicateIndexes {
+			if predicateIndex < 0 || predicateIndex >= len(predicates) {
+				t.Fatalf("candidate has invalid predicate index: %+v", decision)
+			}
+		}
 		switch decision.Reason {
 		case "pareto-dominated":
 			if decision.DominatedBySignature == "" { t.Fatalf("missing dominance witness: %+v", decision) }
 		case "top-k-rank-cutoff", "reservation-displacement":
+			if decision.Rank <= 0 || decision.RetentionBudget <= 0 {
+				t.Fatalf("capacity rejection lacks rank/budget evidence: %+v", decision)
+			}
 		default:
 			t.Fatalf("unknown candidate rejection reason %q", decision.Reason)
 		}
