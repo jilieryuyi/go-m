@@ -1689,3 +1689,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Assert catalog revision, source version, and statistics remain unchanged after failure.
 - [x] Assert no target-version snapshot is visible and a valid retry against the original revision succeeds.
 - [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
+
+
+# P10-1505 — Randomized delta differential against full rebuild
+
+- [x] Generate deterministic initial row sets and multi-step insert/delete workloads with a fixed seed.
+- [x] Cover single-column, composite, and three-column complete key vectors.
+- [x] Build exact delta multiplicities from the generated inserted/deleted rows.
+- [x] Compare every incremental result against an independent full rebuild of all distributions and derived histograms.
+- [x] Validate every intermediate snapshot and include scenario/step/seed in failure diagnostics.
+- [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
