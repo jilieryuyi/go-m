@@ -211,7 +211,10 @@ func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) 
 }
 
 func tableTransformColumnTypes(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) < 2 || args[0].Kind() != KindTable {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("%w: Table.TransformColumnTypes requires a table and operations", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.TransformColumnTypes: %w", ErrTypeMismatch)
 	}
 	table, _ := args[0].Table()
