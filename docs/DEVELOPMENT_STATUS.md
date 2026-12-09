@@ -593,3 +593,10 @@ Local Go tests, race detector, and vet have not been executed in this session; r
 Added regression tests for external journal deletion/recreation, ensuring a cached repository refreshes to the replacement history before serving snapshots or appending. Added symlink-replacement rejection coverage for Snapshot, Recovery, and Compaction, including target-byte preservation checks. This complements same-size/same-modification-time atomic replacement coverage. Details: docs/P10-1820.md.
 
 Local Go tests, race detector, and vet have not been executed in this session; GitHub Actions failures currently expose no usable job logs.
+
+
+## P10-1821 — Deterministic journal path-replacement races
+
+Append and AppendBatch now verify the opened inode still matches the path after descriptor write/sync and invalidate the cache with an error if bytes landed on a detached inode. Compaction rechecks source identity immediately before rename; Recovery rechecks before tail mutation. Deterministic hook-driven tests cover all four paths, replacement-byte preservation, and subsequent cache refresh. These checks narrow but cannot eliminate the final check-to-syscall race against an uncooperative external process. Details: docs/P10-1821.md.
+
+Local Go tests, race detector, and vet have not been executed in this session; recent GitHub Actions failures expose no usable job logs.
