@@ -627,3 +627,8 @@ Added minimum-arity guards to TransformFields, FromList, FieldCount, FieldNames,
 ## P10-1858 — Text combiner argument-boundary hardening
 
 Guarded both the delimiter constructor and its returned combiner function against missing arguments. Added regression tests for both direct invocation boundaries. Valid CSV quoting and text combination semantics are unchanged. Details: `docs/P10-1858.md`. Tests have not been executed locally in this session.
+
+
+## P10-1859 — List element accessor argument-boundary hardening
+
+Added defensive arity checks to the direct implementations of `List.First`, `List.Last`, and `List.Item`. Direct calls with missing required arguments now return `ErrInvalidArity` instead of risking an index panic. Added table-driven regression coverage. Existing public invocation validation, optional defaults, and lazy list evaluation are unchanged. Details: `docs/P10-1859.md`. Tests have not been executed in this session.
