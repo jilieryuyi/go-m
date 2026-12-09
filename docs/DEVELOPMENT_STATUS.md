@@ -2260,3 +2260,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Extended `BenchmarkJoinOrderFrontierReservationCandidateScale` to 4, 32, 128, and 256 future equality keys while retaining candidate counts 128/256/512/1024, sparse/many-winner distributions, and reused-Workspace/no-Workspace modes.
 - This increases pressure on `byKey`, `bySignature`, and continuation storage without changing production behavior. Fixture setup remains outside the timed region; `ReportAllocs` remains enabled.
 - No allocation or latency improvement is claimed. The latest Actions runs still fail before runner allocation (`runner_id=0`, zero steps), so the expanded benchmark and tests are pending execution.
+
+## P10-1577 — High-key cardinality differential coverage
+
+- Added TestJoinOrderReservationHighKeyCardinalityMatchesReference for 128/512 candidates and 32/128/256 future equality keys. It exercises no-Workspace state-backed production lookup, overlapping per-key winners, stable-rank tie handling, and both baseline-protection modes at capacities 16/64.
+- Every production result is compared with the independent full-scan reference using precomputed reference signatures. This adds correctness coverage before considering an index-only continuation representation.
+- The test and benchmark matrix have not yet been executed successfully; no production representation or performance claim is changed.
