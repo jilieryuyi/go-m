@@ -35,13 +35,25 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	paretoPrunedTotal := 0
 	candidatesBeforeRetentionTotal := 0
 	candidatesAfterRetentionTotal := 0
+	largestEventWorkSpread := uint64(0)
+	largestEventBoundaryGap := uint64(0)
 	seenSubsets := make(map[string]struct{}, len(report.Decisions))
 	maxInt := int(^uint(0) >> 1)
 	for index, decision := range report.Decisions {
-		if len(decision.SubsetRelationIndexes) < 2 || decision.CandidateCount < 0 ||
-			decision.ParetoPrunedCandidates < 0 || decision.BaselineBudget < 0 ||
-			decision.FinalBudget < 0 || decision.CapacityTruncatedCandidates < 0 {
+		if len(decision.SubsetRelationIndexes) < 2 || decision.CandidateCount < 2 ||
+			decision.ParetoPrunedCandidates < 0 || decision.BaselineBudget <= 0 ||
+			decision.FinalBudget <= 0 || decision.CapacityTruncatedCandidates <= 0 {
 			return fmt.Errorf("Join frontier retention decision %d contains invalid counts", index)
+		}
+		if decision.WorkSpread < decision.BaselineBoundaryGap ||
+			decision.WorkSpread < decision.FinalBoundaryGap {
+			return fmt.Errorf("Join frontier retention decision %d has a boundary gap larger than its work spread", index)
+		}
+		if decision.WorkSpread > largestEventWorkSpread {
+			largestEventWorkSpread = decision.WorkSpread
+		}
+		if decision.FinalBoundaryGap > largestEventBoundaryGap {
+			largestEventBoundaryGap = decision.FinalBoundaryGap
 		}
 		subsetKey := fmt.Sprint(decision.SubsetRelationIndexes)
 		if _, exists := seenSubsets[subsetKey]; exists {
@@ -63,7 +75,8 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 		if decision.CapacityTruncatedCandidates > 0 {
 			capacityLimitedEvents++
 		}
-		if decision.FinalBudget > decision.CandidateCount ||
+		if decision.BaselineBudget > decision.CandidateCount ||
+			decision.FinalBudget > decision.CandidateCount ||
 			decision.CapacityTruncatedCandidates != decision.CandidateCount-decision.FinalBudget {
 			return fmt.Errorf("Join frontier retention decision %d has inconsistent capacity truncation", index)
 		}
@@ -88,6 +101,12 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	}
 	if report.PeakCandidates < peakCandidates {
 		return fmt.Errorf("Join frontier peak candidate count is below a recorded retention decision")
+	}
+	if report.LargestCandidateWorkSpread < largestEventWorkSpread {
+		return fmt.Errorf("Join frontier largest work spread is below a recorded retention event")
+	}
+	if report.LargestRetentionBoundaryGap < largestEventBoundaryGap {
+		return fmt.Errorf("Join frontier largest boundary gap is below a recorded retention event")
 	}
 	// RetentionEvents intentionally records only capacity-truncated subsets,
 	// while the aggregate counters include every processed subset. The event
