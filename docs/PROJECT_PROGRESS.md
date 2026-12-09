@@ -1,3 +1,11 @@
+## P10-1372 — Complete decision graph self-edge regression coverage
+
+Expanded builder regression coverage to all five edge kinds: selected path,
+candidate ancestry, candidate parent, dominator ancestry, and Pareto
+dominance. Every case verifies one omitted self-edge, valid builder output,
+and no emitted self-reference. No schema or optimizer behavior changes.
+Tests are committed but not locally executed. Details: `docs/P10-1372.md`.
+
 ## P10-1371 — Join decision graph self-edge regression
 
 Fixed a builder/validator contract gap: repeated signatures in lineage or
