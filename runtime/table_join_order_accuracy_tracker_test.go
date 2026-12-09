@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"math/rand"
 	"sync"
 	"testing"
 	"time"
@@ -993,6 +994,59 @@ func TestJoinOrderStageFingerprintsMatchOracleAcrossRelationPermutations(t *test
 					t.Fatalf("order %v reverse=%d stage %d: got %s want %s",
 						order, reverse, stage, got[stage], want)
 				}
+			}
+		}
+	}
+}
+
+
+func TestJoinOrderStageFingerprintsMatchOracleAcrossGeneratedGraphs(t *testing.T) {
+	rng := rand.New(rand.NewSource(1424))
+	for trial := 0; trial < 100; trial++ {
+		size := 2 + rng.Intn(8)
+		relations := make([]JoinOrderRelation, size)
+		order := rng.Perm(size)
+		for i := range relations {
+			key := fmt.Sprintf("k%d", i)
+			relations[i] = JoinOrderRelation{
+				Name: fmt.Sprintf("R%d", i),
+				Rows: uint64(1000 + i),
+				DistinctKeys: map[string]uint64{key: uint64(10 + i)},
+			}
+		}
+		// A complete graph guarantees that every two-relation prefix has
+		// at least one predicate, while shuffled input exercises stable
+		// source-order preservation in the activation-index merge.
+		predicates := make([]JoinOrderPredicate, 0, size*(size-1)/2+size)
+		for left := 0; left < size; left++ {
+			for right := left + 1; right < size; right++ {
+				predicates = append(predicates, JoinOrderPredicate{
+					LeftRelation: left, RightRelation: right,
+					LeftKey: fmt.Sprintf("k%d", left), RightKey: fmt.Sprintf("k%d", right),
+				})
+			}
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: left,
+				LeftKey: fmt.Sprintf("k%d", left), RightKey: fmt.Sprintf("k%d", left),
+			})
+		}
+		rng.Shuffle(len(predicates), func(i, j int) {
+			predicates[i], predicates[j] = predicates[j], predicates[i]
+		})
+		got, err := joinOrderStageFingerprints(relations, predicates, order)
+		if err != nil {
+			t.Fatalf("trial %d order %v: %v", trial, order, err)
+		}
+		for stage := range got {
+			want, oracleErr := joinOrderStageFingerprint(
+				relations, predicates, order[:stage+2],
+			)
+			if oracleErr != nil {
+				t.Fatalf("trial %d stage %d oracle: %v", trial, stage, oracleErr)
+			}
+			if got[stage] != want {
+				t.Fatalf("trial %d order %v stage %d: got %s want %s",
+					trial, order, stage, got[stage], want)
 			}
 		}
 	}
