@@ -464,3 +464,8 @@ Added fault-injection tests for a complete valid JSON object missing only its JS
 ## P10-1798 — Fault-inject recovery writes and rollback
 
 Added private recovery write/truncate seams and tests for partial terminator writes, successful rollback, failed rollback, zero-byte short writes, and malformed-tail truncate failure. Successful rollback must restore the exact original bytes and report repaired=false; failed rollback reports repaired=true because on-disk mutation may remain. Production defaults remain os.File.Write and os.File.Truncate. Details: docs/P10-1798.md. Validation remains pending; no test/build/race/vet/fuzz success is claimed.
+
+
+## P10-1799 — Cache consistency after recovery failures
+
+Added multi-instance regressions for two failure outcomes: a failed terminator-write rollback that leaves a valid terminated record, and a failed malformed-tail truncate that leaves the journal invalid. In both cases, the recovering repository and an independent observer must refresh from disk; the former must see the durable-format record, while the latter must fail closed rather than serve stale cached history. Details: docs/P10-1799.md. Validation remains pending; no test/build/race/vet/fuzz success is claimed.
