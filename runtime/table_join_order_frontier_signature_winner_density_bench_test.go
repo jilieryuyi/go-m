@@ -151,3 +151,42 @@ func BenchmarkJoinOrderFrontierReservationTieHeavy(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkJoinOrderFrontierReservationFrequencyOnlyKeys measures map sizing
+// when maxFrequency contains many entries that are not joinable distinct keys.
+// Those entries are probed only for distinct keys and must not size byKey.
+func BenchmarkJoinOrderFrontierReservationFrequencyOnlyKeys(b *testing.B) {
+	const candidateCount = 128
+	const frontierLimit = 32
+	states := make([]joinOrderDPState, candidateCount)
+	for candidateIndex := range states {
+		state := joinOrderDPState{
+			work: uint64(candidateIndex + 1),
+			rows: uint64(10000 + candidateIndex*17),
+			order: []int{candidateIndex % 13, (candidateIndex*5 + 3) % 13},
+			distinct: make(map[string]uint64, 4),
+			maxFrequency: make(map[string]uint64, 260),
+			confidenceLineage: uint16(candidateIndex % 8),
+			feedbackApplied: candidateIndex%4 != 0,
+		}
+		for keyIndex := 0; keyIndex < 4; keyIndex++ {
+			key := fmt.Sprintf("join-key-%02d", keyIndex)
+			state.distinct[key] = uint64(100 + candidateIndex + keyIndex)
+			state.maxFrequency[key] = uint64(2 + (candidateIndex+keyIndex)%17)
+		}
+		for keyIndex := 0; keyIndex < 256; keyIndex++ {
+			state.maxFrequency[fmt.Sprintf("frequency-only-%03d", keyIndex)] = uint64(1 + keyIndex%11)
+		}
+		states[candidateIndex] = state
+	}
+	source := joinOrderFrontierCandidateSource{states: states}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		joinOrderReservationWinnerDensitySink =
+			retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+				source, frontierLimit, false, nil,
+			)
+	}
+}
