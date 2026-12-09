@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"testing"
 )
 
@@ -614,3 +615,46 @@ func BenchmarkJoinOrderPredicatePairIndexAmortized(b *testing.B) {
 }
 
 var joinOrderPredicateCollectionBenchmarkSink []int
+
+
+func TestJoinOrderPredicatePairIndexStorageAccounting(t *testing.T) {
+	const intBytes = strconv.IntSize / 8
+	for _, relationCount := range []int{3, 6, 8, 10, 12} {
+		for _, parallel := range []int{1, 4, 16} {
+			_, predicates := makeJoinOrderPredicateDensityInput(relationCount, 75, parallel)
+			index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+			wantOffsets := relationCount*relationCount + 1
+			wantIDs := len(predicates) * 2
+			if len(index.offsets) != wantOffsets {
+				t.Fatalf("relations=%d parallel=%d: offsets=%d, want %d", relationCount, parallel, len(index.offsets), wantOffsets)
+			}
+			if len(index.predicateIDs) != wantIDs {
+				t.Fatalf("relations=%d parallel=%d: predicate IDs=%d, want %d", relationCount, parallel, len(index.predicateIDs), wantIDs)
+			}
+			gotPayloadBytes := (cap(index.offsets) + cap(index.predicateIDs)) * intBytes
+			wantPayloadBytes := (wantOffsets + wantIDs) * intBytes
+			if gotPayloadBytes != wantPayloadBytes {
+				t.Fatalf("relations=%d parallel=%d: CSR payload=%d bytes, want %d",
+					relationCount, parallel, gotPayloadBytes, wantPayloadBytes)
+			}
+		}
+	}
+}
+
+func BenchmarkJoinOrderPredicatePairIndexStorage(b *testing.B) {
+	for _, relationCount := range []int{6, 8, 10, 12} {
+		for _, coverage := range []int{25, 50, 75, 100} {
+			for _, parallel := range []int{1, 4, 16} {
+				_, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
+				name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d", relationCount, coverage, parallel)
+				b.Run(name, func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						joinOrderPredicatePairIndexBenchmarkSink = buildJoinOrderPredicatePairIndex(relationCount, predicates)
+					}
+				})
+			}
+		}
+	}
+}
