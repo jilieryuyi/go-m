@@ -507,3 +507,56 @@ func TestJoinOrderPredicatePairIndexDensityThresholdBoundary(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkJoinOrderPredicatePairIndexAmortized(b *testing.B) {
+	for _, relationCount := range []int{6, 8, 10, 12} {
+		for _, coverage := range []int{25, 50, 75, 100} {
+			for _, parallel := range []int{1, 4} {
+				_, predicates := makeJoinOrderPredicateDensityInput(relationCount, coverage, parallel)
+				adjacent := make([][]int, relationCount)
+				for index, predicate := range predicates {
+					adjacent[predicate.LeftRelation] = append(adjacent[predicate.LeftRelation], index)
+					adjacent[predicate.RightRelation] = append(adjacent[predicate.RightRelation], index)
+				}
+				prefix := make([]int, 0, relationCount-1)
+				for relation := 1; relation < relationCount; relation++ {
+					prefix = append(prefix, relation)
+				}
+				for _, expansions := range []int{1, 4, 16} {
+					name := fmt.Sprintf("relations_%02d/coverage_%02d/parallel_%d/expansions_%02d",
+						relationCount, coverage, parallel, expansions)
+					b.Run(name+"/adjacency", func(b *testing.B) {
+						result := make([]int, 0, len(predicates))
+						b.ReportAllocs()
+						b.ResetTimer()
+						for iteration := 0; iteration < b.N; iteration++ {
+							for expansion := 0; expansion < expansions; expansion++ {
+								candidate := 0
+								result = appendJoinOrderConnectingPredicatesFromAdjacency(
+									result[:0], candidate, prefix, adjacent, predicates)
+							}
+						}
+						joinOrderPredicateCollectionBenchmarkSink = result
+					})
+					b.Run(name+"/csr_build_once", func(b *testing.B) {
+						result := make([]int, 0, len(predicates))
+						b.ReportAllocs()
+						b.ResetTimer()
+						for iteration := 0; iteration < b.N; iteration++ {
+							index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
+							for expansion := 0; expansion < expansions; expansion++ {
+								candidate := 0
+								result = appendJoinOrderConnectingPredicates(
+									result[:0], candidate, prefix, index)
+							}
+						}
+						joinOrderPredicatePairIndexBenchmarkSink = buildJoinOrderPredicatePairIndex(relationCount, predicates)
+						joinOrderPredicateCollectionBenchmarkSink = result
+					})
+				}
+			}
+		}
+	}
+}
+
+var joinOrderPredicateCollectionBenchmarkSink []int
