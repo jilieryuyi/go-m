@@ -21,8 +21,12 @@ func TestJoinOrderSignatureWorkspaceReleasesOversizedScratch(t *testing.T) {
 		large.maxFrequency[key] = uint64(i + 2)
 		large.valueFrequency["distribution"][fmt.Sprintf("value-%05d", i)] = uint64(i + 1)
 	}
-	if signature := workspace.signature(large); signature == "" {
+	largeSignature := workspace.signature(large)
+	if largeSignature == "" {
 		t.Fatal("large state produced an empty signature")
+	}
+	if want := joinOrderStateSignature(large); largeSignature != want {
+		t.Fatal("workspace signature differs from fresh signature for oversized state")
 	}
 	if workspace.keys != nil {
 		t.Fatalf("oversized key scratch retained: len=%d cap=%d", len(workspace.keys), cap(workspace.keys))
@@ -38,8 +42,12 @@ func TestJoinOrderSignatureWorkspaceReleasesOversizedScratch(t *testing.T) {
 			"status": {"active": 8, "inactive": 2},
 		},
 	}
-	if signature := workspace.signature(small); signature == "" {
+	smallSignature := workspace.signature(small)
+	if smallSignature == "" {
 		t.Fatal("small state produced an empty signature after oversized-state release")
+	}
+	if want := joinOrderStateSignature(small); smallSignature != want {
+		t.Fatal("workspace signature differs from fresh signature after oversized-state release")
 	}
 	if len(workspace.keys) != 0 || len(workspace.values) != 0 {
 		t.Fatalf("scratch slices must be reset after reuse: keys=%d values=%d", len(workspace.keys), len(workspace.values))
