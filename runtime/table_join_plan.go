@@ -1444,7 +1444,7 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 // when it enters the heap, the signature of the evicted root. The estimate
 // therefore allows two insertions per excess candidate and is capped before
 // multiplication to avoid integer overflow. The cache remains lazy.
-func joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, frontierCapacity, cacheLimit int) int {
+func joinOrderDiscardedSignatureCacheInitialCapacity(candidateCount, _ int, cacheLimit int) int {
 	if cacheLimit <= 0 || candidateCount <= 0 {
 		return 0
 	}
