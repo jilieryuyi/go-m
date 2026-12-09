@@ -1624,3 +1624,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Relative-error calculations use math/big to avoid uint64 overflow and saturate the reported percentage when it cannot fit uint64.
 - Added tests for under/over-estimation, opt-in guardrail rejection, and uint64 boundary behavior.
 - Go execution validation remains outstanding; no passing test result is claimed.
+
+
+## P10-1354 — Join feedback provenance propagation
+
+- Added `TimestampedSampleCount` to `JoinExecutionCalibration`. Partial timestamp coverage is now measurable without misrepresenting a partial set of timestamps as a complete observation window; the existing complete-window bounds retain their prior semantics.
+- Added `JoinExecutionCalibrationProvenance` to calibration assessments, carrying the exact plan ID, sample count, detached execution ID list, timestamped sample count, and complete window bounds.
+- Assessments now retain the exact `JoinExecutionCalibrationPolicy` snapshot that produced the decision.
+- `JoinOrderStageFeedback` now carries source plan ID, timestamp coverage and bounds, per-stage relative spread and median estimate error, policy snapshot, and calibration decision reason.
+- Added tests for partial timestamp coverage, provenance detachment, and propagation of calibration diagnostics into stage feedback.
+- Go execution validation remains outstanding; no passing test result is claimed.
