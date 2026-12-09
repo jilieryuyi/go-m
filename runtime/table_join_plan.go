@@ -581,14 +581,21 @@ func joinOrderSkewRatio(rows, ndv, maxFrequency uint64) float64 {
 // distribution between equivalent join-key identities. The caller owns this
 // result from the exact frequency join and treats it as immutable thereafter;
 // copying every bucket here would duplicate work without adding isolation.
-func joinOrderValueFrequencyForJoinedKeys(leftID, rightID string, distribution map[string]uint64) map[string]map[string]uint64 {
+func joinOrderValueFrequencyForJoinedKeys(leftID, rightID string, distribution map[string]uint64, additionalKeyPairs ...int) map[string]map[string]uint64 {
 	if len(distribution) == 0 {
 		return nil
 	}
-	return map[string]map[string]uint64{
-		leftID: distribution,
-		rightID: distribution,
+	extraPairs := 0
+	if len(additionalKeyPairs) > 0 && additionalKeyPairs[0] > 0 {
+		extraPairs = additionalKeyPairs[0]
 	}
+	// Each additional connecting equality contributes two key identities.
+	// Reserve the complete outer index once; all identities intentionally
+	// share the same immutable bucket map.
+	joinedKeys := make(map[string]map[string]uint64, 2+2*extraPairs)
+	joinedKeys[leftID] = distribution
+	joinedKeys[rightID] = distribution
+	return joinedKeys
 }
 
 func cloneJoinValueFrequencyBuckets(src map[string]uint64) map[string]uint64 {
@@ -3279,13 +3286,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					// Every connecting equality is implied by the first edge and
 					// equalities already inside the prefix. The exact distribution
 					// therefore belongs to every key identity on this equality class.
-					nextValueFrequency = joinOrderValueFrequencyForJoinedKeys(leftValueID, rightValueID, exactDistribution)
+					nextValueFrequency = joinOrderValueFrequencyForJoinedKeys(leftValueID, rightValueID, exactDistribution, len(connecting)-1)
 					for _, predicateIndex := range connecting[1:] {
 						predicate := predicates[predicateIndex]
 						pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
 						leftID := joinKeyID(predicate.LeftRelation, joinOrderKeyName(pLeft))
 						rightID := joinKeyID(predicate.RightRelation, joinOrderKeyName(pRight))
-						if nextValueFrequency == nil { nextValueFrequency = make(map[string]map[string]uint64) }
 						nextValueFrequency[leftID] = exactDistribution
 						nextValueFrequency[rightID] = exactDistribution
 					}
