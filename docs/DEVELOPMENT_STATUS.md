@@ -251,3 +251,7 @@ Added a cached journal file stamp (file identity, size, and modification time). 
 ## P10-1759 — Targeted copy-on-append index preparation
 
 Changed file-backed Append's detached-index preparation to copy the index map and only the appended workload's history slice, reusing unrelated immutable workload histories. This avoids copying every retained record on each append while preserving isolation of the target history and publish-after-sync semantics. Added a regression test and a 10,000-record allocation benchmark for the clone operation. Tests and benchmark have not been executed in this session. Details: `docs/P10-1759.md`.
+
+## P10-1760 — Same-stamp atomic replacement invalidation
+
+Added a regression that replaces the JSONL journal with different valid contents while preserving file size and modification time. The repository must detect the changed file identity and reload rather than reuse a stale cached index. This protects the metadata cache against same-size/same-time atomic replacements. Test is committed but not executed in this session. Details: `docs/P10-1760.md`.
