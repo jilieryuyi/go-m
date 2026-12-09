@@ -1772,3 +1772,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Corrected the deterministic differential-test prefix generator to guarantee unique relation IDs; it alternates forward/reverse unique permutations. The prior generator could repeat IDs for non-coprime seed/relation-count pairs, which violated the DP prefix invariant and made the adjacency bit-mask oracle semantically different.
 - Added exhaustive dispatch-boundary checks for every represented-pair count at relation counts 3–12, including odd possible-pair totals.
 - CI remains blocked before job steps start; no test pass is claimed.
+
+## P10-1441 — Join-size-aware CSR density benchmark matrix
+
+- Expanded density benchmarks across 6, 8, 10, and 12 relations.
+- Covers 25%, 50%, 75%, and 100% pair coverage, with one and four parallel predicates per represented pair.
+- Compares adjacency collection with hybrid selection including density check and CSR build cost; the benchmark explicitly does not claim to model amortization across multiple DP expansions.
+- Benchmark execution is pending because current Actions runs fail before job steps start.
