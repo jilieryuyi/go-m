@@ -531,3 +531,8 @@ Added an interleaved two-workload regression covering per-workload retention, re
 ## P10-1809 — Cross-process multi-workload journal lifecycle
 
 Added a Linux subprocess regression covering interleaved two-workload batch append, compaction, recovery, and fresh-instance verification. Each workload must retain its own ordered suffix and checkpoint. See `docs/P10-1809.md`.
+
+
+## P10-1810 — Multi-workload recovery after post-rename process death
+
+Added a Linux subprocess crash-boundary regression with two interleaved workloads. It verifies per-workload retained suffixes after post-rename process death, resumes both sequences, compacts again, and checks final checkpoints after another reopen. The test does not claim power-loss durability. See `docs/P10-1810.md`.
