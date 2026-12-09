@@ -2997,6 +2997,27 @@ func optimizeInnerJoinOrderWithFrontierPolicy(
 		adaptiveBudget, diagnostics, 0)
 }
 
+func buildJoinOrderPredicatePairIndex(relationCount int, predicates []JoinOrderPredicate) [][][]int {
+	byPair := make([][][]int, relationCount)
+	for i := range byPair {
+		byPair[i] = make([][]int, relationCount)
+	}
+	for index, predicate := range predicates {
+		byPair[predicate.LeftRelation][predicate.RightRelation] =
+			append(byPair[predicate.LeftRelation][predicate.RightRelation], index)
+		byPair[predicate.RightRelation][predicate.LeftRelation] =
+			append(byPair[predicate.RightRelation][predicate.LeftRelation], index)
+	}
+	return byPair
+}
+
+func appendJoinOrderConnectingPredicates(dst []int, candidate int, prefix []int, byPair [][][]int) []int {
+	for _, existing := range prefix {
+		dst = append(dst, byPair[candidate][existing]...)
+	}
+	return dst
+}
+
 // optimizeInnerJoinOrderWithFrontierPolicyAndBudget permits tests to raise
 // the normal per-subset exploration budget and construct a small-graph oracle.
 // A positive override retains every candidate up to that explicit budget.
@@ -3063,16 +3084,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	// those pair buckets avoids rescanning every edge incident to a candidate.
 	// Predicate indexes within each bucket retain input order, and the later
 	// priority sort remains the sole ordering decision.
-	predicatesByPair := make([][][]int, len(relations))
-	for i := range predicatesByPair {
-		predicatesByPair[i] = make([][]int, len(relations))
-	}
-	for index, predicate := range predicates {
-		predicatesByPair[predicate.LeftRelation][predicate.RightRelation] =
-			append(predicatesByPair[predicate.LeftRelation][predicate.RightRelation], index)
-		predicatesByPair[predicate.RightRelation][predicate.LeftRelation] =
-			append(predicatesByPair[predicate.RightRelation][predicate.LeftRelation], index)
-	}
+	predicatesByPair := buildJoinOrderPredicatePairIndex(len(relations), predicates)
 
 	statisticsEvidence := make([]JoinPredicateStatisticsEvidence, len(predicates))
 	for index, predicate := range predicates {
@@ -3252,10 +3264,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			for candidate := range relations {
 			bit := uint64(1) << candidate
 			if mask&bit != 0 { continue }
-			connecting := connectingScratch[:0]
-			for _, existing := range state.order {
-				connecting = append(connecting, predicatesByPair[candidate][existing]...)
-			}
+			connecting := appendJoinOrderConnectingPredicates(connectingScratch[:0], candidate, state.order, predicatesByPair)
 			connectingScratch = connecting
 			if len(connecting) == 0 { continue }
 			// Compute each predicate's ranking key once. The previous sort
