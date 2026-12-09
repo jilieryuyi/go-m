@@ -3177,6 +3177,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return true
 	}
 
+	const smallWinnerLimit = 4
 	// Cache signatures by source index across both reservation stages.
 	// A candidate selected by several keys (or by both NDV and skew) has
 	// invariant state, so encoding it repeatedly is pure duplicate work.
@@ -3213,7 +3214,6 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		return value
 	}
 
-	const smallWinnerLimit = 4
 	var bySignature map[string]int
 	var continuations []joinOrderDPRankedState
 	collectAndReserveWinners := func(skew bool) {
