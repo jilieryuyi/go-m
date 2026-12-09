@@ -1,3 +1,4 @@
+- [Join statistics key-vector validation](docs/join-statistics-key-validation.md)
 - [Join key-vector encoding constraints](docs/join-key-vector-encoding.md)
 - [Join statistics copy-on-write invariants](docs/join-statistics-copy-on-write-invariants.md)
 - [Join row-cap decision reuse and benchmark](docs/join-row-cap-decision-benchmark.md)
