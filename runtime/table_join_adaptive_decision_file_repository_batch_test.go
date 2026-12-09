@@ -995,3 +995,126 @@ func TestFileJoinAdaptiveDecisionRepositoryRepeatedRecoveryAfterSyncFailureIsIde
 		t.Fatalf("history after recovery retry=%+v err=%v", history, err)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryConcurrentRecoveryAcrossInstancesIsIdempotent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "concurrent-recovery.jsonl")
+	first, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "concurrent-recovery", 3)
+	for _, record := range records {
+		if err := first.Append(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	committed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partialTail := []byte("{\"recovery_interrupted\":")
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(partialTail); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	firstSyncEntered := make(chan struct{})
+	allowFirstSync := make(chan struct{})
+	first.recoverySyncFile = func(file *os.File) error {
+		close(firstSyncEntered)
+		<-allowFirstSync
+		return file.Sync()
+	}
+	secondGateAttempted := make(chan struct{})
+	second.acquireGate = func(directory string) (func() error, error) {
+		close(secondGateAttempted)
+		return acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory)
+	}
+
+	firstResult := make(chan struct {
+		repaired bool
+		err error
+	}, 1)
+	go func() {
+		repaired, err := first.RecoverInterruptedAppend()
+		firstResult <- struct {
+			repaired bool
+			err error
+		}{repaired: repaired, err: err}
+	}()
+	<-firstSyncEntered
+
+	secondResult := make(chan struct {
+		repaired bool
+		err error
+	}, 1)
+	go func() {
+		repaired, err := second.RecoverInterruptedAppend()
+		secondResult <- struct {
+			repaired bool
+			err error
+		}{repaired: repaired, err: err}
+	}()
+	<-secondGateAttempted
+	close(allowFirstSync)
+
+	firstOutcome := <-firstResult
+	if firstOutcome.err != nil || !firstOutcome.repaired {
+		t.Fatalf("first recovery repaired=%v err=%v, want successful repair", firstOutcome.repaired, firstOutcome.err)
+	}
+	secondOutcome := <-secondResult
+	if secondOutcome.err != nil || secondOutcome.repaired {
+		t.Fatalf("second recovery repaired=%v err=%v, want idempotent no-op", secondOutcome.repaired, secondOutcome.err)
+	}
+
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(contents, committed) {
+		t.Fatal("concurrent recovery changed committed journal bytes")
+	}
+	if bytes.Contains(contents, partialTail) {
+		t.Fatal("concurrent recovery left the interrupted tail in the journal")
+	}
+	history, err := observer.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("observer history length=%d, want %d", len(history), len(records))
+	}
+	for i := range records {
+		if history[i] != records[i] {
+			t.Fatalf("observer history[%d] differs from committed record", i)
+		}
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopenedHistory, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil || len(reopenedHistory) != len(records) {
+		t.Fatalf("reopened history length=%d err=%v", len(reopenedHistory), err)
+	}
+	for i := range records {
+		if reopenedHistory[i] != records[i] {
+			t.Fatalf("reopened history[%d] differs from committed record", i)
+		}
+	}
+}
