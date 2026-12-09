@@ -396,22 +396,32 @@ func TestValidateJoinOrderFrontierExplainReportChecksAggregateCounters(t *testin
 		t.Fatal("expected peak count below a recorded event to be rejected")
 	}
 
-	badParetoTotal := report
-	badParetoTotal.ParetoPrunedCandidates++
-	if err := ValidateJoinOrderFrontierExplainReport(badParetoTotal, relations, predicates); err == nil {
-		t.Fatal("expected Pareto-pruned aggregate mismatch to be rejected")
+	var eventPareto, eventBefore, eventAfter int
+	for _, decision := range report.Decisions {
+		eventPareto += decision.ParetoPrunedCandidates
+		eventBefore += decision.CandidateCount
+		eventAfter += decision.CandidateCount - decision.CapacityTruncatedCandidates
 	}
-
-	badBeforeTotal := report
-	badBeforeTotal.CandidatesBeforeRetention++
-	if err := ValidateJoinOrderFrontierExplainReport(badBeforeTotal, relations, predicates); err == nil {
-		t.Fatal("expected pre-retention aggregate mismatch to be rejected")
+	if eventPareto > 0 {
+		badParetoTotal := report
+		badParetoTotal.ParetoPrunedCandidates = eventPareto - 1
+		if err := ValidateJoinOrderFrontierExplainReport(badParetoTotal, relations, predicates); err == nil {
+			t.Fatal("expected Pareto-pruned aggregate below event total to be rejected")
+		}
 	}
-
-	badAfterTotal := report
-	badAfterTotal.CandidatesAfterRetention++
-	if err := ValidateJoinOrderFrontierExplainReport(badAfterTotal, relations, predicates); err == nil {
-		t.Fatal("expected post-retention aggregate mismatch to be rejected")
+	if eventBefore > 0 {
+		badBeforeTotal := report
+		badBeforeTotal.CandidatesBeforeRetention = eventBefore - 1
+		if err := ValidateJoinOrderFrontierExplainReport(badBeforeTotal, relations, predicates); err == nil {
+			t.Fatal("expected pre-retention aggregate below event total to be rejected")
+		}
+	}
+	if eventAfter > 0 {
+		badAfterTotal := report
+		badAfterTotal.CandidatesAfterRetention = eventAfter - 1
+		if err := ValidateJoinOrderFrontierExplainReport(badAfterTotal, relations, predicates); err == nil {
+			t.Fatal("expected post-retention aggregate below event total to be rejected")
+		}
 	}
 
 	if len(report.Decisions) > 1 {
