@@ -2083,3 +2083,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The sequence includes orphan maximum-frequency keys and exact value-frequency distributions; benchmark reports allocations for both paths.
 - This is measurement infrastructure only. No production behavior changed and no performance improvement is claimed until repeated benchmark samples are collected.
 - Go benchmark, focused tests, race detector, and vet remain unverified because a functioning CI runner is not available.
+
+
+## P10-1552 — Frontier candidate signature cache validation
+
+- Added a candidate-source regression that prepares the optional signature cache, computes one candidate, reuses the same workspace on a different candidate shape, and verifies both cached signatures remain stable.
+- Added a three-pass benchmark contrasting recomputation with the existing opt-in per-candidate cache.
+- The cache remains opt-in; no production call path was changed and no performance claim is made.
+- Validation remains pending because the observed Actions jobs fail before runner allocation (`runner_id=0`, no steps).
