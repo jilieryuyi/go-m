@@ -1062,12 +1062,8 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 		for _, key := range keys { appendValueDistribution(key) }
 	}
 	// Scratch slices contain references into candidate statistics maps.
-	// Clear their full backing arrays before retaining them: clearing only the
-	// current lengths would leave stale tail entries after a large-to-small
-	// workspace reuse and could keep obsolete key/value strings alive.
-	// Every call leaves the entire backing arrays clear. During this call,
-	// only the current prefixes are populated, so clearing those prefixes is
-	// sufficient and avoids scanning unused capacity on every DP candidate.
+	// Clear every populated prefix before retaining the backing arrays so a
+	// later smaller state cannot keep obsolete key/value strings alive.
 	clear(keys)
 	// A later, smaller distribution may have shortened values after a larger
 	// one was sorted. Clear the largest prefix used during this invocation.
