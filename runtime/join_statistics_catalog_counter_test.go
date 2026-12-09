@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"math"
+	"reflect"
 	"testing"
 )
 
@@ -57,7 +58,7 @@ func TestJoinStatisticsCatalogCounterExhaustionIsAtomic(t *testing.T) {
 				}
 				if after.Revision != before.Revision || after.SourceVersion != before.SourceVersion ||
 					after.EstimatedBytes != before.EstimatedBytes ||
-					!equalTableJoinStatistics(after.Statistics, before.Statistics) {
+					!reflect.DeepEqual(after.Statistics, before.Statistics) {
 					t.Fatalf("counter exhaustion changed retained snapshot: before=%+v after=%+v", before, after)
 				}
 				usageAfter := catalog.Usage()
