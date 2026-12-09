@@ -316,3 +316,60 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRecoversAfterGateHolderPro
 		}
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryStaleBatchAppendAfterGateHolderProcessDeath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "process-gate-crash-stale.jsonl")
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "process-gate-crash-stale", 5)
+
+	// Commit the first record after the observer has opened the repository.
+	// The observer must refresh its journal view before validating the batch.
+	writer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Append(records[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	holder := startWALJournalHelperV1(t, "holder", dir, "")
+	waitForWALJournalPathV1(t, filepath.Join(dir, "holder.ready"), 5*time.Second)
+	if err := holder.Process.Kill(); err != nil {
+		t.Fatalf("kill lifecycle gate holder: %v", err)
+	}
+	if err := holder.Wait(); err == nil {
+		t.Fatal("killed lifecycle gate holder unexpectedly exited successfully")
+	}
+
+	if err := observer.AppendBatch(records[1:]); err != nil {
+		t.Fatalf("stale observer append batch after gate holder death: %v", err)
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after stale batch append: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], record)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != len(records) {
+		t.Fatalf("journal has %d JSONL records, want %d", got, len(records))
+	}
+}
