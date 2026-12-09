@@ -194,3 +194,61 @@ func TestCancelJoinFrequencyHistogramChanges(t *testing.T) {
 		})
 	}
 }
+
+
+func TestJoinHistogramFrequencyEventCompressionMatchesBatchCancellation(t *testing.T) {
+	rng := rand.New(rand.NewSource(1495))
+	for seed := 0; seed < 3000; seed++ {
+		removedEvents := make([]uint64, rng.Intn(64))
+		addedEvents := make([]uint64, rng.Intn(64))
+		for i := range removedEvents {
+			removedEvents[i] = uint64(rng.Intn(12) + 1)
+		}
+		for i := range addedEvents {
+			addedEvents[i] = uint64(rng.Intn(12) + 1)
+		}
+
+		removedCounts := make(map[uint64]uint64)
+		addedCounts := make(map[uint64]uint64)
+		for _, frequency := range removedEvents {
+			if err := recordJoinHistogramFrequencyEvent(removedCounts, addedCounts, frequency); err != nil {
+				t.Fatalf("seed %d: record removal: %v", seed, err)
+			}
+		}
+		for _, frequency := range addedEvents {
+			if err := recordJoinHistogramFrequencyEvent(addedCounts, removedCounts, frequency); err != nil {
+				t.Fatalf("seed %d: record addition: %v", seed, err)
+			}
+		}
+
+		wantRemoved, wantAdded := cancelJoinFrequencyHistogramChanges(
+			append([]uint64(nil), removedEvents...),
+			append([]uint64(nil), addedEvents...),
+		)
+		gotRemoved := expandJoinHistogramFrequencyCounts(removedCounts)
+		gotAdded := expandJoinHistogramFrequencyCounts(addedCounts)
+		gotRemoved, gotAdded = cancelJoinFrequencyHistogramChanges(gotRemoved, gotAdded)
+		if !reflect.DeepEqual(gotRemoved, wantRemoved) || !reflect.DeepEqual(gotAdded, wantAdded) {
+			t.Fatalf("seed %d: compressed events differ: got removed=%v added=%v; want removed=%v added=%v", seed, gotRemoved, gotAdded, wantRemoved, wantAdded)
+		}
+	}
+}
+
+func TestJoinHistogramFrequencyEventCompressionChecksOverflow(t *testing.T) {
+	primary := map[uint64]uint64{5: ^uint64(0)}
+	opposing := make(map[uint64]uint64)
+	if err := recordJoinHistogramFrequencyEvent(primary, opposing, 5); err == nil {
+		t.Fatal("expected histogram event counter overflow")
+	}
+	if primary[5] != ^uint64(0) {
+		t.Fatalf("overflow changed existing counter: %d", primary[5])
+	}
+	// An opposing event cancels before the primary counter needs to grow.
+	opposing[5] = 1
+	if err := recordJoinHistogramFrequencyEvent(primary, opposing, 5); err != nil {
+		t.Fatalf("opposing event should cancel without overflow: %v", err)
+	}
+	if primary[5] != ^uint64(0) || len(opposing) != 0 {
+		t.Fatalf("unexpected counters after cancellation: primary=%v opposing=%v", primary, opposing)
+	}
+}
