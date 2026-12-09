@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -65,5 +64,4 @@ func TestFileJoinAdaptiveDecisionRepositorySkipsReloadWhenJournalUnchanged(t *te
 		t.Fatalf("refreshed history=%+v, want both records", history)
 	}
 
-	_ = fmt.Sprintf("%s", record1.WorkloadID)
 }
