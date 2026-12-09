@@ -105,6 +105,9 @@ func TestFileJoinAdaptiveDecisionRepositoryDetectsSameStampAtomicReplacement(t *
 	if err := os.Chtimes(tempPath, oldInfo.ModTime(), oldInfo.ModTime()); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(tempPath, path); err != nil {
 		t.Fatal(err)
 	}
