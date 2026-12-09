@@ -1408,6 +1408,50 @@ func BenchmarkOptimizeInnerJoinOrderChainScales(b *testing.B) {
 }
 
 
+
+func BenchmarkOptimizeInnerJoinOrderStatisticsCardinality(b *testing.B) {
+	for _, statisticCount := range []int{1, 64, 256} {
+		b.Run(fmt.Sprintf("statistics_%d", statisticCount), func(b *testing.B) {
+			const relationCount = 8
+			relations := make([]JoinOrderRelation, relationCount)
+			predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+			for relationIndex := range relations {
+				distinct := make(map[string]uint64, statisticCount+1)
+				maxFrequency := make(map[string]uint64, statisticCount+1)
+				distinct["join_key"] = 100
+				maxFrequency["join_key"] = 8
+				for statisticIndex := 0; statisticIndex < statisticCount; statisticIndex++ {
+					key := fmt.Sprintf("column_%03d", statisticIndex)
+					distinct[key] = uint64(40 + statisticIndex%31)
+					maxFrequency[key] = uint64(2 + statisticIndex%7)
+				}
+				relations[relationIndex] = JoinOrderRelation{
+					Name: fmt.Sprintf("stats_%02d", relationIndex),
+					Rows: 10000,
+					DistinctKeys: distinct,
+					MaxKeyFrequency: maxFrequency,
+				}
+				if relationIndex > 0 {
+					predicates = append(predicates, JoinOrderPredicate{
+						LeftRelation: relationIndex - 1,
+						RightRelation: relationIndex,
+						LeftKey: "join_key",
+						RightKey: "join_key",
+					})
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				if _, err := OptimizeInnerJoinOrder(relations, predicates); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+
 func TestJoinOrderStateSignatureSingletonAndEmptyMaps(t *testing.T) {
 	states := []joinOrderDPState{
 		{rows: 7},
