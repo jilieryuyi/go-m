@@ -1,3 +1,13 @@
+## P10-1367 — Join Frontier decision graph structural analysis
+
+Added opt-in `AnalyzeJoinOrderFrontierDecisionGraph`. It validates the
+schema-v1 graph before reporting node/edge totals, root/leaf/isolated node
+counts, edge-kind counts, and omitted-item counters. The analysis is
+non-mutating and does not change the graph schema or optimizer hot path.
+Tests cover topology, edge categories, truncation metadata, and invalid
+input. Go execution validation remains unverified because the previous
+Actions log download returned BlobNotFound. Details: `docs/P10-1367.md`.
+
 ## P10-1365 — Join Frontier decision graph
 
 Unified Explain schema v2 now carries a deterministic graph that merges
