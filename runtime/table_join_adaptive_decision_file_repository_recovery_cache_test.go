@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestFileJoinAdaptiveDecisionRecoveryFailedRollbackRefreshesAllRepositoryCaches(t *testing.T) {
