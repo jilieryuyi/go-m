@@ -401,3 +401,8 @@ Added a multi-instance regression covering AppendBatch after recovery repairs a 
 ## P10-1786 — Compact after recovery directory-sync failure
 
 Added a cross-instance regression where recovery repairs a torn JSONL tail but parent-directory synchronization reports an error, then a compactor with a stale empty cache applies retention. The test verifies refresh-before-compaction, exact dropped count, newest-record retention, and equivalent state after reopening. Latest Actions run: all five jobs failed, but GitHub returned empty step arrays and job-log retrieval returned 404, so no source-level cause is established. The test has not been executed locally; no test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1786.md.
+
+
+## P10-1787 — AppendBatch after compaction directory-sync failure
+
+Added a cross-instance regression for the post-rename compaction failure boundary followed by AppendBatch from a stale repository. It verifies the compactor retains sequences 4–5 before reporting an injected parent-directory sync failure, then the stale writer refreshes the replacement and appends sequences 6–7 as a batch. Reopen must show exactly the continuous suffix 4–7. The test has not been executed locally; recent Actions failures still lack retrievable job steps/logs, so no test, race, vet, fuzz, or build success is claimed. Details: docs/P10-1787.md.
