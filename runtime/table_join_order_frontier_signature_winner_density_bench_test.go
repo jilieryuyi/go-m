@@ -647,6 +647,69 @@ var joinOrderExactHistogramPlanSink JoinOrderPlan
 // BenchmarkJoinOrderExactHistogramInputSharing measures planning with caller-
 // owned exact histograms at increasing bucket cardinalities. The input maps
 // are built outside the timed loop; planning must treat them as immutable.
+// joinOrderStatsOverlayProbe models a persistent parent-plus-delta statistics
+// view. It is benchmark-only until end-to-end planner measurements justify
+// changing the production DP-state representation.
+type joinOrderStatsOverlayProbe struct {
+	parent map[string]uint64
+	delta map[string]uint64
+}
+
+func (overlay joinOrderStatsOverlayProbe) value(key string) uint64 {
+	if value, ok := overlay.delta[key]; ok { return value }
+	return overlay.parent[key]
+}
+
+func (overlay joinOrderStatsOverlayProbe) has(key string) bool {
+	if _, ok := overlay.delta[key]; ok { return true }
+	_, ok := overlay.parent[key]
+	return ok
+}
+
+func (overlay joinOrderStatsOverlayProbe) materialize() map[string]uint64 {
+	result := cloneJoinDistinctCapacity(overlay.parent, len(overlay.delta))
+	for key, value := range overlay.delta { result[key] = value }
+	return result
+}
+
+var joinOrderStatsOverlayProbeSink map[string]uint64
+var joinOrderStatsOverlayValueSink uint64
+
+func BenchmarkJoinOrderStatsCopyOnWriteVersusOverlay(b *testing.B) {
+	for _, parentSize := range []int{128, 1024, 8192} {
+		for _, updateCount := range []int{4, 16} {
+			parent := make(map[string]uint64, parentSize)
+			for i := 0; i < parentSize; i++ { parent[fmt.Sprintf("key-%05d", i)] = uint64(i + 1) }
+			delta := make(map[string]uint64, updateCount)
+			for i := 0; i < updateCount; i++ { delta[fmt.Sprintf("key-%05d", parentSize+i)] = uint64(i + 7) }
+			name := fmt.Sprintf("parent_%05d/updates_%02d", parentSize, updateCount)
+			b.Run(name+"/copy_on_write", func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					copy := cloneJoinDistinctCapacity(parent, updateCount)
+					for key, value := range delta { copy[key] = value }
+					joinOrderStatsOverlayProbeSink = copy
+				}
+			})
+			b.Run(name+"/overlay_lookup", func(b *testing.B) {
+				overlay := joinOrderStatsOverlayProbe{parent: parent, delta: delta}
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ {
+					var sum uint64
+					for key := range parent { sum += overlay.value(key) }
+					for key := range delta { sum += overlay.value(key) }
+					joinOrderStatsOverlayValueSink = sum
+				}
+			})
+			b.Run(name+"/overlay_materialize", func(b *testing.B) {
+				overlay := joinOrderStatsOverlayProbe{parent: parent, delta: delta}
+				b.ReportAllocs()
+				for i := 0; i < b.N; i++ { joinOrderStatsOverlayProbeSink = overlay.materialize() }
+			})
+		}
+	}
+}
+
 func BenchmarkJoinOrderExactHistogramInputSharing(b *testing.B) {
 	for _, bucketCount := range []int{64, 1024, 8192} {
 		relations := make([]JoinOrderRelation, 2)
