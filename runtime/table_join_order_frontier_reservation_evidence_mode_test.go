@@ -151,3 +151,46 @@ func TestJoinOrderReservationMixedEvidencePromotionPreservesWinners(t *testing.T
 		})
 	}
 }
+
+
+func TestJoinOrderReservationMixedEvidencePromotionPreservesPerKeyWinners(t *testing.T) {
+	const candidateCount = 8
+	const keyA = "mixed-evidence-key-a"
+	const keyB = "mixed-evidence-key-b"
+	states := make([]joinOrderDPState, candidateCount)
+	for index := range states {
+		state := joinOrderDPState{
+			rows: uint64(1000 + index*100),
+			work: uint64(index + 1),
+			order: []int{index},
+			distinct: map[string]uint64{
+				keyA: uint64(10 + index),
+				keyB: uint64(20 + index),
+			},
+		}
+		if index == 3 {
+			state.distinct[keyA] = 500
+		}
+		if index == 2 {
+			state.distinct[keyB] = 600
+		}
+		if index == 7 {
+			// Histogram evidence is intentionally partial: key A remains
+			// NDV-only while key B gains a skew observation.
+			state.maxFrequency = map[string]uint64{keyB: 1}
+		}
+		states[index] = state
+	}
+
+	source := joinOrderFrontierCandidateSource{
+		states: states,
+		workspace: new(joinOrderSignatureWorkspace),
+	}
+	kept := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 4, false, nil)
+	for _, index := range []int{2, 3, 7} {
+		signature := joinOrderStateSignature(states[index])
+		if _, exists := kept[signature]; !exists {
+			t.Fatalf("mixed-evidence promotion lost per-key winner candidate %d", index)
+		}
+	}
+}
