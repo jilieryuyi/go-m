@@ -39,19 +39,20 @@ func BenchmarkJoinOrderReservationWinnerOverlap(b *testing.B) {
 			}
 			states[candidateIndex] = state
 		}
-		b.Run(fmt.Sprintf("winner_spread_%03d", winnerSpread), func(b *testing.B) {
-			source := joinOrderFrontierCandidateSource{
-				states: states,
-				workspace: new(joinOrderSignatureWorkspace),
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for iteration := 0; iteration < b.N; iteration++ {
-				joinOrderFrontierReservationWinnerBenchmarkSink =
-					retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-						source, frontierLimit, true, nil,
-					)
-			}
-		})
+		ranked := make([]joinOrderDPRankedState, len(states))
+		for index, state := range states {
+			ranked[index] = joinOrderDPRankedState{state: state, signature: joinOrderStateSignature(state)}
+		}
+		for _, sourceKind := range []string{"state_backed", "ranked_precomputed"} {
+			b.Run(fmt.Sprintf("winner_spread_%03d/%s", winnerSpread, sourceKind), func(b *testing.B) {
+				source := joinOrderFrontierCandidateSource{workspace: new(joinOrderSignatureWorkspace)}
+				if sourceKind == "ranked_precomputed" { source.ranked = ranked } else { source.states = states }
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					joinOrderFrontierReservationWinnerBenchmarkSink = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, frontierLimit, true, nil)
+				}
+			})
+		}
 	}
 }
