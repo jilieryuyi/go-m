@@ -642,3 +642,8 @@ Standardized missing-required-argument handling in eight Table standard-library 
 ## P10-1861 — Table arity error consistency follow-up
 
 Extended `ErrInvalidArity` handling to Table.First, Table.Last, Table.StopFolding, Table.View, and Table.Sort. Added direct implementation regression tests. First/Last continue to preserve presence-aware optional default semantics. Details: `docs/P10-1861.md`. CI runner availability remains pending.
+
+
+## P10-1862 — Table.View callback completion across cancellation
+
+Fixed a retry-safety gap in Table.View initialization. Successful OnAccess and GetRows callback results are now committed before cancellation is surfaced to the consumer, preventing side effects or row-source resolution from being replayed on retry. Added regression tests for both callbacks canceling immediately after successful completion. Details: `docs/P10-1862.md`. CI execution remains pending runner availability.
