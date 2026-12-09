@@ -272,3 +272,46 @@ func TestFileJoinAdaptiveDecisionRepositorySerializesIndependentProcessRecoveryA
 		t.Fatalf("journal has %d JSONL records, want %d", got, len(records))
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRecoversAfterGateHolderProcessDeath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "process-gate-crash.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "process-gate-crash", 4)
+
+	holder := startWALJournalHelperV1(t, "holder", dir, "")
+	waitForWALJournalPathV1(t, filepath.Join(dir, "holder.ready"), 5*time.Second)
+
+	// The helper owns the persistent lifecycle-gate inode and is blocked while
+	// holding flock. Killing it bypasses its release closure and all defers.
+	if err := holder.Process.Kill(); err != nil {
+		t.Fatalf("kill lifecycle gate holder: %v", err)
+	}
+	if err := holder.Wait(); err == nil {
+		t.Fatal("killed lifecycle gate holder unexpectedly exited successfully")
+	}
+
+	if err := repository.AppendBatch(records); err != nil {
+		t.Fatalf("append batch after gate holder death: %v", err)
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen after append following gate holder death: %v", err)
+	}
+	history, err := reopened.Snapshot(records[0].WorkloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("history[%d]=%+v, want %+v", i, history[i], record)
+		}
+	}
+}
