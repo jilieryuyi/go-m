@@ -137,3 +137,15 @@ func TestJoinAdaptiveDecisionJournalRejectsDuplicateAndOutOfOrderExecutions(t *t
 		t.Fatal("expected out-of-order decision timestamp to be rejected")
 	}
 }
+
+
+func TestJoinAdaptiveDecisionJournalRejectsInvalidStageMapping(t *testing.T) {
+	now:=time.Date(2026,12,10,12,0,0,0,time.UTC)
+	journal:=&JoinAdaptiveDecisionJournal{}
+	base:=outcomeTestReport("base","b1",[]int{0,1,2},[]uint64{100,0})
+	candidate:=outcomeTestReport("candidate","c1",[]int{2,0,1},[]uint64{80,0})
+	candidate.Stages[0].RelationIndex=1
+	if _,err:=journal.Observe(base,candidate,now,JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins:1});err==nil {
+		t.Fatal("expected stage-to-relation mapping mismatch to be rejected")
+	}
+}
