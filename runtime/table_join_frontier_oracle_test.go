@@ -2,11 +2,12 @@ package runtime
 
 import "testing"
 
-// exhaustiveJoinOracle runs the same subset-DP recurrence with a ceiling
-// above every practical frontier for these small fixtures. It is an oracle
-// for frontier-retention regret, not a separate cost-model implementation.
+// exhaustiveJoinOracle runs the same subset-DP recurrence with a test-only
+// per-subset budget large enough to retain every candidate in these fixtures.
+// It is an oracle for frontier-retention regret, not a separate cost model.
 func exhaustiveJoinOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (JoinOrderPlan, error) {
-	return optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, nil, 1<<20)
+	return optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
+		relations, predicates, nil, 0, nil, false, nil, 1<<20)
 }
 
 func joinFrontierOracleFixture(topology string, count int) ([]JoinOrderRelation, []JoinOrderPredicate) {
