@@ -253,22 +253,61 @@ func TestAnalyzeJoinOrderFrontierDecisionGraphRejectsSelfLoop(t *testing.T) {
 }
 
 func TestBuildJoinOrderFrontierDecisionGraphOmitsSelfReferentialEdges(t *testing.T) {
-	graph := BuildJoinOrderFrontierDecisionGraph(JoinOrderFrontierExplainReport{
-		SelectedLineage: []JoinOrderFrontierLineageStep{
-			{Signature: "A", RelationIndex: 0},
-			{Signature: "A", RelationIndex: 0},
-			{Signature: "B", RelationIndex: 1},
+	ancestry := []JoinOrderFrontierCandidateAncestryStep{
+		{Signature: "A", RelationIndex: 0},
+		{Signature: "A", RelationIndex: 0},
+	}
+	tests := []struct {
+		name string
+		frontier JoinOrderFrontierExplainReport
+	}{
+		{
+			name: "selected path",
+			frontier: JoinOrderFrontierExplainReport{SelectedLineage: []JoinOrderFrontierLineageStep{
+				{Signature: "A", RelationIndex: 0}, {Signature: "A", RelationIndex: 0},
+			}},
 		},
-	})
-	if err := ValidateJoinOrderFrontierDecisionGraph(graph); err != nil {
-		t.Fatalf("builder must produce a valid graph: %v", err)
+		{
+			name: "candidate ancestry",
+			frontier: JoinOrderFrontierExplainReport{CandidateDecisions: []JoinOrderFrontierCandidateDecision{{
+				Signature: "C", ParentSignature: "B", ParentAncestry: ancestry,
+			}}},
+		},
+		{
+			name: "candidate parent",
+			frontier: JoinOrderFrontierExplainReport{CandidateDecisions: []JoinOrderFrontierCandidateDecision{{
+				Signature: "C", ParentSignature: "C",
+			}}},
+		},
+		{
+			name: "dominator ancestry",
+			frontier: JoinOrderFrontierExplainReport{CandidateDecisions: []JoinOrderFrontierCandidateDecision{{
+				Signature: "C", ParentSignature: "P", DominatedBySignature: "D",
+				DominatorAncestry: ancestry,
+			}}},
+		},
+		{
+			name: "pareto dominance",
+			frontier: JoinOrderFrontierExplainReport{CandidateDecisions: []JoinOrderFrontierCandidateDecision{{
+				Signature: "C", ParentSignature: "P", Reason: "pareto-dominated",
+				DominatedBySignature: "C",
+			}}},
+		},
 	}
-	if graph.OmittedEdges != 1 {
-		t.Fatalf("expected one self-referential edge to be omitted, got %+v", graph)
-	}
-	for _, edge := range graph.Edges {
-		if edge.FromSignature == edge.ToSignature {
-			t.Fatalf("builder emitted self-referential edge: %+v", edge)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			graph := BuildJoinOrderFrontierDecisionGraph(tt.frontier)
+			if err := ValidateJoinOrderFrontierDecisionGraph(graph); err != nil {
+				t.Fatalf("builder must produce a valid graph: %v", err)
+			}
+			if graph.OmittedEdges != 1 {
+				t.Fatalf("expected one self-referential edge to be omitted, got %+v", graph)
+			}
+			for _, edge := range graph.Edges {
+				if edge.FromSignature == edge.ToSignature {
+					t.Fatalf("builder emitted self-referential edge: %+v", edge)
+				}
+			}
+		})
 	}
 }
