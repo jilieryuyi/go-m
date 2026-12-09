@@ -1,3 +1,4 @@
+- [P10-1486 — Single-allocation frequency histogram merge](docs/P10-1486.md)
 - [P10-1485 — Reusable histogram delta scratch buffers](docs/P10-1485.md)
 - [P10-1484 — Reusable copy-on-write workspace for ordered delta batches](docs/P10-1484.md)
 - [P10-1483 — Differential verification and benchmark coverage for ordered delta batches](docs/P10-1483.md)
