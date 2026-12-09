@@ -1,3 +1,4 @@
+- [P10-1513 — Generated Join graph regret against exhaustive oracle](docs/P10-1513.md)
 - [P10-1512 — FIFO eviction heap versus sorted oracle benchmark](docs/P10-1512.md)
 - [P10-1511 — Randomized Catalog lifecycle model](docs/P10-1511.md)
 - [P10-1510 — FIFO refresh semantics and eviction planner differential](docs/P10-1510.md)
