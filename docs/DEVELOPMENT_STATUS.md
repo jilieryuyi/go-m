@@ -1664,3 +1664,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added tests for matching, unmatched feedback, deterministic decay, applied/zero-weight boundaries, immutability, invalid policies, duplicates, and malformed weights.
 - Added a guard for plans with fewer than two relations.
 - Go formatting, focused/full tests, race, vet, and benchmarks remain unexecuted; no passing test result is claimed.
+
+
+## P10-1358 — Join optimizer explain projection
+
+- Added a typed, schema-versioned explain report combining the detached table plan, Join plan fingerprint, relation order, estimated work, heuristic/fallback metadata, and per-stage optimizer evidence.
+- Each stage projects estimated rows, cardinality evidence, evidence coverage, and an optional feedback diagnostic attached only by exact stage fingerprint.
+- Added deterministic JSON serialization and detached plan cloning; this is a projection of an already selected plan and does not change optimizer decisions.
+- Added tests for stage mapping, decayed feedback, metadata projection, input immutability, deterministic JSON, and invalid plans.
+- Go formatting, focused/full tests, race, vet, and benchmarks remain unexecuted; no passing result is claimed.
