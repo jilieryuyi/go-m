@@ -1,0 +1,86 @@
+package runtime
+
+import (
+	"fmt"
+	"sync"
+)
+
+// JoinAdaptiveDecisionRepository is the durable boundary for ordered
+// per-workload optimizer decisions. Append must be atomic and idempotent for
+// an identical sequence record; conflicting records must be rejected.
+type JoinAdaptiveDecisionRepository interface {
+	Append(JoinAdaptiveDecisionRecord) error
+	Snapshot(workloadID string) ([]JoinAdaptiveDecisionRecord, error)
+}
+
+// JoinAdaptiveDecisionStore is a zero-value-ready in-memory implementation.
+// Persistent implementations can satisfy the same contract without changing
+// the optimizer journal.
+type JoinAdaptiveDecisionStore struct {
+	mu sync.RWMutex
+	byWorkload map[string][]JoinAdaptiveDecisionRecord
+}
+
+var _ JoinAdaptiveDecisionRepository = (*JoinAdaptiveDecisionStore)(nil)
+
+// Append commits one ordered decision. An exact retry of the latest record is
+// idempotent; sequence gaps, stale writes, and conflicting retries fail.
+func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord) error {
+	if store == nil {
+		return fmt.Errorf("Join adaptive decision store is nil")
+	}
+	if record.WorkloadID == "" || record.Sequence == 0 ||
+		record.IncumbentPlanID == "" || record.CandidatePlanID == "" ||
+		record.IncumbentExecutionID == "" || record.CandidateExecutionID == "" ||
+		record.IncumbentExecutionID == record.CandidateExecutionID ||
+		record.ObservedAt.IsZero() || record.Reason == "" {
+		return fmt.Errorf("Join adaptive decision record is incomplete")
+	}
+	if record.Comparison.BaselinePlanID != record.IncumbentPlanID ||
+		record.Comparison.CandidatePlanID != record.CandidatePlanID ||
+		record.Comparison.BaselineExecutionID != record.IncumbentExecutionID ||
+		record.Comparison.CandidateExecutionID != record.CandidateExecutionID {
+		return fmt.Errorf("Join adaptive decision comparison identities do not match record")
+	}
+	if record.Switched && (!record.Accepted || !record.OutcomeDecision.AcceptCandidate) {
+		return fmt.Errorf("Join adaptive decision cannot switch a rejected candidate")
+	}
+
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.byWorkload == nil {
+		store.byWorkload = make(map[string][]JoinAdaptiveDecisionRecord)
+	}
+	history := store.byWorkload[record.WorkloadID]
+	if len(history) > 0 {
+		latest := history[len(history)-1]
+		if record.Sequence == latest.Sequence {
+			if record == latest {
+				return nil
+			}
+			return fmt.Errorf("Join adaptive decision sequence %d conflicts with stored record", record.Sequence)
+		}
+		if record.Sequence != latest.Sequence+1 {
+			return fmt.Errorf("Join adaptive decision sequence %d is not the next sequence after %d", record.Sequence, latest.Sequence)
+		}
+		if record.ObservedAt.Before(latest.ObservedAt) {
+			return fmt.Errorf("Join adaptive decision timestamp precedes stored history")
+		}
+		if latest.Switched && record.IncumbentPlanID != latest.CandidatePlanID {
+			return fmt.Errorf("Join adaptive decision does not use the stored incumbent plan")
+		}
+	}
+	store.byWorkload[record.WorkloadID] = append(history, record)
+	return nil
+}
+
+// Snapshot returns a detached decision history ordered by sequence.
+func (store *JoinAdaptiveDecisionStore) Snapshot(workloadID string) ([]JoinAdaptiveDecisionRecord, error) {
+	if store == nil || workloadID == "" {
+		return nil, fmt.Errorf("Join adaptive decision snapshot requires a store and workload ID")
+	}
+	store.mu.RLock()
+	history := append([]JoinAdaptiveDecisionRecord(nil), store.byWorkload[workloadID]...)
+	store.mu.RUnlock()
+	return history, nil
+}
