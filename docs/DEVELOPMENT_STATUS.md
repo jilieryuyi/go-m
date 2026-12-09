@@ -2104,3 +2104,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 
 - Added `BenchmarkJoinOrderFrontierCardinalityReserveKeyShapes`, comparing 128 candidates with eight shared keys against 128 candidates with disjoint per-candidate keys. Both exercise the actual 48-entry bounded frontier reservation path and report allocations.
 - The benchmark is measurement infrastructure; no allocation or latency improvement is claimed until a Go runner produces samples.
+
+
+## P10-1555 — Single-lookup NDV and skew signal collection
+
+- Combined the NDV and skew winner updates in the cardinality-reservation candidate pass. For each distinct key, the implementation now loads its `keyWinners` value once, evaluates both independent signals, and writes the value back only if a winner changed.
+- The previous skew eligibility rule is retained: zero frequency, zero NDV, or zero rows cannot produce a skew candidate. Max-frequency-only keys without a corresponding NDV remain ignored.
+- Added a bounded-frontier regression that forces the highest-NDV and least-skew representatives to differ, while also protecting the smallest-row candidate.
+- This is an algorithmic reduction in per-key map accesses, not a measured speedup claim. Runtime tests and allocation/latency benchmarks remain pending a functioning Go runner.
