@@ -240,9 +240,9 @@ func TestJoinOrderReservationPrecomputedRankedSignaturesMatchReference(t *testin
 
 
 func TestJoinOrderReservationSharedWinnerIndexMembershipMatchesReference(t *testing.T) {
-	const candidateCount = 16
+	const candidateCount = 24
 	const keyCount = 24
-	const winnerSpread = 4
+	const winnerSpread = 6
 	states := make([]joinOrderDPState, candidateCount)
 	for candidateIndex := range states {
 		rows := uint64(1000)
