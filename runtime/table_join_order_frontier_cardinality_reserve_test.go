@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 	"testing"
 )
 
@@ -381,4 +383,48 @@ func TestJoinOrderFrontierContinuationSignatureDedupAcrossKeys(t *testing.T) {
 	if _, exists := got["small-row"]; !exists {
 		t.Fatalf("small-row baseline should remain retained: %#v", got)
 	}
+}
+
+
+var joinOrderFrontierSortBenchmarkSink []joinOrderDPRankedState
+
+func BenchmarkJoinOrderFrontierContinuationSort(b *testing.B) {
+	const count = 1024
+	base := make([]joinOrderDPRankedState, count)
+	for i := range base {
+		base[i] = joinOrderDPRankedState{
+			state: joinOrderDPState{work: uint64((i * 7919) % 4093), order: []int{i % 31, (i * 7) % 31}},
+			signature: fmt.Sprintf("candidate-%04d", i),
+		}
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		if left.state.work != right.state.work {
+			return left.state.work < right.state.work
+		}
+		return left.signature < right.signature
+	}
+	b.Run("sort.Slice", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			items := append([]joinOrderDPRankedState(nil), base...)
+			sort.Slice(items, func(i, j int) bool { return less(items[i], items[j]) })
+			joinOrderFrontierSortBenchmarkSink = items
+		}
+	})
+	b.Run("slices.SortFunc", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			items := append([]joinOrderDPRankedState(nil), base...)
+			slices.SortFunc(items, func(left, right joinOrderDPRankedState) int {
+				if less(left, right) {
+					return -1
+				}
+				if less(right, left) {
+					return 1
+				}
+				return 0
+			})
+			joinOrderFrontierSortBenchmarkSink = items
+		}
+	})
 }
