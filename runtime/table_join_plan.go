@@ -2871,11 +2871,21 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			var nextValueFrequency map[string]map[string]uint64
 			// Only the join-key distribution is derivable from independent
 			// per-key summaries. Other columns lose exactness after a join.
-			if exactDistributionAvailable && len(connecting) == 1 && len(factors) == 0 {
+			if exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 {
 				if len(exactDistribution) > 0 {
-					// Both identities describe the same equality-join distribution.
-					// Clone it once and share the immutable bucket map.
+					// Every connecting equality is implied by the first edge and
+					// equalities already inside the prefix. The exact distribution
+					// therefore belongs to every key identity on this equality class.
 					nextValueFrequency = joinOrderValueFrequencyForJoinedKeys(leftValueID, rightValueID, exactDistribution)
+					for _, predicateIndex := range connecting[1:] {
+						predicate := predicates[predicateIndex]
+						pLeft, pRight, _ := joinOrderPredicateKeys(predicate)
+						leftID := joinKeyID(predicate.LeftRelation, joinOrderKeyName(pLeft))
+						rightID := joinKeyID(predicate.RightRelation, joinOrderKeyName(pRight))
+						if nextValueFrequency == nil { nextValueFrequency = make(map[string]map[string]uint64) }
+						nextValueFrequency[leftID] = exactDistribution
+						nextValueFrequency[rightID] = exactDistribution
+					}
 				}
 			}
 			var nextMaxFrequency map[string]uint64
