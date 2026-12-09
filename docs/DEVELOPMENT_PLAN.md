@@ -1,3 +1,16 @@
+# P10-1661 — Reservation evidence-mode benchmarks
+
+- [x] Reuse the existing Join reservation winner benchmark conventions and allocation reporting.
+- [x] Add paired NDV-only and histogram-bearing workloads with identical candidate counts, key counts, NDV values, and designated high-NDV candidates.
+- [x] Cover 256/1,024/4,096 candidates and 32/128/512 equality keys.
+- [x] Keep fixture construction outside the timed benchmark loop and reuse the signature workspace in both modes.
+- [x] Report allocations so `go test -run '^$' -bench BenchmarkJoinOrderFrontierReservationEvidenceMode -benchmem ./runtime` can capture ns/op, B/op, and allocs/op.
+- [ ] Execute the benchmark on a functioning runner and retain raw output for comparison.
+- [ ] Capture heap profiles separately; benchmark allocation totals alone do not establish retained-heap size.
+- [ ] Run the differential reservation tests and full CI after the benchmark fixture is reviewed.
+
+No performance result is claimed by this change. The benchmark adds a reproducible comparison harness; measurements remain pending.
+
 # P10-1660 — NDV-only high-key-cardinality stress coverage
 
 - [x] Add differential coverage for 4,096 and 8,192 equality-statistics keys.
