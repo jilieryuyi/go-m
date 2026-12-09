@@ -1,4 +1,4 @@
-- [P10-1436 — Remove the CSR construction cursor allocation](docs/P10-1436.md)
+- [P10-1448 — Sparse topology plan stability matrix](docs/P10-1448.md)\n- [P10-1436 — Remove the CSR construction cursor allocation](docs/P10-1436.md)
 - [P10-1435 — Compressed predicate-pair index](docs/P10-1435.md)
 - [P10-1434 — Predicate density and parallel-edge benchmark matrix](docs/P10-1434.md)
 - [P10-1433 — Join transition work diagnostics](docs/P10-1433.md)
