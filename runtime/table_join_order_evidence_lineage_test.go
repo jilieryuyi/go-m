@@ -106,3 +106,23 @@ func TestJoinCardinalityEvidenceClassification(t *testing.T) {
 		})
 	}
 }
+
+
+func TestOptimizeInnerJoinOrderMaterializesCompoundEvidence(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "compound_left", Rows: 100, DistinctKeys: map[string]uint64{"a": 20, "b": 10}},
+		{Name: "compound_right", Rows: 80, DistinctKeys: map[string]uint64{"x": 16, "y": 8}},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "a", RightKey: "x"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "b", RightKey: "y"},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("optimize compound join: %v", err)
+	}
+	if len(plan.CardinalityEvidenceAfterStep) != 1 ||
+		plan.CardinalityEvidenceAfterStep[0] != JoinCardinalityEvidenceCompound {
+		t.Fatalf("compound plan evidence=%v, want [compound]", plan.CardinalityEvidenceAfterStep)
+	}
+}
