@@ -1,3 +1,12 @@
+# P10-1491 — Multi-seed differential validation for ordered delta batches
+
+- [x] Expand deterministic batch differential coverage to 32 independent seeds.
+- [x] Generate 96 delta positions per seed with reproducible subtest names.
+- [x] Interleave no-op deltas with mutations to exercise workspace lifecycle transitions.
+- [x] Compare batch publication against sequential detached delta application.
+- [x] Validate every published result and its generated row count.
+- [ ] Run focused/full tests, race detector, vet, and relevant benchmarks on a functioning runner.
+
 # P10-1490 — Disjoint-range fast paths for histogram additions
 
 - [x] Detect no-removal additions whose sorted range is wholly before the existing histogram.
