@@ -685,7 +685,7 @@ func TestJoinOrderReservationHighKeyCardinalityMatchesReference(t *testing.T) {
 func TestJoinOrderReservationSkewWinnerUsesIndependentBigIntOracle(t *testing.T) {
 	const candidateCount = 40
 	states := make([]joinOrderDPState, candidateCount)
-	ranked := make([]joinOrderDPRankedState, candidateCount)
+
 	for index := range states {
 		ndv := uint64(1000 + index)
 		frequency := uint64(1000 + index)
