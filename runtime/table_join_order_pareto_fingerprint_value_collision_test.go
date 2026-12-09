@@ -109,7 +109,7 @@ func TestJoinOrderNestedFingerprintPreservesOuterBucketOwnership(t *testing.T) {
 }
 
 func BenchmarkJoinOrderParetoPruningByCompatibilityDensity(b *testing.B) {
-	for _, size := range []int{64, 256} {
+	for _, size := range []int{64, 256, 1024} {
 		for _, groups := range []int{1, 16, 64} {
 			input := makeFingerprintDensityBenchmarkStates(size, groups)
 			b.Run(fmt.Sprintf("n=%d/groups=%d/pairwise", size, groups), func(b *testing.B) {
@@ -153,4 +153,64 @@ func makeFingerprintDensityBenchmarkStates(size, groupCount int) map[string]join
 		states[fmt.Sprintf("candidate-%04d", i)] = state
 	}
 	return states
+}
+
+func TestJoinOrderParetoNestedFingerprintKeepsEquivalentKeySetsTogether(t *testing.T) {
+	seed := uint64(0x8f31a2c7d94e650b)
+	next := func() uint64 {
+		seed = seed*6364136223846793005 + 1442695040888963407
+		return seed
+	}
+	for sample := 0; sample < 500; sample++ {
+		left := joinOrderDPState{
+			feedbackApplied: next()%2 == 0,
+			distinct: make(map[string]uint64),
+			maxFrequency: make(map[string]uint64),
+			valueFrequency: make(map[string]map[string]uint64),
+		}
+		right := joinOrderDPState{
+			feedbackApplied: left.feedbackApplied,
+			distinct: make(map[string]uint64),
+			maxFrequency: make(map[string]uint64),
+			valueFrequency: make(map[string]map[string]uint64),
+		}
+		for key := 0; key < 12; key++ {
+			name := fmt.Sprintf("d%d", key)
+			if next()%3 != 0 {
+				left.distinct[name] = next()%100
+				right.distinct[name] = next()%100
+			}
+			name = fmt.Sprintf("m%d", key)
+			if next()%3 != 0 {
+				left.maxFrequency[name] = next()%100
+				right.maxFrequency[name] = next()%100
+			}
+		}
+		for histogram := 0; histogram < 8; histogram++ {
+			if next()%3 == 0 {
+				continue
+			}
+			outer := fmt.Sprintf("h%d", histogram)
+			leftBuckets := make(map[string]uint64)
+			rightBuckets := make(map[string]uint64)
+			for bucket := 0; bucket < 10; bucket++ {
+				if next()%3 == 0 {
+					continue
+				}
+				key := fmt.Sprintf("b%d", bucket)
+				leftBuckets[key] = next()%100
+				rightBuckets[key] = next()%100
+			}
+			left.valueFrequency[outer] = leftBuckets
+			right.valueFrequency[outer] = rightBuckets
+		}
+		leftKey, rightKey := map[string]joinOrderDPState{"left": left, "right": right}
+		groups := buildJoinOrderParetoCompatibilityGroups(leftKey)
+		leftGroup := groups.ordered[0]
+		rightGroups := buildJoinOrderParetoCompatibilityGroups(rightKey)
+		rightGroup := rightGroups.ordered[0]
+		if leftGroup != rightGroup {
+			t.Fatalf("sample %d: identical statistic key sets split into different compatibility groups: left=%+v right=%+v", sample, leftGroup, rightGroup)
+		}
+	}
 }
