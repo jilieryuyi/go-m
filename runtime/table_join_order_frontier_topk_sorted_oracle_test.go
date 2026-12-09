@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/rand"
 	"reflect"
 	"sort"
 	"testing"
@@ -145,6 +146,40 @@ func TestJoinOrderFrontierTopKMatchesSortedOracle(t *testing.T) {
 								states: states,
 								workspace: new(joinOrderSignatureWorkspace),
 							},
+							limit, reserveBaseline, stableRank,
+						)
+						assertJoinOrderFrontierMatchesOracle(t, got, want)
+					})
+				}
+			}
+		}
+	}
+}
+
+
+// TestJoinOrderFrontierTopKPermutationInvariant verifies that bounded retention
+// is independent of candidate arrival order, not merely of forward/reverse order.
+func TestJoinOrderFrontierTopKPermutationInvariant(t *testing.T) {
+	stableRank := make([]int, 32)
+	for index := range stableRank {
+		stableRank[index] = (index * 29) % 37
+	}
+	for _, count := range []int{17, 65, 129, 257} {
+		candidates := joinOrderFrontierRetentionOracleFixture(count)
+		for _, limit := range []int{1, 4, 16, 32, 64} {
+			for _, reserveBaseline := range []bool{false, true} {
+				want := joinOrderFrontierRetentionSortedOracle(candidates, limit, reserveBaseline, stableRank)
+				for seed := int64(0); seed < 12; seed++ {
+					input := append([]joinOrderDPRankedState(nil), candidates...)
+					rng := rand.New(rand.NewSource(seed + int64(count*1000+limit*10)))
+					rng.Shuffle(len(input), func(i, j int) {
+						input[i], input[j] = input[j], input[i]
+					})
+					name := fmt.Sprintf("count-%d/limit-%d/baseline-%t/seed-%d",
+						count, limit, reserveBaseline, seed)
+					t.Run(name, func(t *testing.T) {
+						got := retainJoinOrderDPFrontierGeneratedWithStableRank(
+							joinOrderFrontierCandidateSource{ranked: input},
 							limit, reserveBaseline, stableRank,
 						)
 						assertJoinOrderFrontierMatchesOracle(t, got, want)
