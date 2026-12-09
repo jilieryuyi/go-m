@@ -1901,3 +1901,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Compare optimized and independent reference results at linear and indexed-heap frontier capacities.
 - [x] Shuffle candidate input deterministically and verify result stability and reference agreement.
 - [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
+
+
+# P10-1569 — Skew ratio arithmetic boundary oracle
+
+- [x] Add an independent `math/big` cross-product oracle for the production 192-bit skew-ratio comparator.
+- [x] Cover equal ratios, maximum uint64 operands, near-maximum operands, large powers of two, and zero-valued arithmetic boundaries.
+- [x] Add 512 deterministic mixed random comparisons, emphasizing zero, one, 32-bit, 63-bit, and maximum uint64 values.
+- [ ] Execute focused/full tests, race detector, and vet on a working Go runner.
