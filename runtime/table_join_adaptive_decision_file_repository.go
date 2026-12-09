@@ -3,6 +3,7 @@ package runtime
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -76,6 +77,22 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 	return nil
 }
 
+// acquireFileGateAndRefreshLocked coordinates this repository operation with
+// other instances/processes that use the same journal directory, then rebuilds
+// the in-memory index from the current file contents. Call with repository.mu held.
+func (repository *FileJoinAdaptiveDecisionRepository) acquireFileGateAndRefreshLocked() (func() error, error) {
+	release, err := acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(filepath.Dir(repository.path))
+	if err != nil {
+		return nil, fmt.Errorf("acquire Join adaptive decision file gate: %w", err)
+	}
+	repository.loaded = false
+	repository.store = nil
+	if err := repository.loadLocked(); err != nil {
+		return nil, errors.Join(err, release())
+	}
+	return release, nil
+}
+
 func cloneJoinAdaptiveDecisionStore(source *JoinAdaptiveDecisionStore) *JoinAdaptiveDecisionStore {
 	clone := &JoinAdaptiveDecisionStore{byWorkload: make(map[string][]JoinAdaptiveDecisionRecord)}
 	if source == nil {
@@ -98,9 +115,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) Append(record JoinAdaptive
 	}
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
-	if err := repository.loadLocked(); err != nil {
-		return err
-	}
+	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
+	if err != nil { return err }
+	defer releaseGate()
 	if record.WorkloadID != "" && record.Sequence > 0 {
 		existing, err := repository.store.Snapshot(record.WorkloadID)
 		if err != nil {
@@ -169,9 +186,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) Snapshot(workloadID string
 	}
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
-	if err := repository.loadLocked(); err != nil {
-		return nil, err
-	}
+	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
+	if err != nil { return nil, err }
+	defer releaseGate()
 	return repository.store.Snapshot(workloadID)
 }
 
@@ -208,9 +225,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) CompactWithPolicy(policy J
 	}
 	repository.mu.Lock()
 	defer repository.mu.Unlock()
-	if err := repository.loadLocked(); err != nil {
-		return 0, err
-	}
+	releaseGate, err := repository.acquireFileGateAndRefreshLocked()
+	if err != nil { return 0, err }
+	defer releaseGate()
 
 	workloads := make([]string, 0, len(repository.store.byWorkload))
 	for workloadID := range repository.store.byWorkload {
