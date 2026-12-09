@@ -1,3 +1,4 @@
+- [P10-1710 — Randomized signature workspace differential coverage](docs/P10-1710.md)
 - [P10-1709 — Signature workspace shape matrix](docs/P10-1709.md)
 - [P10-1708 — Cache sizing benchmark audit](docs/P10-1708.md)
 - [P10-1707 — Discarded-cache capacity benchmarks](docs/P10-1707.md)
