@@ -1,3 +1,4 @@
+- [P10-1628 — Cache exact Skew Reservation numerators](docs/P10-1628.md)
 - [P10-1627 — Reused-workspace reservation permutation coverage](docs/P10-1627.md)
 - [P10-1626 — Reservation winner signature benchmark](docs/P10-1626.md)
 - [P10-1625 — Memoize sparse reservation-winner signatures](docs/P10-1625.md)
