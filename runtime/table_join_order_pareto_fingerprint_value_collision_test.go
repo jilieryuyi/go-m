@@ -270,3 +270,76 @@ func BenchmarkJoinOrderParetoFingerprintAndSummaryStages(b *testing.B) {
 		})
 	}
 }
+
+
+var joinOrderParetoPruningBenchmarkSink int
+
+// TestJoinOrderParetoCostEstimateMatchesCompatibilityPartition verifies that
+// the diagnostic cost estimate and the actual compatibility builder describe
+// the same partition, including the conservative pair-count upper bound.
+func TestJoinOrderParetoCostEstimateMatchesCompatibilityPartition(t *testing.T) {
+	for _, fixture := range []struct {
+		size, groups int
+	}{{0, 1}, {1, 1}, {64, 1}, {256, 16}, {1024, 64}} {
+		states := makeFingerprintDensityBenchmarkStates(fixture.size, fixture.groups)
+		estimate := estimateJoinOrderParetoCost(states)
+		partition := buildJoinOrderParetoCompatibilityGroups(states)
+		var pairUpperBound uint64
+		maxWidth, singletonGroups := 0, 0
+		for _, keys := range partition.byKey {
+			width := len(keys)
+			if width > maxWidth { maxWidth = width }
+			if width == 1 { singletonGroups++ }
+			if width > 1 { pairUpperBound += uint64(width) * uint64(width-1) }
+		}
+		if estimate.Candidates != len(states) ||
+			estimate.CompatibilityGroups != len(partition.byKey) ||
+			estimate.PartitionedComparisonUpperBound != pairUpperBound ||
+			estimate.MaxGroupWidth != maxWidth ||
+			estimate.SingletonGroups != singletonGroups {
+			t.Fatalf("fixture n=%d groups=%d: estimate=%+v actual groups=%d pairUpperBound=%d maxWidth=%d singleton=%d",
+				fixture.size, fixture.groups, estimate, len(partition.byKey), pairUpperBound, maxWidth, singletonGroups)
+		}
+		if estimate.PartitionedComparisonUpperBound > estimate.UnpartitionedComparisonUpperBound {
+			t.Fatalf("fixture n=%d groups=%d: partition bound %d exceeds global bound %d",
+				fixture.size, fixture.groups, estimate.PartitionedComparisonUpperBound, estimate.UnpartitionedComparisonUpperBound)
+		}
+	}
+}
+
+// BenchmarkJoinOrderParetoPruningStrategies measures complete pruning passes.
+// Fixture cloning is excluded from timed work; each strategy receives an
+// identical fresh candidate set and reports its own allocations.
+func BenchmarkJoinOrderParetoPruningStrategies(b *testing.B) {
+	strategies := []struct {
+		name string
+		prune func(map[string]joinOrderDPState, *joinOrderParetoPruneStats)
+	}{
+		{name: "production_batch", prune: pruneJoinOrderDominatedStatesMeasured},
+		{name: "incremental", prune: pruneJoinOrderDominatedStatesIncremental},
+		{name: "partitioned_incremental", prune: pruneJoinOrderDominatedStatesIncrementalPartitioned},
+		{name: "adaptive", prune: func(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
+			pruneJoinOrderDominatedStatesAdaptive(states, stats)
+		}},
+	}
+	for _, size := range []int{64, 256, 1024} {
+		for _, groupCount := range []int{1, 16, 64} {
+			input := makeFingerprintDensityBenchmarkStates(size, groupCount)
+			for _, strategy := range strategies {
+				name := fmt.Sprintf("n=%d/groups=%d/%s", size, groupCount, strategy.name)
+				b.Run(name, func(b *testing.B) {
+					b.ReportAllocs()
+					sink := 0
+					for i := 0; i < b.N; i++ {
+						b.StopTimer()
+						states := cloneJoinOrderParetoTestStates(input)
+						b.StartTimer()
+						strategy.prune(states, nil)
+						sink += len(states)
+					}
+					joinOrderParetoPruningBenchmarkSink = sink
+				})
+			}
+		}
+	}
+}
