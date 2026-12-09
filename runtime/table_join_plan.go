@@ -2959,6 +2959,13 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		identity string
 	}
 	rankedPredicateScratch := make([]rankedPredicate, 0, len(predicates))
+	// Prefix equality closure depends only on the joined relation subset and
+	// the immutable predicate list, not on a DP state's cardinality/statistics
+	// signature or the order in which that subset was reached. Cache one
+	// read-only closure per subset and clone it only when testing an admission
+	// edge. This avoids rebuilding the same O(predicate-count) structure for
+	// every Pareto state retained for a subset.
+	prefixEqualityClosures := make(map[uint64]*joinOrderEqualityClosure)
 	for start, relation := range relations {
 		mask := uint64(1) << start
 		var initialValueFrequency map[string]map[string]uint64
@@ -2997,8 +3004,6 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		for _, signature := range signatures {
 			state := subsetStates[signature]
 			if len(state.order) == len(relations) { continue }
-			var prefixEqualityClosure *joinOrderEqualityClosure
-			prefixEqualityClosureBuilt := false
 			for candidate := range relations {
 			bit := uint64(1) << candidate
 			if mask&bit != 0 { continue }
@@ -3099,9 +3104,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			)
 			var redundantConnectingEqualities []bool
 			if len(connecting) > 1 {
-				if !prefixEqualityClosureBuilt {
+				prefixEqualityClosure, cached := prefixEqualityClosures[mask]
+				if !cached {
 					prefixEqualityClosure = newJoinOrderPrefixEqualityClosure(state.order, predicates)
-					prefixEqualityClosureBuilt = true
+					prefixEqualityClosures[mask] = prefixEqualityClosure
 				}
 				redundantConnectingEqualities = joinOrderRedundantConnectingEqualitiesFromPrefix(
 					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
