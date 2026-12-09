@@ -2300,3 +2300,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Checks reflexivity, pairwise antisymmetry, sampled transitivity, and exact pairwise comparator equivalence between source-backed lookup and pre-ranked candidate records.
 - The test targets a critical prerequisite for sorting compact indexes: the comparator must define a consistent ordering independent of operand direction and source representation.
 - No production code or representation changed. Validation is pending until GitHub Actions can execute Go jobs; no performance claim is made.
+
+
+## P10-1583 — Canonical frontier ordering and larger continuation benchmarks
+
+- Added `compareJoinOrderDPStateRank` for the primary work/relation-order dimensions and `compareJoinOrderDPRankedState` for the complete deterministic ordering including signature tie-breaks.
+- Reused the canonical comparator in the Top-K frontier scan and the continuation reservation path. The reservation path deliberately keeps signature generation lazy: signatures are computed only when work and stable relation order tie, preserving the previous fast path for non-tied candidates.
+- Extended `BenchmarkJoinOrderContinuationRepresentation` to 2,048, 4,096, and 8,192 candidates in addition to the existing sizes. The benchmark compares full ranked records, compact indexes, and compact indexes with source lookup.
+- The comparator-law test now exercises the production comparator instead of a test-local duplicate, so future ordering changes are checked against the same code used by frontier retention.
+- Production ordering was refactored without changing its intended precedence: estimated work, stable relation order (when supplied; otherwise local relation order), then signature.
+- Validation and performance measurements remain pending; GitHub Actions must execute the Go jobs before this change is treated as verified. No performance improvement is claimed without benchmark results.
