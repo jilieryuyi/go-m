@@ -528,6 +528,9 @@ func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64
 // inherited statistic to enforce the output-row upper bound. Initial singleton
 // states carry statistics for all relations and are not yet globally bounded.
 func joinOrderStatsNeedRowCap(state joinOrderDPState, nextRows uint64) bool {
+	if len(state.distinct) == 0 && len(state.maxFrequency) == 0 {
+		return false
+	}
 	return !state.statisticsBoundedByRows || nextRows < state.rows
 }
 
