@@ -280,3 +280,84 @@ func (journal *JoinAdaptiveDecisionJournal) Incumbent(workloadID string) (string
 	journal.mu.RUnlock()
 	return planID, planID != "", nil
 }
+
+
+// Restore replaces one workload's in-memory state from its complete ordered
+// repository history. The journal must be empty for that workload; replay
+// rejects gaps, duplicate execution evidence, timestamp regressions, and
+// broken incumbent lineage.
+func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records []JoinAdaptiveDecisionRecord) error {
+	if journal == nil || workloadID == "" {
+		return fmt.Errorf("Join adaptive decision restore requires a journal and workload ID")
+	}
+	state := &joinAdaptiveDecisionState{}
+	seenExecutions := make(map[string]struct{}, len(records))
+	for index, record := range records {
+		if record.WorkloadID != workloadID || record.Sequence != uint64(index+1) ||
+			record.ObservedAt.IsZero() || record.CandidatePlanID == "" ||
+			record.CandidateExecutionID == "" || record.IncumbentPlanID == "" {
+			return fmt.Errorf("Join adaptive decision history has invalid identity or sequence at index %d", index)
+		}
+		if index == 0 {
+			state.incumbentPlanID = record.IncumbentPlanID
+		} else {
+			previous := records[index-1]
+			if record.IncumbentPlanID != state.incumbentPlanID {
+				return fmt.Errorf("Join adaptive decision history breaks incumbent lineage at sequence %d", record.Sequence)
+			}
+			if record.ObservedAt.Before(previous.ObservedAt) {
+				return fmt.Errorf("Join adaptive decision history timestamp regresses at sequence %d", record.Sequence)
+			}
+		}
+		executionKey := record.CandidatePlanID + "\x00" + record.CandidateExecutionID
+		if _, exists := seenExecutions[executionKey]; exists {
+			return fmt.Errorf("Join adaptive decision history repeats candidate execution at sequence %d", record.Sequence)
+		}
+		seenExecutions[executionKey] = struct{}{}
+		if record.Switched {
+			if !record.Accepted || !record.OutcomeDecision.AcceptCandidate ||
+				record.CandidatePlanID == record.IncumbentPlanID {
+				return fmt.Errorf("Join adaptive decision history has invalid switch at sequence %d", record.Sequence)
+			}
+			state.incumbentPlanID = record.CandidatePlanID
+			state.lastSwitchAt = record.ObservedAt
+			state.pendingCandidateID = ""
+			state.consecutiveWins = 0
+		} else if record.ConsecutiveWins > 0 {
+			state.pendingCandidateID = record.CandidatePlanID
+			state.consecutiveWins = record.ConsecutiveWins
+		} else {
+			state.pendingCandidateID = ""
+			state.consecutiveWins = 0
+		}
+		state.lastObservedAt = record.ObservedAt
+		state.nextSequence = record.Sequence
+	}
+	state.history = append([]JoinAdaptiveDecisionRecord(nil), records...)
+	journal.mu.Lock()
+	defer journal.mu.Unlock()
+	if journal.byWorkload == nil {
+		journal.byWorkload = make(map[string]*joinAdaptiveDecisionState)
+	}
+	if _, exists := journal.byWorkload[workloadID]; exists {
+		return fmt.Errorf("Join adaptive decision workload %q is already initialized", workloadID)
+	}
+	journal.byWorkload[workloadID] = state
+	return nil
+}
+
+// RestoreFromRepository rehydrates one workload from the repository's
+// complete history before new ObserveAndPersist calls are accepted.
+func (journal *JoinAdaptiveDecisionJournal) RestoreFromRepository(
+	repository JoinAdaptiveDecisionRepository,
+	workloadID string,
+) error {
+	if repository == nil {
+		return fmt.Errorf("Join adaptive decision repository is nil")
+	}
+	records, err := repository.Snapshot(workloadID)
+	if err != nil {
+		return err
+	}
+	return journal.Restore(workloadID, records)
+}
