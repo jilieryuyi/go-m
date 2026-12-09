@@ -109,17 +109,17 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 
 	for _, decision := range frontier.CandidateDecisions {
 		parentTail := addAncestry(decision.ParentAncestry, "candidate-ancestry")
-		if parentTail == "" && decision.ParentSignature != "" {
+		if decision.ParentSignature != "" && parentTail != decision.ParentSignature {
 			parentRelation := -1
-			parentName := ""
 			if len(decision.ParentRelationOrder) > 0 {
 				parentRelation = decision.ParentRelationOrder[len(decision.ParentRelationOrder)-1]
 			}
 			addNode(JoinOrderFrontierDecisionGraphNode{
 				Signature: decision.ParentSignature, RelationIndex: parentRelation,
-				RelationName: parentName, EstimatedRows: decision.ParentEstimatedRows,
+				EstimatedRows: decision.ParentEstimatedRows,
 				EstimatedWork: decision.ParentEstimatedWork,
 			})
+			if parentTail != "" { addEdge(parentTail, decision.ParentSignature, "candidate-ancestry") }
 			parentTail = decision.ParentSignature
 		}
 		addNode(JoinOrderFrontierDecisionGraphNode{
@@ -130,7 +130,13 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 		addEdge(parentTail, decision.Signature, "candidate-parent")
 
 		dominatorTail := addAncestry(decision.DominatorAncestry, "dominator-ancestry")
-		if dominatorTail == "" { dominatorTail = decision.DominatedBySignature }
+		if decision.DominatedBySignature != "" && dominatorTail != decision.DominatedBySignature {
+			addNode(JoinOrderFrontierDecisionGraphNode{
+				Signature: decision.DominatedBySignature, RelationIndex: -1,
+			})
+			if dominatorTail != "" { addEdge(dominatorTail, decision.DominatedBySignature, "dominator-ancestry") }
+			dominatorTail = decision.DominatedBySignature
+		}
 		if decision.Reason == "pareto-dominated" {
 			addEdge(dominatorTail, decision.Signature, "pareto-dominates")
 		}
