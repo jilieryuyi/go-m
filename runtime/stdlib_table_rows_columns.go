@@ -6,7 +6,10 @@ import (
 )
 
 func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
-	if len(args) == 0 || args[0].Kind() != KindTable {
+	if len(args) == 0 {
+		return Value{}, fmt.Errorf("%w: Table.ToRows requires a table", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ToRows table: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
@@ -112,7 +115,10 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 }
 
 func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
-	if len(args) == 0 || args[0].Kind() != KindTable {
+	if len(args) == 0 {
+		return Value{}, fmt.Errorf("%w: Table.ToColumns requires a table", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ToColumns table: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
@@ -226,7 +232,10 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 }
 
 func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
-	if len(args) == 0 || args[0].Kind() != KindList {
+	if len(args) == 0 {
+		return Value{}, fmt.Errorf("%w: Table.FromRows requires rows", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
@@ -337,7 +346,10 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 }
 
 func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
-	if len(args) == 0 || args[0].Kind() != KindList {
+	if len(args) == 0 {
+		return Value{}, fmt.Errorf("%w: Table.FromColumns requires columns", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromColumns columns: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
