@@ -556,3 +556,8 @@ Added a two-repository race between per-workload compaction and a two-record app
 ## P10-1814 — Multi-workload refresh after post-rename compaction failure
 
 Added a two-workload/two-repository regression. Compaction retains each workload's latest checkpoint and then reports an injected post-rename error. A stale repository must refresh from the visible replacement before batch-appending both sequence-three continuations. A fresh open verifies each exact two-record suffix and four JSONL lines. Local tests/race/vet remain pending; CI failures still lack usable step logs. Details: docs/P10-1814.md.
+
+
+## P10-1815 — Multi-workload refresh after recovery directory-sync failure
+
+Added a two-workload regression for recovery that repairs an invalid unterminated tail, then encounters an injected directory-sync failure. The recovery instance must refresh both cached histories despite returning the durability-barrier error; retry repeats the barrier without reporting a second repair. A fresh open verifies both two-record histories and four JSONL rows. Local tests/race/vet remain pending; CI failures still lack usable step logs. Details: docs/P10-1815.md.
