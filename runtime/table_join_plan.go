@@ -183,8 +183,9 @@ func (closure *joinOrderEqualityClosure) addPredicate(predicate JoinOrderPredica
 }
 
 // newJoinOrderPrefixEqualityClosure builds only the equalities internal to an
-// already joined prefix. The returned closure is read-only when shared by DP
-// candidates; each candidate clones it before adding its admission edge.
+// already joined prefix. The optimizer treats the cached closure as a base
+// state: candidate edges are applied with rollback and the base is restored
+// before another candidate or DP state can observe it.
 func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredicate) *joinOrderEqualityClosure {
 	var prefixMask uint16
 	for _, relation := range prefix {
