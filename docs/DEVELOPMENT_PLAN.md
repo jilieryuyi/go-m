@@ -1927,3 +1927,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Preserve the existing source-backed workspace and bounded-cache paths without adding a second O(N) signature array.
 - [ ] Run the reservation reference differential, workspace-reuse tests, full runtime tests, race detector, vet, and repeated no-workspace/reused-workspace benchmarks on a functioning Go runner.
 - [ ] Confirm allocation and latency effects before making performance claims.
+
+# P10-1572 — Make sparse reservation signatures effective without Workspace
+
+- [x] Avoid `source.at` in the selected-winner signature fallback because state-backed sources eagerly encode signatures there.
+- [x] Read the source candidate directly, then memoize only missing signatures for selected indexes when no Workspace is available.
+- [x] Keep precomputed ranked signatures and Workspace-backed signatures on their existing zero-extra-map paths.
+- [x] Extend the independent reservation differential matrix to state-backed sources without Workspace.
+- [ ] Validate focused reservation tests, full runtime suite, race detector, vet, and allocation benchmarks on a functioning Go runner.
+- [ ] Confirm benchmark deltas before claiming measured performance gains.
