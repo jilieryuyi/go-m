@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -67,4 +69,102 @@ func TestFileJoinAdaptiveDecisionRepositoryCompactNoopPreservesFile(t *testing.T
 	after, err := os.ReadFile(path)
 	if err != nil { t.Fatal(err) }
 	if string(after) != string(before) { t.Fatal("no-op compaction rewrote the journal") }
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryRecoversMultiWorkloadAfterProcessDiesMidAppend(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "multi-workload-process-mid-append.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 10, 23, 55, 0, 0, time.UTC)
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 100}
+	type workloadHistory struct {
+		name string
+		journal *JoinAdaptiveDecisionJournal
+		records []JoinAdaptiveDecisionRecord
+	}
+	workloads := []workloadHistory{
+		{name: "alpha", journal: &JoinAdaptiveDecisionJournal{}},
+		{name: "beta", journal: &JoinAdaptiveDecisionJournal{}},
+	}
+	for wi := range workloads {
+		workload := &workloads[wi]
+		for i := 0; i < 2; i++ {
+			base := outcomeTestReport("base-"+workload.name, fmtDecisionID("base-"+workload.name, i), []int{0, 1, 2}, []uint64{100, 0})
+			candidate := outcomeTestReport("candidate-"+workload.name, fmtDecisionID("candidate-"+workload.name, i), []int{2, 0, 1}, []uint64{80, 0})
+			record, err := workload.journal.ObserveAndPersist(base, candidate, now.Add(time.Duration(i)*time.Minute), policy, repository)
+			if err != nil {
+				t.Fatalf("workload %s observation %d: %v", workload.name, i, err)
+			}
+			workload.records = append(workload.records, record)
+		}
+	}
+
+	// Simulate a process dying while appending alpha's second record. Beta's
+	// committed prefix must remain intact and independently recoverable.
+	payload, err := json.Marshal([]JoinAdaptiveDecisionRecord{workloads[0].records[1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := filepath.Join(dir, "multi-workload-partial-append.ready")
+	command := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+	command.Env = append(os.Environ(),
+		joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"=partial-append",
+		joinAdaptiveDecisionProcessCompactAppendBatchEnvV1+"="+string(payload),
+		"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+		"GO_M_JOIN_ADAPTIVE_PROCESS_READY_V1="+ready,
+	)
+	if err := command.Start(); err != nil {
+		t.Fatalf("start partial append process: %v", err)
+	}
+	waitForWALJournalPathV1(t, ready, 5*time.Second)
+	if err := command.Process.Kill(); err != nil {
+		t.Fatalf("kill partial append process: %v", err)
+	}
+	if err := command.Wait(); err == nil {
+		t.Fatal("partially appending process unexpectedly exited successfully")
+	}
+
+	recovery := exec.Command(os.Args[0], "-test.run=^TestJoinAdaptiveDecisionRepositoryProcessCompactAppendHelper$")
+	recovery.Env = append(os.Environ(),
+		joinAdaptiveDecisionProcessCompactAppendModeEnvV1+"=recover",
+		"GO_M_JOIN_ADAPTIVE_PROCESS_PATH_V1="+path,
+	)
+	if output, err := recovery.CombinedOutput(); err != nil {
+		t.Fatalf("recover multi-workload journal in fresh process: %v; output=%s", err, output)
+	}
+
+	batch := []JoinAdaptiveDecisionRecord{workloads[0].records[1], workloads[1].records[1]}
+	if err := repository.AppendBatch(batch); err != nil {
+		t.Fatalf("append both workload continuations after recovery: %v", err)
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen recovered multi-workload journal: %v", err)
+	}
+	for _, workload := range workloads {
+		history, err := reopened.Snapshot(workload.records[0].WorkloadID)
+		if err != nil {
+			t.Fatalf("snapshot workload %s: %v", workload.name, err)
+		}
+		if len(history) != 2 {
+			t.Fatalf("workload %s history length=%d, want 2: %+v", workload.name, len(history), history)
+		}
+		for i := range workload.records {
+			if history[i] != workload.records[i] {
+				t.Fatalf("workload %s history[%d]=%+v, want %+v", workload.name, i, history[i], workload.records[i])
+			}
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 4 {
+		t.Fatalf("journal has %d JSONL records, want 4", got)
+	}
 }
