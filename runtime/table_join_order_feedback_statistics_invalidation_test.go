@@ -133,6 +133,46 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("statistics generations A-B-C-A", func(t *testing.T) {
+		generationB := cloneJoinOrderRelationsForFeedbackTest(baseRelations)
+		generationB[0].Rows++
+		generationC := cloneJoinOrderRelationsForFeedbackTest(baseRelations)
+		generationC[0].DistinctKeys["a"]++
+
+		generations := []struct {
+			name      string
+			relations []JoinOrderRelation
+			wantApply bool
+		}{
+			{name: "A initial", relations: baseRelations, wantApply: true},
+			{name: "B", relations: generationB, wantApply: false},
+			{name: "C", relations: generationC, wantApply: false},
+			{name: "A restored", relations: baseRelations, wantApply: true},
+		}
+
+		for _, generation := range generations {
+			t.Run(generation.name, func(t *testing.T) {
+				got, err := OptimizeInnerJoinOrderWithAdaptiveFeedback(
+					generation.relations, predicates, feedback, accuracy, freshness, policy,
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.UsedHeuristic != generation.wantApply {
+					t.Fatalf("feedback applied = %t, want %t for generation %s",
+						got.UsedHeuristic, generation.wantApply, generation.name)
+				}
+				for stage, evidence := range got.CardinalityEvidenceAfterStep {
+					adjusted := evidence == JoinCardinalityEvidenceFeedbackAdjusted
+					if adjusted != generation.wantApply {
+						t.Fatalf("stage %d feedback-adjusted = %t, want %t for generation %s",
+							stage, adjusted, generation.wantApply, generation.name)
+					}
+				}
+			})
+		}
+	})
 }
 
 func cloneJoinOrderRelationsForFeedbackTest(relations []JoinOrderRelation) []JoinOrderRelation {
