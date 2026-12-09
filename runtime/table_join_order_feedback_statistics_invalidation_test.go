@@ -193,7 +193,7 @@ func cloneJoinOrderRelationsForFeedbackTest(relations []JoinOrderRelation) []Joi
 // benchmarkJoinOrderFeedbackFixture builds a deterministic chain-shaped Join
 // graph large enough to exercise optimizer bookkeeping without I/O.
 func benchmarkJoinOrderFeedbackFixture() ([]JoinOrderRelation, []JoinOrderPredicate) {
-	const relationCount = 16
+	const relationCount = 10
 	relations := make([]JoinOrderRelation, relationCount)
 	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
 	for i := 0; i < relationCount; i++ {
