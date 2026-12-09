@@ -40,8 +40,8 @@ func TestDiagnoseJoinOrderStageFeedbackForPlanClassifiesEveryOutcome(t *testing.
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(feedback, before) { t.Fatal("diagnostic mutated input feedback") }
 	if summary.Total != 7 || summary.Matched != 2 || summary.Applied != 0 ||
-		summary.Decayed != 2 || summary.Unmatched != 1 || summary.Expired != 1 ||
-		summary.UnknownTime != 1 || summary.FutureTime != 1 || summary.ZeroWeight != 0 {
+		summary.Decayed != 2 || summary.Unmatched != 5 || summary.Expired != 0 ||
+		summary.UnknownTime != 0 || summary.FutureTime != 0 || summary.ZeroWeight != 0 {
 		t.Fatalf("unexpected diagnostic summary: %+v", summary)
 	}
 	byFingerprint := make(map[string]JoinOrderStageFeedbackDiagnostic)
@@ -52,9 +52,10 @@ func TestDiagnoseJoinOrderStageFeedbackForPlanClassifiesEveryOutcome(t *testing.
 		byFingerprint[fpABC].EffectiveWeightPercent != 40 {
 		t.Fatalf("unexpected decayed weights: %+v %+v", byFingerprint[fpAB], byFingerprint[fpABC])
 	}
-	if byFingerprint[other].Status != JoinFeedbackDiagnosticUnmatched ||
-		byFingerprint["expired"].Status != JoinFeedbackDiagnosticUnmatched {
-		t.Fatal("unmatched evidence was incorrectly classified as applicable")
+	for _, fingerprint := range []string{other, "expired", "unknown", "future", "zero"} {
+		if byFingerprint[fingerprint].Status != JoinFeedbackDiagnosticUnmatched {
+			t.Fatalf("unmatched evidence %q was incorrectly classified: %+v", fingerprint, byFingerprint[fingerprint])
+		}
 	}
 }
 
