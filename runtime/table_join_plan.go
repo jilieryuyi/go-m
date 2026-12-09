@@ -2878,18 +2878,22 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		if signature, exists := selectedSignatures[index]; exists {
 			return signature
 		}
-		item := source.at(index)
+		// Read the candidate without asking the source to eagerly encode a
+		// state-backed value. That distinction matters when no workspace or
+		// bounded source-index cache exists: source.at would compute a
+		// signature before this sparse winner cache could retain it.
+		item := source.stateAt(index)
 		if item.signature == "" {
 			if source.workspace != nil {
 				item.signature = source.workspace.signature(item.state)
 			} else {
 				item.signature = joinOrderStateSignature(item.state)
 			}
-			if selectedSignatures == nil {
-				selectedSignatures = make(map[int]string, 4)
-			}
-			selectedSignatures[index] = item.signature
 		}
+		if selectedSignatures == nil {
+			selectedSignatures = make(map[int]string, 4)
+		}
+		selectedSignatures[index] = item.signature
 		return item.signature
 	}
 	candidateForIndex := func(index int, item joinOrderDPRankedState) joinOrderDPRankedState {
