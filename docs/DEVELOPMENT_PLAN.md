@@ -1462,3 +1462,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Include multiple key predicates on each relation pair.
 - [ ] Run the CSR and Adjacency stability tests in CI and verify the full runtime suite.
 - [ ] Add graph-topology permutations (chain, star, branched) to the end-to-end plan stability matrix.
+
+## P10-1448 — Sparse topology plan stability matrix
+
+- [x] Extend sparse Adjacency fallback stability coverage to chain, star, and branched trees.
+- [x] Exercise parallel key predicates on every represented relation pair.
+- [x] Compare relation order, estimated work, row estimates, and Join-key NDV estimates across predicate rotations and endpoint reversals.
+- [ ] Run the focused topology tests, full runtime suite, race detector, vet, and benchmark matrix on a functioning Go runner.
+- [ ] Add dense CSR topology variants after sparse fallback coverage is validated.
