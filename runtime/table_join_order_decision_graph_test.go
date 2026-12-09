@@ -1,0 +1,77 @@
+package runtime
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestBuildJoinOrderFrontierDecisionGraphConnectsSelectedAndRejectedPaths(t *testing.T) {
+	frontier := JoinOrderFrontierExplainReport{
+		SelectedLineage: []JoinOrderFrontierLineageStep{
+			{Signature: "S0", RelationIndex: 0, RelationName: "A", EstimatedRows: 100},
+			{Signature: "S1", RelationIndex: 1, RelationName: "B", EstimatedRows: 80, EstimatedWork: 100},
+			{Signature: "S2", RelationIndex: 2, RelationName: "C", EstimatedRows: 60, EstimatedWork: 180},
+		},
+		CandidateDecisions: []JoinOrderFrontierCandidateDecision{
+			{
+				Signature: "R1", RelationOrder: []int{0, 3}, AddedRelationIndex: 3,
+				Reason: "pareto-dominated", DominatedBySignature: "D1",
+				ParentSignature: "P1", ParentRelationOrder: []int{0},
+				ParentEstimatedRows: 100, ParentEstimatedWork: 0,
+				ParentAncestry: []JoinOrderFrontierCandidateAncestryStep{
+					{Signature: "P1", RelationIndex: 0, RelationName: "A", EstimatedRows: 100},
+				},
+				DominatorAncestry: []JoinOrderFrontierCandidateAncestryStep{
+					{Signature: "D0", RelationIndex: 1, RelationName: "B", EstimatedRows: 90},
+					{Signature: "D1", RelationIndex: 2, RelationName: "C", EstimatedRows: 70, EstimatedWork: 90},
+				},
+			},
+			{
+				Signature: "R2", RelationOrder: []int{1, 3}, AddedRelationIndex: 3,
+				Reason: "top-k-rank-cutoff", ParentSignature: "P2",
+				ParentRelationOrder: []int{1},
+			},
+		},
+	}
+	first := BuildJoinOrderFrontierDecisionGraph(frontier)
+	second := BuildJoinOrderFrontierDecisionGraph(frontier)
+	if !reflect.DeepEqual(first, second) {
+		t.Fatal("decision graph is not deterministic")
+	}
+	nodes := make(map[string]JoinOrderFrontierDecisionGraphNode)
+	for _, node := range first.Nodes { nodes[node.Signature] = node }
+	for _, signature := range []string{"S0", "S1", "S2", "P1", "D0", "D1", "R1", "P2", "R2"} {
+		if _, ok := nodes[signature]; !ok { t.Fatalf("missing graph node %q: %+v", signature, first.Nodes) }
+	}
+	edges := make(map[JoinOrderFrontierDecisionGraphEdge]bool)
+	for _, edge := range first.Edges { edges[edge] = true }
+	for _, edge := range []JoinOrderFrontierDecisionGraphEdge{
+		{FromSignature: "S0", ToSignature: "S1", Kind: "selected-path"},
+		{FromSignature: "S1", ToSignature: "S2", Kind: "selected-path"},
+		{FromSignature: "P1", ToSignature: "R1", Kind: "candidate-parent"},
+		{FromSignature: "D0", ToSignature: "D1", Kind: "dominator-ancestry"},
+		{FromSignature: "D1", ToSignature: "R1", Kind: "pareto-dominates"},
+		{FromSignature: "P2", ToSignature: "R2", Kind: "candidate-parent"},
+	} {
+		if !edges[edge] { t.Fatalf("missing graph edge %+v: %+v", edge, first.Edges) }
+	}
+	if len(first.Nodes) > first.NodeLimit || len(first.Edges) > first.EdgeLimit {
+		t.Fatalf("graph exceeded bounds: %+v", first)
+	}
+}
+
+func TestBuildJoinOrderFrontierDecisionGraphEnforcesNodeLimit(t *testing.T) {
+	frontier := JoinOrderFrontierExplainReport{
+		SelectedLineage: make([]JoinOrderFrontierLineageStep, joinOrderDecisionGraphNodeLimit+1),
+	}
+	for i := range frontier.SelectedLineage {
+		frontier.SelectedLineage[i] = JoinOrderFrontierLineageStep{
+			Signature: string(rune(0x1000+i)), RelationIndex: i,
+		}
+	}
+	graph := BuildJoinOrderFrontierDecisionGraph(frontier)
+	if len(graph.Nodes) != joinOrderDecisionGraphNodeLimit ||
+		graph.OmittedNodes != 1 || len(graph.Edges) > graph.EdgeLimit {
+		t.Fatalf("node limit not enforced: nodes=%d omitted=%d edges=%d", len(graph.Nodes), graph.OmittedNodes, len(graph.Edges))
+	}
+}
