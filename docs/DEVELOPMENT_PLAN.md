@@ -1,3 +1,11 @@
+# P10-1649 — Hoist histogram detection out of the equality-key loop
+
+- [x] Load the candidate's maxFrequency map and evaluate its presence once per candidate.
+- [x] Reuse the local map reference for per-key frequency lookups.
+- [x] Keep the NDV-only path free of per-key map-presence checks and preserve the existing winner comparison logic.
+- [ ] Execute focused differential tests and the NDV-only benchmark matrix on a functioning Go runner.
+- [ ] Compare benchmark results before attributing a measured speedup.
+
 # P10-1648 — NDV-only winner collection fast path
 
 - [x] Detect candidates with no frequency statistics once per candidate rather than probing maxFrequency for every distinct key.
