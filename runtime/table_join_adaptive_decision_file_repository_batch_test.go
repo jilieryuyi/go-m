@@ -570,3 +570,111 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoverySyncFailuresRemainRetryable(t
 		})
 	}
 }
+
+
+// joinAdaptiveDecisionAppendLifecycleFaultFile injects sync and close errors
+// while retaining the real descriptor's write, seek, and truncate behavior.
+type joinAdaptiveDecisionAppendLifecycleFaultFile struct {
+	joinAdaptiveDecisionAppendFile
+	syncCalls int
+	firstSyncErr error
+	closeErr error
+}
+
+func (file *joinAdaptiveDecisionAppendLifecycleFaultFile) Sync() error {
+	file.syncCalls++
+	if file.syncCalls == 1 && file.firstSyncErr != nil {
+		return file.firstSyncErr
+	}
+	return file.joinAdaptiveDecisionAppendFile.Sync()
+}
+
+func (file *joinAdaptiveDecisionAppendLifecycleFaultFile) Close() error {
+	closeErr := file.joinAdaptiveDecisionAppendFile.Close()
+	return errors.Join(closeErr, file.closeErr)
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendSyncFailureRollsBackBeforeReturning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "append-sync-failure.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := makeAppendCloneFixture(t, "append-sync-failure", 1)[0]
+	if err := repository.Append(baseline); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	injected := fmt.Errorf("injected append sync failure")
+	repository.appendJournalBytes = func(file joinAdaptiveDecisionAppendFile, payload []byte) (os.FileInfo, error) {
+		fault := &joinAdaptiveDecisionAppendLifecycleFaultFile{
+			joinAdaptiveDecisionAppendFile: file,
+			firstSyncErr: injected,
+		}
+		return appendJoinAdaptiveDecisionBytesWithInfo(fault, payload)
+	}
+	next := makeAppendCloneFixture(t, "append-sync-failure", 2)[1]
+	if err := repository.Append(next); err == nil || !strings.Contains(err.Error(), injected.Error()) {
+		t.Fatalf("append error=%v, want injected sync failure", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatalf("failed append changed journal bytes: got %d bytes, want %d", len(after), len(before))
+	}
+	history, err := repository.Snapshot(baseline.WorkloadID)
+	if err != nil || len(history) != 1 || history[0] != baseline {
+		t.Fatalf("history after sync rollback=%+v, err=%v", history, err)
+	}
+}
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendCloseFailureCanBeRetried(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "append-close-failure.jsonl")
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := makeAppendCloneFixture(t, "append-close-failure", 1)[0]
+	injected := fmt.Errorf("injected append close failure")
+	repository.appendJournalBytes = func(file joinAdaptiveDecisionAppendFile, payload []byte) (os.FileInfo, error) {
+		fault := &joinAdaptiveDecisionAppendLifecycleFaultFile{
+			joinAdaptiveDecisionAppendFile: file,
+			closeErr: injected,
+		}
+		return appendJoinAdaptiveDecisionBytesWithInfo(fault, payload)
+	}
+	if err := repository.Append(record); err == nil || !strings.Contains(err.Error(), injected.Error()) {
+		t.Fatalf("append error=%v, want injected close failure", err)
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if countJoinAdaptiveDecisionJSONLLines(contents) != 1 {
+		t.Fatalf("durable append line count=%d, want 1", countJoinAdaptiveDecisionJSONLLines(contents))
+	}
+
+	// The append reached disk before Close reported failure. A retry must
+	// refresh the repository view and recognize the record as an exact retry.
+	repository.appendJournalBytes = nil
+	if err := repository.Append(record); err != nil {
+		t.Fatalf("retry after close failure: %v", err)
+	}
+	contents, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if countJoinAdaptiveDecisionJSONLLines(contents) != 1 {
+		t.Fatalf("retry duplicated the committed record: line count=%d", countJoinAdaptiveDecisionJSONLLines(contents))
+	}
+	history, err := repository.Snapshot(record.WorkloadID)
+	if err != nil || len(history) != 1 || history[0] != record {
+		t.Fatalf("history after close retry=%+v, err=%v", history, err)
+	}
+}
