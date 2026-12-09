@@ -626,8 +626,7 @@ func TestJoinOrderReservationHighKeyCardinalityMatchesReference(t *testing.T) {
 		for _, keyCount := range []int{32, 128, 256} {
 			t.Run(fmt.Sprintf("candidates_%d/keys_%d", candidateCount, keyCount), func(t *testing.T) {
 				states := make([]joinOrderDPState, candidateCount)
-				ranked := make([]joinOrderDPRankedState, candidateCount)
-				for candidateIndex := range states {
+							for candidateIndex := range states {
 					rows := uint64(100000 + candidateIndex*17)
 					state := joinOrderDPState{
 						work: uint64(1 + (candidateIndex*37)%candidateCount),
