@@ -66,8 +66,18 @@ func (store *JoinAdaptiveDecisionStore) Append(record JoinAdaptiveDecisionRecord
 		if record.ObservedAt.Before(latest.ObservedAt) {
 			return fmt.Errorf("Join adaptive decision timestamp precedes stored history")
 		}
-		if latest.Switched && record.IncumbentPlanID != latest.CandidatePlanID {
+		effectiveIncumbent := latest.IncumbentPlanID
+		if latest.Switched {
+			effectiveIncumbent = latest.CandidatePlanID
+		}
+		if record.IncumbentPlanID != effectiveIncumbent {
 			return fmt.Errorf("Join adaptive decision does not use the stored incumbent plan")
+		}
+		for _, previous := range history {
+			if previous.CandidatePlanID == record.CandidatePlanID &&
+				previous.CandidateExecutionID == record.CandidateExecutionID {
+				return fmt.Errorf("Join adaptive decision repeats candidate execution evidence")
+			}
 		}
 	}
 	store.byWorkload[record.WorkloadID] = append(history, record)
