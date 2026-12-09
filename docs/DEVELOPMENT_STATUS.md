@@ -1,3 +1,7 @@
+## P10-1532 — Fuzz equivalence for Join-order Pareto summaries
+
+Added a bounded fuzz target comparing summary-assisted DP-state dominance with the exact measured predicate in both directions. Generated states vary sparse/empty statistic maps, nested histograms, zero-valued entries, and feedback/accuracy lineage. Added a dedicated one-minute CI fuzz campaign. Actions still fails before runner allocation (`runner_id=0`, zero executed steps), so compilation and all test/benchmark results remain unverified. Details: docs/P10-1532.md.
+
 ## P10-1531 — Fuzz coverage for single-frequency histogram merge
 
 Added a bounded fuzz target that compares compact-count single-frequency merges with the expanded-event reference implementation, seeded with empty, repeated, and mixed-frequency inputs. Added a dedicated one-minute GitHub Actions fuzz campaign. Runner allocation is still failing before any steps execute (`runner_id=0`), so compilation and all test/benchmark results remain unverified. Details: docs/P10-1531.md.
