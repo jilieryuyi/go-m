@@ -456,3 +456,73 @@ func TestJoinOrderAccuracyTrackerSeparatesStatisticsGenerations(t *testing.T) {
 		t.Fatal("restored tracker accepted a duplicate execution ID")
 	}
 }
+
+
+func TestAccuracyTrackerDoesNotApplyOldStatisticsFeedbackToNewPlan(t *testing.T) {
+	relations, predicates, oldPlan, planID := accuracyFixture(t)
+	tracker, err := NewJoinOrderAccuracyTracker(8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldExecution, err := NewJoinExecutionFeedbackForExecution(
+		planID, "old-statistics-execution", oldPlan.EstimatedRowsAfterStep,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tracker.Observe(planID, relations, predicates, oldPlan, oldExecution); err != nil {
+		t.Fatal(err)
+	}
+
+	oldStages := make([]JoinOrderStageFeedback, len(oldPlan.EstimatedRowsAfterStep))
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	for stage := range oldStages {
+		fingerprint, fingerprintErr := joinOrderStageFingerprint(
+			relations, predicates, oldPlan.RelationOrder[:stage+2],
+		)
+		if fingerprintErr != nil {
+			t.Fatal(fingerprintErr)
+		}
+		oldStages[stage] = JoinOrderStageFeedback{
+			StageFingerprint: fingerprint,
+			SampleCount:      100,
+			ObservedRows:     ^uint64(0) / 4,
+			WeightPercent:    100,
+			ObservedAt:       now,
+		}
+	}
+
+	changed := make([]JoinOrderRelation, len(relations))
+	for i, relation := range relations {
+		changed[i] = relation
+		changed[i].DistinctKeys = cloneJoinDistinct(relation.DistinctKeys)
+		changed[i].Rows += uint64(500 + i*211)
+	}
+	changedPlan, err := OptimizeInnerJoinOrder(changed, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := JoinOrderAdaptiveFeedbackPolicy{
+		MinAccuracySamples:                1,
+		MaxMeanAbsoluteErrorPercent:       100,
+		MaxP95AbsoluteErrorPercent:        100,
+		MaxMaximumAbsoluteErrorPercent:    100,
+		MaxEstimatedWorkRegressionPercent: 10000,
+	}
+	freshness := JoinOrderStageFeedbackPolicy{Now: now, MaxAge: time.Hour}
+
+	got, err := OptimizeInnerJoinOrderWithAccuracyTracker(
+		changed, predicates, oldStages, tracker, freshness, policy,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got.RelationOrder) != fmt.Sprint(changedPlan.RelationOrder) ||
+		got.EstimatedWork != changedPlan.EstimatedWork {
+		t.Fatalf("old-statistics feedback influenced new plan: got order=%v work=%d, baseline order=%v work=%d",
+			got.RelationOrder, got.EstimatedWork, changedPlan.RelationOrder, changedPlan.EstimatedWork)
+	}
+	if got.FeedbackRejectedReason != "" {
+		t.Fatalf("unmatched old feedback should be ignored, not reported as a rejected candidate: %q", got.FeedbackRejectedReason)
+	}
+}
