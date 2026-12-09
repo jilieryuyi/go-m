@@ -1,3 +1,12 @@
+# P10-1450 — Mutually exclusive Join predicate indexes
+
+- [x] Count relation degrees during predicate validation without allocating adjacency slices.
+- [x] Build CSR only for dense graphs and adjacency lists only for sparse graphs.
+- [x] Reuse the selected index for graph connectivity validation.
+- [x] Expose index-build diagnostics and assert that exactly one index family is built.
+- [ ] Run focused optimizer tests, full tests, race detector, vet, and benchmark matrix on a functioning Go runner.
+- [ ] Measure full build-plus-query cost and repeated-query amortization before changing the density threshold.
+
 # P10-1157 — Fail-closed snapshot load path validation
 
 - [x] Make Load reject unsafe symlink/non-regular snapshot slots even when the peer is valid.
