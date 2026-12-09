@@ -12,7 +12,21 @@ import (
 type JoinExecutionFeedbackStore struct {
 	mu sync.RWMutex
 	byPlan map[string]map[string]JoinExecutionFeedback
-	version uint64
+	versions [joinExecutionFeedbackStoreVersionSlots]uint64
+}
+
+const joinExecutionFeedbackStoreVersionSlots = 64
+
+// joinExecutionFeedbackStoreVersionSlot maps a plan to a bounded generation
+// slot. Collisions may cause harmless extra retries, while unrelated plans
+// usually avoid invalidating one another without retaining per-plan tombstones.
+func joinExecutionFeedbackStoreVersionSlot(planID string) uint8 {
+	var hash uint32 = 2166136261
+	for i := 0; i < len(planID); i++ {
+		hash ^= uint32(planID[i])
+		hash *= 16777619
+	}
+	return uint8(hash % joinExecutionFeedbackStoreVersionSlots)
 }
 
 // Add inserts one execution observation. Repeating an identical execution is
@@ -43,7 +57,7 @@ func (store *JoinExecutionFeedbackStore) Add(feedback JoinExecutionFeedback) (bo
 		return false, fmt.Errorf("Join execution ID %q for plan %q already exists with different evidence", candidate.ExecutionID, candidate.PlanID)
 	}
 	executions[candidate.ExecutionID] = candidate
-	store.version++
+	store.versions[joinExecutionFeedbackStoreVersionSlot(candidate.PlanID)]++
 	return true, nil
 }
 
@@ -77,7 +91,8 @@ func (store *JoinExecutionFeedbackStore) Retain(
 	}
 	for {
 		store.mu.RLock()
-		version := store.version
+		slot := joinExecutionFeedbackStoreVersionSlot(planID)
+		version := store.versions[slot]
 		executions := store.byPlan[planID]
 		samples := make([]JoinExecutionFeedback, 0, len(executions))
 		for _, feedback := range executions {
@@ -95,7 +110,7 @@ func (store *JoinExecutionFeedbackStore) Retain(
 		}
 
 		store.mu.Lock()
-		if store.version != version {
+		if store.versions[slot] != version {
 			store.mu.Unlock()
 			continue
 		}
@@ -107,7 +122,7 @@ func (store *JoinExecutionFeedbackStore) Retain(
 			}
 			store.byPlan[planID] = retained
 		}
-		store.version++
+		store.versions[slot]++
 		store.mu.Unlock()
 		return result, nil
 	}
@@ -247,7 +262,15 @@ func (store *JoinExecutionFeedbackStore) AddBatch(batch []JoinExecutionFeedback)
 		inserted++
 	}
 	if inserted > 0 {
-		store.version++
+		var changed [joinExecutionFeedbackStoreVersionSlots]bool
+		for _, candidate := range candidates {
+			changed[joinExecutionFeedbackStoreVersionSlot(candidate.PlanID)] = true
+		}
+		for slot, didChange := range changed {
+			if didChange {
+				store.versions[slot]++
+			}
+		}
 	}
 	return inserted, nil
 }
@@ -264,7 +287,7 @@ func (store *JoinExecutionFeedbackStore) Delete(planID, executionID string) (boo
 		return false, nil
 	}
 	delete(executions, executionID)
-	store.version++
+	store.versions[joinExecutionFeedbackStoreVersionSlot(planID)]++
 	if len(executions) == 0 {
 		delete(store.byPlan, planID)
 	}
@@ -281,7 +304,7 @@ func (store *JoinExecutionFeedbackStore) ClearPlan(planID string) (int, error) {
 	count := len(store.byPlan[planID])
 	delete(store.byPlan, planID)
 	if count > 0 {
-		store.version++
+		store.versions[joinExecutionFeedbackStoreVersionSlot(planID)]++
 	}
 	return count, nil
 }
