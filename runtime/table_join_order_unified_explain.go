@@ -48,6 +48,12 @@ func BuildJoinOrderExplainReportWithFrontier(
 		if frontier.CandidateDecisions[i].RelationOrder != nil {
 			frontierCopy.CandidateDecisions[i].RelationOrder = append([]int{}, frontier.CandidateDecisions[i].RelationOrder...)
 		}
+		if frontier.CandidateDecisions[i].ParentRelationOrder != nil {
+			frontierCopy.CandidateDecisions[i].ParentRelationOrder = append([]int{}, frontier.CandidateDecisions[i].ParentRelationOrder...)
+		}
+		if frontier.CandidateDecisions[i].PredicateIndexes != nil {
+			frontierCopy.CandidateDecisions[i].PredicateIndexes = append([]int{}, frontier.CandidateDecisions[i].PredicateIndexes...)
+		}
 	}
 	if frontier.SelectedLineage != nil {
 		frontierCopy.SelectedLineage = make([]JoinOrderFrontierLineageStep, len(frontier.SelectedLineage))
