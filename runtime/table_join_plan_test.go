@@ -1663,6 +1663,44 @@ func TestJoinOrderStateSignatureSingletonAndEmptyMaps(t *testing.T) {
 }
 
 
+func TestJoinOrderStateSignatureWorkspaceReuseMatchesFreshEncoding(t *testing.T) {
+	workspace := new(joinOrderSignatureWorkspace)
+	states := []joinOrderDPState{
+		{
+			rows: 91,
+			distinct: map[string]uint64{"z": 3, "a": 7, "m": 5},
+			maxFrequency: map[string]uint64{"z": 11, "extra": 2, "a": 13},
+			valueFrequency: map[string]map[string]uint64{
+				"z": {"b": 4, "a": 7}, "a": {"x": 3, "w": 4}, "m": {"only": 5},
+			},
+		},
+		{
+			rows: 17,
+			distinct: map[string]uint64{"single": 2},
+			maxFrequency: map[string]uint64{"single": 9},
+			valueFrequency: map[string]map[string]uint64{"single": {"one": 17}},
+		},
+		{rows: 0},
+		{
+			rows: 33,
+			distinct: map[string]uint64{"b": 4, "a": 6},
+			maxFrequency: map[string]uint64{"orphan": 3},
+			valueFrequency: map[string]map[string]uint64{"q": {"v2": 8, "v1": 9}, "p": {"v3": 16}},
+		},
+	}
+	for index, state := range states {
+		want := joinOrderStateSignature(state)
+		for repeat := 0; repeat < 3; repeat++ {
+			if got := workspace.signature(state); got != want {
+				t.Fatalf("state %d repeat %d workspace signature differs from fresh encoding", index, repeat)
+			}
+		}
+	}
+	if len(workspace.keys) != 0 || len(workspace.values) != 0 {
+		t.Fatalf("workspace retained live string references: keys=%v values=%v", workspace.keys, workspace.values)
+	}
+}
+
 func BenchmarkOptimizeInnerJoinOrderTopologyScales(b *testing.B) {
 	for _, topology := range []string{"star", "sparse"} {
 		for _, relationCount := range []int{8, 10, 12} {
