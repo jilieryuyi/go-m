@@ -3015,7 +3015,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	inlineSelectedSignatureCount := 0
 	var selectedSignatures map[int]string
 	signatureForItem := func(index int, item joinOrderDPRankedState) string {
-	for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
+		for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
 			entry := inlineSelectedSignatures[cacheIndex]
 			if entry.index == index {
 				return entry.value
@@ -3024,41 +3024,41 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 		if signature, exists := selectedSignatures[index]; exists {
 			return signature
 		}
-	// Prefer signatures already owned by the source. In particular,
-	// the bounded source-index cache is populated during the first
-	// retention pass and must remain reusable here.
-	if item.signature != "" {
+		// Prefer signatures already owned by the source. In particular,
+		// the bounded source-index cache is populated during the first
+		// retention pass and must remain reusable here.
+		if item.signature != "" {
 			return item.signature
 		}
-	if source.signatureCache != nil {
-		return source.at(index).signature
-	}
-	// Large state-backed sources intentionally avoid an O(N) cache.
-	// Memoize only selected winners, regardless of whether their first
-	// signature is produced by the reusable workspace or a fresh encoder.
-	if source.workspace != nil {
-		item.signature = source.workspace.signature(item.state)
-	} else {
-		item.signature = joinOrderStateSignature(item.state)
-	}
-	if inlineSelectedSignatureCount < len(inlineSelectedSignatures) {
-		inlineSelectedSignatures[inlineSelectedSignatureCount] = indexedSelectedSignature{
-			index: index,
-			value: item.signature,
+		if source.signatureCache != nil {
+			return source.at(index).signature
 		}
-		inlineSelectedSignatureCount++
+		// Large state-backed sources intentionally avoid an O(N) cache.
+		// Memoize only selected winners, regardless of whether their first
+		// signature is produced by the reusable workspace or a fresh encoder.
+		if source.workspace != nil {
+			item.signature = source.workspace.signature(item.state)
+		} else {
+			item.signature = joinOrderStateSignature(item.state)
+		}
+		if inlineSelectedSignatureCount < len(inlineSelectedSignatures) {
+			inlineSelectedSignatures[inlineSelectedSignatureCount] = indexedSelectedSignature{
+				index: index,
+				value: item.signature,
+			}
+			inlineSelectedSignatureCount++
+			return item.signature
+		}
+		if selectedSignatures == nil {
+			selectedSignatures = make(map[int]string)
+			for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
+				entry := inlineSelectedSignatures[cacheIndex]
+				selectedSignatures[entry.index] = entry.value
+			}
+		}
+		selectedSignatures[index] = item.signature
 		return item.signature
 	}
-	if selectedSignatures == nil {
-		selectedSignatures = make(map[int]string)
-		for cacheIndex := 0; cacheIndex < inlineSelectedSignatureCount; cacheIndex++ {
-			entry := inlineSelectedSignatures[cacheIndex]
-			selectedSignatures[entry.index] = entry.value
-		}
-	}
-	selectedSignatures[index] = item.signature
-	return item.signature
-}
 	candidateForIndex := func(index int, item joinOrderDPRankedState) joinOrderDPRankedState {
 		if item.signature == "" {
 			item.signature = signatureForItem(index, item)
