@@ -2900,19 +2900,26 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 
 	// A bounded frontier may not have room for every key's preferred NDV
 	// continuation. Deduplicate per-key winners, then admit them by the same
-	// stable candidate ranking used by the work frontier.
-	bySignature := make(map[string]joinOrderDPRankedState, len(byKey))
-	for _, winners := range byKey {
-		if !winners.hasHighest {
-			continue
-		}
-		candidate := winners.highest
+	// stable candidate ranking used by the work frontier. Store slice indexes
+	// rather than full ranked states in the signature map: the candidate slice
+	// is the sole owner of these temporary records.
+	bySignature := make(map[string]int, len(byKey))
+	continuations := make([]joinOrderDPRankedState, 0, len(byKey))
+	appendUniqueContinuation := func(candidate joinOrderDPRankedState) {
 		candidate.signature = signatureOf(candidate)
-		bySignature[candidate.signature] = candidate
-	}
-	continuations := make([]joinOrderDPRankedState, 0, len(bySignature))
-	for _, candidate := range bySignature {
+		if index, exists := bySignature[candidate.signature]; exists {
+			// Preserve the existing last-winner behavior for duplicate
+			// signatures while avoiding another full state value in the map.
+			continuations[index] = candidate
+			return
+		}
+		bySignature[candidate.signature] = len(continuations)
 		continuations = append(continuations, candidate)
+	}
+	for _, winners := range byKey {
+		if winners.hasHighest {
+			appendUniqueContinuation(winners.highest)
+		}
 	}
 	sort.Slice(continuations, func(i, j int) bool {
 		return less(continuations[i], continuations[j])
@@ -2922,20 +2929,14 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	}
 
 	// Preserve one low-skew continuation per future equality key. Reuse the
-	// signature-dedup map and candidate slice from the NDV pass instead of
+	// signature-index map and candidate slice from the NDV pass instead of
 	// allocating a second map/slice pair for the skew pass.
 	clear(bySignature)
 	continuations = continuations[:0]
 	for _, winners := range byKey {
-		if !winners.hasLeastSkew {
-			continue
+		if winners.hasLeastSkew {
+			appendUniqueContinuation(winners.leastSkew)
 		}
-		candidate := winners.leastSkew
-		candidate.signature = signatureOf(candidate)
-		bySignature[candidate.signature] = candidate
-	}
-	for _, candidate := range bySignature {
-		continuations = append(continuations, candidate)
 	}
 	sort.Slice(continuations, func(i, j int) bool {
 		return less(continuations[i], continuations[j])
