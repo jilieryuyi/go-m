@@ -1598,3 +1598,34 @@ func TestJoinOrderDPHistoryMaterializesSkewExactness(t *testing.T) {
 		t.Fatalf("history metrics mismatch: ratios=%v exact=%v heuristic=%v", ratios, exact, heuristic)
 	}
 }
+
+
+// The same provenance rule must hold when the later equality predicates are
+// written with the candidate relation on the left. Predicate orientation is
+// syntax, not evidence that the original source joint distribution survived.
+func TestOptimizeInnerJoinOrderDoesNotReuseSourceJointNDVAfterPrefixJoinReversed(t *testing.T) {
+	makeRelation := func(name string, keys map[string]uint64) JoinOrderRelation {
+		return JoinOrderRelation{Name: name, Rows: 100, DistinctKeys: keys}
+	}
+	const joint = "region\x1fsegment"
+	relations := []JoinOrderRelation{
+		makeRelation("a", map[string]uint64{"id": 100}),
+		makeRelation("b", map[string]uint64{"id": 100, "region": 10, "segment": 10, joint: 50}),
+		makeRelation("c", map[string]uint64{"region": 10, "segment": 10, joint: 50}),
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id"},
+		{LeftRelation: 2, RightRelation: 1, LeftKey: "region", RightKey: "region"},
+		{LeftRelation: 2, RightRelation: 1, LeftKey: "segment", RightKey: "segment"},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.EstimatedRowsAfterStep) != 2 {
+		t.Fatalf("expected two join steps, got %v", plan.EstimatedRowsAfterStep)
+	}
+	if got, want := plan.EstimatedRowsAfterStep[1], uint64(100); got != want {
+		t.Fatalf("reversed multi-stage predicates reused stale joint NDV: got %d, want %d (order %v)", got, want, plan.RelationOrder)
+	}
+}
