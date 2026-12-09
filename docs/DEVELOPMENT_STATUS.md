@@ -526,3 +526,8 @@ P10-1807 follow-up: extended the post-rename process-death regression beyond ini
 ## P10-1808 — Independent multi-workload compaction across restart
 
 Added an interleaved two-workload regression covering per-workload retention, reopen, independent next-sequence appends, a second compaction, and final reopen/checkpoint verification. See `docs/P10-1808.md`.
+
+
+## P10-1809 — Cross-process multi-workload journal lifecycle
+
+Added a Linux subprocess regression covering interleaved two-workload batch append, compaction, recovery, and fresh-instance verification. Each workload must retain its own ordered suffix and checkpoint. See `docs/P10-1809.md`.
