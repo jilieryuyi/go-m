@@ -967,7 +967,7 @@ func TestJoinOrderStageFingerprintsMatchOracleAcrossRelationPermutations(t *test
 		{0, 1, 2}, {0, 2, 1}, {1, 0, 2},
 		{1, 2, 0}, {2, 0, 1}, {2, 1, 0},
 	}
-	for orderIndex, order := range orders {
+	for _, order := range orders {
 		for reverse := 0; reverse < 2; reverse++ {
 			orderedPredicates := append([]JoinOrderPredicate(nil), predicates...)
 			if reverse == 1 {
@@ -992,7 +992,6 @@ func TestJoinOrderStageFingerprintsMatchOracleAcrossRelationPermutations(t *test
 				}
 			}
 		}
-		_ = orderIndex
 	}
 }
 
