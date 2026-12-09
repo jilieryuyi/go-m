@@ -271,6 +271,12 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 
 
 
+func compareUint64Descending(a, b uint64) int {
+	if a > b { return -1 }
+	if a < b { return 1 }
+	return 0
+}
+
 // mergeJoinFrequencyHistogram incrementally updates a descending histogram.
 // Existing frequencies belonging to changed tokens are removed as a multiset;
 // only the replacement frequencies are sorted before a linear merge.
@@ -278,16 +284,8 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 	if len(removed) == 0 && len(added) == 0 {
 		return existing
 	}
-	slices.SortFunc(removed, func(a, b uint64) int {
-		if a > b { return -1 }
-		if a < b { return 1 }
-		return 0
-	})
-	slices.SortFunc(added, func(a, b uint64) int {
-		if a > b { return -1 }
-		if a < b { return 1 }
-		return 0
-	})
+	slices.SortFunc(removed, compareUint64Descending)
+	slices.SortFunc(added, compareUint64Descending)
 	if len(removed) == len(added) {
 		equal := true
 		for i := range removed {
