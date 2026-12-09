@@ -68,3 +68,48 @@ func BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkJoinOrderFrontierReservationBoundedSignatureCache measures the
+// adaptive cache boundary around a fixed frontier limit. Candidate sets up to
+// twice the limit can reuse signatures from the first pass; larger sets keep
+// the sparse-winner second-pass strategy.
+func BenchmarkJoinOrderFrontierReservationBoundedSignatureCache(b *testing.B) {
+	const frontierLimit = 32
+	for _, candidateCount := range []int{33, 48, 64, 65, 96, 128} {
+		for _, workspaceMode := range []string{"reused_workspace", "no_workspace"} {
+			b.Run(fmt.Sprintf("candidates_%03d/%s", candidateCount, workspaceMode), func(b *testing.B) {
+				states := make([]joinOrderDPState, candidateCount)
+				for candidateIndex := range states {
+					rows := uint64(10000 + candidateIndex)
+					states[candidateIndex] = joinOrderDPState{
+						rows: rows,
+						work: uint64(candidateIndex + 1),
+						order: []int{candidateIndex},
+						distinct: map[string]uint64{
+							"customer": uint64(100 + candidateIndex),
+							"region": uint64(50 + candidateIndex),
+						},
+						maxFrequency: map[string]uint64{
+							"customer": uint64(10 + candidateIndex),
+							"region": uint64(5 + candidateIndex),
+						},
+					}
+				}
+				var workspace *joinOrderSignatureWorkspace
+				if workspaceMode == "reused_workspace" {
+					workspace = new(joinOrderSignatureWorkspace)
+				}
+				source := joinOrderFrontierCandidateSource{states: states, workspace: workspace}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					joinOrderReservationWinnerDensitySink =
+						retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+							source, frontierLimit, false, nil,
+						)
+				}
+			})
+		}
+	}
+}
+
