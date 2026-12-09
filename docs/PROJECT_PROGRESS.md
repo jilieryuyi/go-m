@@ -1,3 +1,7 @@
+## P10-1711 — Source-index signature cache access-pattern benchmark
+
+Added a steady-state benchmark comparing prepared source-index signature caching with uncached reads for hot-index and round-robin access across five candidate counts (16–4096). Candidate construction and cache warm-up are excluded from timing. No production policy changed and no performance gain is claimed. CI execution remains unverified because the latest Actions run failed before runner steps. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**; benchmark-only work does not justify a capability-completion increase.
+
 ## P10-1710 — Join signature workspace differential coverage
 
 Added deterministic randomized differential coverage across 512 generated DP-state shapes and reverse map insertion order. This strengthens correctness evidence for the existing reusable signature workspace but does not change whole-project capability coverage. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)** from the last capability-weighted baseline; no percentage increase is claimed for test-only coverage. Execution remains unverified while Actions jobs fail before runner allocation.
