@@ -2248,3 +2248,9 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace` for 128, 256, 512, and 1024 state-backed candidates. The production path runs without Workspace or a prepared bounded signature cache; the independent reference uses pre-ranked candidates with precomputed signatures so it does not share that lookup path.
 - Each size exercises 12 future equality keys, overlapping high-NDV/low-skew winners, stable-rank tie breaks, capacities 16 and 64, and baseline protection both enabled and disabled. Every retained result is compared with the independent full-scan reference.
 - This is coverage expansion, not a measured performance claim. Validation is pending because recent GitHub Actions jobs terminate before runner allocation (`runner_id=0`, zero steps).
+
+## P10-1575 — Reservation candidate-scale benchmarks
+
+- Added `BenchmarkJoinOrderFrontierReservationCandidateScale`: candidate counts 128/256/512/1024, key counts 4/32, sparse-winner versus many-winner distributions, and reused-Workspace versus no-Workspace paths. The frontier limit is fixed at 32; fixture construction is outside the timed region and allocation reporting is enabled.
+- The matrix is designed to expose scaling and allocation changes across the bounded-cache threshold and larger sparse-winner workloads. No performance conclusion is recorded until repeated benchmark samples are collected.
+- GitHub Actions remains unable to allocate runners in the latest observed run (`runner_id=0`, zero steps); benchmark and test execution are therefore unverified.
