@@ -7,9 +7,23 @@ import (
 
 
 const joinOrderFrontierExplainCandidateDecisionLimit = 256
+const joinOrderFrontierExplainAncestryDepthLimit = 8
 
 // JoinOrderFrontierCandidateDecision describes one actual candidate removal.
 // Signatures are opaque stable DP identities, not user-facing SQL fragments.
+// JoinOrderFrontierCandidateAncestryStep is one bounded node in a rejected
+// candidate's construction path. The path is ordered from the oldest retained
+// ancestor to the immediate parent (or to the dominator itself).
+type JoinOrderFrontierCandidateAncestryStep struct {
+	Signature string `json:"signature"`
+	RelationIndex int `json:"relationIndex"`
+	RelationName string `json:"relationName"`
+	PredicateIndexes []int `json:"predicateIndexes"`
+	RelationOrder []int `json:"relationOrder"`
+	EstimatedRows uint64 `json:"estimatedRows"`
+	EstimatedWork uint64 `json:"estimatedWork"`
+}
+
 type JoinOrderFrontierCandidateDecision struct {
 	Signature string `json:"signature"`
 	RelationOrder []int `json:"relationOrder"`
@@ -25,6 +39,10 @@ type JoinOrderFrontierCandidateDecision struct {
 	PredicateIndexes []int `json:"predicateIndexes,omitempty"`
 	Rank int `json:"rank,omitempty"`
 	RetentionBudget int `json:"retentionBudget,omitempty"`
+	ParentAncestry []JoinOrderFrontierCandidateAncestryStep `json:"parentAncestry,omitempty"`
+	OmittedParentAncestrySteps int `json:"omittedParentAncestrySteps,omitempty"`
+	DominatorAncestry []JoinOrderFrontierCandidateAncestryStep `json:"dominatorAncestry,omitempty"`
+	OmittedDominatorAncestrySteps int `json:"omittedDominatorAncestrySteps,omitempty"`
 }
 
 func joinOrderCandidateLineageDecisionFields(lineage *joinOrderDPLineage) JoinOrderFrontierCandidateDecision {
@@ -43,6 +61,36 @@ func joinOrderCandidateLineageDecisionFields(lineage *joinOrderDPLineage) JoinOr
 	decision.ParentRelationOrder = make([]int, len(nodes))
 	for i := range nodes { decision.ParentRelationOrder[i] = nodes[len(nodes)-1-i] }
 	return decision
+}
+
+func buildJoinOrderCandidateAncestry(lineage *joinOrderDPLineage, relations []JoinOrderRelation) ([]JoinOrderFrontierCandidateAncestryStep, int) {
+	if lineage == nil { return nil, 0 }
+	depth := 0
+	for node := lineage; node != nil; node = node.parent { depth++ }
+	start := depth - joinOrderFrontierExplainAncestryDepthLimit
+	if start < 0 { start = 0 }
+	nodes := make([]*joinOrderDPLineage, 0, minInt(depth, joinOrderFrontierExplainAncestryDepthLimit))
+	for node := lineage; node != nil; node = node.parent {
+		if len(nodes) < joinOrderFrontierExplainAncestryDepthLimit { nodes = append(nodes, node) }
+	}
+	steps := make([]JoinOrderFrontierCandidateAncestryStep, 0, len(nodes))
+	for i := len(nodes)-1; i >= 0; i-- {
+		node := nodes[i]
+		step := JoinOrderFrontierCandidateAncestryStep{
+			Signature: node.signature, RelationIndex: node.relationIndex,
+			PredicateIndexes: append([]int(nil), node.predicateIndexes...),
+			EstimatedRows: node.rows, EstimatedWork: node.work,
+		}
+		if node.relationIndex >= 0 && node.relationIndex < len(relations) {
+			step.RelationName = relations[node.relationIndex].Name
+		}
+		prefix := make([]int, 0, depth-start)
+		for cursor := node; cursor != nil; cursor = cursor.parent { prefix = append(prefix, cursor.relationIndex) }
+		step.RelationOrder = make([]int, len(prefix))
+		for j := range prefix { step.RelationOrder[j] = prefix[len(prefix)-1-j] }
+		steps = append(steps, step)
+	}
+	return steps, start
 }
 
 func recordJoinOrderFrontierCandidateDecision(diagnostics *joinOrderFrontierDiagnostics, decision JoinOrderFrontierCandidateDecision) {
