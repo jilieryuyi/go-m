@@ -17,6 +17,9 @@ func TestOptimizeInnerJoinOrderWithFrontierExplainMatchesOptimizer(t *testing.T)
 	} }
 	plan, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
 	if err != nil { t.Fatal(err) }
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer produced an invalid Explain report: %v", err)
+	}
 	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(plan, baseline) { t.Fatalf("instrumentation changed plan: got %+v want %+v", plan, baseline) }
@@ -201,3 +204,56 @@ func TestBuildJoinOrderCandidateAncestryEnforcesDepthLimit(t *testing.T) {
 	}
 }
 
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{Name: fmt.Sprintf("R%d", i), Rows: uint64(100+i*31), DistinctKeys: map[string]uint64{"k": uint64(10+i)}}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k"})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil { t.Fatal(err) }
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("expected valid optimizer report: %v", err)
+	}
+	if len(report.CandidateDecisions) == 0 { t.Fatal("expected candidate decisions") }
+
+	badPrefix := report
+	badPrefix.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	badPrefix.CandidateDecisions[0].ParentRelationOrder = append([]int(nil), report.CandidateDecisions[0].ParentRelationOrder...)
+	badPrefix.CandidateDecisions[0].ParentRelationOrder[0] = len(relations) + 1
+	if err := ValidateJoinOrderFrontierExplainReport(badPrefix, relations, predicates); err == nil {
+		t.Fatal("expected mismatched parent prefix to be rejected")
+	}
+
+	badPredicate := report
+	badPredicate.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	badPredicate.CandidateDecisions[0].PredicateIndexes = []int{len(predicates)}
+	if err := ValidateJoinOrderFrontierExplainReport(badPredicate, relations, predicates); err == nil {
+		t.Fatal("expected out-of-range predicate index to be rejected")
+	}
+}
+
+func TestValidateJoinOrderFrontierExplainReportRejectsInvalidRetentionDecision(t *testing.T) {
+	report := JoinOrderFrontierExplainReport{
+		SchemaVersion: 1,
+		CandidateDecisionLimit: joinOrderFrontierExplainCandidateDecisionLimit,
+		RetentionEvents: 1,
+		Decisions: []JoinOrderFrontierDecision{{
+			SubsetRelationIndexes: []int{0, 0},
+			CandidateCount: 4,
+			FinalBudget: 2,
+			CapacityTruncatedCandidates: 2,
+		}},
+	}
+	relations := []JoinOrderRelation{{Name: "A"}, {Name: "B"}}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, nil); err == nil {
+		t.Fatal("expected repeated relation index in retention decision to be rejected")
+	}
+}
