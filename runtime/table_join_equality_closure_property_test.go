@@ -194,6 +194,50 @@ func BenchmarkJoinOrderRedundantEqualityClosure(b *testing.B) {
 }
 
 
+
+func TestJoinOrderRedundantEqualityClosureReusesPrefixAcrossCandidates(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 3, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 3, LeftKey: "account_id", RightKey: "account_id"},
+	}
+	prefix := []int{0, 1}
+	shared := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+	if shared == nil {
+		t.Fatal("expected a valid reusable prefix closure")
+	}
+	for _, candidate := range []struct {
+		relation int
+		connecting []int
+	}{
+		{relation: 2, connecting: []int{1, 2}},
+		{relation: 3, connecting: []int{3, 4}},
+	} {
+		got := joinOrderRedundantConnectingEqualitiesFromPrefix(
+			candidate.relation, candidate.connecting[0], candidate.connecting, shared, predicates)
+			if got == nil || !got[candidate.connecting[1]] {
+				t.Fatalf("candidate %d: expected second equality to be implied, got %v", candidate.relation, got)
+			}
+			want := joinOrderRedundantConnectingEqualities(
+				candidate.relation, candidate.connecting[0], candidate.connecting, prefix, predicates)
+			if len(got) != len(want) {
+				t.Fatalf("candidate %d: result length %d, want %d", candidate.relation, len(got), len(want))
+			}
+			for i := range got {
+				if got[i] != want[i] {
+					t.Fatalf("candidate %d predicate %d: reused=%v rebuilt=%v", candidate.relation, i, got[i], want[i])
+				}
+			}
+	}
+	// Candidate-local unions must not leak into the reusable prefix closure.
+	if len(shared.nodeIDs) != 2 || len(shared.parent) != 2 {
+		t.Fatalf("candidate edges mutated shared prefix closure: nodes=%d parent=%v", len(shared.nodeIDs), shared.parent)
+	}
+}
+
+
 func TestJoinOrderRedundantEqualityClosureRejectsInvalidFirstPredicate(t *testing.T) {
 	predicates := []JoinOrderPredicate{{
 		LeftRelation: 0, RightRelation: 1, LeftKey: "id", RightKey: "id",
