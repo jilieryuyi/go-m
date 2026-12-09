@@ -440,3 +440,52 @@ func TestJoinExecutionFeedbackStoreBatchAdvancesOnlyChangedSlots(t *testing.T) {
 		t.Fatalf("new partition generation=%d, want 1", store.versions[slotB])
 	}
 }
+
+
+func TestJoinExecutionFeedbackStoreRetainLockedFallbackCommitsAtomically(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for _, sample := range []JoinExecutionFeedback{
+		{PlanID: "p", ExecutionID: "expired", ObservedAt: now.Add(-2 * time.Hour), ActualRowsAfterStep: []uint64{900}},
+		{PlanID: "p", ExecutionID: "fresh", ObservedAt: now.Add(-time.Minute), ActualRowsAfterStep: []uint64{10}},
+	} {
+		if _, err := store.Add(sample); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	store.mu.Lock()
+	result, err := store.retainLocked("p", JoinExecutionFeedbackRetentionPolicy{
+		Now: now, MaxAge: time.Hour, MaxSamples: 1,
+	})
+	store.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.DroppedExpired != 1 || len(result.Retained) != 1 || result.Retained[0].ExecutionID != "fresh" {
+		t.Fatalf("unexpected fallback retention result: %+v", result)
+	}
+	if count, _ := store.Count("p"); count != 1 {
+		t.Fatalf("fallback stored count=%d, want 1", count)
+	}
+}
+
+func TestJoinExecutionFeedbackStoreRetainLockedFallbackPreservesStateOnError(t *testing.T) {
+	var store JoinExecutionFeedbackStore
+	if _, err := store.Add(JoinExecutionFeedback{PlanID: "p", ExecutionID: "keep"}); err != nil {
+		t.Fatal(err)
+	}
+	before := store.versions[joinExecutionFeedbackStoreVersionSlot("p")]
+	store.mu.Lock()
+	_, err := store.retainLocked("p", JoinExecutionFeedbackRetentionPolicy{MaxSamples: 0})
+	store.mu.Unlock()
+	if err == nil {
+		t.Fatal("expected invalid retention policy to fail")
+	}
+	if store.versions[joinExecutionFeedbackStoreVersionSlot("p")] != before {
+		t.Fatal("failed fallback retention advanced generation")
+	}
+	if count, _ := store.Count("p"); count != 1 {
+		t.Fatalf("failed fallback retention changed store count=%d, want 1", count)
+	}
+}
