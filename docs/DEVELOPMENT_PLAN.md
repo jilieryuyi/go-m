@@ -1442,3 +1442,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Cover relation counts 3–12 and parallel-edge multiplicities 1/4/16.
 - [x] Add build/allocation benchmark across relation count, density, and parallel predicates.
 - [ ] Collect repeated benchmark results on a functioning runner; use measured allocations before changing index policy.
+
+## P10-1445 — End-to-end Join optimizer density benchmark
+
+- [x] Benchmark the public Join optimizer API across relation count, pair density, and parallel-predicate dimensions.
+- [x] Keep the benchmark graphs connected for every case.
+- [ ] Collect repeated end-to-end timings and allocation counts.
+- [ ] Compare end-to-end results with lower-level CSR build and collection measurements before changing dispatch policy.
