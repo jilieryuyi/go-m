@@ -210,8 +210,8 @@ func (journal *JoinAdaptiveDecisionJournal) observe(
 		working.consecutiveWins = 0
 		record.Reason = "candidate rejected by measured outcome policy: " + outcome.Reason
 	} else if comparison.Classification != "improvement" {
-		state.pendingCandidateID = ""
-		state.consecutiveWins = 0
+		working.pendingCandidateID = ""
+		working.consecutiveWins = 0
 		record.Reason = "candidate did not demonstrate a measured improvement; incumbent retained"
 	} else {
 		if working.pendingCandidateID == candidate.PlanID {
@@ -222,8 +222,8 @@ func (journal *JoinAdaptiveDecisionJournal) observe(
 		}
 		record.ConsecutiveWins = working.consecutiveWins
 		if working.consecutiveWins < policy.MinConsecutiveWins {
-			record.Reason = fmt.Sprintf("candidate improvement requires %d consecutive wins; observed %d", policy.MinConsecutiveWins, state.consecutiveWins)
-		} else if !state.lastSwitchAt.IsZero() && observedAt.Sub(working.lastSwitchAt) < policy.Cooldown {
+			record.Reason = fmt.Sprintf("candidate improvement requires %d consecutive wins; observed %d", policy.MinConsecutiveWins, working.consecutiveWins)
+		} else if !working.lastSwitchAt.IsZero() && observedAt.Sub(working.lastSwitchAt) < policy.Cooldown {
 			record.Reason = "candidate improvement confirmed but plan-switch cooldown is active"
 		} else {
 			record.Accepted = true
