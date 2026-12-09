@@ -1,3 +1,4 @@
+- [P10-1806 — Cross-process recovery, append, and compaction lifecycle](docs/P10-1806.md)
 - [P10-1805 — Cross-process recovery, append, and snapshot lifecycle](docs/P10-1805.md)
 - [P10-1804 — Idempotent recovery durability-barrier retries](docs/P10-1804.md)
 - [P10-1803 — Cross-process fail-closed after recovery failure](docs/P10-1803.md)
