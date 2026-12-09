@@ -1615,3 +1615,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Stored coverage in immutable DP history and a two-byte-per-step lineage. State signatures and all three Pareto dominance implementations preserve the distinction between different coverage paths.
 - Added overflow-safe ratio tests, public partial-coverage tests, history ordering/state identity tests, and a chained exact-distribution propagation test.
 - Go execution validation remains outstanding because GitHub Actions jobs continue to fail before runner assignment; no passing test result is claimed.
+
+
+## P10-1353 — Execution feedback calibration error diagnostics
+
+- Added MedianRelativeErrorPercent to JoinExecutionCalibrationAssessment. It reports abs(observed median - optimizer estimate) / max(estimate, 1), rounded up, independently for each Join stage.
+- Added MaxMedianRelativeErrorPercent to JoinExecutionCalibrationPolicy. A zero value disables the optional guardrail. Large prediction error is not treated as low-quality feedback by default: repeated execution observations may be stable and reveal a weak original estimate.
+- Relative-error calculations use math/big to avoid uint64 overflow and saturate the reported percentage when it cannot fit uint64.
+- Added tests for under/over-estimation, opt-in guardrail rejection, and uint64 boundary behavior.
+- Go execution validation remains outstanding; no passing test result is claimed.
