@@ -261,6 +261,39 @@ func TestValidateJoinOrderFrontierExplainReportRejectsInconsistentCandidate(t *t
 			t.Fatal("expected visible Pareto decisions above the aggregate to be rejected")
 		}
 	}
+
+	sharedParentConflict := report
+	sharedParentConflict.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	foundSharedParent := false
+	for i := 0; i < len(sharedParentConflict.CandidateDecisions) && !foundSharedParent; i++ {
+		for j := i + 1; j < len(sharedParentConflict.CandidateDecisions); j++ {
+			first := sharedParentConflict.CandidateDecisions[i]
+			second := sharedParentConflict.CandidateDecisions[j]
+			if first.ParentSignature == "" || first.ParentSignature != second.ParentSignature {
+				continue
+			}
+			if !reflect.DeepEqual(first.ParentRelationOrder, second.ParentRelationOrder) ||
+				first.ParentEstimatedRows != second.ParentEstimatedRows ||
+				first.ParentEstimatedWork != second.ParentEstimatedWork {
+				continue
+			}
+			if len(second.ParentAncestry) == 0 {
+				continue
+			}
+			sharedParentConflict.CandidateDecisions[j].ParentEstimatedRows++
+			sharedParentConflict.CandidateDecisions[j].ParentAncestry = append(
+				[]JoinOrderFrontierCandidateAncestryStep(nil), second.ParentAncestry...)
+			last := len(sharedParentConflict.CandidateDecisions[j].ParentAncestry) - 1
+			sharedParentConflict.CandidateDecisions[j].ParentAncestry[last].EstimatedRows++
+			foundSharedParent = true
+			break
+		}
+	}
+	if foundSharedParent {
+		if err := ValidateJoinOrderFrontierExplainReport(sharedParentConflict, relations, predicates); err == nil {
+			t.Fatal("expected conflicting cross-record parent identity to be rejected")
+		}
+	}
 }
 
 func TestValidateJoinOrderFrontierExplainReportRejectsInvalidRetentionDecision(t *testing.T) {
