@@ -781,7 +781,7 @@ func TestRecordRenameFieldsReservesPairProcessingWorkspaceAtomically(t *testing.
 }
 
 
-func TestRecordRenameFieldsReservesOutputAndFinalNameWorkspaceAtomically(t *testing.T) {
+func TestRecordRenameFieldsReservesMissingOutputWithReusedNameIndex(t *testing.T) {
 	source := lazyRecordValue(nil)
 	renames := ListValue(ListValue(TextValue("missing"), TextValue("added")))
 	args := []Value{source, renames, TextValue("UseNull")}
@@ -789,9 +789,7 @@ func TestRecordRenameFieldsReservesOutputAndFinalNameWorkspaceAtomically(t *test
 	if _, err := recordRenameFields(args, baseline); err != nil {
 		t.Fatalf("baseline RenameFields: %v", err)
 	}
-	const outputBytes = int64(96)
-	const finalNameSetBytes = int64(32)
-	workspaceBytes := outputBytes + finalNameSetBytes
+	const workspaceBytes = int64(96)
 	beforeWorkspace := baseline.BytesConsumed() - workspaceBytes
 	if beforeWorkspace < 0 {
 		t.Fatalf("baseline consumed fewer than %d workspace bytes: %d", workspaceBytes, baseline.BytesConsumed())
