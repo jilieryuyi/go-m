@@ -181,82 +181,58 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		return Value{}, fmt.Errorf("Record.RenameFields renames: %w", ErrTypeMismatch)
 	}
 	policy, err := recordMissingFieldArgument(args, 2)
-	if err != nil {
-		return Value{}, err
-	}
-	if context == nil {
-		context = NewEvaluationContext()
-	}
+	if err != nil { return Value{}, err }
+	if context == nil { context = NewEvaluationContext() }
 	pairCount, err := args[1].ListLengthWithContext(context)
-	if err != nil {
-		return Value{}, fmt.Errorf("Record.RenameFields renames: %w", err)
-	}
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields pair snapshot", pairCount, 32); err != nil {
-		return Value{}, err
-	}
+	if err != nil { return Value{}, fmt.Errorf("Record.RenameFields renames: %w", err) }
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields pair snapshot", pairCount, 32); err != nil { return Value{}, err }
 	pairs, err := args[1].ListWithContext(context)
-	if err != nil {
-		return Value{}, fmt.Errorf("Record.RenameFields renames: %w", err)
-	}
+	if err != nil { return Value{}, fmt.Errorf("Record.RenameFields renames: %w", err) }
 	// M accepts either a single {oldName, newName} pair or a list of pairs.
 	if len(pairs) == 2 {
 		_, firstIsText := pairs[0].Text()
 		_, secondIsText := pairs[1].Text()
-		if firstIsText && secondIsText {
-			pairs = []Value{args[1]}
-		}
+		if firstIsText && secondIsText { pairs = []Value{args[1]} }
 	}
 	fields, err := recordFieldThunks(args[0], context)
-	if err != nil {
-		return Value{}, fmt.Errorf("Record.RenameFields record: %w", err)
-	}
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields",
+	if err != nil { return Value{}, fmt.Errorf("Record.RenameFields record: %w", err) }
+	// The source lookup, duplicate-old-name set, and final-name collision set
+	// share one map allocation. Its capacity covers every source field plus
+	// every distinct requested old name, including MissingField.UseNull adds.
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields combined name index",
+		int64(len(fields))+int64(len(pairs)), 32,
 		int64(len(fields)), 80,
-		int64(len(pairs)), 64); err != nil {
-		return Value{}, err
-	}
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields source index", int64(len(fields)), 32); err != nil {
-		return Value{}, err
-	}
-	index := make(map[string]int, len(fields))
-	for i, field := range fields {
-		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		index[field.Name] = i
-	}
-	type renamePair struct {
-		oldName string
-		newName string
-	}
-	// Reserve the normalized-pair/source-set workspace and every pair-value
-	// snapshot together. If either part cannot fit, neither part is charged.
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields pair processing workspace",
 		int64(len(pairs)), 64,
 		int64(len(pairs)), 32); err != nil {
 		return Value{}, err
 	}
+	type renameIndexEntry struct {
+		fieldIndex int
+		hasField bool
+		renamed bool
+	}
+	index := make(map[string]renameIndexEntry, len(fields)+len(pairs))
+	for i, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		index[field.Name] = renameIndexEntry{fieldIndex:i, hasField:true}
+	}
+	type renamePair struct { oldName, newName string }
 	normalized := make([]renamePair, 0, len(pairs))
 	missingCount := int64(0)
-	renamed := make(map[string]struct{}, len(pairs))
 	for i, pair := range pairs {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		pairLength, pairErr := pair.ListLengthWithContext(context)
-		if pairErr != nil || pairLength != 2 {
-			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
-		}
+		if pairErr != nil || pairLength != 2 { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
 		values, pairErr := pair.ListWithContext(context)
-		if pairErr != nil || len(values) != 2 {
-			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
-		}
+		if pairErr != nil || len(values) != 2 { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
 		oldName, oldOK := values[0].Text()
 		newName, newOK := values[1].Text()
-		if !oldOK || !newOK {
-			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
-		}
-		if _, duplicate := renamed[oldName]; duplicate {
-			return Value{}, fmt.Errorf("Record.RenameFields: field %q renamed more than once", oldName)
-		}
-		renamed[oldName] = struct{}{}
-		if _, found := index[oldName]; !found {
+		if !oldOK || !newOK { return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i) }
+		entry := index[oldName]
+		if entry.renamed { return Value{}, fmt.Errorf("Record.RenameFields: field %q renamed more than once", oldName) }
+		entry.renamed = true
+		index[oldName] = entry
+		if !entry.hasField {
 			switch policy {
 			case "Ignore":
 				continue
@@ -266,34 +242,27 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 				return Value{}, fmt.Errorf("Record.RenameFields: field %q not found", oldName)
 			}
 		}
-		normalized = append(normalized, renamePair{oldName: oldName, newName: newName})
+		normalized = append(normalized, renamePair{oldName:oldName, newName:newName})
 	}
-	// Reserve every retained UseNull output and the final-name validation
-	// workspace together, before changing the local output shape.
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields output and final-name workspace",
-		missingCount, 96,
-		int64(len(fields))+missingCount, 32); err != nil {
-		return Value{}, err
-	}
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields missing output fields", missingCount, 96); err != nil { return Value{}, err }
 	for _, pair := range normalized {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		fieldIndex, found := index[pair.oldName]
-		if !found {
-			if err := context.HostContext().Err(); err != nil {
-				return Value{}, err
-			}
-			fields = append(fields, LazyRecordField{Name: pair.newName, Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
+		entry := index[pair.oldName]
+		if !entry.hasField {
+			fields = append(fields, LazyRecordField{Name:pair.newName, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })})
 			continue
 		}
-		fields[fieldIndex].Name = pair.newName
+		fields[entry.fieldIndex].Name = pair.newName
 	}
-	outputNames := make(map[string]struct{}, len(fields))
+	// All source lookups and old-name duplicate checks are complete. Reuse
+	// the same capacity-reserved map for final-name collision validation.
+	clear(index)
 	for _, field := range fields {
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
-		if _, duplicate := outputNames[field.Name]; duplicate {
+		if _, duplicate := index[field.Name]; duplicate {
 			return Value{}, fmt.Errorf("Record.RenameFields: duplicate output field %q", field.Name)
 		}
-		outputNames[field.Name] = struct{}{}
+		index[field.Name] = renameIndexEntry{}
 	}
 	return lazyRecordValue(fields), nil
 }
