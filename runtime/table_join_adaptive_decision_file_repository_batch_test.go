@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -46,6 +47,84 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchPersistsMultipleWorkloads(
 		history, err := reopened.Snapshot(workloadID)
 		if err != nil || len(history) != want {
 			t.Fatalf("reopened workload %q history length=%d, want %d; err=%v", workloadID, len(history), want, err)
+		}
+	}
+}
+
+
+func TestFileJoinAdaptiveDecisionRepositoryAppendBatchAcrossInstancesWithObserver(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batch-multi-instance.jsonl")
+	first, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := makeAppendCloneFixture(t, "batch-multi-instance", 24)
+	workloadID := records[0].WorkloadID
+	stop := make(chan struct{})
+	observerErrors := make(chan error, 1)
+	var observerGroup sync.WaitGroup
+	observerGroup.Add(1)
+	go func() {
+		defer observerGroup.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				if _, err := observer.Snapshot(workloadID); err != nil {
+					select {
+					case observerErrors <- err:
+					default:
+					}
+					return
+				}
+			}
+		}
+	}()
+	for start := 0; start < len(records); start += 8 {
+		end := start + 8
+		if end > len(records) {
+			end = len(records)
+		}
+		writer := first
+		if (start/8)%2 == 1 {
+			writer = second
+		}
+		if err := writer.AppendBatch(records[start:end]); err != nil {
+			close(stop)
+			observerGroup.Wait()
+			t.Fatalf("append batch [%d:%d]: %v", start, end, err)
+		}
+	}
+	close(stop)
+	observerGroup.Wait()
+	select {
+	case err := <-observerErrors:
+		t.Fatalf("concurrent observer snapshot: %v", err)
+	default:
+	}
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := reopened.Snapshot(workloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != len(records) {
+		t.Fatalf("reopened history length=%d, want %d", len(history), len(records))
+	}
+	for i, record := range records {
+		if history[i] != record {
+			t.Fatalf("reopened history[%d] differs from batch input", i)
 		}
 	}
 }
