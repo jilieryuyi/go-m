@@ -853,8 +853,8 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoversAfterProcessDeathImmediatelyA
 
 func TestFileJoinAdaptiveDecisionRepositoryCompactsMultipleWorkloadsIndependentlyAcrossRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "multi-workload-compaction.jsonl")
-	alpha := makeAppendCloneFixture(t, "multi-workload-alpha", 4)
-	beta := makeAppendCloneFixture(t, "multi-workload-beta", 4)
+	alpha := makeAppendCloneFixture(t, "alpha-multi-workload", 4)
+	beta := makeAppendCloneFixture(t, "beta-multi-workload", 4)
 	if alpha[0].WorkloadID == beta[0].WorkloadID {
 		t.Fatal("fixture workloads must have distinct workload IDs")
 	}
