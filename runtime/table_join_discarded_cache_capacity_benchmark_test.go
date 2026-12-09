@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+var joinOrderDiscardedCacheBenchmarkSink int
+
 // BenchmarkJoinOrderDiscardedCacheCapacity isolates the allocation trade-off
 // of the capacity hint from signature construction and Top-K heap work.
 // Unique signatures stress map growth; repeated signatures measure the
@@ -46,6 +48,7 @@ func BenchmarkJoinOrderDiscardedCacheCapacity(b *testing.B) {
 								return left.state.work < right.state.work
 							})
 						}
+						joinOrderDiscardedCacheBenchmarkSink = len(cache.entries) + len(cache.order)
 					}
 				})
 			}
