@@ -2120,3 +2120,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - The same index and slice are cleared/reused between NDV and Skew stages. Their independent sorting and reservation order remain unchanged.
 - Added a regression where one candidate provides the preferred continuation for multiple future keys, ensuring it is retained once and can displace ordinary Top-K while preserving the minimum-row candidate.
 - This reduces the size of temporary map values and removes the map-to-slice copy pass by construction; actual allocation/latency impact remains unmeasured pending a functioning Go runner.
+
+
+## P10-1557 — Generic continuation sorting
+
+- Replaced both NDV and Skew continuation sorts with `slices.SortFunc`, available under this repository's Go 1.22 module target. The comparator delegates to the same existing `less` relation, preserving work/stable-rank/signature ordering and leaving the two reservation phases separate.
+- Added `BenchmarkJoinOrderFrontierContinuationSort`, comparing the previous `sort.Slice` pattern with `slices.SortFunc` over 1,024 ranked candidates and reporting allocations.
+- This removes the reflection-based sort adapter from these two hot paths by construction; no speedup or allocation reduction is claimed until benchmark results are available.
