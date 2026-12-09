@@ -1,3 +1,4 @@
+- [Join row-cap decision reuse and benchmark](docs/join-row-cap-decision-benchmark.md)
 - [Join statistics row-cap fast path](docs/join-statistics-row-cap-fast-path.md)
 - [P10-1329 — Unify measured and production Pareto grouping](docs/P10-1329.md)
 - [P10-1328 — Sort Pareto candidate keys inside compatibility groups](docs/P10-1328.md)
