@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // TableJoinStatistics describes statistics collected from actual table rows.
@@ -47,6 +48,9 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 		for _, name := range vector {
 			if name == "" {
 				return result, fmt.Errorf("join key vector %d contains an empty column name", i)
+			}
+			if strings.Contains(name, "\x1f") {
+				return result, fmt.Errorf("join key vector %d column %q contains the reserved composite-key separator", i, name)
 			}
 			if tableColumnIndex(table.columns, name) < 0 {
 				return result, fmt.Errorf("unknown join key column %q", name)
