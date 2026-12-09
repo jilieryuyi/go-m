@@ -1230,3 +1230,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Test history ordering, legacy defaults, evidence-sensitive state identity/dominance, and classification precedence.
 - [x] Add end-to-end public-plan fixtures for feedback-adjusted and compound evidence.
 - [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
+
+
+## P10-1352 — Quantified statistics evidence coverage
+
+- [x] Report per-key-vector per-value-frequency row coverage in basis points (0–10000), independently from confidence class.
+- [x] Expose left/right coverage on public predicate statistics evidence.
+- [x] Materialize conservative per-step coverage across all equality inputs in the selected join order.
+- [x] Propagate coverage through immutable DP history and include it in state signatures and all Pareto dominance paths.
+- [x] Preserve legacy history helper calls and add overflow-safe coverage arithmetic.
+- [x] Test complete, partial, absent, conflicting, empty, and near-uint64-limit coverage; test exact coverage propagation across chained joins.
+- [ ] Run gofmt, focused/full tests, race, vet, and benchmarks on a functioning runner.
