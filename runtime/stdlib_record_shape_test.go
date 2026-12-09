@@ -516,3 +516,85 @@ func TestRecordRenameFieldsHighCardinalityPreservesOrderAndLaziness(t *testing.T
 		}
 	}
 }
+
+
+func TestRecordRemoveAndSelectFieldsRandomizedDifferential(t *testing.T) {
+	rng := mathrand.New(mathrand.NewSource(1838))
+	for iteration := 0; iteration < 96; iteration++ {
+		count := 1 + rng.Intn(40)
+		fields := make([]LazyRecordField, count)
+		removeSet := make(map[string]bool)
+		selectSet := make(map[string]bool)
+		for i := 0; i < count; i++ {
+			name := "column_" + strconv.Itoa(i)
+			value := int64(i * 7)
+			fields[i] = LazyRecordField{Name: name, Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				return NumberFromInt64(value), nil
+			})}
+			if rng.Intn(3) == 0 {
+				removeSet[name] = true
+			}
+			if rng.Intn(2) == 0 {
+				selectSet[name] = true
+			}
+		}
+		// Include absent names to exercise MissingField.Ignore in both paths.
+		removeSet["absent_remove"] = true
+		selectSet["absent_select"] = true
+		removeNames := make([]Value, 0, len(removeSet))
+		selectNames := make([]Value, 0, len(selectSet))
+		for name := range removeSet {
+			removeNames = append(removeNames, TextValue(name))
+		}
+		for name := range selectSet {
+			selectNames = append(selectNames, TextValue(name))
+		}
+		source := lazyRecordValue(fields)
+
+		removeResult, err := recordRemoveFields([]Value{source, ListValue(removeNames...), TextValue("Ignore")}, NewEvaluationContextWithLimits(nil, 2000, 1<<28))
+		if err != nil {
+			t.Fatalf("iteration %d RemoveFields: %v", iteration, err)
+		}
+		selectResult, err := recordSelectFields([]Value{source, ListValue(selectNames...), TextValue("Ignore")}, NewEvaluationContextWithLimits(nil, 2000, 1<<28))
+		if err != nil {
+			t.Fatalf("iteration %d SelectFields: %v", iteration, err)
+		}
+
+		wantRemove := make([]int, 0, count)
+		wantSelect := make([]int, 0, count)
+		for i := 0; i < count; i++ {
+			name := "column_" + strconv.Itoa(i)
+			if !removeSet[name] {
+				wantRemove = append(wantRemove, i)
+			}
+			if selectSet[name] {
+				wantSelect = append(wantSelect, i)
+			}
+		}
+		for _, check := range []struct {
+			name string
+			got Value
+			want []int
+		}{
+			{name: "RemoveFields", got: removeResult, want: wantRemove},
+			{name: "SelectFields", got: selectResult, want: wantSelect},
+		} {
+			if got, ok := check.got.RecordFieldCount(); !ok || got != int64(len(check.want)) {
+				t.Fatalf("iteration %d %s count=(%d,%v), want %d", iteration, check.name, got, ok, len(check.want))
+			}
+			for ordinal, sourceIndex := range check.want {
+				field, err := check.got.RecordFieldAtWithContext(int64(ordinal), NewEvaluationContext())
+				if err != nil {
+					t.Fatalf("iteration %d %s field %d: %v", iteration, check.name, ordinal, err)
+				}
+				wantName := "column_" + strconv.Itoa(sourceIndex)
+				if field.Name != wantName {
+					t.Fatalf("iteration %d %s field %d name=%q, want %q", iteration, check.name, ordinal, field.Name, wantName)
+				}
+				if got, want := field.Value.String(), strconv.Itoa(sourceIndex*7); got != want {
+					t.Fatalf("iteration %d %s field %d value=%s, want %s", iteration, check.name, ordinal, got, want)
+				}
+			}
+		}
+	}
+}
