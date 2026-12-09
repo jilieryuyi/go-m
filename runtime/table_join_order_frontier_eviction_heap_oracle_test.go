@@ -276,3 +276,74 @@ func TestJoinOrderFrontierEvictionHeapStableRankComparatorMatchesClosure(t *test
 		}
 	}
 }
+
+
+func TestJoinOrderFrontierEvictionHeapHoleSiftMaintainsIndexes(t *testing.T) {
+	states := make(map[string]joinOrderDPState, 128)
+	for index := 0; index < 128; index++ {
+		states[fmt.Sprintf("hole-%03d", index)] = joinOrderDPState{
+			work: uint64((index * 43) % 71),
+			order: []int{index % 17, (index * 5) % 19},
+			feedbackApplied: true,
+		}
+	}
+	less := func(left, right joinOrderDPRankedState) bool {
+		return compareJoinOrderDPRankedState(left, right, nil) < 0
+	}
+	generic := newJoinOrderFrontierEvictionHeap(states, false, less)
+	direct := newJoinOrderFrontierEvictionHeapWithStableRank(states, false, nil)
+	assertValid := func(label string, heap *joinOrderFrontierEvictionHeap) {
+		t.Helper()
+		if len(heap.items) != len(heap.index) {
+			t.Fatalf("%s: items=%d index=%d", label, len(heap.items), len(heap.index))
+		}
+		for index, item := range heap.items {
+			if got, ok := heap.index[item.signature]; !ok || got != index {
+				t.Fatalf("%s: signature %q index=%d, map=%d exists=%t", label, item.signature, index, got, ok)
+			}
+			left := index*2 + 1
+			right := left + 1
+			if left < len(heap.items) && heap.worse(heap.items[left], item) {
+				t.Fatalf("%s: left child outranks parent at index %d", label, index)
+			}
+			if right < len(heap.items) && heap.worse(heap.items[right], item) {
+				t.Fatalf("%s: right child outranks parent at index %d", label, index)
+			}
+		}
+	}
+	assertValid("initial-generic", generic)
+	assertValid("initial-direct", direct)
+	for event := 0; event < 96; event++ {
+		signature := fmt.Sprintf("hole-%03d", (event*37)%128)
+		removedGeneric := generic.remove(signature)
+		removedDirect := direct.remove(signature)
+		if removedGeneric != removedDirect {
+			t.Fatalf("event=%d signature=%q remove mismatch: generic=%t direct=%t", event, signature, removedGeneric, removedDirect)
+		}
+		assertValid(fmt.Sprintf("generic-remove-%d", event), generic)
+		assertValid(fmt.Sprintf("direct-remove-%d", event), direct)
+		if event%3 == 0 {
+			gotGeneric, okGeneric := generic.popWorst()
+			gotDirect, okDirect := direct.popWorst()
+			if okGeneric != okDirect || (okGeneric && gotGeneric.signature != gotDirect.signature) {
+				t.Fatalf("event=%d pop mismatch: generic=%q/%t direct=%q/%t",
+					event, gotGeneric.signature, okGeneric, gotDirect.signature, okDirect)
+			}
+			assertValid(fmt.Sprintf("generic-pop-%d", event), generic)
+			assertValid(fmt.Sprintf("direct-pop-%d", event), direct)
+		}
+	}
+	for {
+		gotGeneric, okGeneric := generic.popWorst()
+		gotDirect, okDirect := direct.popWorst()
+		if okGeneric != okDirect || (okGeneric && gotGeneric.signature != gotDirect.signature) {
+			t.Fatalf("drain mismatch: generic=%q/%t direct=%q/%t",
+				gotGeneric.signature, okGeneric, gotDirect.signature, okDirect)
+		}
+		if !okGeneric {
+			break
+		}
+		assertValid("generic-drain", generic)
+		assertValid("direct-drain", direct)
+	}
+}
