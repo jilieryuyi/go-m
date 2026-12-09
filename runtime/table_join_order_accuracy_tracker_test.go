@@ -715,3 +715,43 @@ func TestRestoreJoinOrderAccuracyTrackerRejectsStageHistoryWithoutExecutions(t *
 		t.Fatal("stage evidence without execution history must be rejected")
 	}
 }
+
+
+// TestJoinOrderAccuracyArithmeticBoundaries verifies exact ceiling and
+// saturation behavior without relying on implementation-specific big integers.
+func TestJoinOrderAccuracyArithmeticBoundaries(t *testing.T) {
+	max := ^uint64(0)
+	cases := []struct { name string; estimated, actual, want uint64 }{
+		{name: "exact", estimated: 10, actual: 10, want: 0},
+		{name: "round upward", estimated: 2, actual: 3, want: 34},
+		{name: "zero estimate", estimated: 0, actual: 7, want: 100},
+		{name: "zero actual", estimated: 1, actual: 0, want: max},
+		{name: "both zero", estimated: 0, actual: 0, want: 0},
+		{name: "large quotient saturates", estimated: max, actual: 1, want: max},
+		{name: "large operands remain exact", estimated: max, actual: max, want: 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := joinOrderAccuracyErrorPercent(tc.estimated, tc.actual); got != tc.want {
+				t.Fatalf("error percent = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestJoinOrderAccuracyMeanPercentAvoidsOverflow(t *testing.T) {
+	max := ^uint64(0)
+	cases := []struct { name string; samples []uint64; want uint64 }{
+		{name: "empty", samples: nil, want: 0},
+		{name: "ceil fractional mean", samples: []uint64{1, 2}, want: 2},
+		{name: "overflowing sum", samples: []uint64{max, max}, want: max},
+		{name: "wide mixed sum", samples: []uint64{max, 0, 1}, want: (max / 3) + 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := joinOrderAccuracyMeanPercent(tc.samples); got != tc.want {
+				t.Fatalf("mean = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
