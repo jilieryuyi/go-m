@@ -160,3 +160,53 @@ func TestValidatingIteratorRetainsRowWhenSourceCancelsBeforePublish(t *testing.T
 		t.Fatal(err)
 	}
 }
+
+
+func TestDistinctIteratorsRetainRowsAcrossSourceCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(913)})
+	tests := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &distinctTableIterator{inner: inner, seen: make(map[string]struct{})}
+			},
+		},
+		{
+			name: "project distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &projectDistinctTableIterator{
+					inner: inner,
+					names: []string{"id"},
+					distinct: distinctTableIterator{seen: make(map[string]struct{})},
+				}
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			source := &cancelAfterRowValidationIterator{row: row, cancel: cancel}
+			iterator := test.build(source)
+			got, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+			if ok || got.IsValid() || !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled Next = (%v, %t, %v), want invalid row, false, context.Canceled", got, ok, err)
+			}
+			if source.calls != 1 {
+				t.Fatalf("source Next calls after cancellation = %d, want 1", source.calls)
+			}
+			got, ok, err = iterator.Next(NewEvaluationContext())
+			if err != nil || !ok {
+				t.Fatalf("healthy retry = (%v, %t, %v), want one row", got, ok, err)
+			}
+			if source.calls != 1 {
+				t.Fatalf("retry advanced source again: calls=%d, want 1", source.calls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("close: %v", err)
+			}
+		})
+	}
+}
