@@ -332,16 +332,22 @@ func applyTableJoinStatisticsDeltaWithWorkspace(
 func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 	statistics *TableJoinStatistics,
 	workspace *tableJoinStatisticsDeltaWorkspace,
-) {
+) error {
 	if statistics == nil || workspace == nil || !workspace.deferHistograms {
-		return
+		return nil
 	}
 	for key, removedCounts := range workspace.pendingRemovedHistogramCounts {
 		addedCounts := workspace.pendingAddedHistogramCounts[key]
 		// Opposing events were canceled as they arrived, so only net changes
-		// remain. Materialize the compact frequency counts for the final merge.
-		removed := expandJoinHistogramFrequencyCounts(removedCounts)
-		added := expandJoinHistogramFrequencyCounts(addedCounts)
+		// remain. Count first and allocate each final event slice exactly once.
+		removed, err := expandJoinHistogramFrequencyCounts(removedCounts)
+		if err != nil {
+			return fmt.Errorf("expand removed histogram events for key vector %q: %w", key, err)
+		}
+		added, err := expandJoinHistogramFrequencyCounts(addedCounts)
+		if err != nil {
+			return fmt.Errorf("expand added histogram events for key vector %q: %w", key, err)
+		}
 		histogram := mergeJoinFrequencyHistogram(
 			statistics.Relation.KeyFrequencyHistogram[key], removed, added,
 		)
@@ -352,6 +358,7 @@ func finalizeTableJoinStatisticsDeltaWorkspaceHistograms(
 		}
 		statistics.Relation.MaxKeyFrequency[key] = maximum
 	}
+	return nil
 }
 
 
@@ -377,14 +384,22 @@ func recordJoinHistogramFrequencyEvent(primary, opposing map[uint64]uint64, freq
 
 // expandJoinHistogramFrequencyCounts materializes the compact net event map
 // for the final sorted histogram merge. Its output is batch-owned scratch data.
-func expandJoinHistogramFrequencyCounts(counts map[uint64]uint64) []uint64 {
-	var values []uint64
+func expandJoinHistogramFrequencyCounts(counts map[uint64]uint64) ([]uint64, error) {
+	maxInt := int(^uint(0) >> 1)
+	total := 0
+	for _, count := range counts {
+		if count > uint64(maxInt-total) {
+			return nil, fmt.Errorf("histogram event count exceeds maximum slice length")
+		}
+		total += int(count)
+	}
+	values := make([]uint64, 0, total)
 	for frequency, count := range counts {
 		for i := uint64(0); i < count; i++ {
 			values = append(values, frequency)
 		}
 	}
-	return values
+	return values, nil
 }
 
 // cancelJoinFrequencyHistogramChanges removes equal frequency events from the
