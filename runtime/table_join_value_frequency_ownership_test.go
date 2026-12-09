@@ -48,10 +48,10 @@ func TestJoinOrderValueFrequencyForJoinedKeysReservesAllEqualityAliases(t *testi
 		if got[id] == nil {
 			t.Fatalf("missing exact distribution for key identity %q", id)
 		}
-		got[id]["north"] = 12
 	}
+	got[ids[0]]["north"] = 99
 	for _, id := range ids[1:] {
-		if got[id]["north"] != 12 {
+		if got[id]["north"] != 99 {
 			t.Fatalf("key identity %q lost shared exact distribution", id)
 		}
 	}
@@ -59,18 +59,28 @@ func TestJoinOrderValueFrequencyForJoinedKeysReservesAllEqualityAliases(t *testi
 
 func BenchmarkJoinOrderValueFrequencyForJoinedKeys(b *testing.B) {
 	distribution := map[string]uint64{"north": 12, "south": 8, "east": 4, "west": 3}
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		got := joinOrderValueFrequencyForJoinedKeys("a:k", "b:k", distribution, 7)
-		for keyIndex := 0; keyIndex < 7; keyIndex++ {
-			left := string(rune('c' + keyIndex*2))
-			right := string(rune('d' + keyIndex*2))
-			got[left+":k"] = distribution
-			got[right+":k"] = distribution
+	for _, reserved := range []bool{false, true} {
+		name := "unreserved"
+		extraPairs := 0
+		if reserved {
+			name = "reserved"
+			extraPairs = 7
 		}
-		if len(got) != 16 {
-			b.Fatalf("key identity count = %d, want 16", len(got))
-		}
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				got := joinOrderValueFrequencyForJoinedKeys("a:k", "b:k", distribution, extraPairs)
+				for keyIndex := 0; keyIndex < 7; keyIndex++ {
+					left := string(rune('c' + keyIndex*2))
+					right := string(rune('d' + keyIndex*2))
+					got[left+":k"] = distribution
+					got[right+":k"] = distribution
+				}
+				if len(got) != 16 {
+					b.Fatalf("key identity count = %d, want 16", len(got))
+				}
+			}
+		})
 	}
 }
 
