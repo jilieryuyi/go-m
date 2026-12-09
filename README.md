@@ -1,3 +1,4 @@
+- [P10-1766 — Reuse the append descriptor for cache metadata](docs/P10-1766.md)
 - [P10-1765 — Keep the journal cache metadata current after writes](docs/P10-1765.md)
 - [P10-1764 — Enforce regular-file identity for decision journals](docs/P10-1764.md)
 - [P10-1763 — Verify bounded recovery scan chunk boundaries](docs/P10-1763.md)
