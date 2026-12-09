@@ -1782,3 +1782,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a regression proving the independent highest-NDV, smallest-row, and least-skew representatives all survive bounded reservation.
 - [ ] Run frontier oracle, cardinality-reservation, and stable/heterogeneous key-shape benchmarks on a functioning Go runner.
 - [ ] Compare allocation and latency samples before claiming a performance improvement.
+
+
+# P10-1556 — Compact continuation signature index
+
+- [x] Replace the temporary signature-to-ranked-state map with a signature-to-slice-index map.
+- [x] Append each unique continuation directly to the reusable candidate slice; replace the indexed slot on duplicate signatures to preserve last-winner semantics.
+- [x] Reuse the index map and candidate slice for the NDV and Skew reservation stages, retaining their separate sort/admission order.
+- [x] Add a regression where one candidate wins multiple future keys and must be retained only once outside ordinary Top-K.
+- [ ] Run cardinality-reservation correctness tests and stable/heterogeneous allocation benchmarks on a functioning Go runner.
+- [ ] Confirm allocation and latency effects before claiming a measured improvement.
