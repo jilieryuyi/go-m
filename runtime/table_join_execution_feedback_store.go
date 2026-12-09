@@ -80,20 +80,31 @@ func (store *JoinExecutionFeedbackStore) Retain(
 		version := store.version
 		executions := store.byPlan[planID]
 		samples := make([]JoinExecutionFeedback, 0, len(executions))
-		for _, feedback := range executions { samples = append(samples, feedback.Clone()) }
+		for _, feedback := range executions {
+			samples = append(samples, feedback.Clone())
+		}
 		store.mu.RUnlock()
 
 		result, err := RetainJoinExecutionFeedback(planID, samples, policy)
-		if err != nil { return JoinExecutionFeedbackRetentionResult{}, err }
+		if err != nil {
+			return JoinExecutionFeedbackRetentionResult{}, err
+		}
 		retained := make(map[string]JoinExecutionFeedback, len(result.Retained))
-		for _, feedback := range result.Retained { retained[feedback.ExecutionID] = feedback.Clone() }
+		for _, feedback := range result.Retained {
+			retained[feedback.ExecutionID] = feedback.Clone()
+		}
 
 		store.mu.Lock()
-		if store.version != version { store.mu.Unlock(); continue }
+		if store.version != version {
+			store.mu.Unlock()
+			continue
+		}
 		if len(retained) == 0 {
 			delete(store.byPlan, planID)
 		} else {
-			if store.byPlan == nil { store.byPlan = make(map[string]map[string]JoinExecutionFeedback) }
+			if store.byPlan == nil {
+				store.byPlan = make(map[string]map[string]JoinExecutionFeedback)
+			}
 			store.byPlan[planID] = retained
 		}
 		store.version++
@@ -235,7 +246,9 @@ func (store *JoinExecutionFeedbackStore) AddBatch(batch []JoinExecutionFeedback)
 		executions[candidate.ExecutionID] = candidate
 		inserted++
 	}
-	if inserted > 0 { store.version++ }
+	if inserted > 0 {
+		store.version++
+	}
 	return inserted, nil
 }
 
@@ -267,7 +280,9 @@ func (store *JoinExecutionFeedbackStore) ClearPlan(planID string) (int, error) {
 	defer store.mu.Unlock()
 	count := len(store.byPlan[planID])
 	delete(store.byPlan, planID)
-	if count > 0 { store.version++ }
+	if count > 0 {
+		store.version++
+	}
 	return count, nil
 }
 
