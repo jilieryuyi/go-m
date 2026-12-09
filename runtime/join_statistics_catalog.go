@@ -305,28 +305,6 @@ func cloneTableJoinStatistics(source TableJoinStatistics) TableJoinStatistics {
 	for i := range source.CompleteKeyVectors {
 		result.CompleteKeyVectors[i] = append([]string(nil), source.CompleteKeyVectors[i]...)
 	}
-	if source.Relation.DistinctKeys != nil {
-		result.Relation.DistinctKeys = make(map[string]uint64, len(source.Relation.DistinctKeys))
-		for key, value := range source.Relation.DistinctKeys { result.Relation.DistinctKeys[key] = value }
-	}
-	if source.Relation.MaxKeyFrequency != nil {
-		result.Relation.MaxKeyFrequency = make(map[string]uint64, len(source.Relation.MaxKeyFrequency))
-		for key, value := range source.Relation.MaxKeyFrequency { result.Relation.MaxKeyFrequency[key] = value }
-	}
-	if source.Relation.KeyFrequencyHistogram != nil {
-		result.Relation.KeyFrequencyHistogram = make(map[string][]uint64, len(source.Relation.KeyFrequencyHistogram))
-		for key, values := range source.Relation.KeyFrequencyHistogram {
-			result.Relation.KeyFrequencyHistogram[key] = append([]uint64(nil), values...)
-		}
-	}
-	if source.Relation.KeyFrequencyByValue != nil {
-		result.Relation.KeyFrequencyByValue = make(map[string]map[string]uint64, len(source.Relation.KeyFrequencyByValue))
-		for key, buckets := range source.Relation.KeyFrequencyByValue {
-			copied := make(map[string]uint64, len(buckets))
-			for value, frequency := range buckets { copied[value] = frequency }
-			result.Relation.KeyFrequencyByValue[key] = copied
-		}
-	}
 	return result
 }
 
