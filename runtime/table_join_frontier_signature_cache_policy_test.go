@@ -70,3 +70,27 @@ func TestJoinOrderFrontierSignatureCachePolicyDoesNotChangeRetention(t *testing.
 		}
 	}
 }
+
+
+func TestJoinOrderFrontierSignatureCacheRetainsEveryVisitedSignature(t *testing.T) {
+	states := []joinOrderDPState{
+		{rows: 10, work: 1, order: []int{0}, distinct: map[string]uint64{"a": 3}},
+		{rows: 20, work: 2, order: []int{1}, distinct: map[string]uint64{"b": 4}},
+		{rows: 30, work: 3, order: []int{2}, distinct: map[string]uint64{"c": 5}},
+	}
+	source := joinOrderFrontierCandidateSource{states: states, workspace: new(joinOrderSignatureWorkspace)}
+	source.prepareSignatureCache()
+
+	firstPass := make([]string, len(states))
+	for index := range states {
+		firstPass[index] = source.at(index).signature
+	}
+	for index := range states {
+		if got := source.at(index).signature; got != firstPass[index] {
+			t.Fatalf("candidate %d signature changed across scans: %q != %q", index, got, firstPass[index])
+		}
+		if source.signatureCache[index] != firstPass[index] {
+			t.Fatalf("candidate %d signature was not retained in source cache", index)
+		}
+	}
+}
