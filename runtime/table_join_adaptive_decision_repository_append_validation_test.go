@@ -75,15 +75,58 @@ func TestJoinAdaptiveDecisionValidateAppendRecognizesExactRetry(t *testing.T) {
 	}
 }
 
+func TestJoinAdaptiveDecisionStoreMaintainsPerWorkloadIndexes(t *testing.T) {
+	records := makeAppendCloneFixture(t, "indexed-store", 4)
+	store := &JoinAdaptiveDecisionStore{}
+	for _, record := range records {
+		if err := store.Append(record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	workloadID := records[0].WorkloadID
+	index := store.workloadIndexes[workloadID]
+	if index == nil {
+		t.Fatal("append did not create a workload index")
+	}
+	if len(index.bySequence) != len(records) || len(index.candidateExecutions) != len(records) {
+		t.Fatalf("index sizes sequence=%d candidate=%d, want %d", len(index.bySequence), len(index.candidateExecutions), len(records))
+	}
+
+	duplicate := records[1]
+	if _, err := store.validateAppend(duplicate); err != nil {
+		t.Fatalf("indexed exact retry should be idempotent: %v", err)
+	}
+	conflict := duplicate
+	conflict.Reason = "conflicting retry"
+	if _, err := store.validateAppend(conflict); err == nil {
+		t.Fatal("indexed sequence conflict was accepted")
+	}
+	candidateRepeat := records[len(records)-1]
+	candidateRepeat.Sequence++
+	candidateRepeat.ObservedAt = candidateRepeat.ObservedAt.Add(1)
+	candidateRepeat.CandidateExecutionID = records[0].CandidateExecutionID
+	candidateRepeat.CandidatePlanID = records[0].CandidatePlanID
+	candidateRepeat.Comparison.CandidateExecutionID = candidateRepeat.CandidateExecutionID
+	candidateRepeat.Comparison.CandidatePlanID = candidateRepeat.CandidatePlanID
+	if _, err := store.validateAppend(candidateRepeat); err == nil {
+		t.Fatal("indexed repeated candidate execution was accepted")
+	}
+}
+
 func BenchmarkJoinAdaptiveDecisionValidateAppendHighCardinality(b *testing.B) {
 	const workloadCount = 10000
-	store := &JoinAdaptiveDecisionStore{byWorkload: make(map[string][]JoinAdaptiveDecisionRecord, workloadCount)}
-	target := makeAppendCloneFixture(b, "benchmark-seed", 1)[0]
+	store := &JoinAdaptiveDecisionStore{
+		byWorkload: make(map[string][]JoinAdaptiveDecisionRecord, workloadCount),
+		workloadIndexes: make(map[string]*joinAdaptiveDecisionWorkloadIndex, workloadCount),
+	}
+	seed := makeAppendCloneFixture(b, "benchmark-seed", 1)[0]
+	var target JoinAdaptiveDecisionRecord
 	for i := 0; i < workloadCount; i++ {
 		workloadID := fmt.Sprintf("benchmark-workload-%d", i)
-		record := target
+		record := seed
 		record.WorkloadID = workloadID
 		store.byWorkload[workloadID] = []JoinAdaptiveDecisionRecord{record}
+		store.workloadIndexes[workloadID] = newJoinAdaptiveDecisionWorkloadIndex([]JoinAdaptiveDecisionRecord{record})
 		if i == workloadCount-1 {
 			target = record
 		}
@@ -91,6 +134,29 @@ func BenchmarkJoinAdaptiveDecisionValidateAppendHighCardinality(b *testing.B) {
 	target.Sequence++
 	target.ObservedAt = target.ObservedAt.Add(1)
 	target.CandidateExecutionID = "benchmark-next-candidate"
+	target.Comparison.CandidateExecutionID = target.CandidateExecutionID
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := store.validateAppend(target); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkJoinAdaptiveDecisionValidateAppendLongHistory(b *testing.B) {
+	const historySize = 10000
+	records := makeAppendCloneFixture(b, "benchmark-long-history", historySize)
+	store := &JoinAdaptiveDecisionStore{
+		byWorkload: map[string][]JoinAdaptiveDecisionRecord{records[0].WorkloadID: records},
+		workloadIndexes: map[string]*joinAdaptiveDecisionWorkloadIndex{
+			records[0].WorkloadID: newJoinAdaptiveDecisionWorkloadIndex(records),
+		},
+	}
+	target := records[len(records)-1]
+	target.Sequence++
+	target.ObservedAt = target.ObservedAt.Add(1)
+	target.CandidateExecutionID = "benchmark-long-history-next"
 	target.Comparison.CandidateExecutionID = target.CandidateExecutionID
 	b.ReportAllocs()
 	b.ResetTimer()
