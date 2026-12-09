@@ -411,3 +411,66 @@ func TestMSourceNestedJoinExpandConcurrentByteBudgetFailureIsIsolated(t *testing
 		t.Fatalf("limited consumer EOF=(%t,%v), want clean EOF", hasRow, err)
 	}
 }
+
+// P10-1875 verifies repeated transient byte-budget failures do not advance
+// or poison a NestedJoin/Expand iterator, and that a later sufficiently
+// provisioned context resumes the exact pending row.
+func TestMSourceNestedJoinExpandRepeatedBudgetFailuresRemainRetryable(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, label = "alpha"],
+			[key = 1, label = "beta"],
+			[key = 1, label = "gamma"]
+		}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expanded = Table.ExpandTableColumn(joined, "matches", {"label"}, {"label"})
+	in
+		expanded`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("expanded result kind=%v, want table", value.Kind())
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	defer iterator.Close()
+
+	for attempt := 0; attempt < 3; attempt++ {
+		ctx := NewEvaluationContextWithLimits(nil, 100, 47)
+		if _, hasRow, nextErr := iterator.Next(ctx); hasRow || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+			t.Fatalf("budget attempt %d Next=(%t,%v), want byte-limit error", attempt, hasRow, nextErr)
+		}
+		if consumed := ctx.BytesConsumed(); consumed != 0 {
+			t.Fatalf("budget attempt %d retained %d bytes, want 0", attempt, consumed)
+		}
+	}
+
+	// A canceled turn must also leave the same pending logical row available.
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled := NewEvaluationContextWithContext(host)
+	if _, hasRow, nextErr := iterator.Next(cancelled); hasRow || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled retry Next=(%t,%v), want context cancellation", hasRow, nextErr)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	for index, expected := range []string{"alpha", "beta", "gamma"} {
+		row, hasRow, nextErr := iterator.Next(ctx)
+		if nextErr != nil || !hasRow {
+			t.Fatalf("recovered row %d Next=(%t,%v), want row", index, hasRow, nextErr)
+		}
+		field, found, fieldErr := row.FieldWithContext("label", ctx)
+		if fieldErr != nil || !found {
+			t.Fatalf("recovered row %d label found=%t err=%v", index, found, fieldErr)
+		}
+		if got, textOK := field.Text(); !textOK || got != expected {
+			t.Fatalf("recovered row %d label=%q valid=%t, want %q", index, got, textOK, expected)
+		}
+	}
+	if _, hasRow, nextErr := iterator.Next(ctx); nextErr != nil || hasRow {
+		t.Fatalf("recovered iterator EOF=(%t,%v), want clean EOF", hasRow, nextErr)
+	}
+}
