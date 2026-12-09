@@ -18,7 +18,8 @@ func BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity(b *testing.B) {
 	const frontierLimit = 32
 	for _, keyCount := range []int{4, 16, 64, 256} {
 		for _, density := range []string{"sparse_winner", "many_winners"} {
-			b.Run(fmt.Sprintf("keys_%03d/%s", keyCount, density), func(b *testing.B) {
+			for _, workspaceMode := range []string{"reused_workspace", "no_workspace"} {
+				b.Run(fmt.Sprintf("keys_%03d/%s/%s", keyCount, density, workspaceMode), func(b *testing.B) {
 				states := make([]joinOrderDPState, candidateCount)
 				for candidateIndex := range states {
 					rows := uint64(10000 + candidateIndex)
@@ -46,9 +47,13 @@ func BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity(b *testing.B) {
 					}
 					states[candidateIndex] = state
 				}
+				var workspace *joinOrderSignatureWorkspace
+				if workspaceMode == "reused_workspace" {
+					workspace = new(joinOrderSignatureWorkspace)
+				}
 				source := joinOrderFrontierCandidateSource{
 					states: states,
-					workspace: new(joinOrderSignatureWorkspace),
+					workspace: workspace,
 				}
 				b.ReportAllocs()
 				b.ResetTimer()
@@ -58,7 +63,8 @@ func BenchmarkJoinOrderFrontierReservationSignatureWinnerDensity(b *testing.B) {
 							source, frontierLimit, false, nil,
 						)
 				}
-			})
+				})
+			}
 		}
 	}
 }
