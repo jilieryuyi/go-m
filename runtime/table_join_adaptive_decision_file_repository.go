@@ -646,11 +646,9 @@ func (repository *FileJoinAdaptiveDecisionRepository) AppendBatch(records []Join
 	if err != nil {
 		return err
 	}
-	for _, record := range newRecords {
-		if err := repository.store.Append(record); err != nil {
-			repository.invalidateLoadedMetadataLocked()
-			return fmt.Errorf("Join adaptive decision batch was durably appended but in-memory index update failed: %w", err)
-		}
+	if err := repository.store.publishValidatedBatch(newRecords); err != nil {
+		repository.invalidateLoadedMetadataLocked()
+		return fmt.Errorf("Join adaptive decision batch was durably appended but in-memory index update failed: %w", err)
 	}
 	repository.markLoadedFileCurrentFromInfoLocked(info)
 	return nil
