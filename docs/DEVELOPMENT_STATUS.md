@@ -418,3 +418,7 @@ Added a Linux-only regression that runs `Compact(2)` and `AppendBatch` in separa
 ## P10-1789 — Independent process batch-writer ordering
 
 Added a Linux-only regression that launches two child processes concurrently: one appends sequences 2–4 and the other sequences 5–8. The earlier range must commit; the later range may either commit afterward or be rejected if it reaches the lifecycle gate first, in which case a retry after the predecessor commits must succeed. Reopen verifies all eight exact records in order and checks the JSONL line count. The test has not been executed locally. Actions still reports failures without retrievable step details or artifacts; no build/test/race/vet/fuzz success is claimed. Details: docs/P10-1789.md.
+
+## P10-1790 — Independent process Recovery and AppendBatch race
+
+Added a Linux-only process-level regression racing `RecoverInterruptedAppend` against a separate process attempting the next contiguous batch. The damaged-tail fixture is deliberately opened through the recovery API directly; normal repository open must reject an unterminated tail. If append starts first, its open is expected to reject the damaged journal and the test retries only after recovery succeeds; if recovery starts first, append can commit directly. Reopen verifies exact ordered history and JSONL line count. The test has not been executed locally. Actions still reports all five jobs failed without step details or artifacts; no build/test/race/vet/fuzz success is claimed. Details: docs/P10-1790.md.
