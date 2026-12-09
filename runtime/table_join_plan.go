@@ -528,19 +528,17 @@ func joinOrderSkewRatio(rows, ndv, maxFrequency uint64) float64 {
  // joinOrderExactHistogramMatches returns exact equi-join matches only when
  // both value-frequency maps account for every row on their respective
  // relations. Partial maps deliberately fall back to the NDV estimator.
-// cloneJoinValueFrequencyBuckets copies one value-frequency distribution.
-// The DP treats distributions as immutable after construction, so callers may
-// safely share the returned map between equivalent join-key identities.
-// joinOrderValueFrequencyForJoinedKeys clones one exact distribution and
-// shares that immutable bucket map between the two equivalent join-key IDs.
+// joinOrderValueFrequencyForJoinedKeys shares a newly derived exact
+// distribution between equivalent join-key identities. The caller owns this
+// result from the exact frequency join and treats it as immutable thereafter;
+// copying every bucket here would duplicate work without adding isolation.
 func joinOrderValueFrequencyForJoinedKeys(leftID, rightID string, distribution map[string]uint64) map[string]map[string]uint64 {
 	if len(distribution) == 0 {
 		return nil
 	}
-	buckets := cloneJoinValueFrequencyBuckets(distribution)
 	return map[string]map[string]uint64{
-		leftID: buckets,
-		rightID: buckets,
+		leftID: distribution,
+		rightID: distribution,
 	}
 }
 
