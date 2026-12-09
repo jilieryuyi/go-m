@@ -47,12 +47,17 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 		int64(len(fields)), 64); err != nil {
 		return Value{}, err
 	}
+	if err := reserveRecordOperationStorage(context, "Record.RemoveFields lookup maps", int64(len(fields)), 32, int64(len(names)), 32); err != nil {
+		return Value{}, err
+	}
 	present := make(map[string]struct{}, len(fields))
 	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		present[field.Name] = struct{}{}
 	}
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, found := present[name]; !found && policy == "Error" {
 			return Value{}, fmt.Errorf("Record.RemoveFields: field %q not found", name)
 		}
@@ -60,6 +65,7 @@ func recordRemoveFields(args []Value, context *EvaluationContext) (Value, error)
 	}
 	out := make([]LazyRecordField, 0, len(fields))
 	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, found := remove[field.Name]; !found {
 			out = append(out, field)
 		}
@@ -90,12 +96,17 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 		int64(len(names)), 64); err != nil {
 		return Value{}, err
 	}
+	if err := reserveRecordOperationStorage(context, "Record.SelectFields lookup maps", int64(len(fields)), 32, int64(len(names)), 32); err != nil {
+		return Value{}, err
+	}
 	byName := make(map[string]LazyRecordField, len(fields))
 	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		byName[field.Name] = field
 	}
 	requested := make(map[string]struct{}, len(names))
 	for _, name := range names {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, duplicate := requested[name]; duplicate {
 			return Value{}, fmt.Errorf("Record.SelectFields: duplicate field %q", name)
 		}
@@ -108,6 +119,7 @@ func recordSelectFields(args []Value, context *EvaluationContext) (Value, error)
 	// of the requested names.
 	out := make([]LazyRecordField, 0, len(names))
 	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, selected := requested[field.Name]; selected {
 			out = append(out, field)
 			delete(requested, field.Name)
@@ -180,21 +192,26 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		int64(len(pairs)), 64); err != nil {
 		return Value{}, err
 	}
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields source index", int64(len(fields)), 32); err != nil {
+		return Value{}, err
+	}
 	index := make(map[string]int, len(fields))
 	for i, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		index[field.Name] = i
 	}
 	type renamePair struct {
 		oldName string
 		newName string
 	}
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields normalized pairs", int64(len(pairs)), 32); err != nil {
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields normalized pairs and source set", int64(len(pairs)), 64); err != nil {
 		return Value{}, err
 	}
 	normalized := make([]renamePair, 0, len(pairs))
 	missingCount := int64(0)
 	renamed := make(map[string]struct{}, len(pairs))
 	for i, pair := range pairs {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		pairLength, pairErr := pair.ListLengthWithContext(context)
 		if pairErr != nil || pairLength != 2 {
 			return Value{}, fmt.Errorf("Record.RenameFields rename %d must contain two text values", i)
@@ -232,6 +249,7 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		return Value{}, err
 	}
 	for _, pair := range normalized {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		fieldIndex, found := index[pair.oldName]
 		if !found {
 			if err := context.HostContext().Err(); err != nil {
@@ -242,8 +260,12 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		}
 		fields[fieldIndex].Name = pair.newName
 	}
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields final-name set", int64(len(fields)), 32); err != nil {
+		return Value{}, err
+	}
 	outputNames := make(map[string]struct{}, len(fields))
 	for _, field := range fields {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		if _, duplicate := outputNames[field.Name]; duplicate {
 			return Value{}, fmt.Errorf("Record.RenameFields: duplicate output field %q", field.Name)
 		}
