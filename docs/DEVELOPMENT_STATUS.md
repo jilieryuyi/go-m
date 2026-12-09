@@ -1,3 +1,7 @@
+## P10-1700 — Nullable Record.FieldOrDefault semantics
+
+Corrected a mismatch between the eager helper and the lazy native implementation. The M signature accepts `nullable record`; a null record now returns the optional default instead of raising a type error. The lazy path does not force the field-name expression for a null record and forces the default only when it is needed. Added source-level tests for null/present/missing/omitted-default cases, laziness, demanded default errors, and invalid non-record inputs. Implementation and tests are committed; execution validation remains pending because a functioning Go runner is unavailable. Details: `docs/P10-1700.md`.
+
 ## P10-1539 — Exact fixed-width Join skew comparison
 
 Replaced per-comparison `math/big.Int` cross multiplication for Join skew ratios with exact 192-bit arithmetic built from `bits.Mul64` and `bits.Add64`. Three uint64 factors fit in 192 bits, so lexicographic limb comparison preserves full-width ordering without overflow or big-integer allocations. Confidence popcount is also computed once per candidate during the combined P10-1538 scan. Added a 20,000-case big.Int oracle test and comparison benchmarks. CI still fails before runner allocation; tests and measurements remain unverified. Details: docs/P10-1539.md.
