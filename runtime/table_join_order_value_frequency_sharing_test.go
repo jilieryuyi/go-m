@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestJoinOrderValueFrequencyForJoinedKeysSharesImmutableDistribution(t *testing.T) {
 	distribution := map[string]uint64{"north": 12, "south": 7}
@@ -44,7 +47,7 @@ func TestJoinOrderValueFrequencyForJoinedKeysEmptyDistribution(t *testing.T) {
 
 func BenchmarkJoinOrderValueFrequencyForJoinedKeys(b *testing.B) {
 	for _, bucketCount := range []int{8, 128, 1024, 4096} {
-		b.Run(string(rune('a'+bucketCount/8%26)), func(b *testing.B) {
+		b.Run(strconv.Itoa(bucketCount)+"_buckets", func(b *testing.B) {
 			distribution := make(map[string]uint64, bucketCount)
 			for i := 0; i < bucketCount; i++ {
 				distribution[string(rune(i+1))] = uint64(i + 1)
