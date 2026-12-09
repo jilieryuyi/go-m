@@ -1,3 +1,4 @@
+- [P10-1516 — Generated frontier signal-allocation oracle](docs/P10-1516.md)
 - [P10-1515 — Frontier budget diagnostics consistency matrix](docs/P10-1515.md)
 - [P10-1514 — End-to-end frontier capacity cost/regret benchmark](docs/P10-1514.md)
 - [P10-1513 — Generated Join graph regret against exhaustive oracle](docs/P10-1513.md)
