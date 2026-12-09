@@ -1,3 +1,4 @@
+- [P10-1715 — Real optimizer-to-pipeline execution integration](docs/P10-1715.md)
 - [P10-1714 — End-to-end Join Frontier retention differential](docs/P10-1714.md)
 - [P10-1713 — Randomized bounded signature-cache policy differential](docs/P10-1713.md)
 - [P10-1712 — Randomized source-index signature cache lifecycle](docs/P10-1712.md)
