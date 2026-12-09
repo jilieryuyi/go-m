@@ -4356,7 +4356,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						// Sort compact source indexes instead of copying the complete
 						// ranked-state slice. DP states carry map/slice references, so
 						// the copy adds O(N) struct traffic without adding information.
-						rankedIndexes, rankBySignature := rankJoinOrderFrontierCandidateIndexes(frontierCandidates, stableRank)
+						_, rankBySignature := rankJoinOrderFrontierCandidateIndexes(frontierCandidates, stableRank)
 						for _, item := range frontierCandidates {
 							if _, kept := nextStates[item.signature]; kept { continue }
 							rank := rankBySignature[item.signature]
