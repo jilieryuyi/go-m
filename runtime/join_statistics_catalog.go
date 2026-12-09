@@ -97,11 +97,12 @@ func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64,
 	if replacing {
 		baseBytes -= old.snapshot.EstimatedBytes
 	}
-	for (len(catalog.entries)-boolInt(replacing) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
+	evictionPlan := make([]string, 0)
+	for (len(catalog.entries)-boolInt(replacing)-len(evictionPlan) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
 		oldestName := ""
 		oldestOrder := uint64(math.MaxUint64)
 		for candidate, entry := range catalog.entries {
-			if replacing && candidate == name {
+			if (replacing && candidate == name) || containsCatalogName(evictionPlan, candidate) {
 				continue
 			}
 			if entry.order < oldestOrder {
@@ -111,9 +112,11 @@ func (catalog *JoinStatisticsCatalog) Publish(name string, sourceVersion uint64,
 		if oldestName == "" {
 			return 0, fmt.Errorf("statistics catalog cannot satisfy capacity constraints")
 		}
-		evicted := catalog.entries[oldestName]
-		baseBytes -= evicted.snapshot.EstimatedBytes
-		delete(catalog.entries, oldestName)
+		evictionPlan = append(evictionPlan, oldestName)
+		baseBytes -= catalog.entries[oldestName].snapshot.EstimatedBytes
+	}
+	for _, evictedName := range evictionPlan {
+		delete(catalog.entries, evictedName)
 	}
 
 	catalog.nextRevision++
@@ -213,6 +216,13 @@ func (catalog *JoinStatisticsCatalog) Usage() JoinStatisticsCatalogUsage {
 		MaxEntries: catalog.maxEntries,
 		MaxBytes: catalog.maxBytes,
 	}
+}
+
+func containsCatalogName(names []string, target string) bool {
+	for _, name := range names {
+		if name == target { return true }
+	}
+	return false
 }
 
 func boolInt(value bool) int {
@@ -371,17 +381,20 @@ func (catalog *JoinStatisticsCatalog) PublishIfRevision(name string, expectedRev
 	}
 	baseBytes := catalog.retainedBytes
 	if exists { baseBytes -= current.snapshot.EstimatedBytes }
-	for (len(catalog.entries)-boolInt(exists) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
+	evictionPlan := make([]string, 0)
+	for (len(catalog.entries)-boolInt(exists)-len(evictionPlan) >= catalog.maxEntries || baseBytes > catalog.maxBytes-estimatedBytes) {
 		oldestName := ""
 		oldestOrder := uint64(math.MaxUint64)
 		for candidate, entry := range catalog.entries {
-			if candidate == name { continue }
+			if candidate == name || containsCatalogName(evictionPlan, candidate) { continue }
 			if entry.order < oldestOrder { oldestName, oldestOrder = candidate, entry.order }
 		}
 		if oldestName == "" { return 0, false, fmt.Errorf("statistics catalog cannot satisfy capacity constraints") }
-		evicted := catalog.entries[oldestName]
-		baseBytes -= evicted.snapshot.EstimatedBytes
-		delete(catalog.entries, oldestName)
+		evictionPlan = append(evictionPlan, oldestName)
+		baseBytes -= catalog.entries[oldestName].snapshot.EstimatedBytes
+	}
+	for _, evictedName := range evictionPlan {
+		delete(catalog.entries, evictedName)
 	}
 	catalog.nextRevision++
 	catalog.nextOrder++
