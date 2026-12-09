@@ -27,7 +27,7 @@ func TestJoinStatisticsCatalogApplyDeltasAndPublishConcurrentWritersHaveSingleWi
 	var wg sync.WaitGroup
 	for i := 0; i < writers; i++ {
 		wg.Add(1)
-		go func(index int) {
+		go func() {
 			defer wg.Done()
 			<-start
 			next, published, err := catalog.ApplyDeltasAndPublish(
@@ -37,7 +37,7 @@ func TestJoinStatisticsCatalogApplyDeltasAndPublishConcurrentWritersHaveSingleWi
 				[]TableJoinStatisticsDelta{batchDeltaForTest("writer-token")},
 			)
 			results <- outcome{revision: next, published: published, err: err}
-		}(i)
+		}()
 	}
 	close(start)
 	wg.Wait()
