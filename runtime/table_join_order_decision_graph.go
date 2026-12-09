@@ -49,7 +49,9 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 		EdgeLimit: joinOrderDecisionGraphEdgeLimit,
 	}
 	nodeIndexes := make(map[string]int)
+	omittedNodeSignatures := make(map[string]struct{})
 	edgeSet := make(map[JoinOrderFrontierDecisionGraphEdge]struct{})
+	omittedEdgeSet := make(map[JoinOrderFrontierDecisionGraphEdge]struct{})
 	addNode := func(node JoinOrderFrontierDecisionGraphNode) bool {
 		if node.Signature == "" { return false }
 		if index, exists := nodeIndexes[node.Signature]; exists {
@@ -62,7 +64,11 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 			if existing.EstimatedWork == 0 { existing.EstimatedWork = node.EstimatedWork }
 			return true
 		}
+		if _, omitted := omittedNodeSignatures[node.Signature]; omitted {
+			return false
+		}
 		if len(graph.Nodes) >= joinOrderDecisionGraphNodeLimit {
+			omittedNodeSignatures[node.Signature] = struct{}{}
 			graph.OmittedNodes++
 			return false
 		}
@@ -72,11 +78,21 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 	}
 	addEdge := func(from, to, kind string) {
 		if from == "" || to == "" { return }
-		if _, ok := nodeIndexes[from]; !ok { graph.OmittedEdges++; return }
-		if _, ok := nodeIndexes[to]; !ok { graph.OmittedEdges++; return }
 		edge := JoinOrderFrontierDecisionGraphEdge{FromSignature: from, ToSignature: to, Kind: kind}
 		if _, exists := edgeSet[edge]; exists { return }
+		if _, omitted := omittedEdgeSet[edge]; omitted { return }
+		if _, ok := nodeIndexes[from]; !ok {
+			omittedEdgeSet[edge] = struct{}{}
+			graph.OmittedEdges++
+			return
+		}
+		if _, ok := nodeIndexes[to]; !ok {
+			omittedEdgeSet[edge] = struct{}{}
+			graph.OmittedEdges++
+			return
+		}
 		if len(graph.Edges) >= joinOrderDecisionGraphEdgeLimit {
+			omittedEdgeSet[edge] = struct{}{}
 			graph.OmittedEdges++
 			return
 		}
