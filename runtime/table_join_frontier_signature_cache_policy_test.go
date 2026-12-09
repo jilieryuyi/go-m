@@ -195,3 +195,45 @@ func TestJoinOrderReservationMixedNDVAndHistogramMatchesReference(t *testing.T) 
 		}
 	}
 }
+
+
+func TestJoinOrderReservationPrecomputedRankedSignaturesMatchReference(t *testing.T) {
+	const candidateCount = 40
+	const keyCount = 10
+	states := make([]joinOrderDPState, candidateCount)
+	ranked := make([]joinOrderDPRankedState, candidateCount)
+	for candidateIndex := range states {
+		state := joinOrderDPState{
+			rows: uint64(700 + candidateIndex*23),
+			work: uint64(5 + (candidateIndex*2377)%70001),
+			order: []int{candidateIndex % 17, (candidateIndex*9 + 1) % 17},
+			distinct: make(map[string]uint64, keyCount),
+			maxFrequency: make(map[string]uint64, keyCount),
+		}
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("ranked-key-%02d", keyIndex)
+			state.distinct[key] = uint64(1 + (candidateIndex*19+keyIndex*5)%127)
+			state.maxFrequency[key] = uint64(1 + (candidateIndex*11+keyIndex*7)%23)
+		}
+		states[candidateIndex] = state
+		ranked[candidateIndex] = joinOrderDPRankedState{
+			state: state,
+			signature: joinOrderStateSignature(state),
+		}
+	}
+	const limit = 12
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{ranked: ranked}, limit, true, nil,
+	)
+	want := referenceJoinOrderReservation(ranked, limit, true, nil)
+	if len(got) != len(want) {
+		t.Fatalf("retained count=%d, reference=%d", len(got), len(want))
+	}
+	for signature, expected := range want {
+		actual, exists := got[signature]
+		if !exists || actual.rows != expected.rows || actual.work != expected.work ||
+			actual.heuristic != expected.heuristic {
+			t.Fatalf("precomputed ranked reservation mismatch for signature %q", signature)
+		}
+	}
+}
