@@ -1,3 +1,11 @@
+# P10-1633 — Independently verify overflow-safe skew reservation
+
+- [x] Build a frontier where the NDV and minimum-skew winners are different candidates.
+- [x] Use an independent arbitrary-precision cross-product oracle to select the minimum frequency × NDV / rows ratio.
+- [x] Exercise numerator overflow at the uint64 boundary without relying on the production skew comparator for expected results.
+- [x] Verify the skew winner, high-NDV winner, and strongest-confidence/minimum-row candidate coexist at a tight frontier capacity.
+- [ ] Run focused tests, full runtime tests, race detector, vet, and reservation benchmarks on a functioning Go runner.
+
 # P10-1632 — Differential-test reservation winner overlap
 
 - [x] Reuse the controlled overlap fixture across all benchmark key and winner dimensions.
