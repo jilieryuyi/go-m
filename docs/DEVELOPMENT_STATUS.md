@@ -1,3 +1,7 @@
+## P10-1534 — Reuse candidate masks across Pareto states
+
+Moved Join DP candidate-mask computation from each retained state to the relation-subset bucket. Since adjacency union depends only on the subset, all Pareto states now reuse the same scalar candidate mask. Updated scan-equivalence fuzz and sparse/dense tests, and added eight-state recompute-vs-reuse benchmark cases. CI runner allocation remains broken before steps execute (runner_id=0); tests and benchmark results are pending. Details: docs/P10-1534.md.
+
 ## P10-1533 — Bitmask-based Join DP candidate enumeration
 
 Replaced the per-state full relation scan with a neighbor-mask union over the current prefix, then enumerated only unjoined adjacent relations via set bits. Predicate collection and estimation paths are unchanged. Added scan-equivalence fuzz/property coverage, sparse/dense boundary tests, a scan-vs-mask benchmark, and a dedicated CI fuzz campaign. Actions runner allocation remains broken before execution (`runner_id=0`); validation and benchmark results are pending. Details: docs/P10-1533.md.
