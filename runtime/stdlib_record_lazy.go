@@ -18,8 +18,15 @@ func recordLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("Record.FieldOrDefault record: %w", err)
 				}
+				// The M signature accepts a nullable record. A null record has no
+				// fields, so return the optional default without evaluating the
+				// field-name expression. This also keeps the lazy path aligned with
+				// recordFieldOrDefault's eager semantics.
+				if record.Kind() == KindNull {
+					return arguments[2].Force(context)
+				}
 				if !record.IsRecordLike() {
-					return Value{}, fmt.Errorf("%w: Record.FieldOrDefault record must be a record", ErrTypeMismatch)
+					return Value{}, fmt.Errorf("%w: Record.FieldOrDefault record must be a record or null", ErrTypeMismatch)
 				}
 
 				field, err := arguments[1].Force(context)
