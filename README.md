@@ -1,3 +1,4 @@
+- [P10-1828 — List.Accumulate lifecycle and budget fix](docs/P10-1828.md)
 - [P10-1827 — Close short-circuit boolean list iterators](docs/P10-1827.md)
 - [P10-1826 — Pin the journal parent across path replacement](docs/P10-1826.md)
 - [P10-1825 — Walk journal paths through no-follow directory descriptors](docs/P10-1825.md)
