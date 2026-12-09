@@ -1,6 +1,9 @@
 package runtime
 
-import "sort"
+import (
+	"errors"
+	"sort"
+)
 
 const (
 	joinOrderDecisionGraphNodeLimit = 4096
@@ -164,10 +167,71 @@ func BuildJoinOrderFrontierDecisionGraph(frontier JoinOrderFrontierExplainReport
 		return graph.Nodes[i].Signature < graph.Nodes[j].Signature
 	})
 	sort.Slice(graph.Edges, func(i, j int) bool {
-		left, right := graph.Edges[i], graph.Edges[j]
-		if left.FromSignature != right.FromSignature { return left.FromSignature < right.FromSignature }
-		if left.ToSignature != right.ToSignature { return left.ToSignature < right.ToSignature }
-		return left.Kind < right.Kind
+		return joinOrderDecisionGraphEdgeLess(graph.Edges[i], graph.Edges[j])
 	})
 	return graph
+}
+
+// ValidateJoinOrderFrontierDecisionGraph checks the public graph invariants.
+// It is intended for consumers that deserialize or persist Explain reports.
+func ValidateJoinOrderFrontierDecisionGraph(graph JoinOrderFrontierDecisionGraph) error {
+	if graph.SchemaVersion != 1 {
+		return errors.New("unsupported Join decision graph schema version")
+	}
+	if graph.NodeLimit != joinOrderDecisionGraphNodeLimit || graph.EdgeLimit != joinOrderDecisionGraphEdgeLimit {
+		return errors.New("Join decision graph limits do not match schema")
+	}
+	if len(graph.Nodes) > graph.NodeLimit || len(graph.Edges) > graph.EdgeLimit {
+		return errors.New("Join decision graph exceeds declared limits")
+	}
+	if graph.OmittedNodes < 0 || graph.OmittedEdges < 0 || graph.OmittedAncestrySteps < 0 {
+		return errors.New("Join decision graph omitted counters must be non-negative")
+	}
+
+	nodes := make(map[string]struct{}, len(graph.Nodes))
+	for i, node := range graph.Nodes {
+		if node.Signature == "" {
+			return errors.New("Join decision graph contains an empty node signature")
+		}
+		if node.RelationIndex < -1 {
+			return errors.New("Join decision graph contains an invalid relation index")
+		}
+		if i > 0 && graph.Nodes[i-1].Signature >= node.Signature {
+			return errors.New("Join decision graph nodes are not uniquely sorted")
+		}
+		nodes[node.Signature] = struct{}{}
+	}
+
+	knownKinds := map[string]struct{}{
+		"selected-path": {}, "candidate-ancestry": {}, "candidate-parent": {},
+		"dominator-ancestry": {}, "pareto-dominates": {},
+	}
+	for i, edge := range graph.Edges {
+		if edge.FromSignature == "" || edge.ToSignature == "" {
+			return errors.New("Join decision graph contains an empty edge endpoint")
+		}
+		if _, ok := knownKinds[edge.Kind]; !ok {
+			return errors.New("Join decision graph contains an unknown edge kind")
+		}
+		if _, ok := nodes[edge.FromSignature]; !ok {
+			return errors.New("Join decision graph edge has a missing source node")
+		}
+		if _, ok := nodes[edge.ToSignature]; !ok {
+			return errors.New("Join decision graph edge has a missing target node")
+		}
+		if i > 0 && !joinOrderDecisionGraphEdgeLess(graph.Edges[i-1], edge) {
+			return errors.New("Join decision graph edges are not uniquely sorted")
+		}
+	}
+	return nil
+}
+
+func joinOrderDecisionGraphEdgeLess(left, right JoinOrderFrontierDecisionGraphEdge) bool {
+	if left.FromSignature != right.FromSignature {
+		return left.FromSignature < right.FromSignature
+	}
+	if left.ToSignature != right.ToSignature {
+		return left.ToSignature < right.ToSignature
+	}
+	return left.Kind < right.Kind
 }
