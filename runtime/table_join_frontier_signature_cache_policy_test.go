@@ -267,7 +267,7 @@ func TestJoinOrderReservationSharedWinnerIndexMembershipMatchesReference(t *test
 			if candidateIndex == ndvWinner {
 				ndv = 1_000_000
 			}
-			frequency := uint64(100)
+			frequency := uint64(1_000_000_000)
 			if candidateIndex == skewWinner {
 				frequency = 1
 			}
