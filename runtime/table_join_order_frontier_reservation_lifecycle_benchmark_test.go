@@ -36,7 +36,7 @@ func newJoinOrderFrontierReservationBenchmarkWorkload(size, operations int) join
 		incoming: make([]joinOrderDPRankedState, 0, operations),
 	}
 	for index := 0; index < operations; index++ {
-		workload.protected = append(workload.protected, eligible[(index*37)%len(eligible)])
+		workload.protected = append(workload.protected, eligible[index])
 		state := joinOrderDPState{
 			work: uint64(size + operations + index + 1),
 			rows: uint64(size*3 + index + 1),
