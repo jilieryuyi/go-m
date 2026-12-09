@@ -334,3 +334,48 @@ func TestJoinOrderRedundantEqualityClosureRejectsInvalidPrefixRelation(t *testin
 		t.Fatalf("negative prefix relation: got %v, want nil", got)
 	}
 }
+
+
+// TestJoinOrderRedundantEqualityClosureScratchReuse verifies that the optimizer
+// can reuse its result buffer without leaking true flags between candidates.
+func TestJoinOrderRedundantEqualityClosureScratchReuse(t *testing.T) {
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 0, RightRelation: 3, LeftKey: "account_id", RightKey: "account_id"},
+		{LeftRelation: 1, RightRelation: 3, LeftKey: "region_id", RightKey: "region_id"},
+	}
+	prefix := []int{0, 1}
+	closure := newJoinOrderPrefixEqualityClosure(prefix, predicates)
+	if closure == nil {
+		t.Fatal("expected a valid prefix equality closure")
+	}
+	scratch := make([]bool, 0, len(predicates))
+	cases := []struct {
+		candidate int
+		connecting []int
+		wantRedundant bool
+	}{
+		{candidate: 2, connecting: []int{1, 2}, wantRedundant: true},
+		{candidate: 3, connecting: []int{3, 4}, wantRedundant: false},
+	}
+	for _, tc := range cases {
+		got := joinOrderRedundantConnectingEqualitiesFromPrefixInto(
+			scratch[:0], tc.candidate, tc.connecting[0], tc.connecting, closure, predicates)
+		if got == nil {
+			t.Fatalf("candidate %d: expected a valid result", tc.candidate)
+		}
+		scratch = got
+		if got[tc.connecting[1]] != tc.wantRedundant {
+			t.Fatalf("candidate %d: redundant=%v, want %v", tc.candidate, got[tc.connecting[1]], tc.wantRedundant)
+		}
+		want := joinOrderRedundantConnectingEqualitiesFromPrefix(
+			tc.candidate, tc.connecting[0], tc.connecting, closure, predicates)
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("candidate %d predicate %d: reused=%v, fresh=%v", tc.candidate, i, got[i], want[i])
+			}
+		}
+	}
+}
