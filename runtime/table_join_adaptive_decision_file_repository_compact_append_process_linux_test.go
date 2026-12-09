@@ -849,3 +849,101 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoversAfterProcessDeathImmediatelyA
 		t.Fatalf("journal after post-rename process death has %d lines, want 2", got)
 	}
 }
+
+
+func TestFileJoinAdaptiveDecisionRepositoryCompactsMultipleWorkloadsIndependentlyAcrossRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "multi-workload-compaction.jsonl")
+	alpha := makeAppendCloneFixture(t, "multi-workload-alpha", 4)
+	beta := makeAppendCloneFixture(t, "multi-workload-beta", 4)
+	if alpha[0].WorkloadID == beta[0].WorkloadID {
+		t.Fatal("fixture workloads must have distinct workload IDs")
+	}
+	repository, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Interleave writes so the journal's physical order differs from the
+	// per-workload order used by the compaction policy.
+	for i := range alpha {
+		if err := repository.Append(alpha[i]); err != nil {
+			t.Fatalf("append alpha[%d]: %v", i, err)
+		}
+		if err := repository.Append(beta[i]); err != nil {
+			t.Fatalf("append beta[%d]: %v", i, err)
+		}
+	}
+
+	dropped, err := repository.Compact(2)
+	if err != nil {
+		t.Fatalf("compact interleaved workloads: %v", err)
+	}
+	if dropped != 4 {
+		t.Fatalf("dropped=%d, want 4 (two old records per workload)", dropped)
+	}
+
+	reopened, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("reopen compacted multi-workload journal: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		all  []JoinAdaptiveDecisionRecord
+	}{
+		{name: "alpha", all: alpha},
+		{name: "beta", all: beta},
+	} {
+		history, err := reopened.Snapshot(tc.all[0].WorkloadID)
+		if err != nil {
+			t.Fatalf("snapshot %s: %v", tc.name, err)
+		}
+		if len(history) != 2 || history[0] != tc.all[2] || history[1] != tc.all[3] {
+			t.Fatalf("%s history=%+v, want its own suffix [%d,%d]", tc.name, history, tc.all[2].Sequence, tc.all[3].Sequence)
+		}
+	}
+
+	// Each workload must continue from its own retained sequence checkpoint.
+	alphaNext := alpha[3]
+	alphaNext.Sequence++
+	alphaNext.ObservedAt = alphaNext.ObservedAt.Add(time.Minute)
+	alphaNext.CandidateExecutionID += "-after-restart"
+	alphaNext.Comparison.CandidateExecutionID = alphaNext.CandidateExecutionID
+	betaNext := beta[3]
+	betaNext.Sequence++
+	betaNext.ObservedAt = betaNext.ObservedAt.Add(time.Minute)
+	betaNext.CandidateExecutionID += "-after-restart"
+	betaNext.Comparison.CandidateExecutionID = betaNext.CandidateExecutionID
+	if err := reopened.AppendBatch([]JoinAdaptiveDecisionRecord{alphaNext, betaNext}); err != nil {
+		t.Fatalf("append next checkpoint for both workloads: %v", err)
+	}
+	if dropped, err := reopened.Compact(1); err != nil || dropped != 2 {
+		t.Fatalf("second compact dropped=%d err=%v, want one old record per workload", dropped, err)
+	}
+
+	final, err := NewFileJoinAdaptiveDecisionRepository(path)
+	if err != nil {
+		t.Fatalf("final reopen: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		last JoinAdaptiveDecisionRecord
+	}{
+		{name: "alpha", last: alphaNext},
+		{name: "beta", last: betaNext},
+	} {
+		history, err := final.Snapshot(tc.last.WorkloadID)
+		if err != nil {
+			t.Fatalf("final snapshot %s: %v", tc.name, err)
+		}
+		if len(history) != 1 || history[0] != tc.last {
+			t.Fatalf("final %s history=%+v, want only sequence %d", tc.name, history, tc.last.Sequence)
+		}
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countJoinAdaptiveDecisionJSONLLines(contents); got != 2 {
+		t.Fatalf("final journal lines=%d, want 2 (one checkpoint per workload)", got)
+	}
+}
