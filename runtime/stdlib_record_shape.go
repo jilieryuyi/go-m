@@ -257,8 +257,13 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 		}
 		normalized = append(normalized, renamePair{oldName: oldName, newName: newName})
 	}
-	// Reserve every retained UseNull output before mutating the output shape.
+	// Reserve every retained UseNull output and the final-name validation
+	// workspace before changing the local output shape. This makes all
+	// predictable workspace-budget failures happen before output construction.
 	if err := reserveRecordOperationStorage(context, "Record.RenameFields missing-field output", missingCount, 96); err != nil {
+		return Value{}, err
+	}
+	if err := reserveRecordOperationStorage(context, "Record.RenameFields final-name set", int64(len(fields))+missingCount, 32); err != nil {
 		return Value{}, err
 	}
 	for _, pair := range normalized {
@@ -272,9 +277,6 @@ func recordRenameFields(args []Value, context *EvaluationContext) (Value, error)
 			continue
 		}
 		fields[fieldIndex].Name = pair.newName
-	}
-	if err := reserveRecordOperationStorage(context, "Record.RenameFields final-name set", int64(len(fields)), 32); err != nil {
-		return Value{}, err
 	}
 	outputNames := make(map[string]struct{}, len(fields))
 	for _, field := range fields {
