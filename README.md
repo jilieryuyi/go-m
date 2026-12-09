@@ -1,3 +1,4 @@
+- [P10-1774 — Recovery durability failure and retry semantics](docs/P10-1774.md)
 - [P10-1773 — Rollback failure recovery at the repository boundary](docs/P10-1773.md)
 - [P10-1772 — Repository-level batch rollback and ordering guarantees](docs/P10-1772.md)
 - [P10-1771 — Single-lock publication for durable decision batches](docs/P10-1771.md)
