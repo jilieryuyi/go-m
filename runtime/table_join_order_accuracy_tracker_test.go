@@ -922,6 +922,19 @@ func TestJoinAccuracyCircularSamplesPreserveOldestToNewestWindow(t *testing.T) {
 // batched preparation path preserves every legacy prefix fingerprint exactly.
 func TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle(t *testing.T) {
 	relations, predicates, plan, _ := accuracyFixture(t)
+	// Exercise every statistics-bearing identity field, including unordered
+	// histogram inputs and nested frequency maps.
+	for i := range relations {
+		key := []string{"a", "b", "c"}[i]
+		relations[i].MaxKeyFrequency = map[string]uint64{key: uint64(i + 3)}
+		relations[i].KeyFrequencyHistogram = map[string][]uint64{key: {9, 2, 5, uint64(i)}}
+		relations[i].KeyFrequencyByValue = map[string]map[string]uint64{
+			key: {"value-z": 3, "value-a": 1},
+		}
+	}
+	predicates[0].ResidualSelectivityNumerator = 3
+	predicates[0].ResidualSelectivityDenominator = 7
+	predicates[0].ResidualKeyFrequencyByValue = map[string]uint64{"value-z": 2, "value-a": 1}
 	fingerprints, err := joinOrderStageFingerprints(relations, predicates, plan.RelationOrder)
 	if err != nil {
 		t.Fatal(err)
