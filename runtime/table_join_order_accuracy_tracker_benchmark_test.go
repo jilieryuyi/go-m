@@ -134,6 +134,57 @@ func BenchmarkJoinOrderAccuracyTrackerObserveFullWindow(b *testing.B) {
 }
 
 
+// BenchmarkJoinOrderStageFingerprintBatchByGraphSize measures how shared
+// scratch buffers behave as a chain-shaped Join graph grows.
+func BenchmarkJoinOrderStageFingerprintBatchByGraphSize(b *testing.B) {
+	for _, size := range []int{4, 16, 32} {
+		relations := make([]JoinOrderRelation, size)
+		order := make([]int, size)
+		predicates := make([]JoinOrderPredicate, size-1)
+		for i := 0; i < size; i++ {
+			key := "k" + strconv.Itoa(i)
+			relations[i] = JoinOrderRelation{
+				Name: "R" + strconv.Itoa(i),
+				Rows: uint64(100000 - i*100),
+				DistinctKeys: map[string]uint64{key: uint64(1000 - i)},
+				MaxKeyFrequency: map[string]uint64{key: uint64(20 + i)},
+				KeyFrequencyHistogram: map[string][]uint64{key: {9, 2, 5, uint64(i)}},
+				KeyFrequencyByValue: map[string]map[string]uint64{
+					key: {"hot": uint64(i + 1), "cold": uint64(i + 2)},
+				},
+			}
+			order[i] = i
+			if i > 0 {
+				predicates[i-1] = JoinOrderPredicate{
+					LeftRelation: i - 1, RightRelation: i,
+					LeftKey: "k" + strconv.Itoa(i-1), RightKey: key,
+					ResidualSelectivityNumerator: 3,
+					ResidualSelectivityDenominator: 7,
+					ResidualKeyFrequencyByValue: map[string]uint64{"hot": 2, "cold": 1},
+				}
+			}
+		}
+		b.Run(strconv.Itoa(size)+"/batched", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if _, err := joinOrderStageFingerprints(relations, predicates, order); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+		b.Run(strconv.Itoa(size)+"/independent-prefix", func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				for stage := 1; stage < len(order); stage++ {
+					if _, err := joinOrderStageFingerprint(relations, predicates, order[:stage+1]); err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}
+
 // BenchmarkJoinOrderStageFingerprintBatch compares the shared-preparation
 // path with independently rebuilding each ordered prefix fingerprint.
 func BenchmarkJoinOrderStageFingerprintBatch(b *testing.B) {
