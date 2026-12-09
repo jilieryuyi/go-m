@@ -715,3 +715,46 @@ func TestIteratorWrappersNextPanicAndCloseFailureAreStable(t *testing.T) {
 		})
 	}
 }
+
+// P10-1881 exercises error propagation through several owned wrapper layers.
+// Every layer must terminate, release its upstream reference, and preserve the
+// original source and cleanup causes without repeating the physical Close.
+func TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors(t *testing.T) {
+	sourceErr := errors.New("nested source operation failure")
+	closeErr := errors.New("nested source cleanup failure")
+	closeCalls := 0
+	probe := &p101876CloseProbeIterator{
+		closeCalls: &closeCalls,
+		nextErr: sourceErr,
+		closeErr: closeErr,
+	}
+	validating := &validatingTableIterator{inner: probe}
+	transform := &transformTableIterator{inner: validating, label: "test"}
+	filter := &filterTableIterator{inner: transform}
+	outer := &distinctTableIterator{inner: filter, seen: make(map[string]struct{})}
+
+	_, ok, firstErr := outer.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, sourceErr) || !errors.Is(firstErr, closeErr) {
+		t.Fatalf("outer Next=(%t,%v), want original operation and cleanup causes", ok, firstErr)
+	}
+	for name, closed := range map[string]bool{
+		"validating": validating.closed,
+		"transform": transform.closed,
+		"filter": filter.closed,
+		"distinct": outer.closed,
+	} {
+		if !closed { t.Errorf("%s wrapper was not marked closed after terminal propagation", name) }
+	}
+	if probe != nil && closeCalls != 1 {
+		t.Fatalf("physical source Close calls=%d, want exactly one", closeCalls)
+	}
+	if repeatedErr := outer.Close(); repeatedErr != firstErr {
+		t.Fatalf("outer repeated Close=%v, want cached terminal result %v", repeatedErr, firstErr)
+	}
+	if _, nextOK, nextErr := outer.Next(NewEvaluationContext()); nextOK || nextErr != firstErr {
+		t.Fatalf("outer repeated Next=(%t,%v), want cached terminal result %v", nextOK, nextErr, firstErr)
+	}
+	if closeCalls != 1 {
+		t.Fatalf("physical source Close calls after replay=%d, want exactly one", closeCalls)
+	}
+}
