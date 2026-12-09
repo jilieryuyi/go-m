@@ -142,6 +142,85 @@ func validateJoinOrderFrontierSelectedLineage(lineage []JoinOrderFrontierLineage
  // Merely checking that listed predicates are valid is insufficient: omitting
  // one would make a transported Explain report describe a weaker join than the
  // optimizer actually planned.
+
+func validateJoinOrderParentAncestryPredicateCoverage(
+	ancestry []JoinOrderFrontierCandidateAncestryStep,
+	parentOrder []int,
+	predicates []JoinOrderPredicate,
+	relationCount int,
+) error {
+	for _, step := range ancestry {
+		position := -1
+		for index, relationIndex := range parentOrder {
+			if relationIndex == step.RelationIndex {
+				position = index
+				break
+			}
+		}
+		if position < 0 {
+			return fmt.Errorf("ancestry relation %d is absent from parent order", step.RelationIndex)
+		}
+		if position == 0 {
+			if len(step.PredicateIndexes) != 0 {
+				return fmt.Errorf("parent root relation %d unexpectedly carries predicates", step.RelationIndex)
+			}
+			continue
+		}
+		if err := validateJoinOrderTransitionPredicateIndexes(
+			step.PredicateIndexes, step.RelationIndex, parentOrder[:position], predicates, relationCount,
+		); err != nil {
+			return fmt.Errorf("relation %d: %w", step.RelationIndex, err)
+		}
+	}
+	return nil
+}
+
+func validateJoinOrderDominatorAncestryPredicateCoverage(
+	ancestry []JoinOrderFrontierCandidateAncestryStep,
+	candidateOrder []int,
+	omittedSteps int,
+	predicates []JoinOrderPredicate,
+	relationCount int,
+) error {
+	subset := make(map[int]struct{}, len(candidateOrder))
+	for _, relationIndex := range candidateOrder {
+		subset[relationIndex] = struct{}{}
+	}
+	for index, step := range ancestry {
+		if omittedSteps == 0 && index == 0 {
+			if len(step.PredicateIndexes) != 0 {
+				return fmt.Errorf("dominator root relation %d unexpectedly carries predicates", step.RelationIndex)
+			}
+			continue
+		}
+		// Every omitted node precedes the retained ancestry suffix. For a
+		// retained step, its parent prefix is therefore the candidate subset
+		// minus this step and all later retained nodes.
+		parentPrefix := make([]int, 0, len(subset)-index-1)
+		for relationIndex := range subset {
+			if relationIndex == step.RelationIndex {
+				continue
+			}
+			isLater := false
+			for later := index + 1; later < len(ancestry); later++ {
+				if ancestry[later].RelationIndex == relationIndex {
+					isLater = true
+					break
+				}
+			}
+			if !isLater {
+				parentPrefix = append(parentPrefix, relationIndex)
+			}
+		}
+		if err := validateJoinOrderTransitionPredicateIndexes(
+			step.PredicateIndexes, step.RelationIndex, parentPrefix, predicates, relationCount,
+		); err != nil {
+			return fmt.Errorf("relation %d: %w", step.RelationIndex, err)
+		}
+	}
+	return nil
+}
+
 func validateJoinOrderTransitionPredicateIndexes(
 	actual []int,
 	addedRelation int,
@@ -275,6 +354,11 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			return fmt.Errorf("immediate parent ancestry does not match parent identity and estimates")
 		}
 	}
+	if err := validateJoinOrderParentAncestryPredicateCoverage(
+		decision.ParentAncestry, decision.ParentRelationOrder, predicates, len(relations),
+	); err != nil {
+		return fmt.Errorf("parent ancestry predicate coverage: %w", err)
+	}
 
 	if len(decision.PredicateIndexes) == 0 {
 		return fmt.Errorf("candidate has no connecting predicates")
@@ -348,6 +432,11 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 				return fmt.Errorf("dominator ancestry repeats relation index %d", step.RelationIndex)
 			}
 			seenDominatorRelations[step.RelationIndex] = struct{}{}
+		}
+		if err := validateJoinOrderDominatorAncestryPredicateCoverage(
+			decision.DominatorAncestry, decision.RelationOrder, decision.OmittedDominatorAncestrySteps, predicates, len(relations),
+		); err != nil {
+			return fmt.Errorf("dominator ancestry predicate coverage: %w", err)
 		}
 	case "top-k-rank-cutoff":
 		if decision.Rank <= decision.RetentionBudget || decision.RetentionBudget <= 0 {
