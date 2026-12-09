@@ -14,6 +14,10 @@ func TestJoinOrderDiscardedSignatureCacheLimitBounds(t *testing.T) {
 		{capacity: 256, want: 1024},
 		{capacity: 1024, want: 4096},
 		{capacity: 2048, want: 4096},
+		{capacity: int(^uint(0) >> 1), want: 4096},
+		{capacity: 0, want: 64},
+		{capacity: -1, want: 64},
+		{capacity: -int(^uint(0)>>1) - 1, want: 64},
 	}
 	for _, test := range tests {
 		if got := joinOrderDiscardedSignatureCacheLimit(test.capacity); got != test.want {
