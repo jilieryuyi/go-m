@@ -194,3 +194,8 @@ Added a Linux subprocess regression that exits from the injected recovery file-s
 ## P10-1746 — Multi-instance journal concurrency
 
 Added a regression using two independently opened file-backed repository instances: one appends a 96-record workload sequence while the other repeatedly compacts to a five-record suffix and snapshots. After both workers finish, reopening verifies the final record, retention bound, and continuous sequence suffix. This covers in-process cross-instance serialization and refresh behavior, not cross-host coordination or power-loss durability. Compilation and test execution remain unverified because Actions failures have no actionable step logs. Details: `docs/P10-1746.md`.
+
+
+## P10-1747 — Recovery and append serialization
+
+Added a deterministic two-instance regression: recovery pauses after truncating a torn JSONL tail but before file sync while holding the production lifecycle gate; a second repository instance then attempts the next sequential append. After recovery releases the gate, append refreshes and succeeds, and reopening verifies the two-record history is intact and ordered. This covers in-process cross-instance serialization, not cross-host locking or power-loss durability. Test execution remains unverified because recent Actions jobs fail and hosted logs are unavailable. Details: `docs/P10-1747.md`.
