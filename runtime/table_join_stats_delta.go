@@ -415,12 +415,11 @@ func mergeJoinFrequencyHistogramInPlace(existing, removed, added []uint64) []uin
 
 	total := retained + len(added)
 	if cap(existing) < total {
-		grown := make([]uint64, total)
-		copy(grown, existing[:retained])
-		existing = grown
-	} else {
-		existing = existing[:total]
+		// slices.Grow follows the runtime's amortized growth policy, avoiding
+		// one exact-size reallocation for every subsequent batch delta.
+		existing = slices.Grow(existing[:retained], len(added))
 	}
+	existing = existing[:total]
 
 	// Merge from the tail so writes never overwrite unread retained values.
 	left, right, output := retained-1, len(added)-1, total-1
