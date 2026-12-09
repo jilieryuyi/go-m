@@ -1709,3 +1709,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Triangulate the result against sequential public delta application.
 - [x] Validate the published snapshot and verify base-revision immutability.
 - [ ] Execute focused/full tests, race detector, vet, and benchmarks on a functioning Go runner.
+
+
+# P10-1507 — Atomic batch publication under concurrent readers
+
+- [x] Publish a long sequence of ordered two-delta batches against successive expected revisions.
+- [x] Run concurrent readers against the currently advertised source version.
+- [x] Verify source-version/row-count consistency and validate every successfully read snapshot.
+- [x] Verify complete key-vector frequency totals and detached-read mutation isolation.
+- [ ] Execute the test repeatedly and under `go test -race` on a functioning runner.
