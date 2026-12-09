@@ -1395,3 +1395,9 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Specify and test the collector's observable ordering: prefix iteration order, then original predicate input order within each pair bucket.
 - [x] Cover multiple prefix permutations and both predicate endpoint orientations without sorting the actual result.
 - [ ] Run focused tests, full tests, race, vet, and density benchmarks on a functioning runner.
+
+## P10-1438 — Deterministic CSR differential coverage
+
+- [x] Add deterministic sparse/dense graph variants for relation counts 2–12.
+- [x] Cover parallel predicates and compare CSR results against adjacency results across every candidate relation.
+- [ ] Verify gofmt, focused tests, full tests, race detector, vet, and density benchmarks on a functioning runner.
