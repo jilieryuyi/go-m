@@ -489,3 +489,6 @@ Extended P10-1801's stale-cache fail-closed regression to ordered AppendBatch. A
 ## P10-1803 — Cross-process fail-closed after recovery failure
 
 Added Linux subprocess coverage in which one process encounters an injected recovery truncation failure and a second process attempts to append to the same malformed journal. The append must reject the journal, preserve its exact bytes, and leave it unreadable to a fresh repository. This exercises the fail-closed boundary across process boundaries, not merely separate repository instances. See `docs/P10-1803.md`. Local execution remains pending.
+
+
+CI follow-up for P10-1803: Actions run 48408512889 completed with all five jobs marked failed. The Jobs API exposed no step summaries or log URLs, so the cause is not diagnosable from available artifacts. This is not sufficient evidence to attribute the failure to P10-1803. Local Go test, race detection, and static analysis have not been executed in this session.
