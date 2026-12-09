@@ -1,3 +1,4 @@
+- [P10-1417 — Remove big-integer allocations from Join accuracy tracking](docs/P10-1417.md)
 - [P10-1416 — Benchmark Join accuracy tracker hot paths](docs/P10-1416.md)
 - [P10-1355 — Exact histogram propagation across Join graph shapes](docs/P10-1355.md)
 - [P10-1376 — Validate complete Join transition predicate coverage](docs/P10-1376.md)
