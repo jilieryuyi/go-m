@@ -1,3 +1,9 @@
+## P10-1778 — Concurrent recovery across instances
+
+Added a deterministic two-instance recovery race test. The first instance repairs an unterminated tail while holding the lifecycle gate; the second attempts recovery concurrently, then observes the repaired journal and returns an idempotent no-op. Exact journal bytes, observer history, and reopen reconstruction are checked. See `docs/P10-1778.md`.
+
+Validation has not yet been executed locally in this session.
+
 CI follow-up for P10-1777: Actions run 48400249061 completed with all five jobs marked failed. The Jobs API returned no step details or log URLs. The run therefore provides no actionable failure diagnostics. Local tests and race detection have not been executed in this session; do not interpret the CI result as a verified source-level regression.
 
 ## P10-1777 — Append and recovery serialization
