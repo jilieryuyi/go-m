@@ -1,3 +1,9 @@
+## P10-1773 — Batch append rollback-failure recovery
+
+Added a repository-boundary regression for the compound failure where a batch append partially writes and truncation rollback also fails. The test verifies that both errors are surfaced, the malformed journal is not exposed as valid history, and explicit interrupted-append recovery restores the exact pre-batch bytes and committed snapshot. Details: `docs/P10-1773.md`.
+
+Validation remains pending: the test was not executed locally. GitHub Actions run 48398864863 marked all five jobs failed, but each job returned zero steps and log retrieval failed with 404 BlobNotFound. The underlying CI failure is unknown; do not interpret this as a Go test failure or a passing build.
+
 ## P10-1728 follow-up — file-backed decision persistence
 
 Added `FileJoinAdaptiveDecisionRepository`, a standard-library JSONL adapter implementing the repository contract. It validates existing history on open, serializes writes within one instance, validates each append against a detached index, fsyncs records before publishing state, avoids duplicate appends on retries, and attempts rollback of failed partial writes. Added tests for process-restart recovery and continued sequence, duplicate append, conflicting sequence without file mutation, corrupt-history rejection, and nil/empty inputs. Cross-process locking and database storage remain out of scope. Details: `docs/P10-1728.md`.
