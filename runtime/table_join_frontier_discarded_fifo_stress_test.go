@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -33,6 +34,9 @@ func TestJoinOrderFrontierDiscardedSignatureFIFOEvictionDifferential(t *testing.
 	for index := 0; index < 96; index++ {
 		original := states[index*3]
 		original.work = uint64(1 + index%11)
+		if got, want := joinOrderStateSignature(original), joinOrderStateSignature(states[index*3]); got != want {
+			t.Fatalf("revisit %d changed planning identity", index)
+		}
 		states = append(states, original)
 	}
 
@@ -55,11 +59,7 @@ func TestJoinOrderFrontierDiscardedSignatureFIFOEvictionDifferential(t *testing.
 	if len(got) != len(want) {
 		t.Fatalf("retained count=%d, reference=%d", len(got), len(want))
 	}
-	for signature, expected := range want {
-		actual, exists := got[signature]
-		if !exists || actual.rows != expected.rows || actual.work != expected.work ||
-			actual.heuristic != expected.heuristic {
-			t.Fatalf("FIFO eviction changed winner for signature %q", signature)
-		}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("FIFO eviction changed retained frontier")
 	}
 }
