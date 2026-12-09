@@ -3,6 +3,7 @@ package runtime
 import (
 	"math/rand"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -149,7 +150,7 @@ func FuzzJoinHistogramSingleFrequencyMergeMatchesReference(f *testing.F) {
 				removed[removeFrequency] = uint64(data[0]>>1)%available + 1
 			}
 			if data[0]&2 != 0 {
-				added[uint64(data[0]>>2%16+1)] = uint64(data[0]>>4%4 + 1)
+				added[uint64((data[0]>>2)%16 + 1)] = uint64((data[0]>>4)%4 + 1)
 			}
 		}
 		got, err := mergeJoinFrequencyHistogramCounts(existing, removed, added)
