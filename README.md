@@ -1,3 +1,4 @@
+- [P10-1776 — Concurrent exact batch retries](docs/P10-1776.md)
 - [P10-1775 — Append sync and close failure semantics](docs/P10-1775.md)
 - [P10-1774 — Recovery durability failure and retry semantics](docs/P10-1774.md)
 - [P10-1773 — Rollback failure recovery at the repository boundary](docs/P10-1773.md)
