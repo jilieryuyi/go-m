@@ -387,6 +387,63 @@ func TestJoinOrderFrontierContinuationSignatureDedupAcrossKeys(t *testing.T) {
 }
 
 
+func TestJoinOrderFrontierReservationCachesSelectedStateSignatures(t *testing.T) {
+	candidates := []joinOrderDPState{
+		{work: 1, rows: 1, order: []int{0}},
+		{
+			work: 100, rows: 1000, order: []int{1},
+			distinct: map[string]uint64{"a": 90, "b": 80, "c": 70, "d": 60},
+			maxFrequency: map[string]uint64{"a": 1, "b": 1, "c": 1, "d": 1},
+		},
+	}
+	workspace := new(joinOrderSignatureWorkspace)
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+		joinOrderFrontierCandidateSource{states: candidates, workspace: workspace},
+		2, false, nil,
+	)
+	winnerSignature := joinOrderStateSignature(candidates[1])
+	if _, exists := got[winnerSignature]; !exists {
+		t.Fatalf("multi-key winner signature %q was not retained: %#v", winnerSignature, got)
+	}
+	if _, exists := got[joinOrderStateSignature(candidates[0])]; !exists {
+		t.Fatalf("small-row baseline was not retained: %#v", got)
+	}
+}
+
+var joinOrderFrontierReservationSignatureBenchmarkSink map[string]joinOrderDPState
+
+func BenchmarkJoinOrderFrontierReservationSelectedSignatures(b *testing.B) {
+	for _, keyCount := range []int{4, 16, 64, 256} {
+		candidates := make([]joinOrderDPState, 128)
+		for i := range candidates {
+			state := joinOrderDPState{
+				work: uint64(i + 1), rows: uint64(1000 + i), order: []int{i},
+				distinct: make(map[string]uint64, keyCount),
+				maxFrequency: make(map[string]uint64, keyCount),
+			}
+			for key := 0; key < keyCount; key++ {
+				name := fmt.Sprintf("key-%03d", key)
+				state.distinct[name] = uint64(i + key + 1)
+				state.maxFrequency[name] = uint64(i + 1)
+			}
+			candidates[i] = state
+		}
+		b.Run(fmt.Sprintf("keys=%d", keyCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				workspace := new(joinOrderSignatureWorkspace)
+				joinOrderFrontierReservationSignatureBenchmarkSink =
+					retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
+						joinOrderFrontierCandidateSource{states: candidates, workspace: workspace},
+						16, false, nil,
+					)
+			}
+		})
+	}
+}
+
+
 var joinOrderFrontierSortBenchmarkSink []joinOrderDPRankedState
 
 func BenchmarkJoinOrderFrontierContinuationSort(b *testing.B) {
