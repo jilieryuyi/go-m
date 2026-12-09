@@ -80,19 +80,13 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 	}
 	newRows := remaining + delta.RowsAdded
 
-	known := make(map[string]struct{}, len(result.CompleteKeyVectors))
-	for _, vector := range result.CompleteKeyVectors {
-		known[joinOrderKeyName(vector)] = struct{}{}
-	}
-	for key := range delta.AddedKeyFrequencyByValue {
-		if _, ok := known[key]; !ok {
-			return TableJoinStatistics{}, fmt.Errorf("delta references unknown or incomplete key vector %q", key)
-		}
-	}
-	for key := range delta.RemovedKeyFrequencyByValue {
-		if _, ok := known[key]; !ok {
-			return TableJoinStatistics{}, fmt.Errorf("delta references unknown or incomplete key vector %q", key)
-		}
+	// Every complete vector must be represented in both delta maps. Once
+	// that is true, equal map/vector cardinalities also prove there are no
+	// extra unknown keys, without allocating a temporary membership map.
+	vectorCount := len(result.CompleteKeyVectors)
+	if len(delta.AddedKeyFrequencyByValue) != vectorCount ||
+		len(delta.RemovedKeyFrequencyByValue) != vectorCount {
+		return TableJoinStatistics{}, fmt.Errorf("statistics delta must contain exactly %d complete key vectors", vectorCount)
 	}
 
 	for _, vector := range result.CompleteKeyVectors {
@@ -113,6 +107,13 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 			detached := make(map[string]uint64, len(buckets)+len(added))
 			for token, count := range buckets { detached[token] = count }
 			buckets = detached
+		}
+		changedTokens := make(map[string]struct{}, len(added)+len(removed))
+		for token := range added { changedTokens[token] = struct{}{} }
+		for token := range removed { changedTokens[token] = struct{}{} }
+		oldFrequencies := make([]uint64, 0, len(changedTokens))
+		for token := range changedTokens {
+			if count := buckets[token]; count > 0 { oldFrequencies = append(oldFrequencies, count) }
 		}
 		for token, count := range removed {
 			if count == 0 {
@@ -149,13 +150,15 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		}
 		result.Relation.KeyFrequencyByValue[key] = buckets
 		result.Relation.DistinctKeys[key] = uint64(len(buckets))
-		histogram := make([]uint64, 0, len(buckets))
-		var maximum uint64
-		for _, count := range buckets {
-			histogram = append(histogram, count)
-			if count > maximum { maximum = count }
+		newFrequencies := make([]uint64, 0, len(changedTokens))
+		for token := range changedTokens {
+			if count := buckets[token]; count > 0 { newFrequencies = append(newFrequencies, count) }
 		}
-		sort.Slice(histogram, func(i, j int) bool { return histogram[i] > histogram[j] })
+		histogram := mergeJoinFrequencyHistogram(
+			result.Relation.KeyFrequencyHistogram[key], oldFrequencies, newFrequencies,
+		)
+		var maximum uint64
+		if len(histogram) > 0 { maximum = histogram[0] }
 		result.Relation.KeyFrequencyHistogram[key] = histogram
 		result.Relation.MaxKeyFrequency[key] = maximum
 	}
@@ -166,6 +169,43 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 	return result, nil
 }
 
+
+
+// mergeJoinFrequencyHistogram incrementally updates a descending histogram.
+// Existing frequencies belonging to changed tokens are removed as a multiset;
+// only the replacement frequencies are sorted before a linear merge.
+func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
+	if len(removed) == 0 && len(added) == 0 {
+		return existing
+	}
+	removeCounts := make(map[uint64]int, len(removed))
+	for _, frequency := range removed {
+		removeCounts[frequency]++
+	}
+	retained := make([]uint64, 0, len(existing)-len(removed)+len(added))
+	for _, frequency := range existing {
+		if removeCounts[frequency] > 0 {
+			removeCounts[frequency]--
+			continue
+		}
+		retained = append(retained, frequency)
+	}
+	sort.Slice(added, func(i, j int) bool { return added[i] > added[j] })
+	merged := make([]uint64, 0, len(retained)+len(added))
+	i, j := 0, 0
+	for i < len(retained) && j < len(added) {
+		if retained[i] >= added[j] {
+			merged = append(merged, retained[i])
+			i++
+		} else {
+			merged = append(merged, added[j])
+			j++
+		}
+	}
+	merged = append(merged, retained[i:]...)
+	merged = append(merged, added[j:]...)
+	return merged
+}
 
 // CollectTableJoinStatisticsDelta derives an exact delta by scanning the
 // actual inserted and deleted row sets. Both tables must provide complete
