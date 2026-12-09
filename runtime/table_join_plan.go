@@ -1798,21 +1798,10 @@ func buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
 		var vs, vx uint64
 		var histogramMaps, histogramBuckets int
-		if stats == nil {
-			vs, vx, histogramMaps, histogramBuckets = joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
-		} else {
-			vs, vx, histogramMaps, histogramBuckets = joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
+		vs, vx, histogramMaps, histogramBuckets = joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
+		if stats != nil {
 			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
 			stats.FingerprintBuckets += histogramBuckets
-		}
-		if stats != nil && stats.FingerprintBuckets == 0 {
-			// No special handling is needed for empty histograms; the explicit
-			// counter update below records all top-level key entries.
-		}
-		if stats != nil && histogramMaps+histogramBuckets == 0 {
-			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency)
-		} else if stats != nil {
-			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency)
 		}
 		group := joinOrderParetoCompatibilityKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
 		if _, exists := result.byKey[group]; !exists {
