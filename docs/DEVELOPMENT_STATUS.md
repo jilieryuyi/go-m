@@ -283,3 +283,7 @@ Successful Append now captures metadata from its already-open, verified descript
 ## P10-1767 — Avoid full index cloning on file-backed Append
 
 Extracted shared non-mutating decision validation and changed file-backed Append to validate the target history, durably write, then publish into the existing store. This removes the per-append full workload-map clone and detached target-history clone; validation still scans the target workload's retained history. Added non-mutation/exact-retry tests and a 10,000-workload validation benchmark. Tests and benchmark are committed but not executed in this session. Details: `docs/P10-1767.md`.
+
+## P10-1768 — Per-workload decision validation indexes
+
+Added per-workload sequence and candidate-execution indexes to avoid retained-history scans for exact retry/conflict and repeated candidate evidence checks. Indexes update with Store.Append; journal loading and compaction rebuild them through the same append path. Added index correctness tests plus 10,000-workload and 10,000-record history benchmarks. Tests/benchmarks are committed but not executed in this session. Details: `docs/P10-1768.md`.
