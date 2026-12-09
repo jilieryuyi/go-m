@@ -2091,3 +2091,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added a three-pass benchmark contrasting recomputation with the existing opt-in per-candidate cache.
 - The cache remains opt-in; no production call path was changed and no performance claim is made.
 - Validation remains pending because the observed Actions jobs fail before runner allocation (`runner_id=0`, no steps).
+
+
+## P10-1553 — Frontier per-key index allocation
+
+- Pre-sized the cardinality-reservation `byKey` winner index from the first candidate's distinct/max-frequency key counts. This targets the common case where candidates in one DP stage share a statistics-key shape and avoids repeated map growth.
+- The map remains dynamically growable; a regression covers a first candidate without statistics followed by a candidate introducing a high-NDV key, ensuring the capacity hint cannot suppress later keys.
+- This is a bounded allocation optimization only; no benchmark result or speedup is claimed. CI runner allocation remains unavailable (`runner_id=0`, zero steps).
