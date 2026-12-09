@@ -1,3 +1,11 @@
+# P10-1454 — Cache candidate states in flat Pareto entries
+
+- [x] Store each candidate's `joinOrderDPState` value beside its key and immutable summary during the single fingerprint traversal.
+- [x] Use cached state values for both directions of exact summarized dominance checks.
+- [x] Preserve the original map as the owner of retained states; delete by stable key only after a dominance decision.
+- [x] Avoid copying nested statistics maps: Go struct assignment copies their map headers, not their backing data.
+- [ ] Run the 300-seed multi-strategy differential oracle, generated Pareto tests, runtime suite, race detector, vet, and planner benchmarks on a functioning runner.
+
 # P10-1453 — In-place Pareto frontier compaction
 
 - [x] Reuse the sorted flat candidate entries as the per-group frontier workspace.
