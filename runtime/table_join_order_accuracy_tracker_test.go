@@ -960,9 +960,12 @@ func TestJoinOrderStageFingerprintsMatchIndependentPrefixOracle(t *testing.T) {
 // relation order and predicate input order.
 func TestJoinOrderStageFingerprintsMatchOracleAcrossRelationPermutations(t *testing.T) {
 	relations, predicates, _, _ := accuracyFixture(t)
-	predicates = append(predicates, JoinOrderPredicate{
-		LeftRelation: 0, RightRelation: 2, LeftKey: "a", RightKey: "c",
-	})
+	predicates = append(predicates,
+		JoinOrderPredicate{LeftRelation: 0, RightRelation: 2, LeftKey: "a", RightKey: "c"},
+		// A predicate whose endpoints are both at the first prefix position
+		// exercises activation bucket zero.
+		JoinOrderPredicate{LeftRelation: 0, RightRelation: 0, LeftKey: "a", RightKey: "a"},
+	)
 	orders := [][]int{
 		{0, 1, 2}, {0, 2, 1}, {1, 0, 2},
 		{1, 2, 0}, {2, 0, 1}, {2, 1, 0},
