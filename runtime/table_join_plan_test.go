@@ -1073,6 +1073,37 @@ func TestJoinOrderExactHistogramMatches(t *testing.T) {
 	}
 }
 
+func TestOptimizeInnerJoinOrderDoesNotMutateSharedInputHistograms(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "a", Rows: 4, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "B": 1}}},
+		{Name: "b", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2, "B": 3}}},
+		{Name: "c", Rows: 6, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 4, "B": 2}}},
+	}
+	before := make([]map[string]map[string]uint64, len(relations))
+	for i, relation := range relations {
+		before[i] = make(map[string]map[string]uint64, len(relation.KeyFrequencyByValue))
+		for key, buckets := range relation.KeyFrequencyByValue {
+			copyBuckets := make(map[string]uint64, len(buckets))
+			for value, count := range buckets { copyBuckets[value] = count }
+			before[i][key] = copyBuckets
+		}
+	}
+	_, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	})
+	if err != nil { t.Fatal(err) }
+	for i := range relations {
+		if !reflect.DeepEqual(relations[i].KeyFrequencyByValue, before[i]) {
+			t.Fatalf("optimizer mutated input histogram for relation %q: got=%v want=%v",
+				relations[i].Name, relations[i].KeyFrequencyByValue, before[i])
+		}
+	}
+}
+
 func TestOptimizeInnerJoinOrderUsesExactValueHistogramOverlap(t *testing.T) {
 	relations := []JoinOrderRelation{
 		{Name: "left", Rows: 10, DistinctKeys: map[string]uint64{"k": 2},
