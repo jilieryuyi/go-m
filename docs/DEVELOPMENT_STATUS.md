@@ -134,3 +134,8 @@ Added a Linux subprocess test that starts two independent processes appending di
 ## P10-1735 — Append durability fault boundaries
 
 Extracted the append write/short-write/Sync/rollback/close sequence behind a narrow injectable file interface. Production Append now uses this helper and publishes the in-memory index only after success. Added deterministic fault tests for write failure, short write, initial Sync failure with successful rollback, and rollback truncate failure. The documentation calls out the ambiguous durability state when rollback itself fails. Tests are committed but not locally executed; CI must be checked independently. Details: `docs/P10-1735.md`.
+
+
+## P10-1736 — Atomic compaction failure boundaries
+
+Extracted same-directory temp-file write, permissions, file Sync/Close, Rename, and directory Sync into `replaceJoinAdaptiveDecisionFile`. The helper reports separately whether Rename already replaced the journal, allowing Compact to keep its in-memory state aligned with the visible file even when a post-Rename directory-sync boundary reports an error. Added real-filesystem fault-boundary tests for pre-Sync/pre-Rename failures, post-Rename errors, directory-sync boundary errors, successful replacement, and 0600 permissions. Hooks inject deterministic errors at stage boundaries; they do not emulate power loss. Tests have not been executed locally. Details: `docs/P10-1736.md`.
