@@ -1,3 +1,7 @@
+## P10-1707 — Discarded-cache capacity benchmarks
+
+Removed the unused frontier-capacity parameter from the sizing helper and added `BenchmarkJoinOrderDiscardedCacheCapacity`. It compares the candidate-count hint with the default-eight fallback across low-cardinality duplicate streams and high-cardinality unique streams, with signature construction excluded from the timed region. Benchmark results are pending a functioning Actions runner; no production policy change or performance claim is made. Details: `docs/P10-1707.md`.
+
 ## P10-1706 — Duplicate-safe discarded-cache sizing
 
 Corrected P10-1705's initial-capacity estimate: candidate streams may produce discarded-cache writes before the heap fills, so frontier capacity cannot be subtracted. The bound is now `min(cacheLimit, max(8, 2*candidateCount))`, accounting for at most an incoming rejected representative and a displaced heap root per candidate, with saturation before overflow. FIFO retention semantics are unchanged and allocation remains lazy. Added duplicate-first and capacity-hint tests. Tests remain unexecuted due to Actions runner allocation failures. Details: `docs/P10-1706.md`.
