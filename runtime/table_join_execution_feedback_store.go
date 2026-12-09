@@ -12,6 +12,7 @@ import (
 type JoinExecutionFeedbackStore struct {
 	mu sync.RWMutex
 	byPlan map[string]map[string]JoinExecutionFeedback
+	version uint64
 }
 
 // Add inserts one execution observation. Repeating an identical execution is
@@ -42,6 +43,7 @@ func (store *JoinExecutionFeedbackStore) Add(feedback JoinExecutionFeedback) (bo
 		return false, fmt.Errorf("Join execution ID %q for plan %q already exists with different evidence", candidate.ExecutionID, candidate.PlanID)
 	}
 	executions[candidate.ExecutionID] = candidate
+	store.version++
 	return true, nil
 }
 
@@ -63,9 +65,9 @@ func (store *JoinExecutionFeedbackStore) Snapshot(planID string) ([]JoinExecutio
 	return out, nil
 }
 
-// Retain applies age and capacity bounds atomically with respect to Add and
-// Snapshot. The retention calculation runs while holding the write lock so
-// no concurrent insertion can be lost between snapshot and replacement.
+// Retain uses optimistic snapshot/commit so filtering and sorting do not
+// hold the write lock. A concurrent mutation changes the store version and
+// forces this operation to retry rather than overwrite newly added evidence.
 func (store *JoinExecutionFeedbackStore) Retain(
 	planID string,
 	policy JoinExecutionFeedbackRetentionPolicy,
@@ -73,28 +75,31 @@ func (store *JoinExecutionFeedbackStore) Retain(
 	if planID == "" {
 		return JoinExecutionFeedbackRetentionResult{}, fmt.Errorf("Join feedback retention requires a non-empty plan ID")
 	}
-	store.mu.Lock()
-	defer store.mu.Unlock()
+	for {
+		store.mu.RLock()
+		version := store.version
+		executions := store.byPlan[planID]
+		samples := make([]JoinExecutionFeedback, 0, len(executions))
+		for _, feedback := range executions { samples = append(samples, feedback.Clone()) }
+		store.mu.RUnlock()
 
-	executions := store.byPlan[planID]
-	samples := make([]JoinExecutionFeedback, 0, len(executions))
-	for _, feedback := range executions {
-		samples = append(samples, feedback.Clone())
-	}
-	result, err := RetainJoinExecutionFeedback(planID, samples, policy)
-	if err != nil {
-		return JoinExecutionFeedbackRetentionResult{}, err
-	}
-	if len(result.Retained) == 0 {
-		delete(store.byPlan, planID)
+		result, err := RetainJoinExecutionFeedback(planID, samples, policy)
+		if err != nil { return JoinExecutionFeedbackRetentionResult{}, err }
+		retained := make(map[string]JoinExecutionFeedback, len(result.Retained))
+		for _, feedback := range result.Retained { retained[feedback.ExecutionID] = feedback.Clone() }
+
+		store.mu.Lock()
+		if store.version != version { store.mu.Unlock(); continue }
+		if len(retained) == 0 {
+			delete(store.byPlan, planID)
+		} else {
+			if store.byPlan == nil { store.byPlan = make(map[string]map[string]JoinExecutionFeedback) }
+			store.byPlan[planID] = retained
+		}
+		store.version++
+		store.mu.Unlock()
 		return result, nil
 	}
-	retained := make(map[string]JoinExecutionFeedback, len(result.Retained))
-	for _, feedback := range result.Retained {
-		retained[feedback.ExecutionID] = feedback.Clone()
-	}
-	store.byPlan[planID] = retained
-	return result, nil
 }
 
 // Count reports the number of stored executions for one exact plan.
@@ -230,6 +235,7 @@ func (store *JoinExecutionFeedbackStore) AddBatch(batch []JoinExecutionFeedback)
 		executions[candidate.ExecutionID] = candidate
 		inserted++
 	}
+	if inserted > 0 { store.version++ }
 	return inserted, nil
 }
 
@@ -245,6 +251,7 @@ func (store *JoinExecutionFeedbackStore) Delete(planID, executionID string) (boo
 		return false, nil
 	}
 	delete(executions, executionID)
+	store.version++
 	if len(executions) == 0 {
 		delete(store.byPlan, planID)
 	}
@@ -260,6 +267,7 @@ func (store *JoinExecutionFeedbackStore) ClearPlan(planID string) (int, error) {
 	defer store.mu.Unlock()
 	count := len(store.byPlan[planID])
 	delete(store.byPlan, planID)
+	if count > 0 { store.version++ }
 	return count, nil
 }
 
