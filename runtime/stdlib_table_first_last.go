@@ -13,7 +13,10 @@ func tableFirstLast(arguments []Value, supplied []bool, context *EvaluationConte
 	if last {
 		name = "Table.Last"
 	}
-	if len(arguments) != 2 || len(supplied) != 2 || arguments[0].Kind() != KindTable {
+	if len(arguments) != 2 || len(supplied) != 2 {
+		return Value{}, fmt.Errorf("%w: %s requires its table and optional default argument slots", ErrInvalidArity, name)
+	}
+	if arguments[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("%s: %w", name, ErrTypeMismatch)
 	}
 	if context == nil {
