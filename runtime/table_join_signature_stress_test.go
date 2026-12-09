@@ -507,8 +507,9 @@ func TestJoinFrontierReservationScratchReuseMatchesRankedSources(t *testing.T) {
 func BenchmarkJoinFrontierCombinedReservationScan(b *testing.B) {
 	for _, count := range []int{512, 1024, 4096} {
 		for _, keyCount := range []int{8, count} {
-			name := fmt.Sprintf("candidates_%d/keys_%d", count, keyCount)
-			b.Run(name, func(b *testing.B) {
+			for _, limit := range []int{16, 96} {
+				name := fmt.Sprintf("candidates_%d/keys_%d/limit_%d", count, keyCount, limit)
+				b.Run(name, func(b *testing.B) {
 				states := make([]joinOrderDPState, count)
 				for i := range states {
 					keyA := fmt.Sprintf("key-%04d", i%keyCount)
@@ -536,9 +537,10 @@ func BenchmarkJoinFrontierCombinedReservationScan(b *testing.B) {
 						states: states,
 						workspace: new(joinOrderSignatureWorkspace),
 					}
-					_ = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, 96, true, nil)
+					_ = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, limit, true, nil)
 				}
-			})
+				})
+			}
 		}
 	}
 }
