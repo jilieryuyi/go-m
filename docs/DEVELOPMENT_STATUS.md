@@ -114,3 +114,8 @@ Added regression coverage proving that file-backed decision journal compaction a
 ## P10-1731 — Time- and capacity-bounded decision journal retention
 
 Added `JoinAdaptiveDecisionCompactionPolicy` and `CompactWithPolicy`, supporting an inclusive observation-time cutoff, a per-workload record cap, or both. Invalid/unbounded policies are rejected without mutation; combined retention keeps a continuous history suffix so sequence, incumbent lineage, and switch checkpoints remain restorable. Existing count-only `Compact` remains compatible. Added tests for inclusive cutoff, combined limits, and invalid-policy atomicity. Go compilation/unit/vet/race results remain unverified. Details: `docs/P10-1731.md`.
+
+
+## P10-1732 — Concurrent journal operations and checkpoint-safe retention
+
+Fixed a retention edge case: a future age cutoff can no longer remove every record for a workload; the newest record remains as the sequence/incumbent checkpoint so restore and append can continue. Added regression coverage for future cutoffs and a concurrent single-instance Append/Compact/Snapshot stress test that checks continuous retained sequence suffixes. This does not add multi-instance or cross-process locking. Go compilation/unit/race results remain unverified because Actions jobs currently fail before exposing step logs. Details: `docs/P10-1732.md`.
