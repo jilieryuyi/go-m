@@ -203,6 +203,116 @@ func newJoinOrderPrefixEqualityClosure(prefix []int, predicates []JoinOrderPredi
 	return closure
 }
 
+type joinOrderEqualityUnionChange struct {
+	child int
+	parent int
+	oldRank uint8
+}
+
+type joinOrderEqualityRollbackWorkspace struct {
+	changes []joinOrderEqualityUnionChange
+	addedNodes []joinOrderEqualityNode
+}
+
+func (closure *joinOrderEqualityClosure) findRootWithoutCompression(id int) int {
+	for closure.parent[id] != id {
+		id = closure.parent[id]
+	}
+	return id
+}
+
+func (closure *joinOrderEqualityClosure) nodeIDTracked(relation int, key string, added *[]joinOrderEqualityNode) int {
+	node := joinOrderEqualityNode{relation: relation, key: key}
+	if id, ok := closure.nodeIDs[node]; ok {
+		return id
+	}
+	id := len(closure.parent)
+	closure.nodeIDs[node] = id
+	closure.parent = append(closure.parent, id)
+	closure.rank = append(closure.rank, 0)
+	*added = append(*added, node)
+	return id
+}
+
+func (closure *joinOrderEqualityClosure) addPredicateTracked(predicate JoinOrderPredicate, workspace *joinOrderEqualityRollbackWorkspace) bool {
+	leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+	if !valid { return false }
+	for i := range leftKeys {
+		left := closure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], &workspace.addedNodes)
+		right := closure.nodeIDTracked(predicate.RightRelation, rightKeys[i], &workspace.addedNodes)
+		leftRoot, rightRoot := closure.findRootWithoutCompression(left), closure.findRootWithoutCompression(right)
+		if leftRoot == rightRoot { continue }
+		if closure.rank[leftRoot] < closure.rank[rightRoot] {
+			leftRoot, rightRoot = rightRoot, leftRoot
+		}
+		workspace.changes = append(workspace.changes, joinOrderEqualityUnionChange{
+			child: rightRoot, parent: leftRoot, oldRank: closure.rank[leftRoot],
+		})
+		closure.parent[rightRoot] = leftRoot
+		if closure.rank[leftRoot] == closure.rank[rightRoot] {
+			closure.rank[leftRoot]++
+		}
+	}
+	return true
+}
+
+func (closure *joinOrderEqualityClosure) rollback(workspace *joinOrderEqualityRollbackWorkspace, parentLen, rankLen int) {
+	for i := len(workspace.changes)-1; i >= 0; i-- {
+		change := workspace.changes[i]
+		closure.parent[change.child] = change.child
+		closure.rank[change.parent] = change.oldRank
+	}
+	for i := len(workspace.addedNodes)-1; i >= 0; i-- {
+		delete(closure.nodeIDs, workspace.addedNodes[i])
+	}
+	closure.parent = closure.parent[:parentLen]
+	closure.rank = closure.rank[:rankLen]
+	workspace.changes = workspace.changes[:0]
+	workspace.addedNodes = workspace.addedNodes[:0]
+}
+
+// joinOrderRedundantConnectingEqualitiesRollbackInto temporarily adds the
+// candidate's admission edge to its cached prefix closure, evaluates the other
+// edges, and rolls every union and newly introduced node back before returning.
+// The optimizer visits candidates sequentially, so this avoids cloning the
+// closure map and parent/rank arrays for each candidate.
+func joinOrderRedundantConnectingEqualitiesRollbackInto(dst []bool, workspace *joinOrderEqualityRollbackWorkspace, candidate, firstIndex int, connecting []int, prefixClosure *joinOrderEqualityClosure, predicates []JoinOrderPredicate) []bool {
+	if firstIndex < 0 || firstIndex >= len(predicates) || prefixClosure == nil || workspace == nil { return nil }
+	first := predicates[firstIndex]
+	if first.LeftRelation != candidate && first.RightRelation != candidate { return nil }
+	parentLen, rankLen := len(prefixClosure.parent), len(prefixClosure.rank)
+	workspace.changes = workspace.changes[:0]
+	workspace.addedNodes = workspace.addedNodes[:0]
+	if !prefixClosure.addPredicateTracked(first, workspace) {
+		prefixClosure.rollback(workspace, parentLen, rankLen)
+		return nil
+	}
+	if cap(dst) < len(predicates) {
+		dst = make([]bool, len(predicates))
+	} else {
+		dst = dst[:len(predicates)]
+		clear(dst)
+	}
+	for _, predicateIndex := range connecting[1:] {
+		if predicateIndex < 0 || predicateIndex >= len(predicates) { continue }
+		predicate := predicates[predicateIndex]
+		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+		if !valid || (predicate.LeftRelation != candidate && predicate.RightRelation != candidate) { continue }
+		implied := true
+		for i := range leftKeys {
+			left := prefixClosure.nodeIDTracked(predicate.LeftRelation, leftKeys[i], &workspace.addedNodes)
+			right := prefixClosure.nodeIDTracked(predicate.RightRelation, rightKeys[i], &workspace.addedNodes)
+			if prefixClosure.findRootWithoutCompression(left) != prefixClosure.findRootWithoutCompression(right) {
+				implied = false
+				break
+			}
+		}
+		dst[predicateIndex] = implied
+	}
+	prefixClosure.rollback(workspace, parentLen, rankLen)
+	return dst
+}
+
 // joinOrderRedundantConnectingEqualitiesFromPrefix adds the candidate's first
 // edge to a private copy of the shared prefix closure, then checks which
 // additional candidate equalities are already implied.
@@ -3017,7 +3127,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	jointPriorKeysScratch := make([]string, 0, len(predicates))
 	jointCandidateKeysScratch := make([]string, 0, len(predicates))
 	redundantConnectingEqualitiesScratch := make([]bool, 0, len(predicates))
-	candidateEqualityClosureScratch := newJoinOrderEqualityClosure(2 * len(predicates))
+	equalityRollbackWorkspace := &joinOrderEqualityRollbackWorkspace{
+		changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+		addedNodes: make([]joinOrderEqualityNode, 0, 2*len(predicates)),
+	}
 	// Prefix equality closure depends only on the joined relation subset and
 	// the immutable predicate list, not on a DP state's cardinality/statistics
 	// signature or the order in which that subset was reached. Cache one
@@ -3174,8 +3287,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					prefixEqualityClosures[mask] = prefixEqualityClosure
 					if diagnostics != nil { diagnostics.PrefixEqualityClosureBuilds++ }
 				}
-				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesFromPrefixAndClosureInto(
-					redundantConnectingEqualitiesScratch[:0], candidateEqualityClosureScratch,
+				redundantConnectingEqualitiesScratch = joinOrderRedundantConnectingEqualitiesRollbackInto(
+					redundantConnectingEqualitiesScratch[:0], equalityRollbackWorkspace,
 					candidate, connecting[0], connecting, prefixEqualityClosure, predicates)
 				redundantConnectingEqualities = redundantConnectingEqualitiesScratch
 			}
