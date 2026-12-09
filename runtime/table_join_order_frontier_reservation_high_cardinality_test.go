@@ -45,6 +45,40 @@ func joinOrderReservationHighCardinalityFixture(
 	return prefix, histogram
 }
 
+func TestJoinOrderReservationEstimatorErrorAgainstExactMissingKeys(t *testing.T) {
+	for _, keyCount := range []int{1000, 10000, 50000} {
+		for _, overlap := range []int{0, 50, 95, 100} {
+			for _, distribution := range []string{"uniform", "sample-heavy", "sample-light"} {
+				prefix, histogram := joinOrderReservationHighCardinalityFixture(keyCount, overlap, distribution)
+				exactMissing := 0
+				for key := range histogram {
+					if _, exists := prefix[key]; !exists { exactMissing++ }
+				}
+				estimatedMissing := estimateJoinOrderReservationMissingKeys(prefix, histogram)
+				absoluteError := estimatedMissing - exactMissing
+				if absoluteError < 0 { absoluteError = -absoluteError }
+				relativeError := float64(0)
+				if exactMissing > 0 { relativeError = float64(absoluteError) / float64(exactMissing) } else if estimatedMissing != 0 { relativeError = 1 }
+				t.Logf("keys=%d overlap=%d%% distribution=%s exact_missing=%d estimated_missing=%d absolute_error=%d relative_error=%.6f",
+					keyCount, overlap, distribution, exactMissing, estimatedMissing, absoluteError, relativeError)
+			}
+		}
+	}
+}
+
+func TestJoinOrderReservationEstimatorEmptySampleUsesUpperBound(t *testing.T) {
+	prefix := map[string]uint64{"present": 1}
+	histogram := make(map[string]uint64, 8)
+	for index := 0; len(histogram) < 8; index++ {
+		key := fmt.Sprintf("unsampled-%08d", index)
+		if joinOrderReservationStableKeySampled(key) { continue }
+		histogram[key] = uint64(index + 1)
+	}
+	if estimate := estimateJoinOrderReservationMissingKeys(prefix, histogram); estimate != len(histogram) {
+		t.Fatalf("empty sample estimate = %d, want safe upper bound %d", estimate, len(histogram))
+	}
+}
+
 func TestJoinOrderReservationHighCardinalityEstimatorBoundaries(t *testing.T) {
 	for _, keyCount := range []int{1000, 10000, 50000} {
 		for _, overlap := range []int{0, 50, 95, 100} {
