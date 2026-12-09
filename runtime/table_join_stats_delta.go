@@ -101,7 +101,7 @@ func applyTableJoinStatisticsDelta(current TableJoinStatistics, delta TableJoinS
 		if !hasAdded || !hasRemoved {
 			return TableJoinStatistics{}, fmt.Errorf("statistics delta must include add and remove distributions for complete key vector %q", key)
 		}
-		if shareUnchanged && len(added) == 0 && len(removed) == 0 {
+		if shareUnchanged && len(added) == 0 && len(removed) == 0 && delta.RowsAdded == 0 && delta.RowsRemoved == 0 {
 			if newRows != current.Relation.Rows {
 				return TableJoinStatistics{}, fmt.Errorf("statistics delta changes row count from %d to %d but leaves complete key vector %q unchanged", current.Relation.Rows, newRows, key)
 			}
@@ -201,6 +201,19 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 		return existing
 	}
 	sort.Slice(removed, func(i, j int) bool { return removed[i] > removed[j] })
+	sort.Slice(added, func(i, j int) bool { return added[i] > added[j] })
+	if len(removed) == len(added) {
+		equal := true
+		for i := range removed {
+			if removed[i] != added[i] {
+				equal = false
+				break
+			}
+		}
+		if equal {
+			return existing
+		}
+	}
 	retained := make([]uint64, 0, len(existing)-len(removed)+len(added))
 	removeIndex := 0
 	for _, frequency := range existing {
@@ -210,7 +223,6 @@ func mergeJoinFrequencyHistogram(existing, removed, added []uint64) []uint64 {
 		}
 		retained = append(retained, frequency)
 	}
-	sort.Slice(added, func(i, j int) bool { return added[i] > added[j] })
 	merged := make([]uint64, 0, len(retained)+len(added))
 	i, j := 0, 0
 	for i < len(retained) && j < len(added) {
