@@ -1703,3 +1703,13 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Nested frontier slices are detached from the source diagnostic report.
 - Added integration, deterministic JSON, round-trip, and invalid-feedback tests.
 - Full Go execution validation is pending GitHub Actions runner allocation.
+
+
+## P10-1362 — Selected Join DP lineage
+
+- Added compact immutable parent links to DP states when diagnostics are enabled.
+- Captures each selected transition's added relation, connecting predicate indexes, prefix relation order, estimated rows, and cumulative work.
+- Exposes the final selected path through `JoinOrderFrontierExplainReport.SelectedLineage`, included in unified schema-v2 Explain.
+- Normal optimizer runs with diagnostics disabled do not allocate lineage nodes.
+- Added integration assertions for order consistency and predicate connectivity.
+- Go test execution remains unverified because Actions jobs have no allocated runner.
