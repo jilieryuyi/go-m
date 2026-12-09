@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestMSourceNestedJoinMultiExpandSelectFilterGroupPipeline(t *testing.T) {
 	source := `let
@@ -109,4 +112,65 @@ func TestMSourceNestedJoinChildTableSupportsInterleavedIndependentConsumers(t *t
 	if _, ok, err := second.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("second consumer EOF=(%t,%v), want clean EOF", ok, err)
 	}
+}
+
+
+// P10-1871 checks cancellation and EvaluationContext isolation across two
+// ExpandTableColumn consumers traversing the same NestedJoin child table.
+func TestMSourceNestedJoinExpandConsumersIsolateCancellationAndClose(t *testing.T) {
+	source := `let
+		left = Table.FromRecords({[id = 1]}),
+		right = Table.FromRecords({
+			[key = 1, label = "one"],
+			[key = 1, label = "two"],
+			[key = 1, label = "three"]
+		}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
+		expanded = Table.ExpandTableColumn(joined, "matches", {"label"}, {"label"})
+	in
+		expanded`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("expanded result kind=%v, want table", value.Kind()) }
+	first, err := table.Iterate()
+	if err != nil { t.Fatalf("first Iterate: %v", err) }
+	second, err := table.Iterate()
+	if err != nil { t.Fatalf("second Iterate: %v", err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelledContext := NewEvaluationContextWithContext(host)
+	if _, ok, err := first.Next(cancelledContext); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled first consumer Next=(%t,%v), want context cancellation", ok, err)
+	}
+
+	read := func(name string, iterator TableRowIterator, ctx *EvaluationContext) string {
+		t.Helper()
+		row, ok, err := iterator.Next(ctx)
+		if err != nil || !ok { t.Fatalf("%s Next=(%t,%v), want row", name, ok, err) }
+		field, found, err := row.FieldWithContext("label", ctx)
+		if err != nil || !found { t.Fatalf("%s label found=%t err=%v", name, found, err) }
+		label, ok := field.Text()
+		if !ok { t.Fatalf("%s label kind=%v, want text", name, field.Kind()) }
+		return label
+	}
+	secondContext := NewEvaluationContext()
+	firstRetryContext := NewEvaluationContext()
+	if got := read("second consumer", second, secondContext); got != "one" {
+		t.Fatalf("second consumer first row=%q, want one", got)
+	}
+	if got := read("first consumer retry", first, firstRetryContext); got != "one" {
+		t.Fatalf("first consumer retry first row=%q, want one", got)
+	}
+	if err := first.Close(); err != nil { t.Fatalf("first Close: %v", err) }
+	if got := read("second consumer after sibling Close", second, secondContext); got != "two" {
+		t.Fatalf("second consumer after sibling Close=%q, want two", got)
+	}
+	if got := read("second consumer", second, secondContext); got != "three" {
+		t.Fatalf("second consumer third row=%q, want three", got)
+	}
+	if _, ok, err := second.Next(secondContext); err != nil || ok {
+		t.Fatalf("second consumer EOF=(%t,%v), want clean EOF", ok, err)
+	}
+	if err := second.Close(); err != nil { t.Fatalf("second Close: %v", err) }
 }
