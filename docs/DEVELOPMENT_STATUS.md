@@ -1,3 +1,7 @@
+## P10-1493 — Reuse batch-owned frequency histograms
+
+Ordered delta batches now detach each changed vector's histogram once and then compact/merge subsequent histogram updates in-place. Capacity is reused where possible and grown amortized with slices.Grow. Public detached updates and single-delta catalog updates retain the allocation-returning path. Added 3,000 deterministic differential cases plus multi-delta backing-array reuse and source-snapshot isolation coverage. Tests/race/vet/benchmarks remain pending due to hosted runner startup failures (runner_id=0, steps=[]); no measured performance claim is made. Details: docs/P10-1493.md.
+
 ## P10-1492 — High-cardinality batch workspace benchmark
 
 Added a validated 10,000-distinct-value fixture covering both single-column and composite-key distributions. New allocation-reporting benchmarks compare sequential detached delta application with reusable COW batch workspace application for batch sizes 1, 8, and 32; every iteration checks the final row count. No speedup is claimed before execution. Benchmark/tests/race/vet remain pending because Actions jobs still fail before runner startup (runner_id=0, steps=[]). Details: docs/P10-1492.md.
