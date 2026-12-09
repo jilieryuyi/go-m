@@ -2127,3 +2127,11 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Replaced both NDV and Skew continuation sorts with `slices.SortFunc`, available under this repository's Go 1.22 module target. The comparator delegates to the same existing `less` relation, preserving work/stable-rank/signature ordering and leaving the two reservation phases separate.
 - Added `BenchmarkJoinOrderFrontierContinuationSort`, comparing the previous `sort.Slice` pattern with `slices.SortFunc` over 1,024 ranked candidates and reporting allocations.
 - This removes the reflection-based sort adapter from these two hot paths by construction; no speedup or allocation reduction is claimed until benchmark results are available.
+
+
+## P10-1558 — Single-pass comparator and scale benchmarks
+
+- The continuation sort now uses a dedicated three-way comparator. It checks work once, relation order once, and signature once; the previous adapter called the boolean `less` comparator in both directions when deciding a non-equal result.
+- Heap and reservation code retain the original boolean `less` function, so this change is limited to the two continuation sort operations.
+- Expanded `BenchmarkJoinOrderFrontierContinuationSort` to 128/512/1,024/2,048/8,192 candidates. Both benchmark variants use identical work, relation-order, and signature tie-breaking.
+- This reduces comparator-level repeated work by construction; runtime impact remains unmeasured because CI has not allocated a runner.
