@@ -177,36 +177,46 @@ func joinOrderStageFingerprints(
 		}
 	}
 
+	predicateIdentities := make([]joinOrderStagePredicateIdentity, len(predicates))
+	predicateIncluded := make([]bool, len(predicates))
 	for index, predicate := range predicates {
 		if predicate.LeftRelation < 0 || predicate.LeftRelation >= len(relations) ||
 			predicate.RightRelation < 0 || predicate.RightRelation >= len(relations) {
 			return nil, fmt.Errorf("Join stage fingerprint predicate %d has an invalid relation index", index)
 		}
+		if position[predicate.LeftRelation] < 0 || position[predicate.RightRelation] < 0 {
+			continue
+		}
+		leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
+		if !valid {
+			return nil, fmt.Errorf("Join stage fingerprint predicate %d has invalid keys", index)
+		}
+		predicateIdentities[index] = joinOrderStagePredicateIdentity{
+			Index: index,
+			LeftRelation: predicate.LeftRelation,
+			RightRelation: predicate.RightRelation,
+			LeftKeys: append([]string(nil), leftKeys...),
+			RightKeys: append([]string(nil), rightKeys...),
+			ResidualSelectivityNumerator: predicate.ResidualSelectivityNumerator,
+			ResidualSelectivityDenominator: predicate.ResidualSelectivityDenominator,
+			ResidualKeyFrequencyByValue: cloneJoinDistinct(predicate.ResidualKeyFrequencyByValue),
+		}
+		predicateIncluded[index] = true
 	}
 
 	fingerprints := make([]string, 0, len(order)-1)
 	for end := 1; end < len(order); end++ {
 		stagePredicates := make([]joinOrderStagePredicateIdentity, 0)
 		for index, predicate := range predicates {
-			leftPosition := position[predicate.LeftRelation]
-			rightPosition := position[predicate.RightRelation]
-			if leftPosition < 0 || rightPosition < 0 || leftPosition > end || rightPosition > end {
+			if !predicateIncluded[index] {
 				continue
 			}
-			leftKeys, rightKeys, valid := joinOrderPredicateKeys(predicate)
-			if !valid {
-				return nil, fmt.Errorf("Join stage fingerprint predicate %d has invalid keys", index)
+			leftPosition := position[predicate.LeftRelation]
+			rightPosition := position[predicate.RightRelation]
+			if leftPosition > end || rightPosition > end {
+				continue
 			}
-			stagePredicates = append(stagePredicates, joinOrderStagePredicateIdentity{
-				Index: index,
-				LeftRelation: predicate.LeftRelation,
-				RightRelation: predicate.RightRelation,
-				LeftKeys: append([]string(nil), leftKeys...),
-				RightKeys: append([]string(nil), rightKeys...),
-				ResidualSelectivityNumerator: predicate.ResidualSelectivityNumerator,
-				ResidualSelectivityDenominator: predicate.ResidualSelectivityDenominator,
-				ResidualKeyFrequencyByValue: cloneJoinDistinct(predicate.ResidualKeyFrequencyByValue),
-			})
+			stagePredicates = append(stagePredicates, predicateIdentities[index])
 		}
 		if len(stagePredicates) == 0 {
 			return nil, fmt.Errorf("Join stage fingerprint has no predicate within its relation prefix")
