@@ -144,3 +144,90 @@ func TestJoinOrderEqualityClosureRollbackReusesPreallocatedWorkspace(t *testing.
 			len(workspace.changes), len(workspace.nodeIDs))
 	}
 }
+
+
+type joinOrderEqualityCandidateBatchEntry struct {
+	relation   int
+	firstIndex int
+	connecting []int
+}
+
+// makeJoinOrderEqualityCandidateBatchBenchmarkInput builds one immutable
+// prefix closure and several candidate relations. Every candidate connects to
+// every prefix relation, which makes repeated candidate evaluation exercise
+// the same workspace with distinct candidate-local equality nodes.
+func makeJoinOrderEqualityCandidateBatchBenchmarkInput(prefixCount, candidateCount int) (
+	[]JoinOrderPredicate, *joinOrderEqualityClosure, []joinOrderEqualityCandidateBatchEntry,
+) {
+	prefix := make([]int, prefixCount)
+	predicates := make([]JoinOrderPredicate, 0,
+		max(0, prefixCount-1)+prefixCount*candidateCount)
+	for i := range prefix {
+		prefix[i] = i
+	}
+	for i := 1; i < prefixCount; i++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: i - 1, RightRelation: i,
+			LeftKey: "account_id", RightKey: "account_id",
+		})
+	}
+	candidates := make([]joinOrderEqualityCandidateBatchEntry, 0, candidateCount)
+	for candidateOffset := 0; candidateOffset < candidateCount; candidateOffset++ {
+		relation := prefixCount + candidateOffset
+		connecting := make([]int, 0, prefixCount)
+		for prefixRelation := 0; prefixRelation < prefixCount; prefixRelation++ {
+			connecting = append(connecting, len(predicates))
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: prefixRelation, RightRelation: relation,
+				LeftKey: "account_id", RightKey: "account_id",
+			})
+		}
+		candidates = append(candidates, joinOrderEqualityCandidateBatchEntry{
+			relation: relation, firstIndex: connecting[0], connecting: connecting,
+		})
+	}
+	return predicates, newJoinOrderPrefixEqualityClosure(prefix, predicates), candidates
+}
+
+// BenchmarkJoinOrderEqualityClosureCandidateBatch compares clone and rollback
+// evaluation when many candidates share one prefix. The rollback variant
+// reuses a single workspace across the complete batch, matching the optimizer's
+// sequential candidate-expansion lifecycle.
+func BenchmarkJoinOrderEqualityClosureCandidateBatch(b *testing.B) {
+	for _, prefixCount := range []int{4, 8, 12, 16} {
+		for _, candidateCount := range []int{2, 4, 8} {
+			name := fmt.Sprintf("prefix_%02d/candidates_%02d", prefixCount, candidateCount)
+			predicates, prefixClosure, candidates :=
+				makeJoinOrderEqualityCandidateBatchBenchmarkInput(prefixCount, candidateCount)
+			b.Run(name+"/clone", func(b *testing.B) {
+				result := make([]bool, 0, len(predicates))
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					for _, candidate := range candidates {
+						result = joinOrderRedundantConnectingEqualitiesFromPrefixInto(
+							result[:0], candidate.relation, candidate.firstIndex,
+							candidate.connecting, prefixClosure, predicates)
+					}
+				}
+				joinOrderEqualityClosureBenchmarkSink = result
+			})
+			b.Run(name+"/rollback", func(b *testing.B) {
+				workspace := &joinOrderEqualityRollbackWorkspace{
+					changes: make([]joinOrderEqualityUnionChange, 0, 2*len(predicates)),
+				}
+				result := make([]bool, 0, len(predicates))
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					for _, candidate := range candidates {
+						result = joinOrderRedundantConnectingEqualitiesRollbackInto(
+							result[:0], workspace, candidate.relation, candidate.firstIndex,
+							candidate.connecting, prefixClosure, predicates)
+					}
+				}
+				joinOrderEqualityClosureBenchmarkSink = result
+			})
+		}
+	}
+}
