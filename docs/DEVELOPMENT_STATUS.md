@@ -1,3 +1,7 @@
+## P10-1476 — Incremental Join-frequency histogram maintenance
+
+Delta updates now maintain descending frequency histograms by removing the old frequencies of changed tokens, sorting only their replacement frequencies, and linearly merging them with the retained histogram. Duplicate frequency multiplicities are preserved, and unchanged histogram data is not modified. Removed the temporary known-vector membership map: exact delta-map cardinality plus per-vector presence checks reject missing and unknown vectors. Added 500 deterministic full-sort differential cases, duplicate-frequency/isolation coverage, and incremental-vs-full-sort benchmarks at 10,000 distinct values with 1/8/64/512 changed tokens. Tests and benchmarks remain unexecuted; no performance claim is made. Details: docs/P10-1476.md.
+
 ## P10-1475 — Copy-on-write for exact Join-statistics deltas
 
 Introduced private `applyTableJoinStatisticsDelta(..., shareUnchanged)` for immutable catalog snapshots. Public `ApplyTableJoinStatisticsDelta` retains full detached-copy semantics. Catalog delta workflows now copy aggregate outer maps, share unchanged nested distributions/histograms/key-vector metadata, and clone only changed key-vector buckets before mutation. Empty add/remove distributions reuse unchanged buckets and histograms without rebuilding/sorting them. Added mixed-delta isolation and no-op tests plus full-clone-vs-COW allocation benchmarks at 16/256/2,048 vectors. Tests/benchmarks have not been executed; no performance claim is made. Details: docs/P10-1475.md.
