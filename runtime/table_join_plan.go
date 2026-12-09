@@ -3352,17 +3352,17 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 	var ndvWinnerIndexes, skewWinnerIndexes []int
 	var ndvSmallIndexes, skewSmallIndexes [inlineWinnerIndexLimit]int
 	ndvSmallCount, skewSmallCount := 0, 0
-	var ndvSeenIndexes, skewSeenIndexes map[int]struct{}
-	appendUniqueWinnerIndex := func(indexPlusOne int, indexes *[]int, small *[inlineWinnerIndexLimit]int, smallCount *int, seen *map[int]struct{}) {
+	var seenWinnerIndexes map[int]uint8
+	appendUniqueWinnerIndex := func(indexPlusOne int, stageMask uint8, indexes *[]int, small *[inlineWinnerIndexLimit]int, smallCount *int) {
 		if indexPlusOne == 0 {
 			return
 		}
 		index := indexPlusOne - 1
-		if *seen != nil {
-			if _, exists := (*seen)[index]; exists {
+		if seenWinnerIndexes != nil {
+			if seenWinnerIndexes[index]&stageMask != 0 {
 				return
 			}
-			(*seen)[index] = struct{}{}
+			seenWinnerIndexes[index] |= stageMask
 			*indexes = append(*indexes, indexPlusOne)
 			return
 		}
@@ -3376,16 +3376,23 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			(*smallCount)++
 			return
 		}
-		// Promote only after more than four distinct winners are observed.
-		// Keep the slice and membership map proportional to actual winners.
-		*seen = make(map[int]struct{}, *smallCount+1)
-		*indexes = make([]int, 0, *smallCount+1)
-		for i := 0; i < *smallCount; i++ {
-			previous := small[i]
-			(*seen)[previous] = struct{}{}
-			*indexes = append(*indexes, previous+1)
+		// Promote once for both stages. The bit mask records membership in
+		// the independent NDV and Skew winner sets without merging their order.
+		capacity := ndvSmallCount + skewSmallCount + 1
+		seenWinnerIndexes = make(map[int]uint8, capacity)
+		ndvWinnerIndexes = make([]int, 0, ndvSmallCount)
+		skewWinnerIndexes = make([]int, 0, skewSmallCount)
+		for i := 0; i < ndvSmallCount; i++ {
+			previous := ndvSmallIndexes[i]
+			seenWinnerIndexes[previous] |= 1
+			ndvWinnerIndexes = append(ndvWinnerIndexes, previous+1)
 		}
-		(*seen)[index] = struct{}{}
+		for i := 0; i < skewSmallCount; i++ {
+			previous := skewSmallIndexes[i]
+			seenWinnerIndexes[previous] |= 2
+			skewWinnerIndexes = append(skewWinnerIndexes, previous+1)
+		}
+		seenWinnerIndexes[index] |= stageMask
 		*indexes = append(*indexes, indexPlusOne)
 	}
 	ndvUniformIndex, skewUniformIndex := 0, 0
@@ -3397,7 +3404,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				ndvUniformIndex = indexPlusOne
 			} else if ndvUniformIndex != indexPlusOne {
 				ndvUniform = false
-				appendUniqueWinnerIndex(ndvUniformIndex, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount, &ndvSeenIndexes)
+				appendUniqueWinnerIndex(ndvUniformIndex, 1, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount)
 			}
 			if !ndvUniform {
 				appendUniqueWinnerIndex(indexPlusOne, &ndvWinnerIndexes, &ndvSmallIndexes, &ndvSmallCount, &ndvSeenIndexes)
@@ -3410,20 +3417,20 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 				skewUniformIndex = indexPlusOne
 			} else if skewUniformIndex != indexPlusOne {
 				skewUniform = false
-				appendUniqueWinnerIndex(skewUniformIndex, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
+				appendUniqueWinnerIndex(skewUniformIndex, 2, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount)
 			}
 			if !skewUniform {
 				appendUniqueWinnerIndex(indexPlusOne, &skewWinnerIndexes, &skewSmallIndexes, &skewSmallCount, &skewSeenIndexes)
 			}
 		}
 	})
-	if !ndvUniform && ndvSeenIndexes == nil {
+	if !ndvUniform && seenWinnerIndexes == nil {
 		ndvWinnerIndexes = make([]int, ndvSmallCount)
 		for i := 0; i < ndvSmallCount; i++ {
 			ndvWinnerIndexes[i] = ndvSmallIndexes[i] + 1
 		}
 	}
-	if !skewUniform && skewSeenIndexes == nil {
+	if !skewUniform && seenWinnerIndexes == nil {
 		skewWinnerIndexes = make([]int, skewSmallCount)
 		for i := 0; i < skewSmallCount; i++ {
 			skewWinnerIndexes[i] = skewSmallIndexes[i] + 1
