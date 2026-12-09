@@ -2214,3 +2214,10 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Added `runtime/table_join_order_skew_ratio_oracle_test.go`. The test compares `compareJoinOrderSkewRatio` against an independent `math/big` cross-product implementation, avoiding reuse of the production 192-bit multiplication logic.
 - Coverage includes equal and near-equal ratios, maximum/near-maximum uint64 values, large powers of two, zero arithmetic operands, and 512 deterministic mixed random cases. Zero operands here validate the comparator's arithmetic identity; reservation eligibility still separately rejects zero rows/NDV/frequency for skew winners.
 - Tests have been authored but not executed in this environment. CI execution must be confirmed before claiming a pass.
+
+
+## P10-1570 — Duplicate reservation winners and sparse-statistics boundaries
+
+- Extended `runtime/table_join_order_frontier_reservation_reference_test.go` with a 40-candidate, nine-key scenario. One candidate wins NDV across all keys and another wins low-skew across all keys, directly exercising cross-key signature deduplication.
+- Added zero-row, zero-NDV, zero-frequency, and extreme uint64 statistics. The production result is compared against the independent full-scan reference across linear/heap capacities, baseline protection modes, and deterministic input permutations.
+- The separate P10-1569 `math/big` oracle independently validates the exact skew-ratio arithmetic. Tests are authored but not executed locally; latest CI must be checked for runner availability.
