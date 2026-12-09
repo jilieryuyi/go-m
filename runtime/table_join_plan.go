@@ -2915,13 +2915,22 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 
 	for i := 0; i < source.len(); i++ {
 		item := source.stateAt(i)
+		// Several reservation dimensions can tie for this same candidate.
+		// Resolve its signature lazily once, then reuse the local ranked item
+		// across all confidence/row/key comparisons in this iteration.
+		withSignature := func() joinOrderDPRankedState {
+			if item.signature == "" {
+				item = candidateForIndex(i, item)
+			}
+			return item
+		}
 		itemConfidenceRank := bits.OnesCount16(item.state.confidenceLineage)
 		if !hasStrongestConfidence || itemConfidenceRank < strongestConfidenceRank ||
-			(itemConfidenceRank == strongestConfidenceRank && less(candidateForIndex(i, item), candidateAt(strongestConfidenceIndex))) {
+			(itemConfidenceRank == strongestConfidenceRank && less(withSignature(), candidateAt(strongestConfidenceIndex))) {
 			strongestConfidenceIndex, strongestConfidenceRank, hasStrongestConfidence = i, itemConfidenceRank, true
 		}
 		if !hasSmallest || item.state.rows < smallestRows ||
-			(item.state.rows == smallestRows && less(candidateForIndex(i, item), candidateAt(smallestIndex))) {
+			(item.state.rows == smallestRows && less(withSignature(), candidateAt(smallestIndex))) {
 			smallestIndex, smallestRows, hasSmallest = i, item.state.rows, true
 		}
 		// NDV and skew share the future equality-join key. Keep source
@@ -2930,7 +2939,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 			winners := byKey[key]
 			changed := false
 			if !winners.hasHighest || ndv > winners.highestNDV ||
-				(ndv == winners.highestNDV && less(candidateForIndex(i, item), candidateAt(winners.highestIndex))) {
+				(ndv == winners.highestNDV && less(withSignature(), candidateAt(winners.highestIndex))) {
 				winners.highestIndex = i
 				winners.highestNDV = ndv
 				winners.hasHighest = true
@@ -2947,7 +2956,7 @@ func retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 					)
 				}
 				if !winners.hasLeastSkew || comparison < 0 ||
-					(comparison == 0 && less(candidateForIndex(i, item), candidateAt(winners.leastSkewIndex))) {
+					(comparison == 0 && less(withSignature(), candidateAt(winners.leastSkewIndex))) {
 					winners.leastSkewIndex = i
 					winners.leastSkewFrequency = frequency
 					winners.leastSkewNDV = ndv
