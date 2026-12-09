@@ -1,3 +1,7 @@
+## P10-1713 — Randomized bounded signature-cache policy differential
+
+Added a deterministic randomized integration differential around the production source-index cache policy boundary. Limits 4/8/16/32 and candidate counts at, above, and beyond the threshold are checked against the independent reservation oracle, with mixed statistics, duplicates, baseline reservation toggles, and workspace-free parity. Test execution remains unverified pending usable Actions step logs. Details: `docs/P10-1713.md`.
+
 ## P10-1712 — Randomized source-index signature cache lifecycle
 
 Added deterministic 257-candidate cache parity coverage, reverse-order lazy-cache population checks, interleaved workspace-reuse checks, and a cold-versus-warm multi-pass benchmark (16/64/256/1024 candidates; 1/2/4/8 passes). This is test/measurement coverage only; no production cache or Join planning policy changed. CI runner execution remains unverified because recent Actions runs exposed no executed steps or logs. Details: `docs/P10-1712.md`.
