@@ -2365,3 +2365,12 @@ Join cost estimation no longer treats a maximum-bucket observation as proof that
 - Corrected the existing Copy-on-Write helper tests to pass the current explicit capacity argument; this mismatch was found while tracing the recent CI failures.
 - CI diagnostics: the latest workflow completed in approximately four seconds, with all five jobs (including the runner-only smoke test) marked failed. GitHub returned no job step summaries, and log downloads returned 404. Because even the independent runner smoke job failed before exposing steps, the evidence points to a workflow/runner execution problem rather than isolating a Go test failure; this remains unconfirmed.
 - No Go test or benchmark execution is claimed. The production Overlay decision remains deferred until reproducible benchmark data and CI diagnostics are available.
+
+
+## P10-1590 — Reuse sorted-key storage in Join DP state signatures
+
+- Removed the separate `valueKeys` scratch slice from `joinOrderSignatureWorkspace`. The signature encoder now sorts and encodes the statistics-key domain first, clears that populated prefix, then reuses the same backing slice for the `valueFrequency` key domain. The two domains remain independently sorted and encoded in their original sections.
+- Builder capacity estimation now accounts for value-distribution key lengths directly from the immutable map, so it does not need to retain a second sorted-key slice before encoding.
+- Added `TestJoinOrderStateSignatureWorkspaceReuseMatchesFreshEncoding`, covering multi-key distributions, singleton distributions, empty states, orphan max-frequency entries, repeated workspace reuse, and cleanup of populated scratch references.
+- Added `BenchmarkJoinOrderStateSignatureWorkspaceReuse` for 4, 16, and 64 keys, comparing a reused workspace with fresh per-call workspaces across states containing both statistics maps and exact value distributions.
+- Signature bytes and map-key semantics are intended to remain unchanged; no hash-only identity or collision-sensitive shortcut was introduced. Go tests and benchmark measurements have not yet been run in this environment.
