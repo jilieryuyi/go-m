@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/rand"
 	"testing"
 )
 
@@ -189,5 +190,80 @@ func BenchmarkJoinOptimizerToExecutablePipeline(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+
+// TestJoinOptimizerPipelineIsInvariantToPredicateInputOrder verifies that
+// equality-edge enumeration order does not change the executable result. The
+// optimizer is allowed to choose any cost-equivalent order, but every returned
+// plan must remain executable and preserve the same matching row set.
+func TestJoinOptimizerPipelineIsInvariantToPredicateInputOrder(t *testing.T) {
+	const relationCount = 5
+	const permutations = 32
+
+	tables, relations, predicates, err := makeExecutableJoinPlannerWorkload(relationCount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baselinePlan, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatalf("baseline optimize: %v", err)
+	}
+	baselinePipeline, err := BuildInnerJoinPipeline(tables, relations, predicates, baselinePlan)
+	if err != nil {
+		t.Fatalf("baseline pipeline: %v", err)
+	}
+	baselineRows, err := consumeExecutableJoinPipeline(baselinePipeline)
+	if err != nil {
+		t.Fatalf("baseline execute: %v", err)
+	}
+	if baselineRows != 3 {
+		t.Fatalf("baseline rows = %d, want 3", baselineRows)
+	}
+
+	random := rand.New(rand.NewSource(1716))
+	for permutation := 0; permutation < permutations; permutation++ {
+		shuffled := append([]JoinOrderPredicate(nil), predicates...)
+		random.Shuffle(len(shuffled), func(i, j int) {
+			shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+		})
+
+		plan, optimizeErr := OptimizeInnerJoinOrder(relations, shuffled)
+		if optimizeErr != nil {
+			t.Fatalf("permutation %d optimize: %v", permutation, optimizeErr)
+		}
+		steps, stepsErr := BuildJoinOrderExecutionSteps(relations, shuffled, plan)
+		if stepsErr != nil {
+			t.Fatalf("permutation %d translate plan: %v", permutation, stepsErr)
+		}
+		assigned := make([]int, len(shuffled))
+		for _, step := range steps {
+			for _, predicateIndex := range step.PredicateIndexes {
+				if predicateIndex < 0 || predicateIndex >= len(assigned) {
+					t.Fatalf("permutation %d has invalid predicate index %d", permutation, predicateIndex)
+				}
+				assigned[predicateIndex]++
+			}
+		}
+		for predicateIndex, count := range assigned {
+			if count != 1 {
+				t.Fatalf("permutation %d predicate %d assigned %d times, want exactly once",
+					permutation, predicateIndex, count)
+			}
+		}
+
+		pipeline, buildErr := BuildInnerJoinPipeline(tables, relations, shuffled, plan)
+		if buildErr != nil {
+			t.Fatalf("permutation %d build pipeline: %v", permutation, buildErr)
+		}
+		actualRows, executeErr := consumeExecutableJoinPipeline(pipeline)
+		if executeErr != nil {
+			t.Fatalf("permutation %d execute pipeline: %v", permutation, executeErr)
+		}
+		if actualRows != baselineRows {
+			t.Fatalf("permutation %d returned %d rows, baseline returned %d",
+				permutation, actualRows, baselineRows)
+		}
 	}
 }
