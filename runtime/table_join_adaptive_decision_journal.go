@@ -284,8 +284,8 @@ func (journal *JoinAdaptiveDecisionJournal) Incumbent(workloadID string) (string
 }
 
 
-// Restore replaces one workload's in-memory state from its complete ordered
-// repository history. The journal must be empty for that workload; replay
+// Restore replaces one workload's in-memory state from an ordered retained
+// decision history, including a bounded suffix. The journal must be empty for that workload; replay
 // rejects gaps, duplicate execution evidence, timestamp regressions, and
 // broken incumbent lineage.
 func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records []JoinAdaptiveDecisionRecord) error {
@@ -360,8 +360,8 @@ func (journal *JoinAdaptiveDecisionJournal) Restore(workloadID string, records [
 	return nil
 }
 
-// RestoreFromRepository rehydrates one workload from the repository's
-// complete history before new ObserveAndPersist calls are accepted.
+// RestoreFromRepository rehydrates one workload from the repository before
+// new ObserveAndPersist calls are accepted.
 func (journal *JoinAdaptiveDecisionJournal) RestoreFromRepository(
 	repository JoinAdaptiveDecisionRepository,
 	workloadID string,
