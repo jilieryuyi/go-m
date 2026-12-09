@@ -1,3 +1,11 @@
+# P10-1457 — Reuse compatibility key fingerprints
+
+- [x] Reuse NDV and MaxFrequency key-set fingerprints already computed during flat compatibility-group construction.
+- [x] Avoid a second traversal of both statistic maps when materializing each candidate summary.
+- [x] Add counters for summary-only statistic-key fingerprint work.
+- [x] Add a regression test asserting flat grouping performs one statistic-key fingerprint pass and preserves cached fingerprints.
+- [ ] Run Pareto grouping/frontier tests, measured-vs-summarized equivalence tests, differential suites, runtime tests, race detector, vet, and benchmarks on a functioning runner.
+
 # P10-1456 — Statistic key-set fingerprint prefilters
 
 - [x] Cache order-independent key-set fingerprints for NDV and MaxFrequency maps in each candidate summary.
