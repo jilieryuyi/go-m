@@ -79,3 +79,41 @@ func BenchmarkJoinOrderFrontierReservationWinnerOverlap(b *testing.B) {
 		}
 	}
 }
+
+func TestJoinOrderFrontierReservationOverlapFixtureControlsWinnerCount(t *testing.T) {
+	const candidateCount = 256
+	const keyCount = 32
+	for _, winnerCount := range []int{1, 4, 16, 32} {
+		states := joinOrderFrontierReservationOverlapStates(candidateCount, keyCount, winnerCount)
+		uniqueWinners := make(map[int]struct{}, winnerCount)
+		for keyIndex := 0; keyIndex < keyCount; keyIndex++ {
+			key := fmt.Sprintf("join-key-%03d", keyIndex)
+			wantWinner := keyIndex % winnerCount
+			highestNDVWinner := 0
+			leastSkewWinner := 0
+			for candidateIndex := 1; candidateIndex < len(states); candidateIndex++ {
+				if states[candidateIndex].distinct[key] > states[highestNDVWinner].distinct[key] {
+					highestNDVWinner = candidateIndex
+				}
+				if compareJoinOrderSkewRatio(
+					states[candidateIndex].maxFrequency[key],
+					states[candidateIndex].distinct[key],
+					states[candidateIndex].rows,
+					states[leastSkewWinner].maxFrequency[key],
+					states[leastSkewWinner].distinct[key],
+					states[leastSkewWinner].rows,
+				) < 0 {
+					leastSkewWinner = candidateIndex
+				}
+			}
+			if highestNDVWinner != wantWinner || leastSkewWinner != wantWinner {
+				t.Fatalf("winnerCount=%d key=%s: NDV winner=%d skew winner=%d, want=%d",
+					winnerCount, key, highestNDVWinner, leastSkewWinner, wantWinner)
+			}
+			uniqueWinners[wantWinner] = struct{}{}
+		}
+		if len(uniqueWinners) != winnerCount {
+			t.Fatalf("winnerCount=%d produced %d distinct winners", winnerCount, len(uniqueWinners))
+		}
+	}
+}
