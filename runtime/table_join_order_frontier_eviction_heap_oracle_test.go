@@ -168,9 +168,9 @@ func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
 		for i := 0; i < size; i++ {
 			signature := fmt.Sprintf("candidate-%05d", i)
 			states[signature] = joinOrderDPState{
-				work: uint64((i*7919)%size),
-				rows: uint64(size-i),
-				order: []int{i % 31, (i*7) % 37, (i*13) % 41},
+				work: uint64((i * 7919) % size),
+				rows: uint64(size - i),
+				order: []int{i % 31, (i * 7) % 37, (i * 13) % 41},
 				feedbackApplied: true,
 			}
 		}
@@ -196,14 +196,13 @@ func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				heap := newJoinOrderFrontierEvictionHeap(states, false, less)
-				for range size {
+				for j := 0; j < size; j++ {
 					if _, ok := heap.popWorst(); !ok {
 						b.Fatal("heap unexpectedly empty")
 					}
 				}
 			}
 		})
-	}
 		if size <= 2048 {
 			b.Run(fmt.Sprintf("linear-build-and-drain/%d", size), func(b *testing.B) {
 				b.ReportAllocs()
@@ -219,12 +218,12 @@ func BenchmarkJoinOrderFrontierEvictionHeap(b *testing.B) {
 								worst = index
 							}
 						}
-						last := len(items)-1
+						last := len(items) - 1
 						items[worst] = items[last]
 						items = items[:last]
 					}
 				}
 			})
 		}
-
+	}
 }
