@@ -658,3 +658,58 @@ func TestStreamJoinContainsProbeSourceNextPanic(t *testing.T) {
 		t.Fatalf("probe source Close calls after replay = %d, want exactly once", source.closeCalls)
 	}
 }
+
+
+type retryableEqualityCloseIterator struct {
+	calls int
+	pending bool
+	closeErr error
+}
+
+func (it *retryableEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *retryableEqualityCloseIterator) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		it.pending = true
+		return it.closeErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *retryableEqualityCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestStreamJoinCloseRetriesPendingNestedEqualityCursor(t *testing.T) {
+	closeFailure := errors.New("nested table cursor cleanup failed")
+	source := &retryableEqualityCloseIterator{closeErr: closeFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: source}},
+	}
+	iterator := &streamJoinIterator{pendingEquality: state}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first Close error = %v, want nested cursor cleanup failure", firstErr)
+	}
+	if source.calls != 1 || !source.pending {
+		t.Fatalf("first cleanup state: calls=%d pending=%v, want 1 and true", source.calls, source.pending)
+	}
+	if iterator.pendingEquality == nil || !iterator.pendingEquality.hasPendingCleanup() {
+		t.Fatal("Join dropped the nested equality cleanup owner after failed Close")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close = %v, want successful cleanup", err)
+	}
+	if source.calls != 2 || source.pending {
+		t.Fatalf("retry cleanup state: calls=%d pending=%v, want 2 and false", source.calls, source.pending)
+	}
+	if iterator.pendingEquality != nil {
+		t.Fatal("Join retained nested equality state after cleanup completed")
+	}
+}
