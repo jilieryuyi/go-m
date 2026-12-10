@@ -506,3 +506,71 @@ func TestValueEqualityCanceledContextAfterReservationTransferCanResume(t *testin
 			origin.BytesConsumed(), canceled.BytesConsumed(), retry.BytesConsumed())
 	}
 }
+
+
+type equalityStaggeredCloseIterator struct {
+	pending bool
+	closeCalls int
+	firstErr error
+}
+
+func (it *equalityStaggeredCloseIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *equalityStaggeredCloseIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		it.pending = it.firstErr != nil
+		return it.firstErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *equalityStaggeredCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-2062: one cursor can retain cleanup while its peer reports a completed
+// cleanup diagnostic. The completed peer must be detached, while the shared
+// frame reservation stays owned until the remaining cursor is closed.
+func TestValueEqualityCloseDetachesCompletedPeerBeforeRetryingPendingCursor(t *testing.T) {
+	origin := NewEvaluationContext()
+	state := &valueEqualityState{pending: []valueEqualityPair{{}}}
+	if err := state.reservePendingFrame(origin); err != nil {
+		t.Fatalf("reserve frame: %v", err)
+	}
+	leftErr := errors.New("left cursor cleanup still pending")
+	rightErr := errors.New("right cursor cleanup completed with diagnostic")
+	left := &equalityStaggeredCloseIterator{firstErr: leftErr}
+	right := &equalityStaggeredCloseIterator{firstErr: rightErr}
+	state.pending[0].leftTableIterator = left
+	state.pending[0].rightTableIterator = right
+
+	if err := state.Close(); !errors.Is(err, leftErr) || !errors.Is(err, rightErr) {
+		t.Fatalf("first Close error = %v, want both independent cleanup diagnostics", err)
+	}
+	if state.pending[0].leftTableIterator != left || state.pending[0].rightTableIterator != nil {
+		t.Fatal("first Close did not retain only the cursor with pending cleanup")
+	}
+	if left.closeCalls != 1 || right.closeCalls != 1 {
+		t.Fatalf("first close calls left/right=%d/%d, want 1/1", left.closeCalls, right.closeCalls)
+	}
+	if state.pendingReservation == nil || state.pendingReservation.Context() != origin || origin.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatal("shared frame reservation was released while a cursor still owned pending cleanup")
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("second Close after pending cursor recovery: %v", err)
+	}
+	if state.pending[0].leftTableIterator != nil || state.pending[0].rightTableIterator != nil {
+		t.Fatal("second Close retained a cursor after cleanup completed")
+	}
+	if left.closeCalls != 2 || right.closeCalls != 1 {
+		t.Fatalf("close calls after retry left/right=%d/%d, want 2/1", left.closeCalls, right.closeCalls)
+	}
+	if state.pendingReservation != nil || origin.BytesConsumed() != 0 {
+		t.Fatalf("reservation after cleanup retry = %#v, bytes=%d, want nil/0", state.pendingReservation, origin.BytesConsumed())
+	}
+}
