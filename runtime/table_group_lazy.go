@@ -756,6 +756,13 @@ func (it *localGroupStreamingIterator) Close() error {
 		// A prior local refund or nested Close may have failed. Keep both
 		// ownership handles reachable so repeated Close can retry the complete
 		// cleanup chain without invoking an already-closed source twice.
+		var equalityCleanupErr error
+		if it.candidateEquality != nil {
+			equalityCleanupErr = it.candidateEquality.Close()
+			if !it.candidateEquality.hasPendingCleanup() {
+				it.candidateEquality = nil
+			}
+		}
 		if it.retainedReservation != nil {
 			if err := it.retainedReservation.Release(); err == nil {
 				it.retainedReservation = nil
@@ -775,15 +782,17 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.inner = nil
 			}
 		}
-		return errors.Join(it.closeErr, childCleanupErr, it.reservationReleaseErr)
+		return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, it.reservationReleaseErr)
 	}
 	it.closed = true
 	var cleanupErr error
 	var childCleanupErr error
 	if it.candidateEquality != nil {
-		it.candidateEquality.finish(false)
-		cleanupErr = errors.Join(cleanupErr, it.candidateEquality.terminalErr)
-		it.candidateEquality = nil
+		equalityCleanupErr := it.candidateEquality.Close()
+		cleanupErr = errors.Join(cleanupErr, equalityCleanupErr)
+		if !it.candidateEquality.hasPendingCleanup() {
+			it.candidateEquality = nil
+		}
 	}
 	it.candidate = Value{}
 	it.hasCandidate = false
