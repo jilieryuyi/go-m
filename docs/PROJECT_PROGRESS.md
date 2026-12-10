@@ -1,3 +1,7 @@
+## P10-1944 — DuplicateColumn staging reservation rollback
+
+Hardened Table.DuplicateColumn's temporary schema-snapshot reservation cleanup: deferred refund failures now join the operation error and preserve the reservation token. Added failure-path rollback and successful-path retained-byte accounting tests. This closes one concrete cleanup gap but does not materially change broad language/API conformance. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**; the estimate is not increased because validation remains unavailable and this is a narrow lifecycle correction. Details: docs/P10-1944.md.
+
 ## P10-1711 — Source-index signature cache access-pattern benchmark
 
 Added a steady-state benchmark comparing prepared source-index signature caching with uncached reads for hot-index and round-robin access across five candidate counts (16–4096). Candidate construction and cache warm-up are excluded from timing. No production policy changed and no performance gain is claimed. CI execution remains unverified because the latest Actions run failed before runner steps. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**; benchmark-only work does not justify a capability-completion increase.
