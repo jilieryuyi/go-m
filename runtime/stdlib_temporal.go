@@ -318,7 +318,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		})
 	}
 	temporalBoundary := func(name string, boundary func(time.Time) time.Time) *NativeFunction {
-		return stdlibFunctionWithOptional("Date."+name, []string{"dateTime","firstDayOfWeek"}, []int{1}, func(a []Value,_ *EvaluationContext)(Value,error){
+		return stdlibFunction("Date."+name, []string{"dateTime"}, nil, func(a []Value,_ *EvaluationContext)(Value,error){
 			value,ok:=a[0].Temporal(); if !ok || (value.Kind()!=TemporalDate && value.Kind()!=TemporalDateTime && value.Kind()!=TemporalDateTimeZone) { return Value{},fmt.Errorf("Date.%s: expected date, datetime, or datetimezone",name) }
 			t,_:=value.Time()
 			resultTime:=boundary(t)
