@@ -1082,7 +1082,7 @@ func (it *streamJoinIterator) Close() error {
 	// child Close must retain its ownership handle for the next outer retry.
 	if it.left != nil {
 		if err := invokeTableIteratorClose(it.left); err != nil {
-			it.closeErr = errors.Join(it.closeErr, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 			if state, ok := it.left.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
 				it.left = nil
 			}
