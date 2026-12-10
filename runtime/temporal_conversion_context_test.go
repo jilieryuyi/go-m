@@ -67,3 +67,13 @@ func TestTemporalConversionContextDefaultsToUTC(t *testing.T) {
 	_, offset := value.Zone()
 	if offset != 0 { t.Fatalf("zero-value context offset = %d, want UTC", offset) }
 }
+
+
+func TestTableTransformColumnTypesUsesCultureAndTemporalContextForTextZone(t *testing.T) {
+	location := time.FixedZone("UTC+05:30", 5*60*60+30*60)
+	context := NewTemporalConversionContext(location)
+	got := transformOneTemporalValue(t, TextValue("29.02.2024 12:34:56"), "datetimezone", context)
+	if want := "2024-02-29T12:34:56+05:30"; got.String() != want {
+		t.Fatalf("localized table datetimezone = %s, want %s", got, want)
+	}
+}
