@@ -507,8 +507,9 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 		if sizeErr == nil { released, sizeErr = addIncrementalGroupReservationBytes(released, it.activeKeyBytes) }
 		if sizeErr == nil {
 			if err := it.retainedReservation.ReleaseBytes(released); err == nil && it.retainedReservation.Bytes() == 0 {
-				it.retainedReservation.Release()
-				it.retainedReservation = nil
+				if releaseErr := it.retainedReservation.Release(); releaseErr == nil {
+					it.retainedReservation = nil
+				}
 			}
 		}
 		if sizeErr != nil {
@@ -682,7 +683,18 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 }
 
 func (it *localGroupStreamingIterator) Close() error {
-	if it.closed { return it.closeErr }
+	if it.closed {
+		// A prior refund may have failed. Keep the token and allow a repeated
+		// Close to retry that local refund without closing the upstream twice.
+		if it.retainedReservation != nil {
+			if err := it.retainedReservation.Release(); err == nil {
+				it.retainedReservation = nil
+			} else {
+				it.closeErr = errors.Join(it.closeErr, err)
+			}
+		}
+		return it.closeErr
+	}
 	it.closed = true
 	var cleanupErr error
 	if it.candidateEquality != nil {
@@ -711,8 +723,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.completedResult = Value{}
 	it.resultReady = false
 	if it.retainedReservation != nil {
-		it.retainedReservation.Release()
-		it.retainedReservation = nil
+		if err := it.retainedReservation.Release(); err != nil {
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("group retained reservation release: %w", err))
+		} else {
+			it.retainedReservation = nil
+		}
 	}
 	it.resourceContext = nil
 	it.inputColumns = nil
