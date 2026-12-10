@@ -1,3 +1,12 @@
+# P10-2103 — Fixed and grouped Number.ToText formats
+
+- [x] Implement fixed-point `F` formatting with configurable precision.
+- [x] Implement grouped `N` formatting with culture-specific separators.
+- [x] Use exact rational midpoint-to-even rounding.
+- [x] Validate format families and precision bounds.
+- [x] Add tests for culture output, rounding ties, and invalid formats.
+- [ ] Execute focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+
 # P10-2102 — Culture-aware Number.ToText
 
 - [x] Resolve output culture using the shared culture separator registry.
