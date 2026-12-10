@@ -1507,3 +1507,8 @@ Workflow run `48533496249` initially reported all five jobs failed with no runne
 `Type.ForValue` now infers List element types with a single `ListIterator` pass rather than first forcing list length and then performing a second indexed pass. This is important for generated/lazy lists: it prevents redundant traversal, applies the active row budget during inference, and keeps iterator cleanup scoped to the inference call. Regression tests cover row-budget failure and retry using cached generated values, single EOF probing, and retry after transient generator cancellation.
 
 CI validation is pending; no local Go test/race/vet result is claimed.
+
+
+## P10-2077 CI follow-up
+
+Workflow run `48533905089` reported all five jobs failed with null runner IDs, null step records, and no job logs. The failed jobs have been re-queued. Until GitHub provides actual step output, the source/test result remains unverified; do not interpret this metadata as a Go test failure.
