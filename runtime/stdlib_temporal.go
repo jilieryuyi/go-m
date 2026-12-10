@@ -242,8 +242,6 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 	numberResult := func(component func(time.Time)*big.Rat) func(time.Time)(Value,error) { return func(t time.Time)(Value,error){return NumberValue(component(t)),nil} }
 	wholePart := func(v int) *big.Rat { return new(big.Rat).SetInt64(int64(v)) }
 	secondPart := func(t time.Time) *big.Rat { return new(big.Rat).SetFrac(big.NewInt(int64(t.Second())*1_000_000_000+int64(t.Nanosecond())),big.NewInt(1_000_000_000)) }
-	datePart := func(t time.Time) *big.Rat { return wholePart(t.Year()*10000+int(t.Month())*100+t.Day()) }
-	timePart := func(t time.Time) *big.Rat { return new(big.Rat).SetFrac(big.NewInt(int64(t.Hour()*3600+t.Minute()*60+t.Second())*1_000_000_000+int64(t.Nanosecond())),big.NewInt(86_400_000_000_000)) }
 	zonePart := func(t time.Time) (int,int) { _,offset:=t.Zone(); minutes:=offset/60; return minutes/60, minutes%60 }
 	toUTC := stdlibFunction("DateTimeZone.ToUtc", []string{"datetimezone"}, nil, func(a []Value,_ *EvaluationContext)(Value,error){
 		value,ok:=a[0].Temporal();if !ok||value.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
