@@ -1461,6 +1461,7 @@ type distinctTableIterator struct {
 	hasPendingRow bool
 	closeErr error
 	terminalErr error
+	cleanupTerminal bool
 	pendingKey string
 	pendingKeyHashable bool
 	pendingCompositeKey Value
@@ -1524,6 +1525,7 @@ func (it *distinctTableIterator) finish(err error) error {
 		err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
 	}
 	it.terminalErr = err
+	it.cleanupTerminal = false
 	return err
 }
 
@@ -1648,6 +1650,7 @@ type projectDistinctTableIterator struct {
 	projectionCursor int
 	closeErr error
 	terminalErr error
+	cleanupTerminal bool
 }
 
 func (it *projectDistinctTableIterator) resetPending() {
@@ -1742,6 +1745,7 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 	closeErr := it.Close()
 	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
 	it.terminalErr = err
+	it.cleanupTerminal = false
 	return err
 }
 
@@ -1763,6 +1767,14 @@ func (it *projectDistinctTableIterator) Close() error {
 	// This fused wrapper owns the nested Distinct reservation and can retry its
 	// refund independently from the already-closed source iterator.
 	resourceErr := it.distinct.releaseState()
+	if resourceErr != nil {
+		baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
+		it.terminalErr = errors.Join(baseErr, resourceErr)
+		it.cleanupTerminal = baseErr == nil
+	} else if it.cleanupTerminal {
+		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
+		it.cleanupTerminal = false
+	}
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), resourceErr)
 }
 
@@ -1837,6 +1849,14 @@ func (it *distinctTableIterator) Close() error {
 	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
+	if resourceErr != nil {
+		baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
+		it.terminalErr = errors.Join(baseErr, resourceErr)
+		it.cleanupTerminal = baseErr == nil
+	} else if it.cleanupTerminal {
+		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
+		it.cleanupTerminal = false
+	}
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), resourceErr)
 }
 
