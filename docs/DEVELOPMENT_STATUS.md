@@ -1144,3 +1144,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed. CI runs cont
 Added regressions for nested `errors.Join` trees containing duplicate wrapped causes, newly observed independent failures, and repeated retry aggregation. The tests verify that every independent cause remains discoverable through `errors.Is`, each cause is rendered once, the first diagnostic context is retained, and nil nested components do not interfere with aggregation. This extends P10-1981/P10-1982 coverage from individual joins and same-message identities to repeated nested error-tree composition.
 
 Validation pending: regression tests are committed but have not been run locally. CI runner failures without recorded job steps/logs remain inconclusive; no test, race, vet, or fuzz pass is claimed.
+
+
+## P10-1984 — Verify staggered Join reservation recovery
+
+Added a staged fault-injection test for three independently owned Join reservations. The first Close encounters two refund failures while successfully releasing a third healthy reservation. The next retry repairs and releases only the first failed token while preserving the second token and its diagnostic. A final retry releases the remaining token. Assertions cover exact error narrowing, byte-ledger balances, retained token byte counts, and `tableIteratorCleanupPending` transitions at every stage.
+
+Validation pending: test is committed but has not been executed locally. Latest GitHub Actions runs have failed before recording job steps, so no source-level test, race, vet, or fuzz result is claimed.
