@@ -72,7 +72,32 @@ func TestTemporalConversionContextDefaultsToUTC(t *testing.T) {
 func TestTableTransformColumnTypesUsesCultureAndTemporalContextForTextZone(t *testing.T) {
 	location := time.FixedZone("UTC+05:30", 5*60*60+30*60)
 	context := NewTemporalConversionContext(location)
-	got := transformOneTemporalValue(t, TextValue("29.02.2024 12:34:56"), "datetimezone", context)
+	table, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
+		mustRecord(t, RecordField{Name: "value", Value: TextValue("29.02.2024 12:34:56")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	converted, err := table.TransformColumnTypesWithCultureAndTemporalContextLazy(
+		[]TableColumnTypeTransform{{Column: "value", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "datetimezone"}}},
+		"de-DE",
+		context,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := converted.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, found, err := result.rows[0].FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("converted field found=%t err=%v", found, err)
+	}
+	got, ok := value.Temporal()
+	if !ok {
+		t.Fatalf("converted kind = %v", value.Kind())
+	}
 	if want := "2024-02-29T12:34:56+05:30"; got.String() != want {
 		t.Fatalf("localized table datetimezone = %s, want %s", got, want)
 	}
