@@ -842,3 +842,5 @@ P10-1938 CI follow-up: latest workflow #22447 completed with all five jobs faile
 ## P10-1939 — Surface completed Group reservation refund failures
 
 Fixed `localGroupStreamingIterator.clearActiveGroup` silently swallowing completed-group `ReleaseBytes` / final `Release` / size-estimation failures. The current completed output remains deliverable; the cleanup error is retained and surfaced on the next `Next`, where terminal cleanup can retry the still-live token. EOF cleanup joins rather than overwrites the deferred cleanup error. Added `runtime/table_group_completed_refund_error_test.go`. Details: `docs/P10-1939.md`. No local Go test, race-detector, or vet run is claimed.
+
+P10-1939 CI follow-up: workflow #22450 completed with all five jobs failed (unit tests, static analysis/race, fuzz campaigns, Unicode validation, and runner/artifact smoke). GitHub exposed no step details or job logs, so the failure cause remains unknown. No passing validation is claimed.
