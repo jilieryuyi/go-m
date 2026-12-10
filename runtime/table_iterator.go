@@ -398,7 +398,16 @@ func (it *fusedFilterTableIterator) Close() error {
 	it.indexes = nil
 	it.stats = nil
 	it.nodeIDs = nil
-	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	var cleanupErr error
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			cleanupErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
+		} else {
+			it.workingSet = nil
+		}
+	}
+	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	return errors.Join(cleanupErr, closeErr)
 }
 
 // projectFilterTableIterator combines a projection immediately followed by
@@ -424,6 +433,7 @@ type projectFilterTableIterator struct {
 	closeErr error
 	terminalErr error
 	closed bool
+	workingSet *tableWorkingSet
 }
 func (it *projectFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -438,6 +448,14 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	// A prior projection may have completed but failed to refund its temporary
+	// workspace. Retry the same owner before reading another source row.
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup retry: %w", err)
+		}
+		it.workingSet = nil
+	}
 
 	if context == nil { context = NewEvaluationContext() }
 	if stats := it.stats; stats != nil {
@@ -476,9 +494,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row := it.pendingRow
 		if !it.hasPendingProjected {
+			workingSet := newTableWorkingSet(context)
+			it.workingSet = workingSet
 			projectionErr := func() error {
-				workingSet := newTableWorkingSet(context)
-				defer workingSet.Release()
 				if err := workingSet.Reserve(64); err != nil {
 					return fmt.Errorf("Table.SelectColumns working set: %w", err)
 				}
@@ -488,6 +506,12 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 				it.hasPendingProjected = true
 				return nil
 			}()
+			if projectionErr == nil {
+				if err := workingSet.Release(); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup: %w", err)
+				}
+				it.workingSet = nil
+			}
 			if projectionErr != nil {
 				if isTransientEvaluationError(projectionErr) { return Value{}, false, projectionErr }
 				return Value{}, false, it.fail(projectionErr)
