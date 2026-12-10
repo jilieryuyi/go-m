@@ -1482,7 +1482,7 @@ type distinctTableIterator struct {
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	started := time.Now()
@@ -1669,7 +1669,7 @@ func (it *projectDistinctTableIterator) resetPending() {
 
 func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 
