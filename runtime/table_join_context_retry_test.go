@@ -128,3 +128,89 @@ func TestStreamJoinCancellationAfterBuildKeyEvaluationRollsBackIndex(t *testing.
 		t.Fatalf("retry context bytes after Close = %d, want 0", got)
 	}
 }
+
+
+// If a caller abandons a Join after transient cancellation instead of
+// retrying it, explicit Close must still refund the completed build snapshot.
+// Repeated Close remains harmless and must not refund the same owner twice.
+func TestStreamJoinCloseAfterTransientCancellationRefundsSnapshot(t *testing.T) {
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)}),
+	})
+	if err != nil { t.Fatal(err) }
+	keyCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			cancel()
+			return NumberFromInt64(1), nil
+		})},
+	})
+	right, err := TableFromRecords([]Value{rightRow})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	owner := NewEvaluationContextWithLimits(cancelContext, 4096, 4096)
+	if _, ok, got := iterator.Next(owner); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("Next = (ok=%v, err=%v), want context cancellation", ok, got)
+	}
+	if got := owner.BytesConsumed(); got != 88 {
+		t.Fatalf("snapshot owner bytes after cancellation = %d, want 88 retained for retry", got)
+	}
+	if keyCalls != 1 { t.Fatalf("key thunk calls=%d, want 1", keyCalls) }
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close abandoned canceled Join: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("snapshot owner bytes after explicit Close = %d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("snapshot owner bytes after repeated Close = %d, want 0", got)
+	}
+	if keyCalls != 1 {
+		t.Fatalf("key thunk calls after cleanup = %d, want still 1", keyCalls)
+	}
+}
+
+// EOF is a terminal lifecycle boundary. Repeated Next calls after exhaustion
+// must not recreate reservations or repeat source work.
+func TestStreamJoinRepeatedEOFDoesNotReopenResources(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	owner := NewEvaluationContextWithLimits(nil, 4096, 4096)
+	for attempt := 1; attempt <= 3; attempt++ {
+		if _, ok, got := iterator.Next(owner); got != nil || ok {
+			t.Fatalf("Next attempt %d = (ok=%v, err=%v), want stable EOF", attempt, ok, got)
+		}
+		if got := owner.BytesConsumed(); got != 0 {
+			t.Fatalf("context bytes after EOF attempt %d = %d, want 0", attempt, got)
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after repeated EOF: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after Close = %d, want 0", got)
+	}
+}
