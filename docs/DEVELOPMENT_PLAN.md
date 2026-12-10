@@ -2901,3 +2901,10 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [ ] Run focused Equality and List Generator tests.
 - [ ] Run full Go test suite, race detector, and vet when Actions runner execution is available.
 - [ ] Continue investigating the pre-step Actions failure.
+
+
+## P10-2052 CI follow-up
+
+- [x] Inspect the five jobs triggered by the P10-2052 test commit.
+- [x] Confirm that no job has a runner ID or step records.
+- [ ] Obtain an Actions execution with actual steps before marking test validation complete.
