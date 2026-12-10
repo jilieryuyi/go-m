@@ -81,3 +81,43 @@ func TestMergeTypesAtomicFastPathPreservesLatticePrecedence(t *testing.T) {
 		})
 	}
 }
+
+
+func TestMergeTypesRecordFieldOrderAndOptionality(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "zeta", Type: primitive("number")},
+		{Name: "shared", Type: primitive("number")},
+		{Name: "alpha", Type: primitive("logical")},
+	}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "shared", Type: primitive("number"), Optional: true},
+		{Name: "middle", Type: primitive("text")},
+		{Name: "alpha", Type: primitive("logical")},
+	}}
+	got := MergeTypes(left, right)
+	if got.Kind != TypeRecord || len(got.Fields) != 4 {
+		t.Fatalf("unexpected merged record: %#v", got)
+	}
+	wantNames := []string{"alpha", "middle", "shared", "zeta"}
+	for index, name := range wantNames {
+		if got.Fields[index].Name != name {
+			t.Fatalf("field %d = %q, want %q", index, got.Fields[index].Name, name)
+		}
+	}
+	if !got.Fields[0].Optional || !got.Fields[1].Optional ||
+		!got.Fields[2].Optional || !got.Fields[3].Optional {
+		t.Fatalf("fields missing from either side must be optional, and shared optionality must be unioned: %#v", got.Fields)
+	}
+}
+
+func TestMergeTypesRecordDuplicateRightFieldKeepsLastOccurrence(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "x", Type: primitive("number")}}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "x", Type: primitive("text")},
+		{Name: "x", Type: primitive("logical")},
+	}}
+	got := MergeTypes(left, right)
+	if len(got.Fields) != 1 || got.Fields[0].Type.Name != "number" {
+		t.Fatalf("duplicate-field compatibility changed: %#v", got)
+	}
+}
