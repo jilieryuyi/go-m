@@ -1,0 +1,62 @@
+package runtime
+
+import "testing"
+
+func evaluateSourceWithStandardLibrary(t *testing.T, source string) (Value, error) {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+	library, err := NewStandardLibrary()
+	if err != nil { t.Fatal(err) }
+	environment := NewEnvironment(nil)
+	for name, module := range library {
+		if err := environment.Define(name, module); err != nil { t.Fatalf("install module %s: %v", name, err) }
+	}
+	return NewEvaluator().Evaluate(program.Expression, environment)
+}
+
+func TestTemporalStandardLibraryMSourceEndToEnd(t *testing.T) {
+	tests := []struct { name, source, want string }{
+		{
+			"AddZone preserves wall clock and negative offset",
+			`DateTime.AddZone(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 0]), 0, -30)`,
+			"2024-03-01T12:30:00-00:30",
+		},
+		{
+			"SwitchZone preserves instant",
+			`DateTimeZone.SwitchZone(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 0, ZoneHours = 8, ZoneMinutes = 0]), -3, -30)`,
+			"2024-03-01T01:00:00-03:30",
+		},
+		{
+			"ToUtc preserves instant",
+			`DateTimeZone.ToUtc(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 0, ZoneHours = 8, ZoneMinutes = 0]))`,
+			"2024-03-01T04:30:00Z",
+		},
+		{
+			"RemoveZone preserves local fields",
+			`DateTimeZone.RemoveZone(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 0, ZoneHours = -3, ZoneMinutes = -30]))`,
+			"2024-03-01T12:30:00",
+		},
+		{
+			"calendar month addition clamps leap day",
+			`Date.AddMonths(Date.FromRecord([Year = 2024, Month = 1, Day = 31]), 1)`,
+			"2024-02-29",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := evaluateSourceWithStandardLibrary(t, test.source)
+			if err != nil { t.Fatalf("evaluate %s: %v", test.source, err) }
+			value, ok := got.Temporal()
+			if !ok || value.String() != test.want { t.Fatalf("Evaluate(%s) = %s; want %s", test.source, got, test.want) }
+		})
+	}
+}
+
+func TestTemporalStandardLibraryMSourceRejectsContradictoryOffset(t *testing.T) {
+	source := `DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 0, ZoneHours = -3, ZoneMinutes = 30])`
+	got, err := evaluateSourceWithStandardLibrary(t, source)
+	if err == nil && got.Kind() != KindError { t.Fatalf("M expression accepted contradictory offset: %s", got) }
+	if err != nil { return }
+	t.Fatalf("M expression returned error value unexpectedly: %s", got)
+}
