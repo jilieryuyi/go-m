@@ -2287,3 +2287,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P10-2052 — Nested Generator/Equality recovery](docs/P10-2052.md)
 - [P10-2053 — Equality cleanup panic containment and retry ownership](docs/P10-2053.md)
+- [P10-2054 — Preserve equality read and dual-cleanup failures](docs/P10-2054.md)
