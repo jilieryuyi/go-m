@@ -2,7 +2,10 @@ package runtime
 
 import (
 	"encoding/json"
-	"testing"\n\t"time"
+	"testing"
+	"time"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestTemporalValueEqualityOrderingAndTypeInference(t *testing.T) {
