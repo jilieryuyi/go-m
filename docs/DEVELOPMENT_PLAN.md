@@ -2510,3 +2510,12 @@ P10-1952 follow-up:
 - [x] Verify Close retries after accounting repair and source Close remains exactly once.
 - [ ] Continue auditing Group incremental accumulator closer failures and Distinct retained-index transfer/close behavior.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+
+# P10-1954 — Incremental Group and Distinct ownership audit
+
+- [ ] Trace incremental Group accumulator creation, replacement, finalization, and Close paths; identify every retained reservation and callback-owned resource.
+- [ ] Verify accumulator finalization errors are joined with iterator/source cleanup errors without losing the original failure.
+- [ ] Verify failed accumulator cleanup retains a retryable owner and repeated Close never closes upstream more than once.
+- [ ] Audit Distinct retained-index reservation transfer, EOF release, cancellation rollback, and explicit Close retry behavior.
+- [ ] Add deterministic fault-injection tests for partial cleanup, repaired-ledger retry, and source-cursor stability.
+- [ ] Run focused tests, full suite, race detector, vet, and relevant fuzz targets on a functioning Go runner; record actual results without treating infrastructure failures as code failures.
