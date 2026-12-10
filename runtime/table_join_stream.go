@@ -295,10 +295,14 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 	return true, nil
 }
 
-func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
+func (it *streamJoinIterator) initialize(ctx *EvaluationContext) (resultErr error) {
 	if it.initialized {
 		return it.initErr
 	}
+	// A previous local build rollback may have failed. Retry those exact
+	// reservation owners before allocating a replacement index.
+	if err := releaseJoinReservation(&it.indexReservation, "join hash index rollback retry"); err != nil { return err }
+	if err := releaseJoinReservation(&it.matchTrackingReservation, "join match tracking rollback retry"); err != nil { return err }
 
 	// Build into local state and publish it only after every resource charge
 	// and key evaluation succeeds. A transient budget/cancellation error can
@@ -349,9 +353,14 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	matchTrackingReservation := newRetainedByteReservation(ctx)
 	published := false
 	defer func() {
-		if !published {
-			indexReservation.Release()
-			matchTrackingReservation.Release()
+		if published { return }
+		if err := indexReservation.Release(); err != nil {
+			it.indexReservation = indexReservation
+			resultErr = errors.Join(resultErr, fmt.Errorf("join hash index rollback: %w", err))
+		}
+		if err := matchTrackingReservation.Release(); err != nil {
+			it.matchTrackingReservation = matchTrackingReservation
+			resultErr = errors.Join(resultErr, fmt.Errorf("join match tracking rollback: %w", err))
 		}
 	}()
 
@@ -497,7 +506,13 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		if sizeErr != nil { return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, sizeErr) }
 		reservation := newRetainedByteReservation(ctx)
 		if reserveErr := reservation.Reserve(cacheBytes); reserveErr != nil { return fmt.Errorf("Table.Join left row %d composite key cache: %w", it.leftIndex-1, reserveErr) }
-		if err := ctx.HostContext().Err(); err != nil { reservation.Release(); return err }
+		if err := ctx.HostContext().Err(); err != nil {
+			if releaseErr := reservation.Release(); releaseErr != nil {
+				it.fallbackLeftKeyValuesReservation = reservation
+				return errors.Join(err, fmt.Errorf("join probe key cache rollback: %w", releaseErr))
+			}
+			return err
+		}
 		it.fallbackLeftKeyValues = make([]Value, len(it.leftKeys))
 		it.fallbackLeftKeyValueReady = make([]bool, len(it.leftKeys))
 		it.fallbackLeftKeyValuesReservation = reservation
@@ -549,7 +564,10 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 		// candidate comparison reaches them, preserving left-to-right
 		// short-circuit evaluation and error timing.
 		if err := ctx.HostContext().Err(); err != nil {
-			reservation.Release()
+			if releaseErr := reservation.Release(); releaseErr != nil {
+				it.fallbackLeftKeyValuesReservation = reservation
+				return errors.Join(err, fmt.Errorf("join probe key cache rollback: %w", releaseErr))
+			}
 			return err
 		}
 		it.fallbackLeftKeyValues = make([]Value, len(it.leftKeys))
