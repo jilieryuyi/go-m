@@ -54,3 +54,29 @@ func TestMergeTypesAssociativeForConcreteTypeShapes(t *testing.T) {
         }
     }
 }
+
+
+func TestMergeTypesAtomicFastPathPreservesLatticePrecedence(t *testing.T) {
+	cases := []struct {
+		name string
+		left, right Type
+		want Type
+	}{
+		{name: "same primitive", left: primitive("number"), right: primitive("number"), want: primitive("number")},
+		{name: "different primitives", left: primitive("number"), right: primitive("text"), want: AnyType()},
+		{name: "unknown dominates never", left: UnknownType(), right: NeverType(), want: AnyType()},
+		{name: "any dominates never", left: AnyType(), right: NeverType(), want: AnyType()},
+		{name: "never is identity", left: NeverType(), right: primitive("number"), want: primitive("number")},
+		{name: "null widens primitive", left: Type{Kind: TypeNull}, right: primitive("number"), want: NullableType(primitive("number"))},
+		{name: "same variable", left: Type{Kind: TypeVariable, Name: "T"}, right: Type{Kind: TypeVariable, Name: "T"}, want: Type{Kind: TypeVariable, Name: "T"}},
+		{name: "different variables", left: Type{Kind: TypeVariable, Name: "T"}, right: Type{Kind: TypeVariable, Name: "U"}, want: AnyType()},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			got := MergeTypes(test.left, test.right)
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("MergeTypes() = %#v, want %#v", got, test.want)
+			}
+		})
+	}
+}
