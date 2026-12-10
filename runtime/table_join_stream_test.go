@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -595,5 +596,65 @@ func TestStreamJoinPermanentCandidateErrorReleasesCompositeCache(t *testing.T) {
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("probe source Close calls = %d, want 1", source.closeCalls)
+	}
+}
+
+
+type panicJoinProbeIterator struct {
+	closeErr error
+	closeCalls int
+}
+
+func (it *panicJoinProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
+	panic("join probe source exploded")
+}
+
+func (it *panicJoinProbeIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestStreamJoinContainsProbeSourceNextPanic(t *testing.T) {
+	closeFailure := errors.New("join probe close failed")
+	source := &panicJoinProbeIterator{closeErr: closeFailure}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ok, readErr := iterator.Next(NewEvaluationContext())
+	if ok || readErr == nil {
+		t.Fatalf("Next = (ok=%v, err=%v), want contained probe panic", ok, readErr)
+	}
+	if !strings.Contains(readErr.Error(), "table iterator Next panicked: join probe source exploded") {
+		t.Fatalf("Next error = %v, want probe panic diagnostic", readErr)
+	}
+	if !errors.Is(readErr, closeFailure) {
+		t.Fatalf("Next error = %v, want probe cleanup error", readErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls = %d, want exactly once", source.closeCalls)
+	}
+	_, _, repeatedErr := iterator.Next(NewEvaluationContext())
+	if repeatedErr == nil || !strings.Contains(repeatedErr.Error(), "join probe source exploded") {
+		t.Fatalf("repeated Next error = %v, want cached panic diagnostic", repeatedErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("probe source Close calls after replay = %d, want exactly once", source.closeCalls)
 	}
 }
