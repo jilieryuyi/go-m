@@ -1276,3 +1276,85 @@ func TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover(t *tes
 		t.Fatalf("filtered pipeline EOF=(%t,%v), want clean EOF", hasRow, nextErr)
 	}
 }
+
+// P10-1890 composes a resumable SelectRows predicate with lazy Group. The
+// predicate cancels its first evaluation; retry must reuse that completed
+// decision rather than replaying or skipping the source row.
+func TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("B")}),
+	}
+	source, err := NewTable([]TableColumn{{Name: "department"}}, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name:       "KeepDepartmentForGroup",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			predicateCalls++
+			if predicateCalls == 1 {
+				cancel()
+			}
+			department, found := args[0].Field("department")
+			if !found {
+				return Value{}, errors.New("source row is missing department")
+			}
+			return LogicalValue(true), nil
+		},
+		},
+	)
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := filtered.GroupLazy([]string{"department"}, nil, GroupKindGlobal)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, hasRow, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); hasRow ||
+		!errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first grouped Next=(%t,%v), want cancellation during filter predicate", hasRow, nextErr)
+	}
+	if predicateCalls != 1 {
+		t.Fatalf("predicate calls after canceled attempt=%d, want 1", predicateCalls)
+	}
+
+	var gotDepartments []string
+	for {
+		row, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("grouped retry Next: %v", nextErr)
+		}
+		if !hasRow {
+			break
+		}
+		department, found, fieldErr := row.FieldWithContext("department", NewEvaluationContext())
+		if fieldErr != nil || !found {
+			t.Fatalf("grouped row department found=%t err=%v", found, fieldErr)
+		}
+		name, valid := department.Text()
+		if !valid {
+			t.Fatalf("grouped department is not text: %v", department)
+		}
+		gotDepartments = append(gotDepartments, name)
+	}
+	if got, want := strings.Join(gotDepartments, ","), "A,B"; got != want {
+		t.Fatalf("grouped departments=%q, want %q", got, want)
+	}
+	if predicateCalls != len(rows) {
+		t.Fatalf("predicate calls after recovery=%d, want %d (no replay of completed decision)", predicateCalls, len(rows))
+	}
+}
