@@ -148,16 +148,68 @@ func numberToText(value *big.Rat) string {
 	return new(big.Float).SetPrec(128).SetRat(value).Text('g', 15)
 }
 
+// numberFormatFixed renders an exact rational with fixed fraction digits.
+// It rounds midpoint ties to even before applying culture separators.
+func numberFormatFixed(value *big.Rat, digits int64, grouping bool, decimalSeparator, groupingSeparator rune) (string, error) {
+	rounded, err := numberRoundExact(value, digits, 4, 0)
+	if err != nil { return "", err }
+	power, err := numberPowerOfTen(digits)
+	if err != nil { return "", err }
+	scaled := new(big.Int).Mul(rounded.Num(), power)
+	scaled.Quo(scaled, rounded.Denom())
+	negative := scaled.Sign() < 0
+	scaled.Abs(scaled)
+	raw := scaled.String()
+	if digits > 0 {
+		for int64(len(raw)) <= digits { raw = "0" + raw }
+		cut := int64(len(raw)) - digits
+		raw = raw[:cut] + string(decimalSeparator) + raw[cut:]
+	}
+	integerEnd := len(raw)
+	if digits > 0 { integerEnd = strings.LastIndex(raw, string(decimalSeparator)) }
+	integerPart := raw[:integerEnd]
+	if grouping {
+		groups := make([]string, 0, (len(integerPart)+2)/3)
+		for len(integerPart) > 3 {
+			groups = append([]string{integerPart[len(integerPart)-3:]}, groups...)
+			integerPart = integerPart[:len(integerPart)-3]
+		}
+		groups = append([]string{integerPart}, groups...)
+		integerPart = strings.Join(groups, string(groupingSeparator))
+	}
+	if digits > 0 { raw = integerPart + raw[integerEnd:] } else { raw = integerPart }
+	if negative { raw = "-" + raw }
+	return raw, nil
+}
+
+func parseNumberStandardFormat(format string) (byte, int64, error) {
+	if format == "" { return 'G', 0, nil }
+	kind := byte(strings.ToUpper(format[:1])[0])
+	if kind != 'G' && kind != 'F' && kind != 'N' {
+		return 0, 0, fmt.Errorf("unsupported format %q; supported formats are G, F, and N", format)
+	}
+	if len(format) == 1 {
+		if kind == 'F' || kind == 'N' { return kind, 2, nil }
+		return kind, 0, nil
+	}
+	if kind == 'G' { return 0, 0, fmt.Errorf("general format precision is not supported") }
+	for _, digit := range format[1:] {
+		if digit < '0' || digit > '9' { return 0, 0, fmt.Errorf("invalid numeric format precision %q", format[1:]) }
+	}
+	precision, err := strconv.ParseInt(format[1:], 10, 32)
+	if err != nil || precision > 99 { return 0, 0, fmt.Errorf("numeric format precision must be between 0 and 99") }
+	return kind, precision, nil
+}
+
 func numberToTextValue(args []Value) (Value, error) {
 	if args[0].Kind() == KindNull { return NullValue(), nil }
 	number, ok := args[0].Number()
 	if !ok { return Value{}, fmt.Errorf("Number.ToText: number: %w", ErrTypeMismatch) }
+	format := "G"
 	if len(args) > 1 && args[1].Kind() != KindNull {
-		format, ok := args[1].Text()
-		if !ok { return Value{}, fmt.Errorf("Number.ToText: format must be text or null") }
-		if !strings.EqualFold(format, "G") {
-			return Value{}, fmt.Errorf("Number.ToText: unsupported format %q; only G is currently supported", format)
-		}
+		var formatOK bool
+		format, formatOK = args[1].Text()
+		if !formatOK { return Value{}, fmt.Errorf("Number.ToText: format must be text or null") }
 	}
 	culture := ""
 	if len(args) > 2 && args[2].Kind() != KindNull {
@@ -165,14 +217,21 @@ func numberToTextValue(args []Value) (Value, error) {
 		culture, cultureOK = args[2].Text()
 		if !cultureOK { return Value{}, fmt.Errorf("Number.ToText: culture must be text or null") }
 	}
-	decimalSeparator, _, err := numberCultureSeparators(culture)
+	decimalSeparator, groupingSeparator, err := numberCultureSeparators(culture)
 	if err != nil { return Value{}, fmt.Errorf("Number.ToText: %w", err) }
-	formatted := numberToText(number)
-	if decimalSeparator != '.' {
-		if index := strings.IndexByte(formatted, '.'); index >= 0 {
-			formatted = formatted[:index] + string(decimalSeparator) + formatted[index+1:]
+	kind, digits, err := parseNumberStandardFormat(format)
+	if err != nil { return Value{}, fmt.Errorf("Number.ToText: %w", err) }
+	if kind == 'G' {
+		formatted := numberToText(number)
+		if decimalSeparator != '.' {
+			if index := strings.IndexByte(formatted, '.'); index >= 0 {
+				formatted = formatted[:index] + string(decimalSeparator) + formatted[index+1:]
+			}
 		}
+		return TextValue(formatted), nil
 	}
+	formatted, err := numberFormatFixed(number, digits, kind == 'N', decimalSeparator, groupingSeparator)
+	if err != nil { return Value{}, fmt.Errorf("Number.ToText: %w", err) }
 	return TextValue(formatted), nil
 }
 
