@@ -131,7 +131,6 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					it.terminalErr = closeErr
 					return Value{}, false, closeErr
 				}
 				return Value{}, false, nil
