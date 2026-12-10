@@ -1373,3 +1373,12 @@ Validation: committed to `main`. Local Go test, race, and vet execution are unav
 ## P10-2050 CI observation
 
 The push workflow for the P10-2050 runtime-test commit completed with all five jobs marked failed. The GitHub job payloads contain no step records (`steps: null`) and no runner identifiers; job-log retrieval is unavailable. The workflow definition uses standard `ubuntu-latest` runners and ordinary checkout/setup-go steps. This evidence points to a failure before job execution, but does not establish the infrastructure root cause and provides no test result. Do not treat the workflow as a code-level failure or as successful validation.
+
+
+## P10-2051 — Mixed nested equality cleanup matrix
+
+Added a deterministic cleanup matrix covering all mixed completed-diagnostic and retryable cleanup layouts across three nested equality frames (62 non-uniform ownership masks). Each layout verifies that completed resources are detached immediately, retryable resources remain attached, all independent cleanup diagnostics are joined, reservations remain charged while any resource is pending, successful retry releases the reservation exactly once, and repeated Close does not replay completed work.
+
+Runtime code was not changed: the existing cleanup implementation already distinguishes completed diagnostic cleanup from retryable ownership. This batch broadens regression coverage across combinations that were previously tested only in selected hand-authored cases.
+
+Validation: source and documentation committed to `main`; Go tests, race detector, and vet still require an executing CI runner or local checkout.
