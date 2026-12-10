@@ -1,3 +1,4 @@
+- [P10-2088 — Pack Record merge match flags into a bitset](docs/P10-2088.md)
 - [P10-2087 — Use generic sorting for Record merge plans](docs/P10-2087.md)
 - [P10-2086 — Remove repeated lookups from Record merge emission](docs/P10-2086.md)
 - [P10-2085 — Reduce Record merge indexing allocations](docs/P10-2085.md)
