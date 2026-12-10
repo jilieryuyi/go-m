@@ -1424,3 +1424,101 @@ func TestProjectionFilterAndTransformIteratorsCloseAtEOF(t *testing.T) {
 		})
 	}
 }
+
+type p102014FusedPendingCloseChild struct {
+	calls int
+	pending bool
+	failuresRemaining int
+	failure error
+}
+
+func (it *p102014FusedPendingCloseChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p102014FusedPendingCloseChild) Close() error {
+	it.calls++
+	if it.failuresRemaining > 0 {
+		it.failuresRemaining--
+		return it.failure
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p102014FusedPendingCloseChild) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-2014: fused Project/Filter/Distinct wrappers must not retain
+// attempt-local child Close errors after a later successful cleanup retry.
+func TestFusedProjectFilterDistinctClearTransientChildCloseErrors(t *testing.T) {
+	failure := errors.New("P10-2014 transient fused child cleanup")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{inner: inner}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{inner: inner}
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p102014FusedPendingCloseChild{
+				pending: true,
+				failuresRemaining: 2,
+				failure: failure,
+			}
+			iterator := builder.build(child)
+
+			for attempt := 1; attempt <= 2; attempt++ {
+				err := iterator.Close()
+				if !errors.Is(err, failure) {
+					t.Fatalf("Close attempt %d=%v, want transient child failure", attempt, err)
+				}
+				if child.calls != attempt || !child.pending {
+					t.Fatalf("attempt %d child calls=%d pending=%t", attempt, child.calls, child.pending)
+				}
+				if iterator.(interface{ tableIteratorCleanupPending() bool }).tableIteratorCleanupPending() == false {
+					t.Fatalf("attempt %d lost pending child ownership", attempt)
+				}
+				var cached error
+				switch it := iterator.(type) {
+				case *filterProjectDistinctTableIterator:
+					cached = it.closeErr
+				case *filterThenProjectDistinctTableIterator:
+					cached = it.closeErr
+				}
+				if cached != nil {
+					t.Fatalf("attempt %d cached retryable child error: %v", attempt, cached)
+				}
+			}
+
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("successful cleanup retry=%v, want nil", err)
+			}
+			if child.calls != 3 || child.pending {
+				t.Fatalf("successful retry child calls=%d pending=%t, want 3/false", child.calls, child.pending)
+			}
+			if iterator.(interface{ tableIteratorCleanupPending() bool }).tableIteratorCleanupPending() {
+				t.Fatal("completed fused cleanup still reports pending ownership")
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("idempotent Close=%v, want nil", err)
+			}
+			if child.calls != 3 {
+				t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
+			}
+		})
+	}
+}
