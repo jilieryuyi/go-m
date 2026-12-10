@@ -7,29 +7,43 @@ import (
 	"time"
 )
 
-func temporalFormatLayout(format string, kind TemporalKind) string {
+func temporalFormatLayout(format string, kind TemporalKind) (string, []string) {
+	var b strings.Builder
+	literals := make([]string, 0)
+	literal := func(value string) {
+		marker := fmt.Sprintf("\x01LITERAL%d\x02", len(literals))
+		literals = append(literals, value)
+		b.WriteString(marker)
+	}
 	tokens := []struct{ token, layout string }{
 		{"yyyy", "2006"}, {"yyy", "2006"}, {"yy", "06"}, {"y", "\x01YEAR\x02"},
-		{"MMMM", "January"}, {"MMM", "Jan"}, {"MM", "01"}, {"M", "1"},
-		{"dddd", "Monday"}, {"ddd", "Mon"}, {"dd", "02"}, {"d", "2"},
-		{"HH", "15"}, {"H", "\x01HOUR24\x02"},
-		{"hh", "03"}, {"h", "\x01HOUR12\x02"},
+		{"MMMM", "\x01MONTHFULL\x02"}, {"MMM", "\x01MONTHSHORT\x02"}, {"MM", "01"}, {"M", "1"},
+		{"dddd", "\x01DAYFULL\x02"}, {"ddd", "\x01DAYSHORT\x02"}, {"dd", "02"}, {"d", "2"},
+		{"HH", "15"}, {"H", "\x01HOUR24\x02"}, {"hh", "03"}, {"h", "\x01HOUR12\x02"},
 		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"}, {"tt", "\x01AMPM\x02"}, {"t", "\x01DESIGNATOR\x02"},
 		{"fffffff", "0000000"}, {"ffffff", "000000"}, {"fffff", "00000"}, {"ffff", "0000"}, {"fff", "000"}, {"ff", "00"}, {"f", "0"},
 		{"FFFFFFF", "9999999"}, {"FFFFFF", "999999"}, {"FFFFF", "99999"}, {"FFFF", "9999"}, {"FFF", "999"}, {"FF", "99"}, {"F", "9"},
 		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", "\x01ZONEKIND\x02"},
 	}
-	var b strings.Builder
 	for i := 0; i < len(format); {
-		if format[i] == '\\' {
+		if format[i] == '\\\\' {
 			i++
-			if i < len(format) { b.WriteByte(format[i]); i++ }
+			if i < len(format) { literal(format[i:i+1]); i++ } else { literal("\\\\") }
 			continue
 		}
 		if format[i] == '\'' || format[i] == '"' {
-			quote := format[i]; i++
-			for i < len(format) && format[i] != quote { b.WriteByte(format[i]); i++ }
-			if i < len(format) { i++ }
+			quote := format[i]
+			i++
+			var quoted strings.Builder
+			for i < len(format) {
+				if format[i] == quote {
+					if i+1 < len(format) && format[i+1] == quote { quoted.WriteByte(quote); i += 2; continue }
+					i++
+					break
+				}
+				quoted.WriteByte(format[i]); i++
+			}
+			literal(quoted.String())
 			continue
 		}
 		matched := false
@@ -42,9 +56,9 @@ func temporalFormatLayout(format string, kind TemporalKind) string {
 				b.WriteString(layout); i += len(item.token); matched = true; break
 			}
 		}
-		if !matched { b.WriteByte(format[i]); i++ }
+		if !matched { literal(format[i:i+1]); i++ }
 	}
-	return b.String()
+	return b.String(), literals
 }
 
 func localizeTemporalNames(value, culture string) string {
