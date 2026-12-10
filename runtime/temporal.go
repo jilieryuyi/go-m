@@ -46,7 +46,10 @@ func NewTime(hour, minute, second, nanosecond int) (Temporal, error) {
 
 func NewDateTime(value time.Time) (Temporal, error) {
 	if value.Year() < 1 || value.Year() > 9999 { return Temporal{}, fmt.Errorf("datetime year must be between 1 and 9999") }
-	return Temporal{kind: TemporalDateTime, value: value}, nil
+	// M datetime is a wall-clock value without a time-zone component. Keep
+	// its calendar/clock fields and normalize the Go representation to UTC.
+	wallClock := time.Date(value.Year(), value.Month(), value.Day(), value.Hour(), value.Minute(), value.Second(), value.Nanosecond(), time.UTC)
+	return Temporal{kind: TemporalDateTime, value: wallClock}, nil
 }
 
 func NewDateTimeZone(value time.Time) (Temporal, error) {
