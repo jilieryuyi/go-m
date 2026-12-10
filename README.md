@@ -1,3 +1,4 @@
+- [P10-2016 — Preserve retryable cleanup errors in iterator failure paths](docs/P10-2016.md)
 - [P10-1982 — Preserve distinct cleanup causes](docs/P10-1982.md)
 - [P10-1981 — Wrapped cleanup cause deduplication](docs/P10-1981.md)
 - [P10-1980 — Deduplicate repeated iterator cleanup diagnostics](docs/P10-1980.md)
