@@ -2274,3 +2274,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-549 — Standard-library registration syntax repair](docs/P10-549.md)
 - [P10-550 — Final duplicate separator cleanup](docs/P10-550.md)
 - [P10-551 — List membership equation criteria](docs/P10-551.md)
+
+- [P10-2047 — Equality cleanup across nested frames](docs/P10-2047.md)
