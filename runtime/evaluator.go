@@ -492,6 +492,7 @@ func (state *valueEqualityState) popPending() {
 // after a failed Close attempt.
 func (state *valueEqualityState) hasPendingCleanup() bool {
 	if state == nil { return false }
+	if state.pendingReservation != nil { return true }
 	for i := range state.pending {
 		pair := &state.pending[i]
 		if pair.leftTableIterator != nil || pair.rightTableIterator != nil { return true }
