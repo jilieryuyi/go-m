@@ -341,6 +341,13 @@ func (e *Evaluator) evaluateSectionSnapshotWithMemberValuesAndCollector(declarat
 		sectionName := declaration.Name.Name
 		thunk := NewThunk(func(context *EvaluationContext) (Value, error) {
 			value, err := e.EvaluateWithContext(expression, scope, context)
+			if err == nil && member.Attributes != nil {
+				var metadata Value
+				metadata, err = e.EvaluateWithContext(member.Attributes, scope, context)
+				if err == nil {
+					value, err = value.WithMetadata(metadata)
+				}
+			}
 			if err != nil {
 				return Value{}, &SectionMemberEvaluationError{
 					Section: sectionName,
@@ -372,10 +379,26 @@ func (e *Evaluator) evaluateSectionSnapshotWithMemberValuesAndCollector(declarat
 			sharedFields = append(sharedFields, field)
 		}
 	}
+	members := lazyRecordValue(allFields)
+	exports := lazyRecordValue(sharedFields)
+	if declaration.Attributes != nil {
+		metadata, err := e.EvaluateWithContext(declaration.Attributes, scope, NewEvaluationContext())
+		if err != nil {
+			return nil, fmt.Errorf("section %q attributes: %w", declaration.Name.Name, err)
+		}
+		members, err = members.WithMetadata(metadata)
+		if err != nil {
+			return nil, fmt.Errorf("section %q attributes: %w", declaration.Name.Name, err)
+		}
+		exports, err = exports.WithMetadata(metadata)
+		if err != nil {
+			return nil, fmt.Errorf("section %q attributes: %w", declaration.Name.Name, err)
+		}
+	}
 	return &SectionEnvironment{
 		Name: declaration.Name.Name,
 		Scope: scope,
-		Members: lazyRecordValue(allFields),
-		Exports: lazyRecordValue(sharedFields),
+		Members: members,
+		Exports: exports,
 	}, nil
 }
