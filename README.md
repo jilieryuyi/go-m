@@ -1,3 +1,4 @@
+- [P10-1903 — Distinct comparer checkpoint across cancellation and budget handoff](docs/P10-1903.md)
 - [P10-1902 — Exact source-consumption frontier after cancellation](docs/P10-1902.md)
 - [P10-1901 — Cancellation and byte-budget failure in a composed pipeline](docs/P10-1901.md)
 - [P10-1900 — Repeated cancellation across Join, Distinct, and streaming Group](docs/P10-1900.md)
