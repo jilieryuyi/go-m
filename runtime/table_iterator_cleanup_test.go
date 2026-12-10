@@ -148,3 +148,45 @@ func TestWorkingSetIteratorCloseRetriesRefundWithoutCachingItAsCloseError(t *tes
 		})
 	}
 }
+
+
+// P10-1959 also keeps an independent upstream Close failure after the local
+// working-set refund has been repaired.
+func TestWorkingSetIteratorCloseRetryPreservesUpstreamCloseError(t *testing.T) {
+	closeErr := errors.New("upstream close failed")
+	builders := []struct {
+		name string
+		build func(TableRowIterator, *tableWorkingSet) TableRowIterator
+	}{
+		{"project-filter", func(source TableRowIterator, ws *tableWorkingSet) TableRowIterator {
+			return &projectFilterTableIterator{inner: source, workingSet: ws}
+		}},
+		{"filter-project", func(source TableRowIterator, ws *tableWorkingSet) TableRowIterator {
+			return &filterProjectTableIterator{inner: source, workingSet: ws}
+		}},
+		{"transform", func(source TableRowIterator, ws *tableWorkingSet) TableRowIterator {
+			return &transformTableIterator{inner: source, label: "test transform", workingSet: ws}
+		}},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			ctx := NewEvaluationContext()
+			ws := newTableWorkingSet(ctx)
+			if err := ws.Reserve(64); err != nil { t.Fatal(err) }
+			if !ctx.releaseBytes(1) { t.Fatal("failed to arrange aggregate-ledger mismatch") }
+			source := &countingTableIterator{closeErr: closeErr}
+			iterator := builder.build(source, ws)
+			if err := iterator.Close(); !errors.Is(err, closeErr) || !strings.Contains(err.Error(), "working set close cleanup") {
+				t.Fatalf("first Close = %v, want both upstream and refund errors", err)
+			}
+			if err := ctx.consumeBytes(1); err != nil { t.Fatal(err) }
+			if err := iterator.Close(); !errors.Is(err, closeErr) || strings.Contains(err.Error(), "working set close cleanup") {
+				t.Fatalf("retry Close = %v, want only persistent upstream error", err)
+			}
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+				t.Fatalf("Next after successful refund retry = (ok=%t, err=%v), want upstream close error", ok, err)
+			}
+			if source.closeCalls != 1 { t.Fatalf("upstream Close calls=%d, want 1", source.closeCalls) }
+		})
+	}
+}
