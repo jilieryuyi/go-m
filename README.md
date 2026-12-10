@@ -1,3 +1,4 @@
+- [P10-1891 — SelectRows → Group → SelectRows cancellation recovery](docs/P10-1891.md)
 - [P10-1890 — SelectRows to Group cancellation recovery](docs/P10-1890.md)
 - [P10-1889 — SelectRows recovery over nested Expand](docs/P10-1889.md)
 - [P10-1888 — Nested Expand budget and cancellation recovery](docs/P10-1888.md)
