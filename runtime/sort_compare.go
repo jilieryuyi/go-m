@@ -50,6 +50,16 @@ func compareSortableValues(left, right Value) (int, error) {
 		l, _ := left.Text()
 		r, _ := right.Text()
 		return strings.Compare(l, r), nil
+	case KindTemporal:
+		l, _ := left.Temporal()
+		r, _ := right.Temporal()
+		if l.Kind() != r.Kind() { return 0, fmt.Errorf("%w: temporal domains %d and %d are not comparable", ErrTypeMismatch, l.Kind(), r.Kind()) }
+		lt, _ := l.Time()
+		rt, _ := r.Time()
+		if l.Kind() == TemporalDateTimeZone { return lt.UTC().Compare(rt.UTC()), nil }
+		if lt.Before(rt) { return -1, nil }
+		if lt.After(rt) { return 1, nil }
+		return 0, nil
 	default:
 		return 0, fmt.Errorf("%w: values of type %s do not support default ordering", ErrTypeMismatch, sortValueTypeName(left))
 	}
@@ -67,6 +77,10 @@ func sortValueTypeName(value Value) string {
 		return "number"
 	case KindText:
 		return "text"
+	case KindTemporal:
+		t, _ := value.Temporal()
+		switch t.Kind() { case TemporalDate: return "date"; case TemporalTime: return "time"; case TemporalDateTime: return "datetime"; case TemporalDateTimeZone: return "datetimezone" }
+		return "temporal"
 	case KindList:
 		return "list"
 	case KindRecord, KindEmbeddedDocument:
