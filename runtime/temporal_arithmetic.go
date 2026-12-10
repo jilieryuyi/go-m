@@ -1,0 +1,94 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+	"time"
+
+	"github.com/jilieryuyi/go-m/token"
+)
+
+func durationNanoseconds(value Duration) (*big.Int, error) {
+	seconds, ok := value.Seconds()
+	if !ok { return nil, ErrTypeMismatch }
+	nanos := new(big.Rat).Mul(seconds, new(big.Rat).SetInt64(1_000_000_000))
+	if !nanos.IsInt() { return nil, fmt.Errorf("duration precision exceeds nanosecond resolution") }
+	return new(big.Int).Set(nanos.Num()), nil
+}
+
+func temporalFromShift(value Temporal, delta Duration, sign int64) (Temporal, error) {
+	nanos, err := durationNanoseconds(delta); if err != nil { return Temporal{}, err }
+	if sign < 0 { nanos.Neg(nanos) }
+	if !nanos.IsInt64() { return Temporal{}, fmt.Errorf("duration is outside supported timestamp range") }
+	base, _ := value.Time()
+	shifted := base.Add(time.Duration(nanos.Int64()))
+	if shifted.Year() < 1 || shifted.Year() > 9999 { return Temporal{}, fmt.Errorf("resulting temporal year is outside 1..9999") }
+	switch value.Kind() {
+	case TemporalDate:
+		if shifted.Hour() == 0 && shifted.Minute() == 0 && shifted.Second() == 0 && shifted.Nanosecond() == 0 {
+			return NewDate(shifted.Year(), shifted.Month(), shifted.Day())
+		}
+		return NewDateTime(shifted)
+	case TemporalDateTime:
+		return NewDateTime(shifted)
+	case TemporalDateTimeZone:
+		return NewDateTimeZone(shifted)
+	default:
+		return Temporal{}, fmt.Errorf("%w: arithmetic is not defined for time-only values", ErrTypeMismatch)
+	}
+}
+
+func temporalDifference(left, right Temporal) (Duration, error) {
+	if left.Kind() != right.Kind() { return Duration{}, fmt.Errorf("%w: cannot subtract temporal domains %d and %d", ErrTypeMismatch, left.Kind(), right.Kind()) }
+	l, _ := left.Time(); r, _ := right.Time()
+	if left.Kind() == TemporalDateTimeZone { l = l.UTC(); r = r.UTC() }
+	delta := l.Sub(r)
+	return DurationFromSeconds(new(big.Rat).SetFrac(big.NewInt(int64(delta)), big.NewInt(int64(time.Second))))
+}
+
+func compareTemporalValues(left, right Value) (int, error) {
+	l, lok := left.Temporal(); r, rok := right.Temporal()
+	if !lok || !rok || l.Kind() != r.Kind() { return 0, fmt.Errorf("%w: temporal comparison requires matching temporal domains", ErrTypeMismatch) }
+	lt, _ := l.Time(); rt, _ := r.Time()
+	if l.Kind() == TemporalDateTimeZone { lt = lt.UTC(); rt = rt.UTC() }
+	if lt.Before(rt) { return -1, nil }; if lt.After(rt) { return 1, nil }; return 0, nil
+}
+
+func evaluateTemporalArithmetic(operator token.Kind, left, right Value) (Value, error) {
+	if operator == token.Plus || operator == token.Minus {
+		if left.Kind() == KindDuration && right.Kind() == KindDuration {
+			l, _ := left.Duration(); r, _ := right.Duration()
+			ls, _ := l.Seconds(); rs, _ := r.Seconds()
+			if operator == token.Plus { ls.Add(ls, rs) } else { ls.Sub(ls, rs) }
+			result, _ := DurationFromSeconds(ls); return DurationValue(result)
+		}
+		if left.Kind() == KindTemporal && right.Kind() == KindDuration {
+			temporal, _ := left.Temporal(); duration, _ := right.Duration()
+			sign := int64(1); if operator == token.Minus { sign = -1 }
+			result, err := temporalFromShift(temporal, duration, sign); if err != nil { return Value{}, err }; return TemporalValue(result)
+		}
+		if operator == token.Plus && left.Kind() == KindDuration && right.Kind() == KindTemporal {
+			return evaluateTemporalArithmetic(operator, right, left)
+		}
+		if operator == token.Minus && left.Kind() == KindTemporal && right.Kind() == KindTemporal {
+			l, _ := left.Temporal(); r, _ := right.Temporal()
+			difference, err := temporalDifference(l, r); if err != nil { return Value{}, err }; return DurationValue(difference)
+		}
+	}
+	if operator == token.Star || operator == token.Slash {
+		if left.Kind() == KindDuration && right.Kind() == KindNumber {
+			duration, _ := left.Duration(); seconds, _ := duration.Seconds(); number, _ := right.Number()
+			if operator == token.Slash { if number.Sign() == 0 { return Value{}, ErrDivisionByZero }; seconds.Quo(seconds, number) } else { seconds.Mul(seconds, number) }
+			result, _ := DurationFromSeconds(seconds); return DurationValue(result)
+		}
+		if operator == token.Star && left.Kind() == KindNumber && right.Kind() == KindDuration {
+			return evaluateTemporalArithmetic(operator, right, left)
+		}
+		if operator == token.Slash && left.Kind() == KindDuration && right.Kind() == KindDuration {
+			l, _ := left.Duration(); r, _ := right.Duration(); ls, _ := l.Seconds(); rs, _ := r.Seconds()
+			if rs.Sign() == 0 { return Value{}, ErrDivisionByZero }
+			return NumberValue(new(big.Rat).Quo(ls, rs)), nil
+		}
+	}
+	return Value{}, fmt.Errorf("%w: unsupported temporal arithmetic for kinds %d and %d", ErrTypeMismatch, left.Kind(), right.Kind())
+}
