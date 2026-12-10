@@ -2521,6 +2521,7 @@ P10-1952 follow-up:
 - [x] Verify aggregation Result, accumulator Close, and source iterator Close triple-failure joining, exactly-once cleanup, and working-set refund.
 - [x] Recover source iterator Close panics through the shared safe-close boundary; ensure accumulator and working-set cleanup still complete.
 - [ ] Continue auditing Group cancellation and partial factory ownership boundaries.
-- [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and repeated Close retry behavior for remaining gaps.
+- [x] Verify Distinct retained-index refund failure preserves the reservation token and repeated Close retries only the local refund for ordinary and Project→Distinct iterators.
+- [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and fused Filter/Project/Distinct ownership for remaining gaps.
 - [ ] Add fault-injection tests for any newly identified gaps without changing callback invocation guarantees.
 - [ ] Run focused tests, full suite, race detector, vet, and relevant fuzz targets on a functioning Go runner; record actual results without treating infrastructure failures as code failures.
