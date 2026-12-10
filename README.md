@@ -1,3 +1,4 @@
+- [P10-2110 — Duration text validation and formatting](docs/P10-2110.md)
 - [P10-2109 — Time.Add and time-of-day arithmetic](docs/P10-2109.md)
 - [P10-2108 — Temporal compatibility completion plan](docs/P10-2108.md)
 - [P10-2095 — Duplicate-heavy and deeply nested Record composition](docs/P10-2095.md)
