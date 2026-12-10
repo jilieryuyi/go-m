@@ -1,3 +1,5 @@
+P10-2101 CI follow-up: latest push run `48658900502` failed all five jobs with `runner_id=0` and zero executed steps. Go tests and analysis did not start; no source-level failure or passing result can be inferred. Details: `docs/P10-2101.md`.
+
 P10-2101: `Number.FromText` now uses the shared culture separator registry for localized decimal/grouping parsing; `Number.From` forwards its culture argument instead of discarding it. Added coverage for en-US, German/French formats, aliases, scientific notation, invalid culture/separators, and forwarding. Exact rational output is preserved. CI for the latest test commit was pending when recorded; no local Go execution or passing CI is claimed. Details: `docs/P10-2101.md`.
 
 P10-2100: Extended culture-aware numeric text parsing to accept exact scientific notation (`e`/`E`) with signed exponents while retaining locale-specific decimal/grouping validation. Added localized and malformed/excessive exponent tests. Exponent magnitude is bounded to ±10,000 to prevent unbounded big-number expansion. CI run `48658353751` failed before execution (`runner_id=0`, zero steps); no passing tests are claimed. Details: `docs/P10-2100.md`.
