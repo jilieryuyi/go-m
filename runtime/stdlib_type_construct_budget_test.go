@@ -1,8 +1,11 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestTypeForValueRecordInferenceChargesScratchBeforeAllocation(t *testing.T) {
@@ -46,5 +49,63 @@ func TestValueTypeInferenceScratchBytesOverflowAndBoundary(t *testing.T) {
 		if _, err := valueTypeInferenceScratchBytes(maxInt); err == nil {
 			t.Fatal("overflowing field count was accepted")
 		}
+	}
+}
+
+
+func TestTypeForValueGeneratedListStreamsOnceAndRetriesRowBudget(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 3 { return Value{}, false, nil }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	limited := NewEvaluationContextWithLimits(nil, 2, 1024)
+	if _, err := inferRuntimeValueType(list, limited, 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited inference error = %v, want row-limit failure", err)
+	}
+	if got := limited.RowsConsumed(); got != 2 {
+		t.Fatalf("limited rows consumed = %d, want 2", got)
+	}
+	if calls != 3 {
+		t.Fatalf("generator calls after budget rejection = %d, want 3 (third item cached)", calls)
+	}
+	retry := NewEvaluationContextWithLimits(nil, 3, 1024)
+	inferred, err := inferRuntimeValueType(list, retry, 0)
+	if err != nil { t.Fatalf("retry inference: %v", err) }
+	if inferred.Kind != semantic.TypeList || inferred.Item == nil || inferred.Item.Kind != semantic.TypePrimitive || inferred.Item.Name != "number" {
+		t.Fatalf("inferred type = %v, want list of number", inferred)
+	}
+	if got := retry.RowsConsumed(); got != 3 {
+		t.Fatalf("retry rows consumed = %d, want 3", got)
+	}
+	if calls != 4 {
+		t.Fatalf("generator calls after retry = %d, want 4 (three cached items and one EOF probe)", calls)
+	}
+}
+
+func TestTypeForValueListInferenceResumesAfterTransientGeneratorError(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index == 1 && calls == 2 { return Value{}, false, context.Canceled }
+		if index >= 2 { return Value{}, false, nil }
+		return NumberFromInt64(index + 10), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	if _, err := inferRuntimeValueType(list, NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first inference error = %v, want context cancellation", err)
+	}
+	ctx := NewEvaluationContext()
+	inferred, err := inferRuntimeValueType(list, ctx, 0)
+	if err != nil { t.Fatalf("retry inference: %v", err) }
+	if inferred.Kind != semantic.TypeList || inferred.Item == nil || inferred.Item.Name != "number" {
+		t.Fatalf("inferred type = %v, want list of number", inferred)
+	}
+	if calls != 4 {
+		t.Fatalf("generator calls after retry = %d, want 4 (successful prefix, transient retry, EOF)", calls)
 	}
 }
