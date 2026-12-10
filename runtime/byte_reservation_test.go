@@ -293,7 +293,9 @@ func TestRetainedByteReservationPreservesOwnershipWhenRefundFails(t *testing.T) 
 		t.Fatalf("token balance after failed partial refund = %d, want 64", got)
 	}
 
-	reservation.Release()
+	if err := reservation.Release(); err == nil {
+		t.Fatal("full release unexpectedly succeeded with insufficient aggregate balance")
+	}
 	if got := reservation.Bytes(); got != 64 {
 		t.Fatalf("token balance after failed full release = %d, want 64", got)
 	}
@@ -306,7 +308,9 @@ func TestRetainedByteReservationPreservesOwnershipWhenRefundFails(t *testing.T) 
 	if err := ctx.consumeBytes(64); err != nil {
 		t.Fatalf("restore aggregate charge: %v", err)
 	}
-	reservation.Release()
+	if err := reservation.Release(); err != nil {
+		t.Fatalf("full release after restoring aggregate charge: %v", err)
+	}
 	if got := reservation.Bytes(); got != 0 {
 		t.Fatalf("token balance after successful retry = %d, want 0", got)
 	}
