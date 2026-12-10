@@ -173,8 +173,10 @@ func (c *EvaluationContext) releaseBytes(count int64) {
 	if c == nil || count <= 0 { return }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if count >= c.bytesUsed {
-		c.bytesUsed = 0
+	// A refund must never consume charges owned by another reservation.
+	// Callers track their own balance; an oversized or duplicate refund is
+	// therefore rejected without changing the shared evaluation accounting.
+	if count > c.bytesUsed {
 		return
 	}
 	c.bytesUsed -= count
