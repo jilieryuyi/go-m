@@ -32,7 +32,7 @@ func TestTableIteratorWrappersCloseUpstreamExactlyOnceAfterPanic(t *testing.T) {
 		{
 			name: "filter",
 			make: func(inner TableRowIterator) TableRowIterator {
-				return &filterTableIterator{inner: inner, predicate: FunctionValue(nil)}
+				return &filterTableIterator{inner: inner, predicate: Value{kind: KindFunction}}
 			},
 		},
 		{
