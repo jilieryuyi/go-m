@@ -722,7 +722,13 @@ func (it *streamJoinIterator) commitRightTailRow(index int) {
 }
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
-	if stats := it.stats; stats != nil {
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if stats := it.stats; it.stats != nil {
 		nodeID := it.nodeID
 		started := time.Now()
 		defer func() { stats.addOperatorElapsedAtNode("Join", nodeID, time.Since(started)) }()
@@ -730,7 +736,6 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	if it.closed {
 		return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.closeCleanupErr)
 	}
-	if ctx==nil {ctx=NewEvaluationContext()}
 	cleanupOnlyResult := false
 	// Every terminal failure closes the probe source and drops retained build
 	// state. The public validating iterator also caches the terminal error.
