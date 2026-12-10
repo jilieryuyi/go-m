@@ -2578,3 +2578,8 @@ Added a 32-destination concurrent handoff regression for retainedByteReservation
 ## P10-1964 — Rejected and successful reservation handoffs racing
 
 Extended retained-byte reservation concurrency coverage with 64 rounds in which one goroutine attempts a valid context handoff while another attempts a handoff to a destination whose byte limit is one byte below the reservation. The valid handoff must succeed regardless of lock acquisition order; the undersized handoff must return ErrEvaluationByteLimit without changing ownership or leaking a speculative charge. The test then releases the token and verifies every context returns to zero. This specifically exercises failure atomicity under contention, complementing concurrent multi-destination successful handoffs and the Transfer/Release race test. CI execution remains pending.
+
+
+## P10-1965 — Concurrent reservation growth and ownership handoff
+
+Added a mixed-operation stress test that races 48 retained-byte Reserve calls against 24 transfers of the same token to different EvaluationContexts. The test verifies the token's final balance equals the initial charge plus every successful growth operation, exactly one context owns the aggregate charge after all operations linearize, all non-owners are fully refunded, and Release clears the final balance. This covers a distinct interleaving from Transfer/Transfer and Transfer/Release: reservation growth while ownership is moving. CI execution remains pending.
