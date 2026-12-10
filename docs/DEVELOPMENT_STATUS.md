@@ -1317,3 +1317,9 @@ A second audit found a related edge case in the shared ExpandTable child-close h
 Changed the helper so pending failures are returned only for the current attempt. If the child later reports cleanup complete with an error, only that final diagnostic is retained; if cleanup succeeds, the retryable diagnostic is cleared. Added a regression that exercises the pending-to-complete transition with distinct errors and verifies stable repeated Close behavior without replaying the child callback.
 
 Validation pending: implementation and regression are committed. GitHub Actions logs remain unavailable through the current log endpoint; no local Go test/race/vet/fuzz pass is claimed.
+
+## P10-2013 — TransformRows phased multi-owner cleanup coverage
+
+Audited the shared `transformTableIterator` used by TransformRows and other row-transforming table operators. Its implementation already keeps the local working-set reservation and upstream iterator as independent cleanup owners, and uses the shared retry-aware child-close helper. Added a focused regression to lock down this contract: the first Close fails both owners, the working-set refund is repaired independently, the second Close releases only that owner while retaining the still-pending child, and the third Close completes child cleanup. The test also checks zero remaining byte accounting and idempotent Close without callback replay.
+
+No runtime code change was warranted in this pass: the audited implementation already satisfies the ownership protocol. Validation is pending CI; no local Go test/race/vet/fuzz pass is claimed.
