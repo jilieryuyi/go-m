@@ -178,25 +178,24 @@ func numberFromTextValue(args []Value) (Value, error) {
 	if !ok {
 		return Value{}, fmt.Errorf("Number.FromText: text: %w", ErrTypeMismatch)
 	}
+	culture := ""
 	if len(args) > 1 && args[1].Kind() != KindNull {
-		culture, ok := args[1].Text()
-		if !ok {
+		var cultureOK bool
+		culture, cultureOK = args[1].Text()
+		if !cultureOK {
 			return Value{}, fmt.Errorf("Number.FromText: culture must be text or null")
 		}
-		if !strings.EqualFold(culture, "en-US") &&
-			!strings.EqualFold(culture, "en") &&
-			!strings.EqualFold(culture, "iv") &&
-			!strings.EqualFold(culture, "invariant") {
-			return Value{}, fmt.Errorf("Number.FromText: culture %q is not supported yet", culture)
-		}
 	}
-	value, err := NumberFromString(strings.TrimSpace(text))
+	decimalSeparator, groupingSeparator, err := numberCultureSeparators(culture)
 	if err != nil {
 		return Value{}, fmt.Errorf("Number.FromText: %w", err)
 	}
-	return value, nil
+	value, err := parseCultureNumber(text, decimalSeparator, groupingSeparator)
+	if err != nil {
+		return Value{}, fmt.Errorf("Number.FromText: %w", err)
+	}
+	return NumberValue(value), nil
 }
-
 
 // numberFromValue implements the scalar Number.From conversions supported by
 // the current runtime value model. Null propagates, numbers are preserved,
@@ -224,7 +223,7 @@ func numberFromValue(args []Value) (Value, error) {
 		if value { return NumberFromInt64(1), nil }
 		return NumberFromInt64(0), nil
 	case KindText:
-		return numberFromTextValue([]Value{args[0]})
+		return numberFromTextValue(args)
 	default:
 		return Value{}, fmt.Errorf("Number.From: conversion from %v is not supported", args[0].Kind())
 	}
