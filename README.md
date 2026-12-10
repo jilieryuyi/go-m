@@ -1,3 +1,6 @@
+- [P10-2069 — Enforce section-document name uniqueness](docs/P10-2069.md)
+- [P10-2068 — Harden shared Table iterator cleanup](docs/P10-2068.md)
+- [P10-2067 — Contain Equality cleanup-state probe panics](docs/P10-2067.md)
 - [P10-2065 — Deduplicate freshly wrapped cleanup causes](docs/P10-2065.md)
 - [P10-2064 — Terminal Equality cleanup recovery](docs/P10-2064.md)
 - [P10-2063 — Deduplicate terminal Equality cleanup errors](docs/P10-2063.md)
