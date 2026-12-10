@@ -585,6 +585,33 @@ func (it *projectFilterTableIterator) Close() error {
 	}
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
+// filterProjectTableIterator fuses source-row filtering followed by projection.
+// Predicates see the complete input row; only surviving rows are projected.
+type filterProjectTableIterator struct {
+	inner TableRowIterator
+	predicates []Value
+	indexes []int
+	names []string
+	outputNames []string
+	stats *TableExecutionStats
+	nodeIDs map[string]string
+
+	// Retain the source row across transient predicate/projection failures.
+	// The source cursor has already advanced when Next returns such an error.
+	pendingRow Value
+	hasPendingRow bool
+	pendingProjectionFields []RecordField
+	projectionCursor int
+	predicateCursor int
+	pendingKeep bool
+	hasPendingKeep bool
+	closeErr error
+	terminalErr error
+	closed bool
+	workingSet *tableWorkingSet
+	workingSetReleaseErr error
+}
+
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
 }
@@ -753,6 +780,30 @@ func (it *filterProjectTableIterator) Close() error {
 	}
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
+// transformTableIterator applies a lazy row transformation while retaining
+// the current source row across retryable evaluation failures.
+type transformTableIterator struct {
+	inner TableRowIterator
+	transform func(Value, *EvaluationContext) (Value, error)
+	index int
+	label string
+	stats *TableExecutionStats
+
+	// The upstream cursor has already advanced when a row transformation
+	// fails. Keep that row until the callback succeeds so transient context
+	// failures can be retried with a fresh EvaluationContext without dropping
+	// input. The source row is charged only by the upstream iterator.
+	pendingRow Value
+	hasPendingRow bool
+	pendingResult Value
+	hasPendingResult bool
+	closeErr error
+	terminalErr error
+	closed bool
+	workingSet *tableWorkingSet
+	workingSetReleaseErr error
+}
+
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
