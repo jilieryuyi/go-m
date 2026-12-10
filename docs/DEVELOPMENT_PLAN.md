@@ -2618,3 +2618,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify Close refunds the original, canceled, and retry contexts to zero.
 - [ ] Run the focused Join snapshot transfer tests, full Go test suite, race detector, and vet on a functioning Go runner.
 - [ ] Do not claim validation success until CI exposes executable job steps and test results.
+
+
+## P10-1972 — Join partial local-reservation rollback
+
+- [x] Exercise RightOuter initialization where build snapshot and match-tracking admission succeed but hash-index admission fails.
+- [x] Assert the failed local match-tracking reservation is refunded while the completed 88-byte build snapshot remains retained.
+- [x] Retry with a healthy EvaluationContext and verify the right-tail result is produced without reopening the consumed build source.
+- [x] Verify the original context is fully refunded after retry and Close.
+- [ ] Run focused Join reservation tests, full Go tests, race detector, and vet on a functioning Go runner.
+- [ ] Keep CI status unverified until actionable job-step results are available.
