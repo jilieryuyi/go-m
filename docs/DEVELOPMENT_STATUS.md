@@ -1,3 +1,5 @@
+P10-2054 CI follow-up: Actions run 48524698152 (for the initial regression-test commit) and 48524866575 (after the retained-byte assertion update) both marked all five jobs failed, while every Jobs API entry returned `steps: null`. No runner/step evidence is available, so neither run confirms compilation or test execution. Local Go tests, race detection, and vet remain unexecuted in this session.
+
 ## P10-2054 — Preserve equality read and dual-cleanup failures
 
 Added `TestValuesEqualWithContextPreservesReadAndBothCleanupFailures` to `runtime/evaluator_table_equality_test.go`.
