@@ -95,7 +95,7 @@ func (it *groupLazyIterator) Close() error {
 	// until cleanup completes, and allow repeated Close to retry it.
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			it.closeErr = errors.Join(it.closeErr, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 			// Some iterators return a historical diagnostic after completing
 			// cleanup. Preserve the diagnostic without replaying their callback.
 			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
@@ -792,7 +792,7 @@ func (it *localGroupStreamingIterator) Close() error {
 			// Retain the child only while it still owns pending cleanup. A
 			// historical diagnostic after completed cleanup remains observable
 			// but must not cause the child callback to be replayed.
-			cleanupErr = errors.Join(cleanupErr, err)
+			cleanupErr = appendTableIteratorCloseError(cleanupErr, err)
 			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
 				it.inner = nil
 			}
