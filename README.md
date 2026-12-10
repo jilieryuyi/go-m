@@ -1,3 +1,4 @@
+- [P10-2027 — Table.Combine contains source iterator panics](docs/P10-2027.md)
 - [P10-2026 — Table.Combine intermediate-input EOF cleanup retry](docs/P10-2026.md)
 - [P10-2025 — Table.Combine EOF 清理重试与终止状态隔离](docs/P10-2025.md)
 - [P10-2024 — ExpandListColumn 的 Group EOF 清理错误分类](docs/P10-2024.md)
