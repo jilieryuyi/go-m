@@ -160,3 +160,94 @@ func TestAppendTableIteratorCloseErrorIgnoresNilNestedComponents(t *testing.T) {
 		t.Fatalf("surviving cause appears %d times, want once: %v", count, got)
 	}
 }
+
+
+// P10-1987 models a child that wraps the same cause with fresh context on
+// every retry. Distinct must aggregate by underlying cause, not wrapper text.
+type p1987DistinctWrappedCloseIterator struct {
+	calls int
+	failures int
+	cause error
+}
+
+func (it *p1987DistinctWrappedCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p1987DistinctWrappedCloseIterator) Close() error {
+	it.calls++
+	if it.calls <= it.failures {
+		return fmt.Errorf("Distinct source close attempt %d: %w", it.calls, it.cause)
+	}
+	return nil
+}
+
+func (it *p1987DistinctWrappedCloseIterator) tableIteratorCleanupPending() bool {
+	return it.calls <= it.failures
+}
+
+func TestDistinctCloseDeduplicatesFreshlyWrappedChildErrors(t *testing.T) {
+	cause := errors.New("P10-1987 source reservation cleanup failure")
+	child := &p1987DistinctWrappedCloseIterator{failures: 3, cause: cause}
+	iterator := &distinctTableIterator{inner: child, seen: map[string]struct{}{"key": {}}}
+
+	for attempt := 1; attempt <= 3; attempt++ {
+		err := iterator.Close()
+		if !errors.Is(err, cause) {
+			t.Fatalf("Close attempt %d=%v, want original child cause", attempt, err)
+		}
+		if count := strings.Count(err.Error(), cause.Error()); count != 1 {
+			t.Fatalf("Close attempt %d repeated cause %d times: %v", attempt, count, err)
+		}
+		if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatalf("Close attempt %d discarded pending child ownership", attempt)
+		}
+		if child.calls != attempt {
+			t.Fatalf("Close attempt %d child calls=%d", attempt, child.calls)
+		}
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("successful cleanup retry=%v, want nil", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful retry retained child ownership")
+	}
+	if child.calls != 4 {
+		t.Fatalf("child Close calls=%d, want 4", child.calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v", err)
+	}
+	if child.calls != 4 {
+		t.Fatalf("idempotent Close replayed child callback: %d", child.calls)
+	}
+}
+
+func TestProjectDistinctCloseDeduplicatesFreshlyWrappedChildErrors(t *testing.T) {
+	cause := errors.New("P10-1987 projected source cleanup failure")
+	child := &p1987DistinctWrappedCloseIterator{failures: 3, cause: cause}
+	iterator := &projectDistinctTableIterator{inner: child}
+
+	for attempt := 1; attempt <= 3; attempt++ {
+		err := iterator.Close()
+		if !errors.Is(err, cause) {
+			t.Fatalf("Close attempt %d=%v, want original child cause", attempt, err)
+		}
+		if count := strings.Count(err.Error(), cause.Error()); count != 1 {
+			t.Fatalf("Close attempt %d repeated cause %d times: %v", attempt, count, err)
+		}
+		if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatalf("Close attempt %d discarded pending child ownership", attempt)
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("successful cleanup retry=%v, want nil", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful retry retained child ownership")
+	}
+	if child.calls != 4 {
+		t.Fatalf("child Close calls=%d, want 4", child.calls)
+	}
+}
