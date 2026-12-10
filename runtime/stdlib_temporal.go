@@ -9,25 +9,37 @@ import (
 
 func temporalFormatLayout(format string, kind TemporalKind) string {
 	tokens := []struct{ token, layout string }{
-		{"yyyy","2006"},{"yyy","2006"},{"yy","06"},
-		{"MMMM","January"},{"MMM","Jan"},{"MM","01"},{"M","1"},
-		{"dd","02"},{"d","2"},{"HH","15"},{"H","15"},
-		{"hh","03"},{"h","3"},{"mm","04"},{"m","4"},
-		{"ss","05"},{"s","5"},{"fffffff","0000000"},{"ffffff","000000"},{"fffff","00000"},{"ffff","0000"},{"fff","000"},{"ff","00"},{"f","0"},
-		{"zzz","-07:00"},{"zz","-07"},{"z","-7"},
+		{"yyyy", "2006"}, {"yyy", "2006"}, {"yy", "06"}, {"y", "\x01YEAR\x02"},
+		{"MMMM", "January"}, {"MMM", "Jan"}, {"MM", "01"}, {"M", "1"},
+		{"dd", "02"}, {"d", "2"},
+		{"HH", "15"}, {"H", "\x01HOUR24\x02"},
+		{"hh", "03"}, {"h", "\x01HOUR12\x02"},
+		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"},
+		{"fffffff", "0000000"}, {"ffffff", "000000"}, {"fffff", "00000"}, {"ffff", "0000"}, {"fff", "000"}, {"ff", "00"}, {"f", "0"},
+		{"FFFFFFF", "9999999"}, {"FFFFFF", "999999"}, {"FFFFF", "99999"}, {"FFFF", "9999"}, {"FFF", "999"}, {"FF", "99"}, {"F", "9"},
+		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", "\x01ZONEKIND\x02"},
 	}
 	var b strings.Builder
-	for i:=0;i<len(format); {
-		if format[i]=='\'' || format[i]=='"' {
-			quote:=format[i]; i++; for i<len(format) && format[i]!=quote { b.WriteByte(format[i]); i++ }; if i<len(format){i++}; continue
+	for i := 0; i < len(format); {
+		if format[i] == '\\' {
+			i++
+			if i < len(format) { b.WriteByte(format[i]); i++ }
+			continue
 		}
-		matched:=false
-		for _, item:=range tokens {
-			if strings.HasPrefix(format[i:],item.token) {
-				layout:=item.layout
-				if (item.token=="M" || item.token=="MM" || item.token=="MMM" || item.token=="MMMM") && kind==TemporalTime { layout=item.token }
-				if (strings.HasPrefix(item.token,"z")) && kind!=TemporalDateTimeZone { layout=item.token }
-				b.WriteString(layout); i+=len(item.token); matched=true; break
+		if format[i] == '\'' || format[i] == '"' {
+			quote := format[i]; i++
+			for i < len(format) && format[i] != quote { b.WriteByte(format[i]); i++ }
+			if i < len(format) { i++ }
+			continue
+		}
+		matched := false
+		for _, item := range tokens {
+			if strings.HasPrefix(format[i:], item.token) {
+				layout := item.layout
+				if (item.token == "M" || item.token == "MM" || item.token == "MMM" || item.token == "MMMM") && kind == TemporalTime { layout = item.token }
+				if strings.HasPrefix(item.token, "z") && kind != TemporalDateTimeZone { layout = item.token }
+				if item.token == "K" && kind != TemporalDateTimeZone { layout = "" }
+				b.WriteString(layout); i += len(item.token); matched = true; break
 			}
 		}
 		if !matched { b.WriteByte(format[i]); i++ }
@@ -35,20 +47,41 @@ func temporalFormatLayout(format string, kind TemporalKind) string {
 	return b.String()
 }
 
-func formatTemporal(value Temporal, format, culture string) (string,error) {
-	if !value.IsValid(){return "",ErrTypeMismatch}
-	if culture != "" { if _,err:=temporalDateLayouts(culture);err!=nil{return "",err} }
-	t,_:=value.Time()
-	if format=="" {
-		switch value.Kind(){
+func formatTemporal(value Temporal, format, culture string) (string, error) {
+	if !value.IsValid() { return "", ErrTypeMismatch }
+	if culture != "" { if _, err := temporalDateLayouts(culture); err != nil { return "", err } }
+	t, _ := value.Time()
+	if format == "" {
+		switch value.Kind() {
 		case TemporalDate:
-			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006"),nil;case "fr","fr-fr":return t.Format("02/01/2006"),nil;case "en","en-us":return t.Format("1/2/2006"),nil}
+			switch strings.ToLower(strings.ReplaceAll(culture, "_", "-")) {
+			case "de", "de-de": return t.Format("02.01.2006"), nil
+			case "fr", "fr-fr": return t.Format("02/01/2006"), nil
+			case "en", "en-us": return t.Format("1/2/2006"), nil
+			}
 		case TemporalDateTime:
-			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006 15:04:05"),nil;case "fr","fr-fr":return t.Format("02/01/2006 15:04:05"),nil;case "en","en-us":return t.Format("1/2/2006 3:04:05 PM"),nil}
+			switch strings.ToLower(strings.ReplaceAll(culture, "_", "-")) {
+			case "de", "de-de": return t.Format("02.01.2006 15:04:05"), nil
+			case "fr", "fr-fr": return t.Format("02/01/2006 15:04:05"), nil
+			case "en", "en-us": return t.Format("1/2/2006 3:04:05 PM"), nil
+			}
 		}
-		return value.String(),nil
+		return value.String(), nil
 	}
-	return t.Format(temporalFormatLayout(format,value.Kind())),nil
+	layout := temporalFormatLayout(format, value.Kind())
+	formatted := t.Format(layout)
+	formatted = strings.ReplaceAll(formatted, "\x01HOUR24\x02", fmt.Sprintf("%d", t.Hour()))
+	hour12 := t.Hour() % 12
+	if hour12 == 0 { hour12 = 12 }
+	formatted = strings.ReplaceAll(formatted, "\x01HOUR12\x02", fmt.Sprintf("%d", hour12))
+	formatted = strings.ReplaceAll(formatted, "\x01YEAR\x02", fmt.Sprintf("%d", t.Year()))
+	zoneKind := ""
+	if value.Kind() == TemporalDateTimeZone {
+		_, offset := t.Zone()
+		if offset == 0 { zoneKind = "Z" } else { zoneKind = t.Format("-07:00") }
+	}
+	formatted = strings.ReplaceAll(formatted, "\x01ZONEKIND\x02", zoneKind)
+	return formatted, nil
 }
 
 func durationFromValue(value Value) (Duration,error) {
