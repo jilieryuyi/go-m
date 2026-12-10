@@ -12,7 +12,7 @@ func TestNumberFromTextUsesRequestedCulture(t *testing.T) {
 		{name: "invariant", text: "1,234.50", culture: "en-US", want: "2469/2"},
 		{name: "german", text: "1.234,50", culture: "de-DE", want: "2469/2"},
 		{name: "french narrow no-break space", text: "1\u202f234,50", culture: "fr-FR", want: "2469/2"},
-		{name: "culture alias normalization", text: "1.234,5e2", culture: "de_DE", want: "2469/2"},
+		{name: "culture alias normalization", text: "1.234,5e2", culture: "de_DE", want: "123450"},
 		{name: "scientific notation", text: "-2,5e+2", culture: "de-DE", want: "-250"},
 	}
 	for _, test := range tests {
