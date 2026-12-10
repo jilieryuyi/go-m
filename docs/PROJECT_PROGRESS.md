@@ -6004,3 +6004,7 @@ Table.AddIndexColumn and Table.DuplicateColumn now clear their unpublished resul
 
 Table.ReplaceValue now snapshots old/new values rather than retaining a mutable caller-owned argument slice in its lazy callback. A regression test covers mutation after lazy operator construction. This improves deterministic lazy evaluation and closure ownership; it does not materially change feature coverage. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)**. No local validation pass is claimed.
 
+## P10-1949 — Schema staging cleanup
+
+Table.RemoveRowsLazyWithContext and Table.Schema now use the shared cleanup-and-invalidate contract. Added RemoveRows staging budget tests. This is resource-lifecycle correctness work, not a feature-coverage milestone. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)**. No local validation pass is claimed.
+
