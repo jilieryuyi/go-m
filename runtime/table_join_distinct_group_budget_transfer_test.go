@@ -87,3 +87,70 @@ func TestJoinDistinctGroupTransfersRetainedBudgetTransactionally(t *testing.T) {
 			leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 }
+
+
+// P10-1988: after a successful cross-context handoff, a failed refund in the
+// receiving context must remain retryable. The outer Close still closes leaf
+// iterators once, and a repaired ledger allows the retained state to drain.
+func TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+	distinct, err := joined.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatalf("Iterate: %v", err) }
+
+	origin := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(origin); nextErr != nil || !ok {
+		t.Fatalf("first Next=(%t,%v), want first group", ok, nextErr)
+	}
+	originCharge := origin.BytesConsumed()
+	if originCharge <= 0 { t.Fatal("origin context retained no pipeline budget") }
+
+	receiver := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(receiver); nextErr != nil || !ok {
+		t.Fatalf("second Next=(%t,%v), want second group after ownership transfer", ok, nextErr)
+	}
+	receiverCharge := receiver.BytesConsumed()
+	if receiverCharge <= 0 {
+		t.Fatal("receiving context retained no budget after cross-context handoff")
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after handoff=%d, want 0", got)
+	}
+
+	// The receiving context now owns the retained reservations. Simulate a
+	// ledger deficit and ensure Close keeps the reservation tokens reachable.
+	if !receiver.releaseBytes(receiverCharge) {
+		t.Fatal("failed to inject receiver ledger deficit")
+	}
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil {
+		t.Fatal("Close unexpectedly succeeded with receiver ledger entries missing")
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf Close counts after failed refund=(%d,%d), want 1/1", leftCloses, rightCloses)
+	}
+	if err := receiver.consumeBytes(receiverCharge); err != nil {
+		t.Fatalf("restore receiver ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after receiver ledger repair: %v", err)
+	}
+	if got := receiver.BytesConsumed(); got != 0 {
+		t.Fatalf("receiver context after cleanup retry=%d, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after cleanup retry=%d, want 0", got)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf Close counts after retry=(%d,%d), want still 1/1", leftCloses, rightCloses)
+	}
+	if leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("leaf open counts=(%d,%d), want 1/1", leftOpens, rightOpens)
+	}
+}
