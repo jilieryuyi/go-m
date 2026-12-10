@@ -343,3 +343,78 @@ func TestJoinDistinctGroupRecoversAcrossCancellationAndBudgetFailure(t *testing.
 		t.Fatalf("undersized context final charge=%d, want 0", got)
 	}
 }
+
+
+// P10-1985: a canceled Join -> Distinct -> Group pipeline may be abandoned
+// instead of resumed. Closing the outermost iterator must release every
+// retained reservation across all three layers and close both leaf sources
+// exactly once.
+func TestJoinDistinctGroupCloseAfterCancellationReleasesAllRetainedBudget(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	aggregationCalls := 0
+	aggregation := TableAggregation{
+		Name: "rowCount",
+		Function: FunctionValue(&NativeFunction{
+			Name: "CancelCompletedGroupBeforePublication",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+				aggregationCalls++
+				group, ok := args[0].Table()
+				if !ok { return Value{}, ErrTypeMismatch }
+				count, err := group.CountRows(ctx)
+				if err != nil { return Value{}, err }
+				cancel()
+				return NumberFromInt64(int64(count)), nil
+			},
+		}),
+	}
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+	distinct, err := joined.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{aggregation})
+	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatalf("Iterate: %v", err) }
+
+	owner := NewEvaluationContextWithLimits(host, 1<<20, 1<<20)
+	if _, ok, nextErr := iterator.Next(owner); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("Next=(ok=%t, err=%v), want cancellation after aggregation", ok, nextErr)
+	}
+	if aggregationCalls != 1 {
+		t.Fatalf("aggregation calls after cancellation=%d, want 1", aggregationCalls)
+	}
+	retained := owner.BytesConsumed()
+	if retained <= 0 {
+		t.Fatal("canceled composed pipeline retained no budget; test did not reach retained-state checkpoint")
+	}
+	if leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("source opens after cancellation=(%d,%d), want one each", leftOpens, rightOpens)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close abandoned canceled pipeline: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("owner bytes after outer Close=%d, want 0 (retained before Close=%d)", got, retained)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source closes after outer Close=(%d,%d), want exactly one each", leftCloses, rightCloses)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated outer Close: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("owner bytes after repeated Close=%d, want 0", got)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source closes after repeated Close=(%d,%d), want exactly one each", leftCloses, rightCloses)
+	}
+	if aggregationCalls != 1 {
+		t.Fatalf("aggregation replayed during cleanup: calls=%d, want 1", aggregationCalls)
+	}
+}
