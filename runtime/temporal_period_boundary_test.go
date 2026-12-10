@@ -95,3 +95,38 @@ func TestDateCalendarArithmeticStillRejectsInvalidAmount(t *testing.T) {
 		}
 	}
 }
+
+func TestDateMonthAndYearBoundariesPreserveDateTimeKind(t *testing.T) {
+	base := time.Date(2024, 2, 15, 14, 15, 16, 123456789, time.UTC)
+	dt, err := NewDateTime(base)
+	if err != nil { t.Fatal(err) }
+	input := mustTemporalValue(t, dt)
+	for _, test := range []struct{name, want string}{
+		{"StartOfMonth", "2024-02-01T00:00:00"},
+		{"EndOfMonth", "2024-02-29T23:59:59.9999999"},
+		{"StartOfYear", "2024-01-01T00:00:00"},
+		{"EndOfYear", "2024-12-31T23:59:59.9999999"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			temporalValueString(t, callDateFunction(t, test.name, input), test.want)
+		})
+	}
+}
+
+func TestDateMonthAndYearBoundariesPreserveDateTimeZoneOffset(t *testing.T) {
+	zone := time.FixedZone("", -7*3600)
+	base := time.Date(2024, 2, 15, 14, 15, 16, 123456789, zone)
+	dtz, err := NewDateTimeZone(base)
+	if err != nil { t.Fatal(err) }
+	input := mustTemporalValue(t, dtz)
+	for _, test := range []struct{name, want string}{
+		{"StartOfMonth", "2024-02-01T00:00:00-07:00"},
+		{"EndOfMonth", "2024-02-29T23:59:59.9999999-07:00"},
+		{"StartOfYear", "2024-01-01T00:00:00-07:00"},
+		{"EndOfYear", "2024-12-31T23:59:59.9999999-07:00"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			temporalValueString(t, callDateFunction(t, test.name, input), test.want)
+		})
+	}
+}
