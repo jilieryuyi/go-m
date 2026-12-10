@@ -207,3 +207,23 @@ func TestSmallRecordMergeMatchesIndexedReferenceAcrossDuplicateShapes(t *testing
 		}
 	}
 }
+
+
+func TestRecordMergeDispatchUsesIndexedPathAboveTinyThreshold(t *testing.T) {
+	left := Type{Kind: TypeRecord}
+	right := Type{Kind: TypeRecord}
+	for index := 0; index < 9; index++ {
+		left.Fields = append(left.Fields, TypeField{Name: fmt.Sprintf("left-%d", index), Type: primitive("number")})
+		right.Fields = append(right.Fields, TypeField{Name: fmt.Sprintf("right-%d", index), Type: primitive("text")})
+	}
+	_, dispatchedChildren, dispatchedFinish := prepareRecordMerge(left, right)
+	_, indexedChildren, indexedFinish := prepareIndexedRecordMerge(left, right)
+	if !reflect.DeepEqual(dispatchedChildren, indexedChildren) {
+		t.Fatalf("dispatch did not select indexed reference behavior")
+	}
+	dispatched := dispatchedFinish(nil)
+	indexed := indexedFinish(nil)
+	if !reflect.DeepEqual(dispatched, indexed) {
+		t.Fatalf("dispatched result differs from indexed result: got %#v want %#v", dispatched, indexed)
+	}
+}
