@@ -1051,7 +1051,8 @@ func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
 		it.fallbackLeftKeyValuesReservation != nil ||
 		it.outputReservation != nil ||
 		it.indexReservation != nil ||
-		it.matchTrackingReservation != nil
+		it.matchTrackingReservation != nil ||
+		(it.pendingEquality != nil && it.pendingEquality.hasPendingCleanup())
 }
 
 func (it *streamJoinIterator) Close() error {
