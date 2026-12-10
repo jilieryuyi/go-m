@@ -1,3 +1,11 @@
+# P10-2098 — Generic relation SCC differential oracle
+
+- [x] Implement a test-only transitive-closure SCC oracle independent of production traversal.
+- [x] Generate deterministic directed graphs with cycles, disconnected vertices, duplicate edges, and sparse topology.
+- [x] Include evidence-only isolated variables and relation-only vertices.
+- [x] Compare canonical SCCs under forward and reversed relation insertion orders.
+- [ ] Run focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+
 # P10-2097 — Deep meet and checked substitution coverage
 
 - [x] Build independently composed 4,096-level alternating List/Record operands.
