@@ -111,10 +111,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	}
 }
 func (it *filterProjectDistinctTableIterator) fail(err error) error {
-	it.Close()
+	// Close may report a retryable child cleanup failure while deliberately
+	// retaining ownership for a later Close attempt. Preserve that attempt's
+	// error in the operation result instead of silently dropping it.
+	cleanupErr := it.Close()
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return errors.Join(err, it.closeErr, it.distinct.resourceReleaseErr)
+	return errors.Join(err, cleanupErr, it.distinct.resourceReleaseErr)
 }
 
 func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -274,10 +277,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	}
 }
 func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
-	it.Close()
+	// Close may report a retryable child cleanup failure while deliberately
+	// retaining ownership for a later Close attempt. Preserve that attempt's
+	// error in the operation result instead of silently dropping it.
+	cleanupErr := it.Close()
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return errors.Join(err, it.closeErr, it.distinct.resourceReleaseErr)
+	return errors.Join(err, cleanupErr, it.distinct.resourceReleaseErr)
 }
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
