@@ -117,3 +117,37 @@ func TestParseDateTimeZoneTextWithCultureAndContext(t *testing.T) {
 		t.Fatal("accepted an impossible calendar date")
 	}
 }
+
+
+func TestParseDateTimeZoneTextWithCultureAndContextRejectsDSTGapAndOverlap(t *testing.T) {
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("IANA timezone data unavailable: %v", err)
+	}
+	context := NewTemporalConversionContext(location)
+
+	if _, err := ParseDateTimeZoneTextWithCultureAndContext("2024-03-10 02:30:00", "invariant", context); err == nil {
+		t.Fatal("accepted nonexistent local time during spring DST transition")
+	}
+	if _, err := ParseDateTimeZoneTextWithCultureAndContext("2024-11-03 01:30:00", "invariant", context); err == nil {
+		t.Fatal("accepted ambiguous local time during autumn DST transition")
+	}
+
+	normal, err := ParseDateTimeZoneTextWithCultureAndContext("2024-03-10 03:30:00", "invariant", context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := normal.String(), "2024-03-10T03:30:00-04:00"; got != want {
+		t.Fatalf("normal post-transition time = %s, want %s", got, want)
+	}
+
+	// An explicit offset disambiguates the repeated wall-clock hour and must
+	// remain authoritative even when the host location has a DST overlap.
+	explicit, err := ParseDateTimeZoneTextWithCultureAndContext("2024-11-03T01:30:00-05:00", "invariant", context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := explicit.String(), "2024-11-03T01:30:00-05:00"; got != want {
+		t.Fatalf("explicit overlap offset = %s, want %s", got, want)
+	}
+}
