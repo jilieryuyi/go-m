@@ -133,3 +133,51 @@ func TestProjectionCloseRetriesWorkingSetAndChildTogether(t *testing.T) {
 		t.Fatal("projection wrapper still reports pending cleanup after both owners completed")
 	}
 }
+
+type p101967HistoricalCloseIterator struct {
+	calls int
+	closeErr error
+}
+
+func (it *p101967HistoricalCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p101967HistoricalCloseIterator) Close() error {
+	it.calls++
+	return it.closeErr
+}
+
+func (it *p101967HistoricalCloseIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func TestFourLevelIteratorCleanupDetachesCompletedHistoricalDiagnostic(t *testing.T) {
+	closeFailure := errors.New("historical child close diagnostic")
+	child := &p101967HistoricalCloseIterator{closeErr: closeFailure}
+	level4 := &filterTableIterator{inner: child}
+	level3 := &validatingTableIterator{inner: level4}
+	level2 := &fusedFilterTableIterator{inner: level3}
+	root := &validatingTableIterator{inner: level2}
+
+	if err := root.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("root Close=%v, want preserved historical diagnostic", err)
+	}
+	if child.calls != 1 {
+		t.Fatalf("leaf Close calls=%d, want exactly one", child.calls)
+	}
+	if root.inner != nil || level2.inner != nil || level3.inner != nil || level4.inner != nil {
+		t.Fatal("completed historical diagnostic retained a child in the four-level chain")
+	}
+	state, ok := root.(tableIteratorCleanupState)
+	if !ok || state.tableIteratorCleanupPending() {
+		t.Fatal("root reports pending cleanup after completed historical diagnostic")
+	}
+
+	if err := root.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("repeated root Close=%v, want cached historical diagnostic", err)
+	}
+	if child.calls != 1 {
+		t.Fatalf("leaf Close calls after repeated root Close=%d, want no replay", child.calls)
+	}
+}
