@@ -77,6 +77,36 @@ func TestDurationStandardLibraryAndTemporalFormatting(t *testing.T) {
 	if addedDate.String()!="2024-03-29"{t.Fatalf("Date.AddMonths = %s",addedDate)}
 }
 
+func TestDurationComponentsAndCalendarClamping(t *testing.T) {
+	library,err:=NewStandardLibrary();if err!=nil{t.Fatal(err)}
+	module,_:=library["Duration"]
+	duration,_:=ParseDurationText("-2.03:04:05.125")
+	value,_:=DurationValue(duration)
+	for _,test:=range []struct{name,want string}{{"Days","-2"},{"Hours","-3"},{"Minutes","-4"},{"Seconds","-41/8"}}{
+		fn,ok:=module.Field(test.name);if !ok{t.Fatalf("missing Duration.%s",test.name)}
+		callable,_:=fn.Function();result:=callable.Call([]Value{value})
+		number,ok:=result.Number();if !ok||number.RatString()!=test.want{t.Errorf("Duration.%s = %v, want %s",test.name,result,test.want)}
+	}
+	date,_:=NewDate(2024,1,31);dateValue,_:=TemporalValue(date)
+	dateModule,_:=library["Date"];fn,_:=dateModule.Field("AddMonths");callable,_:=fn.Function()
+	result:=callable.Call([]Value{dateValue,NumberFromInt64(1)})
+	got,ok:=result.Temporal();if !ok||got.String()!="2024-02-29"{t.Fatalf("Jan 31 + one month = %s",result)}
+}
+
+func TestDateTimeZoneAddSwitchAndRemoveZone(t *testing.T) {
+	library,err:=NewStandardLibrary();if err!=nil{t.Fatal(err)}
+	dt,_:=ParseDateTimeText("2024-03-01T12:30:00","invariant");dtValue,_:=TemporalValue(dt)
+	dtModule,_:=library["DateTime"];add,_:=dtModule.Field("AddZone");addFn,_:=add.Function()
+	zoned:=addFn.Call([]Value{dtValue,NumberFromInt64(8)})
+	zt,ok:=zoned.Temporal();if !ok||zt.String()!="2024-03-01T12:30:00+08:00"{t.Fatalf("AddZone = %s",zoned)}
+	zoneModule,_:=library["DateTimeZone"];switchValue,_:=zoneModule.Field("SwitchZone");switchFn,_:=switchValue.Function()
+	switched:=switchFn.Call([]Value{zoned,NumberFromInt64(0)})
+	st,ok:=switched.Temporal();if !ok||st.String()!="2024-03-01T04:30:00Z"{t.Fatalf("SwitchZone = %s",switched)}
+	remove,_:=zoneModule.Field("RemoveZone");removeFn,_:=remove.Function()
+	plain:=removeFn.Call([]Value{zoned});pt,ok:=plain.Temporal()
+	if !ok||pt.String()!="2024-03-01T12:30:00"{t.Fatalf("RemoveZone = %s",plain)}
+}
+
 func TestDurationDefaultOrderingAndTypeInference(t *testing.T) {
 	a,_:=DurationFromSeconds(big.NewRat(1,2));b,_:=DurationFromSeconds(big.NewRat(1,1))
 	av,_:=DurationValue(a);bv,_:=DurationValue(b)
