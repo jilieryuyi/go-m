@@ -123,3 +123,58 @@ func TestTransformColumnsCloseRetriesWorkingSetAndChildCleanupTogether(t *testin
 		t.Fatalf("bytes after cleanup recovery=%d, want 0", got)
 	}
 }
+
+
+func TestTransformColumnsNestedCloseRetriesEveryCleanupOwner(t *testing.T) {
+	outerContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	innerContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	outerWorkingSet := injectWorkingSetReleaseFailure(t, outerContext)
+	innerWorkingSet := injectWorkingSetReleaseFailure(t, innerContext)
+	childFailure := errors.New("P10-1992 nested TransformColumns child cleanup failure")
+	child := &p101991TransformCloseRetryChild{pending: true, failure: childFailure}
+
+	inner := &transformColumnsTableIterator{
+		inner: child,
+		workingSet: innerWorkingSet,
+	}
+	outer := &transformColumnsTableIterator{
+		inner: inner,
+		workingSet: outerWorkingSet,
+	}
+
+	firstErr := outer.Close()
+	if firstErr == nil || !errors.Is(firstErr, childFailure) {
+		t.Fatalf("first nested Close=%v, want child cleanup failure", firstErr)
+	}
+	if outer.workingSet != outerWorkingSet || outer.inner != inner ||
+		inner.workingSet != innerWorkingSet || inner.inner != child ||
+		!outer.tableIteratorCleanupPending() || !inner.tableIteratorCleanupPending() {
+		t.Fatalf("first Close lost nested ownership: outer=(%p,%v) inner=(%p,%v)",
+			outer.workingSet, outer.inner, inner.workingSet, inner.inner)
+	}
+
+	// Each wrapper owns a separate evaluation-context reservation. Repair both
+	// ledgers, then retry from the outside; every layer must release exactly its
+	// own reservation and the child must be retried without being detached early.
+	repairWorkingSetReleaseFailure(t, outerContext)
+	repairWorkingSetReleaseFailure(t, innerContext)
+	secondErr := outer.Close()
+	if !errors.Is(secondErr, childFailure) {
+		t.Fatalf("second nested Close=%v, want stable child diagnostic", secondErr)
+	}
+	if outer.workingSet != nil || outer.inner != nil ||
+		inner.workingSet != nil || inner.inner != nil ||
+		outer.tableIteratorCleanupPending() || inner.tableIteratorCleanupPending() {
+		t.Fatalf("retry left nested cleanup pending: outer=(%p,%v) inner=(%p,%v)",
+			outer.workingSet, outer.inner, inner.workingSet, inner.inner)
+	}
+	if child.calls != 2 {
+		t.Fatalf("child Close calls=%d, want exactly 2", child.calls)
+	}
+	if got := outerContext.BytesConsumed(); got != 0 {
+		t.Fatalf("outer context bytes after retry=%d, want 0", got)
+	}
+	if got := innerContext.BytesConsumed(); got != 0 {
+		t.Fatalf("inner context bytes after retry=%d, want 0", got)
+	}
+}
