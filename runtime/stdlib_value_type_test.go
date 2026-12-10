@@ -250,6 +250,56 @@ func TestTypeForValueInfersNestedAndDeclaredTypes(t *testing.T) {
 	}
 }
 
+func TestTypeForValueCoversOpaqueAndAnnotatedRuntimeKinds(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	exports := lazyRecordValue([]LazyRecordField{
+		{Name: "Answer", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(42), nil
+		})},
+	})
+	embedded, err := EmbeddedDocumentValue(&EmbeddedDocument{document: &LinkedDocument{exports: exports}})
+	if err != nil { t.Fatal(err) }
+
+	tests := []struct {
+		name string
+		value Value
+		want string
+	}{
+		{"function", FunctionValue(metadataTestCallable{}), "function"},
+		{"type", TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}), "type"},
+		{"error", ErrorValue("failure", TextValue("reason")), "any"},
+		{"table", TableValue(table), "table<record{id: number}>"},
+		{"embedded document", embedded, "record{Answer: number}"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			inferred, err := inferRuntimeValueType(test.value, NewEvaluationContext(), 0)
+			if err != nil { t.Fatal(err) }
+			if got := inferred.String(); got != test.want {
+				t.Fatalf("inferred type = %s, want %s", got, test.want)
+			}
+		})
+	}
+
+	annotated, err := NumberFromInt64(7).WithMetadata(mustMetadataRecord(t, "annotation"))
+	if err != nil { t.Fatal(err) }
+	inferred, err := inferRuntimeValueType(annotated, NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if inferred.String() != "number" {
+		t.Fatalf("ordinary metadata changed inferred type to %s", inferred.String())
+	}
+
+	declared := annotated.WithDeclaredType(semantic.NullableType(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}))
+	inferred, err = inferRuntimeValueType(declared, NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if inferred.String() != "number?" {
+		t.Fatalf("declared type annotation was ignored: %s", inferred.String())
+	}
+}
+
 func TestTypeConstructorsRejectInvalidDescriptors(t *testing.T) {
 	for _, source := range []string{
 		`Type.ForList(1)`,
