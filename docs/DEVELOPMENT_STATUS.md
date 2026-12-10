@@ -770,3 +770,8 @@ Added an M-source regression with two independent NestedJoin/Expand consumers us
 ## P10-1926 — Retained-byte refund safety
 
 Hardened `EvaluationContext.releaseBytes` so an oversized refund cannot reset aggregate byte usage and erase charges belonging to other retained-resource owners. Added a regression test covering oversized refund rejection, subsequent budget admission, and exact refund. Details: `docs/P10-1926.md`. GitHub Actions has not yet reported a run for the test commit; local Go tests, race detector, and vet were not run, so no passing validation is claimed.
+
+
+## P10-1927 — Reject negative resource reservations
+
+Updated `consumeResources`, `consumeRows`, and `consumeBytes` to reject negative reservation amounts before accounting mutation; zero remains a no-op. The combined API validates both dimensions before charging either, preventing mixed-sign requests from partially mutating usage. Added regression tests for negative row, byte, and combined reservations plus zero-value behavior. Details: `docs/P10-1927.md`. An earlier Actions run (22368) failed all five jobs and its logs are no longer available (404); no new workflow result is available yet. Local Go tests, race detector, and vet were not run; no passing validation is claimed.
