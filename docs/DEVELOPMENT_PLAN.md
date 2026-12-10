@@ -1,3 +1,13 @@
+# P10-2106 — Temporal Table.TransformColumnTypes support
+
+- [x] Accept date/time/datetime/datetimezone primitive target types.
+- [x] Parse localized date and datetime text through the shared temporal parser.
+- [x] Convert existing temporal values across supported temporal domains.
+- [x] Preserve lazy table planning and nullable target behavior.
+- [x] Test all four temporal types and invalid calendar dates.
+- [ ] Execute focused tests, full Go suite, race detector, and vet on a functioning runner.
+- [ ] Add temporal ToText formatting and broader M conversion semantics.
+
 # P10-2105 — Temporal runtime integration
 
 - [x] Add temporal runtime Value kind and checked accessors.
