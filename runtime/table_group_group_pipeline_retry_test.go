@@ -104,3 +104,109 @@ func TestNestedGroupPipelineRetainsInnerAndOuterAggregationCheckpoints(t *testin
 		t.Fatalf("EOF Next=(%t,%v), want clean EOF", hasRow, nextErr)
 	}
 }
+
+
+// P10-1893 cancels once inside the inner Group and again while the outer
+// Group is finalizing its first key. Each recovery uses a fresh evaluation
+// context; neither layer may replay an aggregation that already returned.
+func TestNestedGroupPipelineRecoversAcrossTwoIndependentCancellations(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("B")}),
+	}
+	source, err := NewTable([]TableColumn{{Name: "department", TypeName: "text"}}, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	innerHost, cancelInner := context.WithCancel(context.Background())
+	outerHost, cancelOuter := context.WithCancel(context.Background())
+	innerCalls, outerCalls := 0, 0
+	inner, err := source.GroupLocalStreaming([]string{"department"}, []TableAggregation{{
+		Name: "inner_value",
+		Function: FunctionValue(&NativeFunction{
+			Name: "CancelFirstInnerGroup",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func([]Value, *EvaluationContext) (Value, error) {
+				innerCalls++
+				if innerCalls == 1 {
+					cancelInner()
+				}
+				return NumberFromInt64(int64(innerCalls)), nil
+			},
+		}),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := inner.GroupLocalStreaming([]string{"department"}, []TableAggregation{{
+		Name: "outer_value",
+		Function: FunctionValue(&NativeFunction{
+			Name: "CancelFirstOuterGroup",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func([]Value, *EvaluationContext) (Value, error) {
+				outerCalls++
+				if outerCalls == 1 {
+					cancelOuter()
+				}
+				return NumberFromInt64(int64(outerCalls * 10)), nil
+			},
+		}),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := outer.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(innerHost)); ok ||
+		!errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("inner cancellation Next=(%t,%v), want context.Canceled", ok, nextErr)
+	}
+	if innerCalls != 1 || outerCalls != 0 {
+		t.Fatalf("after inner cancellation calls inner/outer=%d/%d, want 1/0", innerCalls, outerCalls)
+	}
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(outerHost)); ok ||
+		!errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("outer cancellation Next=(%t,%v), want context.Canceled", ok, nextErr)
+	}
+	if innerCalls != 2 || outerCalls != 1 {
+		t.Fatalf("after outer cancellation calls inner/outer=%d/%d, want 2/1", innerCalls, outerCalls)
+	}
+
+	first, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if nextErr != nil || !ok {
+		t.Fatalf("first recovery Next=(%t,%v), want first group", ok, nextErr)
+	}
+	if key, found := first.Field("department"); !found || key.String() != "\"A\"" {
+		t.Fatalf("first department=%v found=%t, want A", key, found)
+	}
+	if value, found := first.Field("outer_value"); !found || value.String() != "10" {
+		t.Fatalf("first outer_value=%v found=%t, want 10", value, found)
+	}
+	if innerCalls != 2 || outerCalls != 1 {
+		t.Fatalf("after first recovery calls inner/outer=%d/%d, want 2/1", innerCalls, outerCalls)
+	}
+
+	second, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if nextErr != nil || !ok {
+		t.Fatalf("second group Next=(%t,%v), want B", ok, nextErr)
+	}
+	if key, found := second.Field("department"); !found || key.String() != "\"B\"" {
+		t.Fatalf("second department=%v found=%t, want B", key, found)
+	}
+	if value, found := second.Field("outer_value"); !found || value.String() != "20" {
+		t.Fatalf("second outer_value=%v found=%t, want 20", value, found)
+	}
+	if innerCalls != 2 || outerCalls != 2 {
+		t.Fatalf("final calls inner/outer=%d/%d, want 2/2", innerCalls, outerCalls)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("EOF Next=(%t,%v), want clean EOF", ok, nextErr)
+	}
+}
