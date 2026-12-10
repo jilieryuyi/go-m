@@ -1,3 +1,14 @@
+# P10-2104 — Foundational temporal scalar model
+
+- [x] Define separate Date, Time, DateTime, and DateTimeZone domains.
+- [x] Add validated constructors and deterministic parsing primitives.
+- [x] Support explicit invariant, en-US, de-DE, and fr-FR date layouts.
+- [x] Preserve fractional seconds and explicit RFC3339 offsets.
+- [x] Add regression coverage for calendar/time validation and culture parsing.
+- [ ] Integrate temporal scalars into runtime Value, equality, ordering, diagnostics, and host-value codec.
+- [ ] Add semantic primitive type recognition and Date/Time/DateTime standard-library modules.
+- [ ] Integrate temporal parsing and formatting with Table.TransformColumnTypes.
+
 # P10-2103 — Fixed and grouped Number.ToText formats
 
 - [x] Implement fixed-point `F` formatting with configurable precision.
