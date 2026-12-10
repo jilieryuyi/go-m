@@ -326,8 +326,9 @@ func TestExpandListColumnRetainsOutputWhenWorkingSetRefundFails(t *testing.T) {
 	source := &expandListFailureRowIterator{row: row}
 	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 2}
 
-	if got, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") {
-		t.Fatalf("first Next=(%v,%t,%v), want working-set refund failure", got, ok, err)
+	if got, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") ||
+		!errors.Is(err, ErrTableWorkingSetCleanup) || !isTransientEvaluationError(err) {
+		t.Fatalf("first Next=(%v,%t,%v), want retryable working-set refund failure", got, ok, err)
 	}
 	if iterator.workingSet == nil || !iterator.hasPendingOutput || !iterator.hasPendingItem ||
 		iterator.itemIndex != 0 || fieldCalls != 1 || source.nextCalls != 1 {
