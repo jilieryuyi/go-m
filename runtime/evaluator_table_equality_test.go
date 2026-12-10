@@ -467,3 +467,71 @@ func TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry(t *test
 		t.Fatal("completed cleanup retained equality-owned resources")
 	}
 }
+
+
+// P10-2048: cancellation may leave a resumable equality state owning nested
+// table cursors. If the caller abandons the comparison instead of retrying,
+// Close must release every cursor and the retained frame budget exactly once.
+func TestValueEqualityCloseAbandonsCanceledNestedTableComparison(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(19)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftIterator := &equalityCancelOnFirstRowIterator{row: row, cancel: cancel}
+	rightIterator := &equalityContextAwareIterator{row: row}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(left), TableValue(right))
+	ctx := NewEvaluationContextWithContext(host)
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first equality attempt = (%t, %v), want cancellation", equal, err)
+	}
+	if leftIterator.closed || rightIterator.closed {
+		t.Fatal("canceled resumable comparison closed its cursors before caller abandonment")
+	}
+	if state.pendingReservation == nil || state.pendingReservation.Bytes() == 0 {
+		t.Fatal("canceled comparison did not retain its frame reservation")
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("canceled comparison did not charge retained frame bytes")
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("Close abandoned comparison: %v", err)
+	}
+	if !leftIterator.closed || !rightIterator.closed {
+		t.Fatalf("abandoned cursors closed: left=%t right=%t, want both closed",
+			leftIterator.closed, rightIterator.closed)
+	}
+	if state.pending != nil || state.pendingReservation != nil {
+		t.Fatal("Close retained equality frames or reservation after abandoning comparison")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after abandoned comparison cleanup = %d, want 0", got)
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("repeated Close = %v, want idempotent success", err)
+	}
+	if leftIterator.closed != true || rightIterator.closed != true {
+		t.Fatal("repeated Close changed completed cursor state")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated Close = %d, want 0", got)
+	}
+}
