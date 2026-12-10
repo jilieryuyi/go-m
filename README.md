@@ -1,3 +1,4 @@
+- [P10-2108 — Temporal compatibility completion plan](docs/P10-2108.md)
 - [P10-2095 — Duplicate-heavy and deeply nested Record composition](docs/P10-2095.md)
 - [P10-2094 — Independent large Record merge oracle](docs/P10-2094.md)
 - [P10-2093 — Deterministic randomized Record merge parity](docs/P10-2093.md)
