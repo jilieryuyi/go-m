@@ -1,0 +1,101 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+// P10-1895 exercises the two Group iterator implementations as resource
+// owners, independently of the table validation wrappers around them.
+func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
+	closeFailure := errors.New("group upstream close failed")
+
+	t.Run("materialized lazy group", func(t *testing.T) {
+		source := &p8203GroupCloseSource{closeErr: closeFailure}
+		iterator := &groupLazyIterator{
+			source:       &Table{},
+			keys:         []string{"region"},
+			aggregations: []TableAggregation{{Name: "count"}},
+			comparer:     TextValue("comparer"),
+			inner:        source,
+			stats:        newTableExecutionStats(),
+			nodeID:       "group-node",
+		}
+
+		if err := iterator.Close(); !errors.Is(err, closeFailure) {
+			t.Fatalf("first Close()=%v, want upstream failure", err)
+		}
+		if err := iterator.Close(); !errors.Is(err, closeFailure) {
+			t.Fatalf("second Close()=%v, want cached upstream failure", err)
+		}
+		if !iterator.closed || iterator.inner != nil || iterator.source != nil ||
+			iterator.keys != nil || iterator.aggregations != nil ||
+			iterator.comparer.Kind() != KindInvalid || iterator.stats != nil ||
+			iterator.nodeID != "" {
+			t.Fatal("lazy Group iterator retained owned state after Close")
+		}
+		if source.closeCalls != 1 {
+			t.Fatalf("upstream Close calls=%d, want exactly one", source.closeCalls)
+		}
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, closeFailure) {
+			t.Fatalf("Next after Close=(%t,%v), want cached close failure", ok, err)
+		}
+	})
+
+	t.Run("local streaming group", func(t *testing.T) {
+		source := &p8203GroupCloseSource{closeErr: closeFailure}
+		iterator := &localGroupStreamingIterator{
+			inner:                    source,
+			inputColumns:             []TableColumn{{Name: "region"}},
+			keys:                     []string{"region"},
+			aggregations:             []TableAggregation{{Name: "count"}},
+			active:                   true,
+			activeKeys:               []Value{TextValue("North")},
+			activeRows:               []Value{TextValue("row")},
+			candidate:                TextValue("lookahead"),
+			hasCandidate:             true,
+			candidateKeys:            []Value{TextValue("South")},
+			candidateKeyIndex:        1,
+			candidateKeysReady:       true,
+			candidateCompareIndex:    1,
+			groupBoundary:            true,
+			aggregationSubtable:      &Table{},
+			aggregationFields:        []RecordField{{Name: "count", Value: NumberFromInt64(1)}},
+			aggregationIndex:         1,
+			pendingAggregationValue:  NumberFromInt64(2),
+			hasPendingAggregationValue: true,
+			completedResult:          TextValue("completed"),
+			resultReady:              true,
+			stats:                    newTableExecutionStats(),
+			nodeID:                   "local-group-node",
+		}
+
+		if err := iterator.Close(); !errors.Is(err, closeFailure) {
+			t.Fatalf("first Close()=%v, want upstream failure", err)
+		}
+		if err := iterator.Close(); !errors.Is(err, closeFailure) {
+			t.Fatalf("second Close()=%v, want cached upstream failure", err)
+		}
+		if !iterator.closed || iterator.inner != nil || iterator.inputColumns != nil ||
+			iterator.keys != nil || iterator.aggregations != nil ||
+			iterator.active || iterator.activeKeys != nil || iterator.activeRows != nil ||
+			iterator.candidate.IsValid() || iterator.hasCandidate ||
+			iterator.candidateKeys != nil || iterator.candidateKeyIndex != 0 ||
+			iterator.candidateKeysReady || iterator.candidateCompareIndex != 0 ||
+			iterator.groupBoundary || iterator.aggregationSubtable != nil ||
+			iterator.aggregationFields != nil || iterator.aggregationIndex != 0 ||
+			iterator.pendingAggregationValue.IsValid() || iterator.hasPendingAggregationValue ||
+			iterator.completedResult.IsValid() || iterator.resultReady ||
+			iterator.stats != nil || iterator.nodeID != "" {
+			t.Fatal("local streaming Group iterator retained owned state after Close")
+		}
+		if source.closeCalls != 1 {
+			t.Fatalf("upstream Close calls=%d, want exactly one", source.closeCalls)
+		}
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, closeFailure) {
+			t.Fatalf("Next after Close=(%t,%v), want cached close failure", ok, err)
+		}
+	})
+}
