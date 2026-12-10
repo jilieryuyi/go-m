@@ -833,7 +833,8 @@ func TestValuesEqualWithContextPreservesReadAndBothCleanupFailures(t *testing.T)
 		t.Fatal(err)
 	}
 
-	equal, gotErr := valuesEqualWithContext(TableValue(left), TableValue(right), NewEvaluationContext())
+	ctx := NewEvaluationContext()
+	equal, gotErr := valuesEqualWithContext(TableValue(left), TableValue(right), ctx)
 	if equal {
 		t.Fatal("equality returned true after a table read failure")
 	}
@@ -847,5 +848,8 @@ func TestValuesEqualWithContextPreservesReadAndBothCleanupFailures(t *testing.T)
 	}
 	if rightIterator.nextCalls != 0 || rightIterator.closeCalls != 1 {
 		t.Errorf("right iterator calls: Next=%d Close=%d, want Next=0 Close=1", rightIterator.nextCalls, rightIterator.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Errorf("retained bytes after non-resumable equality failure = %d, want 0", got)
 	}
 }
