@@ -871,7 +871,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			cleanupErr := fmt.Errorf("%s working set cleanup retry: %w", it.label, err)
+			cleanupErr := fmt.Errorf("%w: %s working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.label, err)
 			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 			return Value{}, false, cleanupErr
 		}
@@ -939,7 +939,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if transformErr != nil {
 			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, transformErr)
 			if releaseErr := workingSet.Release(); releaseErr != nil {
-				cleanupErr := fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr)
+				cleanupErr := fmt.Errorf("%w: %s working set cleanup: %w", ErrTableWorkingSetCleanup, it.label, releaseErr)
 				it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 				wrapped = errors.Join(wrapped, cleanupErr)
 			} else {
@@ -997,7 +997,7 @@ func (it *transformTableIterator) Close() error {
 		if err := it.workingSet.Release(); err != nil {
 			it.workingSetReleaseErr = appendTableIteratorCloseError(
 				it.workingSetReleaseErr,
-				fmt.Errorf("%s working set close cleanup: %w", it.label, err),
+				fmt.Errorf("%w: %s working set close cleanup: %w", ErrTableWorkingSetCleanup, it.label, err),
 			)
 		} else {
 			it.workingSet = nil
