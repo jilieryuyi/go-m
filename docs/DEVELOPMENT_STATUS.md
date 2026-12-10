@@ -870,3 +870,8 @@ P10-1942 CI follow-up: workflow #22476 completed with all five jobs failed (unit
 Replaced `Table.Group`'s raw temporary byte counter with an owned `tableWorkingSet`, propagating cleanup errors and preventing result publication when cleanup fails. Fixed a separate eager `SelectColumnsWithContext` working-set leak: its detached row/field-vector reservation is now released after output construction, with cleanup errors surfaced. The projection reservation helper now charges through the explicit working-set owner. Added `runtime/table_select_columns_working_set_test.go`. Details: `docs/P10-1943.md`. No local Go test/race/vet run is claimed.
 
 P10-1943 CI follow-up: workflow #22482 completed with all five jobs failed (unit tests, static analysis/race, lexer/parser fuzz campaigns, Unicode validation, and runner/artifact smoke). The jobs endpoint supplied no step details or log URLs, so the failure cause remains unknown. No passing validation is claimed.
+
+
+## P10-1944 — DuplicateColumn staging reservation rollback
+
+Changed Table.DuplicateColumn to propagate deferred staging-reservation cleanup errors through its named result, preserving failed reservation ownership for retry instead of silently discarding a refund failure. Added focused tests for output-schema reservation failure after successful staging reservation and for successful-path staging refund. Details: docs/P10-1944.md. No local Go test, race-detector, or vet run is claimed; CI must be inspected on the exact final commit.
