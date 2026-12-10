@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 )
@@ -9,6 +11,7 @@ type p1896SequenceCloseSource struct {
 	rows       []Value
 	nextIndex  int
 	closeCalls int
+	cancel     context.CancelFunc
 }
 
 func (it *p1896SequenceCloseSource) Next(*EvaluationContext) (Value, bool, error) {
@@ -17,6 +20,9 @@ func (it *p1896SequenceCloseSource) Next(*EvaluationContext) (Value, bool, error
 	}
 	row := it.rows[it.nextIndex]
 	it.nextIndex++
+	if it.nextIndex == 1 && it.cancel != nil {
+		it.cancel()
+	}
 	return row, true, nil
 }
 
@@ -81,5 +87,64 @@ func TestThreeNestedLocalGroupsCloseSourceExactlyOnceBeforeEOF(t *testing.T) {
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
 		t.Fatalf("Next after outer Close=(ok=%t, err=%v), want closed-iterator error", ok, err)
+	}
+}
+
+
+// P10-1897 verifies that a cancellation checkpoint in the source can be
+// discarded safely by closing the outermost iterator without retrying.
+func TestThreeNestedLocalGroupsCloseAfterSourceCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("C")}),
+	}
+	source := &p1896SequenceCloseSource{rows: rows, cancel: cancel}
+	input, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	level1, err := input.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level2, err := level1.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level3, err := level2.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := level3.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok ||
+		!errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("Next after source cancellation=(%t,%v), want context.Canceled", ok, nextErr)
+	}
+	if source.nextIndex != 1 {
+		t.Fatalf("source rows consumed=%d, want exactly one retained checkpoint", source.nextIndex)
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("source Close calls before outer Close=%d, want 0", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("outer Close after cancellation: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated outer Close after cancellation: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
+		t.Fatalf("Next after canceled iterator Close=(%t,%v), want closed error", ok, nextErr)
 	}
 }
