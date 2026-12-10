@@ -136,6 +136,11 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 		}
 		if temporal, ok := value.Temporal(); ok {
 			source, _ := temporal.Time()
+			// M converts a time-only value to date/datetime using OLE Automation
+			// date zero (1899-12-30), not Go's zero-date placeholder (year 1).
+			if temporal.Kind() == TemporalTime && target.Name != "time" {
+				source = time.Date(1899, time.December, 30, source.Hour(), source.Minute(), source.Second(), source.Nanosecond(), time.UTC)
+			}
 			switch target.Name {
 			case "date": converted, err := NewDate(source.Year(), source.Month(), source.Day()); if err != nil { return Value{}, err }; return TemporalValue(converted)
 			case "time": converted, err := NewTime(source.Hour(), source.Minute(), source.Second(), source.Nanosecond()); if err != nil { return Value{}, err }; return TemporalValue(converted)
