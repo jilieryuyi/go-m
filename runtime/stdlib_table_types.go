@@ -182,7 +182,7 @@ func convertColumnValueWithTemporalContext(value Value, target semantic.Type, cu
 		case "date": converted, err = ParseDateText(text, culture)
 		case "time": converted, err = ParseTimeText(text)
 		case "datetime": converted, err = ParseDateTimeText(text, culture)
-		case "datetimezone": converted, err = ParseDateTimeZoneText(text)
+		case "datetimezone": converted, err = ParseDateTimeZoneTextWithCultureAndContext(text, culture, temporalContext)
 		}
 		if err != nil { return Value{}, err }
 		return TemporalValue(converted)
