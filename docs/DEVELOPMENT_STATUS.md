@@ -929,3 +929,7 @@ P10-1952 follow-up audit also covered right-tail release, probe-key cancellation
 ## P10-1953 — Local streaming Group refund retry
 
 Audited the local Group streaming iterator's active-group and lookahead reservation lifecycle. Added fault-injection coverage proving that a failed ReleaseBytes at the completed-group boundary preserves the reservation owner, allows the already-completed output boundary to stand, and can be recovered by Close after byte-accounting repair. Repeated Close does not close the source twice. CI validation pending; no local test/race/vet run is claimed.
+
+## P10-1954 — Incremental Group and Distinct ownership audit (planned)
+
+Defined the next lifecycle-hardening scope after P10-1953: incremental Group accumulator finalization/cleanup ownership and Distinct retained-index transfer/close behavior. The acceptance matrix requires fault-injection coverage for joined failures, retryable ownership, cursor stability, and exactly-once upstream Close. This is a planned batch; no implementation or test pass is claimed yet. The latest P10-1953 push workflow (run 22572) failed all five jobs without exposing steps or logs, so its cause remains unknown. Details: docs/P10-1954.md.
