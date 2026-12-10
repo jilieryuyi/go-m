@@ -186,3 +186,73 @@ func TestDistinctCloseRetriesRetainedReservationRefund(t *testing.T) {
 		})
 	}
 }
+
+// P10-1955 covers both fused Filter/Project/Distinct wrappers. A failed
+// nested Distinct refund must remain retryable after the wrapper has closed.
+func TestFusedDistinctCloseRetriesReservationRefund(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, *retainedByteReservation) (TableRowIterator, *distinctTableIterator)
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) (TableRowIterator, *distinctTableIterator) {
+				it := &filterProjectDistinctTableIterator{
+					inner: source, names: []string{"id"}, predicates: []Value{TextValue("predicate")},
+					indexes: []int{0}, distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}}, fallback: []Value{TextValue("retained")},
+						resourceReservation: reservation,
+					},
+				}
+				return it, &it.distinct
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) (TableRowIterator, *distinctTableIterator) {
+				it := &filterThenProjectDistinctTableIterator{
+					inner: source, names: []string{"id"}, predicates: []Value{TextValue("predicate")},
+					indexes: []int{0}, distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}}, fallback: []Value{TextValue("retained")},
+						resourceReservation: reservation,
+					},
+				}
+				return it, &it.distinct
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+			reservation := newRetainedByteReservation(ctx)
+			if err := reservation.Reserve(128); err != nil { t.Fatal(err) }
+			source := &lifecycleTestIterator{}
+			iterator, distinct := builder.build(source, reservation)
+
+			if !ctx.releaseBytes(1) { t.Fatal("failed to prepare inconsistent byte ledger") }
+			firstErr := iterator.Close()
+			if firstErr == nil || !strings.Contains(firstErr.Error(), "Distinct retained resource release") {
+				t.Fatalf("first Close=%v, want nested Distinct refund failure", firstErr)
+			}
+			if distinct.resourceReservation != reservation || reservation.Bytes() != 128 {
+				t.Fatal("fused Close discarded or mutated the failed reservation")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after first attempt=%d, want exactly one", source.closeCalls)
+			}
+
+			if err := ctx.consumeBytes(1); err != nil { t.Fatal(err) }
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("second Close after ledger repair=%v, want successful refund", err)
+			}
+			if distinct.resourceReservation != nil || reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+				t.Fatalf("reservation not released: token=%v token-bytes=%d context-bytes=%d",
+					distinct.resourceReservation, reservation.Bytes(), ctx.BytesConsumed())
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after retry=%d, want exactly one", source.closeCalls)
+			}
+		})
+	}
+}
