@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 105
+const StandardLibraryVersion = 106
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -1103,6 +1103,17 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"DateTime.FromRecord": {[]string{"record"}, "datetime"},
 		"DateTimeZone.ToRecord": {[]string{"datetimezone"}, "record"},
 		"DateTimeZone.FromRecord": {[]string{"record"}, "datetimezone"},
+		"Time.Hour": {[]string{"time"}, "number"},
+		"Time.Minute": {[]string{"time"}, "number"},
+		"Time.Second": {[]string{"time"}, "number"},
+		"DateTime.Date": {[]string{"datetime"}, "date"},
+		"DateTime.Time": {[]string{"datetime"}, "time"},
+		"DateTimeZone.Date": {[]string{"datetimezone"}, "date"},
+		"DateTimeZone.Time": {[]string{"datetimezone"}, "time"},
+		"DateTimeZone.ZoneHours": {[]string{"datetimezone"}, "number"},
+		"DateTimeZone.ZoneMinutes": {[]string{"datetimezone"}, "number"},
+		"DateTimeZone.ToUtc": {[]string{"datetimezone"}, "datetimezone"},
+		"DateTimeZone.ToLocal": {[]string{"datetimezone"}, "datetimezone"},
 		"Date.DayOfWeek": {[]string{"date", "any"}, "number"},
 		"DateTime.From": {[]string{"any"}, "datetime"},
 		"Number.IsEven": {[]string{"number"}, "logical"},
