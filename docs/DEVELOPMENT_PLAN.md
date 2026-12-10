@@ -1,3 +1,12 @@
+# P10-2136 — Time-only conversion epoch semantics
+
+- [x] Use the M/OLE Automation epoch date 1899-12-30 when converting time to date.
+- [x] Apply the same epoch when converting time to datetime and datetimezone.
+- [x] Preserve the original clock fields and fractional seconds.
+- [x] Add table-level regression coverage for all affected targets.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning runner.
+- [ ] Define/inject a deterministic local-zone policy for DateTimeZone.From(date/time/datetime), rather than assuming host-local time.
+
 # P10-2135 — Table duration conversion consistency
 
 - [x] Reuse the shared Duration.From conversion routine in Table.TransformColumnTypes.
