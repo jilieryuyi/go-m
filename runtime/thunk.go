@@ -57,6 +57,7 @@ type EvaluationContext struct {
 	maxDepth    int
 	depth       int
 	postCancellationDeferrals int
+	temporalConversionContext TemporalConversionContext
 }
 
 // NewEvaluationContext creates an empty evaluation-chain context.
@@ -106,7 +107,27 @@ func NewEvaluationContextWithExecutionLimitsAndWork(hostContext context.Context,
 	return &EvaluationContext{
 		active: make(map[*Thunk]bool), hostContext: hostContext,
 		maxRows: maxRows, maxBytes: maxBytes, maxWork: maxWork, maxDepth: maxDepth,
+		temporalConversionContext: DefaultTemporalConversionContext(),
 	}
+}
+
+// NewEvaluationContextWithTemporalConversionContext creates an evaluation
+// context with an explicit temporal conversion policy. The policy is immutable
+// for the lifetime of the evaluation and is inherited by every nested native
+// call that receives this context.
+func NewEvaluationContextWithTemporalConversionContext(hostContext context.Context, temporalContext TemporalConversionContext) *EvaluationContext {
+	result := NewEvaluationContextWithContext(hostContext)
+	result.temporalConversionContext = temporalContext
+	return result
+}
+
+// TemporalConversionContext returns this evaluation's immutable temporal
+// conversion policy. A nil evaluation context uses the deterministic UTC default.
+func (c *EvaluationContext) TemporalConversionContext() TemporalConversionContext {
+	if c == nil {
+		return DefaultTemporalConversionContext()
+	}
+	return c.temporalConversionContext
 }
 
 // ByteLimit reports the maximum number of bytes this evaluation may account for.
