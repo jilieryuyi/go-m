@@ -1289,3 +1289,9 @@ The previous Actions run (48494507836) reported all jobs failed, but its downloa
 Added a nested cleanup regression with two independent retained-byte reservations: one owned by the Group child and one by the outer streaming Join. The test corrupts the aggregate ledger so both refunds fail during the first root Close, verifies both reservation tokens remain reachable and the completed Distinct/source cleanup is detached exactly once, then repairs the ledger and retries from Join. The retry must release both owners, clear the transitive cleanup-pending state, and leave the context byte count at zero.
 
 Validation pending: regression committed; GitHub Actions job logs for the prior runs were unavailable (GitHub returned BlobNotFound), so their failure causes remain undiagnosed. No local Go test/race/vet/fuzz pass is claimed.
+
+## P10-2009 — Phased recovery of independent nested reservations
+
+Strengthened the P10-2008 multi-owner regression to repair the two owners in separate phases. After both refunds fail, the test repairs only Group's 112-byte reservation and retries Join.Close. Group must then finish and detach, while Join retains its still-failing 96-byte index reservation. A final independent repair must release the Join owner without re-closing the already-completed source. This verifies partial progress across cleanup layers rather than requiring all ledgers to recover simultaneously.
+
+Validation pending: the test is committed, but the repository's Actions log download endpoint currently returns BlobNotFound for completed jobs. All five jobs in the latest run reported failure, and the cause cannot yet be diagnosed from the available metadata. No local Go test/race/vet/fuzz pass is claimed.
