@@ -1,3 +1,4 @@
+- [P10-1883 — Seeded Expand terminal lifecycle sequence](docs/P10-1883.md)
 - [P10-1882 — Mixed failures across Expand-owned iterators](docs/P10-1882.md)
 - [P10-1881 — Nested iterator wrapper error propagation](docs/P10-1881.md)
 - [P10-1880 — EOF and panic-boundary lifecycle consistency](docs/P10-1880.md)
