@@ -4065,3 +4065,81 @@ func TestDistinctIteratorCloseRetriesFailedResourceRefund(t *testing.T) {
 		})
 	}
 }
+type completedDiagnosticCloseIterator struct { cause error; calls int }
+func (it *completedDiagnosticCloseIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
+func (it *completedDiagnosticCloseIterator) Close() error { it.calls++; return it.cause }
+func (it *completedDiagnosticCloseIterator) tableIteratorCleanupPending() bool { return false }
+
+
+type wrapperRetryCloseIterator struct {
+	calls int
+	failures int
+	cause error
+}
+
+func (it *wrapperRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *wrapperRetryCloseIterator) Close() error {
+	it.calls++
+	if it.calls <= it.failures {
+		return it.cause
+	}
+	return nil
+}
+
+func (it *wrapperRetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.calls <= it.failures
+}
+
+func TestNestedFilterWrappersRetryChildCleanupWithoutStaleErrors(t *testing.T) {
+	cleanupErr := errors.New("nested source cleanup pending")
+	source := &wrapperRetryCloseIterator{failures: 1, cause: cleanupErr}
+	validating := &validatingTableIterator{inner: source}
+	fused := &fusedFilterTableIterator{inner: validating}
+	outer := &filterTableIterator{inner: fused}
+
+	if err := outer.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("first outer Close() = %v, want nested cleanup error", err)
+	}
+	if !outer.tableIteratorCleanupPending() || !fused.tableIteratorCleanupPending() ||
+		!validating.tableIteratorCleanupPending() {
+		t.Fatal("nested wrappers lost ownership while source cleanup remained pending")
+	}
+
+	if err := outer.Close(); err != nil {
+		t.Fatalf("second outer Close() = %v, want recovered cleanup without stale errors", err)
+	}
+	if outer.tableIteratorCleanupPending() || fused.tableIteratorCleanupPending() ||
+		validating.tableIteratorCleanupPending() {
+		t.Fatal("nested wrappers retained ownership after source cleanup succeeded")
+	}
+	if source.calls != 2 {
+		t.Fatalf("source Close calls = %d, want exactly 2", source.calls)
+	}
+	if err := outer.Close(); err != nil {
+		t.Fatalf("idempotent outer Close() = %v, want nil", err)
+	}
+	if source.calls != 2 {
+		t.Fatalf("idempotent Close replayed source cleanup: calls=%d", source.calls)
+	}
+}
+
+func TestWrapperPreservesCompletedChildCloseDiagnostic(t *testing.T) {
+	closeErr := errors.New("source closed with diagnostic")
+	source := &wrapperRetryCloseIterator{failures: 0, cause: closeErr}
+	// A completed child may return a diagnostic; it must be detached, while
+	// the diagnostic remains visible on every subsequent Close.
+	child := &completedDiagnosticCloseIterator{cause: closeErr}
+	wrapper := &filterTableIterator{inner: child}
+	if err := wrapper.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close() = %v, want completed child diagnostic", err)
+	}
+	if wrapper.tableIteratorCleanupPending() {
+		t.Fatal("wrapper retained a child whose cleanup was already complete")
+	}
+	if err := wrapper.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("repeated Close() = %v, want preserved historical diagnostic", err)
+	}
+}
