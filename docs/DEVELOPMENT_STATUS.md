@@ -1,3 +1,5 @@
+P10-2119: generalized Date.StartOfMonth/EndOfMonth/StartOfYear/EndOfYear to preserve Date, DateTime, and DateTimeZone kinds. DateTime and DateTimeZone end boundaries now use 23:59:59.9999999 in the input location; Date inputs retain date-only results. Added month/year boundary tests for DateTime and a negative-offset DateTimeZone. Validation is pending because recent Actions runs fail before runner assignment; no local Go execution is available. Details: docs/P10-2119.md.
+
 P10-2107 CI refresh: latest run `48665197205` again failed all five jobs before runner assignment (`runner_id=0`, zero steps). No Go command ran; source-level validation remains unavailable.
 
 P10-2107 CI follow-up: run `48665103013` failed all five jobs before runner assignment (`runner_id=0`, zero steps). Go tests, static analysis, and race detection did not execute; this is infrastructure evidence, not a source-level test result. Details: `docs/P10-2107.md`.
