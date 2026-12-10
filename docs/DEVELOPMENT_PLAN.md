@@ -3,7 +3,7 @@
 - [x] Construct two levels of generated Lists ending in independent lazy Tables.
 - [x] Cancel between left and right Table cursor reads.
 - [x] Resume Equality with a fresh EvaluationContext.
-- [x] Verify generated callbacks are not replayed.
+- [x] Verify generated callbacks are not replayed for an already-produced index.
 - [x] Verify buffered Table row is not reread and both cursors close exactly once.
 - [x] Verify Equality frame reservation is released at completion.
 - [ ] Run focused test, full unit suite, race detector, and vet on a functioning Go runner.
