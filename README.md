@@ -1,3 +1,4 @@
+- [P10-1900 — Repeated cancellation across Join, Distinct, and streaming Group](docs/P10-1900.md)
 - [P10-1899 — Partial nested Group budget handoff recovery](docs/P10-1899.md)
 - [P10-1898 — Nested Group retained-budget transfer](docs/P10-1898.md)
 - [P10-1897 — Nested Group cancellation followed by early Close](docs/P10-1897.md)
