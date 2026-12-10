@@ -126,3 +126,46 @@ func TestGroupIteratorsRetryPendingChildCleanupWithoutStaleErrors(t *testing.T) 
 		})
 	}
 }
+
+func TestGroupDistinctNestedCleanupRetriesAcrossOwnershipLayers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "lazy group over distinct",
+			wrap: func(source TableRowIterator) TableRowIterator {
+				return &groupLazyIterator{inner: &distinctTableIterator{inner: source}}
+			},
+		},
+		{
+			name: "streaming group over distinct",
+			wrap: func(source TableRowIterator) TableRowIterator {
+				return &localGroupStreamingIterator{inner: &distinctTableIterator{inner: source}}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cleanupErr := errors.New("deep Group-Distinct cleanup pending")
+			source := &wrapperRetryCloseIterator{failures: 1, cause: cleanupErr}
+			iterator := tc.wrap(source)
+			state := iterator.(tableIteratorCleanupState)
+
+			if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+				t.Fatalf("first Close() = %v, want nested cleanup error", err)
+			}
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("outer Group dropped nested Distinct ownership before source cleanup")
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("retry Close() = %v, want complete nested cleanup", err)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("outer Group retained nested ownership after successful cleanup")
+			}
+			if source.calls != 2 {
+				t.Fatalf("source Close calls = %d, want 2", source.calls)
+			}
+		})
+	}
+}
