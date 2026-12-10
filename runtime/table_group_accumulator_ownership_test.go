@@ -596,3 +596,53 @@ func TestTableAccumulatorOwnershipRegistryRejectsPointerUnsafePointerAliases(t *
 		}
 	})
 }
+
+// A failing accumulator Close and a failing Group working-set refund are
+// independent cleanup failures. GroupIncremental must preserve both causes
+// while honoring the accumulator contract that Close is invoked exactly once.
+type dualCleanupFailureAccumulator struct {
+	ownershipTrackingAccumulator
+	context *EvaluationContext
+	closeErr error
+}
+
+func (a *dualCleanupFailureAccumulator) Close() error {
+	a.closeCalls++
+	if a.context != nil {
+		// Deliberately corrupt the aggregate ledger by one byte so the
+		// invocation-owned working-set token cannot refund successfully.
+		a.context.releaseBytes(1)
+	}
+	return a.closeErr
+}
+
+func TestGroupIncrementalJoinsAccumulatorAndWorkingSetCleanupFailures(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("only")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeErr := errors.New("accumulator close failure")
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	acc := &dualCleanupFailureAccumulator{context: ctx, closeErr: closeErr}
+
+	result, gotErr := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "value",
+		InitialRetainedBytes: 64,
+		NewAccumulator: func() TableAccumulator { return acc },
+	}}, GroupKindGlobal)
+
+	if result != nil {
+		t.Fatalf("result=%#v, want nil when cleanup is incomplete", result)
+	}
+	if !errors.Is(gotErr, closeErr) {
+		t.Fatalf("error=%v, want accumulator Close cause", gotErr)
+	}
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "working-set release") {
+		t.Fatalf("error=%v, want working-set refund failure too", gotErr)
+	}
+	if acc.closeCalls != 1 {
+		t.Fatalf("accumulator Close calls=%d, want exactly once despite its error", acc.closeCalls)
+	}
+}
