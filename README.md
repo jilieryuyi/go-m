@@ -1,3 +1,4 @@
+- [P10-2073 — Metadata compatibility and evaluation-context propagation](docs/P10-2073.md)
 - [P10-2072 — Implement metadata record merge semantics](docs/P10-2072.md)
 - [P10-2071 — Apply Section and member attributes as runtime metadata](docs/P10-2071.md)
 - [P10-2070 — Associate lazy failures with section-member identity](docs/P10-2070.md)
