@@ -151,3 +151,85 @@ func TestStreamJoinTailCleanupRetryDoesNotBecomeTerminal(t *testing.T) {
 		t.Fatalf("Next after successful cleanup retry = (ok=%t, err=%v), want EOF", ok, nextErr)
 	}
 }
+
+
+// P10-1961 expands the Join cleanup matrix to every independently owned
+// reservation. A failed early refund must not prevent later owners from being
+// released, and a subsequent Close must retry only the owners still live.
+func TestStreamJoinCloseAttemptsEveryReservationAndRetriesOnlyFailures(t *testing.T) {
+	contexts := []*EvaluationContext{
+		NewEvaluationContextWithLimits(nil, 10, 1024), // build snapshot
+		NewEvaluationContextWithLimits(nil, 10, 1024), // probe-key cache
+		NewEvaluationContextWithLimits(nil, 10, 1024), // pending output
+		NewEvaluationContextWithLimits(nil, 10, 1024), // hash index
+		NewEvaluationContextWithLimits(nil, 10, 1024), // match tracking
+	}
+	reservations := make([]*retainedByteReservation, len(contexts))
+	for i, ctx := range contexts {
+		reservations[i] = newRetainedByteReservation(ctx)
+		if err := reservations[i].Reserve(int64(16 + i)); err != nil {
+			t.Fatalf("reserve owner %d: %v", i, err)
+		}
+	}
+	// Damage two different ledgers so both early cleanup attempts fail.
+	for _, i := range []int{0, 1} {
+		if !contexts[i].releaseBytes(int64(16 + i)) {
+			t.Fatalf("failed to inject accounting inconsistency for owner %d", i)
+		}
+	}
+	left := &joinCloseErrorIterator{}
+	iterator := &streamJoinIterator{
+		left: left,
+		materializedRightReservation: reservations[0],
+		fallbackLeftKeyValuesReservation: reservations[1],
+		outputReservation: reservations[2],
+		indexReservation: reservations[3],
+		matchTrackingReservation: reservations[4],
+	}
+	firstErr := iterator.Close()
+	if firstErr == nil {
+		t.Fatal("first Close unexpectedly succeeded with two damaged ledgers")
+	}
+	if iterator.materializedRightReservation != reservations[0] ||
+		iterator.fallbackLeftKeyValuesReservation != reservations[1] {
+		t.Fatal("failed reservation owners were not retained for retry")
+	}
+	for _, i := range []int{2, 3, 4} {
+		if reservations[i] != nil && reservations[i].Bytes() != 0 {
+			t.Fatalf("successful owner %d retained %d bytes", i, reservations[i].Bytes())
+		}
+		if contexts[i].BytesConsumed() != 0 {
+			t.Fatalf("successful owner %d left %d context bytes", i, contexts[i].BytesConsumed())
+		}
+	}
+	if left.calls != 1 {
+		t.Fatalf("upstream Close calls after first attempt=%d, want 1", left.calls)
+	}
+
+	for _, i := range []int{0, 1} {
+		if err := contexts[i].consumeBytes(int64(16 + i)); err != nil {
+			t.Fatalf("repair owner %d ledger: %v", i, err)
+		}
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry after ledger repair: %v", err)
+	}
+	for i, reservation := range reservations {
+		if reservation.Bytes() != 0 {
+			t.Fatalf("owner %d retains %d bytes after retry", i, reservation.Bytes())
+		}
+		if contexts[i].BytesConsumed() != 0 {
+			t.Fatalf("owner %d context retains %d bytes after retry", i, contexts[i].BytesConsumed())
+		}
+	}
+	if iterator.materializedRightReservation != nil ||
+		iterator.fallbackLeftKeyValuesReservation != nil ||
+		iterator.outputReservation != nil ||
+		iterator.indexReservation != nil ||
+		iterator.matchTrackingReservation != nil {
+		t.Fatal("successful retry left a reservation owner attached to Join")
+	}
+	if left.calls != 1 {
+		t.Fatalf("upstream Close calls after retry=%d, want exactly once", left.calls)
+	}
+}
