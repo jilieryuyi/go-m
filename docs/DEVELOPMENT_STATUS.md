@@ -765,3 +765,8 @@ Added an M-source concurrency regression running two independent iterators over 
 ## P10-1873 — Nested Expand byte-budget isolation
 
 Added an M-source regression with two independent NestedJoin/Expand consumers using different EvaluationContexts. One consumer fails a 48-byte working-set reservation with a 47-byte budget, must retain no partial charge, then retries successfully with a fresh context while its sibling independently advances. This covers budget isolation, retryability, cursor independence, and EOF. Details: `docs/P10-1873.md`. Local Go tests, race detector, and vet were not run; no CI pass is claimed.
+
+
+## P10-1926 — Retained-byte refund safety
+
+Hardened `EvaluationContext.releaseBytes` so an oversized refund cannot reset aggregate byte usage and erase charges belonging to other retained-resource owners. Added a regression test covering oversized refund rejection, subsequent budget admission, and exact refund. Details: `docs/P10-1926.md`. GitHub Actions has not yet reported a run for the test commit; local Go tests, race detector, and vet were not run, so no passing validation is claimed.
