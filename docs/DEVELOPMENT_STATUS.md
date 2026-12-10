@@ -1036,3 +1036,10 @@ Validation pending: tests have not been run locally; no CI pass is claimed.
 Audited all concrete tableIteratorCleanupState implementations in iterator core, pipeline fusion, and lazy Group. Added TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose, covering twelve iterator types and their direct-child / WorkingSet / retained-reservation ownership. Each case verifies pending state before Close and completed state after successful cleanup.
 
 CI follow-up: P10-1967's Go workflow failed on both the initial attempt and rerun. All five jobs failed before recording any steps (runner_id=0, empty step lists); log download returned BlobNotFound. The available evidence does not identify a source/test failure. Local test/race/vet execution remains unclaimed.
+
+
+## P10-1969 — Retryable resource errors separated from terminal diagnostics
+
+Fixed stale retained-reservation release errors in Distinct, Project-Distinct, both fused Filter/Project/Distinct iterators, and local streaming Group. Retryable reservation refund failures are no longer folded into permanent terminal/child-close diagnostics; local Group now tracks reservationReleaseErr independently. Added TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics across five iterator families, including ledger repair and no-child-callback-replay assertions.
+
+Validation pending: regression tests are committed but not run locally. The previous GitHub Actions run failed before recording steps; no test/race/vet/fuzz pass is claimed.
