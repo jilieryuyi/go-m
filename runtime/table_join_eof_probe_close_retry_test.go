@@ -1,0 +1,85 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+type p1979EOFProbeCloseIterator struct {
+	nextCalls int
+	closeCalls int
+	pending bool
+	closeFailure error
+	failures int
+}
+
+func (it *p1979EOFProbeCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, nil
+}
+
+func (it *p1979EOFProbeCloseIterator) Close() error {
+	it.closeCalls++
+	if it.failures > 0 {
+		it.failures--
+		return it.closeFailure
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p1979EOFProbeCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-1979 guards the EOF handoff: a probe iterator whose Close still owns
+// resources must remain attached to Join so an explicit outer Close can retry.
+func TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending(t *testing.T) {
+	closeFailure := errors.New("P10-1979 probe EOF cleanup remains pending")
+	probe := &p1979EOFProbeCloseIterator{
+		pending: true,
+		closeFailure: closeFailure,
+		failures: 2,
+	}
+	iterator := &streamJoinIterator{
+		left: probe,
+		initialized: true,
+		kind: JoinKindInner,
+	}
+
+	state, ok := TableRowIterator(iterator).(tableIteratorCleanupState)
+	if !ok || !state.tableIteratorCleanupPending() {
+		t.Fatal("Join should report the attached probe owner before EOF")
+	}
+
+	_, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(nextErr, closeFailure) {
+		t.Fatalf("EOF Next=(%t,%v), want probe cleanup failure", hasRow, nextErr)
+	}
+	if probe.nextCalls != 1 {
+		t.Fatalf("probe Next calls=%d, want exactly one EOF observation", probe.nextCalls)
+	}
+	if probe.closeCalls != 2 {
+		t.Fatalf("probe Close calls after EOF/deferred cleanup=%d, want 2", probe.closeCalls)
+	}
+	if iterator.left != probe || !probe.pending || !state.tableIteratorCleanupPending() {
+		t.Fatal("Join discarded the probe owner while its cleanup remained pending")
+	}
+
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("explicit Close retry=%v, want preserved historical cleanup diagnostic", err)
+	}
+	if probe.closeCalls != 3 || probe.pending {
+		t.Fatalf("probe Close calls=%d pending=%t, want 3/false", probe.closeCalls, probe.pending)
+	}
+	if iterator.left != nil || state.tableIteratorCleanupPending() {
+		t.Fatal("Join retained probe ownership after cleanup completed")
+	}
+
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("repeated Close=%v, want stable historical diagnostic", err)
+	}
+	if probe.closeCalls != 3 {
+		t.Fatalf("repeated Close replayed probe callback: calls=%d, want 3", probe.closeCalls)
+	}
+}
