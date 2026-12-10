@@ -83,8 +83,18 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		return stdlibFunction(name,[]string{"date","amount"},nil,func(a []Value,_ *EvaluationContext)(Value,error){
 			t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDate{return Value{},ErrTypeMismatch}
 			n,ok:=a[1].Number();if !ok||!n.IsInt()||!n.Num().IsInt64(){return Value{},fmt.Errorf("%s amount must be an int64 integer",name)}
-			base,_:=t.Time(); amount:=int(n.Num().Int64())
-			switch unit {case "days":base=base.AddDate(0,0,amount);case "months":base=base.AddDate(0,amount,0);case "years":base=base.AddDate(amount,0,0)}
+			base,_:=t.Time(); amount64:=n.Num().Int64()
+			if (unit=="months" && (amount64 < -120000 || amount64 > 120000)) || (unit=="years" && (amount64 < -9999 || amount64 > 9999)) || (unit=="days" && (amount64 < -3652058 || amount64 > 3652058)) { return Value{},fmt.Errorf("%s amount is outside supported date range",name) }
+			switch unit {
+			case "days": base=base.AddDate(0,0,int(amount64))
+			case "months":
+				target:=time.Date(base.Year(),base.Month()+time.Month(amount64),1,0,0,0,0,time.UTC)
+				last:=time.Date(target.Year(),target.Month()+1,0,0,0,0,0,time.UTC).Day()
+				day:=base.Day();if day>last{day=last};base=time.Date(target.Year(),target.Month(),day,0,0,0,0,time.UTC)
+			case "years":
+				year:=base.Year()+int(amount64);month:=base.Month();day:=base.Day()
+				last:=time.Date(year,month+1,0,0,0,0,0,time.UTC).Day();if day>last{day=last};base=time.Date(year,month,day,0,0,0,0,time.UTC)
+			}
 			result,err:=NewDate(base.Year(),base.Month(),base.Day());if err!=nil{return Value{},err};return TemporalValue(result)
 		})
 	}
