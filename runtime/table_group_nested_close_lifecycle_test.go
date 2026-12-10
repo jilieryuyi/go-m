@@ -329,7 +329,10 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	for i, reservation := range []*retainedByteReservation{
 		outer.retainedReservation, middle.retainedReservation, inner.retainedReservation,
 	} {
-		if reservation == nil || reservation.Context() != retry {
+		if reservation == nil {
+			t.Fatalf("layer %d reservation disappeared during recovery", i)
+		}
+		if reservation.Context() != retry {
 			t.Fatalf("layer %d owner after recovery=%p, want retry context %p", i, reservation.Context(), retry)
 		}
 	}
