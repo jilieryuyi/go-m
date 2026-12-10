@@ -425,6 +425,7 @@ type projectFilterTableIterator struct {
 	terminalErr error
 	closed bool
 	workingSet *tableWorkingSet
+	workingSetReleaseErr error
 }
 func (it *projectFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -436,7 +437,7 @@ func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Durat
 
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	// A prior projection may have completed but failed to refund its temporary
@@ -467,9 +468,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					it.terminalErr = closeErr
-					return Value{}, false, it.terminalErr
-				}
+				it.terminalErr = tableIteratorClosedError(it.terminalErr, it.closeErr)
+				return Value{}, false, errors.Join(it.terminalErr, it.workingSetReleaseErr)
+			}
 				return Value{}, false, nil
 			}
 			it.pendingRow = row
@@ -550,75 +551,39 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 
 
 func (it *projectFilterTableIterator) fail(err error) error {
-	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	_ = it.Close()
+	if it.closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr)) }
 	it.terminalErr = err
-	return err
+	return errors.Join(err, it.workingSetReleaseErr)
 }
 
 func (it *projectFilterTableIterator) Close() error {
-	if it.closed {
-		if it.workingSet != nil {
-			if err := it.workingSet.Release(); err != nil {
-				return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), fmt.Errorf("Table.SelectColumns working set close cleanup retry: %w", err))
-			}
-			it.workingSet = nil
-		}
-		return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	if !it.closed {
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.pendingProjected = Value{}
+		it.hasPendingProjected = false
+		it.pendingProjectionFields = nil
+		it.projectionCursor = 0
+		it.predicateCursor = 0
+		it.pendingKeep = false
+		it.hasPendingKeep = false
+		it.names = nil
+		it.predicates = nil
+		it.indexes = nil
+		it.stats = nil
+		it.nodeIDs = nil
+		closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 	}
-	it.pendingRow = Value{}
-	it.hasPendingRow = false
-	it.pendingProjected = Value{}
-	it.hasPendingProjected = false
-	it.pendingProjectionFields = nil
-	it.projectionCursor = 0
-	it.predicateCursor = 0
-	it.pendingKeep = false
-	it.hasPendingKeep = false
-	it.names = nil
-	it.predicates = nil
-	it.indexes = nil
-	it.stats = nil
-	it.nodeIDs = nil
-	var cleanupErr error
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			cleanupErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
+			it.workingSetReleaseErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
 		} else {
 			it.workingSet = nil
+			it.workingSetReleaseErr = nil
 		}
 	}
-	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	if cleanupErr != nil {
-		it.closeErr = errors.Join(it.closeErr, cleanupErr)
-	}
-	return errors.Join(cleanupErr, closeErr)
-}
-
-// filterProjectTableIterator fuses source-row filtering followed by projection.
-// Predicates see the complete input row; only surviving rows are projected.
-type filterProjectTableIterator struct {
-	inner TableRowIterator
-	predicates []Value
-	indexes []int
-	names []string
-	outputNames []string
-	stats *TableExecutionStats
-	nodeIDs map[string]string
-
-	// Retain the source row across transient predicate/projection failures.
-	// The source cursor has already advanced when Next returns such an error.
-	pendingRow Value
-	hasPendingRow bool
-	pendingProjectionFields []RecordField
-	projectionCursor int
-	predicateCursor int
-	pendingKeep bool
-	hasPendingKeep bool
-	closeErr error
-	terminalErr error
-	closed bool
-	workingSet *tableWorkingSet
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -630,7 +595,7 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.workingSet != nil {
@@ -661,9 +626,9 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					it.terminalErr = closeErr
-					return Value{}, false, it.terminalErr
-				}
+				it.terminalErr = tableIteratorClosedError(it.terminalErr, it.closeErr)
+				return Value{}, false, errors.Join(it.terminalErr, it.workingSetReleaseErr)
+			}
 				return Value{}, false, nil
 			}
 			it.pendingRow = row
@@ -755,72 +720,42 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 }
 func (it *filterProjectTableIterator) finish(err error) error {
-	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	_ = it.Close()
+	if it.closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr)) }
 	it.terminalErr = err
-	return err
+	return errors.Join(err, it.workingSetReleaseErr)
 }
 
 func (it *filterProjectTableIterator) Close() error {
-	if it.closed {
-		if it.workingSet != nil {
-			if err := it.workingSet.Release(); err != nil {
-				return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), fmt.Errorf("Table.SelectColumns working set close cleanup retry: %w", err))
-			}
-			it.workingSet = nil
-		}
-		return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	if !it.closed {
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.pendingProjectionFields = nil
+		it.projectionCursor = 0
+		it.predicateCursor = 0
+		it.pendingKeep = false
+		it.hasPendingKeep = false
+		it.predicates = nil
+		it.indexes = nil
+		it.names = nil
+		it.outputNames = nil
+		it.stats = nil
+		it.nodeIDs = nil
+		closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 	}
-	it.pendingRow = Value{}
-	it.hasPendingRow = false
-	it.pendingProjectionFields = nil
-	it.projectionCursor = 0
-	it.predicateCursor = 0
-	it.pendingKeep = false
-	it.hasPendingKeep = false
-	it.predicates = nil
-	it.indexes = nil
-	it.names = nil
-	it.outputNames = nil
-	it.stats = nil
-	it.nodeIDs = nil
-	var cleanupErr error
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			cleanupErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
+			it.workingSetReleaseErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
 		} else {
 			it.workingSet = nil
+			it.workingSetReleaseErr = nil
 		}
 	}
-	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	if cleanupErr != nil { it.closeErr = errors.Join(it.closeErr, cleanupErr) }
-	return errors.Join(cleanupErr, closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
-
-type transformTableIterator struct {
-	inner TableRowIterator
-	transform func(Value, *EvaluationContext) (Value, error)
-	index int
-	label string
-	stats *TableExecutionStats
-
-	// The upstream cursor has already advanced when a row transformation
-	// fails. Keep that row until the callback succeeds so transient context
-	// failures can be retried with a fresh EvaluationContext without dropping
-	// input. The source row is charged only by the upstream iterator.
-	pendingRow Value
-	hasPendingRow bool
-	pendingResult Value
-	hasPendingResult bool
-	closeErr error
-	terminalErr error
-	closed bool
-	workingSet *tableWorkingSet
-}
-
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.workingSet != nil {
@@ -845,8 +780,8 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 		if !ok {
 			if closeErr := it.Close(); closeErr != nil {
-				it.terminalErr = closeErr
-				return Value{}, false, it.terminalErr
+				it.terminalErr = tableIteratorClosedError(it.terminalErr, it.closeErr)
+				return Value{}, false, errors.Join(it.terminalErr, it.workingSetReleaseErr)
 			}
 			return Value{}, false, nil
 		}
@@ -900,44 +835,32 @@ func (it *transformTableIterator) fail(err error) error {
 	return it.finish(err)
 }
 func (it *transformTableIterator) finish(err error) error {
-	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	_ = it.Close()
+	if it.closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr)) }
 	it.terminalErr = err
-	return err
+	return errors.Join(err, it.workingSetReleaseErr)
 }
 func (it *transformTableIterator) Close() error {
-	if it.closed {
-		if it.workingSet != nil {
-			if err := it.workingSet.Release(); err != nil {
-				return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), fmt.Errorf("%s working set close cleanup retry: %w", it.label, err))
-			}
-			it.workingSet = nil
-		}
-		return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	if !it.closed {
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.pendingResult = Value{}
+		it.hasPendingResult = false
+		// Transform closures can capture the full evaluation environment.
+		it.transform = nil
+		it.stats = nil
+		closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 	}
-	it.pendingRow = Value{}
-	it.hasPendingRow = false
-	it.pendingResult = Value{}
-	it.hasPendingResult = false
-	// Transform closures can capture the full evaluation environment.
-	it.transform = nil
-	it.stats = nil
-	var cleanupErr error
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			cleanupErr = fmt.Errorf("%s working set close cleanup: %w", it.label, err)
+			it.workingSetReleaseErr = fmt.Errorf("%s working set close cleanup: %w", it.label, err)
 		} else {
 			it.workingSet = nil
+			it.workingSetReleaseErr = nil
 		}
 	}
-	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	if cleanupErr != nil { it.closeErr = errors.Join(it.closeErr, cleanupErr) }
-	return errors.Join(cleanupErr, closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
-
-// NewLazyTable creates a table backed by a repeatable row-iterator factory.
-// Schema validation occurs at construction; each produced row is validated
-// against that schema when consumed.
 func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
 	if factory == nil { return nil, fmt.Errorf("table iterator factory must not be nil") }
 	if _, err := NewTable(columns, nil); err != nil { return nil, err }
