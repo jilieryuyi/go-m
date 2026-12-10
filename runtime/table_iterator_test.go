@@ -4003,3 +4003,65 @@ func TestTableToRecordsSharesImmutableRowsWithoutCopying(t *testing.T) {
 	if !ok { t.Fatal("ToRecords did not return a materialized list") }
 	if &items[0] == &table.rows[0] { t.Fatal("List exposed the shared backing array") }
 }
+
+
+func TestDistinctIteratorCloseRetriesFailedResourceRefund(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		make func(*countingTableIterator, *retainedByteReservation) TableRowIterator
+	}{
+		{
+			name: "distinct",
+			make: func(source *countingTableIterator, reservation *retainedByteReservation) TableRowIterator {
+				return &distinctTableIterator{inner: source, resourceReservation: reservation}
+			},
+		},
+		{
+			name: "project distinct",
+			make: func(source *countingTableIterator, reservation *retainedByteReservation) TableRowIterator {
+				return &projectDistinctTableIterator{
+					inner: source,
+					distinct: distinctTableIterator{resourceReservation: reservation},
+				}
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContext()
+			const retainedBytes int64 = 48
+			reservation := newRetainedByteReservation(ctx)
+			if err := reservation.Reserve(retainedBytes); err != nil {
+				t.Fatal(err)
+			}
+			if !ctx.releaseBytes(retainedBytes) {
+				t.Fatal("failed to arrange aggregate-ledger mismatch")
+			}
+			source := &countingTableIterator{}
+			iterator := test.make(source, reservation)
+
+			firstErr := iterator.Close()
+			if firstErr == nil || !strings.Contains(firstErr.Error(), "release") {
+				t.Fatalf("first Close error=%v, want retained-resource refund failure", firstErr)
+			}
+			if reservation.Bytes() != retainedBytes || reservation.Context() != ctx {
+				t.Fatal("failed Close discarded reservation ownership")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+			}
+
+			if err := ctx.consumeBytes(retainedBytes); err != nil {
+				t.Fatalf("restore aggregate ledger for retry: %v", err)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close retry: %v", err)
+			}
+			if reservation.Bytes() != 0 || reservation.Context() != nil {
+				t.Fatal("successful Close retry did not release reservation")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after retry=%d, want still 1", source.closeCalls)
+			}
+		})
+	}
+}
