@@ -1314,3 +1314,32 @@ func TestGeneralizedIdentifierPreservesSpellingInRecordTypes(t *testing.T) {
 		}
 	}
 }
+
+
+func TestSectionRejectsDuplicateMemberNamesAcrossSharedDeclarations(t *testing.T) {
+	source := "section S; Value = 1; shared Value = 2;"
+	program, diagnostics := Parse(source)
+	if len(program.Sections) != 1 || len(program.Sections[0].Members) != 2 {
+		t.Fatalf("parsed section = %#v, want both declarations preserved for diagnostics", program.Sections)
+	}
+	if len(diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want exactly one duplicate-member diagnostic", diagnostics)
+	}
+	if diagnostics[0].Message != `duplicate section member "Value"` {
+		t.Fatalf("diagnostic message = %q", diagnostics[0].Message)
+	}
+	secondNameOffset := len("section S; Value = 1; shared ")
+	if diagnostics[0].Span.Start.Offset != secondNameOffset {
+		t.Fatalf("diagnostic starts at byte %d, want duplicate name at byte %d", diagnostics[0].Span.Start.Offset, secondNameOffset)
+	}
+	if !program.HasSyntaxErrors {
+		t.Fatal("program.HasSyntaxErrors = false, want true")
+	}
+}
+
+func TestSectionMemberNamesRemainCaseSensitive(t *testing.T) {
+	_, diagnostics := Parse("section S; Value = 1; value = 2;")
+	if len(diagnostics) != 0 {
+		t.Fatalf("case-distinct member names produced diagnostics: %v", diagnostics)
+	}
+}
