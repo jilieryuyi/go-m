@@ -792,3 +792,60 @@ func TestValueEqualityCloseRetriesPanicWithPendingChildOwnership(t *testing.T) {
 		t.Fatalf("retry retained state: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
 	}
 }
+
+
+// P10-2054: the non-resumable equality helper must preserve the comparison
+// failure together with independent cleanup failures from both table cursors.
+type equalityReadAndCloseFailureIterator struct {
+	nextErr error
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *equalityReadAndCloseFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, it.nextErr
+}
+
+func (it *equalityReadAndCloseFailureIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestValuesEqualWithContextPreservesReadAndBothCleanupFailures(t *testing.T) {
+	readErr := errors.New("left equality table read failed")
+	leftCloseErr := errors.New("left equality table cleanup failed")
+	rightCloseErr := errors.New("right equality table cleanup failed")
+	leftIterator := &equalityReadAndCloseFailureIterator{nextErr: readErr, closeErr: leftCloseErr}
+	rightIterator := &equalityReadAndCloseFailureIterator{closeErr: rightCloseErr}
+
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	equal, gotErr := valuesEqualWithContext(TableValue(left), TableValue(right), NewEvaluationContext())
+	if equal {
+		t.Fatal("equality returned true after a table read failure")
+	}
+	for _, want := range []error{readErr, leftCloseErr, rightCloseErr} {
+		if !errors.Is(gotErr, want) {
+			t.Errorf("equality error %v does not preserve cause %v", gotErr, want)
+		}
+	}
+	if leftIterator.nextCalls != 1 || leftIterator.closeCalls != 1 {
+		t.Errorf("left iterator calls: Next=%d Close=%d, want 1 each", leftIterator.nextCalls, leftIterator.closeCalls)
+	}
+	if rightIterator.nextCalls != 0 || rightIterator.closeCalls != 1 {
+		t.Errorf("right iterator calls: Next=%d Close=%d, want Next=0 Close=1", rightIterator.nextCalls, rightIterator.closeCalls)
+	}
+}
