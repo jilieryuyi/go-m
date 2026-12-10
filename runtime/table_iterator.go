@@ -557,7 +557,15 @@ func (it *projectFilterTableIterator) fail(err error) error {
 }
 
 func (it *projectFilterTableIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed {
+		if it.workingSet != nil {
+			if err := it.workingSet.Release(); err != nil {
+				return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), fmt.Errorf("Table.SelectColumns working set close cleanup retry: %w", err))
+			}
+			it.workingSet = nil
+		}
+		return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingProjected = Value{}
@@ -581,6 +589,9 @@ func (it *projectFilterTableIterator) Close() error {
 		}
 	}
 	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	if cleanupErr != nil {
+		it.closeErr = errors.Join(it.closeErr, cleanupErr)
+	}
 	return errors.Join(cleanupErr, closeErr)
 }
 
