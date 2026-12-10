@@ -295,3 +295,33 @@ func TestValueEqualityCloseRetriesAllPendingChildrenWithoutReplayingSuccess(t *t
 		t.Fatalf("third Close replayed completed child cleanup: left=%d right=%d", left.calls, right.calls)
 	}
 }
+
+func TestValueEqualityPopPendingPreservesFrameWhenReservationRefundFails(t *testing.T) {
+	context := NewEvaluationContext()
+	reservation := newRetainedByteReservation(context)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes - 1); err != nil {
+		t.Fatalf("reserve test bytes: %v", err)
+	}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{}, {}},
+		pendingReservation: reservation,
+	}
+	before := reservation.Bytes()
+
+	if err := state.popPending(); err == nil {
+		t.Fatal("popPending succeeded with an undersized retained reservation")
+	}
+	if len(state.pending) != 2 {
+		t.Fatalf("pending frames = %d, want 2 after failed refund", len(state.pending))
+	}
+	if got := reservation.Bytes(); got != before {
+		t.Fatalf("reservation bytes = %d, want unchanged %d", got, before)
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("Close after failed frame refund = %v", err)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil {
+		t.Fatal("Close did not release retained frame and reservation after failed refund")
+	}
+}
