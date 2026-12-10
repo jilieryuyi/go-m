@@ -1,3 +1,16 @@
+# P10-2107 — Duration runtime and temporal operations
+
+- [x] Add exact rational Duration runtime scalar without reusing Number.
+- [x] Integrate Duration into Value, equality, ordering, type inference, and HostValue codec.
+- [x] Register Duration.From / FromText / ToText and component/total functions.
+- [x] Add temporal ToText format-token subset and culture validation.
+- [x] Implement Duration arithmetic and Date/DateTime/DateTimeZone arithmetic.
+- [x] Implement DateTime.AddZone, DateTimeZone.RemoveZone, and DateTimeZone.SwitchZone.
+- [x] Implement calendar-safe Date.AddDays, AddMonths, and AddYears.
+- [x] Support duration in Table.TransformColumnTypes.
+- [ ] Execute focused tests, full Go suite, race detector, and vet on a functioning runner.
+- [ ] Expand .NET format tokens, named time zones, M duration literal syntax, and remaining temporal conversion semantics.
+
 # P10-2106 — Temporal Table.TransformColumnTypes support
 
 - [x] Accept date/time/datetime/datetimezone primitive target types.
