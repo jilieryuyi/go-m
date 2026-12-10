@@ -1359,6 +1359,7 @@ type distinctTableIterator struct {
 	hasPendingDecision bool
 	pendingEquality *valueEqualityState
 	resourceReservation *retainedByteReservation
+	resourceReleaseErr error
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -1633,18 +1634,24 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *projectDistinctTableIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
-	it.closed = true
-	it.resetPending()
-	it.names = nil
-	it.distinct.closed = true
-	it.distinct.releaseState()
-	it.distinct.keyNames = nil
-	it.distinct.stats = nil
-	it.distinct.nodeID = ""
-	it.stats = nil
-	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner); it.inner = nil }
-	return it.closeErr
+	if !it.closed {
+		it.closed = true
+		it.resetPending()
+		it.names = nil
+		it.distinct.closed = true
+		it.distinct.keyNames = nil
+		it.distinct.stats = nil
+		it.distinct.nodeID = ""
+		it.stats = nil
+		if it.inner != nil {
+			it.closeErr = invokeTableIteratorClose(it.inner)
+			it.inner = nil
+		}
+	}
+	// This fused wrapper owns the nested Distinct reservation and can retry its
+	// refund independently from the already-closed source iterator.
+	resourceErr := it.distinct.releaseState()
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), resourceErr)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
@@ -1674,14 +1681,16 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 
 // releaseState drops all memory retained solely for duplicate detection.
 // It is safe to call more than once and does not close the upstream iterator.
-func (it *distinctTableIterator) releaseState() {
-	// Distinct may retain both hash/fallback indexes and an uncommitted source
-	// row after a transient accept failure. Cleanup must release every owned
-	// reference, including that row, so wrapper Close paths cannot keep a large
-	// lazy/composite value alive after the iterator is abandoned.
- 	if it.resourceReservation != nil {
-		it.resourceReservation.Release()
-		it.resourceReservation = nil
+func (it *distinctTableIterator) releaseState() error {
+	// Drop all transient references even if the byte refund fails. Keep the
+	// reservation token reachable so a later Close can retry that refund.
+	if it.resourceReservation != nil {
+		if err := it.resourceReservation.Release(); err != nil {
+			it.resourceReleaseErr = fmt.Errorf("Distinct retained resource release: %w", err)
+		} else {
+			it.resourceReservation = nil
+			it.resourceReleaseErr = nil
+		}
 	}
 	it.seen = nil
 	it.fallback = nil
@@ -1698,22 +1707,25 @@ func (it *distinctTableIterator) releaseState() {
 	it.pendingEquality = nil
 	it.keyNames = nil
 	it.comparer = Value{}
+	return it.resourceReleaseErr
 }
 
 func (it *distinctTableIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
-	it.closed = true
-	it.pendingRow = Value{}
-	it.hasPendingRow = false
-	it.releaseState()
-	it.keyNames = nil
-	it.stats = nil
-	it.nodeID = ""
-	if it.inner != nil {
-		it.closeErr = invokeTableIteratorClose(it.inner)
-		it.inner = nil
+	if !it.closed {
+		it.closed = true
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.keyNames = nil
+		it.stats = nil
+		it.nodeID = ""
+		if it.inner != nil {
+			it.closeErr = invokeTableIteratorClose(it.inner)
+			it.inner = nil
+		}
 	}
-	return it.closeErr
+	// Retry a failed resource refund without invoking upstream Close twice.
+	resourceErr := it.releaseState()
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), resourceErr)
 }
 
 func tableColumnNames(columns []TableColumn) []string {
