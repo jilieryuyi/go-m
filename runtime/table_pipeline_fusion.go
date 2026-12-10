@@ -132,16 +132,21 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-		if it.inner != nil {
-			if err := invokeTableIteratorClose(it.inner); err != nil {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-				if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
-					it.inner = nil
-				}
+	var childCleanupErr error
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				// Pending child cleanup failures are attempt-local. Keep ownership
+				// without permanently caching a diagnostic that may later recover.
+				childCleanupErr = err
 			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				it.inner = nil
 			}
+		} else {
+			it.inner = nil
 		}
+	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
