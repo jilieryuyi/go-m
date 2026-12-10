@@ -602,3 +602,89 @@ func TestValueEqualityCloseAbandonsListTableListNesting(t *testing.T) {
 		t.Fatalf("bytes after repeated nested Close = %d, want 0", got)
 	}
 }
+
+
+// P10-2050: generated List values can own the Table values whose cursors are
+// retained by a suspended equality child frame. Abandoning that comparison
+// must release the Table cursors without re-running either List producer.
+func TestValueEqualityCloseAbandonsGeneratedListTableNesting(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(41)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftIterator := &equalityCancelOnFirstRowIterator{row: row, cancel: cancel}
+	rightIterator := &equalityContextAwareIterator{row: row}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leftCalls, rightCalls := 0, 0
+	leftGenerator := &listGeneratorData{}
+	leftGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		leftCalls++
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		return TableValue(leftTable), true, nil
+	}
+	rightGenerator := &listGeneratorData{}
+	rightGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		rightCalls++
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		return TableValue(rightTable), true, nil
+	}
+	left := Value{kind: KindList, listGenerator: leftGenerator}
+	right := Value{kind: KindList, listGenerator: rightGenerator}
+	state := newValueEqualityState(left, right)
+	ctx := NewEvaluationContextWithContext(host)
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("generator calls after cancellation: left=%d right=%d, want 1 each", leftCalls, rightCalls)
+	}
+	if leftIterator.closed || rightIterator.closed {
+		t.Fatal("generated Table cursors closed before equality owner abandoned the comparison")
+	}
+	if len(state.pending) < 2 {
+		t.Fatalf("pending equality depth = %d, want generated List frame and Table child frame", len(state.pending))
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("Close generated List/Table comparison: %v", err)
+	}
+	if !leftIterator.closed || !rightIterator.closed {
+		t.Fatalf("generated Table cursor close state: left=%t right=%t, want both closed",
+			leftIterator.closed, rightIterator.closed)
+	}
+	if state.pending != nil || state.pendingReservation != nil {
+		t.Fatal("Close retained generated List equality frames or reservation")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after generated List/Table abandonment = %d, want 0", got)
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("Close re-ran List producers: left=%d right=%d, want 1 each", leftCalls, rightCalls)
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated generated List Close = %d, want 0", got)
+	}
+}
