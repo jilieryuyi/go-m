@@ -97,12 +97,15 @@ func (it *groupLazyIterator) Close() error {
 	// A child may own retryable resources even after the lazy Group has
 	// released its materialized-plan references. Keep that ownership handle
 	// until cleanup completes, and allow repeated Close to retry it.
+	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-			// Some iterators return a historical diagnostic after completing
-			// cleanup. Preserve the diagnostic without replaying their callback.
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				// This failure belongs to this attempt only. Do not poison later
+				// Close retries with a stale child error.
+				childCleanupErr = err
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				it.inner = nil
 			}
 		} else {
@@ -118,7 +121,7 @@ func (it *groupLazyIterator) Close() error {
 	it.stats = nil
 	it.nodeID = ""
 	it.kind = 0
-	return it.closeErr
+	return errors.Join(it.closeErr, childCleanupErr)
 }
 
 func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
