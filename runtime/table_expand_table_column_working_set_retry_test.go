@@ -182,3 +182,73 @@ func TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluati
 		t.Fatalf("nested Close calls=%d, want 1", nested.closeCalls)
 	}
 }
+
+
+func TestValidatingIteratorRetriesExpandTableWorkingSetCleanupWithoutClosingPipeline(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "items", Value: NullValue()},
+	)
+	fieldCalls := 0
+	nestedRow := lazyRecordValue([]LazyRecordField{{
+		Name: "value",
+		Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 && !eval.releaseBytes(168) {
+				t.Fatal("failed to inject working-set refund failure")
+			}
+			return NumberFromInt64(99), nil
+		}),
+	}})
+	nested := &p101995ExpandSingleRowIterator{row: nestedRow}
+	expand := &expandTableColumnIterator{
+		column: "items",
+		fields: []string{"value"},
+		outputNames: []string{"value"},
+		optionalFields: map[string]bool{},
+		outerColumnCount: 2,
+		pendingOuter: outerRow,
+		nested: nested,
+	}
+	// This is the same wrapper boundary installed by Table.Iterate. It must
+	// preserve a transient cleanup failure from the operator beneath it.
+	iterator := &validatingTableIterator{
+		inner: expand,
+		columns: []TableColumn{{Name: "id"}, {Name: "value"}},
+		normalizeRows: false,
+	}
+
+	if row, ok, err := iterator.Next(ctx); ok || err == nil ||
+		!errors.Is(err, ErrTableWorkingSetCleanup) {
+		t.Fatalf("first Next = (%v, %t, %v), want retryable cleanup error", row, ok, err)
+	}
+	if iterator.closed || expand.closed || !expand.hasPendingNestedRow ||
+		expand.workingSet == nil || nested.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatal("validating wrapper closed the pipeline or lost the pending expansion state")
+	}
+
+	if err := ctx.consumeBytes(168); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (%v, %t, %v), want retained expanded row", row, ok, err)
+	}
+	value, found := row.Field("value")
+	if !found || value.String() != "99" {
+		t.Fatalf("expanded value=%v found=%t, want 99", value, found)
+	}
+	if nested.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatalf("nested Next calls=%d field evaluations=%d, want 1/1", nested.nextCalls, fieldCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close = %v", err)
+	}
+	if nested.closeCalls != 1 || iterator.tableIteratorCleanupPending() {
+		t.Fatalf("nested closes=%d cleanup pending=%t, want 1/false", nested.closeCalls, iterator.tableIteratorCleanupPending())
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cleanup=%d, want 0", got)
+	}
+}
