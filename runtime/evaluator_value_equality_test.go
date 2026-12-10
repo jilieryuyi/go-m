@@ -415,3 +415,63 @@ func TestValueEqualityTerminalCleanupRetryErrorsRemainObservable(t *testing.T) {
 		t.Fatalf("bytes after terminal cleanup = %d, want zero", got)
 	}
 }
+
+
+type panickingEqualityCleanupStateIterator struct {
+	closeCalls int
+	closeErr error
+}
+
+func (it *panickingEqualityCleanupStateIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *panickingEqualityCleanupStateIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func (*panickingEqualityCleanupStateIterator) tableIteratorCleanupPending() bool {
+	panic("cleanup-state probe failed")
+}
+
+// A third-party iterator may implement the optional cleanup-state contract
+// incorrectly. Equality cleanup must contain that panic and retain ownership
+// conservatively rather than crashing or silently detaching the cursor.
+func TestValueEqualityCloseContainsCleanupStateProbePanic(t *testing.T) {
+	closeErr := errors.New("cursor close failed")
+	iterator := &panickingEqualityCleanupStateIterator{closeErr: closeErr}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: iterator}},
+	}
+
+	err := state.Close()
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("Close error = %v, want original cursor close failure", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "cleanup-state query panicked") {
+		t.Fatalf("Close error = %v, want contained cleanup-state panic diagnostic", err)
+	}
+	if iterator.closeCalls != 1 {
+		t.Fatalf("cursor Close calls = %d, want 1", iterator.closeCalls)
+	}
+	if len(state.pending) != 1 || state.pending[0].leftTableIterator == nil {
+		t.Fatal("equality detached cursor after cleanup-state probe panic")
+	}
+	if !state.hasPendingCleanup() {
+		t.Fatal("equality lost pending ownership after cleanup-state probe panic")
+	}
+
+	// The probe is still broken, so a retry must remain observable and retain
+	// the cursor. It must not panic through the public cleanup boundary.
+	retryErr := state.Close()
+	if retryErr == nil || !strings.Contains(retryErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("retry Close error = %v, want contained probe panic", retryErr)
+	}
+	if iterator.closeCalls != 2 {
+		t.Fatalf("cursor Close calls after retry = %d, want 2", iterator.closeCalls)
+	}
+	if len(state.pending) != 1 || state.pending[0].leftTableIterator == nil {
+		t.Fatal("retry detached cursor while cleanup status remained unknowable")
+	}
+}
