@@ -67,9 +67,9 @@ func TestEvaluatorMetaOperatorMergesExistingMetadata(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("Tags = %v, %v, %v", tags, found, err)
 	}
-	items, err := tags.List()
-	if err != nil || len(items) != 1 || items[0].String() != `"Classical"` {
-		t.Fatalf("Tags items = %v, %v; want [Classical]", items, err)
+	items, ok := tags.List()
+	if !ok || len(items) != 1 || items[0].String() != `"Classical"` {
+		t.Fatalf("Tags items = %v, %v; want [Classical]", items, ok)
 	}
 }
 
