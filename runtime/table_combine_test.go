@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -900,5 +901,55 @@ func TestTableCombineIntermediateEOFCleanupRemainsRetryable(t *testing.T) {
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
 		t.Fatalf("Next() after successful cleanup = (ok=%v, err=%v), want clean closed state", ok, err)
+	}
+}
+
+
+type combinePanicNextIterator struct {
+	closeErr error
+	closeCalls int
+}
+
+func (it *combinePanicNextIterator) Next(*EvaluationContext) (Value, bool, error) {
+	panic("combine source exploded")
+}
+
+func (it *combinePanicNextIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableCombineContainsNextPanicAndClosesSource(t *testing.T) {
+	closeFailure := errors.New("combine panic source cleanup failed")
+	sourceIterator := &combinePanicNextIterator{closeErr: closeFailure}
+	source := &Table{
+		columns: []TableColumn{{Name: "id"}},
+		iteratorFactory: func() (TableRowIterator, error) { return sourceIterator, nil },
+	}
+	iterator := &tableCombineIterator{
+		tables: []*Table{source},
+		columns: []TableColumn{{Name: "id"}},
+	}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || err == nil {
+		t.Fatalf("Next() = (ok=%v, err=%v), want contained panic error", ok, err)
+	}
+	if !strings.Contains(err.Error(), "table iterator Next panicked: combine source exploded") {
+		t.Fatalf("Next() error = %v, want panic diagnostic", err)
+	}
+	if !errors.Is(err, closeFailure) {
+		t.Fatalf("Next() error = %v, want cleanup failure to remain discoverable", err)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly once after panic", sourceIterator.closeCalls)
+	}
+	_, ok, replayErr := iterator.Next(NewEvaluationContext())
+	if ok || !strings.Contains(replayErr.Error(), "table iterator Next panicked: combine source exploded") ||
+		!errors.Is(replayErr, closeFailure) {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want both cached panic and cleanup diagnostics", ok, replayErr)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls after replay = %d, want exactly once", sourceIterator.closeCalls)
 	}
 }
