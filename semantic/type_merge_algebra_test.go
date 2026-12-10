@@ -165,3 +165,44 @@ func TestPrepareSmallRecordMergePreservesDuplicateAndOptionalSemantics(t *testin
 		t.Fatalf("shared field must use last right occurrence and optionality union: %#v", got.Fields[3])
 	}
 }
+
+
+func TestSmallRecordMergeMatchesIndexedReferenceAcrossDuplicateShapes(t *testing.T) {
+	for leftCount := 0; leftCount <= 8; leftCount++ {
+		for rightCount := 0; rightCount <= 8; rightCount++ {
+			left := Type{Kind: TypeRecord, Open: leftCount%2 == 0}
+			right := Type{Kind: TypeRecord, Open: rightCount%2 != 0}
+			for index := 0; index < leftCount; index++ {
+				left.Fields = append(left.Fields, TypeField{
+					Name: fmt.Sprintf("field-%d", index%4),
+					Type: primitive([]string{"number", "text", "logical"}[index%3]),
+					Optional: index%2 == 0,
+				})
+			}
+			for index := 0; index < rightCount; index++ {
+				right.Fields = append(right.Fields, TypeField{
+					Name: fmt.Sprintf("field-%d", (index*3)%5),
+					Type: primitive([]string{"logical", "number", "text"}[index%3]),
+					Optional: index%3 == 0,
+				})
+			}
+
+			_, smallChildren, smallFinish := prepareSmallRecordMerge(left, right)
+			_, indexedChildren, indexedFinish := prepareIndexedRecordMerge(left, right)
+			if !reflect.DeepEqual(smallChildren, indexedChildren) {
+				t.Fatalf("child pairs differ for left=%d right=%d: small=%#v indexed=%#v",
+					leftCount, rightCount, smallChildren, indexedChildren)
+			}
+			results := make([]Type, len(smallChildren))
+			for index := range results {
+				results[index] = AnyType()
+			}
+			small := smallFinish(results)
+			indexed := indexedFinish(results)
+			if !reflect.DeepEqual(small, indexed) {
+				t.Fatalf("merged records differ for left=%d right=%d: small=%#v indexed=%#v",
+					leftCount, rightCount, small, indexed)
+			}
+		}
+	}
+}
