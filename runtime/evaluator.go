@@ -494,23 +494,6 @@ func (state *valueEqualityState) popPending() error {
 	return nil
 }
 
-// tableIteratorCleanupPendingSafely contains panics from optional cleanup-state
-// implementations. A panic is treated conservatively as pending: detaching an
-// iterator whose cleanup status cannot be established could leak its resources.
-func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool, err error) {
-	cleanup, ok := iterator.(tableIteratorCleanupState)
-	if !ok || cleanup == nil {
-		return false, nil
-	}
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			pending = true
-			err = fmt.Errorf("table iterator cleanup-state query panicked: %v", recovered)
-		}
-	}()
-	return cleanup.tableIteratorCleanupPending(), nil
-}
-
 // closeValueEqualityPairTableIterators attempts both child cursors and
 // preserves any iterator that explicitly reports pending cleanup. A completed
 // cleanup is detached immediately so a later retry cannot replay it.
