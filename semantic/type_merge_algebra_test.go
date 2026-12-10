@@ -469,3 +469,34 @@ func TestMergeTypesDeeplyNestedListRecordComposition(t *testing.T) {
 		t.Fatalf("nested leaf = %#v, want number", *current)
 	}
 }
+
+func TestDeepTypeGraphOperationsAreStackSafe(t *testing.T) {
+	const depth = 4096
+	makeNested := func() Type {
+		current := primitive("number")
+		for index := 0; index < depth; index++ {
+			if index%2 == 0 {
+				current = Type{Kind: TypeList, Item: typePointer(current)}
+			} else {
+				current = Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: current}}}
+			}
+		}
+		return current
+	}
+
+	left, right := makeNested(), makeNested()
+	if !TypesEqual(left, right) {
+		t.Fatal("independently allocated deep type graphs should be equal")
+	}
+	if !IsAssignable(left, right) || !IsAssignable(right, left) {
+		t.Fatal("identical deep type graphs should be mutually assignable")
+	}
+
+	cloned := CloneType(left)
+	if !TypesEqual(left, cloned) {
+		t.Fatal("CloneType did not preserve the deep type graph")
+	}
+	if got := left.String(); len(got) < depth {
+		t.Fatalf("deep type string unexpectedly short: length=%d", len(got))
+	}
+}
