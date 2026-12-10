@@ -444,23 +444,24 @@ func TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry(t *test
 		t.Fatalf("left cleanup state = (%d, %t), want one pending close", leftIterator.calls, leftIterator.pending)
 	}
 
+	// The next call retries cleanup before opening replacement cursors. The
+	// prior diagnostic remains sticky even though the retry succeeds.
 	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
-		t.Fatalf("second Next = (%t, %v), want original cleanup diagnostic", equal, err)
+		t.Fatalf("resumed Next = (%t, %v), want sticky cleanup diagnostic", equal, err)
 	}
 	if leftIterator.calls != 2 || leftIterator.pending {
 		t.Fatalf("left cleanup retry state = (%d, %t), want completed on second close", leftIterator.calls, leftIterator.pending)
 	}
-	if leftCalls != 1 || rightCalls != 1 {
-		t.Fatalf("factory calls while cleanup remained pending = (%d,%d), want (1,1)", leftCalls, rightCalls)
-	}
-
-	// The cleanup diagnostic is intentionally sticky: the comparison may
-	// resume, but cannot report success after an earlier resource failure.
-	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
-		t.Fatalf("final Next = (%t, %v), want sticky cleanup error", equal, err)
-	}
 	if leftCalls != 2 || rightCalls != 2 {
 		t.Fatalf("factory calls after cleanup retry = (%d,%d), want (2,2)", leftCalls, rightCalls)
+	}
+
+	// A terminal retry is stable and must not reopen either cursor.
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
+		t.Fatalf("repeated Next = (%t, %v), want stable cleanup error", equal, err)
+	}
+	if leftCalls != 2 || rightCalls != 2 {
+		t.Fatalf("terminal Next reopened iterators: (%d,%d)", leftCalls, rightCalls)
 	}
 	if state.hasPendingCleanup() {
 		t.Fatal("completed cleanup retained equality-owned resources")
