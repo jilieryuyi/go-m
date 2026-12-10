@@ -4,9 +4,9 @@ import "testing"
 
 func TestBlockingTableOperatorsReleaseTemporaryReservations(t *testing.T) {
 	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "value"}}, []Value{
-		retryTestRow(1, "a"),
-		retryTestRow(2, "b"),
-		retryTestRow(1, "c"),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "value", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "value", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "value", Value: TextValue("c")}),
 	})
 	if err != nil {
 		t.Fatalf("NewTable: %v", err)
@@ -55,8 +55,12 @@ func TestBlockingTableOperatorsReleaseTemporaryReservations(t *testing.T) {
 			t.Fatalf("outer NewTable: %v", err)
 		}
 		context := NewEvaluationContext()
-		fn := FunctionValue(func(args []Value) (Value, error) {
-			return NumberFromInt64(1), nil
+		fn := FunctionValue(&NativeFunction{
+			Name: "count",
+			Parameters: []NativeParameter{{Name: "table"}},
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+				return NumberFromInt64(1), nil
+			},
 		})
 		aggregated, err := outer.AggregateTableColumn(context, "nested", []TableAggregation{{Name: "count", Function: fn}})
 		if err != nil || aggregated == nil {
