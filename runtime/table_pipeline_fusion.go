@@ -130,6 +130,8 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.names = nil
 		it.nodeIDs = nil
 		it.distinct.closed = true
+
+	}
 		if it.inner != nil {
 			if err := invokeTableIteratorClose(it.inner); err != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
@@ -140,7 +142,6 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 				it.inner = nil
 			}
 		}
-	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
@@ -287,6 +288,8 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.names = nil
 		it.nodeIDs = nil
 		it.distinct.closed = true
+
+	}
 		if it.inner != nil {
 			if err := invokeTableIteratorClose(it.inner); err != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
@@ -297,7 +300,6 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 				it.inner = nil
 			}
 		}
-	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
