@@ -296,22 +296,16 @@ func inferredTypeMergeResources(left, right semantic.Type, ctx *EvaluationContex
 		return nil
 	}
 	for len(stack) > 0 {
-		if err := ctx.consumeWorkAndBytes(1, 0); err != nil { return 0, 0, fmt.Errorf("type merge estimator traversal: %w", err) }
 		if err := ctx.HostContext().Err(); err != nil { return 0, 0, err }
+		if err := ctx.consumeWorkAndBytes(1, 0); err != nil { return 0, 0, fmt.Errorf("type merge estimator traversal: %w", err) }
 		last := len(stack)-1
 		typ := stack[last]
 		stack = stack[:last]
 		nodes++
 		if nodes > maxInt64/96 { return 0, 0, fmt.Errorf("type merge resource size overflow") }
-		for _, child := range []*semantic.Type{typ.Item, typ.Row, typ.Return} {
-			if child == nil { continue }
-			if _, exists := seen[child]; exists { continue }
-			if err := ctx.consumeWorkAndBytes(0, seenEntryBytes); err != nil {
-				return 0, 0, fmt.Errorf("type merge estimator index: %w", err)
-			}
-			seen[child] = struct{}{}
-			if err := push(*child); err != nil { return 0, 0, fmt.Errorf("type merge estimator stack: %w", err) }
-		}
+		if err := pushPointerChild(typ.Item, seen, push, ctx, seenEntryBytes); err != nil { return 0, 0, err }
+		if err := pushPointerChild(typ.Row, seen, push, ctx, seenEntryBytes); err != nil { return 0, 0, err }
+		if err := pushPointerChild(typ.Return, seen, push, ctx, seenEntryBytes); err != nil { return 0, 0, err }
 		fieldSlots, parameterSlots := int64(len(typ.Fields)), int64(len(typ.Parameters))
 		if fieldSlots > maxInt64-slots || parameterSlots > maxInt64-slots-fieldSlots {
 			return 0, 0, fmt.Errorf("type merge resource size overflow")
@@ -334,6 +328,19 @@ func inferredTypeMergeResources(left, right semantic.Type, ctx *EvaluationContex
 	}
 	work = nodes + slots*logFactor
 	return bytes, work, nil
+}
+
+func pushPointerChild(child *semantic.Type, seen map[*semantic.Type]struct{}, push func(semantic.Type) error, ctx *EvaluationContext, entryBytes int64) error {
+	if child == nil { return nil }
+	if _, exists := seen[child]; exists { return nil }
+	if err := ctx.consumeWorkAndBytes(0, entryBytes); err != nil {
+		return fmt.Errorf("type merge estimator index: %w", err)
+	}
+	seen[child] = struct{}{}
+	if err := push(*child); err != nil {
+		return fmt.Errorf("type merge estimator stack: %w", err)
+	}
+	return nil
 }
 
 // mergeInferredTypes uses the same canonical common-supertype rules as table
