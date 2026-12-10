@@ -90,8 +90,8 @@ func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) 
 	if equal, err := state.Next(NewEvaluationContextWithContext(host)); equal || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first equality attempt = (%t, %v), want cancellation", equal, err)
 	}
-	if leftOuterCalls != 2 || rightOuterCalls != 2 || leftInnerCalls != 2 || rightInnerCalls != 2 {
-		t.Fatalf("generator callbacks after cancellation: outer=(%d,%d) inner=(%d,%d), want value+EOF per side",
+	if leftOuterCalls != 1 || rightOuterCalls != 1 || leftInnerCalls != 1 || rightInnerCalls != 1 {
+		t.Fatalf("generator callbacks after cancellation: outer=(%d,%d) inner=(%d,%d), want only the produced index before cancellation",
 			leftOuterCalls, rightOuterCalls, leftInnerCalls, rightInnerCalls)
 	}
 	if leftTableIterator.closeCalls != 0 || rightTableIterator.closeCalls != 0 {
@@ -103,8 +103,8 @@ func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) 
 	if err != nil || !equal {
 		t.Fatalf("resumed nested equality = (%t, %v), want (true, nil)", equal, err)
 	}
-	if leftOuterCalls != 1 || rightOuterCalls != 1 || leftInnerCalls != 1 || rightInnerCalls != 1 {
-		t.Fatalf("resume replayed generator callbacks: outer=(%d,%d) inner=(%d,%d), want value+EOF per side",
+	if leftOuterCalls != 2 || rightOuterCalls != 2 || leftInnerCalls != 2 || rightInnerCalls != 2 {
+		t.Fatalf("resume replayed generator callbacks: outer=(%d,%d) inner=(%d,%d), want value plus EOF probe after resume",
 			leftOuterCalls, rightOuterCalls, leftInnerCalls, rightInnerCalls)
 	}
 	if leftTableIterator.nextCalls != 2 || rightTableIterator.nextCalls != 3 {
