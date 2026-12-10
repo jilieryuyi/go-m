@@ -157,6 +157,13 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			outerRow, ok, err := it.outer.Next(ctx)
 			if err != nil {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if state, ok := it.outer.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+					// The child may have reached EOF and reported a retryable
+					// cleanup failure from its own Next call. Treat that as a
+					// cleanup boundary, not a new terminal evaluation failure:
+					// finishCleanup keeps the diagnostic out of terminalErr.
+					return Value{}, false, it.finishCleanup(fmt.Errorf("outer iterator: %w", err))
+				}
 				return Value{}, false, it.finish(fmt.Errorf("outer iterator: %w", err))
 			}
 			if !ok {
