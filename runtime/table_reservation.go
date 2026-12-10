@@ -206,7 +206,7 @@ func releaseReservationError(reservation *retainedByteReservation, operation str
 	return operationErr
 }
 
- // releaseRetainedReservationsAndJoin releases a stack of independently
+ // releaseRetainedReservations releases a stack of independently
  // owned reservations in reverse acquisition order. It attempts every token
  // even after a prior release fails and preserves all cleanup errors.
 func releaseRetainedReservations(reservations []*retainedByteReservation, operation string) error {
