@@ -209,13 +209,13 @@ func releaseReservationError(reservation *retainedByteReservation, operation str
  // releaseRetainedReservationsAndJoin releases a stack of independently
  // owned reservations in reverse acquisition order. It attempts every token
  // even after a prior release fails and preserves all cleanup errors.
-func releaseRetainedReservationsAndJoin(reservations []*retainedByteReservation, operation string, resultErr *error) {
-	if resultErr == nil { return }
+func releaseRetainedReservations(reservations []*retainedByteReservation, operation string) error {
+	var cleanupErr error
 	for i := len(reservations)-1; i >= 0; i-- {
 		if reservations[i] == nil { continue }
 		if err := reservations[i].Release(); err != nil {
-			cleanupErr := fmt.Errorf("%s reservation %d release: %w", operation, i, err)
-			*resultErr = errors.Join(*resultErr, cleanupErr)
+			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("%s reservation %d release: %w", operation, i, err))
 		}
 	}
+	return cleanupErr
 }
