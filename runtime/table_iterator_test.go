@@ -4128,7 +4128,6 @@ func TestNestedFilterWrappersRetryChildCleanupWithoutStaleErrors(t *testing.T) {
 
 func TestWrapperPreservesCompletedChildCloseDiagnostic(t *testing.T) {
 	closeErr := errors.New("source closed with diagnostic")
-	source := &wrapperRetryCloseIterator{failures: 0, cause: closeErr}
 	// A completed child may return a diagnostic; it must be detached, while
 	// the diagnostic remains visible on every subsequent Close.
 	child := &completedDiagnosticCloseIterator{cause: closeErr}
