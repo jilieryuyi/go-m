@@ -67,19 +67,20 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 		// fresh evaluation context. Permanent failures terminate this iterator:
 		// release its plan references and preserve the terminal cause for retries.
 		if isTransientEvaluationError(err) { return Value{}, false, err }
-		it.terminalErr = errors.Join(err, it.Close())
-		return Value{}, false, it.terminalErr
+		it.terminalErr = err
+		closeErr := it.Close()
+		return Value{}, false, errors.Join(it.terminalErr, closeErr)
 	}
 	row, ok, err := it.inner.Next(context)
 	if err != nil {
 		if isTransientEvaluationError(err) { return Value{}, false, err }
-		it.terminalErr = errors.Join(err, it.Close())
-		return Value{}, false, it.terminalErr
+		it.terminalErr = err
+		closeErr := it.Close()
+		return Value{}, false, errors.Join(it.terminalErr, closeErr)
 	}
 	if !ok {
 		if closeErr := it.Close(); closeErr != nil {
-			it.terminalErr = closeErr
-			return Value{}, false, it.terminalErr
+			return Value{}, false, closeErr
 		}
 		return Value{}, false, nil
 	}
@@ -604,10 +605,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// comparison cursor, and completed aggregation checkpoints. A caller may
 		// retry with a fresh context after depth exhaustion or cancellation too.
 		if resultErr == nil || isTransientEvaluationError(resultErr) { return }
-		if closeErr := it.Close(); closeErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("group iterator close: %w", closeErr))
+		operationErr := resultErr
+		closeErr := it.Close()
+		it.terminalErr = operationErr
+		if closeErr != nil {
+			resultErr = errors.Join(operationErr, fmt.Errorf("group iterator close: %w", closeErr))
 		}
-		it.terminalErr = resultErr
 	}()
 	// A terminal failure means this iterator will never consume its retained
 	// checkpoint again. Report it before attempting to transfer that checkpoint
@@ -624,8 +627,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.done {
 		if closeErr := it.Close(); closeErr != nil {
-			it.terminalErr = closeErr
-			return Value{}, false, it.terminalErr
+			return Value{}, false, closeErr
 		}
 		return Value{}, false, nil
 	}
@@ -635,8 +637,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if !it.hasCandidate {
 			it.done = true
 			if closeErr := it.Close(); closeErr != nil {
-				it.terminalErr = closeErr
-				return Value{}, false, it.terminalErr
+				return Value{}, false, closeErr
 			}
 			return Value{}, false, nil
 		}
@@ -707,7 +708,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// EOF is already known: release the source before returning the final
 		// group. A close failure is reported on the following Next/Close so the
 		// successfully computed final row is not lost.
-		it.terminalErr = errors.Join(it.terminalErr, it.Close())
+		_ = it.Close()
 	}
 	return result, true, nil
 }
