@@ -961,3 +961,8 @@ Hardened cleanup-state classification for repeated Close attempts. A second (or 
 
 
 P10-1958 finalization: fused Distinct Close now returns the post-retry terminal state rather than replaying the pre-retry cleanup-only error. After a successful refund retry, Close returns nil when no permanent source/ execution error remains; permanent errors continue to be returned.
+
+
+## P10-1959 — Retryable WorkingSet cleanup for streaming wrappers
+
+Separated temporary `tableWorkingSet` refund failures from permanent upstream iterator `Close` failures in `Project→Filter`, `Filter→Project`, and `Transform` iterators. Previously, a failed WorkingSet refund was joined into `closeErr`, so a later successful refund could not clear the stale cleanup error. The wrappers now retain the WorkingSet refund error independently, expose it through `Next` after explicit Close, retry it on subsequent Close calls, and clear it after a successful refund without invoking upstream Close again. Terminal execution errors and upstream Close failures remain persistent. Added deterministic failure-injection coverage for all three wrappers, including simultaneous upstream Close and refund failures. Validation is pending; the current GitHub Actions run exposes no job logs, and local Go tests could not be run because the execution environment cannot resolve github.com.
