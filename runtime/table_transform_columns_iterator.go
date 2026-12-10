@@ -23,12 +23,21 @@ type transformColumnsTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	workingSet *tableWorkingSet
 }
 
 func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	// A previous call may have failed to refund its temporary working set.
+	// Retry that exact owner before admitting another row or allocating a new one.
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("Table.TransformColumns row %d working set cleanup retry: %w", it.index, err)
+		}
+		it.workingSet = nil
+	}
 
 	if !it.hasPendingRow {
 		row, ok, err := it.inner.Next(context)
@@ -60,6 +69,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		}
 		return Value{}, false, it.fail(context, fmt.Errorf("Table.TransformColumns row %d working set: %w", it.index, err))
 	}
+	it.workingSet = workingSet
 	defer func() {
 		if releaseErr := workingSet.Release(); releaseErr != nil {
 			cleanupErr := fmt.Errorf("Table.TransformColumns row %d working set cleanup: %w", it.index, releaseErr)
@@ -73,6 +83,8 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 			// callers can diagnose and retry cleanup through the owner.
 			result = Value{}
 			resultOK = false
+		} else {
+			it.workingSet = nil
 		}
 	}()
 
