@@ -160,6 +160,7 @@ type filterThenProjectDistinctTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	cleanupTerminal bool
 	pendingRow Value
 	hasPendingRow bool
 	pendingProjected Value
