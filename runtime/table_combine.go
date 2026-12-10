@@ -306,7 +306,12 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 		return result, true, nil
 	}
 	if err := it.Close(); err != nil {
-		it.terminalErr = err
+		// At EOF, a retryable child Close failure is a cleanup obligation,
+		// not a terminal execution error. Preserve the historical diagnostic
+		// only when the child reports that cleanup is already complete.
+		if !it.tableIteratorCleanupPending() {
+			it.terminalErr = err
+		}
 		return Value{}, false, err
 	}
 	return Value{}, false, nil
