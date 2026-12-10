@@ -133,6 +133,13 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
+	if resourceErr != nil {
+		it.terminalErr = errors.Join(it.closeErr, resourceErr)
+	} else if it.closeErr == nil {
+		// A successful retry clears the transient cleanup failure so a closed
+		// iterator resumes reporting ordinary EOF from Next.
+		it.terminalErr = nil
+	}
 	return errors.Join(it.closeErr, resourceErr)
 }
 
@@ -266,5 +273,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
+	if resourceErr != nil {
+		it.terminalErr = errors.Join(it.closeErr, resourceErr)
+	} else if it.closeErr == nil {
+		// A successful retry clears the transient cleanup failure so a closed
+		// iterator resumes reporting ordinary EOF from Next.
+		it.terminalErr = nil
+	}
 	return errors.Join(it.closeErr, resourceErr)
 }
