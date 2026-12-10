@@ -179,11 +179,14 @@ func (c *EvaluationContext) transferBytesTo(destination *EvaluationContext, coun
 	if count < 0 {
 		return fmt.Errorf("negative byte resource transfer: %d", count)
 	}
-	if count == 0 || c == destination {
+	if count == 0 {
 		return nil
 	}
 	if c == nil || destination == nil {
 		return ErrEvaluationByteLimit
+	}
+	if c == destination {
+		return nil
 	}
 	if err := destination.HostContext().Err(); err != nil {
 		return err
