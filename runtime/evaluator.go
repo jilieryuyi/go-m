@@ -1447,3 +1447,6 @@ func mErrorFromValue(value Value) *MError {
 
 
 
+	case KindDuration:
+		l, _ := left.Duration(); r, _ := right.Duration(); ls, _ := l.Seconds(); rs, _ := r.Seconds(); return ls.Cmp(rs), nil
+
