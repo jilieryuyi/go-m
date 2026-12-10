@@ -112,3 +112,25 @@ func TestNestedTypeCompositionPreservesVarianceAcrossCallableBoundaries(t *testi
 		t.Fatalf("nested callable branch variance mismatch: %s", join.String())
 	}
 }
+
+
+func BenchmarkMergeTypesAtomic(b *testing.B) {
+	cases := []struct {
+		name string
+		left, right Type
+	}{
+		{name: "same-primitive", left: primitive("number"), right: primitive("number")},
+		{name: "different-primitive", left: primitive("number"), right: primitive("text")},
+		{name: "unknown-never", left: UnknownType(), right: NeverType()},
+		{name: "null-primitive", left: Type{Kind: TypeNull}, right: primitive("number")},
+	}
+	for _, test := range cases {
+		b.Run(test.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				_ = MergeTypes(test.left, test.right)
+			}
+		})
+	}
+}
