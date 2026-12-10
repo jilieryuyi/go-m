@@ -1,3 +1,4 @@
+- [P10-2124 — M-source temporal integration tests](docs/P10-2124.md)
 - [P10-2123 — Signed DateTimeZone offset component validation](docs/P10-2123.md)
 - [P10-2122 — Temporal comparison and arithmetic conformance matrix](docs/P10-2122.md)
 - [P10-2121 — Enforce DateTimeZone offset precision and round-trip invariants](docs/P10-2121.md)
