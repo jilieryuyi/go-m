@@ -1,3 +1,5 @@
+P10-2099 CI follow-up: Push run `48657846302` failed all five jobs with `runner_id=0` and zero executed steps. This indicates the jobs did not reach Go command execution; it is not a code/test failure diagnosis. No local test execution or passing CI is claimed. Details: `docs/P10-2099.md`.
+
 P10-2099: Added generated solver insertion-order invariance coverage across 48 deterministic seeds and 36-variable graphs. Each case combines nested Record lower evidence, multiple universal upper bounds, a directed backbone, and random extra/cyclic relations; forward and reversed evidence/relation insertion orders must produce identical substitutions. Regression coverage only; production code unchanged. Tests have not been executed locally. Details: `docs/P10-2099.md`.
 
 P10-2098 CI follow-up: Push run `48657457841` failed all five jobs in approximately three seconds; all report `runner_id=0` and zero executed steps. This is runner-provisioning failure evidence, not a code/test failure. No local test execution or passing CI is claimed. Details: `docs/P10-2098.md`.
