@@ -128,3 +128,61 @@ func TestTableCombineStopsBeforeOpeningNextInputWhenClosePanics(t *testing.T) {
 		t.Fatalf("second input factory calls=%d, want 0 after prior input cleanup failure", secondFactoryCalls)
 	}
 }
+
+
+func TestTableCombineExplicitCloseRetainsRetryableChildOwnership(t *testing.T) {
+	closeCause := errors.New("combine retryable child close")
+	source := &p1988FusionRetryCloseIterator{failures: 1, cause: closeCause}
+	value, err := tableCombine([]Value{ListValue(TableValue(combineLifecycleTable(t, &combineLifecycleIterator{})))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	combined := iterator.(*tableCombineIterator)
+	combined.current = source
+
+	firstErr := combined.Close()
+	if !errors.Is(firstErr, closeCause) {
+		t.Fatalf("first Close=%v, want child cleanup cause", firstErr)
+	}
+	if combined.current != source || !combined.tableIteratorCleanupPending() {
+		t.Fatal("Combine discarded child while cleanup remained pending")
+	}
+	if source.calls != 1 { t.Fatalf("child Close calls=%d, want 1", source.calls) }
+
+	if retryErr := combined.Close(); retryErr != nil {
+		t.Fatalf("retry Close=%v, want successful cleanup", retryErr)
+	}
+	if combined.current != nil || combined.tableIteratorCleanupPending() {
+		t.Fatal("Combine retained child after successful cleanup retry")
+	}
+	if source.calls != 2 { t.Fatalf("child Close calls after retry=%d, want 2", source.calls) }
+}
+
+func TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing(t *testing.T) {
+	closeCause := errors.New("combine EOF retryable child close")
+	source := &p1988FusionRetryCloseIterator{failures: 1, cause: closeCause}
+	value, err := tableCombine([]Value{ListValue(TableValue(combineLifecycleTable(t, &combineLifecycleIterator{})))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	combined := iterator.(*tableCombineIterator)
+	combined.current = source
+
+	_, ok, nextErr := combined.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, closeCause) {
+		t.Fatalf("Next=(ok=%t, err=%v), want surfaced first close attempt", ok, nextErr)
+	}
+	if source.calls != 2 {
+		t.Fatalf("child Close calls=%d, want failed attempt plus cleanup retry", source.calls)
+	}
+	if combined.current != nil || combined.tableIteratorCleanupPending() {
+		t.Fatal("EOF cleanup retry did not detach completed child")
+	}
+	_, ok, repeatedErr := combined.Next(NewEvaluationContext())
+	if ok || !errors.Is(repeatedErr, closeCause) {
+		t.Fatalf("repeated Next=(ok=%t, err=%v), want stable terminal diagnostic", ok, repeatedErr)
+	}
+	if source.calls != 2 { t.Fatalf("child Close calls after terminal replay=%d, want 2", source.calls) }
+}
