@@ -227,3 +227,40 @@ func TestRecordMergeDispatchUsesIndexedPathAboveTinyThreshold(t *testing.T) {
 		t.Fatalf("dispatched result differs from indexed result: got %#v want %#v", dispatched, indexed)
 	}
 }
+
+
+func TestIndexedRecordMergeBitmapWordBoundaries(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "shared", Type: primitive("number")},
+	}}
+	right := Type{Kind: TypeRecord}
+	sharedIndexes := map[int]bool{0: true, 63: true, 64: true, 127: true, 128: true, 129: true}
+	for index := 0; index < 130; index++ {
+		name := fmt.Sprintf("field-%03d", index)
+		if sharedIndexes[index] {
+			name = "shared"
+		}
+		right.Fields = append(right.Fields, TypeField{Name: name, Type: primitive("number")})
+	}
+
+	_, children, finish := prepareIndexedRecordMerge(left, right)
+	if len(children) != 1 {
+		t.Fatalf("children = %d, want 1 for the shared duplicate name", len(children))
+	}
+	got := finish([]Type{primitive("number")})
+	if len(got.Fields) != 125 {
+		t.Fatalf("merged fields = %d, want 125 (one shared plus 124 unmatched), got %#v", len(got.Fields), got.Fields)
+	}
+	sharedCount := 0
+	for _, field := range got.Fields {
+		if field.Name == "shared" {
+			sharedCount++
+			if field.Optional {
+				t.Fatalf("shared field unexpectedly optional: %#v", field)
+			}
+		}
+	}
+	if sharedCount != 1 {
+		t.Fatalf("shared field occurrences = %d, want 1", sharedCount)
+	}
+}
