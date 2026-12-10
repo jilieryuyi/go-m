@@ -1035,3 +1035,62 @@ func TestGroupJoinGroupEqualityCleanupRetriesAllDeepFailures(t *testing.T) {
 		t.Fatal("outer Group retained Join after all nested cleanup completed")
 	}
 }
+
+func TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels(t *testing.T) {
+	deepFailure := errors.New("inner Group leaf cleanup failed")
+	deepLeaf := &retryableGroupEqualityCursor{closeErr: deepFailure}
+	innerGroup := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: deepLeaf}},
+		},
+	}
+
+	// This sibling belongs to the Join's own equality state. It succeeds on
+	// the first pass while the nested Group still has a retryable failure.
+	joinSibling := &closeTrackingGroupIterator{}
+	join := &streamJoinIterator{
+		pendingEquality: &valueEqualityState{
+			pending: []valueEqualityPair{
+				{leftTableIterator: innerGroup},
+				{leftTableIterator: joinSibling},
+			},
+		},
+	}
+	outerGroup := &localGroupStreamingIterator{inner: join}
+
+	firstErr := outerGroup.Close()
+	if !errors.Is(firstErr, deepFailure) {
+		t.Fatalf("first outer Group Close error = %v, want inner Group cleanup failure", firstErr)
+	}
+	if deepLeaf.calls != 1 || !deepLeaf.pending {
+		t.Fatalf("deep leaf after first close: calls=%d pending=%v, want 1 and true", deepLeaf.calls, deepLeaf.pending)
+	}
+	if joinSibling.closeCalls != 1 {
+		t.Fatalf("Join sibling Close calls = %d, want exactly 1 successful attempt", joinSibling.closeCalls)
+	}
+	if innerGroup.candidateEquality == nil || !innerGroup.candidateEquality.hasPendingCleanup() {
+		t.Fatal("inner Group did not retain its failed leaf cleanup")
+	}
+	if join.pendingEquality == nil || !join.pendingEquality.hasPendingCleanup() {
+		t.Fatal("Join did not retain the nested Group cleanup owner")
+	}
+	if outerGroup.inner == nil || !outerGroup.tableIteratorCleanupPending() {
+		t.Fatal("outer Group did not retain the Join cleanup owner")
+	}
+
+	if err := outerGroup.Close(); err != nil {
+		t.Fatalf("retry outer Group Close = %v, want successful cleanup", err)
+	}
+	if deepLeaf.calls != 2 || deepLeaf.pending {
+		t.Fatalf("deep leaf after retry: calls=%d pending=%v, want 2 and false", deepLeaf.calls, deepLeaf.pending)
+	}
+	if joinSibling.closeCalls != 1 {
+		t.Fatalf("successful Join sibling was closed again: calls=%d, want 1", joinSibling.closeCalls)
+	}
+	if innerGroup.candidateEquality != nil || join.pendingEquality != nil {
+		t.Fatal("nested equality owners remain after retry")
+	}
+	if outerGroup.inner != nil || outerGroup.tableIteratorCleanupPending() {
+		t.Fatal("outer Group retained Join after cleanup completed")
+	}
+}
