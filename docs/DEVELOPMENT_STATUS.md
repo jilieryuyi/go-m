@@ -1001,3 +1001,10 @@ Extended the cleanup-state contract from local streaming Group to the materializ
 The lazy Group iterator now retains the child handle while tableIteratorCleanupState reports pending cleanup, retries it on repeated Close, and detaches it after successful cleanup. If a child reports a historical diagnostic but no pending cleanup, the diagnostic remains observable while the completed handle is detached to avoid callback replay. The iterator also exposes its own cleanup-pending state to enclosing operators. Added TestLazyGroupCloseRetainsPendingChildForRetry to verify the child remains reachable after the first failure, succeeds on retry, and is detached only after cleanup completes.
 
 Validation remains pending. No local Go test, race, or vet pass is claimed; check the CI run for this commit before treating the change as validated.
+
+
+## P10-1964 — Fused Distinct child cleanup ownership
+
+Aligned Project → Filter → Distinct and Filter → Project → Distinct fused iterators with the cleanup ownership protocol used by standalone Distinct wrappers. A failed child Close no longer causes unconditional detachment: pending child cleanup remains retryable, completed children are detached, and historical diagnostics remain observable without callback replay. Both fused wrappers now expose tableIteratorCleanupState, including nested Distinct reservation ownership. Added TestFusedDistinctWrappersRetainPendingChildCleanup for both operator orders.
+
+Validation remains pending. No local Go test, race, or vet pass is claimed; CI must be checked independently.
