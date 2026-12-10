@@ -1,3 +1,12 @@
+# P10-2134 — Duration standard-library conformance tests
+
+- [x] Test numeric-to-duration conversion as days, including negative values.
+- [x] Test text conversion, FromText, and null propagation through M expressions.
+- [x] Test signed Days/Hours/Minutes/Seconds components.
+- [x] Test exact rational TotalDays/TotalHours/TotalMinutes/TotalSeconds results.
+- [x] Test rejection of unsupported input kinds.
+- [ ] Execute focused tests, full suite, race detector, and vet on a functioning runner.
+
 # P10-2133 — Duration fractional text stability
 
 - [x] Avoid rounding rational fractional seconds across the next whole second.
