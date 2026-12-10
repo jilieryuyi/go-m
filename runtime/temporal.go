@@ -176,3 +176,29 @@ func (t Temporal) String() string {
 		return "<invalid-temporal>"
 	}
 }
+
+
+// ParseDateTimeZoneTextWithCultureAndContext parses an explicit-offset ISO
+// value first. If the input has no offset, it parses the culture-specific
+// wall-clock form in the injected conversion location and freezes that
+// location's offset into the resulting DateTimeZone value.
+func ParseDateTimeZoneTextWithCultureAndContext(input, culture string, context TemporalConversionContext) (Temporal, error) {
+	input = strings.TrimSpace(input)
+	if value, err := ParseDateTimeZoneText(input); err == nil {
+		return value, nil
+	}
+
+	localized := strings.Replace(input, "T", " ", 1)
+	layouts, err := temporalDateTimeLayouts(culture, false)
+	if err != nil {
+		return Temporal{}, err
+	}
+	location := context.location()
+	for _, layout := range layouts {
+		parsed, parseErr := time.ParseInLocation(layout, localized, location)
+		if parseErr == nil {
+			return NewDateTimeZone(parsed)
+		}
+	}
+	return Temporal{}, fmt.Errorf("invalid datetimezone text %q for culture %q; expected an explicit RFC3339 offset or a culture-specific local datetime", input, culture)
+}
