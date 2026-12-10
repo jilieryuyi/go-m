@@ -114,14 +114,15 @@ func prepareMergeFrame(left, right Type) (*Type, []typeCompositionPair, func([]T
 func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
 	plans := make([]mergeRecordFieldPlan, 0, len(left.Fields)+len(right.Fields))
 	children := make([]typeCompositionPair, 0)
-	rightByName := make(map[string]TypeField, len(right.Fields))
-	leftNames := make(map[string]struct{}, len(left.Fields))
-	for _, field := range right.Fields {
-		rightByName[field.Name] = field
+	rightIndex := make(map[string]int, len(right.Fields))
+	matchedRight := make([]bool, len(right.Fields))
+	for index := range right.Fields {
+		rightIndex[right.Fields[index].Name] = index
 	}
 	for _, field := range left.Fields {
-		leftNames[field.Name] = struct{}{}
-		if other, exists := rightByName[field.Name]; exists {
+		if rightFieldIndex, exists := rightIndex[field.Name]; exists {
+			other := right.Fields[rightFieldIndex]
+			matchedRight[rightFieldIndex] = true
 			child := len(children)
 			children = append(children, typeCompositionPair{left: field.Type, right: other.Type})
 			plans = append(plans, mergeRecordFieldPlan{
@@ -133,8 +134,8 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 			})
 		}
 	}
-	for _, field := range right.Fields {
-		if _, exists := leftNames[field.Name]; !exists {
+	for index, field := range right.Fields {
+		if !matchedRight[index] {
 			plans = append(plans, mergeRecordFieldPlan{
 				name: field.Name, fixed: field.Type, child: -1, optional: true,
 			})
