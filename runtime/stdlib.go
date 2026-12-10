@@ -134,7 +134,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 			stdlibFunction("DateTimeZone.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				if a[0].Kind() == KindNull { return NullValue(), nil }
-				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDateTimeZone(value); if err != nil { return Value{}, err }; return TemporalValue(converted) }
+				if temporal, ok := a[0].Temporal(); ok {
+					converted, err := DateTimeZoneFromTemporal(temporal, DefaultTemporalConversionContext())
+					if err != nil { return Value{}, fmt.Errorf("DateTimeZone.From: %w", err) }
+					return TemporalValue(converted)
+				}
 				if text, ok := a[0].Text(); ok { temporal, err := ParseDateTimeZoneText(text); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
 				return Value{}, fmt.Errorf("DateTimeZone.From: unsupported source kind %d", a[0].Kind())
 			}),
