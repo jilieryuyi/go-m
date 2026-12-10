@@ -71,7 +71,7 @@ func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
 
 // tableSchema exposes stable schema metadata. All values are derived from the
 // declared table schema; no source rows are read to guess missing metadata.
-func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
+func tableSchema(args []Value, ctx *EvaluationContext) (resultValue Value, resultErr error) {
 	if len(args) == 0 {
 		return Value{}, fmt.Errorf("%w: Table.Schema requires a table", ErrInvalidArity)
 	}
@@ -90,7 +90,7 @@ func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
 	// cloning it; the result constructor separately accounts for its retained
 	// output schema and rows.
 	staging := newRetainedByteReservation(ctx)
-	defer staging.Release()
+	defer releaseReservationAndInvalidate(staging, "Table.Schema staging cleanup", &resultErr, func() { resultValue = Value{} })
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.Schema input schema snapshot"); err != nil {
 		return Value{}, err
 	}
