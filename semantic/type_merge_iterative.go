@@ -135,7 +135,9 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 		}
 	}
 	for index, field := range right.Fields {
-		if !matchedRight[index] {
+		// Preserve the prior map's last-duplicate-wins behavior for malformed
+		// descriptors: only the final occurrence can contribute a right-only field.
+		if rightIndex[field.Name] == index && !matchedRight[index] {
 			plans = append(plans, mergeRecordFieldPlan{
 				name: field.Name, fixed: field.Type, child: -1, optional: true,
 			})
