@@ -214,3 +214,57 @@ func TestStreamJoinRepeatedEOFDoesNotReopenResources(t *testing.T) {
 		t.Fatalf("context bytes after Close = %d, want 0", got)
 	}
 }
+
+
+// Cancellation on the probe side happens after the build snapshot and hash
+// index have both been published. If the caller abandons the retryable Join,
+// explicit Close must refund both reservations to their original context.
+func TestStreamJoinCloseAfterProbeCancellationRefundsSnapshotAndIndex(t *testing.T) {
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftKeyCalls := 0
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			leftKeyCalls++
+			cancel()
+			return NumberFromInt64(1), nil
+		})},
+	})
+	left, err := TableFromRecords([]Value{leftRow})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	owner := NewEvaluationContextWithLimits(cancelContext, 4096, 4096)
+	if _, ok, got := iterator.Next(owner); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("Next = (ok=%v, err=%v), want probe-side cancellation", ok, got)
+	}
+	charged := owner.BytesConsumed()
+	if charged <= 88 {
+		t.Fatalf("context retained bytes after probe cancellation = %d, want snapshot plus published index", charged)
+	}
+	if leftKeyCalls != 1 { t.Fatalf("left key evaluations=%d, want 1", leftKeyCalls) }
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close abandoned probe-canceled Join: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after Close = %d, want 0 (before Close %d)", got, charged)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after repeated Close = %d, want 0", got)
+	}
+	if leftKeyCalls != 1 {
+		t.Fatalf("left key evaluations after cleanup = %d, want still 1", leftKeyCalls)
+	}
+}
