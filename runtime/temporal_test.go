@@ -88,3 +88,32 @@ func TestNewDateTimeZoneRejectsSubMinuteOffsets(t *testing.T) {
 		t.Fatal("accepted a DateTimeZone offset with second-level precision")
 	}
 }
+
+
+func TestParseDateTimeZoneTextWithCultureAndContext(t *testing.T) {
+	location := time.FixedZone("UTC+08", 8*60*60)
+	context := NewTemporalConversionContext(location)
+
+	localized, err := ParseDateTimeZoneTextWithCultureAndContext("29.02.2024 12:34:56.125", "de-DE", context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := localized.String(), "2024-02-29T12:34:56.125+08:00"; got != want {
+		t.Fatalf("localized datetimezone = %s, want %s", got, want)
+	}
+
+	explicit, err := ParseDateTimeZoneTextWithCultureAndContext("2024-02-29T12:34:56-05:00", "de-DE", context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := explicit.String(), "2024-02-29T12:34:56-05:00"; got != want {
+		t.Fatalf("explicit datetimezone = %s, want %s", got, want)
+	}
+
+	if _, err := ParseDateTimeZoneTextWithCultureAndContext("29.02.2024 12:34:56", "xx-XX", context); err == nil {
+		t.Fatal("accepted an unsupported culture")
+	}
+	if _, err := ParseDateTimeZoneTextWithCultureAndContext("31.02.2024 12:34:56", "de-DE", context); err == nil {
+		t.Fatal("accepted an impossible calendar date")
+	}
+}
