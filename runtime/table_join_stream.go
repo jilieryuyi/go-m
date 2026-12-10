@@ -1022,13 +1022,18 @@ func joinRecordWithNullLeft(columns []TableColumn,right Value,ctx *EvaluationCon
 // Close releases the probe iterator. It is idempotent so callers may close
 // after exhaustion, cancellation, or an earlier error without double-closing
 // the underlying source.
+func (it *streamJoinIterator) tableIteratorCleanupPending() bool {
+	return it.left != nil ||
+		it.materializedRightReservation != nil ||
+		it.fallbackLeftKeyValuesReservation != nil ||
+		it.outputReservation != nil ||
+		it.indexReservation != nil ||
+		it.matchTrackingReservation != nil
+}
+
 func (it *streamJoinIterator) Close() error {
 	if !it.closed {
 		it.closed = true
-		if it.left != nil {
-			it.closeErr = invokeTableIteratorClose(it.left)
-			it.left = nil
-		}
 		// Drop retained data references immediately, but keep reservation
 		// owners reachable until every refund has succeeded.
 		it.right = nil
@@ -1054,6 +1059,18 @@ func (it *streamJoinIterator) Close() error {
 		it.nodeID = ""
 		it.rightTailIndex = 0
 		it.candidateIndex = 0
+	}
+	// Retry the left input independently of the one-time state reset. A failed
+	// child Close must retain its ownership handle for the next outer retry.
+	if it.left != nil {
+		if err := invokeTableIteratorClose(it.left); err != nil {
+			it.closeErr = errors.Join(it.closeErr, err)
+			if state, ok := it.left.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+				it.left = nil
+			}
+		} else {
+			it.left = nil
+		}
 	}
 
 	// Cleanup failures are attempt-local. Keep them separate from the
