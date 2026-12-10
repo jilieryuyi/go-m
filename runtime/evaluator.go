@@ -262,16 +262,24 @@ func (e *Evaluator) evaluateUnary(expression *ast.UnaryExpr, environment *Enviro
 		}
 		return LogicalValue(!logical), nil
 	case token.Plus:
-		if _, ok := value.Number(); !ok {
-			return Value{}, fmt.Errorf("%w: unary '+' requires number", ErrTypeMismatch)
+		if _, ok := value.Number(); ok {
+			return value, nil
 		}
-		return value, nil
+		if _, ok := value.Duration(); ok {
+			return value, nil
+		}
+		return Value{}, fmt.Errorf("%w: unary '+' requires number or duration", ErrTypeMismatch)
 	case token.Minus:
-		number, ok := value.Number()
-		if !ok {
-			return Value{}, fmt.Errorf("%w: unary '-' requires number", ErrTypeMismatch)
+		if number, ok := value.Number(); ok {
+			return NumberValue(new(big.Rat).Neg(number)), nil
 		}
-		return NumberValue(new(big.Rat).Neg(number)), nil
+		if duration, ok := value.Duration(); ok {
+			seconds, _ := duration.Seconds()
+			negated, err := DurationFromSeconds(new(big.Rat).Neg(seconds))
+			if err != nil { return Value{}, err }
+			return DurationValue(negated)
+		}
+		return Value{}, fmt.Errorf("%w: unary '-' requires number or duration", ErrTypeMismatch)
 	default:
 		return Value{}, fmt.Errorf("%w: unary operator %q", ErrUnsupportedExpression, expression.Operator)
 	}
