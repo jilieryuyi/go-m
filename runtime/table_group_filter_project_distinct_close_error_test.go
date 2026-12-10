@@ -67,3 +67,74 @@ func TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure(t *testing.T) 
 		t.Fatalf("source calls Next=%d Close=%d, want 2/1", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+type fusedDistinctPendingCloseSource struct {
+	calls int
+	pending bool
+	firstErr error
+}
+
+func (it *fusedDistinctPendingCloseSource) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *fusedDistinctPendingCloseSource) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		return it.firstErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *fusedDistinctPendingCloseSource) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestFusedDistinctWrappersRetainPendingChildCleanup(t *testing.T) {
+	closeFailure := errors.New("fused distinct child cleanup pending")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(source TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{inner: source, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(source TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{inner: source, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			source := &fusedDistinctPendingCloseSource{pending: true, firstErr: closeFailure}
+			iterator := builder.build(source)
+			if err := iterator.Close(); !errors.Is(err, closeFailure) {
+				t.Fatalf("first Close=%v, want child cleanup error", err)
+			}
+			if source.calls != 1 {
+				t.Fatalf("child Close calls=%d after first attempt, want 1", source.calls)
+			}
+			var state tableIteratorCleanupState
+			if !implementsCleanupState(iterator, &state) || !state.tableIteratorCleanupPending() {
+				t.Fatal("fused wrapper did not expose pending child cleanup")
+			}
+			if err := iterator.Close(); !errors.Is(err, closeFailure) {
+				t.Fatalf("retry Close=%v, want retained historical diagnostic", err)
+			}
+			if source.calls != 2 || source.pending {
+				t.Fatalf("retry child calls=%d pending=%t, want 2/false", source.calls, source.pending)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("fused wrapper still reports pending cleanup after child completed")
+			}
+		})
+	}
+}
