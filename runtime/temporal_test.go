@@ -151,3 +151,52 @@ func TestParseDateTimeZoneTextWithCultureAndContextRejectsDSTGapAndOverlap(t *te
 		t.Fatalf("explicit overlap offset = %s, want %s", got, want)
 	}
 }
+
+
+func TestDateTimeZoneFromTemporalUsesConversionContext(t *testing.T) {
+	location := time.FixedZone("UTC+05:30", 5*60*60+30*60)
+	context := NewTemporalConversionContext(location)
+
+	wallClock, err := NewDateTime(time.Date(2024, time.June, 1, 12, 34, 56, 0, time.UTC))
+	if err != nil { t.Fatal(err) }
+	converted, err := DateTimeZoneFromTemporal(wallClock, context)
+	if err != nil { t.Fatal(err) }
+	if got, want := converted.String(), "2024-06-01T12:34:56+05:30"; got != want {
+		t.Fatalf("DateTimeZone.From(DateTime) = %s, want %s", got, want)
+	}
+
+	date, err := NewDate(2024, time.June, 1)
+	if err != nil { t.Fatal(err) }
+	converted, err = DateTimeZoneFromTemporal(date, context)
+	if err != nil { t.Fatal(err) }
+	if got, want := converted.String(), "2024-06-01T00:00:00+05:30"; got != want {
+		t.Fatalf("DateTimeZone.From(Date) = %s, want %s", got, want)
+	}
+
+	clock, err := NewTime(8, 9, 10, 0)
+	if err != nil { t.Fatal(err) }
+	converted, err = DateTimeZoneFromTemporal(clock, context)
+	if err != nil { t.Fatal(err) }
+	if got, want := converted.String(), "1899-12-30T08:09:10+05:30"; got != want {
+		t.Fatalf("DateTimeZone.From(Time) = %s, want %s", got, want)
+	}
+
+	explicit, err := ParseDateTimeZoneText("2024-06-01T12:34:56-04:00")
+	if err != nil { t.Fatal(err) }
+	converted, err = DateTimeZoneFromTemporal(explicit, context)
+	if err != nil { t.Fatal(err) }
+	if got, want := converted.String(), "2024-06-01T12:34:56-04:00"; got != want {
+		t.Fatalf("DateTimeZone.From(DateTimeZone) = %s, want %s", got, want)
+	}
+}
+
+func TestDateTimeZoneFromTemporalRejectsLocalDSTGap(t *testing.T) {
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil { t.Skipf("IANA timezone data unavailable: %v", err) }
+	context := NewTemporalConversionContext(location)
+	wallClock, err := NewDateTime(time.Date(2024, time.March, 10, 2, 30, 0, 0, time.UTC))
+	if err != nil { t.Fatal(err) }
+	if _, err := DateTimeZoneFromTemporal(wallClock, context); err == nil {
+		t.Fatal("accepted DateTime wall-clock value in DST gap")
+	}
+}
