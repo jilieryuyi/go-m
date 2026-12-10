@@ -447,3 +447,91 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 		t.Fatalf("leaf source Close calls after retry=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+// P10-1990 gives each nested Group layer a distinct EvaluationContext owner.
+// A refund failure in the middle layer must not block the outer and inner
+// layers from releasing their independent reservations.
+func TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure(t *testing.T) {
+	rows := make([]Value, 8)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: TextValue(fmt.Sprintf("I%02d", i))})
+	}
+	source := &p1896SequenceCloseSource{rows: rows}
+	input, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	level1, err := input.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	level2, err := level1.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	level3, err := level2.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, err := level3.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	initial := NewEvaluationContext()
+	if _, ok, nextErr := iterator.Next(initial); nextErr != nil || !ok {
+		t.Fatalf("initial Next=(%t,%v), want first grouped row", ok, nextErr)
+	}
+	outer := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	middle := outer.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	inner := middle.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	groups := []*localGroupStreamingIterator{outer, middle, inner}
+
+	owners := []*EvaluationContext{
+		NewEvaluationContextWithLimits(nil, 100, 1<<20),
+		NewEvaluationContextWithLimits(nil, 100, 1<<20),
+		NewEvaluationContextWithLimits(nil, 100, 1<<20),
+	}
+	for i, group := range groups {
+		if group.retainedReservation == nil || group.retainedReservation.Bytes() <= 0 {
+			t.Fatalf("group layer %d has no retained reservation", i)
+		}
+		if err := group.retainedReservation.Transfer(owners[i]); err != nil {
+			t.Fatalf("transfer layer %d reservation: %v", i, err)
+		}
+		if group.retainedReservation.Context() != owners[i] {
+			t.Fatalf("layer %d reservation owner=%p, want %p", i, group.retainedReservation.Context(), owners[i])
+		}
+	}
+	if got := initial.BytesConsumed(); got != 0 {
+		t.Fatalf("initial context after independent transfers=%d, want 0", got)
+	}
+
+	middleCharge := owners[1].BytesConsumed()
+	if middleCharge <= 0 { t.Fatal("middle owner has no retained charge") }
+	if !owners[1].releaseBytes(middleCharge) {
+		t.Fatal("failed to inject middle owner ledger deficit")
+	}
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil {
+		t.Fatal("Close unexpectedly succeeded with middle reservation refund damaged")
+	}
+	if outer.retainedReservation != nil || inner.retainedReservation != nil {
+		t.Fatal("independent outer/inner reservations were not released despite middle failure")
+	}
+	if middle.retainedReservation == nil || middle.retainedReservation.Bytes() != middleCharge {
+		t.Fatal("failed middle reservation was not retained for retry")
+	}
+	if owners[0].BytesConsumed() != 0 || owners[2].BytesConsumed() != 0 {
+		t.Fatalf("successful owner balances=(%d,%d), want 0/0", owners[0].BytesConsumed(), owners[2].BytesConsumed())
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after first attempt=%d, want one", source.closeCalls)
+	}
+
+	if err := owners[1].consumeBytes(middleCharge); err != nil {
+		t.Fatalf("restore middle owner ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after middle ledger repair: %v", err)
+	}
+	if middle.retainedReservation != nil || owners[1].BytesConsumed() != 0 {
+		t.Fatal("middle reservation was not released after retry")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after retry=%d, want still one", source.closeCalls)
+	}
+}
