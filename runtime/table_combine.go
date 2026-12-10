@@ -246,18 +246,20 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 				return Value{}, false, it.finish(wrapped)
 			}
 			if !ok {
-				current := it.current
-				it.current = nil
-				closeErr := invokeTableIteratorClose(current)
 				inputIndex := it.index
-				// The input iterator is exhausted and closed. Drop the
-				// consumed Table now instead of retaining every earlier
-				// input until the entire Combine pipeline reaches EOF.
-				it.tables[inputIndex] = nil
-				it.index++
+				// Retain the current iterator if its Close reports pending
+				// cleanup. finish/Close can then retry it instead of losing
+				// the only ownership handle.
+				childClosed := false
+				var childCloseErr error
+				closeErr := closeTableIteratorOnce(&it.current, &childClosed, &childCloseErr)
 				if closeErr != nil {
 					return Value{}, false, it.finish(fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr))
 				}
+				// The input iterator is now fully detached. Drop the consumed
+				// Table instead of retaining earlier inputs until final EOF.
+				it.tables[inputIndex] = nil
+				it.index++
 				continue
 			}
 			it.pendingRow = row
@@ -311,16 +313,18 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 }
 
 func (it *tableCombineIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	if it.current != nil {
-		current := it.current
-		it.current = nil
-		it.closeErr = invokeTableIteratorClose(current)
-	}
+	// closeTableIteratorOnce preserves a child with retryable cleanup state
+	// and detaches children whose cleanup is complete, even when they return
+	// a historical diagnostic.
+	closeErr := closeTableIteratorOnce(&it.current, &it.closed, &it.closeErr)
 	it.tables = nil
 	it.columns = nil
-	return it.closeErr
+	return closeErr
+}
+
+func (it *tableCombineIterator) tableIteratorCleanupPending() bool {
+	return it.current != nil
 }
