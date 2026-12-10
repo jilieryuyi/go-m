@@ -1926,12 +1926,12 @@ func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 	return t.RenameColumnsWithContext(NewEvaluationContext(), renames)
 }
 
-func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][2]string) (*Table, error) {
+func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][2]string) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
-	defer staging.Release()
+	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.RenameColumns schema staging release: %w", cleanupErr)); result = nil } }()
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.RenameColumns input schema snapshot"); err != nil { return nil, err }
 	columns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -2051,13 +2051,13 @@ func (t *Table) RemoveColumns(names []string) (*Table, error) {
 	return t.RemoveColumnsWithContext(NewEvaluationContext(), names)
 }
 
-func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []string) (*Table, error) {
+func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []string) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
-		defer snapshotReservation.Release()
+		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.RemoveColumns snapshot release: %w", cleanupErr)); result = nil } }()
 		return materialized.RemoveColumnsWithContext(context, names)
 	}
 	remove := make(map[string]struct{}, len(names))
