@@ -408,7 +408,10 @@ func TestValueEqualityTerminalCleanupRetryErrorsRemainObservable(t *testing.T) {
 	if iterator.calls != 2 || iterator.pending {
 		t.Fatalf("second cleanup state = (%d,%t), want cleanup completed", iterator.calls, iterator.pending)
 	}
-	if state.pendingReservation != nil || got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("reservation after cleanup retry: token=%v bytes=%d, want nil and zero", state.pendingReservation, got)
+	if state.pendingReservation != nil {
+		t.Fatal("reservation token remained after terminal cleanup completed")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after terminal cleanup = %d, want zero", got)
 	}
 }
