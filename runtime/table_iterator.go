@@ -1770,7 +1770,7 @@ func (it *projectDistinctTableIterator) Close() error {
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
 		it.terminalErr = errors.Join(baseErr, resourceErr)
-		it.cleanupTerminal = baseErr == nil
+		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
 		return errors.Join(baseErr, resourceErr)
 	}
 	if it.cleanupTerminal {
@@ -1854,7 +1854,7 @@ func (it *distinctTableIterator) Close() error {
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
 		it.terminalErr = errors.Join(baseErr, resourceErr)
-		it.cleanupTerminal = baseErr == nil
+		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
 		return errors.Join(baseErr, resourceErr)
 	}
 	if it.cleanupTerminal {
