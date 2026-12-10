@@ -181,7 +181,7 @@ func TestRetainedByteReservationConcurrentRejectedAndValidHandoffs(t *testing.T)
 		}
 		if origin.BytesConsumed() != 0 || valid.BytesConsumed() != owned || rejected.BytesConsumed() != 0 {
 			t.Fatalf("round %d balances origin=%d valid=%d rejected=%d, want 0/%d/0",
-				origin.BytesConsumed(), valid.BytesConsumed(), rejected.BytesConsumed(), owned)
+				round, origin.BytesConsumed(), valid.BytesConsumed(), rejected.BytesConsumed(), owned)
 		}
 		if err := reservation.Release(); err != nil {
 			t.Fatalf("round %d Release: %v", round, err)
