@@ -23,7 +23,9 @@ func temporalFromShift(value Temporal, delta Duration, sign int64) (Temporal, er
 	secondsPart, nanosPart := new(big.Int), new(big.Int)
 	secondsPart.QuoRem(nanos, big.NewInt(1_000_000_000), nanosPart)
 	if !secondsPart.IsInt64() { return Temporal{}, fmt.Errorf("duration is outside supported timestamp range") }
-	shifted := time.Unix(base.Unix()+secondsPart.Int64(), int64(base.Nanosecond())+nanosPart.Int64()).In(base.Location())
+	absoluteSeconds := new(big.Int).Add(big.NewInt(base.Unix()), secondsPart)
+	if !absoluteSeconds.IsInt64() { return Temporal{}, fmt.Errorf("duration is outside supported timestamp range") }
+	shifted := time.Unix(absoluteSeconds.Int64(), int64(base.Nanosecond())+nanosPart.Int64()).In(base.Location())
 	if shifted.Year() < 1 || shifted.Year() > 9999 { return Temporal{}, fmt.Errorf("resulting temporal year is outside 1..9999") }
 	switch value.Kind() {
 	case TemporalDate:
