@@ -304,3 +304,86 @@ func TestExpandListColumnIndependentCursorsDoNotInterfere(t *testing.T) {
 	}
 }
 
+
+
+func TestExpandListColumnRetainsOutputWhenWorkingSetRefundFails(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "items", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			fieldCalls++
+			// 48 fixed + two source fields + two output fields.
+			if !eval.releaseBytes(144) {
+				return Value{}, errors.New("could not inject ExpandListColumn refund failure")
+			}
+			return ListValue(TextValue("first"), TextValue("second")), nil
+		})},
+	})
+	source := &expandListFailureRowIterator{row: row}
+	iterator := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 2}
+
+	if got, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") {
+		t.Fatalf("first Next=(%v,%t,%v), want working-set refund failure", got, ok, err)
+	}
+	if iterator.workingSet == nil || !iterator.hasPendingOutput || !iterator.hasPendingItem ||
+		iterator.itemIndex != 0 || fieldCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after refund failure: owner=%p pendingOutput=%t pendingItem=%t itemIndex=%d fieldCalls=%d sourceCalls=%d",
+			iterator.workingSet, iterator.hasPendingOutput, iterator.hasPendingItem, iterator.itemIndex, fieldCalls, source.nextCalls)
+	}
+	if err := ctx.consumeBytes(144); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	first, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(%v,%t,%v), want retained first item", first, ok, err)
+	}
+	item, found, err := first.FieldWithContext("items", ctx)
+	if err != nil || !found || item.String() != "\"first\"" {
+		t.Fatalf("recovered item=%v found=%t err=%v, want first", item, found, err)
+	}
+	if fieldCalls != 1 || iterator.itemIndex != 1 || iterator.hasPendingOutput {
+		t.Fatalf("after recovery: fieldCalls=%d itemIndex=%d pendingOutput=%t", fieldCalls, iterator.itemIndex, iterator.hasPendingOutput)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after recovered row=%d, want 0", got)
+	}
+	second, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("second Next=(%v,%t,%v), want second list item", second, ok, err)
+	}
+	item, found, err = second.FieldWithContext("items", ctx)
+	if err != nil || !found || item.String() != "\"second\"" {
+		t.Fatalf("second item=%v found=%t err=%v, want second", item, found, err)
+	}
+	if source.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatalf("source calls=%d field evaluations=%d, want 1/1", source.nextCalls, fieldCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after second row=%d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
+func TestExpandListColumnCloseRetriesWorkingSetRefund(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := newTableWorkingSet(ctx)
+	if err := workingSet.Reserve(64); err != nil { t.Fatal(err) }
+	if !ctx.releaseBytes(64) { t.Fatal("failed to inject aggregate/token mismatch") }
+	iterator := &expandListColumnIterator{workingSet: workingSet}
+	if err := iterator.Close(); err == nil || !strings.Contains(err.Error(), "close cleanup") {
+		t.Fatalf("first Close=%v, want working-set refund error", err)
+	}
+	if iterator.workingSet != workingSet || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Close discarded the still-owned working set")
+	}
+	if err := ctx.consumeBytes(64); err != nil { t.Fatalf("repair aggregate ledger: %v", err) }
+	if err := iterator.Close(); err != nil { t.Fatalf("Close after repair: %v", err) }
+	if iterator.workingSet != nil || iterator.tableIteratorCleanupPending() || ctx.BytesConsumed() != 0 {
+		t.Fatal("retry did not release the working set completely")
+	}
+}
