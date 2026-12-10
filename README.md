@@ -1,3 +1,4 @@
+- [P10-1905 — Contain panics from Table.Group comparers](docs/P10-1905.md)
 - [P10-1904 — Contain panics from Distinct comparer callbacks](docs/P10-1904.md)
 - [P10-1903 — Distinct comparer checkpoint across cancellation and budget handoff](docs/P10-1903.md)
 - [P10-1902 — Exact source-consumption frontier after cancellation](docs/P10-1902.md)
