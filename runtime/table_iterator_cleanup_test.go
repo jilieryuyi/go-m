@@ -661,3 +661,77 @@ func TestRemainingIteratorFailuresPreserveRetryableChildCleanupErrors(t *testing
 		})
 	}
 }
+
+
+// P10-2018 exercises two independent retryable cleanup obligations failing
+// in the same Close attempt: a child iterator and a local reservation.
+func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
+	childErr := errors.New("P10-2018 temporary child cleanup failure")
+	for _, test := range []struct {
+		name string
+		build func(*EvaluationContext, TableRowIterator) (TableRowIterator, func() error, func() int64)
+		repair func(*EvaluationContext) error
+	}{
+		{
+			name: "project-filter-working-set",
+			build: func(ctx *EvaluationContext, child TableRowIterator) (TableRowIterator, func() error, func() int64) {
+				workingSet := newTableWorkingSet(ctx)
+				if err := workingSet.Reserve(64); err != nil { t.Fatal(err) }
+				return &projectFilterTableIterator{inner: child, workingSet: workingSet},
+					func() error { return workingSet.Release() },
+					func() int64 { return workingSet.reservation.Bytes() }
+			},
+			repair: func(ctx *EvaluationContext) error {
+				if !ctx.consumeBytes(1) { return errors.New("failed to repair working-set aggregate ledger") }
+				return nil
+			},
+		},
+		{
+			name: "project-distinct-reservation",
+			build: func(ctx *EvaluationContext, child TableRowIterator) (TableRowIterator, func() error, func() int64) {
+				reservation := newRetainedByteReservation(ctx)
+				if err := reservation.Reserve(64); err != nil { t.Fatal(err) }
+				return &projectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: reservation}},
+					func() error { return reservation.Release() },
+					func() int64 { return reservation.Bytes() }
+			},
+			repair: func(ctx *EvaluationContext) error {
+				if !ctx.consumeBytes(64) { return errors.New("failed to repair distinct aggregate ledger") }
+				return nil
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContext()
+			child := &p1988FusionRetryCloseIterator{failures: 1, cause: childErr}
+			iterator, _, bytes := test.build(ctx, child)
+			if test.name == "project-filter-working-set" {
+				if !ctx.releaseBytes(1) { t.Fatal("failed to damage working-set aggregate ledger") }
+			} else {
+				if !ctx.releaseBytes(64) { t.Fatal("failed to damage distinct aggregate ledger") }
+			}
+
+			firstErr := iterator.Close()
+			if !errors.Is(firstErr, childErr) {
+				t.Fatalf("first Close=%v, want child cleanup cause", firstErr)
+			}
+			if firstErr == nil || !strings.Contains(firstErr.Error(), "cleanup") {
+				t.Fatalf("first Close=%v, want both cleanup failures", firstErr)
+			}
+			if bytes() != 64 {
+				t.Fatalf("failed local refund changed retained bytes to %d", bytes())
+			}
+			if child.calls != 1 { t.Fatalf("child Close calls=%d, want 1", child.calls) }
+
+			if err := test.repair(ctx); err != nil { t.Fatal(err) }
+			if retryErr := iterator.Close(); retryErr != nil {
+				t.Fatalf("Close after independent repairs=%v, want success", retryErr)
+			}
+			if bytes() != 0 { t.Fatalf("retained bytes after retry=%d, want 0", bytes()) }
+			if child.calls != 2 { t.Fatalf("child Close calls after retry=%d, want 2", child.calls) }
+			if state := iterator.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
+				t.Fatal("iterator reports pending cleanup after both owners recovered")
+			}
+		})
+	}
+}
