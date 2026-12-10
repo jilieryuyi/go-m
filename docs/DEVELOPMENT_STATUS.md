@@ -1,3 +1,5 @@
+CI follow-up for P10-2053: Actions run 48524067625 marked all five jobs failed, but the Jobs API returned `steps: null` for every job. No test or analysis step result is available, so this run does not establish whether the code compiled or tests executed. The run was triggered by the initial test commit, before the subsequent missing-import correction; no run for the corrected commit was returned by the commit-scoped Actions query. Local Go tests, race detection, and vet remain unexecuted in this session.
+
 ## P10-2053 — Equality cleanup panic containment and retry ownership
 
 Added two regressions in `runtime/evaluator_table_equality_test.go` for panic boundaries during structural Equality cleanup.
