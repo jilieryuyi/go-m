@@ -1015,3 +1015,10 @@ Validation remains pending. No local Go test, race, or vet pass is claimed; CI m
 Aligned validatingTableIterator.Close with the shared closeTableIteratorOnce policy and added tableIteratorCleanupState propagation to validating, filter, fused-filter, project-filter, filter-project, and transform wrappers. Projection/transform wrappers report pending cleanup when either their child or their local working set remains owned. Added TestIteratorWrappersPropagatePendingChildCleanup covering retry and propagation across all six wrappers.
 
 Validation remains pending; no local Go test, race, or vet pass is claimed.
+
+
+## P10-1966 — Nested and dual-owner cleanup regression coverage
+
+Added three-level nested iterator cleanup coverage and a dual-owner projection Close test. The nested test verifies pending ownership propagates through fused-filter, validating, and filter wrappers, then detaches after retry. The dual-owner test independently fails working-set release and upstream Close, verifies both failures and references remain observable, repairs the accounting ledger, and confirms both cleanup paths complete. Duplicate cleanup-state declarations introduced during P10-1965 were removed; each wrapper now has one method declaration.
+
+Validation pending: tests are committed but have not been run locally; no CI pass is claimed.
