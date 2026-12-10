@@ -1,3 +1,4 @@
+- [P10-2141 — Context-aware DateTimeZone.From](docs/P10-2141.md)
 - [P10-2140 — Deterministic local DateTimeZone resolution](docs/P10-2140.md)
 - [P10-2138 — Culture-aware DateTimeZone text conversion](docs/P10-2138.md)
 - [P10-2127 — Temporal format tokenization and invariant standard formats](docs/P10-2127.md)
