@@ -1151,3 +1151,10 @@ Validation pending: regression tests are committed but have not been run locally
 Added a staged fault-injection test for three independently owned Join reservations. The first Close encounters two refund failures while successfully releasing a third healthy reservation. The next retry repairs and releases only the first failed token while preserving the second token and its diagnostic. A final retry releases the remaining token. Assertions cover exact error narrowing, byte-ledger balances, retained token byte counts, and `tableIteratorCleanupPending` transitions at every stage.
 
 Validation pending: test is committed but has not been executed locally. Latest GitHub Actions runs have failed before recording job steps, so no source-level test, race, vet, or fuzz result is claimed.
+
+
+## P10-1985 — Deduplicate Group child cleanup diagnostics across retries
+
+Updated lazy Group and local streaming Group to merge repeated child Close diagnostics with the shared cause-aware cleanup aggregator. A child that continues failing across several attempts remains owned by its parent, but the same wrapped cause is rendered once rather than growing the diagnostic tree on every retry. Added regressions for both Group iterator families: three pending failures, a successful fourth cleanup, stable historical error reporting, child detachment, and no callback replay.
+
+Validation pending: regression tests and source changes are committed but have not been executed locally. CI results must be inspected for actual job steps before being treated as source-level evidence.
