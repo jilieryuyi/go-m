@@ -822,3 +822,5 @@ Added `TestTableIteratorWrappersCloseUpstreamExactlyOnceAfterPanic`, covering sc
 ## P10-1936 — Table iterator EOF lifecycle matrix
 
 Added `runtime/table_iterator_eof_lifecycle_test.go` to verify automatic upstream cleanup and stable terminal behavior at EOF across validating, filter, fused filter, project/filter, filter/project, transform, Distinct, and Project-Distinct iterators. The tests cover exactly-once Close, wrapper closed state, stable repeated EOF, and propagation/replay of upstream Close errors. Details: `docs/P10-1936.md`. Workflow #22431 was queued when this note was written; local Go tests, race detector, and vet were not run.
+
+P10-1936 CI follow-up: workflow #22431 completed with all five jobs failed (unit tests, static analysis/race, fuzz campaigns, Unicode validation, and runner/artifact smoke). GitHub exposed no step summaries or job log URLs. The cause cannot be determined from available diagnostics; no passing validation is claimed.
