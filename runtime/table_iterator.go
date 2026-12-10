@@ -89,13 +89,28 @@ type tableIteratorCleanupState interface {
 	tableIteratorCleanupPending() bool
 }
 
+// appendTableIteratorCloseError retains independent cleanup diagnostics but
+// avoids growing the error tree when a retry reports the same cause again.
+func appendTableIteratorCloseError(current, next error) error {
+	if next == nil {
+		return current
+	}
+	if current == nil {
+		return next
+	}
+	if errors.Is(current, next) {
+		return current
+	}
+	return errors.Join(current, next)
+}
+
 // closeTableIteratorOnce makes child cleanup retryable while avoiding retention
 // when a child reports a historical error after cleanup has completed.
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	*closed = true
 	if inner != nil && *inner != nil {
 		if err := invokeTableIteratorClose(*inner); err != nil {
-			*closeErr = errors.Join(*closeErr, err)
+			*closeErr = appendTableIteratorCloseError(*closeErr, err)
 			if state, ok := (*inner).(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
 				*inner = nil
 			}
