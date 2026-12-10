@@ -97,3 +97,21 @@ func TestTemporalCustomFormatOptionalFractionAndZoneDesignator(t *testing.T) {
 		})
 	}
 }
+
+func TestTemporalCultureNamesAndAMPMFormatting(t *testing.T) {
+	tests := []struct { name, source, want string }{
+		{"English full names", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "dddd, MMMM d, yyyy h:mm tt", "en-US")`, "Friday, March 1, 2024 1:05 PM"},
+		{"German full names and designator", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "dddd, MMMM d, yyyy h:mm tt", "de-DE")`, "Freitag, März 1, 2024 1:05 nachm."},
+		{"French full names", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "dddd, MMMM d, yyyy h:mm tt", "fr-FR")`, "vendredi, mars 1, 2024 1:05 PM"},
+		{"French short names", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "ddd, MMM d", "fr-FR")`, "ven., mars 1"},
+		{"literal PM is not treated as a designator", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "'PM' h:mm tt", "de-DE")`, "PM 1:05 nachm."},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := evaluateSourceWithStandardLibrary(t, test.source)
+			if err != nil { t.Fatalf("evaluate %s: %v", test.source, err) }
+			actual, ok := got.Text()
+			if !ok || actual != test.want { t.Fatalf("Evaluate(%s) = %q; want %q", test.source, actual, test.want) }
+		})
+	}
+}
