@@ -2603,3 +2603,8 @@ Fixed `localGroupStreamingIterator.Next` so a committed terminal error is checke
 ## P10-1969 — Avoid retained-budget handoff to canceled Group consumers
 
 Adjusted `localGroupStreamingIterator.Next` to check the caller's host context before transferring a retained checkpoint into a different EvaluationContext. A canceled caller cannot consume the checkpoint; transferring first could needlessly move ownership, or let the destination budget error mask cancellation. The post-transfer cancellation check remains to cover cancellation racing with the transfer. Added a regression test proving a canceled retry leaves the reservation charged to its original owner, performs no source reads, and still releases that original charge on explicit Close.
+
+
+## P10-1970 — Guard Join snapshot ownership transfer against cancellation
+
+`streamJoinIterator.initialize` can be entered by internal retry paths independently of the outer `Next` cancellation checkpoint. It now normalizes a nil EvaluationContext and checks host cancellation before attempting rollback retries or transferring a retained build snapshot. It also checks cancellation immediately after a successful snapshot transfer, before allocating or publishing the next index state, covering cancellation racing the transfer. Added a regression test for an already-canceled initialization context: the snapshot reservation remains charged to its original owner, no index state is published, and Close refunds the original owner.
