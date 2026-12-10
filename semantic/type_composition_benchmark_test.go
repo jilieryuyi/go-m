@@ -134,3 +134,34 @@ func BenchmarkMergeTypesAtomic(b *testing.B) {
 		})
 	}
 }
+
+
+func benchmarkWideRecord(width int, prefix string) Type {
+	fields := make([]TypeField, width)
+	for index := range fields {
+		fields[index] = TypeField{
+			Name: fmt.Sprintf("%s_%06d", prefix, index),
+			Type: primitive("number"),
+		}
+	}
+	return Type{Kind: TypeRecord, Fields: fields}
+}
+
+func BenchmarkMergeTypesWideRecord(b *testing.B) {
+	for _, width := range []int{10, 100, 1000, 10000} {
+		left := benchmarkWideRecord(width, "field")
+		right := benchmarkWideRecord(width, "field")
+		// Add a disjoint half-width tail to exercise optional right-only fields.
+		right.Fields = append(right.Fields, benchmarkWideRecord(width/2, "extra").Fields...)
+		b.Run(fmt.Sprintf("width-%d", width), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				merged := MergeTypes(left, right)
+				if merged.Kind != TypeRecord {
+					b.Fatal("expected record result")
+				}
+			}
+		})
+	}
+}
