@@ -332,3 +332,63 @@ func TestRetainedByteReservationConcurrentReserveAndRelease(t *testing.T) {
 		}
 	}
 }
+
+
+// P10-1967: retained reservations are independent ownership tokens. If a
+// multi-resource handoff cannot move every token, each token must still have
+// one exact owner and remain independently releasable; a failed token must not
+// undo or corrupt a prior successful transfer.
+func TestRetainedByteReservationsPartialHandoffFailurePreservesTokenOwnership(t *testing.T) {
+	firstSource := NewEvaluationContextWithLimits(nil, 100, 256)
+	secondSource := NewEvaluationContextWithLimits(nil, 100, 256)
+	destination := NewEvaluationContextWithLimits(nil, 100, 100)
+	first := newRetainedByteReservation(firstSource)
+	second := newRetainedByteReservation(secondSource)
+	if err := first.Reserve(60); err != nil {
+		t.Fatalf("first Reserve: %v", err)
+	}
+	if err := second.Reserve(60); err != nil {
+		t.Fatalf("second Reserve: %v", err)
+	}
+
+	if err := first.Transfer(destination); err != nil {
+		t.Fatalf("first Transfer: %v", err)
+	}
+	if err := second.Transfer(destination); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second Transfer error=%v, want byte-limit error", err)
+	}
+	if first.Context() != destination || first.Bytes() != 60 {
+		t.Fatalf("first token owner=%p bytes=%d, want destination/60", first.Context(), first.Bytes())
+	}
+	if second.Context() != secondSource || second.Bytes() != 60 {
+		t.Fatalf("second token owner=%p bytes=%d, want original source/60", second.Context(), second.Bytes())
+	}
+	if firstSource.BytesConsumed() != 0 || secondSource.BytesConsumed() != 60 || destination.BytesConsumed() != 60 {
+		t.Fatalf("balances after partial handoff: firstSource=%d secondSource=%d destination=%d, want 0/60/60",
+			firstSource.BytesConsumed(), secondSource.BytesConsumed(), destination.BytesConsumed())
+	}
+
+	// The successful token can be released without touching the token whose
+	// transfer failed; after capacity is available, that token can retry.
+	if err := first.Release(); err != nil {
+		t.Fatalf("release first token: %v", err)
+	}
+	if destination.BytesConsumed() != 0 || secondSource.BytesConsumed() != 60 {
+		t.Fatalf("balances after first release: destination=%d secondSource=%d, want 0/60",
+			destination.BytesConsumed(), secondSource.BytesConsumed())
+	}
+	if err := second.Transfer(destination); err != nil {
+		t.Fatalf("retry second Transfer after capacity refund: %v", err)
+	}
+	if second.Context() != destination || secondSource.BytesConsumed() != 0 || destination.BytesConsumed() != 60 {
+		t.Fatalf("second token retry ownership/balances inconsistent: owner=%p source=%d destination=%d",
+			second.Context(), secondSource.BytesConsumed(), destination.BytesConsumed())
+	}
+	if err := second.Release(); err != nil {
+		t.Fatalf("release second token: %v", err)
+	}
+	if destination.BytesConsumed() != 0 || firstSource.BytesConsumed() != 0 || secondSource.BytesConsumed() != 0 {
+		t.Fatalf("final leaked balances: firstSource=%d secondSource=%d destination=%d",
+			firstSource.BytesConsumed(), secondSource.BytesConsumed(), destination.BytesConsumed())
+	}
+}
