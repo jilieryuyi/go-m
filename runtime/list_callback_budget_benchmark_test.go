@@ -122,3 +122,59 @@ func BenchmarkBudgetedMCallbackTuple(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkDirectHostCallbackTuple(b *testing.B) {
+	for _, width := range []int{1, 2, 3} {
+		b.Run(fmt.Sprintf("args_%d", width), func(b *testing.B) {
+			parameters := make([]NativeParameter, width)
+			arguments := make([]Value, width)
+			for i := range parameters {
+				parameters[i] = NativeParameter{Name: fmt.Sprintf("arg%d", i)}
+				arguments[i] = NumberFromInt64(int64(i + 1))
+			}
+			callback := FunctionValue(&NativeFunction{
+				Name:       "BenchmarkDirectHostTuple",
+				Parameters: parameters,
+				Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+					return args[0], nil
+				},
+			})
+			evaluation := NewEvaluationContext()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := invokeHostFunction(callback, arguments, evaluation); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkDirectMCallbackTuple(b *testing.B) {
+	sources := map[int]string{1: "(a) => a", 2: "(a, b) => a", 3: "(a, b, c) => a"}
+	for _, width := range []int{1, 2, 3} {
+		b.Run(fmt.Sprintf("args_%d", width), func(b *testing.B) {
+			program, diagnostics := parser.Parse(sources[width])
+			if len(diagnostics) != 0 {
+				b.Fatalf("parse callback: %v", diagnostics)
+			}
+			callback, err := NewEvaluator().Evaluate(program.Expression, NewEnvironment(nil))
+			if err != nil {
+				b.Fatalf("evaluate callback: %v", err)
+			}
+			arguments := make([]Value, width)
+			for i := range arguments {
+				arguments[i] = NumberFromInt64(int64(i + 1))
+			}
+			evaluation := NewEvaluationContext()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := invokeMFunction(callback, arguments, evaluation); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
