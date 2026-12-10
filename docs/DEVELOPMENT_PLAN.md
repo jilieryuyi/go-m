@@ -2593,3 +2593,8 @@ Added a 128-round lifecycle race test for Reserve versus Release. The test accep
 ## P10-1967 — Partial multi-token handoff recovery
 
 Added a two-token handoff test with a destination budget that can accept the first reservation but not the second. It verifies per-token ownership semantics explicitly: the first token remains transferred, the rejected token retains its original owner and full balance, releasing the first token does not affect the second, and the second token can retry after destination capacity is refunded. This does not assume a transaction across independent tokens; it verifies conservation and recoverability for partial progress.
+
+
+## P10-1968 — Terminal Group errors before retained-budget handoff
+
+Fixed `localGroupStreamingIterator.Next` so a committed terminal error is checked before attempting to recharge retained rows into the caller's evaluation context. Previously, a later undersized context could return `ErrEvaluationByteLimit` first, masking the terminal cause and delaying cleanup; a canceled context could similarly obscure the terminal state. The regression test supplies a terminal error plus a retained reservation owned by an earlier context, then calls `Next` with an undersized context. It verifies the original terminal error is reported, no bytes are charged to the new context, and cleanup refunds the original owner exactly once.
