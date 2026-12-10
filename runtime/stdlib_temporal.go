@@ -26,9 +26,9 @@ func temporalFormatLayout(format string, kind TemporalKind) (string, []string) {
 		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", "\x01ZONEKIND\x02"},
 	}
 	for i := 0; i < len(format); {
-		if format[i] == '\\\\' {
+		if format[i] == '\\' {
 			i++
-			if i < len(format) { literal(format[i:i+1]); i++ } else { literal("\\\\") }
+			if i < len(format) { literal(format[i:i+1]); i++ } else { literal("\\") }
 			continue
 		}
 		if format[i] == '\'' || format[i] == '"' {
@@ -61,30 +61,26 @@ func temporalFormatLayout(format string, kind TemporalKind) (string, []string) {
 	return b.String(), literals
 }
 
-func localizeTemporalNames(value, culture string) string {
+func temporalFormatNameTokens(t time.Time, culture string) (string, string, string, string) {
+	month := int(t.Month()) - 1
+	day := int(t.Weekday())
 	monthsEN := []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
 	monthsDE := []string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
 	monthsFR := []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
 	monthsShortEN := []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 	monthsShortDE := []string{"Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"}
 	monthsShortFR := []string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
-	weekEN := []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
-	weekDE := []string{"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"}
-	weekFR := []string{"lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"}
-	weekShortEN := []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-	weekShortDE := []string{"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"}
-	weekShortFR := []string{"lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."}
-	months, monthsShort, weeks, weeksShort := monthsDE, monthsShortDE, weekDE, weekShortDE
-	if culture == "fr" { months, monthsShort, weeks, weeksShort = monthsFR, monthsShortFR, weekFR, weekShortFR }
-	for i := range monthsEN {
-		value = strings.ReplaceAll(value, monthsEN[i], months[i])
-		value = strings.ReplaceAll(value, monthsShortEN[i], monthsShort[i])
-	}
-	for i := range weekEN {
-		value = strings.ReplaceAll(value, weekEN[i], weeks[i])
-		value = strings.ReplaceAll(value, weekShortEN[i], weeksShort[i])
-	}
-	return value
+	weekEN := []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
+	weekDE := []string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}
+	weekFR := []string{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"}
+	weekShortEN := []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+	weekShortDE := []string{"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"}
+	weekShortFR := []string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."}
+	months, shortMonths, weeks, shortWeeks := monthsEN, monthsShortEN, weekEN, weekShortEN
+	normalized := strings.ToLower(strings.ReplaceAll(culture, "_", "-"))
+	if normalized == "de" || normalized == "de-de" { months, shortMonths, weeks, shortWeeks = monthsDE, monthsShortDE, weekDE, weekShortDE }
+	if normalized == "fr" || normalized == "fr-fr" { months, shortMonths, weeks, shortWeeks = monthsFR, monthsShortFR, weekFR, weekShortFR }
+	return months[month], shortMonths[month], weeks[day], shortWeeks[day]
 }
 
 func formatTemporal(value Temporal, format, culture string) (string, error) {
@@ -108,7 +104,7 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 		}
 		return value.String(), nil
 	}
-	layout := temporalFormatLayout(format, value.Kind())
+	layout, literals := temporalFormatLayout(format, value.Kind())
 	formatted := t.Format(layout)
 	formatted = strings.ReplaceAll(formatted, "\x01HOUR24\x02", fmt.Sprintf("%d", t.Hour()))
 	hour12 := t.Hour() % 12
@@ -131,10 +127,13 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 	if t.Hour() < 12 { designator = am }
 	formatted = strings.ReplaceAll(formatted, "\x01AMPM\x02", designator)
 	formatted = strings.ReplaceAll(formatted, "\x01DESIGNATOR\x02", string([]rune(designator)[0]))
-	if normalizedCulture == "de" || normalizedCulture == "de-de" {
-		formatted = localizeTemporalNames(formatted, "de")
-	} else if normalizedCulture == "fr" || normalizedCulture == "fr-fr" {
-		formatted = localizeTemporalNames(formatted, "fr")
+	monthFull, monthShort, dayFull, dayShort := temporalFormatNameTokens(t, culture)
+	formatted = strings.ReplaceAll(formatted, "\x01MONTHFULL\x02", monthFull)
+	formatted = strings.ReplaceAll(formatted, "\x01MONTHSHORT\x02", monthShort)
+	formatted = strings.ReplaceAll(formatted, "\x01DAYFULL\x02", dayFull)
+	formatted = strings.ReplaceAll(formatted, "\x01DAYSHORT\x02", dayShort)
+	for i, literal := range literals {
+		formatted = strings.ReplaceAll(formatted, fmt.Sprintf("\x01LITERAL%d\x02", i), literal)
 	}
 	return formatted, nil
 }
