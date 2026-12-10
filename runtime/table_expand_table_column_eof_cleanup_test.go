@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"errors"
+	"errors"\n\t"fmt"
 	"strings"
 	"testing"
 )
@@ -50,5 +50,69 @@ func TestExpandTableColumnEOFCloseFailureStaysOutOfTerminalState(t *testing.T) {
 	}
 	if outer.nextCalls != 1 || outer.closeCalls != 1 {
 		t.Fatalf("outer calls Next=%d Close=%d, want 1/1", outer.nextCalls, outer.closeCalls)
+	}
+}
+
+type p2023EOFCleanupLeaf struct {
+	calls int
+	failures int
+	cause error
+}
+
+func (it *p2023EOFCleanupLeaf) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p2023EOFCleanupLeaf) Close() error {
+	it.calls++
+	if it.calls <= it.failures {
+		return fmt.Errorf("EOF cleanup attempt %d: %w", it.calls, it.cause)
+	}
+	return nil
+}
+
+func (it *p2023EOFCleanupLeaf) tableIteratorCleanupPending() bool {
+	return it.calls <= it.failures
+}
+
+// P10-2023 covers the EOF cleanup error returned by a child Next call. The
+// Expand wrapper must not classify that cleanup-only failure as a permanent
+// evaluation error or duplicate it in terminalErr while attempting cleanup.
+func TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError(t *testing.T) {
+	cause := errors.New("P10-2023 source EOF cleanup failure")
+	leaf := &p2023EOFCleanupLeaf{failures: 2, cause: cause}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandTableColumnIterator{outer: group}
+
+	_, ok, firstErr := expand.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, cause) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want EOF cleanup failure", ok, firstErr)
+	}
+	if got := strings.Count(firstErr.Error(), cause.Error()); got != 1 {
+		t.Fatalf("first Next repeats cleanup diagnostic %d times: %v", got, firstErr)
+	}
+	if expand.terminalErr != nil {
+		t.Fatalf("terminalErr=%v, want nil for cleanup-only EOF failure", expand.terminalErr)
+	}
+	if expand.outer != group || !expand.tableIteratorCleanupPending() {
+		t.Fatal("Expand detached the child while its EOF cleanup remained pending")
+	}
+	if leaf.calls != 2 {
+		t.Fatalf("leaf Close calls after Next=%d, want two bounded attempts", leaf.calls)
+	}
+
+	if err := expand.Close(); err != nil {
+		t.Fatalf("Close retry after EOF cleanup failure: %v", err)
+	}
+	if leaf.calls != 3 {
+		t.Fatalf("leaf Close calls after successful retry=%d, want 3", leaf.calls)
+	}
+	if expand.outer != nil || group.inner != nil || distinct.inner != nil {
+		t.Fatal("successful cleanup retry retained a nested owner")
+	}
+	if expand.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() ||
+		distinct.tableIteratorCleanupPending() {
+		t.Fatal("successful retry left transitive cleanup pending")
 	}
 }
