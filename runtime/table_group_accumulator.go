@@ -251,7 +251,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	iterator, err := t.Iterate()
 	if err != nil { return nil, err }
 	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
+		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental source iterator close: %w", closeErr))
 			// A table is not a successful result when its source failed to
 			// release resources. Do not return a usable-looking partial result.
