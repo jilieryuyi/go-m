@@ -37,6 +37,7 @@ type HostValueNode struct {
 	Text   string           `json:"text,omitempty"`
 	TemporalKind string `json:"temporalKind,omitempty"`
 	Temporal string `json:"temporal,omitempty"`
+	Duration string `json:"duration,omitempty"`
 	List   []*HostValueNode `json:"list,omitempty"`
 	Record []HostRecordField `json:"record,omitempty"`
 	Type   *HostType        `json:"type,omitempty"`
@@ -157,6 +158,11 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 		node.Kind = "temporal"
 		node.TemporalKind = strconv.Itoa(int(temporal.Kind()))
 		node.Temporal = temporal.String()
+	case KindDuration:
+		duration, ok := value.Duration()
+		if !ok { return nil, ErrInvalidHostValue }
+		node.Kind = "duration"
+		node.Duration = duration.String()
 	case KindList:
 		node.Kind = "list"
 		items, err := value.ListWithContext(evaluation)
@@ -271,6 +277,10 @@ func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Valu
 		return NumberValue(number), nil
 	case "text":
 		return TextValue(node.Text), nil
+	case "duration":
+		duration, err := ParseDurationText(node.Duration)
+		if err != nil { return Value{}, fmt.Errorf("%w: invalid duration payload", ErrInvalidHostValue) }
+		return DurationValue(duration)
 	case "temporal":
 		kind, err := strconv.Atoi(node.TemporalKind)
 		if err != nil { return Value{}, ErrInvalidHostValue }
