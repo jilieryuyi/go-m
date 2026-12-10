@@ -2418,3 +2418,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Test successful-path retained-byte accounting.
 - [ ] Run focused test, full Go test suite, race detector, and vet on a functioning Go runner.
 - [ ] Continue auditing remaining direct deferred reservation releases in table operators.
+
+
+# P10-1946 — TransformColumns working-set cleanup propagation
+
+- [x] Propagate deferred row working-set refund failures through Next.
+- [x] Retain failed working-set owner on the iterator rather than losing retry ownership.
+- [x] Retry the exact owner before new row work on the next demand.
+- [x] Test injected ledger mismatch, no row publication, repair, and callback-free retry.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+- [ ] Continue audit of other lazy iterators with deferred reservation cleanup.
