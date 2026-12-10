@@ -121,3 +121,16 @@ func TestMergeTypesRecordDuplicateRightFieldKeepsLastOccurrence(t *testing.T) {
 		t.Fatalf("duplicate-field compatibility changed: %#v", got)
 	}
 }
+
+
+func TestMergeTypesRecordPreservesUnmatchedDuplicateRightFields(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "left", Type: primitive("number")}}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "dup", Type: primitive("text")},
+		{Name: "dup", Type: primitive("logical")},
+	}}
+	got := MergeTypes(left, right)
+	if len(got.Fields) != 3 {
+		t.Fatalf("unmatched duplicate right fields should retain legacy multiplicity, got %#v", got.Fields)
+	}
+}
