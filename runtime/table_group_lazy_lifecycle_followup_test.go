@@ -169,3 +169,66 @@ func TestGroupDistinctNestedCleanupRetriesAcrossOwnershipLayers(t *testing.T) {
 		})
 	}
 }
+
+
+func TestGroupFilterDistinctNestedCleanupRetriesAcrossOwnershipLayers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "lazy group through filter and distinct",
+			wrap: func(source TableRowIterator) TableRowIterator {
+				return &groupLazyIterator{
+					inner: &filterTableIterator{
+						inner: &distinctTableIterator{inner: source},
+					},
+				}
+			},
+		},
+		{
+			name: "streaming group through filter and distinct",
+			wrap: func(source TableRowIterator) TableRowIterator {
+				return &localGroupStreamingIterator{
+					inner: &filterTableIterator{
+						inner: &distinctTableIterator{inner: source},
+					},
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cleanupErr := errors.New("deep Group-Filter-Distinct cleanup pending")
+			source := &wrapperRetryCloseIterator{failures: 1, cause: cleanupErr}
+			iterator := tc.wrap(source)
+			state := iterator.(tableIteratorCleanupState)
+
+			if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+				t.Fatalf("first Close() = %v, want nested cleanup error", err)
+			}
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("outer Group dropped nested cleanup ownership")
+			}
+			if source.calls != 1 {
+				t.Fatalf("source Close calls after first attempt = %d, want 1", source.calls)
+			}
+
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("retry Close() = %v, want successful cleanup", err)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("outer Group retained nested ownership after successful cleanup")
+			}
+			if source.calls != 2 {
+				t.Fatalf("source Close calls after retry = %d, want 2", source.calls)
+			}
+
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("terminal Close() = %v, want idempotent success", err)
+			}
+			if source.calls != 2 {
+				t.Fatalf("terminal Close retried completed cleanup: calls = %d, want 2", source.calls)
+			}
+		})
+	}
+}
