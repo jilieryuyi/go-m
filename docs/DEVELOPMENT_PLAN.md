@@ -2439,3 +2439,11 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Test injected cleanup failure, result suppression, retained owner, and successful retry.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
 - [ ] Continue checking staging cleanup contracts across other eager/lazy table operators.
+
+
+# P10-1948 — ReplaceValue lazy argument ownership
+
+- [x] Snapshot old/new replacement values before constructing the lazy iterator.
+- [x] Add regression coverage for caller argument-slice mutation after construction.
+- [ ] Audit other lazy table operators for closures over caller-owned argument slices.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
