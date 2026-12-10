@@ -219,7 +219,6 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		dateComponent("QuarterOfYear", func(t time.Time) int { return (int(t.Month())-1)/3+1 }),
 		dayOfWeek,
 	}
-	for _, function := range dateFunctions { _ = function }
 	return map[string][]*NativeFunction{
 		"Date": append([]*NativeFunction{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")}, dateFunctions...),
 		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd},
@@ -277,7 +276,7 @@ func temporalDateFromNumber(number *big.Rat) (Temporal, error) {
 	days, _, err := temporalSerialParts(number)
 	if err != nil { return Temporal{}, err }
 	epoch := time.Date(temporalSerialEpochYear, temporalSerialEpochMonth, temporalSerialEpochDay, 0, 0, 0, 0, time.UTC)
-	if !days.IsInt64() { return Temporal{}, fmt.Errorf("date serial outside supported calendar range") }
+	if !days.IsInt64() || days.Int64() < -693593 || days.Int64() > 2958465 { return Temporal{}, fmt.Errorf("date serial outside supported calendar range") }
 	value := epoch.AddDate(0, 0, int(days.Int64()))
 	return NewDate(value.Year(), value.Month(), value.Day())
 }
