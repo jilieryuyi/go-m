@@ -940,3 +940,49 @@ func TestGroupCloseRetriesNestedJoinEqualityCleanup(t *testing.T) {
 		t.Fatal("Join still reports pending cleanup after nested cursor closed")
 	}
 }
+
+
+
+func TestGroupJoinGroupEqualityCleanupRetriesAcrossThreeLevels(t *testing.T) {
+	closeFailure := errors.New("deepest equality cursor cleanup failed")
+	leaf := &retryableGroupEqualityCursor{closeErr: closeFailure}
+	deepEquality := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: leaf}}}
+	innerGroup := &localGroupStreamingIterator{candidateEquality: deepEquality}
+
+	joinEquality := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: innerGroup}}}
+	join := &streamJoinIterator{pendingEquality: joinEquality}
+	outerGroup := &localGroupStreamingIterator{inner: join}
+
+	firstErr := outerGroup.Close()
+	if !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first outer Group Close error = %v, want deepest cleanup failure", firstErr)
+	}
+	if leaf.calls != 1 || !leaf.pending {
+		t.Fatalf("first leaf cleanup state: calls=%d pending=%v, want 1 and true", leaf.calls, leaf.pending)
+	}
+	if innerGroup.candidateEquality == nil || !innerGroup.candidateEquality.hasPendingCleanup() {
+		t.Fatal("inner Group dropped its equality cleanup owner")
+	}
+	if join.pendingEquality == nil || !join.pendingEquality.hasPendingCleanup() {
+		t.Fatal("Join dropped its nested Group cleanup owner")
+	}
+	if outerGroup.inner == nil || !outerGroup.tableIteratorCleanupPending() {
+		t.Fatal("outer Group dropped its Join cleanup owner")
+	}
+
+	if err := outerGroup.Close(); err != nil {
+		t.Fatalf("retry outer Group Close = %v, want successful cleanup", err)
+	}
+	if leaf.calls != 2 || leaf.pending {
+		t.Fatalf("retry leaf cleanup state: calls=%d pending=%v, want 2 and false", leaf.calls, leaf.pending)
+	}
+	if innerGroup.candidateEquality != nil {
+		t.Fatal("inner Group retained equality state after cleanup")
+	}
+	if join.pendingEquality != nil {
+		t.Fatal("Join retained equality state after cleanup")
+	}
+	if outerGroup.inner != nil || outerGroup.tableIteratorCleanupPending() {
+		t.Fatal("outer Group retained nested Join after cleanup")
+	}
+}
