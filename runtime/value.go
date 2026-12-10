@@ -233,6 +233,22 @@ func (v Value) WithMetadata(metadata Value) (Value, error) {
 	return v, nil
  }
 
+// WithMergedMetadata implements M's metadata-combination semantics: existing
+// fields are retained and fields in the new record take precedence.
+func (v Value) WithMergedMetadata(metadata Value) (Value, error) {
+	if metadata.Kind() != KindRecord {
+		return Value{}, fmt.Errorf("%w: metadata must be a record", ErrTypeMismatch)
+	}
+	if v.metadata == nil {
+		return v.WithMetadata(metadata)
+	}
+	merged, err := recordCombine([]Value{ListValue(*v.metadata, metadata)}, NewEvaluationContext())
+	if err != nil {
+		return Value{}, fmt.Errorf("merge value metadata: %w", err)
+	}
+	return v.WithMetadata(merged)
+}
+
 // Compare returns the default M ordering of v and other.
 // It returns -1 when v is smaller, 0 when equal, and 1 when greater.
 // Null sorts before every non-null scalar; other values must be supported
