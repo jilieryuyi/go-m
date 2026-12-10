@@ -418,3 +418,65 @@ func TestJoinDistinctGroupCloseAfterCancellationReleasesAllRetainedBudget(t *tes
 		t.Fatalf("aggregation replayed during cleanup: calls=%d, want 1", aggregationCalls)
 	}
 }
+
+
+// P10-1986: a leaf source Close error must remain observable at the outer
+// Join -> Distinct -> Group boundary without preventing retained-budget refund.
+// The terminal diagnostic is stable, while the source itself is not closed twice.
+func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T) {
+	source := &p10801CloseErrorSource{rows: []Value{
+		mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(1)}, RecordField{Name: "amount", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(2)}, RecordField{Name: "amount", Value: NumberFromInt64(20)}),
+	}}
+	left, err := NewLazyTable([]TableColumn{{Name: "dept_id"}, {Name: "amount"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatalf("NewLazyTable: %v", err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "region", Value: TextValue("North")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "region", Value: TextValue("South")}),
+	})
+	if err != nil { t.Fatalf("TableFromRecords: %v", err) }
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+	distinct, err := joined.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatalf("Iterate: %v", err) }
+
+	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
+	}
+	charged := owner.BytesConsumed()
+	if charged <= 0 {
+		t.Fatal("pipeline retained no budget before explicit Close")
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("leaf Close calls before explicit Close=%d, want 0", source.closeCalls)
+	}
+
+	closeErr := iterator.Close()
+	if !errors.Is(closeErr, errP10801SourceClose) {
+		t.Fatalf("outer Close error=%v, want leaf source close diagnostic", closeErr)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("owner bytes after Close=%d, want 0 (before Close=%d)", got, charged)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("leaf Close calls after failed outer Close=%d, want 1", source.closeCalls)
+	}
+
+	repeatErr := iterator.Close()
+	if !errors.Is(repeatErr, errP10801SourceClose) {
+		t.Fatalf("repeated Close error=%v, want stable leaf diagnostic", repeatErr)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("owner bytes after repeated Close=%d, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("leaf Close calls after repeated Close=%d, want still 1", source.closeCalls)
+	}
+}
