@@ -818,3 +818,7 @@ P10-1934 CI follow-up: workflow #22421 completed with all five jobs failed (runn
 ## P10-1935 — Table iterator Close panic/idempotence matrix
 
 Added `TestTableIteratorWrappersCloseUpstreamExactlyOnceAfterPanic`, covering schema validation, ordinary/fused filters, project/filter fusion, filter/project fusion, transform, Distinct, and Project-Distinct. Each case verifies panic containment, stable repeated-Close error reporting, and exactly-once upstream cleanup. Details: `docs/P10-1935.md`. Workflow #22425 reported all five jobs failed; step summaries were empty and job-log downloads returned `BlobNotFound`, so the failure cause is unknown. Local Go tests, race detector, and vet were not run; no passing validation is claimed.
+
+## P10-1936 — Table iterator EOF lifecycle matrix
+
+Added `runtime/table_iterator_eof_lifecycle_test.go` to verify automatic upstream cleanup and stable terminal behavior at EOF across validating, filter, fused filter, project/filter, filter/project, transform, Distinct, and Project-Distinct iterators. The tests cover exactly-once Close, wrapper closed state, stable repeated EOF, and propagation/replay of upstream Close errors. Details: `docs/P10-1936.md`. Workflow #22431 was queued when this note was written; local Go tests, race detector, and vet were not run.
