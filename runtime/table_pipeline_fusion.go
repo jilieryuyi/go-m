@@ -112,12 +112,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 }
 func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	it.Close()
-	if it.closeErr != nil {
-		err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr))
-	}
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return errors.Join(err, it.distinct.resourceReleaseErr)
+	return errors.Join(err, it.closeErr, it.distinct.resourceReleaseErr)
 }
 
 func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -273,12 +270,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 }
 func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	it.Close()
-	if it.closeErr != nil {
-		err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr))
-	}
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return errors.Join(err, it.distinct.resourceReleaseErr)
+	return errors.Join(err, it.closeErr, it.distinct.resourceReleaseErr)
 }
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
