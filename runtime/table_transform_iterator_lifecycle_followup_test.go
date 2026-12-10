@@ -121,12 +121,9 @@ func TestTransformTableIteratorPublishesPendingResultBeforeAllocatingNextWorking
 	if err != nil || !ok {
 		t.Fatalf("retry Next=(%v,%t,%v), want retained first row", got, ok, err)
 	}
-	if got != first {
-		gotValue, gotFound, gotErr := got.FieldWithContext("value", ctx)
-		wantValue, wantFound, wantErr := first.FieldWithContext("value", ctx)
-		if gotErr != nil || wantErr != nil || !gotFound || !wantFound || gotValue.String() != wantValue.String() {
-			t.Fatalf("recovered first row=%v, want original first row", got)
-		}
+	gotValue, gotFound, gotErr := got.FieldWithContext("value", ctx)
+	if gotErr != nil || !gotFound || gotValue.String() != "11" {
+		t.Fatalf("recovered first row value=%v found=%t err=%v, want 11", gotValue, gotFound, gotErr)
 	}
 	if calls != 1 {
 		t.Fatalf("callback calls after publishing retained result=%d, want 1", calls)
