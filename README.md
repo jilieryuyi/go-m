@@ -1,3 +1,4 @@
+- [P10-1901 — Cancellation and byte-budget failure in a composed pipeline](docs/P10-1901.md)
 - [P10-1900 — Repeated cancellation across Join, Distinct, and streaming Group](docs/P10-1900.md)
 - [P10-1899 — Partial nested Group budget handoff recovery](docs/P10-1899.md)
 - [P10-1898 — Nested Group retained-budget transfer](docs/P10-1898.md)
