@@ -138,7 +138,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 
-	result := it.pendingResult
+	result = it.pendingResult
 	it.pendingResult = Value{}
 	it.hasPendingResult = false
 	it.pendingRow = Value{}
