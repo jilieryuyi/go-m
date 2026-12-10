@@ -66,6 +66,54 @@ func TestTableTransformColumnTypesRejectsUnsupportedAndUnknown(t *testing.T) {
 }
 
 
+func TestTableTransformColumnTypesTemporalTargets(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name:"date"},{Name:"time"},{Name:"datetime"},{Name:"datetimezone"}}, []Value{
+		mustRecord(t,
+			RecordField{Name:"date", Value:TextValue("29.02.2024")},
+			RecordField{Name:"time", Value:TextValue("12:34:56.123")},
+			RecordField{Name:"datetime", Value:TextValue("29.02.2024 12:34:56")},
+			RecordField{Name:"datetimezone", Value:TextValue("2024-02-29T12:34:56+08:00")},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+	operations := []TableColumnTypeTransform{
+		{Column:"date", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"date"}},
+		{Column:"time", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"time"}},
+		{Column:"datetime", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"datetime"}},
+		{Column:"datetimezone", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"datetimezone"}},
+	}
+	typed, err := table.TransformColumnTypesWithCultureLazy(operations, "de-DE")
+	if err != nil { t.Fatal(err) }
+	result, err := typed.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	want := map[string]string{
+		"date":"2024-02-29",
+		"time":"12:34:56.123",
+		"datetime":"2024-02-29T12:34:56",
+		"datetimezone":"2024-02-29T12:34:56+08:00",
+	}
+	for name, expected := range want {
+		value, found, err := result.rows[0].FieldWithContext(name, NewEvaluationContext())
+		if err != nil || !found { t.Fatalf("field %s: found=%v err=%v", name, found, err) }
+		temporal, ok := value.Temporal()
+		if !ok || temporal.String() != expected { t.Fatalf("%s = %s, want %s", name, value, expected) }
+	}
+}
+
+func TestTableTransformColumnTypesTemporalConversionRejectsInvalidText(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name:"date"}}, []Value{
+		mustRecord(t, RecordField{Name:"date", Value:TextValue("31.02.2024")}),
+	})
+	if err != nil { t.Fatal(err) }
+	typed, err := table.TransformColumnTypesWithCultureLazy([]TableColumnTypeTransform{{
+		Column:"date", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"date"},
+	}}, "de-DE")
+	if err != nil { t.Fatal(err) }
+	if _, err := typed.Materialize(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("expected invalid date text conversion error")
+	}
+}
+
 func TestTableTransformColumnTypesCultureAwareNumbers(t *testing.T) {
 	cases := []struct { culture, input, want string }{
 		{"en-US", "1,234.50", "2469/2"},
