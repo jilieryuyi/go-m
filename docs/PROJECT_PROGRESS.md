@@ -6026,3 +6026,8 @@ Extended retryable cleanup to the streaming Join operator, covering several reta
 
 
 P10-1952 follow-up extended coverage to right-tail snapshot/match-bitmap release and cancellation rollback. No language-feature completion credit is claimed for these reliability changes.
+
+
+## P10-1953 — Group streaming lifecycle coverage
+
+Added a targeted regression test for local Group's retained active-row/key-vector refund failure and explicit cleanup retry. This increases resource-lifecycle test coverage, not M-language feature coverage; overall estimate remains **43–53% (central estimate 48%, low confidence)**.
