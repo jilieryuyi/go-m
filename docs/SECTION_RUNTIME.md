@@ -21,7 +21,7 @@ The parser produces an `ast.Program` containing one or more `ast.Section` declar
 
 ## Metadata and linking boundaries
 
-Section and member literal attributes are parsed and deep-cloned in the AST, but are not yet exposed as runtime metadata. External section loading and opaque document-linking records are not implemented.
+Section and member literal attributes are evaluated as M metadata records. Section metadata is attached to both the all-members section record and its shared-export view; member metadata is evaluated and attached when that member thunk is first forced. External section loading and opaque document-linking records are not implemented.
 
 ## Specification basis
 
