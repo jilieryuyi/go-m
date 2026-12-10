@@ -57,6 +57,7 @@ func NewDateTimeZone(value time.Time) (Temporal, error) {
 	if value.Year() < 1 || value.Year() > 9999 { return Temporal{}, fmt.Errorf("datetimezone year must be between 1 and 9999") }
 	_, offset := value.Zone()
 	if offset < -14*60*60 || offset > 14*60*60 { return Temporal{}, fmt.Errorf("datetimezone offset must be within ±14 hours") }
+	if offset%60 != 0 { return Temporal{}, fmt.Errorf("datetimezone offset must have whole-minute precision") }
 	// M DateTimeZone stores an explicit offset, not a geographic time zone.
 	// Freeze the offset at construction so later calendar arithmetic cannot
 	// silently apply Go's named-zone DST rules and change the value's offset.
