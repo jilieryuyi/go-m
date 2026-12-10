@@ -1,3 +1,4 @@
+- [P10-1897 — Nested Group cancellation followed by early Close](docs/P10-1897.md)
 - [P10-1896 — Three-level Group early-close lifecycle](docs/P10-1896.md)
 - [P10-1895 — Group iterator close ownership and retained-key accounting](docs/P10-1895.md)
 - [P10-1894 — CI failure observability audit for nested Group recovery](docs/P10-1894.md)
