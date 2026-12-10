@@ -119,3 +119,88 @@ func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) 
 		t.Fatalf("equality retained frame reservation after completion: %p", got)
 	}
 }
+
+
+// equalityMismatchIterator exposes a finite sequence and records whether
+// structural equality stops reading once a row proves the tables unequal.
+type equalityMismatchIterator struct {
+	rows []Value
+	nextCalls int
+	closeCalls int
+}
+
+func (it *equalityMismatchIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls > len(it.rows) {
+		return Value{}, false, nil
+	}
+	return it.rows[it.nextCalls-1], true, nil
+}
+
+func (it *equalityMismatchIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+// P10-2057: an early table-row mismatch inside two generated List frames must
+// close both nested cursors, release the equality reservation, and avoid
+// consuming rows that cannot affect the result.
+func TestValueEqualityClosesNestedGeneratedTableCursorsAfterMismatch(t *testing.T) {
+	leftFirst := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
+	rightFirst := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2)})
+	leftSecond := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(3)})
+	rightSecond := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(3)})
+
+	leftIterator := &equalityMismatchIterator{rows: []Value{leftFirst, leftSecond}}
+	rightIterator := &equalityMismatchIterator{rows: []Value{rightFirst, rightSecond}}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	var leftInnerCalls, rightInnerCalls, leftOuterCalls, rightOuterCalls int
+	leftInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		leftInnerCalls++
+		if index > 0 { return Value{}, false, nil }
+		return TableValue(leftTable), true, nil
+	})
+	rightInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		rightInnerCalls++
+		if index > 0 { return Value{}, false, nil }
+		return TableValue(rightTable), true, nil
+	})
+	leftOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		leftOuterCalls++
+		if index > 0 { return Value{}, false, nil }
+		return leftInner, true, nil
+	})
+	rightOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		rightOuterCalls++
+		if index > 0 { return Value{}, false, nil }
+		return rightInner, true, nil
+	})
+
+	state := newValueEqualityState(leftOuter, rightOuter)
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if equal { t.Fatal("tables with different first rows compared equal") }
+	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
+		t.Fatalf("table rows consumed after decisive mismatch: left=%d right=%d, want 1 each",
+			leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("nested table Close calls: left=%d right=%d, want exactly one each",
+			leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if leftOuterCalls != 1 || rightOuterCalls != 1 || leftInnerCalls != 1 || rightInnerCalls != 1 {
+		t.Fatalf("generated callbacks: outer=(%d,%d) inner=(%d,%d), want one each",
+			leftOuterCalls, rightOuterCalls, leftInnerCalls, rightInnerCalls)
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("equality retained frame reservation after decisive mismatch")
+	}
+}
