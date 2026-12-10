@@ -1169,6 +1169,6 @@ Validation pending: changes are committed but have not been executed locally. Gi
 
 ## P10-1987 — Distinct cleanup diagnostic retry stability
 
-Audited ordinary Distinct and fused Project-Distinct Close paths. Both accumulated upstream Close failures with errors.Join directly, unlike the shared cause-aware aggregation used by the base iterator and Group/Expand. A child that returns a newly wrapped instance of the same cause on each retry could therefore grow duplicate diagnostics. Both paths now use appendTableIteratorCloseError. Added retry regressions for ordinary Distinct and Project-Distinct covering fresh wrappers, stable cause multiplicity, transitive cleanup ownership, eventual recovery, and callback idempotence.
+Audited ordinary Distinct and fused Project-Distinct Close paths. Both accumulated upstream Close failures with errors.Join directly, unlike the shared cause-aware aggregation used by the base iterator and Group/Expand. A child that returns a newly wrapped instance of the same cause on each retry could therefore grow duplicate diagnostics. Both paths now use appendTableIteratorCloseError. Added retry regressions for ordinary Distinct and Project-Distinct covering fresh wrappers, stable cause multiplicity, transitive cleanup ownership, eventual recovery, preservation of historical diagnostics, and callback idempotence.
 
 Validation pending: GitHub Actions jobs continue to fail before runner assignment (runner_id=0, no steps); no source-level test result is available.
