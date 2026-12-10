@@ -1,3 +1,4 @@
+- [P10-1914 — Three-argument callback failure accounting](docs/P10-1914.md)
 - [P10-1913 — Callback failure accounting and panic boundaries](docs/P10-1913.md)
 - [P10-1912 — M callback budget parity and comparer error chains](docs/P10-1912.md)
 - [P10-1911 — Shared comparer budget admission contract](docs/P10-1911.md)
