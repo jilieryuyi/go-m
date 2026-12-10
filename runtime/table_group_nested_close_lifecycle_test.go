@@ -404,8 +404,9 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 		}
 		total += reservation.Bytes()
 	}
-	if got := owner.BytesConsumed(); got < total {
-		t.Fatalf("owner usage=%d smaller than retained total=%d", got, total)
+	baseline := owner.BytesConsumed() - total
+	if baseline < 0 {
+		t.Fatalf("owner usage=%d smaller than retained total=%d", owner.BytesConsumed(), total)
 	}
 
 	// Make every token's refund fail without mutating token ownership.
@@ -428,7 +429,7 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 		t.Fatalf("leaf source Close calls after first attempt=%d, want 1", source.closeCalls)
 	}
 
-	if err := owner.consumeBytes(total); err != nil {
+	if err := owner.consumeBytes(baseline + total); err != nil {
 		t.Fatalf("restore aggregate ledger for all nested tokens: %v", err)
 	}
 	// closeErr remains diagnostic/sticky, but the repeated call must still
@@ -439,8 +440,8 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 			t.Fatalf("layer %d retained a token after successful retry", i)
 		}
 	}
-	if got := owner.BytesConsumed(); got != 0 {
-		t.Fatalf("owner usage after nested cleanup retry=%d, want 0", got)
+	if got := owner.BytesConsumed(); got != baseline {
+		t.Fatalf("owner usage after nested cleanup retry=%d, want unrelated baseline %d", got, baseline)
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("leaf source Close calls after retry=%d, want exactly 1", source.closeCalls)
