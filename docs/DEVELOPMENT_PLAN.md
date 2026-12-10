@@ -1,3 +1,11 @@
+# P10-2128 — Optional temporal fractional-second separator
+
+- [x] Keep an unquoted decimal separator adjacent to optional `F` fraction tokens inside the Go time layout.
+- [x] Allow zero optional fractional digits to suppress the decimal separator together with the fraction.
+- [x] Preserve explicitly quoted decimal punctuation as a literal.
+- [x] Add M-source integration regressions for zero and nonzero fractions and quoted punctuation.
+- [ ] Execute focused temporal tests, full Go suite, race detector, and vet on a functioning runner.
+
 # P10-2107 — Duration runtime and temporal operations
 
 - [x] Add exact rational Duration runtime scalar without reusing Number.
