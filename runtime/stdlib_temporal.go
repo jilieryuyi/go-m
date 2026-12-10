@@ -429,9 +429,9 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		value,ok:=a[0].Temporal();if !ok||value.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
 		t,_:=value.Time(); result,err:=NewDateTimeZone(t.UTC());if err!=nil{return Value{},err};return TemporalValue(result)
 	})
-	toLocal := stdlibFunction("DateTimeZone.ToLocal", []string{"datetimezone"}, nil, func(a []Value,_ *EvaluationContext)(Value,error){
+	toLocal := stdlibFunction("DateTimeZone.ToLocal", []string{"datetimezone"}, nil, func(a []Value,ctx *EvaluationContext)(Value,error){
 		value,ok:=a[0].Temporal();if !ok||value.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
-		result,err:=DateTimeZoneToLocal(value,DefaultTemporalConversionContext());if err!=nil{return Value{},err};return TemporalValue(result)
+		result,err:=DateTimeZoneToLocal(value,ctx.TemporalConversionContext());if err!=nil{return Value{},err};return TemporalValue(result)
 	})
 	timeFields:=[]string{"Hour","Minute","Second"}
 	dateTimeFields:=[]string{"Year","Month","Day","Hour","Minute","Second"}
