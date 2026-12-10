@@ -346,7 +346,7 @@ func (e *Evaluator) evaluateSectionSnapshotWithMemberValuesAndCollector(declarat
 				var metadata Value
 				metadata, err = e.EvaluateWithContext(attributes, scope, context)
 				if err == nil {
-					value, err = value.WithMetadata(metadata)
+					value, err = value.WithMergedMetadata(metadata)
 				}
 			}
 			if err != nil {
