@@ -1324,20 +1324,10 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 			resultErr = fmt.Errorf("Table.Distinct comparer panicked: %v", recovered)
 		}
 	}()
-	callable, ok := comparer.Function()
-	if !ok { return false, fmt.Errorf("Table.Distinct comparer must be a function") }
 	if context == nil { context = NewEvaluationContext() }
-	var result Value
-	var err error
-	switch function := callable.(type) {
-	case *Closure:
-		result, err = function.InvokeWithContext([]Value{left, right}, context)
-	case *NativeFunction:
-		result, err = function.Invoke([]Value{left, right}, context)
-	default:
-		result = callable.Call([]Value{left, right})
-		if result.Kind() == KindError { return false, mErrorFromValue(result) }
-	}
+	// Use the shared budget-aware host invocation path so comparer arguments
+	// are charged and cancellation/error behavior matches Join, Group and Sort.
+	result, err := invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Distinct comparer")
 	if err != nil { return false, err }
 	value, ok := result.Logical()
 	if !ok { return false, fmt.Errorf("Table.Distinct comparer must return a logical value") }
