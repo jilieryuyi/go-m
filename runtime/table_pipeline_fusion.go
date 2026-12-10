@@ -118,6 +118,10 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	return err
 }
 
+func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.distinct.resourceReservation != nil
+}
+
 func (it *filterProjectDistinctTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
@@ -128,10 +132,16 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.nodeIDs = nil
 		it.distinct.closed = true
 		if it.inner != nil {
-			it.closeErr = invokeTableIteratorClose(it.inner)
-			it.inner = nil
+			if err := invokeTableIteratorClose(it.inner); err != nil {
+				it.closeErr = errors.Join(it.closeErr, err)
+				if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+					it.inner = nil
+				}
+			} else {
+				it.inner = nil
+			}
 		}
-		if it.closeErr != nil { it.terminalErr = it.closeErr }
+		if it.closeErr != nil { it.terminalErr = errors.Join(it.terminalErr, it.closeErr) }
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
@@ -263,6 +273,10 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	return err
 }
 
+func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.distinct.resourceReservation != nil
+}
+
 func (it *filterThenProjectDistinctTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
@@ -273,10 +287,16 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.nodeIDs = nil
 		it.distinct.closed = true
 		if it.inner != nil {
-			it.closeErr = invokeTableIteratorClose(it.inner)
-			it.inner = nil
+			if err := invokeTableIteratorClose(it.inner); err != nil {
+				it.closeErr = errors.Join(it.closeErr, err)
+				if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+					it.inner = nil
+				}
+			} else {
+				it.inner = nil
+			}
 		}
-		if it.closeErr != nil { it.terminalErr = it.closeErr }
+		if it.closeErr != nil { it.terminalErr = errors.Join(it.terminalErr, it.closeErr) }
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
