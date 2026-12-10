@@ -253,8 +253,7 @@ func TestInferredTypeMergeWorkBudgetRejectsAtomically(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "a", Type: number}}}
 	right := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "b", Type: number}}}
-	ctx := NewEvaluationContextWithLimits(nil, 10, 1<<20)
-	ctx.maxWork = 1
+	ctx := NewEvaluationContextWithExecutionLimitsAndWork(nil, 10, 1<<20, 32, 1)
 	_, err := mergeInferredTypesWithContext(left, right, ctx)
 	if !errors.Is(err, ErrEvaluationWorkLimit) {
 		t.Fatalf("merge error = %v, want work-limit failure", err)
@@ -284,7 +283,7 @@ func TestInferredTypeMergeWideRecordWorkEstimateScalesWithSort(t *testing.T) {
 func TestInferredTypeMergeScratchBytesHandlesCycles(t *testing.T) {
 	cyclic := semantic.Type{Kind: semantic.TypeList}
 	cyclic.Item = &cyclic
-	bytes, err := inferredTypeMergeScratchBytes(cyclic, semantic.AnyType(), NewEvaluationContext())
+	bytes, _, err := inferredTypeMergeResources(cyclic, semantic.AnyType(), NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	if bytes <= 0 {
 		t.Fatalf("cyclic graph scratch = %d, want positive bounded estimate", bytes)
