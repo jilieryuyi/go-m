@@ -364,3 +364,76 @@ func TestValueEqualityRetriesAfterRightTableIteratorFactoryFailure(t *testing.T)
 		t.Fatal("equality retained frame reservation after successful retry")
 	}
 }
+
+
+// P10-2060: a failed retained-byte transfer must preserve the old owner and
+// leave the equality cursors buffered for a later context with sufficient budget.
+func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t *testing.T) {
+	var leftOuterCalls, rightOuterCalls int
+	leftInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 { return Value{}, false, nil }
+		return NumberFromInt64(2060), true, nil
+	})
+	rightInner := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 { return Value{}, false, nil }
+		return NumberFromInt64(2060), true, nil
+	})
+	leftOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		leftOuterCalls++
+		if index > 0 { return Value{}, false, nil }
+		return leftInner, true, nil
+	})
+	rightOuter := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		rightOuterCalls++
+		if index > 0 { return Value{}, false, nil }
+		return rightInner, true, nil
+	})
+
+	state := newValueEqualityState(leftOuter, rightOuter)
+	origin := NewEvaluationContextWithLimits(nil, 3, 4096)
+	if equal, err := state.Next(origin); equal || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("initial equality = (%t, %v), want row-budget exhaustion after parent buffering", equal, err)
+	}
+	if state.pendingReservation == nil || state.pendingReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatalf("retained reservation = %#v, want one child-frame reservation (%d bytes)",
+			state.pendingReservation, valueEqualityPairRetainedBytes)
+	}
+	if leftOuterCalls != 1 || rightOuterCalls != 1 {
+		t.Fatalf("outer generator callbacks = (%d,%d), want one each before pause", leftOuterCalls, rightOuterCalls)
+	}
+	if got := origin.BytesConsumed(); got != valueEqualityPairRetainedBytes {
+		t.Fatalf("origin byte charge = %d, want %d", got, valueEqualityPairRetainedBytes)
+	}
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, valueEqualityPairRetainedBytes-1)
+	if equal, err := state.Next(tooSmall); equal || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized transfer = (%t, %v), want byte-budget error", equal, err)
+	}
+	if state.pendingReservation.Context() != origin || state.pendingReservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatal("failed transfer changed retained reservation owner or balance")
+	}
+	if origin.BytesConsumed() != valueEqualityPairRetainedBytes || tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("charges after failed transfer: origin=%d destination=%d, want %d/0",
+			origin.BytesConsumed(), tooSmall.BytesConsumed(), valueEqualityPairRetainedBytes)
+	}
+	if leftOuterCalls != 1 || rightOuterCalls != 1 {
+		t.Fatalf("failed transfer replayed parent generators: (%d,%d), want one each", leftOuterCalls, rightOuterCalls)
+	}
+
+	retry := NewEvaluationContext()
+	equal, err := state.Next(retry)
+	if err != nil || !equal {
+		t.Fatalf("healthy transfer retry = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftOuterCalls != 2 || rightOuterCalls != 2 {
+		t.Fatalf("outer callbacks after successful resume = (%d,%d), want one value and one EOF probe each",
+			leftOuterCalls, rightOuterCalls)
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("retained reservation remained after equality completed")
+	}
+	if origin.BytesConsumed() != 0 || tooSmall.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
+		t.Fatalf("byte charges after completion origin/undersized/retry=%d/%d/%d, want 0/0/0",
+			origin.BytesConsumed(), tooSmall.BytesConsumed(), retry.BytesConsumed())
+	}
+}
