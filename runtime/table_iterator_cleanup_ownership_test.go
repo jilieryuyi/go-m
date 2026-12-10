@@ -222,3 +222,70 @@ func TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, *retainedByteReservation) TableRowIterator
+	}{
+		{"distinct", func(child TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+			return &distinctTableIterator{inner: child, resourceReservation: reservation}
+		}},
+		{"project-distinct", func(child TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+			return &projectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: reservation}}
+		}},
+		{"filter-project-distinct", func(child TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: reservation}}
+		}},
+		{"filter-then-project-distinct", func(child TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: reservation}}
+		}},
+		{"local-group", func(child TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+			return &localGroupStreamingIterator{inner: child, retainedReservation: reservation}
+		}},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+			reservation := newRetainedByteReservation(ctx)
+			if err := reservation.Reserve(64); err != nil {
+				t.Fatal(err)
+			}
+			if !ctx.releaseBytes(64) {
+				t.Fatal("failed to inject retained-reservation accounting inconsistency")
+			}
+			historicalErr := errors.New("completed child close diagnostic")
+			child := &p101967HistoricalCloseIterator{closeErr: historicalErr}
+			iterator := builder.build(child, reservation)
+
+			firstErr := iterator.Close()
+			if !errors.Is(firstErr, historicalErr) || firstErr == nil {
+				t.Fatalf("first Close=%v, want historical child diagnostic and reservation failure", firstErr)
+			}
+			if !strings.Contains(firstErr.Error(), "byte balance") {
+				t.Fatalf("first Close=%v, want reservation accounting failure", firstErr)
+			}
+			if child.calls != 1 {
+				t.Fatalf("child Close calls=%d, want 1", child.calls)
+			}
+
+			if err := ctx.consumeBytes(64); err != nil {
+				t.Fatalf("repair reservation accounting: %v", err)
+			}
+			secondErr := iterator.Close()
+			if !errors.Is(secondErr, historicalErr) {
+				t.Fatalf("second Close=%v, want historical child diagnostic", secondErr)
+			}
+			if strings.Contains(secondErr.Error(), "byte balance") {
+				t.Fatalf("second Close retained repaired reservation error: %v", secondErr)
+			}
+			if child.calls != 1 {
+				t.Fatalf("child Close calls after retry=%d, want no replay", child.calls)
+			}
+			if state, ok := iterator.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				t.Fatal("iterator still reports pending cleanup after reservation repair")
+			}
+		})
+	}
+}
