@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
-	"testing"
+	"testing"\n\t"time"
 )
 
 func TestTemporalValueEqualityOrderingAndTypeInference(t *testing.T) {
@@ -18,6 +18,26 @@ func TestTemporalValueEqualityOrderingAndTypeInference(t *testing.T) {
 	inferred, err := inferRuntimeValueType(a, NewEvaluationContext(), 0)
 	if err != nil || inferred.Kind != 3 || inferred.Name != "date" { t.Fatalf("inferred type=%v err=%v", inferred, err) }
 	if a.String() != "2024-02-29" { t.Fatalf("diagnostic value=%s", a) }
+}
+
+func TestDateTimeUsesWallClockRatherThanHostOffset(t *testing.T) {
+	leftTime := time.Date(2024, 3, 1, 12, 30, 0, 0, time.FixedZone("west", -5*60*60))
+	rightTime := time.Date(2024, 3, 1, 12, 30, 0, 0, time.FixedZone("east", 8*60*60))
+	left, err := NewDateTime(leftTime); if err != nil { t.Fatal(err) }
+	right, err := NewDateTime(rightTime); if err != nil { t.Fatal(err) }
+	if left.String() != right.String() { t.Fatalf("wall-clock strings differ: %s vs %s", left, right) }
+	leftValue, _ := TemporalValue(left); rightValue, _ := TemporalValue(right)
+	equal, err := valuesEqualWithContext(leftValue, rightValue, NewEvaluationContext())
+	if err != nil || !equal { t.Fatalf("same wall-clock values equal=%v err=%v", equal, err) }
+}
+
+func TestDateTimeZoneEqualityAndOrderingUseInstants(t *testing.T) {
+	left, err := ParseDateTimeZoneText("2024-03-01T12:00:00+08:00"); if err != nil { t.Fatal(err) }
+	right, err := ParseDateTimeZoneText("2024-03-01T04:00:00Z"); if err != nil { t.Fatal(err) }
+	leftValue, _ := TemporalValue(left); rightValue, _ := TemporalValue(right)
+	equal, err := valuesEqualWithContext(leftValue, rightValue, NewEvaluationContext())
+	if err != nil || !equal { t.Fatalf("equivalent instants equal=%v err=%v", equal, err) }
+	if comparison, err := leftValue.Compare(rightValue); err != nil || comparison != 0 { t.Fatalf("equivalent instant comparison=%d err=%v", comparison, err) }
 }
 
 func TestTemporalValueCodecRoundTripAllDomains(t *testing.T) {
