@@ -17,7 +17,7 @@ func TestTableTransformColumnTypesTimeUsesOLEpochForDateTargets(t *testing.T) {
 	}{
 		{name: "date", target: "date", want: "1899-12-30"},
 		{name: "datetime", target: "datetime", want: "1899-12-30T06:45:12.345"},
-		{name: "datetimezone", target: "datetimezone", want: "1899-12-30T06:45:12.345+00:00"},
+		{name: "datetimezone", target: "datetimezone", want: "1899-12-30T06:45:12.345Z"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
