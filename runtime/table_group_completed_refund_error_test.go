@@ -29,7 +29,7 @@ func TestGroupLocalCompletedGroupRefundFailureSurfacesOnNext(t *testing.T) {
 		resourceContext: context,
 	}
 	iterator.clearActiveGroup()
-	if iterator.terminalErr == nil || !strings.Contains(iterator.terminalErr.Error(), "group completed reservation release") {
+	if iterator.terminalErr == nil || !errors.Is(iterator.terminalErr, ErrTableRetainedResourceCleanup) || !strings.Contains(iterator.terminalErr.Error(), "group completed reservation release") {
 		t.Fatalf("terminal error after completed-group cleanup = %v, want refund failure", iterator.terminalErr)
 	}
 	if reservation.Bytes() != released {
@@ -38,7 +38,7 @@ func TestGroupLocalCompletedGroupRefundFailureSurfacesOnNext(t *testing.T) {
 
 	// The current output has already been published by the preceding Next.
 	// The following Next must report the deferred cleanup error and close once.
-	if _, ok, err := iterator.Next(context); ok || err == nil ||
+	if _, ok, err := iterator.Next(context); ok || err == nil || !errors.Is(err, ErrTableRetainedResourceCleanup) ||
 		!strings.Contains(err.Error(), "group completed reservation release") {
 		t.Fatalf("following Next=(ok=%t, err=%v), want deferred cleanup failure", ok, err)
 	}
