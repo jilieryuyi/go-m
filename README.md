@@ -1,3 +1,4 @@
+- [P10-2025 — Table.Combine EOF 清理重试与终止状态隔离](docs/P10-2025.md)
 - [P10-2024 — ExpandListColumn 的 Group EOF 清理错误分类](docs/P10-2024.md)
 - [P10-2023 — Expand 外层 EOF 清理错误分类](docs/P10-2023.md)
 - [P10-2022 — Nested EOF cleanup retry across Expand, Group, and Distinct](docs/P10-2022.md)
