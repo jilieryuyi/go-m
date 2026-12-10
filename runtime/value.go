@@ -31,6 +31,7 @@ const (
 	KindTable
 	KindEmbeddedDocument
 	KindTemporal
+	KindDuration
 )
 
 // Value is an immutable-by-convention tagged M value. Constructors and
@@ -58,6 +59,7 @@ type Value struct {
 	table    *Table
 	embeddedDocument *EmbeddedDocument
 	temporal Temporal
+	duration Duration
 	declaredType *semantic.Type
 	metadata *Value
 }
@@ -185,6 +187,22 @@ func TemporalValue(value Temporal) (Value, error) {
 // Temporal returns the immutable temporal scalar carried by the value.
 func (v Value) Temporal() (Temporal, bool) {
 	return v.temporal, v.kind == KindTemporal && v.temporal.IsValid()
+}
+
+// DurationValue wraps an exact time span as an M runtime value.
+func DurationValue(value Duration) (Value, error) {
+	if !value.IsValid() { return Value{}, fmt.Errorf("invalid duration value") }
+	seconds, _ := value.Seconds()
+	duration, _ := DurationFromSeconds(seconds)
+	return Value{kind: KindDuration, duration: duration}, nil
+}
+
+// Duration returns a defensive copy of the duration scalar.
+func (v Value) Duration() (Duration, bool) {
+	if v.kind != KindDuration || !v.duration.IsValid() { return Duration{}, false }
+	seconds, _ := v.duration.Seconds()
+	value, _ := DurationFromSeconds(seconds)
+	return value, true
 }
 
 // TableValue wraps an immutable table snapshot as an M value.
@@ -1067,6 +1085,8 @@ func (v Value) String() string {
 	case KindTemporal:
 		if !v.temporal.IsValid() { return "<invalid-temporal>" }
 		return v.temporal.String()
+	case KindDuration:
+		return v.duration.String()
 	case KindEmbeddedDocument:
 		if v.embeddedDocument == nil { return "<invalid-embedded-document>" }
 		return "<embedded-document>"
