@@ -24,6 +24,7 @@ type transformColumnsTableIterator struct {
 	closeErr error
 	terminalErr error
 	workingSet *tableWorkingSet
+	workingSetReleaseErr error
 }
 
 func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
@@ -163,6 +164,10 @@ func (it *transformColumnsTableIterator) finish(err error) error {
 	return err
 }
 
+func (it *transformColumnsTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.workingSet != nil
+}
+
 func (it *transformColumnsTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
@@ -174,14 +179,16 @@ func (it *transformColumnsTableIterator) Close() error {
 	it.operations = nil
 	it.defaultTransform = Value{}
 	it.missingNames = nil
-	var cleanupErr error
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			cleanupErr = fmt.Errorf("Table.TransformColumns working set close cleanup: %w", err)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(
+				it.workingSetReleaseErr,
+				fmt.Errorf("Table.TransformColumns working set close cleanup: %w", err),
+			)
 		} else {
 			it.workingSet = nil
 		}
 	}
 	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	return errors.Join(cleanupErr, closeErr)
+	return errors.Join(it.workingSetReleaseErr, closeErr)
 }
