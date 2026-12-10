@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/token"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestDurationParsingFormattingAndExactValue(t *testing.T) {
@@ -82,6 +83,6 @@ func TestDurationDefaultOrderingAndTypeInference(t *testing.T) {
 	if comparison,err:=av.Compare(bv);err!=nil||comparison>=0{t.Fatalf("duration comparison=%d err=%v",comparison,err)}
 	inferred,err:=inferRuntimeValueType(av,NewEvaluationContext(),0)
 	if err!=nil||inferred.Name!="duration"{t.Fatalf("inferred type=%s err=%v",inferred,err)}
-	matches,err:=valueMatchesType(av,semanticDurationType(),NewEvaluationContext())
+	matches,err:=valueMatchesType(av,semantic.Type{Kind: semantic.TypePrimitive, Name: "duration"},NewEvaluationContext())
 	if err!=nil||!matches{t.Fatalf("duration type match=%v err=%v",matches,err)}
 }
