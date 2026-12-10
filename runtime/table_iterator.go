@@ -280,9 +280,9 @@ type filterTableIterator struct {
 }
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 
 	for {
 		if !it.hasPendingRow {
@@ -372,9 +372,9 @@ func (it *fusedFilterTableIterator) addElapsed(name string, elapsed time.Duratio
 
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 
 	if context == nil { context = NewEvaluationContext() }
 	if stats := it.stats; stats != nil {
@@ -492,9 +492,9 @@ func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Durat
 
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// A prior projection may have completed but failed to refund its temporary
 	// workspace. Retry the same owner before reading another source row.
 	if it.workingSet != nil {
@@ -679,9 +679,9 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup retry: %w", err)
@@ -866,9 +866,9 @@ type transformTableIterator struct {
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: %s working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.label, err)
@@ -1546,9 +1546,9 @@ type distinctTableIterator struct {
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr) }
 	started := time.Now()
 	defer func() { if it.stats != nil { it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
@@ -1731,9 +1731,9 @@ func (it *projectDistinctTableIterator) resetPending() {
 
 func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr) }
 
 	started := time.Now()
 	defer func() {
