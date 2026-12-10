@@ -717,13 +717,18 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		// Keep the iterator alive so callers can retry with a fresh context.
 		if isTransientEvaluationError(resultErr) { return }
 		primaryErr := resultErr
+		cleanupOnly := it.resourceCleanupErr != nil && resultErr == it.resourceCleanupErr
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(primaryErr, fmt.Errorf("join iterator close: %w", closeErr))
 		}
-		// Keep transient reservation-refund failures out of terminalErr: a
-		// later Close can retry them. The primary execution error and upstream
-		// Close error remain terminal and must survive that retry.
-		it.terminalErr = errors.Join(primaryErr, it.closeErr)
+		// A previously recorded tail-release failure is retryable cleanup,
+		// not a permanent execution failure. Close retries its live owner; do
+		// not cache the stale attempt error if that retry succeeded.
+		if cleanupOnly {
+			it.terminalErr = it.closeErr
+		} else {
+			it.terminalErr = errors.Join(primaryErr, it.closeErr)
+		}
 	}()
 	if it.resourceCleanupErr != nil {
 		return Value{}, false, it.resourceCleanupErr
