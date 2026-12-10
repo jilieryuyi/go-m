@@ -1,3 +1,9 @@
+## P10-1882 — Mixed failures across Expand-owned iterators
+
+Added a four-case cleanup matrix for Expand's nested and outer iterator resources: panic/error in either order, both panicking, and both returning independent errors. The tests assert both cleanup attempts happen exactly once, all independent causes remain visible, owned references are released, and repeated Close replays the exact cached error. No production change was justified. Details: docs/P10-1882.md.
+
+Local Go tests, race detector, and vet have not been executed; no passing validation is claimed.
+
 P10-1881 follow-up: added a second nested-wrapper regression where the source Close panics instead of returning an error. The outer iterator must preserve the original Next error and the contained Close-panic diagnostic, close each layer, and replay the cached result without a second physical cleanup. Details: docs/P10-1881.md.
 
 ## P10-1881 — Nested iterator wrapper error propagation
