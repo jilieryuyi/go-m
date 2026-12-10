@@ -79,15 +79,23 @@ func invokeTableIteratorCallback(function, argument Value, context *EvaluationCo
 	return invokeHostFunctionWithBudgetedArg(function, argument, context, operation)
 }
 
-// closeTableIteratorOnce makes wrapper cleanup stable: the upstream iterator is
-// closed at most once and the original cleanup error is replayed on later calls.
+// tableIteratorCleanupState distinguishes a historical Close diagnostic from
+// cleanup that is still pending. It lets an outer wrapper release a child
+// after that child's retryable cleanup has eventually completed.
+type tableIteratorCleanupState interface {
+	tableIteratorCleanupPending() bool
+}
+
+// closeTableIteratorOnce makes child cleanup retryable while avoiding retention
+// when a child reports a historical error after cleanup has completed.
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	*closed = true
 	if inner != nil && *inner != nil {
 		if err := invokeTableIteratorClose(*inner); err != nil {
-			// A failed child Close may represent retryable resource cleanup.
-			// Keep the child reachable so an outer repeated Close can retry it.
 			*closeErr = errors.Join(*closeErr, err)
+			if state, ok := (*inner).(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+				*inner = nil
+			}
 		} else {
 			*inner = nil
 		}
@@ -207,6 +215,8 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	return normalized.rows[0], true, nil
 }
 
+func (it *validatingTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
+
 func (it *validatingTableIterator) Close() error {
 	if it.closed {
 		// Preserve a child whose Close failed: nested iterators may retain
@@ -216,6 +226,9 @@ func (it *validatingTableIterator) Close() error {
 				it.inner = nil
 			} else {
 				it.closeErr = errors.Join(it.closeErr, err)
+				if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+					it.inner = nil
+				}
 			}
 		}
 		return tableIteratorClosedError(it.terminalErr, it.closeErr)
@@ -297,6 +310,8 @@ func (it *filterTableIterator) finish(err error) error {
 	it.terminalErr = err
 	return err
 }
+func (it *filterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
+
 func (it *filterTableIterator) Close() error {
 	if !it.closed {
 		it.pendingRow = Value{}
@@ -404,6 +419,8 @@ func (it *fusedFilterTableIterator) finish(err error) error {
 	it.terminalErr = err
 	return err
 }
+
+func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
 
 func (it *fusedFilterTableIterator) Close() error {
 	if !it.closed {
@@ -577,6 +594,8 @@ func (it *projectFilterTableIterator) fail(err error) error {
 	it.terminalErr = err
 	return errors.Join(err, it.workingSetReleaseErr)
 }
+
+func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
 
 func (it *projectFilterTableIterator) Close() error {
 	if !it.closed {
@@ -776,6 +795,8 @@ func (it *filterProjectTableIterator) finish(err error) error {
 	return errors.Join(err, it.workingSetReleaseErr)
 }
 
+func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
+
 func (it *filterProjectTableIterator) Close() error {
 	if !it.closed {
 		it.pendingRow = Value{}
@@ -916,6 +937,8 @@ func (it *transformTableIterator) finish(err error) error {
 	it.terminalErr = err
 	return errors.Join(err, it.workingSetReleaseErr)
 }
+func (it *transformTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
+
 func (it *transformTableIterator) Close() error {
 	if !it.closed {
 		it.pendingRow = Value{}
