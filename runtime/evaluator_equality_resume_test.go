@@ -691,3 +691,70 @@ func TestValueEqualityKeepsOriginalReservationWhenContextTransferFails(t *testin
 		t.Fatalf("charges after successful retry: origin=%d retry=%d, want both zero", origin.BytesConsumed(), retry.BytesConsumed())
 	}
 }
+
+
+// P10-2052 connects nested List Generator panic recovery to the resumable
+// structural Equality state. The first inner production is canceled and panics;
+// a later equality attempt must retry the generator without losing its cursor.
+func TestValueEqualityResumesAfterNestedGeneratorCanceledPanic(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var innerCalls, outerCalls int
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		innerCalls++
+		if innerCalls == 1 {
+			cancel()
+			panic("canceled equality inner generator panic")
+		}
+		if innerCalls == 2 {
+			return NumberFromInt64(2052), true, nil
+		}
+		return Value{}, false, errors.New("inner generator invoked unexpectedly")
+	}
+	innerList := Value{kind: KindList, listGenerator: inner}
+
+	outer := &listGeneratorData{}
+	outer.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		outerCalls++
+		value, err := innerList.ListItem(ctx, index)
+		if err != nil {
+			return Value{}, false, err
+		}
+		return value, true, nil
+	}
+	left := Value{kind: KindList, listGenerator: outer}
+	right := ListValue(NumberFromInt64(2052))
+	state := newValueEqualityState(left, right)
+
+	if equal, err := state.Next(NewEvaluationContextWithContext(host)); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first equality Next = (%t, %v), want cancellation", equal, err)
+	}
+	if innerCalls != 1 || outerCalls != 1 {
+		t.Fatalf("producer calls after canceled attempt: inner=%d outer=%d, want 1 each", innerCalls, outerCalls)
+	}
+	if len(state.pending) == 0 {
+		t.Fatal("canceled equality discarded its dynamic List frame")
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed equality Next = (%t, %v), want equal", equal, err)
+	}
+	if innerCalls != 2 || outerCalls != 2 {
+		t.Fatalf("producer calls after retry: inner=%d outer=%d, want 2 each", innerCalls, outerCalls)
+	}
+	if state.pending != nil || state.pendingReservation != nil {
+		t.Fatal("completed equality retained pending frames or reservation")
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("completed equality replay = (%t, %v), want memoized equality", equal, err)
+	}
+	if innerCalls != 2 || outerCalls != 2 {
+		t.Fatalf("completed equality replayed producers: inner=%d outer=%d", innerCalls, outerCalls)
+	}
+}
