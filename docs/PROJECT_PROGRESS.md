@@ -5996,3 +5996,7 @@ The lazy TransformColumns iterator now surfaces temporary working-set refund err
 
 P10-1946 close-path hardening: explicit iterator Close now retries any retained failed working-set refund and preserves the owner if the refund still fails. Its error is joined with the underlying iterator close result.
 
+## P10-1947 — Unpublished result invalidation
+
+Table.AddIndexColumn and Table.DuplicateColumn now clear their unpublished result if staging reservation cleanup fails, while retaining the failed reservation token for retry. A direct regression test covers error propagation, result suppression, and successful cleanup retry after ledger repair. This is resource-lifecycle correctness work, not a broad feature-completion milestone. Overall estimate remains **43–53% (central estimate 48%, low confidence)**. No local validation pass is claimed.
+
