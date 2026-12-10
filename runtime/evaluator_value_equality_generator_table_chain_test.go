@@ -564,8 +564,8 @@ func TestValueEqualityCloseDetachesCompletedPeerBeforeRetryingPendingCursor(t *t
 	if err := state.Close(); err != nil {
 		t.Fatalf("second Close after pending cursor recovery: %v", err)
 	}
-	if state.pending[0].leftTableIterator != nil || state.pending[0].rightTableIterator != nil {
-		t.Fatal("second Close retained a cursor after cleanup completed")
+	if len(state.pending) != 0 {
+		t.Fatalf("pending frames after completed cleanup = %d, want 0", len(state.pending))
 	}
 	if left.closeCalls != 2 || right.closeCalls != 1 {
 		t.Fatalf("close calls after retry left/right=%d/%d, want 2/1", left.closeCalls, right.closeCalls)
