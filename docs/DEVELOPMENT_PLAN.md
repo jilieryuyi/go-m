@@ -2408,3 +2408,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add a successful-path test proving only output-schema bytes remain charged.
 - [ ] Run focused test, full Go test suite, race detector, and vet on a functioning Go runner.
 - [ ] Inspect actionable CI job logs before attributing the recurring workflow failures.
+
+
+# P10-1945 — AddIndexColumn staging reservation rollback
+
+- [x] Route AddIndexColumn temporary schema reservation through retry-aware cleanup propagation.
+- [x] Preserve the primary operation error while joining staging refund failures.
+- [x] Test output-schema reservation failure rollback.
+- [x] Test successful-path retained-byte accounting.
+- [ ] Run focused test, full Go test suite, race detector, and vet on a functioning Go runner.
+- [ ] Continue auditing remaining direct deferred reservation releases in table operators.
