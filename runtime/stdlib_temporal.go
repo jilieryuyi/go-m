@@ -51,18 +51,24 @@ func localizeTemporalNames(value, culture string) string {
 	monthsEN := []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
 	monthsDE := []string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
 	monthsFR := []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
+	monthsShortEN := []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
+	monthsShortDE := []string{"Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"}
+	monthsShortFR := []string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
 	weekEN := []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
 	weekDE := []string{"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"}
 	weekFR := []string{"lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"}
-	months, weeks := monthsDE, weekDE
-	if culture == "fr" { months, weeks = monthsFR, weekFR }
+	weekShortEN := []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	weekShortDE := []string{"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"}
+	weekShortFR := []string{"lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."}
+	months, monthsShort, weeks, weeksShort := monthsDE, monthsShortDE, weekDE, weekShortDE
+	if culture == "fr" { months, monthsShort, weeks, weeksShort = monthsFR, monthsShortFR, weekFR, weekShortFR }
 	for i := range monthsEN {
 		value = strings.ReplaceAll(value, monthsEN[i], months[i])
-		value = strings.ReplaceAll(value, monthsEN[i][:3], months[i][:3])
+		value = strings.ReplaceAll(value, monthsShortEN[i], monthsShort[i])
 	}
 	for i := range weekEN {
 		value = strings.ReplaceAll(value, weekEN[i], weeks[i])
-		value = strings.ReplaceAll(value, weekEN[i][:3], weeks[i][:3])
+		value = strings.ReplaceAll(value, weekShortEN[i], weeksShort[i])
 	}
 	return value
 }
