@@ -522,7 +522,14 @@ func (state *valueEqualityState) Close() error {
 			*owner = nil
 		}
 	}
-	if !state.hasPendingCleanup() {
+	hasPendingIterator := false
+	for i := range state.pending {
+		if state.pending[i].leftTableIterator != nil || state.pending[i].rightTableIterator != nil {
+			hasPendingIterator = true
+			break
+		}
+	}
+	if !hasPendingIterator {
 		clear(state.pending)
 		state.pending = nil
 		if state.pendingReservation != nil {
@@ -537,29 +544,11 @@ func (state *valueEqualityState) Close() error {
 }
 
 func (state *valueEqualityState) finish(equal bool) {
-	var closeErr error
-	for i := range state.pending {
-		pair := &state.pending[i]
-		if pair.leftTableIterator != nil {
-			closeErr = errors.Join(closeErr, invokeTableIteratorClose(pair.leftTableIterator))
-			pair.leftTableIterator = nil
-		}
-		if pair.rightTableIterator != nil {
-			closeErr = errors.Join(closeErr, invokeTableIteratorClose(pair.rightTableIterator))
-			pair.rightTableIterator = nil
-		}
-	}
-	clear(state.pending)
-	state.pending = nil
-	if state.pendingReservation != nil {
-		state.pendingReservation.Release()
-		state.pendingReservation = nil
-	}
+	closeErr := state.Close()
 	state.terminalErr = errors.Join(state.terminalErr, state.cleanupErr, closeErr)
 	state.cleanupErr = nil
 	state.done = true
 	state.equal = equal && state.terminalErr == nil
-	return
 }
 
 type valueEqualityState struct {
@@ -585,7 +574,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		return false, fmt.Errorf("nil value equality state")
 	}
 	if state.terminalErr != nil {
-		return false, state.terminalErr
+		return false, errors.Join(state.terminalErr, state.Close())
 	}
 	if state.done {
 		return state.equal, nil
