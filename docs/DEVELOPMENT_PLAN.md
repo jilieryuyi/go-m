@@ -2679,3 +2679,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Add a nested four-layer regression test that retries from the outermost wrapper and checks that the leaf is not closed again after completion.
 - [ ] Run focused cleanup tests, full test suite, race detector, and vet; inspect actionable CI logs.
 - [ ] Extend the cleanup-state contract to other resource-owning iterator families after auditing their independent reservations and working sets.
+
+
+## P10-1978 — Distinct and Group nested cleanup ownership
+
+- [x] Extend the cleanup-state contract to ordinary Distinct and fused ProjectDistinct iterators.
+- [x] Preserve their upstream iterator reference when child Close fails; retry on subsequent Close calls and detach only after cleanup completion.
+- [x] Expose LocalGroupStreaming pending cleanup state across both its retained reservation and nested iterator ownership.
+- [x] Add Distinct/ProjectDistinct regression coverage for failed child cleanup, successful retry, and final reference release.
+- [ ] Add equivalent fault-injection coverage for Group and Join resource-owning variants.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning CI runner; inspect step logs before diagnosing failures.
