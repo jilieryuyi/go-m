@@ -2859,3 +2859,12 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [ ] Confirm focused equality tests and full Go test suite.
 - [ ] Run race detector and vet.
 - [ ] Investigate the Actions runner failure if the workflow still fails before steps.
+
+
+## P10-2050 CI follow-up
+
+- [x] Inspect the push workflow definition.
+- [x] Inspect all five job payloads for the P10-2050 test commit.
+- [x] Confirm the jobs have no step records and no runner identifiers.
+- [ ] Obtain usable runner/job logs or a workflow attempt with actual steps.
+- [ ] Validate the new generated List/Table regression and full suite once a runner executes.
