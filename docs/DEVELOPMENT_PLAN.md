@@ -2888,3 +2888,16 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Inspect all five workflow jobs for the P10-2051 test commit.
 - [x] Confirm all jobs failed without runner IDs or step records.
 - [ ] Obtain a workflow run that actually starts steps before treating tests as validated.
+
+
+## P10-2052 — Equality and nested Generator interruption
+
+- [x] Compose structural Equality with outer and inner List Generators.
+- [x] Cancel the first evaluation context from the nested producer before panic.
+- [x] Verify cancellation precedence and preservation of the Equality cursor.
+- [x] Resume under a fresh context and verify nested production succeeds.
+- [x] Verify producer invocation counts and completed-state idempotence.
+- [x] Verify pending Equality frames and byte reservations are released.
+- [ ] Run focused Equality and List Generator tests.
+- [ ] Run full Go test suite, race detector, and vet when Actions runner execution is available.
+- [ ] Continue investigating the pre-step Actions failure.
