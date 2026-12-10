@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 )
 
@@ -171,10 +172,13 @@ func numberFormatFixed(value *big.Rat, digits int64, grouping bool, decimalSepar
 	if grouping {
 		groups := make([]string, 0, (len(integerPart)+2)/3)
 		for len(integerPart) > 3 {
-			groups = append([]string{integerPart[len(integerPart)-3:]}, groups...)
+			groups = append(groups, integerPart[len(integerPart)-3:])
 			integerPart = integerPart[:len(integerPart)-3]
 		}
-		groups = append([]string{integerPart}, groups...)
+		groups = append(groups, integerPart)
+		for left, right := 0, len(groups)-1; left < right; left, right = left+1, right-1 {
+			groups[left], groups[right] = groups[right], groups[left]
+		}
 		integerPart = strings.Join(groups, string(groupingSeparator))
 	}
 	if digits > 0 { raw = integerPart + raw[integerEnd:] } else { raw = integerPart }
