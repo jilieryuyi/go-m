@@ -331,3 +331,75 @@ func TestExpandRetainsWorkingSetAcrossRepeatedRefundFailures(t *testing.T) {
 		t.Fatalf("nested Close calls=%d, want exactly 1", nested.closeCalls)
 	}
 }
+
+
+// P10-2021 exercises all independently owned cleanup resources together:
+// the working-set reservation, nested iterator, and outer iterator. A
+// successful owner must detach even while the other two remain retryable.
+func TestExpandCloseRetriesWorkingSetNestedAndOuterAsIndependentOwners(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := injectWorkingSetReleaseFailure(t, ctx)
+	nestedFailure := errors.New("Expand nested cleanup pending")
+	outerFailure := errors.New("Expand outer cleanup pending")
+	nested := &p1976ExpandRetryCloseIterator{
+		closeFailure: nestedFailure, failures: 1, pending: true,
+	}
+	outer := &p1976ExpandRetryCloseIterator{
+		closeFailure: outerFailure, failures: 2, pending: true,
+	}
+	iterator := &expandTableColumnIterator{
+		workingSet: workingSet,
+		nested: nested,
+		outer: outer,
+	}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !errors.Is(firstErr, nestedFailure) ||
+		!errors.Is(firstErr, outerFailure) ||
+		!strings.Contains(firstErr.Error(), "working set close cleanup") {
+		t.Fatalf("first Close=%v, want working-set, nested, and outer cleanup errors", firstErr)
+	}
+	if iterator.workingSet != workingSet || iterator.nested != nested || iterator.outer != outer {
+		t.Fatal("first Close lost one or more independently pending owners")
+	}
+	if nested.closeCalls != 1 || outer.closeCalls != 1 {
+		t.Fatalf("first close calls nested=%d outer=%d, want 1/1", nested.closeCalls, outer.closeCalls)
+	}
+
+	// Repair the reservation ledger. The nested iterator succeeds on this
+	// attempt, while the outer iterator remains pending for one more retry.
+	repairWorkingSetReleaseFailure(t, ctx)
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, outerFailure) {
+		t.Fatalf("second Close=%v, want only the still-pending outer failure", secondErr)
+	}
+	if errors.Is(secondErr, nestedFailure) ||
+		strings.Contains(secondErr.Error(), "working set close cleanup") {
+		t.Fatalf("second Close retained resolved cleanup diagnostics: %v", secondErr)
+	}
+	if iterator.workingSet != nil || iterator.nested != nil || iterator.outer != outer {
+		t.Fatal("second Close did not detach the two completed owners independently")
+	}
+	if nested.closeCalls != 2 || outer.closeCalls != 2 {
+		t.Fatalf("second close calls nested=%d outer=%d, want 2/2", nested.closeCalls, outer.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after working-set recovery=%d, want 0", got)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close=%v, want success", err)
+	}
+	if iterator.tableIteratorCleanupPending() || iterator.outer != nil {
+		t.Fatal("final Close retained ownership after all cleanup completed")
+	}
+	if nested.closeCalls != 2 || outer.closeCalls != 3 {
+		t.Fatalf("final close calls nested=%d outer=%d, want 2/3", nested.closeCalls, outer.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v", err)
+	}
+	if nested.closeCalls != 2 || outer.closeCalls != 3 {
+		t.Fatal("idempotent Close replayed a completed child callback")
+	}
+}
