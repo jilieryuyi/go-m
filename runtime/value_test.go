@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"math/big"
 	"fmt"
 	"strings"
@@ -636,4 +637,69 @@ func TestTableValueStillCreatesIndependentSnapshot(t *testing.T) {
 	if value.table == table { t.Fatal("TableValue unexpectedly shared the caller's table pointer") }
 	if len(value.table.rows) != 1 { t.Fatalf("snapshot row count = %d, want 1", len(value.table.rows)) }
 	if &value.table.rows[0] == &table.rows[0] { t.Fatal("TableValue unexpectedly shared the caller's row backing array") }
+}
+
+func TestMetadataAnnotationsAreIndependentOfUnderlyingValueKind(t *testing.T) {
+	metadata := lazyRecordValue([]LazyRecordField{
+		{Name: "label", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return TextValue("annotation"), nil
+		})},
+	})
+	values := []Value{
+		NullValue(),
+		LogicalValue(true),
+		NumberFromInt64(7),
+		TextValue("text"),
+		ListValue(NumberFromInt64(1)),
+		lazyRecordValue(nil),
+	}
+	for _, original := range values {
+		annotated, err := original.WithMetadata(metadata)
+		if err != nil {
+			t.Fatalf("WithMetadata(%s): %v", original.Kind(), err)
+		}
+		if annotated.Kind() != original.Kind() {
+			t.Errorf("metadata changed kind from %s to %s", original.Kind(), annotated.Kind())
+		}
+		gotMetadata, found := annotated.Metadata()
+		if !found {
+			t.Errorf("metadata missing for kind %s", original.Kind())
+			continue
+		}
+		label, exists, fieldErr := gotMetadata.FieldWithContext("label", NewEvaluationContext())
+		if fieldErr != nil || !exists || label.String() != `"annotation"` {
+			t.Errorf("metadata label for %s = %v, %v, %v", original.Kind(), label, exists, fieldErr)
+		}
+		without := annotated.WithoutMetadata()
+		if without.Kind() != original.Kind() {
+			t.Errorf("WithoutMetadata changed kind from %s to %s", original.Kind(), without.Kind())
+		}
+		if _, stillFound := without.Metadata(); stillFound {
+			t.Errorf("WithoutMetadata retained annotation for kind %s", original.Kind())
+		}
+	}
+}
+
+func TestMergedMetadataUsesCallerEvaluationBudget(t *testing.T) {
+	base := lazyRecordValue([]LazyRecordField{
+		{Name: "old", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+	})
+	additional := lazyRecordValue([]LazyRecordField{
+		{Name: "new", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(2), nil
+		})},
+	})
+	value, err := TextValue("value").WithMetadata(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited := NewEvaluationContextWithLimits(nil, 10, 0)
+	if _, err := value.WithMergedMetadataContext(additional, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("metadata merge error = %v, want byte-limit error", err)
+	}
+	if consumed := limited.BytesConsumed(); consumed != 0 {
+		t.Fatalf("rejected metadata merge consumed %d bytes, want 0", consumed)
+	}
 }
