@@ -272,3 +272,87 @@ func TestRetainedByteReservationConcurrentPartialRefundAndTransfer(t *testing.T)
 		}
 	}
 }
+
+
+func TestRetainedByteReservationPreservesOwnershipWhenRefundFails(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 128)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an unrelated/stale refund that makes the aggregate balance
+	// smaller than this token's independently tracked ownership.
+	if !ctx.releaseBytes(64) {
+		t.Fatal("test setup refund failed")
+	}
+	if err := reservation.ReleaseBytes(16); err == nil {
+		t.Fatal("partial refund unexpectedly succeeded with insufficient aggregate balance")
+	}
+	if got := reservation.Bytes(); got != 64 {
+		t.Fatalf("token balance after failed partial refund = %d, want 64", got)
+	}
+
+	reservation.Release()
+	if got := reservation.Bytes(); got != 64 {
+		t.Fatalf("token balance after failed full release = %d, want 64", got)
+	}
+	if reservation.Context() != ctx {
+		t.Fatal("failed release discarded the original context")
+	}
+
+	// Restore the missing aggregate charge and retry; the intact token can
+	// now release exactly the bytes it still owns.
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("restore aggregate charge: %v", err)
+	}
+	reservation.Release()
+	if got := reservation.Bytes(); got != 0 {
+		t.Fatalf("token balance after successful retry = %d, want 0", got)
+	}
+	if reservation.Context() != nil {
+		t.Fatal("released token retained its context")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context usage after successful retry = %d, want 0", got)
+	}
+}
+
+func TestRetainedByteReservationTransferRollsBackDestinationWhenSourceRefundFails(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 10, 128)
+	destination := NewEvaluationContextWithLimits(nil, 10, 128)
+	reservation := newRetainedByteReservation(source)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if !source.releaseBytes(64) {
+		t.Fatal("test setup refund failed")
+	}
+
+	if err := reservation.Transfer(destination); err == nil {
+		t.Fatal("Transfer unexpectedly succeeded with inconsistent source balance")
+	}
+	if reservation.Context() != source || reservation.Bytes() != 64 {
+		t.Fatal("failed Transfer changed original reservation ownership")
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination retained %d bytes after failed Transfer, want 0", got)
+	}
+
+	if err := source.consumeBytes(64); err != nil {
+		t.Fatalf("restore source aggregate charge: %v", err)
+	}
+	if err := reservation.Transfer(destination); err != nil {
+		t.Fatalf("Transfer after restoring source charge: %v", err)
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source usage after successful Transfer = %d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != 64 {
+		t.Fatalf("destination usage after successful Transfer = %d, want 64", got)
+	}
+	reservation.Release()
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination usage after Release = %d, want 0", got)
+	}
+}
