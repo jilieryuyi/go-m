@@ -45,13 +45,13 @@ func (r *retainedByteReservation) Transfer(context *EvaluationContext) error {
 	defer r.mu.Unlock()
 	if r.released { return fmt.Errorf("retained byte reservation already released") }
 	if r.context == context { return nil }
-	if r.bytes > 0 {
-		if err := context.consumeBytes(r.bytes); err != nil { return err }
-		if r.context != nil && !r.context.releaseBytes(r.bytes) {
-			// The destination was charged first. Roll it back if the source
-			// could not refund this token, preserving the original owner.
-			context.releaseBytes(r.bytes)
-			return fmt.Errorf("retained byte reservation source balance is inconsistent")
+	if r.bytes > 0 && r.context != nil {
+		if err := r.context.transferBytesTo(context, r.bytes); err != nil {
+			return fmt.Errorf("transfer retained byte reservation: %w", err)
+		}
+	} else if r.bytes > 0 {
+		if err := context.consumeBytes(r.bytes); err != nil {
+			return err
 		}
 	}
 	r.context = context
