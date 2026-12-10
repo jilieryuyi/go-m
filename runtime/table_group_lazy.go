@@ -88,11 +88,21 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 }
 
 func (it *groupLazyIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
+	// A child may own retryable resources even after the lazy Group has
+	// released its materialized-plan references. Keep that ownership handle
+	// until cleanup completes, and allow repeated Close to retry it.
 	if it.inner != nil {
-		it.closeErr = invokeTableIteratorClose(it.inner)
-		it.inner = nil
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			it.closeErr = errors.Join(it.closeErr, err)
+			// Some iterators return a historical diagnostic after completing
+			// cleanup. Preserve the diagnostic without replaying their callback.
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+				it.inner = nil
+			}
+		} else {
+			it.inner = nil
+		}
 	}
 	// A grouped result is materialized during initialization. Drop the
 	// iterator's source and aggregation references on every terminal path.
@@ -104,6 +114,10 @@ func (it *groupLazyIterator) Close() error {
 	it.nodeID = ""
 	it.kind = 0
 	return it.closeErr
+}
+
+func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil
 }
 
 func groupKindName(kind GroupKind) string {
