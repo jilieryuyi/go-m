@@ -1,0 +1,87 @@
+package runtime
+
+import (
+	"encoding/json"
+	"math/big"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/token"
+)
+
+func TestDurationParsingFormattingAndExactValue(t *testing.T) {
+	value, err := ParseDurationText("-2.03:04:05.125")
+	if err != nil { t.Fatal(err) }
+	if got := value.String(); got != "-2.03:04:05.125" { t.Fatalf("String() = %q", got) }
+	seconds, _ := value.Seconds()
+	want := new(big.Rat).SetFrac(big.NewInt(-183845125), big.NewInt(1000))
+	if seconds.Cmp(want) != 0 { t.Fatalf("seconds = %s, want %s", seconds, want) }
+	if _, err := ParseDurationText("0.00:00:60"); err == nil { t.Fatal("expected invalid seconds component") }
+	if _, err := ParseDurationText("0.00:00:01.5"); err != nil { t.Fatalf("fractional seconds rejected: %v", err) }
+}
+
+func TestDurationValueCodecPreservesExactRational(t *testing.T) {
+	duration, _ := DurationFromSeconds(big.NewRat(1,3))
+	value, err := DurationValue(duration); if err != nil { t.Fatal(err) }
+	codec := NewValueCodec()
+	envelope, err := codec.Encode(value,nil); if err != nil { t.Fatal(err) }
+	wire, err := json.Marshal(envelope); if err != nil { t.Fatal(err) }
+	var decodedEnvelope HostValue
+	if err := json.Unmarshal(wire,&decodedEnvelope); err != nil { t.Fatal(err) }
+	decoded, err := codec.Decode(decodedEnvelope); if err != nil { t.Fatal(err) }
+	got, ok := decoded.Duration(); if !ok { t.Fatal("decoded value is not Duration") }
+	gotSeconds,_:=got.Seconds()
+	if gotSeconds.Cmp(big.NewRat(1,3))!=0 { t.Fatalf("round trip changed exact seconds: %s",gotSeconds) }
+}
+
+func TestDurationAndTemporalArithmetic(t *testing.T) {
+	oneDay, _ := DurationFromSeconds(big.NewRat(86400,1))
+	durationValue, _ := DurationValue(oneDay)
+	date, _ := NewDate(2024,2,28)
+	dateValue, _ := TemporalValue(date)
+	shifted, err := evaluateArithmetic(token.Plus,dateValue,durationValue)
+	if err != nil { t.Fatal(err) }
+	shiftedTemporal,_:=shifted.Temporal()
+	if shiftedTemporal.String()!="2024-02-29" { t.Fatalf("date + one day = %s",shiftedTemporal) }
+
+	start, _ := NewDateTimeTextForTest("2024-01-01T00:00:00")
+	end, _ := NewDateTimeTextForTest("2024-01-02T12:00:00")
+	startValue,_:=TemporalValue(start); endValue,_:=TemporalValue(end)
+	difference,err:=evaluateArithmetic(token.Minus,endValue,startValue);if err!=nil{t.Fatal(err)}
+	d,ok:=difference.Duration();if !ok{t.Fatal("datetime subtraction did not return duration")}
+	total,_:=d.Seconds();if total.Cmp(big.NewRat(129600,1))!=0{t.Fatalf("difference = %s seconds",total)}
+	twice,err:=evaluateArithmetic(token.Star,difference,NumberFromInt64(2));if err!=nil{t.Fatal(err)}
+	doubled,_:=twice.Duration();seconds,_:=doubled.Seconds();if seconds.Cmp(big.NewRat(259200,1))!=0{t.Fatalf("scaled duration = %s",seconds)}
+}
+
+func NewDateTimeTextForTest(text string) (Temporal,error) { return ParseDateTimeText(text,"invariant") }
+
+func TestDurationStandardLibraryAndTemporalFormatting(t *testing.T) {
+	library,err:=NewStandardLibrary();if err!=nil{t.Fatal(err)}
+	call:=func(moduleName,functionName string,args ...Value)Value{
+		module,ok:=library[moduleName];if !ok{t.Fatalf("missing module %s",moduleName)}
+		fn,ok:=module.Field(functionName);if !ok{t.Fatalf("missing %s.%s",moduleName,functionName)}
+		callable,ok:=fn.Function();if !ok{t.Fatalf("%s.%s is not callable",moduleName,functionName)}
+		return callable.Call(args)
+	}
+	parsed:=call("Duration","FromText",TextValue("1.02:03:04.5"))
+	if parsed.Kind()!=KindDuration{t.Fatalf("Duration.FromText = %s",parsed)}
+	formatted:=call("Duration","ToText",parsed)
+	if text,_:=formatted.Text();text!="1.02:03:04.5"{t.Fatalf("Duration.ToText = %s",formatted)}
+	date,_:=NewDate(2024,2,29);dateValue,_:=TemporalValue(date)
+	formatted=call("Date","ToText",dateValue,TextValue("yyyy/MM/dd"))
+	if text,_:=formatted.Text();text!="2024/02/29"{t.Fatalf("Date.ToText = %s",formatted)}
+	added:=call("Date","AddMonths",dateValue,NumberFromInt64(1))
+	if added.Kind()!=KindTemporal{t.Fatalf("Date.AddMonths = %s",added)}
+	addedDate,_:=added.Temporal()
+	if addedDate.String()!="2024-03-29"{t.Fatalf("Date.AddMonths = %s",addedDate)}
+}
+
+func TestDurationDefaultOrderingAndTypeInference(t *testing.T) {
+	a,_:=DurationFromSeconds(big.NewRat(1,2));b,_:=DurationFromSeconds(big.NewRat(1,1))
+	av,_:=DurationValue(a);bv,_:=DurationValue(b)
+	if comparison,err:=av.Compare(bv);err!=nil||comparison>=0{t.Fatalf("duration comparison=%d err=%v",comparison,err)}
+	inferred,err:=inferRuntimeValueType(av,NewEvaluationContext(),0)
+	if err!=nil||inferred.Name!="duration"{t.Fatalf("inferred type=%s err=%v",inferred,err)}
+	matches,err:=valueMatchesType(av,semanticDurationType(),NewEvaluationContext())
+	if err!=nil||!matches{t.Fatalf("duration type match=%v err=%v",matches,err)}
+}
