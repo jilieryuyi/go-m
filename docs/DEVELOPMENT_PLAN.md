@@ -2709,3 +2709,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Keep cleanup attempts independent: each release is evaluated even when earlier releases fail.
 - [ ] Extend the same matrix to mixed outcomes where one reservation refunds successfully while another fails.
 - [ ] Re-run the complete CI suite and investigate runner failures once step logs are available.
+
+
+## P10-1983 — Nested cleanup error aggregation stability
+
+- [x] Build nested `errors.Join` trees containing repeated wrapped causes and independent later failures.
+- [x] Re-apply the same nested cleanup diagnostics across multiple retries and assert stable cause multiplicity.
+- [x] Verify all independent causes remain discoverable through `errors.Is` and the first diagnostic context is retained.
+- [x] Cover nil nested components without losing the surviving cleanup cause.
+- [ ] Run focused cleanup aggregation tests, the full Go test suite, race detector, and vet on a functioning runner.
+- [ ] Keep validation status separate from commit status until CI exposes actionable job-step results.
