@@ -1,3 +1,4 @@
+- [P10-1887 — Nested Expand leaf cancellation ownership](docs/P10-1887.md)
 - [P10-1886 — Nested Expand cleanup failure propagation](docs/P10-1886.md)
 - [P10-1885 — Expand transient nested failure ownership](docs/P10-1885.md)
 - [P10-1884 — Expand outer EOF cleanup replay](docs/P10-1884.md)
