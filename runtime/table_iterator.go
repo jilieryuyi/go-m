@@ -376,7 +376,6 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 
-	if context == nil { context = NewEvaluationContext() }
 	if stats := it.stats; stats != nil {
 		nodeIDs := it.nodeIDs
 		started := time.Now()
