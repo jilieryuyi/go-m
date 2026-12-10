@@ -317,14 +317,27 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		return NumberFromInt64((weekday-first+7)%7), nil
 	})
 	dateBoundary := func(name string, boundary func(time.Time) time.Time) *NativeFunction {
-		return stdlibFunction("Date."+name, []string{"date"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		return stdlibFunction("Date."+name, []string{"dateTime"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			value, ok := a[0].Temporal()
-			if !ok || value.Kind() != TemporalDate { return Value{}, fmt.Errorf("Date.%s: expected date", name) }
-			t, _ := value.Time()
-			resultTime := boundary(t)
-			result, err := NewDate(resultTime.Year(), resultTime.Month(), resultTime.Day())
-			if err != nil { return Value{}, fmt.Errorf("Date.%s: %w", name, err) }
-			return TemporalValue(result)
+			if !ok || (value.Kind() != TemporalDate && value.Kind() != TemporalDateTime && value.Kind() != TemporalDateTimeZone) {
+				return Value{}, fmt.Errorf("Date.%s: expected date, datetime, or datetimezone", name)
+			}
+			base, _ := value.Time()
+			resultTime := boundary(base)
+			switch value.Kind() {
+			case TemporalDate:
+				result, err := NewDate(resultTime.Year(), resultTime.Month(), resultTime.Day())
+				if err != nil { return Value{}, fmt.Errorf("Date.%s: %w", name, err) }
+				return TemporalValue(result)
+			case TemporalDateTime:
+				result, err := NewDateTime(resultTime)
+				if err != nil { return Value{}, fmt.Errorf("Date.%s: %w", name, err) }
+				return TemporalValue(result)
+			default:
+				result, err := NewDateTimeZone(resultTime)
+				if err != nil { return Value{}, fmt.Errorf("Date.%s: %w", name, err) }
+				return TemporalValue(result)
+			}
 		})
 	}
 	dateAddWeeks := stdlibFunction("Date.AddWeeks", []string{"date","numberOfWeeks"}, nil, func(a []Value,_ *EvaluationContext)(Value,error){
