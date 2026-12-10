@@ -20,7 +20,7 @@ func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, s
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
-	defer releaseReservationAndJoin(staging, "Table.AddIndexColumn staging cleanup", &resultErr)
+	defer releaseReservationAndInvalidate(staging, "Table.AddIndexColumn staging cleanup", &resultErr, func() { resultTable = nil })
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.AddIndexColumn input schema snapshot"); err != nil { return nil, err }
 	columns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
