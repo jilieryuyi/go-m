@@ -1,3 +1,4 @@
+- [P10-1977 — Nested EOF cleanup error separation](docs/P10-1977.md)
 - [P10-1976 — ExpandTableColumn child Close retry ownership](docs/P10-1976.md)
 - [P10-1975 — ExpandTableColumn EOF cleanup separation](docs/P10-1975.md)
 - [P10-1974 — Streaming Join EOF cleanup separation](docs/P10-1974.md)
