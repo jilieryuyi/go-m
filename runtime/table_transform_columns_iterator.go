@@ -57,7 +57,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}
 
 	if !it.hasPendingRow {
-		row, ok, err := it.inner.Next(context)
+		row, ok, err := invokeTableIteratorNext(it.inner, context)
 		if err != nil {
 			// Match callback error handling: cancellation that races with an
 			// ordinary source error must remain retryable, not close the pipeline.
