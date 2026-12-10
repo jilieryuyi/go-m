@@ -1485,15 +1485,15 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	// on every exit. The detached input snapshot has its own reservation,
 	// released when this blocking operation returns; constructed output tables
 	// retain their independent charges in the evaluation context.
-	var groupWorkingBytes int64
+	groupWorkingSet := newTableWorkingSet(context)
 	defer func() {
-		if groupWorkingBytes > 0 {
-			context.releaseBytes(groupWorkingBytes)
+		if cleanupErr := groupWorkingSet.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group working-set release: %w", cleanupErr))
+			result = nil
 		}
 	}()
 	reserveGroupWorkingBytes := func(bytes int64) error {
-		if err := context.consumeBytes(bytes); err != nil { return err }
-		groupWorkingBytes += bytes
+		if err := groupWorkingSet.Reserve(bytes); err != nil { return err }
 		return nil
 	}
 	type groupBucket struct { keyValues []Value; rows []Value }
