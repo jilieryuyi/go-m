@@ -54,8 +54,14 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
-	if stats := it.stats; stats != nil {
+	if stats := it.stats; it.stats != nil {
 		nodeID := it.nodeID
 		started := time.Now()
 		defer func() { stats.addOperatorElapsedAtNode("Group", nodeID, time.Since(started)) }()
@@ -593,8 +599,14 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 }
 
 func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.reservationReleaseErr) }
-	if stats := it.stats; stats != nil {
+	if stats := it.stats; it.stats != nil {
 		nodeID := it.nodeID
 		started := time.Now()
 		defer func() { stats.addOperatorElapsedAtNode("Group", nodeID, time.Since(started)) }()
