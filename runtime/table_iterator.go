@@ -90,8 +90,9 @@ type tableIteratorCleanupState interface {
 	tableIteratorCleanupPending() bool
 }
 
-// appendTableIteratorCloseError retains independent cleanup diagnostics but
-// avoids growing the error tree when a retry reports the same cause again.
+// containsEquivalentIteratorCloseError compares the underlying leaf causes,
+// not the outer contextual wrappers. A retry commonly creates a fresh wrapper
+// around the same sentinel, for which errors.Is(wrapperA, wrapperB) is false.
 func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if current == nil || candidate == nil {
 		return false
@@ -110,7 +111,18 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if one, ok := current.(interface{ Unwrap() error }); ok {
 		return containsEquivalentIteratorCloseError(one.Unwrap(), candidate)
 	}
-	return false
+	if many, ok := candidate.(interface{ Unwrap() []error }); ok {
+		for _, child := range many.Unwrap() {
+			if containsEquivalentIteratorCloseError(current, child) {
+				return true
+			}
+		}
+		return false
+	}
+	if one, ok := candidate.(interface{ Unwrap() error }); ok {
+		return containsEquivalentIteratorCloseError(current, one.Unwrap())
+	}
+	return current == candidate
 }
 
 // appendTableIteratorCloseError preserves independent cleanup causes while
