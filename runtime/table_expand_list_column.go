@@ -26,6 +26,7 @@ type expandListColumnIterator struct {
 	workingSetReleaseErr error
 	pendingOutput Value
 	hasPendingOutput bool
+	workingSetRowPrepared bool
 }
 
 func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, ok bool, resultErr error) {
@@ -45,8 +46,11 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 	for {
 		if it.hasPendingRow {
 			if it.workingSet == nil { it.workingSet = newTableWorkingSet(ctx) }
-			if err := it.workingSet.Reserve(48); err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn working set: %w", err)) }
-			if err := it.workingSet.ReserveItems(it.outerColumnCount, 24); err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn schema working set: %w", err)) }
+			if !it.workingSetRowPrepared {
+				if err := it.workingSet.Reserve(48); err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn working set: %w", err)) }
+				if err := it.workingSet.ReserveItems(it.outerColumnCount, 24); err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn schema working set: %w", err)) }
+				it.workingSetRowPrepared = true
+			}
 			if !it.listInitialized {
 				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
 				if err != nil { return Value{}, false, it.fail(err) }
@@ -110,6 +114,7 @@ func (it *expandListColumnIterator) releaseWorkingSet(operation string) error {
 	}
 	it.workingSet = nil
 	it.workingSetReleaseErr = nil
+	it.workingSetRowPrepared = false
 	return nil
 }
 
@@ -145,6 +150,7 @@ func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContex
 func (it *expandListColumnIterator) clearPending() {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.workingSetRowPrepared = false
 	it.listInitialized = false
 	if it.items != nil {
 		// ListIterator owns references to the source list and its construction
