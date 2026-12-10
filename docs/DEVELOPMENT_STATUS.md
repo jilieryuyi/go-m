@@ -1158,3 +1158,10 @@ Validation pending: test is committed but has not been executed locally. Latest 
 Updated lazy Group and local streaming Group to merge repeated child Close diagnostics with the shared cause-aware cleanup aggregator. A child that continues failing across several attempts remains owned by its parent, but the same wrapped cause is rendered once rather than growing the diagnostic tree on every retry. Added regressions for both Group iterator families: three pending failures, a successful fourth cleanup, stable historical error reporting, child detachment, and no callback replay.
 
 Validation pending: regression tests and source changes are committed but have not been executed locally. CI results must be inspected for actual job steps before being treated as source-level evidence.
+
+
+## P10-1986 — Deduplicate wrapped Expand cleanup errors
+
+Changed Expand's owned-iterator cleanup helper to use the shared cause-aware error aggregator. Previously, comparing an accumulated wrapper with a newly wrapped instance of the same underlying cause using errors.Is(old, new) could fail, allowing repeated retries to append duplicate diagnostics. Added a regression with independent nested and outer causes, each wrapped afresh across three failed Close attempts, followed by successful cleanup. The test checks stable diagnostic multiplicity, errors.Is identity, retained ownership, diagnostic clearing after recovery, and no callback replay.
+
+Validation pending: changes are committed but have not been executed locally. GitHub Actions runner startup failures have not provided source-level test results.
