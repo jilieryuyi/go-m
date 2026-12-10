@@ -119,10 +119,18 @@ func NewStandardLibrary() (map[string]Value, error) {
 				text, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; culture := ""; if len(a)>1 && a[1].Kind()!=KindNull { culture, ok = a[1].Text(); if !ok { return Value{}, ErrTypeMismatch } }
 				temporal, err := ParseDateTimeText(text,culture); if err != nil { return Value{}, fmt.Errorf("DateTime.FromText: %w", err) }; return TemporalValue(temporal)
 			}),
-			stdlibFunction("DateTime.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunctionWithOptional("DateTime.From", []string{"value", "culture"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				if a[0].Kind() == KindNull { return NullValue(), nil }
-				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDateTime(value); if err != nil { return Value{}, err }; return TemporalValue(converted) }
-				if text, ok := a[0].Text(); ok { temporal, err := ParseDateTimeText(text,"invariant"); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				if temporal, ok := a[0].Temporal(); ok {
+					value, _ := temporal.Time()
+					if temporal.Kind() == TemporalDateTimeZone { value = value.In(ctx.TemporalConversionContext().location()) }
+					converted, err := NewDateTime(value); if err != nil { return Value{}, err }; return TemporalValue(converted)
+				}
+				if text, ok := a[0].Text(); ok {
+					culture := "invariant"
+					if len(a) > 1 && a[1].Kind() != KindNull { var valid bool; culture, valid = a[1].Text(); if !valid { return Value{}, fmt.Errorf("DateTime.From: culture must be text or null") } }
+					temporal, err := ParseDateTimeText(text, culture); if err != nil { return Value{}, err }; return TemporalValue(temporal)
+				}
 				if number, ok := a[0].Number(); ok { converted, err := temporalDateTimeFromNumber(number); if err != nil { return Value{}, fmt.Errorf("DateTime.From: %w", err) }; return TemporalValue(converted) }
 				return Value{}, fmt.Errorf("DateTime.From: unsupported source kind %d", a[0].Kind())
 			}),
@@ -132,14 +140,28 @@ func NewStandardLibrary() (map[string]Value, error) {
 				text, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }
 				temporal, err := ParseDateTimeZoneText(text); if err != nil { return Value{}, fmt.Errorf("DateTimeZone.FromText: %w", err) }; return TemporalValue(temporal)
 			}),
-			stdlibFunction("DateTimeZone.From", []string{"value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			stdlibFunctionWithOptional("DateTimeZone.From", []string{"value", "culture"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				if a[0].Kind() == KindNull { return NullValue(), nil }
+				conversionContext := ctx.TemporalConversionContext()
 				if temporal, ok := a[0].Temporal(); ok {
-					converted, err := DateTimeZoneFromTemporal(temporal, ctx.TemporalConversionContext())
+					converted, err := DateTimeZoneFromTemporal(temporal, conversionContext)
 					if err != nil { return Value{}, fmt.Errorf("DateTimeZone.From: %w", err) }
 					return TemporalValue(converted)
 				}
-				if text, ok := a[0].Text(); ok { temporal, err := ParseDateTimeZoneText(text); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				if text, ok := a[0].Text(); ok {
+					culture := "invariant"
+					if len(a) > 1 && a[1].Kind() != KindNull { var valid bool; culture, valid = a[1].Text(); if !valid { return Value{}, fmt.Errorf("DateTimeZone.From: culture must be text or null") } }
+					converted, err := ParseDateTimeZoneTextWithCultureAndContext(text, culture, conversionContext)
+					if err != nil { return Value{}, fmt.Errorf("DateTimeZone.From: %w", err) }
+					return TemporalValue(converted)
+				}
+				if number, ok := a[0].Number(); ok {
+					datetime, err := temporalDateTimeFromNumber(number)
+					if err != nil { return Value{}, fmt.Errorf("DateTimeZone.From: %w", err) }
+					converted, err := DateTimeZoneFromTemporal(datetime, conversionContext)
+					if err != nil { return Value{}, fmt.Errorf("DateTimeZone.From: %w", err) }
+					return TemporalValue(converted)
+				}
 				return Value{}, fmt.Errorf("DateTimeZone.From: unsupported source kind %d", a[0].Kind())
 			}),
 		},
