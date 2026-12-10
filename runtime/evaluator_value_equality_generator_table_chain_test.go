@@ -646,3 +646,63 @@ func TestValueEqualityTerminalCleanupRetryDeduplicatesErrorCauses(t *testing.T) 
 		t.Fatalf("cleanup retry calls = %d, want 5", iterator.closeCalls)
 	}
 }
+
+type equalityRecoveringCleanupIterator struct {
+	closeCalls int
+	failures int
+	cause error
+}
+
+func (it *equalityRecoveringCleanupIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *equalityRecoveringCleanupIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls <= it.failures {
+		return errors.Join(it.cause, errors.New("transient cleanup retry"))
+	}
+	return nil
+}
+
+func (it *equalityRecoveringCleanupIterator) tableIteratorCleanupPending() bool {
+	return it.closeCalls <= it.failures
+}
+
+// P10-2064: successful cleanup after terminal retries releases ownership but
+// must not erase the diagnostic that made the comparison terminal.
+func TestValueEqualityTerminalCleanupRecoveryPreservesHistoricalError(t *testing.T) {
+	cause := errors.New("terminal equality cleanup failure")
+	iterator := &equalityRecoveringCleanupIterator{failures: 2, cause: cause}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: iterator}},
+		terminalErr: cause,
+		done: true,
+	}
+	ctx := NewEvaluationContext()
+
+	for attempt := 1; attempt <= 3; attempt++ {
+		_, err := state.Next(ctx)
+		if !errors.Is(err, cause) {
+			t.Fatalf("Next attempt %d error = %v, want historical cause %v", attempt, err, cause)
+		}
+		if got := countEqualityErrorCause(state.terminalErr, cause); got != 1 {
+			t.Fatalf("historical cause count after attempt %d = %d, want 1: %v", attempt, got, state.terminalErr)
+		}
+	}
+	if iterator.closeCalls != 3 {
+		t.Fatalf("Close calls = %d, want 3", iterator.closeCalls)
+	}
+	if len(state.pending) != 0 {
+		t.Fatalf("pending frames after successful cleanup = %d, want 0", len(state.pending))
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("pending reservation retained after all cleanup completed")
+	}
+	if _, err := state.Next(ctx); !errors.Is(err, cause) {
+		t.Fatalf("terminal Next after cleanup = %v, want preserved historical cause", err)
+	}
+	if iterator.closeCalls != 3 {
+		t.Fatalf("Close called again after ownership release: %d calls, want 3", iterator.closeCalls)
+	}
+}
