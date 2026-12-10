@@ -389,3 +389,69 @@ func TestExpandListColumnCloseRetriesWorkingSetRefund(t *testing.T) {
 		t.Fatal("retry did not release the working set completely")
 	}
 }
+
+
+func TestExpandListWorkingSetCleanupRetriesThroughNestedValidatingIterators(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "items", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 && !eval.releaseBytes(144) {
+				return Value{}, errors.New("could not inject nested validating refund failure")
+			}
+			return ListValue(TextValue("first"), TextValue("second")), nil
+		})},
+	})
+	source := &expandListFailureRowIterator{row: row}
+	expand := &expandListColumnIterator{inner: source, column: "items", outerColumnCount: 2}
+	columns := []TableColumn{{Name: "id"}, {Name: "items"}}
+	inner := &validatingTableIterator{inner: expand, columns: columns, normalizeRows: false}
+	outer := &validatingTableIterator{inner: inner, columns: columns, normalizeRows: false}
+
+	if got, ok, err := outer.Next(ctx); ok || err == nil ||
+		!errors.Is(err, ErrTableWorkingSetCleanup) || !isTransientEvaluationError(err) {
+		t.Fatalf("first Next=(%v,%t,%v), want retryable cleanup error", got, ok, err)
+	}
+	if outer.closed || inner.closed || expand.closed || expand.workingSet == nil ||
+		!expand.hasPendingOutput || source.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatal("nested validating wrappers terminated the pipeline or lost the pending output")
+	}
+
+	if err := ctx.consumeBytes(144); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	first, ok, err := outer.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(%v,%t,%v), want original first output", first, ok, err)
+	}
+	item, found, err := first.FieldWithContext("items", ctx)
+	if err != nil || !found || item.String() != "\"first\"" {
+		t.Fatalf("recovered item=%v found=%t err=%v, want first", item, found, err)
+	}
+	if source.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatalf("source calls=%d field evaluations=%d, want 1/1", source.nextCalls, fieldCalls)
+	}
+
+	second, ok, err := outer.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("second Next=(%v,%t,%v), want second list item", second, ok, err)
+	}
+	item, found, err = second.FieldWithContext("items", ctx)
+	if err != nil || !found || item.String() != "\"second\"" {
+		t.Fatalf("second item=%v found=%t err=%v, want second", item, found, err)
+	}
+	if source.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatalf("source calls=%d field evaluations=%d after second output, want 1/1", source.nextCalls, fieldCalls)
+	}
+	if err := outer.Close(); err != nil {
+		t.Fatalf("Close=%v", err)
+	}
+	if outer.tableIteratorCleanupPending() || inner.tableIteratorCleanupPending() ||
+		expand.tableIteratorCleanupPending() || ctx.BytesConsumed() != 0 {
+		t.Fatal("nested iterator cleanup did not release all owners")
+	}
+}
