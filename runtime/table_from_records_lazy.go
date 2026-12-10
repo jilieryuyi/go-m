@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -121,11 +122,11 @@ func TableFromRecordsValue(records Value, context *EvaluationContext) (*Table, e
 // explicitColumns is false, the first record supplies the ordered schema.
 // With explicit columns, schema creation does not evaluate the records list.
 // MissingField.UseNull synthesizes nulls; MissingField.Ignore is unsupported.
-func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (_ *Table, resultErr error) {
+func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (result *Table, resultErr error) {
 	if context == nil { context = NewEvaluationContext() }
 	reservation := newRetainedByteReservation(context)
 	published := false
-	defer func() { if !published { reservation.Release() } }()
+	defer func() { if !published { releaseReservationAndJoin(reservation, "Table.FromRecords wrapper reservation release", &resultErr); if resultErr != nil { result = nil } } }()
 	if err := reservation.ReserveSchema(int64(len(columnNames)), "Table.FromRecords explicit schema"); err != nil {
 		return nil, err
 	}
@@ -153,7 +154,7 @@ func TableFromRecordsValueWithSchema(records Value, columns []TableColumn, expli
 	return tableFromRecordsValueWithSchema(records, columns, explicitColumns, missingField, context)
 }
 
-func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []TableColumn, explicitColumns bool, missingField int64, context *EvaluationContext) (_ *Table, resultErr error) {
+func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []TableColumn, explicitColumns bool, missingField int64, context *EvaluationContext) (result *Table, resultErr error) {
 	if records.Kind() != KindList { return nil, fmt.Errorf("Table.FromRecords expects a list: %w", ErrTypeMismatch) }
 	if missingField != missingFieldError && missingField != missingFieldUseNull {
 		if missingField == missingFieldIgnore {
@@ -164,7 +165,7 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 	if context == nil { context = NewEvaluationContext() }
 	reservation := newRetainedByteReservation(context)
 	published := false
-	defer func() { if !published { reservation.Release() } }()
+	defer func() { if !published { releaseReservationAndJoin(reservation, "Table.FromRecords schema reservation release", &resultErr); if resultErr != nil { result = nil } } }()
 
 	columns := explicitColumnsSchema
 	if !explicitColumns {
@@ -225,7 +226,9 @@ func tableColumnsFromTypeValueWithContext(value Value, context *EvaluationContex
 	reservation := newRetainedByteReservation(context)
 	columns, _, err := tableColumnsFromTypeValueWithReservation(value, reservation)
 	if err != nil {
-		reservation.Release()
+		if releaseErr := reservation.Release(); releaseErr != nil {
+			return nil, errors.Join(err, fmt.Errorf("Table.FromRecords type schema reservation release: %w", releaseErr))
+		}
 		return nil, err
 	}
 	reservation.Detach()
