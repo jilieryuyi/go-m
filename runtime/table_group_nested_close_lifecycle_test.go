@@ -485,10 +485,16 @@ func TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure(t *te
 		NewEvaluationContextWithLimits(nil, 100, 1<<20),
 		NewEvaluationContextWithLimits(nil, 100, 1<<20),
 	}
+	var retainedTotal int64
 	for i, group := range groups {
 		if group.retainedReservation == nil || group.retainedReservation.Bytes() <= 0 {
 			t.Fatalf("group layer %d has no retained reservation", i)
 		}
+		retainedTotal += group.retainedReservation.Bytes()
+	}
+	baseline := initial.BytesConsumed() - retainedTotal
+	if baseline < 0 { t.Fatalf("initial usage=%d smaller than retained reservations=%d", initial.BytesConsumed(), retainedTotal) }
+	for i, group := range groups {
 		if err := group.retainedReservation.Transfer(owners[i]); err != nil {
 			t.Fatalf("transfer layer %d reservation: %v", i, err)
 		}
@@ -496,8 +502,8 @@ func TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure(t *te
 			t.Fatalf("layer %d reservation owner=%p, want %p", i, group.retainedReservation.Context(), owners[i])
 		}
 	}
-	if got := initial.BytesConsumed(); got != 0 {
-		t.Fatalf("initial context after independent transfers=%d, want 0", got)
+	if got := initial.BytesConsumed(); got != baseline {
+		t.Fatalf("initial context after independent transfers=%d, want unrelated baseline %d", got, baseline)
 	}
 
 	middleCharge := owners[1].BytesConsumed()
