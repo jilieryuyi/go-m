@@ -43,9 +43,11 @@ func TestJoinGroupDistinctRetriesMultipleRetainedReservations(t *testing.T) {
 		join.indexReservation != joinReservation {
 		t.Fatal("first Close detached a live owner or lost a failed reservation")
 	}
-	if !join.tableIteratorCleanupPending() || !group.tableIteratorCleanupPending() ||
-		!distinct.tableIteratorCleanupPending() {
-		t.Fatal("pending ownership was not propagated across Join -> Group -> Distinct")
+	if !join.tableIteratorCleanupPending() || !group.tableIteratorCleanupPending() {
+		t.Fatal("pending ownership was not propagated from Group through Join")
+	}
+	if group.inner != nil || distinct.inner != nil {
+		t.Fatal("completed Distinct cleanup was not detached from Group")
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls after first attempt=%d, want 1", source.closeCalls)
