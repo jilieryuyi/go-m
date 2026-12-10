@@ -109,10 +109,10 @@ func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *err
 // tableIteratorClosedError preserves an operation's terminal error while also
 // surfacing an explicit Close failure when the caller closes before exhaustion.
 func tableIteratorClosedError(terminalErr, closeErr error) error {
-	if terminalErr != nil {
-		return terminalErr
-	}
-	return closeErr
+	// Operation failure and cleanup diagnostics are independent causes.
+	// Joining them here keeps closed-state Next consistent with Close and
+	// prevents a terminal operation error from hiding a child cleanup error.
+	return errors.Join(terminalErr, closeErr)
 }
 
 type validatingTableIterator struct {
@@ -134,26 +134,16 @@ type validatingTableIterator struct {
 
 func (it *validatingTableIterator) finish(err error) error {
 	closeErr := it.Close()
-	if err == nil {
-		return closeErr
-	}
-	if closeErr != nil {
-		err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
-	}
-	// Cache the complete terminal result, including cleanup failure. A caller
-	// that retries Next after a terminal error must observe the same causes as
-	// the first failing call, not a truncated pre-cleanup error.
+	// Cache only the operation failure. Cleanup diagnostics remain in
+	// closeErr so a later successful cleanup retry can update them separately.
 	it.terminalErr = err
-	return err
+	return errors.Join(err, closeErr)
 }
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed {
-		if it.terminalErr != nil {
-			return Value{}, false, it.terminalErr
-		}
-		return Value{}, false, it.closeErr
+		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
 	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
@@ -288,9 +278,8 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 }
 func (it *filterTableIterator) finish(err error) error {
 	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
 	it.terminalErr = err
-	return err
+	return errors.Join(err, closeErr)
 }
 func (it *filterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
 
@@ -397,9 +386,8 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 
 func (it *fusedFilterTableIterator) finish(err error) error {
 	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
 	it.terminalErr = err
-	return err
+	return errors.Join(err, closeErr)
 }
 
 func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
@@ -572,9 +560,8 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 
 func (it *projectFilterTableIterator) fail(err error) error {
 	_ = it.Close()
-	if it.closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr)) }
 	it.terminalErr = err
-	return errors.Join(err, it.workingSetReleaseErr)
+	return errors.Join(err, it.closeErr, it.workingSetReleaseErr)
 }
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
@@ -772,9 +759,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 }
 func (it *filterProjectTableIterator) finish(err error) error {
 	_ = it.Close()
-	if it.closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr)) }
 	it.terminalErr = err
-	return errors.Join(err, it.workingSetReleaseErr)
+	return errors.Join(err, it.closeErr, it.workingSetReleaseErr)
 }
 
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
@@ -915,9 +901,8 @@ func (it *transformTableIterator) fail(err error) error {
 }
 func (it *transformTableIterator) finish(err error) error {
 	_ = it.Close()
-	if it.closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr)) }
 	it.terminalErr = err
-	return errors.Join(err, it.workingSetReleaseErr)
+	return errors.Join(err, it.closeErr, it.workingSetReleaseErr)
 }
 func (it *transformTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
 
@@ -1525,13 +1510,10 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 }
 
 func (it *distinctTableIterator) finish(err error) error {
-	closeErr := it.Close()
-	if closeErr != nil {
-		err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
-	}
+	_ = it.Close()
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return err
+	return errors.Join(err, it.closeErr, it.resourceReleaseErr)
 }
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
@@ -1748,12 +1730,9 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 
 func (it *projectDistinctTableIterator) fail(err error) error {
 	it.Close()
-	if it.closeErr != nil {
-		err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr))
-	}
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return errors.Join(err, it.distinct.resourceReleaseErr)
+	return errors.Join(err, it.closeErr, it.distinct.resourceReleaseErr)
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
