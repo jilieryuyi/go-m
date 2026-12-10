@@ -244,8 +244,9 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					it.terminalErr = closeErr
-					return Value{}, false, it.terminalErr
+					// EOF is successful execution; keep child cleanup diagnostics
+					// in closeErr rather than duplicating them in terminalErr.
+					return Value{}, false, closeErr
 				}
 				return Value{}, false, nil
 			}
@@ -341,8 +342,9 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					it.terminalErr = closeErr
-					return Value{}, false, it.terminalErr
+					// EOF is successful execution; keep child cleanup diagnostics
+					// in closeErr rather than duplicating them in terminalErr.
+					return Value{}, false, closeErr
 				}
 				return Value{}, false, nil
 			}
@@ -476,9 +478,8 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-				it.terminalErr = tableIteratorClosedError(it.terminalErr, it.closeErr)
-				return Value{}, false, errors.Join(it.terminalErr, it.workingSetReleaseErr)
-			}
+					return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
+				}
 				return Value{}, false, nil
 			}
 			it.pendingRow = row
@@ -664,9 +665,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-				it.terminalErr = tableIteratorClosedError(it.terminalErr, it.closeErr)
-				return Value{}, false, errors.Join(it.terminalErr, it.workingSetReleaseErr)
-			}
+					return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
+				}
 				return Value{}, false, nil
 			}
 			it.pendingRow = row
@@ -1489,8 +1489,9 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					it.terminalErr = closeErr
-					return Value{}, false, it.terminalErr
+					// EOF is successful execution; keep child cleanup diagnostics
+					// in closeErr rather than duplicating them in terminalErr.
+					return Value{}, false, closeErr
 				}
 				return Value{}, false, nil
 			}
@@ -1683,8 +1684,9 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					it.terminalErr = closeErr
-					return Value{}, false, it.terminalErr
+					// EOF is successful execution; keep child cleanup diagnostics
+					// in closeErr rather than duplicating them in terminalErr.
+					return Value{}, false, closeErr
 				}
 				return Value{}, false, nil
 			}
