@@ -158,8 +158,70 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		}
 		return TemporalValue(result)
 	})
+	dateRecord := stdlibFunction("Date.ToRecord", []string{"date"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		value, ok := a[0].Temporal()
+		if !ok || value.Kind() != TemporalDate { return Value{}, fmt.Errorf("Date.ToRecord: expected date") }
+		t, _ := value.Time()
+		return RecordValue(
+			RecordField{Name: "Year", Value: NumberFromInt64(int64(t.Year()))},
+			RecordField{Name: "Month", Value: NumberFromInt64(int64(t.Month()))},
+			RecordField{Name: "Day", Value: NumberFromInt64(int64(t.Day()))},
+		)
+	})
+	dateFromRecord := stdlibFunction("Date.FromRecord", []string{"dateRecord"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+		if a[0].Kind() != KindRecord { return Value{}, fmt.Errorf("Date.FromRecord: expected record") }
+		read := func(name string) (int, error) {
+			field, found, err := a[0].FieldWithContext(name, ctx)
+			if err != nil { return 0, err }
+			if !found { return 0, fmt.Errorf("Date.FromRecord: missing field %q", name) }
+			n, ok := field.Number()
+			if !ok || !n.IsInt() || !n.Num().IsInt64() { return 0, fmt.Errorf("Date.FromRecord: field %q must be an integer", name) }
+			v := n.Num().Int64()
+			if int64(int(v)) != v { return 0, fmt.Errorf("Date.FromRecord: field %q is outside integer range", name) }
+			return int(v), nil
+		}
+		year, err := read("Year"); if err != nil { return Value{}, err }
+		month, err := read("Month"); if err != nil { return Value{}, err }
+		day, err := read("Day"); if err != nil { return Value{}, err }
+		result, err := NewDate(year, time.Month(month), day)
+		if err != nil { return Value{}, fmt.Errorf("Date.FromRecord: %w", err) }
+		return TemporalValue(result)
+	})
+	dateComponent := func(name string, component func(time.Time) int) *NativeFunction {
+		return stdlibFunction("Date."+name, []string{"date"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			value, ok := a[0].Temporal()
+			if !ok || value.Kind() != TemporalDate { return Value{}, fmt.Errorf("Date.%s: expected date", name) }
+			t, _ := value.Time()
+			return NumberFromInt64(int64(component(t))), nil
+		})
+	}
+	dayOfWeek := stdlibFunctionWithOptional("Date.DayOfWeek", []string{"date", "firstDayOfWeek"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+		value, ok := a[0].Temporal()
+		if !ok || value.Kind() != TemporalDate { return Value{}, fmt.Errorf("Date.DayOfWeek: expected date") }
+		first := int64(0)
+		if len(a) > 1 && a[1].Kind() != KindNull {
+			n, valid := a[1].Number()
+			if !valid || !n.IsInt() || !n.Num().IsInt64() { return Value{}, fmt.Errorf("Date.DayOfWeek: firstDayOfWeek must be an integer from 0 to 6") }
+			first = n.Num().Int64()
+		}
+		if first < 0 || first > 6 { return Value{}, fmt.Errorf("Date.DayOfWeek: firstDayOfWeek must be from 0 to 6") }
+		t, _ := value.Time()
+		weekday := int64(t.Weekday())
+		return NumberFromInt64((weekday-first+7)%7), nil
+	})
+	dateFunctions := []*NativeFunction{
+		dateRecord, dateFromRecord,
+		dateComponent("Day", func(t time.Time) int { return t.Day() }),
+		dateComponent("Month", func(t time.Time) int { return int(t.Month()) }),
+		dateComponent("Year", func(t time.Time) int { return t.Year() }),
+		dateComponent("DayOfYear", func(t time.Time) int { return t.YearDay() }),
+		dateComponent("DaysInMonth", func(t time.Time) int { return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day() }),
+		dateComponent("QuarterOfYear", func(t time.Time) int { return (int(t.Month())-1)/3+1 }),
+		dayOfWeek,
+	}
+	for _, function := range dateFunctions { _ = function }
 	return map[string][]*NativeFunction{
-		"Date":{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")},
+		"Date": append([]*NativeFunction{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")}, dateFunctions...),
 		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd},
 		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone},
 		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone},
