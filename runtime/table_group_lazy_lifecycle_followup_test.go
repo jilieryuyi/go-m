@@ -77,3 +77,52 @@ func TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences(t *tes
 		t.Fatalf("repeated Close = %v, want idempotent success", err)
 	}
 }
+
+func TestGroupIteratorsRetryPendingChildCleanupWithoutStaleErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "lazy group",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &groupLazyIterator{inner: inner}
+			},
+		},
+		{
+			name: "local streaming group",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &localGroupStreamingIterator{inner: inner}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cleanupErr := errors.New("group child cleanup pending")
+			source := &wrapperRetryCloseIterator{failures: 1, cause: cleanupErr}
+			iterator := tc.wrap(source)
+			state := iterator.(tableIteratorCleanupState)
+
+			if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+				t.Fatalf("first Close() = %v, want child cleanup error", err)
+			}
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("Group iterator lost child ownership while cleanup was pending")
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("second Close() = %v, want successful retry without stale error", err)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("Group iterator retained child ownership after successful cleanup")
+			}
+			if source.calls != 2 {
+				t.Fatalf("source Close calls = %d, want exactly 2", source.calls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("idempotent Close() = %v, want nil", err)
+			}
+			if source.calls != 2 {
+				t.Fatalf("repeated Close replayed child cleanup: calls=%d", source.calls)
+			}
+		})
+	}
+}
