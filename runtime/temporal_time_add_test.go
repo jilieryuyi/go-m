@@ -91,3 +91,30 @@ func newRatSeconds(value string) *big.Rat {
 	if !ok { panic("invalid rational test value") }
 	return result
 }
+
+func TestTimeFromNumericDayFraction(t *testing.T) {
+	library, err := NewStandardLibrary()
+	if err != nil { t.Fatal(err) }
+	module, ok := library["Time"]
+	if !ok { t.Fatal("missing Time module") }
+	value, ok := module.Field("From")
+	if !ok { t.Fatal("missing Time.From") }
+	callable, ok := value.Function()
+	if !ok { t.Fatal("Time.From is not callable") }
+
+	for _, test := range []struct{ serial *big.Rat; want string }{
+		{big.NewRat(1, 2), "12:00:00"},
+		{big.NewRat(1, 4), "06:00:00"},
+		{big.NewRat(-1, 4), "18:00:00"},
+		{big.NewRat(5, 4), "06:00:00"},
+	} {
+		result := callable.Call([]Value{NumberValue(test.serial)})
+		got, ok := result.Temporal()
+		if !ok || got.String() != test.want {
+			t.Errorf("Time.From(%s) = %s, want %s", test.serial, result, test.want)
+		}
+	}
+	if result := callable.Call([]Value{NumberValue(newRatSeconds("0.00000000000001"))}); result.Kind() != KindError {
+		t.Fatalf("Time.From accepted sub-nanosecond serial: %s", result)
+	}
+}
