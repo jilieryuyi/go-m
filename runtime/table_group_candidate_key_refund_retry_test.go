@@ -1,0 +1,82 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+type p2004GroupCandidateSource struct {
+	nextCalls int
+	closeCalls int
+	nextErr error
+}
+
+func (it *p2004GroupCandidateSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, it.nextErr
+}
+
+func (it *p2004GroupCandidateSource) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1024)
+	retainedBytes, err := tableRetainedRowBytes(1)
+	if err != nil {
+		t.Fatalf("tableRetainedRowBytes: %v", err)
+	}
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !ctx.releaseBytes(retainedBytes) {
+		t.Fatal("failed to inject candidate-key accounting mismatch")
+	}
+
+	readFailure := errors.New("candidate retry source read failure")
+	source := &p2004GroupCandidateSource{nextErr: readFailure}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		active: true,
+		activeKeys: []Value{NumberFromInt64(7)},
+		activeRows: []Value{NullValue(), NullValue()},
+		candidateKeys: []Value{NumberFromInt64(7)},
+		candidateKeyBytes: retainedBytes,
+		candidateKeysReady: true,
+		retainedReservation: reservation,
+		resourceContext: ctx,
+	}
+
+	_, ok, firstErr := iterator.Next(ctx)
+	if ok || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Next=(ok=%t, err=%v), want retained-resource cleanup failure", ok, firstErr)
+	}
+	if source.nextCalls != 0 {
+		t.Fatalf("source advanced %d times after failed refund, want 0", source.nextCalls)
+	}
+	if iterator.retainedReservation != reservation || iterator.candidateKeyBytes != retainedBytes || !iterator.candidateKeysReady {
+		t.Fatal("failed candidate-key refund lost its reservation or retry checkpoint")
+	}
+
+	if err := ctx.consumeBytes(retainedBytes); err != nil {
+		t.Fatalf("repair byte accounting: %v", err)
+	}
+	_, ok, retryErr := iterator.Next(ctx)
+	if ok || !errors.Is(retryErr, readFailure) {
+		t.Fatalf("retry Next=(ok=%t, err=%v), want source read failure after refund recovery", ok, retryErr)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls=%d, want exactly 1 after refund recovery", source.nextCalls)
+	}
+	if iterator.candidateKeysReady || iterator.candidateKeyBytes != 0 {
+		t.Fatal("successful refund retry retained stale candidate-key state")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("retained bytes after cleanup=%d, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
