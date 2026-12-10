@@ -89,6 +89,25 @@ func TestExpandCloseRetriesWorkingSetAndOuterIteratorIndependently(t *testing.T)
 }
 
 
+type p101995ExpandSingleRowIterator struct {
+	row Value
+	nextCalls int
+	closeCalls int
+	delivered bool
+}
+
+func (it *p101995ExpandSingleRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.delivered { return Value{}, false, nil }
+	it.delivered = true
+	return it.row, true, nil
+}
+
+func (it *p101995ExpandSingleRowIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
 func TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluation(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
 	outerRow := mustRecord(t,
@@ -113,7 +132,7 @@ func TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluati
 			return NumberFromInt64(99), nil
 		}),
 	}})
-	nested := &p8194SingleRowIterator{row: nestedRow}
+	nested := &p101995ExpandSingleRowIterator{row: nestedRow}
 	iterator := &expandTableColumnIterator{
 		column: "items",
 		fields: []string{"value"},
@@ -132,8 +151,8 @@ func TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluati
 		iterator.pendingNestedRow.Kind() != KindRecord {
 		t.Fatal("real Next lost its working-set owner or uncommitted nested row")
 	}
-	if nested.nextCalls != 0 || fieldCalls != 1 {
-		t.Fatalf("nested Next calls=%d field evaluations=%d, want 0/1", nested.nextCalls, fieldCalls)
+	if nested.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatalf("nested Next calls=%d field evaluations=%d, want 1/1", nested.nextCalls, fieldCalls)
 	}
 
 	// Restore only the aggregate ledger. The original reservation token
@@ -150,7 +169,7 @@ func TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluati
 		t.Fatalf("expanded value=%v found=%t, want 99", value, found)
 	}
 	if iterator.workingSet != nil || iterator.hasPendingNestedRow ||
-		nested.nextCalls != 0 || fieldCalls != 1 {
+		nested.nextCalls != 1 || fieldCalls != 1 {
 		t.Fatal("retry did not publish the retained row exactly once")
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
