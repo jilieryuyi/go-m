@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"sync"
+	"strings"
 	"testing"
 )
 
@@ -272,6 +273,62 @@ func TestRetainedByteReservationConcurrentReserveAndTransfer(t *testing.T) {
 	for i, ctx := range allContexts {
 		if got := ctx.BytesConsumed(); got != 0 {
 			t.Fatalf("context %d retains %d bytes after Release", i, got)
+		}
+	}
+}
+
+
+// P10-1966: Reserve racing Release either grows a live token before Release
+// refunds the complete balance, or observes the released token and fails.
+// A released token must never be resurrected and no context may leak bytes.
+func TestRetainedByteReservationConcurrentReserveAndRelease(t *testing.T) {
+	const rounds = 128
+	const initial = int64(64)
+	const increment = int64(16)
+	for round := 0; round < rounds; round++ {
+		ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+		reservation := newRetainedByteReservation(ctx)
+		if err := reservation.Reserve(initial); err != nil {
+			t.Fatalf("round %d initial Reserve: %v", round, err)
+		}
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var reserveErr error
+		var releaseErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			reserveErr = reservation.Reserve(increment)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			releaseErr = reservation.Release()
+		}()
+		close(start)
+		wg.Wait()
+
+		if releaseErr != nil {
+			t.Fatalf("round %d Release: %v", round, releaseErr)
+		}
+		if reserveErr != nil && !errors.Is(reserveErr, ErrEvaluationByteLimit) &&
+			!strings.Contains(reserveErr.Error(), "already released") {
+			t.Fatalf("round %d Reserve error=%v, want success or released-token error", round, reserveErr)
+		}
+		if reservation.Bytes() != 0 || reservation.Context() != nil {
+			t.Fatalf("round %d released token state: bytes=%d context=%p, want 0/nil",
+				round, reservation.Bytes(), reservation.Context())
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d context retains %d bytes after concurrent Reserve/Release", round, got)
+		}
+		if err := reservation.Reserve(increment); err == nil {
+			t.Fatalf("round %d released token accepted a later Reserve", round)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d context charged %d bytes after rejected post-release Reserve", round, got)
 		}
 	}
 }
