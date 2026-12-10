@@ -1259,3 +1259,9 @@ Validation pending: code and tests committed; no local test/race/vet/fuzz pass i
 Standardized streaming Group reservation refund failures with ErrTableRetainedResourceCleanup across completed-group, candidate-key, and terminal Close paths. Close diagnostics are deduplicated while failed reservation ownership remains retryable. Regression tests now assert sentinel identity for completed-group and active-group refund recovery.
 
 Validation pending: implementation and regression tests committed; no local test/race/vet/fuzz pass is claimed.
+
+## P10-2004 — Group candidate-key refund retry boundary
+
+Fixed a retry-state defect in local streaming Group. After a candidate row joined the active group, a failed candidate-key reservation refund could leave the previous key vector marked ready; the next call could otherwise advance the source and compare a new candidate against stale keys. Candidate-key refunds now retain their reservation/checkpoint on failure, retry before source advancement, clear key state only after a successful refund, and preserve the iterator for retry when the cleanup sentinel is returned. Added a regression covering the accounting failure, non-advancement, repair, retry, stale-state clearing, and exactly-once source Close.
+
+Validation pending: implementation and regression test committed; no local Go test/race/vet/fuzz pass is claimed.
