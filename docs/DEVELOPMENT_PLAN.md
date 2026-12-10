@@ -2527,3 +2527,8 @@ P10-1952 follow-up:
 - [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and remaining fused ownership paths.
 - [ ] Add fault-injection tests for any newly identified gaps without changing callback invocation guarantees.
 - [ ] Run focused tests, full suite, race detector, vet, and relevant fuzz targets on a functioning Go runner; record actual results without treating infrastructure failures as code failures.
+
+
+## P10-1957 — Distinguish retryable cleanup errors from terminal execution errors
+
+Follow-up review found that clearing terminalErr after a successful Distinct reservation-refund retry could erase an earlier permanent source or predicate failure. Both fused Filter/Project/Distinct iterators now track whether terminalErr was created solely by a retryable local cleanup failure. A successful refund retry clears only that cleanup-only terminal state; permanent execution failures remain observable after repeated Close/Next. Regression coverage extends the permanent predicate/source cleanup lifecycle test. GitHub Actions results must be checked independently; no local Go test execution is claimed.
