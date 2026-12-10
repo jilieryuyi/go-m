@@ -702,6 +702,9 @@ func TestStreamJoinCloseRetriesPendingNestedEqualityCursor(t *testing.T) {
 	if iterator.pendingEquality == nil || !iterator.pendingEquality.hasPendingCleanup() {
 		t.Fatal("Join dropped the nested equality cleanup owner after failed Close")
 	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join did not expose nested equality cleanup to its enclosing owner")
+	}
 
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("retry Close = %v, want successful cleanup", err)
@@ -711,5 +714,8 @@ func TestStreamJoinCloseRetriesPendingNestedEqualityCursor(t *testing.T) {
 	}
 	if iterator.pendingEquality != nil {
 		t.Fatal("Join retained nested equality state after cleanup completed")
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join still reports pending cleanup after nested equality cursor closed")
 	}
 }
