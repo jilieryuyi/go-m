@@ -1274,7 +1274,16 @@ func tableGroupRowKey(row Value, keys []string, context *EvaluationContext) (str
 	return builder.String(), true, nil
 }
 
-func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string, comparers []Value, context *EvaluationContext) (bool, error) {
+func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string, comparers []Value, context *EvaluationContext) (matched bool, resultErr error) {
+	// Join comparers execute user code while the blocking join owns temporary
+	// indexes and snapshots. Convert panics to errors so those reservations
+	// are released by the normal deferred cleanup path.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			matched = false
+			resultErr = fmt.Errorf("Table.NestedJoin key comparer panicked: %v", recovered)
+		}
+	}()
 	if len(comparers) == 0 { return tableRowsMatch(left, right, leftKeys, rightKeys, context) }
 	for i := range leftKeys {
 		if err := context.HostContext().Err(); err != nil { return false, err }
@@ -1786,7 +1795,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 			left, right := ranked[i].keys[keyIndex], ranked[j].keys[keyIndex]
 			comparison := 0
 			if comparer.Kind() == KindFunction {
-				result, err := invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Sort comparer")
+				result, err := invokeTableSortComparer(comparer, left, right, context)
 				if err != nil {
 					sortErr = fmt.Errorf("Table.Sort comparer column %q: %w", criterion.Column, err)
 					return false
@@ -1876,6 +1885,18 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	return newTableWithContext(t.columns, rows, context)
 }
 
+// invokeTableSortComparer contains panics at the custom sort-comparer boundary.
+// sort.SliceStable cannot return callback errors, so the comparator stores them
+// in sortErr; a panic must be converted here before it reaches sort internals.
+func invokeTableSortComparer(comparer, left, right Value, context *EvaluationContext) (result Value, resultErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			result = Value{}
+			resultErr = fmt.Errorf("Table.Sort comparer panicked: %v", recovered)
+		}
+	}()
+	return invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Sort comparer")
+}
 // RenameColumns changes column labels without changing row values or order.
 func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 	return t.RenameColumnsWithContext(NewEvaluationContext(), renames)
