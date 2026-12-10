@@ -423,8 +423,9 @@ func TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure(t *testing
 	iterator, err := result.Iterate()
 	if err != nil { t.Fatal(err) }
 
-	if row, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") {
-		t.Fatalf("first Next=(%v,%t,%v), want working-set refund failure", row, ok, err)
+	if row, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") ||
+		!errors.Is(err, ErrTableWorkingSetCleanup) || !isTransientEvaluationError(err) {
+		t.Fatalf("first Next=(%v,%t,%v), want retryable working-set refund failure", row, ok, err)
 	}
 	if fieldCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("field evaluations=%d source reads=%d, want 1/1", fieldCalls, source.nextCalls)
