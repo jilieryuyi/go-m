@@ -694,11 +694,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.hasCandidate = false
 	it.candidateCharged = false
 	it.candidateKeys = nil
+	it.candidateKeyBytes = 0
 	it.candidateKeyIndex = 0
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
 	it.active = false
 	it.activeKeys = nil
+	it.activeKeyBytes = 0
 	it.activeRows = nil
 	it.groupBoundary = false
 	it.aggregationSubtable = nil
