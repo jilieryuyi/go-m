@@ -5989,3 +5989,7 @@ Extended the multi-key continuation-reservation regression with 128 deterministi
 
 Fixed a second schema-staging cleanup path: Table.AddIndexColumn now joins deferred reservation refund failures into the returned error and preserves failed cleanup ownership for retry. Added rollback and successful-path accounting tests. This is a narrow resource-lifecycle hardening change; whole-project estimate remains **43–53% (central estimate 48%, low confidence)**. No validation pass or broad capability increase is claimed.
 
+## P10-1946 — TransformColumns working-set cleanup propagation
+
+The lazy TransformColumns iterator now surfaces temporary working-set refund errors, suppresses row publication on cleanup failure, and retains the failed owner for retry on the next demand. Regression coverage exercises ledger repair and successful retry while ensuring the callback result is not recomputed. No local test or CI pass is claimed.
+
