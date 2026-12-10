@@ -1046,3 +1046,10 @@ Validation pending: regression tests are committed but not run locally. The prev
 
 
 CI follow-up for P10-1969: workflow run 48473713590 failed on both attempt 1 and the failed-job rerun (attempt 2). All five jobs reported failure with no recorded steps. This repeats the runner-startup failure pattern; it does not establish whether the code/tests pass. Validation remains pending.
+
+
+## P10-1970 — Closed Next reports pending cleanup errors
+
+Aligned closed-state Next behavior for Distinct, Project-Distinct, both fused Filter/Project/Distinct iterators, and local streaming Group. Next now exposes the current retryable reservation-release error while cleanup is pending, and stops exposing it after a successful Close retry while retaining permanent and historical diagnostics. Extended TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics to assert both sides of that transition across five iterator families.
+
+Validation pending: no local Go test/race/vet pass is claimed. Previous GitHub Actions attempts failed before recording job steps.
