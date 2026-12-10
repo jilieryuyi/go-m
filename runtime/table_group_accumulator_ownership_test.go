@@ -646,3 +646,50 @@ func TestGroupIncrementalJoinsAccumulatorAndWorkingSetCleanupFailures(t *testing
 		t.Fatalf("accumulator Close calls=%d, want exactly once despite its error", acc.closeCalls)
 	}
 }
+
+type resultAndCloseFailureAccumulator struct {
+	ownershipTrackingAccumulator
+	resultErr error
+	closeErr error
+}
+
+func (a *resultAndCloseFailureAccumulator) Result(*EvaluationContext) (Value, error) {
+	return Value{}, a.resultErr
+}
+
+func (a *resultAndCloseFailureAccumulator) Close() error {
+	a.closeCalls++
+	return a.closeErr
+}
+
+func TestGroupIncrementalJoinsResultAndAccumulatorCloseFailures(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("only")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resultErr := errors.New("accumulator result failed")
+	closeErr := errors.New("accumulator close failed after result")
+	acc := &resultAndCloseFailureAccumulator{resultErr: resultErr, closeErr: closeErr}
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+
+	result, gotErr := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "value",
+		InitialRetainedBytes: 32,
+		NewAccumulator: func() TableAccumulator { return acc },
+	}}, GroupKindGlobal)
+
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after aggregation Result failure", result)
+	}
+	if !errors.Is(gotErr, resultErr) || !errors.Is(gotErr, closeErr) {
+		t.Fatalf("error=%v, want both Result and Close causes", gotErr)
+	}
+	if acc.closeCalls != 1 {
+		t.Fatalf("accumulator Close calls=%d, want exactly once", acc.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary GroupIncremental bytes after dual failure=%d, want 0", got)
+	}
+}
