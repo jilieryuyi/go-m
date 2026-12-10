@@ -2563,3 +2563,8 @@ P10-1960 follow-up: Join tail-release errors are now treated as retryable cleanu
 ## P10-1961 — Complete Join reservation cleanup retry matrix
 
 Expanded the deterministic Join Close fault-injection matrix to cover all five independent retained owners: materialized build snapshot, fallback probe-key cache, pending output, hash index, and match tracking. The regression damages two early owners, verifies that later owners are still refunded, repairs the ledgers, and confirms a repeated Close retries only the still-live tokens. It also verifies that the probe source is closed exactly once. This is test coverage only; execution remains subject to a functioning Go runner.
+
+
+## P10-1962 — Distinct cleanup: preserve independent source errors across refund retries
+
+Added a cross-wrapper fault-injection regression for ordinary Distinct, Project→Distinct, Project→Filter→Distinct, and Filter→Project→Distinct. Each case combines an upstream source Close failure with a separately failing retained-byte refund. The first Close must expose both failures; after repairing the deliberately damaged ledger, the next Close must release the reservation, clear only the recovered local cleanup error, preserve the upstream error, and avoid calling source Close again. This extends the cleanup matrix beyond isolated failures to independent simultaneous failures. Execution remains pending a functioning Go test runner.
