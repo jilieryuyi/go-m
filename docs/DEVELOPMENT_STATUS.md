@@ -1130,3 +1130,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed. Recent Actio
 Extended appendTableIteratorCloseError to recognize the same cause through different %w wrappers, recursively inspect existing error trees, and merge newly joined cleanup errors component-by-component. This avoids duplicate wrapped causes without dropping newly observed independent resource failures. Added regressions for both cases.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed. The latest Actions run failed without recorded steps/logs; no source-level verdict is available.
+
+
+## P10-1982 — Preserve distinct cleanup causes with identical messages
+
+Added a regression proving that two independent resource errors with identical text are not collapsed by cleanup error deduplication. Both distinct error identities remain discoverable through errors.Is and both diagnostic occurrences remain present. This guards against unsafe string-based deduplication while preserving P10-1981's wrapped-cause behavior.
+
+Validation pending: no local Go test/race/vet/fuzz pass is claimed. CI runs continue to fail without recorded steps/logs, so no source-level verdict is available.
