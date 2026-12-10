@@ -2500,3 +2500,13 @@ P10-1952 follow-up:
 - [x] Preserve owners from probe-key cancellation rollback.
 - [x] Preserve local index-build rollback owners and retry before rebuild.
 - [x] Scan runtime/table_join_stream.go for ignored .Release() calls; none remain as bare unchecked calls.
+
+
+# P10-1953 — Local Group streaming refund retry
+
+- [x] Audit candidate-key, active-row, lookahead, and cross-context retained reservation flow.
+- [x] Add failure injection for active-group ReleaseBytes after the result boundary.
+- [x] Verify the reservation owner survives failed cleanup.
+- [x] Verify Close retries after accounting repair and source Close remains exactly once.
+- [ ] Continue auditing Group incremental accumulator closer failures and Distinct retained-index transfer/close behavior.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
