@@ -61,3 +61,23 @@ func TestTemporalAccessorsReturnValueCopies(t *testing.T) {
 	again, _ := value.Time()
 	if again.Hour() != 12 { t.Fatalf("accessor mutation leaked: %s", again) }
 }
+
+func TestNewDateTimeZoneFreezesNamedZoneOffset(t *testing.T) {
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil { t.Skipf("IANA timezone data unavailable: %v", err) }
+	input := time.Date(2024, time.March, 9, 12, 0, 0, 0, location)
+	value, err := NewDateTimeZone(input)
+	if err != nil { t.Fatal(err) }
+	stored, ok := value.Time()
+	if !ok { t.Fatal("missing temporal time") }
+	_, offset := stored.Zone()
+	if offset != -5*60*60 { t.Fatalf("stored offset = %d, want -18000", offset) }
+	nextCalendarDay := stored.AddDate(0, 0, 1)
+	_, nextOffset := nextCalendarDay.Zone()
+	if nextOffset != offset {
+		t.Fatalf("fixed DateTimeZone offset changed across DST boundary: before=%d after=%d", offset, nextOffset)
+	}
+	if got := nextCalendarDay.Format(time.RFC3339); got != "2024-03-10T12:00:00-05:00" {
+		t.Fatalf("calendar arithmetic representation = %s", got)
+	}
+}
