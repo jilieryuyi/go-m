@@ -2825,3 +2825,14 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify repeated Close does not replay completed child cleanup.
 - [ ] Run focused equality cleanup tests, full Go tests, race detector, and vet on a functioning runner.
 - [ ] Inspect CI logs and report actual outcomes.
+
+
+## P10-2048 — Abandon canceled nested Table equality safely
+
+- [x] Exercise cancellation after the left nested Table cursor yields a row.
+- [x] Verify resumable state retains both cursor owners and its retained-frame reservation.
+- [x] Exercise explicit Close when the caller abandons the comparison rather than retrying Next.
+- [x] Verify both nested cursors close and retained byte accounting returns to zero.
+- [x] Verify repeated Close does not replay cursor cleanup.
+- [ ] Run focused equality tests, full Go tests, race detector, and vet on a functioning runner.
+- [ ] Inspect CI results before marking validation complete.
