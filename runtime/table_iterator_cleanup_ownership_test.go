@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,69 @@ func TestIteratorWrappersPropagatePendingChildCleanup(t *testing.T) {
 				t.Fatal("wrapper still reports pending cleanup after child completed")
 			}
 		})
+	}
+}
+
+func TestNestedIteratorWrappersRetainThreeLevelCleanupChain(t *testing.T) {
+	closeFailure := errors.New("three-level child cleanup pending")
+	child := &p101965PendingCloseIterator{pending: true, firstErr: closeFailure}
+	middle := &filterTableIterator{inner: child}
+	outer := &validatingTableIterator{inner: middle}
+	root := &fusedFilterTableIterator{inner: outer}
+
+	if err := root.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("first root Close=%v, want child cleanup error", err)
+	}
+	if root.inner != outer || outer.inner != middle || middle.inner != child {
+		t.Fatal("first Close broke the three-level ownership chain")
+	}
+	state, ok := root.(tableIteratorCleanupState)
+	if !ok || !state.tableIteratorCleanupPending() {
+		t.Fatal("root did not expose nested pending cleanup")
+	}
+
+	if err := root.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("retry root Close=%v, want historical child diagnostic", err)
+	}
+	if child.calls != 2 || child.pending {
+		t.Fatalf("child calls=%d pending=%t after retry, want 2/false", child.calls, child.pending)
+	}
+	if root.inner != nil || outer.inner != nil || middle.inner != nil || state.tableIteratorCleanupPending() {
+		t.Fatal("completed nested cleanup chain was not detached from the root")
+	}
+}
+
+func TestProjectionCloseRetriesWorkingSetAndChildTogether(t *testing.T) {
+	childFailure := errors.New("projection child cleanup pending")
+	child := &p101965PendingCloseIterator{pending: true, firstErr: childFailure}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := injectWorkingSetReleaseFailure(t, ctx)
+	iterator := &projectFilterTableIterator{inner: child, workingSet: workingSet}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, childFailure) || !strings.Contains(firstErr.Error(), "evaluation context byte balance") {
+		t.Fatalf("first Close=%v, want both child and working-set failures", firstErr)
+	}
+	if iterator.inner != child || iterator.workingSet != workingSet {
+		t.Fatal("first Close lost one of the two pending cleanup owners")
+	}
+	state, ok := TableRowIterator(iterator).(tableIteratorCleanupState)
+	if !ok || !state.tableIteratorCleanupPending() {
+		t.Fatal("projection wrapper did not report dual pending cleanup")
+	}
+
+	repairWorkingSetReleaseFailure(t, ctx)
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, childFailure) {
+		t.Fatalf("retry Close=%v, want retained child diagnostic", secondErr)
+	}
+	if strings.Contains(secondErr.Error(), "evaluation context byte balance") {
+		t.Fatalf("retry Close retained repaired working-set failure: %v", secondErr)
+	}
+	if child.calls != 2 || child.pending || iterator.inner != nil || iterator.workingSet != nil {
+		t.Fatalf("cleanup incomplete: child calls=%d pending=%t inner=%v workingSet=%v", child.calls, child.pending, iterator.inner, iterator.workingSet)
+	}
+	if state.tableIteratorCleanupPending() {
+		t.Fatal("projection wrapper still reports pending cleanup after both owners completed")
 	}
 }
