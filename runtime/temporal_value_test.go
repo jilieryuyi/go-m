@@ -50,6 +50,7 @@ func TestTemporalStandardLibraryModules(t *testing.T) {
 		{"Date", "FromText", []Value{TextValue("29.02.2024"), TextValue("de-DE")}, "2024-02-29"},
 		{"Time", "FromText", []Value{TextValue("12:34:56.123")}, "12:34:56.123"},
 		{"DateTime", "FromText", []Value{TextValue("2024-03-01T12:30:45"), TextValue("invariant")}, "2024-03-01T12:30:45"},
+		{"DateTimeZone", "FromText", []Value{TextValue("2024-03-01T12:30:45+08:00")}, "2024-03-01T12:30:45+08:00"},
 	}
 	for _, test := range tests {
 		module, ok := library[test.module]; if !ok { t.Fatalf("missing module %s", test.module) }
