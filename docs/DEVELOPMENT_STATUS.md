@@ -1231,3 +1231,10 @@ Validation pending: the regression is committed but has not been executed locall
 Added a three-reservation ownership regression for TransformColumns -> TransformColumns -> ExpandTableColumn -> Group -> Distinct -> source. The test starts with all three working-set refunds and the leaf Close failing, then repairs the middle, outer, and Expand reservations in separate phases. It verifies cleanup progress despite an unresolved outer owner, exact unresolved-error counts at each phase, transitive ownership retention, no replay of completed leaf cleanup, stable historical diagnostics, and zero bytes in all three evaluation contexts.
 
 Validation pending: the regression is committed but has not been executed locally. No test/race/vet/fuzz pass is claimed.
+
+
+## P10-2000 — SelectColumns cleanup error contract
+
+Lifecycle audit identified inconsistent Close-time working-set diagnostics in ProjectFilter and FilterProject iterators. Both now wrap failed refunds with ErrTableWorkingSetCleanup and use the shared deduplicating error aggregator. Regression coverage verifies errors.Is visibility, recovery, owner detachment, and exactly-once upstream Close.
+
+Validation pending: committed tests have not been executed locally. No test/race/vet/fuzz pass is claimed.
