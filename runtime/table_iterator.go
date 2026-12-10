@@ -188,13 +188,13 @@ func (it *validatingTableIterator) finish(err error) error {
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
+	// Cancellation takes precedence over closed/terminal state, matching the
+	// ListIterator contract and ensuring every consumer operation observes its
+	// own host context even after this wrapper has been closed.
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.closed {
 		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
 	}
-	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-
-	if context == nil { context = NewEvaluationContext() }
 	var row Value
 	if it.hasPendingRow {
 		row = it.pendingRow
