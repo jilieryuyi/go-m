@@ -87,6 +87,25 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 	if !value.IsValid() { return "", ErrTypeMismatch }
 	if culture != "" { if _, err := temporalDateLayouts(culture); err != nil { return "", err } }
 	t, _ := value.Time()
+	if len(format) == 1 {
+		switch format {
+		case "O", "o":
+			switch value.Kind() {
+			case TemporalDate: return t.Format("2006-01-02"), nil
+			case TemporalTime: return t.Format("15:04:05.0000000"), nil
+			case TemporalDateTime: return t.Format("2006-01-02T15:04:05.0000000"), nil
+			case TemporalDateTimeZone: return t.Format("2006-01-02T15:04:05.0000000-07:00"), nil
+			}
+		case "s":
+			if value.Kind() == TemporalDate { return t.Format("2006-01-02"), nil }
+			return t.Format("2006-01-02T15:04:05"), nil
+		case "u":
+			if value.Kind() == TemporalDate { return t.Format("2006-01-02"), nil }
+			return t.UTC().Format("2006-01-02 15:04:05Z"), nil
+		case "R", "r":
+			return t.UTC().Format(time.RFC1123), nil
+		}
+	}
 	if format == "" {
 		switch value.Kind() {
 		case TemporalDate:
