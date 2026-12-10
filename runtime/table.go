@@ -576,7 +576,11 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 	}
 	reservation := newRetainedByteReservation(context)
 	published := false
-	defer func() { if !published { reservation.Release() } }()
+	defer func() {
+		if !published {
+			releaseReservationAndJoin(reservation, "Table constructor rollback", &resultErr)
+		}
+	}()
 	if err := context.HostContext().Err(); err != nil {
 		return nil, err
 	}
@@ -716,7 +720,7 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 	published := false
 	defer func() {
 		if !published {
-			reservation.Release()
+			releaseReservationAndJoin(reservation, "Table normalized-row constructor rollback", &resultErr)
 		}
 	}()
 	if err := context.HostContext().Err(); err != nil {
