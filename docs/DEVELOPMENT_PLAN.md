@@ -2846,3 +2846,16 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify Close drains nested frames, closes both Table cursors, and refunds the retained reservation once.
 - [ ] Confirm the rerun of the previous runner-level CI failure.
 - [ ] Run focused equality tests, full Go tests, race detector, and vet on the new commit.
+
+
+## P10-2050 — Generated List/Table equality abandonment
+
+- [x] Produce Table values through independent List Generator instances.
+- [x] Suspend structural equality after left Table cursor cancellation.
+- [x] Verify both generated values and their Table cursor owners remain stable.
+- [x] Abandon the comparison and close both Table cursors.
+- [x] Verify equality reservation refunds once and repeated Close is idempotent.
+- [x] Verify cleanup does not re-run List Generator callbacks.
+- [ ] Confirm focused equality tests and full Go test suite.
+- [ ] Run race detector and vet.
+- [ ] Investigate the Actions runner failure if the workflow still fails before steps.
