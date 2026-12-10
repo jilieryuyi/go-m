@@ -45,13 +45,11 @@ func NewTime(hour, minute, second, nanosecond int) (Temporal, error) {
 }
 
 func NewDateTime(value time.Time) (Temporal, error) {
-	if value.IsZero() { return Temporal{}, fmt.Errorf("datetime must not be the zero time") }
 	if value.Year() < 1 || value.Year() > 9999 { return Temporal{}, fmt.Errorf("datetime year must be between 1 and 9999") }
 	return Temporal{kind: TemporalDateTime, value: value}, nil
 }
 
 func NewDateTimeZone(value time.Time) (Temporal, error) {
-	if value.IsZero() { return Temporal{}, fmt.Errorf("datetimezone must not be the zero time") }
 	if value.Year() < 1 || value.Year() > 9999 { return Temporal{}, fmt.Errorf("datetimezone year must be between 1 and 9999") }
 	_, offset := value.Zone()
 	if offset < -14*60*60 || offset > 14*60*60 { return Temporal{}, fmt.Errorf("datetimezone offset must be within ±14 hours") }
@@ -89,6 +87,7 @@ func ParseTimeText(input string) (Temporal, error) {
 
 func ParseDateTimeText(input, culture string) (Temporal, error) {
 	input = strings.TrimSpace(input)
+	input = strings.Replace(input, "T", " ", 1)
 	layouts, err := temporalDateTimeLayouts(culture, false)
 	if err != nil { return Temporal{}, err }
 	for _, layout := range layouts {
