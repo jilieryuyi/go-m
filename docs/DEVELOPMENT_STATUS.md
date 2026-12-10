@@ -1500,3 +1500,10 @@ Validation remains pending: no local Go test/race/vet execution was available. T
 ## P10-2076 CI follow-up
 
 Workflow run `48533496249` initially reported all five jobs failed with no runner IDs, step records, or retrievable logs. The failed jobs have now been re-queued. Validation remains pending until the rerun completes and provides actionable job results.
+
+
+## P10-2077 — Stream Type.ForValue list inference
+
+`Type.ForValue` now infers List element types with a single `ListIterator` pass rather than first forcing list length and then performing a second indexed pass. This is important for generated/lazy lists: it prevents redundant traversal, applies the active row budget during inference, and keeps iterator cleanup scoped to the inference call. Regression tests cover row-budget failure and retry using cached generated values, single EOF probing, and retry after transient generator cancellation.
+
+CI validation is pending; no local Go test/race/vet result is claimed.
