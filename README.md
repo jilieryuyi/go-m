@@ -1,3 +1,4 @@
+- [P10-2064 — Terminal Equality cleanup recovery](docs/P10-2064.md)
 - [P10-2063 — Deduplicate terminal Equality cleanup errors](docs/P10-2063.md)
 - [P10-2062 — Staggered Equality cursor cleanup ownership](docs/P10-2062.md)
 - [P10-2061 — Equality cancellation after reservation transfer](docs/P10-2061.md)
