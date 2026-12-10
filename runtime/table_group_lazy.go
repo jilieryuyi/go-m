@@ -357,6 +357,7 @@ type localGroupStreamingIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	reservationReleaseErr error
 	stats *TableExecutionStats
 	nodeID string
 	resourceContext *EvaluationContext
@@ -723,8 +724,9 @@ func (it *localGroupStreamingIterator) Close() error {
 		if it.retainedReservation != nil {
 			if err := it.retainedReservation.Release(); err == nil {
 				it.retainedReservation = nil
+				it.reservationReleaseErr = nil
 			} else {
-				it.closeErr = errors.Join(it.closeErr, err)
+				it.reservationReleaseErr = fmt.Errorf("group retained reservation release: %w", err)
 			}
 		}
 		if it.inner != nil {
@@ -741,7 +743,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				}
 			}
 		}
-		return it.closeErr
+		return errors.Join(it.closeErr, it.reservationReleaseErr)
 	}
 	it.closed = true
 	var cleanupErr error
@@ -772,9 +774,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.resultReady = false
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err != nil {
-			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("group retained reservation release: %w", err))
+			it.reservationReleaseErr = fmt.Errorf("group retained reservation release: %w", err)
 		} else {
 			it.retainedReservation = nil
+			it.reservationReleaseErr = nil
 		}
 	}
 	it.resourceContext = nil
@@ -797,5 +800,5 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 	}
 	it.closeErr = cleanupErr
-	return it.closeErr
+	return errors.Join(it.closeErr, it.reservationReleaseErr)
 }
