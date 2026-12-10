@@ -1539,3 +1539,8 @@ Runtime List inference now uses `mergeInferredTypesWithContext` instead of calli
 ## P10-2082 — Bound the type-merge estimator itself
 
 The structural merge resource estimator now charges its own scratch storage, pointer index entries, work-stack pushes, and descriptor visits incrementally before allocating or traversing. Estimator costs remain charged if a later stage fails because those costs have already occurred. The semantic merge's estimated work and bytes are still reserved atomically as a separate stage. Tests cover combined exact-budget execution and a work limit that allows estimation but rejects semantic composition.
+
+
+## P10-2083 — Incremental inference budget hardening
+
+Reduced per-node allocations in the type graph estimator, moved cancellation checks ahead of visit charging, and added estimator byte/work exhaustion tests plus a cumulative heterogeneous-list inference budget regression. CI validation remains subject to runner log availability.
