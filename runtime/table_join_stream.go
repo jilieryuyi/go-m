@@ -954,11 +954,8 @@ func (it *streamJoinIterator) commitOutputReservation() {
 
 // releaseOutputReservation refunds a provisional charge for an output row
 // that was never emitted (for example after Close).
-func (it *streamJoinIterator) releaseOutputReservation() {
-	if it.outputReservation != nil {
-		it.outputReservation.Release()
-		it.outputReservation = nil
-	}
+func (it *streamJoinIterator) releaseOutputReservation() error {
+	return releaseJoinReservation(&it.outputReservation, "join pending output reservation release")
 }
 
 
@@ -985,50 +982,46 @@ func joinRecordWithNullLeft(columns []TableColumn,right Value,ctx *EvaluationCon
 // after exhaustion, cancellation, or an earlier error without double-closing
 // the underlying source.
 func (it *streamJoinIterator) Close() error {
-	if it.closed { return it.closeErr }
-	it.closed = true
-	if it.left != nil {
-		it.closeErr = invokeTableIteratorClose(it.left)
-		it.left = nil
+	if !it.closed {
+		it.closed = true
+		if it.left != nil {
+			it.closeErr = invokeTableIteratorClose(it.left)
+			it.left = nil
+		}
+		// Drop retained data references immediately, but keep reservation
+		// owners reachable until every refund has succeeded.
+		it.right = nil
+		it.leftKeys = nil
+		it.rightKeys = nil
+		it.leftColumns = nil
+		it.rightRows = nil
+		it.materializedRight = nil
+		it.buckets = nil
+		it.fallbackRows = nil
+		it.rightMatched = nil
+		it.candidates = nil
+		it.currentLeft = Value{}
+		it.resetPendingEquality()
+		it.pendingOutput = Value{}
+		it.hasPendingOutput = false
+		it.leftKeyPending = false
+		it.haveLeft = false
+		it.leftDone = false
+		it.matched = false
+		it.trackRight = false
+		it.stats = nil
+		it.nodeID = ""
+		it.rightTailIndex = 0
+		it.candidateIndex = 0
 	}
-	// Release all retained build/probe references on close, including source
-	// tables, key/schema metadata, diagnostics and the materialized build side.
-	it.right = nil
-	it.leftKeys = nil
-	it.rightKeys = nil
-	it.leftColumns = nil
-	it.rightRows = nil
-	it.materializedRight = nil
-	if it.materializedRightReservation != nil {
-		it.materializedRightReservation.Release()
-		it.materializedRightReservation = nil
-	}
-	it.buckets = nil
-	it.fallbackRows = nil
-	it.rightMatched = nil
-	it.candidates = nil
-	it.currentLeft = Value{}
-	it.resetPendingEquality()
-	it.clearFallbackLeftKeyValues()
-	it.pendingOutput = Value{}
-	it.hasPendingOutput = false
-	it.releaseOutputReservation()
-	it.leftKeyPending = false
-	it.haveLeft = false
-	it.leftDone = false
-	it.matched = false
-	it.trackRight = false
-	it.stats = nil
-	it.nodeID = ""
-	it.rightTailIndex = 0
-	it.candidateIndex = 0
-	if it.indexReservation != nil {
-		it.indexReservation.Release()
-		it.indexReservation = nil
-	}
-	if it.matchTrackingReservation != nil {
-		it.matchTrackingReservation.Release()
-		it.matchTrackingReservation = nil
+	var cleanupErr error
+	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.materializedRightReservation, "join build snapshot reservation release"))
+	cleanupErr = errors.Join(cleanupErr, it.clearFallbackLeftKeyValues())
+	cleanupErr = errors.Join(cleanupErr, it.releaseOutputReservation())
+	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.indexReservation, "join hash index reservation release"))
+	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.matchTrackingReservation, "join match tracking reservation release"))
+	if cleanupErr != nil {
+		it.closeErr = errors.Join(it.closeErr, cleanupErr)
 	}
 	return it.closeErr
 }
