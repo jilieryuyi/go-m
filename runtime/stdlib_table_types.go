@@ -117,12 +117,18 @@ func convertColumnValueWithCulture(value Value, target semantic.Type, decimalSep
 }
 
 func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, culture string, decimalSeparator, groupingSeparator rune) (Value, error) {
+	return convertColumnValueWithTemporalContext(value, target, culture, decimalSeparator, groupingSeparator, DefaultTemporalConversionContext())
+}
+
+// convertColumnValueWithTemporalContext applies the caller's explicit time-zone
+// policy. A nil context intentionally means the deterministic UTC default.
+func convertColumnValueWithTemporalContext(value Value, target semantic.Type, culture string, decimalSeparator, groupingSeparator rune, temporalContext TemporalConversionContext) (Value, error) {
 	if target.Kind == semantic.TypeNullable {
 		if target.Item == nil {
 			return Value{}, fmt.Errorf("invalid nullable target type: missing underlying type")
 		}
 		if value.Kind() == KindNull { return value, nil }
-		return convertColumnValueWithCultureAndLocale(value, *target.Item, culture, decimalSeparator, groupingSeparator)
+		return convertColumnValueWithTemporalContext(value, *target.Item, culture, decimalSeparator, groupingSeparator, temporalContext)
 	}
 	if value.Kind() == KindNull {
 		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
@@ -136,16 +142,24 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 		}
 		if temporal, ok := value.Temporal(); ok {
 			source, _ := temporal.Time()
-			// M converts a time-only value to date/datetime using OLE Automation
-			// date zero (1899-12-30), not Go's zero-date placeholder (year 1).
+			if temporal.Kind() == TemporalDateTimeZone && target.Name != "datetimezone" {
+				source = source.In(temporalContext.location())
+			}
 			if temporal.Kind() == TemporalTime && target.Name != "time" {
-				source = time.Date(1899, time.December, 30, source.Hour(), source.Minute(), source.Second(), source.Nanosecond(), time.UTC)
+				source = time.Date(1899, time.December, 30, source.Hour(), source.Minute(), source.Second(), source.Nanosecond(), temporalContext.location())
+			}
+			if target.Name == "datetimezone" && temporal.Kind() != TemporalDateTimeZone {
+				source = time.Date(source.Year(), source.Month(), source.Day(), source.Hour(), source.Minute(), source.Second(), source.Nanosecond(), temporalContext.location())
 			}
 			switch target.Name {
-			case "date": converted, err := NewDate(source.Year(), source.Month(), source.Day()); if err != nil { return Value{}, err }; return TemporalValue(converted)
-			case "time": converted, err := NewTime(source.Hour(), source.Minute(), source.Second(), source.Nanosecond()); if err != nil { return Value{}, err }; return TemporalValue(converted)
-			case "datetime": converted, err := NewDateTime(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
-			case "datetimezone": converted, err := NewDateTimeZone(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			case "date":
+				converted, err := NewDate(source.Year(), source.Month(), source.Day()); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			case "time":
+				converted, err := NewTime(source.Hour(), source.Minute(), source.Second(), source.Nanosecond()); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			case "datetime":
+				converted, err := NewDateTime(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			case "datetimezone":
+				converted, err := NewDateTimeZone(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
 			}
 		}
 		text, ok := value.Text()
@@ -190,7 +204,6 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 		return Value{}, fmt.Errorf("unsupported target type %s", target.String())
 	}
 }
-
 
 // numberCultureSeparators maps a deliberately supported subset of common
 // cultures to their decimal and grouping separators. Unknown cultures fail
