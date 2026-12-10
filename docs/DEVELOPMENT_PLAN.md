@@ -2430,3 +2430,12 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Continue audit of other lazy iterators with deferred reservation cleanup.
 
 - [x] Make explicit Close retry/report a retained working-set refund and preserve ownership after another failure.
+
+
+# P10-1947 — Unpublished result invalidation
+
+- [x] Add a shared helper that invalidates unpublished results when staging cleanup fails.
+- [x] Apply it to AddIndexColumn and DuplicateColumn.
+- [x] Test injected cleanup failure, result suppression, retained owner, and successful retry.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+- [ ] Continue checking staging cleanup contracts across other eager/lazy table operators.
