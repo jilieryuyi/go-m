@@ -1064,6 +1064,6 @@ Validation pending: no local Go test/race/vet run is claimed. The P10-1970 workf
 
 ## P10-1972 — Keep EOF cleanup diagnostics out of terminal operation state
 
-Removed EOF-path assignments that copied child Close failures into terminalErr. Updated validating, Filter, fused Filter, Project/Filter, Filter/Project, Transform, Distinct, and Project-Distinct so EOF cleanup failures remain in closeErr or the dedicated WorkingSet/resource-release channel. Added TestEOFChildCloseErrorIsNotDuplicatedByClosedNext across eight iterator families, checking both the first EOF result and closed-state Next with errors.Is and exact cause occurrence counts.
+Removed EOF-path assignments that copied child Close failures into terminalErr. Updated Filter, fused Filter, Project/Filter, Filter/Project, Transform, Distinct, and Project-Distinct so EOF cleanup failures remain in closeErr or the dedicated WorkingSet/resource-release channel; validating's existing EOF finalizer is covered as a baseline. Added TestEOFChildCloseErrorIsNotDuplicatedByClosedNext across eight iterator families, checking both the first EOF result and closed-state Next with errors.Is and exact cause occurrence counts.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed. GitHub Actions run 48474990642 failed all five jobs before recording any steps; no job logs or step details were available. This is an infrastructure/runner observability failure, not evidence of a source-level test failure.
