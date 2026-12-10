@@ -2719,3 +2719,14 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Cover nil nested components without losing the surviving cleanup cause.
 - [ ] Run focused cleanup aggregation tests, the full Go test suite, race detector, and vet on a functioning runner.
 - [ ] Keep validation status separate from commit status until CI exposes actionable job-step results.
+
+
+## P10-1984 — Staggered Join reservation recovery
+
+- [x] Inject two independent refund failures and one healthy reservation into a single Join Close.
+- [x] Verify the healthy token is released despite earlier failures.
+- [x] Repair only the first failed ledger and verify the retry releases only that token.
+- [x] Verify the remaining failure is the only cleanup diagnostic and remains owned.
+- [x] Repair the final ledger and verify pending cleanup clears and all contexts return to zero.
+- [ ] Run focused Join cleanup tests, full Go tests, race detector, and vet on a functioning runner.
+- [ ] Continue to separate CI runner startup failures from source-level test results.
