@@ -155,7 +155,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// operation/child diagnostics. A later successful refund must clear
 		// the cleanup error without rewriting terminalErr.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, resourceErr)
+		return errors.Join(baseErr, childCleanupErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		// Clear only the terminal marker created by a failed local refund.
@@ -163,7 +163,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -295,16 +295,19 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-		if it.inner != nil {
-			if err := invokeTableIteratorClose(it.inner); err != nil {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-				if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
-					it.inner = nil
-				}
+	var childCleanupErr error
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				childCleanupErr = err
 			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				it.inner = nil
 			}
+		} else {
+			it.inner = nil
 		}
+	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
