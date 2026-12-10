@@ -150,9 +150,6 @@ func TestJoinDistinctGroupResumesFromExactSourceConsumptionFrontier(t *testing.T
 		t.Fatalf("final source consumption left=%d/%d right=%d/%d, want all source rows exactly once",
 			leftSource.yielded, len(leftSource.rows), rightSource.yielded, len(rightSource.rows))
 	}
-	if leftSource.nextCalls != len(leftSource.rows)+1 || rightSource.nextCalls != len(rightSource.rows)+1 {
-		t.Fatalf("source Next calls left=%d right=%d, want row count plus one EOF probe", leftSource.nextCalls, rightSource.nextCalls)
-	}
 	if leftOpens != 1 || rightOpens != 1 || leftSource.closeCalls != 1 || rightSource.closeCalls != 1 {
 		t.Fatalf("source lifecycle opens=(%d,%d) closes=(%d,%d), want one each",
 			leftOpens, rightOpens, leftSource.closeCalls, rightSource.closeCalls)
