@@ -105,7 +105,7 @@ func supportedColumnConversionType(target semantic.Type) bool {
 	if target.Kind == semantic.TypeNullable {
 		return target.Item != nil && supportedColumnConversionType(*target.Item)
 	}
-	return target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone")
+	return target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone" || target.Name == "duration")
 }
 
 func convertColumnValue(value Value, target semantic.Type) (Value, error) {
@@ -129,6 +129,12 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 	}
 	switch target.Name {
 	case "date", "time", "datetime", "datetimezone":
+		if target.Name == "duration" {
+			if existing, ok := value.Duration(); ok { return DurationValue(existing) }
+			if number, ok := value.Number(); ok { duration, _ := DurationFromSeconds(new(big.Rat).Mul(number, big.NewRat(86400,1))); return DurationValue(duration) }
+			if text, ok := value.Text(); ok { duration, err := ParseDurationText(text); if err != nil { return Value{}, err }; return DurationValue(duration) }
+			return Value{}, fmt.Errorf("cannot convert kind %d to duration: %w", value.Kind(), ErrTypeMismatch)
+		}
 		if temporal, ok := value.Temporal(); ok {
 			source, _ := temporal.Time()
 			switch target.Name {
