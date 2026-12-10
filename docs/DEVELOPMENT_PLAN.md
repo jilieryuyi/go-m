@@ -1,3 +1,12 @@
+# P10-2129 — Localized standard temporal format specifiers
+
+- [x] Support short/long date specifiers (`d`, `D`).
+- [x] Support short/long time specifiers (`t`, `T`).
+- [x] Support general date-time specifiers (`g`, `G`) and month/year patterns (`M`, `Y`).
+- [x] Apply supported culture patterns for invariant, en-US, de-DE, and fr-FR.
+- [x] Add M-source end-to-end tests for localized standard formats.
+- [ ] Run focused temporal tests and full validation on an available CI runner.
+
 # P10-2128 — Optional temporal fractional-second separator
 
 - [x] Keep an unquoted decimal separator adjacent to optional `F` fraction tokens inside the Go time layout.
