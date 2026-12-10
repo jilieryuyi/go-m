@@ -1,3 +1,4 @@
+- [P10-1910 — Distinct comparer budget admission and retry](docs/P10-1910.md)
 - [P10-1909 — Unify Distinct comparer invocation](docs/P10-1909.md)
 - [P10-1908 — Contain panics in lazy table callbacks](docs/P10-1908.md)
 - [P10-1907 — Contain panics from table aggregation callbacks](docs/P10-1907.md)
