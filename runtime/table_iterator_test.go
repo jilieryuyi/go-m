@@ -4191,3 +4191,53 @@ func TestDistinctWrappersRetryNestedChildCleanupWithoutStaleErrors(t *testing.T)
 		})
 	}
 }
+
+func TestFusedIteratorClosePropagatesRetryableChildCleanupErrors(t *testing.T) {
+	factories := []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project filter",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &projectFilterTableIterator{inner: inner}
+			},
+		},
+		{
+			name: "filter project",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectTableIterator{inner: inner}
+			},
+			},
+		{
+			name: "transform",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &transformTableIterator{inner: inner}
+			},
+		},
+	}
+	for _, factory := range factories {
+		t.Run(factory.name, func(t *testing.T) {
+			cleanupErr := errors.New("child cleanup still pending")
+			source := &wrapperRetryCloseIterator{failures: 1, cause: cleanupErr}
+			iterator := factory.wrap(source)
+			state := iterator.(tableIteratorCleanupState)
+
+			if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+				t.Fatalf("first Close() = %v, want retryable child cleanup error", err)
+			}
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("wrapper lost child ownership while cleanup was pending")
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("second Close() = %v, want successful cleanup retry", err)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("wrapper retained child ownership after cleanup succeeded")
+			}
+			if source.calls != 2 {
+				t.Fatalf("source Close calls = %d, want 2", source.calls)
+			}
+		})
+	}
+}
