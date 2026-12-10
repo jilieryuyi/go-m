@@ -15,7 +15,7 @@ const StandardLibraryVersion = 98
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "Date", "Time", "DateTime", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
+	return []string{"Number", "Logical", "Text", "Date", "Time", "DateTime", "DateTimeZone", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -122,6 +122,18 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDateTime(value); if err != nil { return Value{}, err }; return TemporalValue(converted) }
 				if text, ok := a[0].Text(); ok { temporal, err := ParseDateTimeText(text,"invariant"); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
 				return Value{}, fmt.Errorf("DateTime.From: unsupported source kind %d", a[0].Kind())
+			}),
+		},
+		"DateTimeZone": {
+			stdlibFunction("FromText", []string{"text"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				text, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }
+				temporal, err := ParseDateTimeZoneText(text); if err != nil { return Value{}, fmt.Errorf("DateTimeZone.FromText: %w", err) }; return TemporalValue(temporal)
+			}),
+			stdlibFunction("From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				if a[0].Kind() == KindNull { return NullValue(), nil }
+				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDateTimeZone(value); if err != nil { return Value{}, err }; return TemporalValue(converted) }
+				if text, ok := a[0].Text(); ok { temporal, err := ParseDateTimeZoneText(text); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				return Value{}, fmt.Errorf("DateTimeZone.From: unsupported source kind %d", a[0].Kind())
 			}),
 		},
 		"Comparer": {
