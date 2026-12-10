@@ -106,7 +106,7 @@ func reserveTableFromListSplitScratch(reservation *retainedByteReservation, text
 	return scratchBytes, nil
 }
 
-func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
+func tableFromList(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch)
 	}
@@ -177,7 +177,8 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	published := false
 	defer func() {
 		if !published {
-			outputReservation.Release()
+			releaseReservationAndJoin(outputReservation, "Table.FromList output reservation release", &resultErr)
+			if resultErr != nil { result = Value{} }
 		}
 	}()
 	var activeSplitScratchBytes int64
