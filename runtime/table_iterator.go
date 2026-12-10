@@ -1747,11 +1747,13 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 }
 
 func (it *projectDistinctTableIterator) fail(err error) error {
-	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.Close()
+	if it.closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr))
+	}
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return err
+	return errors.Join(err, it.distinct.resourceReleaseErr)
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -1784,7 +1786,9 @@ func (it *projectDistinctTableIterator) Close() error {
 	resourceErr := it.distinct.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		it.terminalErr = errors.Join(baseErr, resourceErr)
+		// A reservation refund is retryable cleanup state, not a terminal
+		// operation error. Keep it out of terminalErr so a successful retry
+		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
 		return errors.Join(baseErr, resourceErr)
 	}
@@ -1878,7 +1882,9 @@ func (it *distinctTableIterator) Close() error {
 	resourceErr := it.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		it.terminalErr = errors.Join(baseErr, resourceErr)
+		// A reservation refund is retryable cleanup state, not a terminal
+		// operation error. Keep it out of terminalErr so a successful retry
+		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
 		return errors.Join(baseErr, resourceErr)
 	}
