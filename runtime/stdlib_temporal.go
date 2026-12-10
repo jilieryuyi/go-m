@@ -202,6 +202,9 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 			secondNanos:=nanos.Num().Int64()
 			if secondNanos<0||secondNanos>=60_000_000_000{return Value{},fmt.Errorf("%s: Second must be in [0,60)",name)}
 			second:=int(secondNanos/1_000_000_000); nano:=int(secondNanos%1_000_000_000)
+			if kind != TemporalTime {
+				if parts["Hour"] < 0 || parts["Hour"] > 23 || parts["Minute"] < 0 || parts["Minute"] > 59 { return Value{}, fmt.Errorf("%s: invalid hour or minute", name) }
+			}
 			var result Temporal
 			switch kind {
 			case TemporalTime:
