@@ -116,7 +116,27 @@ func NewEvaluationContextWithExecutionLimitsAndWork(hostContext context.Context,
 // for the lifetime of the evaluation and is inherited by every nested native
 // call that receives this context.
 func NewEvaluationContextWithTemporalConversionContext(hostContext context.Context, temporalContext TemporalConversionContext) *EvaluationContext {
-	result := NewEvaluationContextWithContext(hostContext)
+	return NewEvaluationContextWithExecutionLimitsAndWorkAndTemporalConversionContext(
+		hostContext,
+		DefaultEvaluationRowLimit,
+		DefaultEvaluationByteLimit,
+		DefaultEvaluationDepthLimit,
+		DefaultEvaluationWorkLimit,
+		temporalContext,
+	)
+}
+
+// NewEvaluationContextWithExecutionLimitsAndWorkAndTemporalConversionContext
+// combines the host's resource limits with an explicit temporal conversion
+// policy. Non-positive limits retain the standard safe defaults.
+func NewEvaluationContextWithExecutionLimitsAndWorkAndTemporalConversionContext(
+	hostContext context.Context,
+	maxRows, maxBytes int64,
+	maxDepth int,
+	maxWork int64,
+	temporalContext TemporalConversionContext,
+) *EvaluationContext {
+	result := NewEvaluationContextWithExecutionLimitsAndWork(hostContext, maxRows, maxBytes, maxDepth, maxWork)
 	result.temporalConversionContext = temporalContext
 	return result
 }
