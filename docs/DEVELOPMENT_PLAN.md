@@ -2519,6 +2519,7 @@ P10-1952 follow-up:
 - [x] Add deterministic coverage proving aggregation Result and accumulator Close failures are both preserved.
 - [x] Add deterministic coverage proving aggregation Result, accumulator Close, and source iterator Close failures are all preserved together.
 - [x] Verify aggregation Result, accumulator Close, and source iterator Close triple-failure joining, exactly-once cleanup, and working-set refund.
+- [x] Recover source iterator Close panics through the shared safe-close boundary; ensure accumulator and working-set cleanup still complete.
 - [ ] Continue auditing Group cancellation and partial factory ownership boundaries.
 - [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and repeated Close retry behavior for remaining gaps.
 - [ ] Add fault-injection tests for any newly identified gaps without changing callback invocation guarantees.
