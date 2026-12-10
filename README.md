@@ -1,3 +1,4 @@
+- [P10-2059 — Retry after a partial Table iterator open](docs/P10-2059.md)
 - [P10-2058 — Preserve buffered Table equality rows across transient peer errors](docs/P10-2058.md)
 - [P10-2057 — Nested generated Table equality short-circuit cleanup](docs/P10-2057.md)
 - [P10-2056 — Restore actionable CI evidence before interpreting failures](docs/P10-2056.md)
