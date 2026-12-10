@@ -225,6 +225,31 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 			return TemporalValue(result)
 		}}
 	}
+	timeComponent := func(name string, component func(time.Time) *big.Rat) *NativeFunction {
+		return stdlibFunction("Time."+name, []string{"time"}, nil, func(a []Value, _ *EvaluationContext) (Value,error) {
+			value,ok:=a[0].Temporal(); if !ok || value.Kind()!=TemporalTime { return Value{},fmt.Errorf("Time.%s: expected time",name) }
+			t,_:=value.Time(); return NumberValue(component(t)),nil
+		})
+	}
+	dateTimePart := func(name string, kind TemporalKind, component func(time.Time) *big.Rat) *NativeFunction {
+		return stdlibFunction(name, []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value,error) {
+			value,ok:=a[0].Temporal(); if !ok || value.Kind()!=kind { return Value{},fmt.Errorf("%s: unexpected temporal kind",name) }
+			t,_:=value.Time(); return NumberValue(component(t)),nil
+		})
+	}
+	wholePart := func(v int) *big.Rat { return new(big.Rat).SetInt64(int64(v)) }
+	secondPart := func(t time.Time) *big.Rat { return new(big.Rat).SetFrac(big.NewInt(int64(t.Second())*1_000_000_000+int64(t.Nanosecond())),big.NewInt(1_000_000_000)) }
+	datePart := func(t time.Time) *big.Rat { return wholePart(t.Year()*10000+int(t.Month())*100+t.Day()) }
+	timePart := func(t time.Time) *big.Rat { return new(big.Rat).SetFrac(big.NewInt(int64(t.Hour()*3600+t.Minute()*60+t.Second())*1_000_000_000+int64(t.Nanosecond())),big.NewInt(86_400_000_000_000)) }
+	zonePart := func(t time.Time) (int,int) { _,offset:=t.Zone(); minutes:=offset/60; return minutes/60, minutes%60 }
+	toUTC := stdlibFunction("DateTimeZone.ToUtc", []string{"datetimezone"}, nil, func(a []Value,_ *EvaluationContext)(Value,error){
+		value,ok:=a[0].Temporal();if !ok||value.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
+		t,_:=value.Time(); result,err:=NewDateTimeZone(t.UTC());if err!=nil{return Value{},err};return TemporalValue(result)
+	})
+	toLocal := stdlibFunction("DateTimeZone.ToLocal", []string{"datetimezone"}, nil, func(a []Value,_ *EvaluationContext)(Value,error){
+		value,ok:=a[0].Temporal();if !ok||value.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
+		t,_:=value.Time(); result,err:=NewDateTimeZone(t.In(time.Local));if err!=nil{return Value{},err};return TemporalValue(result)
+	})
 	timeFields:=[]string{"Hour","Minute","Second"}
 	dateTimeFields:=[]string{"Year","Month","Day","Hour","Minute","Second"}
 	dateTimeZoneFields:=[]string{"Year","Month","Day","Hour","Minute","Second","ZoneHours","ZoneMinutes"}
@@ -336,9 +361,9 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 	}
 	return map[string][]*NativeFunction{
 		"Date": append([]*NativeFunction{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")}, dateFunctions...),
-		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd, temporalRecord("Time.ToRecord",TemporalTime,timeFields), temporalFromRecord("Time.FromRecord",TemporalTime,timeFields)},
-		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone, temporalRecord("DateTime.ToRecord",TemporalDateTime,dateTimeFields), temporalFromRecord("DateTime.FromRecord",TemporalDateTime,dateTimeFields)},
-		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone, temporalRecord("DateTimeZone.ToRecord",TemporalDateTimeZone,dateTimeZoneFields), temporalFromRecord("DateTimeZone.FromRecord",TemporalDateTimeZone,dateTimeZoneFields)},
+		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd, timeComponent("Hour",func(t time.Time)*big.Rat{return wholePart(t.Hour())}), timeComponent("Minute",func(t time.Time)*big.Rat{return wholePart(t.Minute())}), timeComponent("Second",secondPart), temporalRecord("Time.ToRecord",TemporalTime,timeFields), temporalFromRecord("Time.FromRecord",TemporalTime,timeFields)},
+		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone, dateTimePart("DateTime.Date",TemporalDateTime,datePart), dateTimePart("DateTime.Time",TemporalDateTime,timePart), temporalRecord("DateTime.ToRecord",TemporalDateTime,dateTimeFields), temporalFromRecord("DateTime.FromRecord",TemporalDateTime,dateTimeFields)},
+		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone,toUTC,toLocal, dateTimePart("DateTimeZone.Date",TemporalDateTimeZone,datePart), dateTimePart("DateTimeZone.Time",TemporalDateTimeZone,timePart), dateTimePart("DateTimeZone.ZoneHours",TemporalDateTimeZone,func(t time.Time)*big.Rat{h,_:=zonePart(t);return wholePart(h)}), dateTimePart("DateTimeZone.ZoneMinutes",TemporalDateTimeZone,func(t time.Time)*big.Rat{_,m:=zonePart(t);return wholePart(m)}), temporalRecord("DateTimeZone.ToRecord",TemporalDateTimeZone,dateTimeZoneFields), temporalFromRecord("DateTimeZone.FromRecord",TemporalDateTimeZone,dateTimeZoneFields)},
 		"Duration":durationFunctions,
 	}
 }
