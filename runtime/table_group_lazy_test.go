@@ -1094,3 +1094,82 @@ func TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels(t *testing.T) {
 		t.Fatal("outer Group retained Join after cleanup completed")
 	}
 }
+
+type stagedFailureGroupEqualityCursor struct {
+	calls int
+	failures []error
+	pending bool
+}
+
+func (it *stagedFailureGroupEqualityCursor) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *stagedFailureGroupEqualityCursor) Close() error {
+	it.calls++
+	if it.calls <= len(it.failures) {
+		it.pending = true
+		return it.failures[it.calls-1]
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *stagedFailureGroupEqualityCursor) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestGroupJoinGroupCleanupRetainsOwnershipAcrossRepeatedFailures(t *testing.T) {
+	firstFailure := errors.New("first cleanup retry failed")
+	secondFailure := errors.New("second cleanup retry failed")
+	leaf := &stagedFailureGroupEqualityCursor{
+		failures: []error{firstFailure, secondFailure},
+	}
+	innerGroup := &localGroupStreamingIterator{
+		candidateEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: leaf}},
+		},
+	}
+	join := &streamJoinIterator{
+		pendingEquality: &valueEqualityState{
+			pending: []valueEqualityPair{{leftTableIterator: innerGroup}},
+		},
+	}
+	outerGroup := &localGroupStreamingIterator{inner: join}
+
+	for attempt, wantErr := range []error{firstFailure, secondFailure} {
+		err := outerGroup.Close()
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("Close attempt %d error = %v, want %v", attempt+1, err, wantErr)
+		}
+		if leaf.calls != attempt+1 || !leaf.pending {
+			t.Fatalf("after attempt %d: leaf calls=%d pending=%v, want %d and true",
+				attempt+1, leaf.calls, leaf.pending, attempt+1)
+		}
+		if innerGroup.candidateEquality == nil || !innerGroup.candidateEquality.hasPendingCleanup() {
+			t.Fatalf("inner Group lost cleanup ownership after attempt %d", attempt+1)
+		}
+		if join.pendingEquality == nil || !join.pendingEquality.hasPendingCleanup() {
+			t.Fatalf("Join lost cleanup ownership after attempt %d", attempt+1)
+		}
+		if outerGroup.inner == nil || !outerGroup.tableIteratorCleanupPending() {
+			t.Fatalf("outer Group lost cleanup ownership after attempt %d", attempt+1)
+		}
+	}
+
+	if err := outerGroup.Close(); err != nil {
+		t.Fatalf("third Close attempt = %v, want successful cleanup", err)
+	}
+	if leaf.calls != 3 || leaf.pending {
+		t.Fatalf("after successful retry: leaf calls=%d pending=%v, want 3 and false", leaf.calls, leaf.pending)
+	}
+	if innerGroup.candidateEquality != nil || join.pendingEquality != nil || outerGroup.inner != nil {
+		t.Fatal("nested owners remain after the third cleanup attempt succeeds")
+	}
+	if err := outerGroup.Close(); err != nil {
+		t.Fatalf("idempotent Close after cleanup = %v", err)
+	}
+	if leaf.calls != 3 {
+		t.Fatalf("idempotent Close repeated leaf cleanup: calls=%d, want 3", leaf.calls)
+	}
+}
