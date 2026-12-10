@@ -1,3 +1,19 @@
+## P10-2055 — Generated List → Table equality resume chain
+
+Added `runtime/evaluator_value_equality_generator_table_chain_test.go` with `TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain`.
+
+The test builds two levels of generated Lists whose leaf values are independent lazy Tables. The left Table iterator cancels the host context after yielding its first row; the right iterator observes cancellation before yielding. A fresh EvaluationContext resumes the same Equality state.
+
+Assertions cover:
+- Both outer and inner generator callbacks execute exactly once per side; successful generated values are not recomputed after cancellation.
+- Both Table cursors remain owned during transient cancellation.
+- The already-buffered left row is not read again on resume.
+- Both Table cursors close exactly once at successful completion.
+- Equality's retained frame reservation is released.
+
+This is an integration-coverage change, not a production fix. The inspected Equality state already preserves generated List values and the per-side Table row buffer across retryable context cancellation.
+
+Local Go tests, race detection, and vet have not been executed in this session. CI status is recorded separately.
 P10-2054 CI follow-up: Actions run 48524698152 (for the initial regression-test commit) and 48524866575 (after the retained-byte assertion update) both marked all five jobs failed, while every Jobs API entry returned `steps: null`. No runner/step evidence is available, so neither run confirms compilation or test execution. Local Go tests, race detection, and vet remain unexecuted in this session.
 
 ## P10-2054 — Preserve equality read and dual-cleanup failures
