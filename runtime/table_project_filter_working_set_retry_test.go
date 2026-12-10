@@ -25,7 +25,7 @@ func TestProjectFilterRetriesWorkingSetCleanupBeforeReadingNextRow(t *testing.T)
 		workingSet: workingSet,
 	}
 
-	if _, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "cleanup retry") {
+	if _, ok, err := iterator.Next(ctx); ok || err == nil || !errors.Is(err, ErrTableWorkingSetCleanup) || !strings.Contains(err.Error(), "cleanup retry") {
 		t.Fatalf("first Next() = (ok=%v, err=%v), want retryable workspace cleanup error", ok, err)
 	}
 	if iterator.workingSet != workingSet {
@@ -125,5 +125,40 @@ func TestFilterProjectCloseReportsRetryableWorkingSetCleanupSentinel(t *testing.
 	}
 	if inner.closeCalls != 1 {
 		t.Fatalf("upstream Close calls=%d, want 1", inner.closeCalls)
+	}
+}
+
+
+func TestFilterProjectRetriesWorkingSetCleanupBeforeReadingNextRow(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
+	inner := &matchingRowsTestIterator{rows: []Value{row}}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := newTableWorkingSet(ctx)
+	if err := workingSet.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(64) {
+		t.Fatal("failed to inject byte-accounting inconsistency")
+	}
+	iterator := &filterProjectTableIterator{inner: inner, workingSet: workingSet}
+
+	if _, ok, err := iterator.Next(ctx); ok || err == nil ||
+		!errors.Is(err, ErrTableWorkingSetCleanup) || !strings.Contains(err.Error(), "cleanup retry") {
+		t.Fatalf("first Next=(ok=%t, err=%v), want retryable cleanup sentinel", ok, err)
+	}
+	if iterator.workingSet != workingSet || inner.index != 0 {
+		t.Fatalf("failed cleanup lost owner or advanced source: owner=%p index=%d", iterator.workingSet, inner.index)
+	}
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("repair byte accounting: %v", err)
+	}
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("Next after repair=(ok=%t, err=%v), want row", ok, err)
+	}
+	if iterator.workingSet != nil {
+		t.Fatal("successful retry retained working-set owner")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
