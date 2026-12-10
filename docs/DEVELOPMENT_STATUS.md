@@ -1,3 +1,5 @@
+P10-2103 CI follow-up: latest push run `48659814722` failed all five jobs with `runner_id=0` and zero executed steps. Go tests and analysis did not start; this does not establish a source-level test failure or success. Details: `docs/P10-2103.md`.
+
 P10-2103: `Number.ToText` now supports `F` fixed-point and `N` grouped-number formats, defaulting to two fractional digits and accepting precision 0–99. Formatting uses exact rational midpoint-to-even rounding and culture-specific separators. Added tests for precision, ties, grouping, invalid formats, and zero. Details: `docs/P10-2103.md`.
 
 P10-2102 CI follow-up: latest push run `48659260808` failed all five jobs with `runner_id=0` and zero executed steps. Go tests and analysis did not start; no source-level failure or passing result can be inferred. Details: `docs/P10-2102.md`.
