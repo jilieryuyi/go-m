@@ -170,6 +170,47 @@ func (c *EvaluationContext) consumeBytes(count int64) error {
 	return nil
 }
 
+// transferBytesTo atomically moves an existing byte charge between evaluation
+// contexts. A package-level gate serializes cross-context lock acquisition so
+// concurrent A->B and B->A transfers cannot deadlock.
+var evaluationContextTransferMu sync.Mutex
+
+func (c *EvaluationContext) transferBytesTo(destination *EvaluationContext, count int64) error {
+	if count < 0 {
+		return fmt.Errorf("negative byte resource transfer: %d", count)
+	}
+	if count == 0 || c == destination {
+		return nil
+	}
+	if c == nil || destination == nil {
+		return ErrEvaluationByteLimit
+	}
+	if err := destination.HostContext().Err(); err != nil {
+		return err
+	}
+
+	evaluationContextTransferMu.Lock()
+	defer evaluationContextTransferMu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	destination.mu.Lock()
+	defer destination.mu.Unlock()
+
+	if count > c.bytesUsed {
+		return fmt.Errorf("source evaluation context byte balance %d is smaller than transfer %d", c.bytesUsed, count)
+	}
+	limit := destination.maxBytes
+	if limit <= 0 {
+		limit = DefaultEvaluationByteLimit
+	}
+	if count > limit-destination.bytesUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested transfer %d", ErrEvaluationByteLimit, limit, destination.bytesUsed, count)
+	}
+	c.bytesUsed -= count
+	destination.bytesUsed += count
+	return nil
+}
+
 // releaseBytes returns a previously reserved retained-resource estimate when
 // the allocation transaction is abandoned before publishing its state.
 func (c *EvaluationContext) releaseBytes(count int64) bool {
