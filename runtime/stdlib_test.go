@@ -1680,3 +1680,62 @@ func TestEvaluationContextDefaultsTemporalPolicyToUTC(t *testing.T) {
 		t.Fatalf("default temporal location = %q, want UTC", got)
 	}
 }
+
+
+func TestDateTimeZoneFromSupportsNumericSerialAndCultureText(t *testing.T) {
+	location := time.FixedZone("UTC+05:30", 5*60*60+30*60)
+	context := NewEvaluationContextWithTemporalConversionContext(nil, NewTemporalConversionContext(location))
+
+	numeric := evalWithStandardLibraryContext(t, `DateTimeZone.From(1.5)`, context)
+	numericTemporal, ok := numeric.Temporal()
+	if !ok { t.Fatalf("DateTimeZone.From(number) returned %s", numeric.Kind()) }
+	if got, want := numericTemporal.String(), "1899-12-31T12:00:00+05:30"; got != want {
+		t.Fatalf("DateTimeZone.From(1.5) = %s, want %s", got, want)
+	}
+
+	localized := evalWithStandardLibraryContext(t,
+		`DateTimeZone.From("29.02.2024 12:34:56", "de-DE")`, context)
+	localizedTemporal, ok := localized.Temporal()
+	if !ok { t.Fatalf("DateTimeZone.From(text, culture) returned %s", localized.Kind()) }
+	if got, want := localizedTemporal.String(), "2024-02-29T12:34:56+05:30"; got != want {
+		t.Fatalf("DateTimeZone.From localized text = %s, want %s", got, want)
+	}
+
+	explicit := evalWithStandardLibraryContext(t,
+		`DateTimeZone.From("2024-02-29T12:34:56-04:00", "de-DE")`, context)
+	explicitTemporal, ok := explicit.Temporal()
+	if !ok { t.Fatalf("DateTimeZone.From(explicit offset) returned %s", explicit.Kind()) }
+	if got, want := explicitTemporal.String(), "2024-02-29T12:34:56-04:00"; got != want {
+		t.Fatalf("DateTimeZone.From explicit offset = %s, want %s", got, want)
+	}
+}
+
+func TestDateTimeFromDateTimeZoneUsesEvaluationLocalZone(t *testing.T) {
+	location := time.FixedZone("UTC-03", -3*60*60)
+	context := NewEvaluationContextWithTemporalConversionContext(nil, NewTemporalConversionContext(location))
+	value := evalWithStandardLibraryContext(t,
+		`DateTime.From(DateTimeZone.FromText("2024-06-01T12:00:00+08:00"))`, context)
+	temporal, ok := value.Temporal()
+	if !ok || temporal.Kind() != TemporalDateTime {
+		t.Fatalf("DateTime.From(DateTimeZone) returned %s", value.Kind())
+	}
+	if got, want := temporal.String(), "2024-06-01T01:00:00"; got != want {
+		t.Fatalf("DateTime.From(DateTimeZone) = %s, want %s", got, want)
+	}
+}
+
+func TestDateTimeZoneFromRejectsInvalidNumericSerialAndCulture(t *testing.T) {
+	for _, source := range []string{
+		`DateTimeZone.From(3000000)`,
+		`DateTimeZone.From("29.02.2024 12:34:56", "xx-YY")`,
+		`DateTimeZone.From("29.02.2024 12:34:56", 1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s unexpectedly succeeded", source)
+		}
+	}
+}
