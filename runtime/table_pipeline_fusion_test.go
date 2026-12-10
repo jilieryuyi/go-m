@@ -282,3 +282,33 @@ func assertFusionCloseRetries(t *testing.T, closeFn func() error, pending func()
 		t.Fatalf("idempotent Close replayed child callback: %d", child.calls)
 	}
 }
+
+func TestFusedDistinctClosePreservesIndependentOperationAndChildCauses(t *testing.T) {
+	operationErr := errors.New("P10-1989 fused operation failure")
+	childErr := errors.New("P10-1989 fused child cleanup failure")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator { return &filterProjectDistinctTableIterator{inner: child} }},
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator { return &filterThenProjectDistinctTableIterator{inner: child} }},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p1988FusionRetryCloseIterator{failures: 1, cause: childErr}
+			iterator := builder.build(child)
+			var got error
+			switch it := iterator.(type) {
+			case *filterProjectDistinctTableIterator: got = it.fail(operationErr)
+			case *filterThenProjectDistinctTableIterator: got = it.fail(operationErr)
+			}
+			for _, cause := range []error{operationErr, childErr} {
+				if !errors.Is(got, cause) { t.Fatalf("failure=%v, missing cause %v", got, cause) }
+				if count := strings.Count(got.Error(), cause.Error()); count != 1 { t.Fatalf("cause %q appears %d times: %v", cause, count, got) }
+			}
+			if !iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() { t.Fatal("pending child ownership was lost") }
+			if retryErr := iterator.Close(); !errors.Is(retryErr, operationErr) || !errors.Is(retryErr, childErr) { t.Fatalf("retry Close=%v, want both historical causes", retryErr) }
+			if child.calls != 2 || iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() { t.Fatalf("cleanup calls=%d pending=%t", child.calls, iterator.(tableIteratorCleanupState).tableIteratorCleanupPending()) }
+		})
+	}
+}
