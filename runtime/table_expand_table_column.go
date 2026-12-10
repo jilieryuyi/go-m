@@ -31,12 +31,23 @@ type expandTableColumnIterator struct {
 	nestedCloseErr error
 	outerCloseErr error
 	terminalErr error
+	workingSet *tableWorkingSet
+	workingSetReleaseErr error
 }
 
-func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value, resultOK bool, resultErr error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	// A previous output row may have failed to refund its temporary working
+	// set. Retry that exact owner before touching the nested cursor or row.
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("Table.ExpandTableColumn working set cleanup retry: %w", err)
+		}
+		it.workingSet = nil
+		it.workingSetReleaseErr = nil
+	}
 	for {
 		if it.nested != nil {
 			if !it.hasPendingNestedRow {
@@ -69,8 +80,25 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			// ephemeral: Materialize separately accounts the retained output row.
 			// Reserve before asking lazy records to allocate their field slices.
 			workingSet := newTableWorkingSet(ctx)
-			// Release even if a later reservation fails before field allocation.
-			defer workingSet.Release()
+			it.workingSet = workingSet
+			// Retain ownership if the refund fails. If the output was otherwise
+			// ready, restore its pending nested row so retry cannot skip it.
+			defer func() {
+				if releaseErr := workingSet.Release(); releaseErr != nil {
+					cleanupErr := fmt.Errorf("Table.ExpandTableColumn working set cleanup: %w", releaseErr)
+					it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+					if resultErr == nil { resultErr = cleanupErr } else { resultErr = errors.Join(resultErr, cleanupErr) }
+					if resultOK {
+						it.pendingNestedRow = nestedRow
+						it.hasPendingNestedRow = true
+					}
+					result = Value{}
+					resultOK = false
+				} else {
+					it.workingSet = nil
+					it.workingSetReleaseErr = nil
+				}
+			}()
 			if err := workingSet.Reserve(48); err != nil {
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn working set: %w", err))
 			}
@@ -208,7 +236,7 @@ func (it *expandTableColumnIterator) finish(err error) error {
 }
 
 func (it *expandTableColumnIterator) tableIteratorCleanupPending() bool {
-	return it.nested != nil || it.outer != nil
+	return it.workingSet != nil || it.nested != nil || it.outer != nil
 }
 
 // closeOwnedIterator preserves an iterator whose Close failed while cleanup
@@ -273,19 +301,29 @@ func (it *expandTableColumnIterator) Close() error {
 		it.columnOptional = false
 	}
 
-	// Attempt both owners independently. One failed refund/Close must never
-	// prevent the other iterator from releasing its resources.
+	// Attempt every owner independently. One failed refund/Close must never
+	// prevent another resource or iterator from releasing its resources.
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr,
+				fmt.Errorf("Table.ExpandTableColumn working set close cleanup: %w", err))
+		} else {
+			it.workingSet = nil
+			it.workingSetReleaseErr = nil
+		}
+	}
 	_ = it.closeNested()
 	_ = it.closeOuter()
 
-	var nestedErr, outerErr error
+	var workingSetErr, nestedErr, outerErr error
+	if it.workingSetReleaseErr != nil { workingSetErr = it.workingSetReleaseErr }
 	if it.nestedCloseErr != nil {
 		nestedErr = fmt.Errorf("nested iterator close: %w", it.nestedCloseErr)
 	}
 	if it.outerCloseErr != nil {
 		outerErr = fmt.Errorf("outer iterator close: %w", it.outerCloseErr)
 	}
-	it.closeErr = errors.Join(nestedErr, outerErr)
+	it.closeErr = errors.Join(workingSetErr, nestedErr, outerErr)
 	return it.closeErr
 }
 
