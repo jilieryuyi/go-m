@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"unsafe"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestBudgetedThreeArgumentHostCallbackErrorRetainsArgumentAccounting(t *testing.T) {
