@@ -2868,3 +2868,16 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Confirm the jobs have no step records and no runner identifiers.
 - [ ] Obtain usable runner/job logs or a workflow attempt with actual steps.
 - [ ] Validate the new generated List/Table regression and full suite once a runner executes.
+
+
+## P10-2051 — Mixed nested equality cleanup matrix
+
+- [x] Exercise three nested equality frames with six independently owned Table cursors.
+- [x] Cover all 62 mixed completed-diagnostic/retryable ownership masks deterministically.
+- [x] Verify independent cleanup errors are aggregated.
+- [x] Verify completed resources detach and are never replayed.
+- [x] Verify pending resources remain attached until successful retry.
+- [x] Verify reservation retention/refund and idempotent repeated Close.
+- [ ] Run focused equality cleanup tests and full Go test suite.
+- [ ] Run race detector and vet when a runner is available.
+- [ ] Continue investigating Actions jobs that fail before step records are created.
