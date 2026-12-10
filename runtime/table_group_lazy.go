@@ -66,8 +66,6 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 		started := time.Now()
 		defer func() { stats.addOperatorElapsedAtNode("Group", nodeID, time.Since(started)) }()
 	}
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if err := it.initialize(context); err != nil {
 		// A context-scoped failure leaves the repeatable plan available for a
 		// fresh evaluation context. Permanent failures terminate this iterator:
@@ -611,7 +609,6 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		started := time.Now()
 		defer func() { stats.addOperatorElapsedAtNode("Group", nodeID, time.Since(started)) }()
 	}
-	if context == nil { context = NewEvaluationContext() }
 	defer func() {
 		// All context-scoped failures preserve the active group, lookahead row,
 		// comparison cursor, and completed aggregation checkpoints. A caller may
