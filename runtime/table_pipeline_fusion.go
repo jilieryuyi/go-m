@@ -137,7 +137,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	resourceErr := it.distinct.releaseState()
 	if resourceErr != nil {
 		it.terminalErr = errors.Join(it.closeErr, resourceErr)
-		it.cleanupTerminal = it.closeErr == nil
+		it.cleanupTerminal = it.cleanupTerminal || (it.terminalErr == nil && it.closeErr == nil)
 	} else if it.cleanupTerminal {
 		// Clear only the terminal error created by a failed local refund.
 		// Permanent source/predicate errors installed by fail must survive.
@@ -281,7 +281,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	resourceErr := it.distinct.releaseState()
 	if resourceErr != nil {
 		it.terminalErr = errors.Join(it.closeErr, resourceErr)
-		it.cleanupTerminal = it.closeErr == nil
+		it.cleanupTerminal = it.cleanupTerminal || (it.terminalErr == nil && it.closeErr == nil)
 	} else if it.cleanupTerminal {
 		// Clear only the terminal error created by a failed local refund.
 		// Permanent source/predicate errors installed by fail must survive.
