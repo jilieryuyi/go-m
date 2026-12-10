@@ -974,3 +974,12 @@ Separated `streamJoinIterator`'s permanent upstream Close/terminal errors from r
 
 
 P10-1960 follow-up: Join tail-release errors are now treated as retryable cleanup rather than permanent execution errors. The close path retries the still-live reservation owners and rebuilds the current cleanup result from those owners, avoiding stale `resourceCleanupErr` values after successful refunds. Regression coverage also verifies that a recovered tail-release failure does not remain in `terminalErr`.
+
+
+## P10-1961 — Join cleanup ownership matrix and one-shot source Close
+
+Expanded the streaming Join cleanup matrix across all five independently owned reservations: materialized build snapshot, fallback probe-key cache, pending output, hash index, and match tracking. The regression injects two independent refund failures, verifies all later owners are still released, repairs both ledgers, and verifies the retry touches only the two retained owners. It also checks that all reservation balances reach zero and the upstream Close callback is not replayed.
+
+Clarified the source-iterator fixture contract for a Close callback that returns a historical diagnostic after cleanup has completed: its tableIteratorCleanupPending() reports false. Join must retain the diagnostic while dropping the completed child handle, so a later local reservation-refund retry cannot invoke the one-shot source callback again. This preserves the distinction between a persistent close error and still-pending child cleanup.
+
+Validation is pending. No local Go test, race, or vet pass is claimed; GitHub Actions results must be inspected separately.
