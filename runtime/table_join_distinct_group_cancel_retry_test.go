@@ -38,8 +38,11 @@ func TestJoinDistinctGroupRetainsAggregationAcrossCancellation(t *testing.T) {
 				if countErr != nil {
 					return Value{}, countErr
 				}
-				if aggregationCalls == 1 {
+				switch aggregationCalls {
+				case 1:
 					cancel()
+				case 2:
+					secondCancel()
 				}
 				return NumberFromInt64(int64(count)), nil
 			},
@@ -232,6 +235,8 @@ func TestJoinDistinctGroupRecoversAcrossCancellationAndBudgetFailure(t *testing.
 	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
 	cancelHost, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	secondHost, secondCancel := context.WithCancel(context.Background())
+	defer secondCancel()
 
 	aggregationCalls := 0
 	aggregation := TableAggregation{
@@ -274,7 +279,6 @@ func TestJoinDistinctGroupRecoversAcrossCancellationAndBudgetFailure(t *testing.
 	}
 	defer iterator.Close()
 
-	origin := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelHost)); ok ||
 		!errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled Next=(%t,%v), want context cancellation", ok, err)
@@ -308,20 +312,24 @@ func TestJoinDistinctGroupRecoversAcrossCancellationAndBudgetFailure(t *testing.
 		t.Fatalf("successful retry replayed aggregation: calls=%d, want 1", aggregationCalls)
 	}
 
-	secondHost, secondCancel := context.WithCancel(context.Background())
-	defer secondCancel()
 	secondContext := NewEvaluationContextWithContext(secondHost)
 	// The callback for South completes and cancellation is observed before
-	// publication. It must remain checkpointed independently of North.
-	second, ok, err := iterator.Next(secondContext)
+	// publication. Its result must remain checkpointed for the next retry.
+	if _, ok, err := iterator.Next(secondContext); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled South attempt=(%t,%v), want context cancellation", ok, err)
+	}
+	if aggregationCalls != 2 {
+		t.Fatalf("aggregation calls after South cancellation=%d, want 2", aggregationCalls)
+	}
+	second, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("second group=(%t,%v), want South", ok, err)
+		t.Fatalf("South retry=(%t,%v), want South", ok, err)
 	}
 	if region, found := second.Field("region"); !found || region.String() != `"South"` {
 		t.Fatalf("second region=%v found=%t, want South", region, found)
 	}
 	if aggregationCalls != 2 {
-		t.Fatalf("aggregation calls after South=%d, want 2", aggregationCalls)
+		t.Fatalf("South retry replayed aggregation: calls=%d, want 2", aggregationCalls)
 	}
 
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
@@ -333,8 +341,5 @@ func TestJoinDistinctGroupRecoversAcrossCancellationAndBudgetFailure(t *testing.
 	}
 	if got := tooSmall.BytesConsumed(); got != 0 {
 		t.Fatalf("undersized context final charge=%d, want 0", got)
-	}
-	if got := origin.BytesConsumed(); got != 0 {
-		t.Fatalf("origin context final charge=%d, want 0", got)
 	}
 }
