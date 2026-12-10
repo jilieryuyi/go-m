@@ -2493,3 +2493,10 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add fault-injection coverage for pending-output reservation cleanup.
 - [ ] Audit right-tail release and all remaining local reservation rollback paths.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+
+
+P10-1952 follow-up:
+- [x] Audit right-tail snapshot and match-tracking release failures.
+- [x] Preserve owners from probe-key cancellation rollback.
+- [x] Preserve local index-build rollback owners and retry before rebuild.
+- [x] Scan runtime/table_join_stream.go for ignored .Release() calls; none remain as bare unchecked calls.
