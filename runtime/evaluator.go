@@ -560,7 +560,8 @@ func (state *valueEqualityState) Close() error {
 
 func (state *valueEqualityState) finish(equal bool) {
 	closeErr := state.Close()
-	state.terminalErr = errors.Join(state.terminalErr, state.cleanupErr, closeErr)
+	state.terminalErr = appendTableIteratorCloseError(state.terminalErr, state.cleanupErr)
+	state.terminalErr = appendTableIteratorCloseError(state.terminalErr, closeErr)
 	state.cleanupErr = nil
 	state.done = true
 	state.equal = equal && state.terminalErr == nil
@@ -593,7 +594,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		// retry failure so a later successful Close does not erase a resource
 		// error observed while unwinding the terminal state.
 		closeErr := state.Close()
-		state.terminalErr = errors.Join(state.terminalErr, closeErr)
+		state.terminalErr = appendTableIteratorCloseError(state.terminalErr, closeErr)
 		return false, state.terminalErr
 	}
 	if state.done {
