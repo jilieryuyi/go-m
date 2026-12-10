@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"strings"
-	"testing"
+	"testing"\n\t"time"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -1637,5 +1637,46 @@ func TestStandardLibraryDateTimeZoneFromUsesDeterministicDefaultContext(t *testi
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
+	}
+}
+
+
+func evalWithStandardLibraryContext(t *testing.T, source string, context *EvaluationContext) Value {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	value, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, context)
+	if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+	return value
+}
+
+func TestTemporalIntrinsicsUseEvaluationConversionContext(t *testing.T) {
+	plusFiveThirty := time.FixedZone("UTC+05:30", 5*60*60+30*60)
+	context := NewEvaluationContextWithTemporalConversionContext(nil, NewTemporalConversionContext(plusFiveThirty))
+	fromDateTime := evalWithStandardLibraryContext(t,
+		`DateTimeZone.From(DateTime.FromText("2024-06-01 12:34:56"))`, context)
+	zoned, ok := fromDateTime.Temporal()
+	if !ok { t.Fatalf("DateTimeZone.From returned %s", fromDateTime.Kind()) }
+	if got, want := zoned.String(), "2024-06-01T12:34:56+05:30"; got != want {
+		t.Fatalf("DateTimeZone.From with evaluation context = %s, want %s", got, want)
+	}
+
+	minusThree := time.FixedZone("UTC-03", -3*60*60)
+	context = NewEvaluationContextWithTemporalConversionContext(nil, NewTemporalConversionContext(minusThree))
+	toLocal := evalWithStandardLibraryContext(t,
+		`DateTimeZone.ToLocal(DateTimeZone.FromText("2024-06-01T12:00:00Z"))`, context)
+	local, ok := toLocal.Temporal()
+	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %s", toLocal.Kind()) }
+	if got, want := local.String(), "2024-06-01T09:00:00-03:00"; got != want {
+		t.Fatalf("DateTimeZone.ToLocal with evaluation context = %s, want %s", got, want)
+	}
+}
+
+func TestEvaluationContextDefaultsTemporalPolicyToUTC(t *testing.T) {
+	context := NewEvaluationContext()
+	if got := context.TemporalConversionContext().location().String(); got != "UTC" {
+		t.Fatalf("default temporal location = %q, want UTC", got)
 	}
 }
