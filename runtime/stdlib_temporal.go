@@ -316,6 +316,47 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 			return TemporalValue(result)
 		})
 	}
+	temporalBoundary := func(name string, boundary func(time.Time) time.Time, end bool) *NativeFunction {
+		return stdlibFunctionWithOptional("Date."+name, []string{"dateTime","firstDayOfWeek"}, []int{1}, func(a []Value,_ *EvaluationContext)(Value,error){
+			value,ok:=a[0].Temporal(); if !ok || (value.Kind()!=TemporalDate && value.Kind()!=TemporalDateTime && value.Kind()!=TemporalDateTimeZone) { return Value{},fmt.Errorf("Date.%s: expected date, datetime, or datetimezone",name) }
+			t,_:=value.Time()
+			resultTime:=boundary(t)
+			switch value.Kind() {
+			case TemporalDate:
+				result,err:=NewDate(resultTime.Year(),resultTime.Month(),resultTime.Day());if err!=nil{return Value{},err};return TemporalValue(result)
+			case TemporalDateTime:
+				result,err:=NewDateTime(resultTime);if err!=nil{return Value{},err};return TemporalValue(result)
+			default:
+				result,err:=NewDateTimeZone(resultTime);if err!=nil{return Value{},err};return TemporalValue(result)
+			}
+		})
+	}
+	weekBoundary := func(name string, end bool) *NativeFunction {
+		return stdlibFunctionWithOptional("Date."+name, []string{"dateTime","firstDayOfWeek"}, []int{1}, func(a []Value,_ *EvaluationContext)(Value,error){
+			value,ok:=a[0].Temporal();if !ok || (value.Kind()!=TemporalDate&&value.Kind()!=TemporalDateTime&&value.Kind()!=TemporalDateTimeZone){return Value{},fmt.Errorf("Date.%s: expected date, datetime, or datetimezone",name)}
+			first:=int64(0)
+			if len(a)>1&&a[1].Kind()!=KindNull { n,valid:=a[1].Number();if !valid||!n.IsInt()||!n.Num().IsInt64(){return Value{},fmt.Errorf("Date.%s: firstDayOfWeek must be an integer from 0 to 6",name)};first=n.Num().Int64() }
+			if first<0||first>6{return Value{},fmt.Errorf("Date.%s: firstDayOfWeek must be from 0 to 6",name)}
+			t,_:=value.Time();delta:=(int64(t.Weekday())-first+7)%7
+			start:=time.Date(t.Year(),t.Month(),t.Day(),0,0,0,0,t.Location()).AddDate(0,0,-int(delta))
+			if end { start=start.AddDate(0,0,7).Add(-100*time.Nanosecond) }
+			switch value.Kind() {
+			case TemporalDate:
+				if end { start=time.Date(start.Year(),start.Month(),start.Day(),0,0,0,0,time.UTC) }
+				result,err:=NewDate(start.Year(),start.Month(),start.Day());if err!=nil{return Value{},err};return TemporalValue(result)
+			case TemporalDateTime:
+				result,err:=NewDateTime(start);if err!=nil{return Value{},err};return TemporalValue(result)
+			default:
+				result,err:=NewDateTimeZone(start);if err!=nil{return Value{},err};return TemporalValue(result)
+			}
+		})
+	}
+	startOfWeek:=weekBoundary("StartOfWeek",false)
+	endOfWeek:=weekBoundary("EndOfWeek",true)
+	startOfQuarter:=temporalBoundary("StartOfQuarter",func(t time.Time)time.Time{month:=time.Month(((int(t.Month())-1)/3)*3+1);return time.Date(t.Year(),month,1,0,0,0,0,t.Location())},false)
+	endOfQuarter:=temporalBoundary("EndOfQuarter",func(t time.Time)time.Time{month:=time.Month(((int(t.Month())-1)/3)*3+4);return time.Date(t.Year(),month,1,0,0,0,0,t.Location()).Add(-100*time.Nanosecond)},true)
+	startOfDay:=temporalBoundary("StartOfDay",func(t time.Time)time.Time{return time.Date(t.Year(),t.Month(),t.Day(),0,0,0,0,t.Location())},false)
+	endOfDay:=temporalBoundary("EndOfDay",func(t time.Time)time.Time{return time.Date(t.Year(),t.Month(),t.Day(),0,0,0,0,t.Location()).Add(24*time.Hour-time.Nanosecond*100)},true)
 	startOfMonth := dateBoundary("StartOfMonth", func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC) })
 	endOfMonth := dateBoundary("EndOfMonth", func(t time.Time) time.Time { return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC) })
 	startOfYear := dateBoundary("StartOfYear", func(t time.Time) time.Time { return time.Date(t.Year(), time.January, 1, 0, 0, 0, 0, time.UTC) })
@@ -361,7 +402,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		dayOfWeek,
 	}
 	return map[string][]*NativeFunction{
-		"Date": append([]*NativeFunction{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")}, dateFunctions...),
+		"Date": append([]*NativeFunction{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years"),startOfWeek,endOfWeek,startOfQuarter,endOfQuarter,startOfDay,endOfDay}, dateFunctions...),
 		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd, timeComponent("Hour",func(t time.Time)*big.Rat{return wholePart(t.Hour())}), timeComponent("Minute",func(t time.Time)*big.Rat{return wholePart(t.Minute())}), timeComponent("Second",secondPart), temporalRecord("Time.ToRecord",TemporalTime,timeFields), temporalFromRecord("Time.FromRecord",TemporalTime,timeFields)},
 		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone, dateTimePart("DateTime.Date",TemporalDateTime,dateResult), dateTimePart("DateTime.Time",TemporalDateTime,timeResult), temporalRecord("DateTime.ToRecord",TemporalDateTime,dateTimeFields), temporalFromRecord("DateTime.FromRecord",TemporalDateTime,dateTimeFields)},
 		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone,toUTC,toLocal, dateTimePart("DateTimeZone.Date",TemporalDateTimeZone,dateResult), dateTimePart("DateTimeZone.Time",TemporalDateTimeZone,timeResult), dateTimePart("DateTimeZone.ZoneHours",TemporalDateTimeZone,numberResult(func(t time.Time)*big.Rat{h,_:=zonePart(t);return wholePart(h)})), dateTimePart("DateTimeZone.ZoneMinutes",TemporalDateTimeZone,numberResult(func(t time.Time)*big.Rat{_,m:=zonePart(t);return wholePart(m)})), temporalRecord("DateTimeZone.ToRecord",TemporalDateTimeZone,dateTimeZoneFields), temporalFromRecord("DateTimeZone.FromRecord",TemporalDateTimeZone,dateTimeZoneFields)},
