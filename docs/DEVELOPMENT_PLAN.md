@@ -2542,3 +2542,6 @@ Extended the retryable-cleanup terminal-state fix beyond the two Filter/Project/
 ## P10-1958 follow-up — repeated refund failures
 
 Hardened cleanup-state classification for repeated Close attempts. A second (or later) failed reservation refund must not turn a cleanup-only terminal error into a permanent execution error, while a prior source/predicate terminal error must never be reclassified as cleanup-only. Applied the monotonic classification rule to ordinary Distinct, Project→Distinct, and both Filter/Project/Distinct fused iterators. Regression tests now inject two consecutive failed refunds before repairing the ledger, and verify Next continues to surface the cleanup error until the successful retry returns the iterator to EOF.
+
+
+P10-1958 finalization: fused Distinct Close now returns the post-retry terminal state rather than replaying the pre-retry cleanup-only error. After a successful refund retry, Close returns nil when no permanent source/ execution error remains; permanent errors continue to be returned.
