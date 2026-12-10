@@ -748,3 +748,55 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 		})
 	}
 }
+
+
+type panickingIteratorCleanupProbe struct {
+	closeCalls int
+	closeErr error
+}
+
+func (*panickingIteratorCleanupProbe) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *panickingIteratorCleanupProbe) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func (*panickingIteratorCleanupProbe) tableIteratorCleanupPending() bool {
+	panic("cleanup-state probe failed")
+}
+
+// All iterator wrappers share closeTableIteratorOnce. A panic from the
+// optional cleanup-state contract must not escape that common Close boundary.
+func TestIteratorCloseContainsCleanupStateProbePanic(t *testing.T) {
+	closeErr := errors.New("child Close failed")
+	child := &panickingIteratorCleanupProbe{closeErr: closeErr}
+	iterator := &filterTableIterator{inner: child}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, closeErr) {
+		t.Fatalf("first Close error = %v, want child Close cause", firstErr)
+	}
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("first Close error = %v, want contained probe panic", firstErr)
+	}
+	if child.closeCalls != 1 {
+		t.Fatalf("child Close calls = %d, want 1", child.closeCalls)
+	}
+	if iterator.inner == nil || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("wrapper dropped child ownership after an unknown cleanup-state result")
+	}
+
+	secondErr := iterator.Close()
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "cleanup-state query panicked") {
+		t.Fatalf("second Close error = %v, want contained probe panic", secondErr)
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("child Close calls after retry = %d, want 2", child.closeCalls)
+	}
+	if iterator.inner == nil {
+		t.Fatal("retry detached child while cleanup state remained unknown")
+	}
+}
