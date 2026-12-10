@@ -2648,3 +2648,14 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify terminal Release is idempotent and cannot be followed by token resurrection through Reserve or Transfer.
 - [ ] Run focused reservation tests, full Go tests, race detector, and vet on a functioning Go runner.
 - [ ] Treat CI failure independently from code correctness; capture actionable job logs before diagnosing.
+
+
+## P10-1975 — Nested Group Close ownership-chain recovery
+
+- [x] Preserve a local Group child iterator when its Close reports a retryable cleanup failure.
+- [x] Make repeated local Group Close retry both its own retained reservation and the still-owned child.
+- [x] Apply the same ownership-preserving behavior to validatingTableIterator, which wraps nested Group iterators.
+- [x] Add a three-level Group regression with all retained ledgers deliberately damaged; verify every token remains reachable after the first failed Close.
+- [x] Repair the aggregate ledger and verify a repeated outer Close reaches all nested layers, refunds every token, and closes the leaf source exactly once.
+- [ ] Run focused nested Group tests, full Go tests, race detector, and vet on a functioning Go runner.
+- [ ] Inspect CI job logs before attributing any workflow failure to code.
