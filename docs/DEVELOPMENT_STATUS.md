@@ -1198,3 +1198,8 @@ Validation pending: GitHub Actions runner allocation failures have prevented sou
 Added cleanup-pending reporting for TransformColumns and retained working-set refund diagnostics across retries. Close now exposes both its upstream iterator and temporary working-set reservation as live cleanup owners, so enclosing pipelines can retry both rather than treating a partially cleaned wrapper as complete. Added a combined-failure regression covering simultaneous working-set refund failure and child Close failure, ownership retention, repair, recovery, stable diagnostics, and idempotence.
 
 Validation pending: GitHub Actions jobs have continued failing before runner allocation; no test result is claimed.
+
+
+## P10-1992 — TransformColumns nested cleanup-chain verification
+
+Extended the transitive cleanup regression from Expand -> Group -> Distinct -> source to TransformColumns -> Expand -> Group -> Distinct -> source. The test verifies that a leaf cleanup failure remains reachable from the root, every intermediate wrapper reports pending ownership, retry reaches the leaf, all handles are released after completion, and the leaf cause is retained exactly once. Also clear a recovered TransformColumns working-set release diagnostic when the refund finally succeeds, preventing a resolved local cleanup failure from remaining as stale state.
