@@ -1,3 +1,4 @@
+- [P10-2117 — Week, quarter, and day boundaries](docs/P10-2117.md)
 - [P10-2116 — Temporal component accessors and timezone conversion](docs/P10-2116.md)
 - [P10-2115 — Temporal record conversions](docs/P10-2115.md)
 - [P10-2114 — Date period boundaries, week numbers, and quarter arithmetic](docs/P10-2114.md)
