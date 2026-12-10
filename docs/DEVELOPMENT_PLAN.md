@@ -1,3 +1,10 @@
+# P10-2133 — Duration fractional text stability
+
+- [x] Avoid rounding rational fractional seconds across the next whole second.
+- [x] Render deterministic zero-padded fractional digits with an 18-digit cap.
+- [x] Cover terminating, repeating, near-boundary, and negative fractions.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning runner.
+
 # P10-2132 — Time and Duration binary arithmetic
 
 - [x] Support `Time + Duration` with modulo-24-hour rollover.
