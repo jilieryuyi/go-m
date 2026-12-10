@@ -1,3 +1,4 @@
+- [P10-2041 — Equality frame accounting errors and nested error depth](docs/P10-2041.md)
 - [P10-2040 — Equality cleanup retries every nested child independently](docs/P10-2040.md)
 - [P10-2039 — Preserve terminal execution errors across cleanup retries](docs/P10-2039.md)
 - [P10-2038 — Retain nested cleanup ownership across repeated failures](docs/P10-2038.md)
