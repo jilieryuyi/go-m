@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -83,5 +84,53 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup(t *testing.T) {
 	}
 	if leaf.closeCalls != 2 {
 		t.Fatalf("third Close replayed leaf callback: calls=%d, want 2", leaf.closeCalls)
+	}
+}
+
+
+// P10-1992 extends the nested cleanup chain through TransformColumns. Every
+// wrapper must retain the next layer until the leaf has actually completed.
+func TestTransformExpandGroupDistinctPropagatesLeafCleanup(t *testing.T) {
+	leafFailure := errors.New("P10-1992 nested leaf cleanup failure")
+	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandTableColumnIterator{outer: group}
+	transform := &transformColumnsTableIterator{inner: expand}
+
+	firstErr := transform.Close()
+	if !errors.Is(firstErr, leafFailure) {
+		t.Fatalf("first TransformColumns.Close=%v, want leaf failure", firstErr)
+	}
+	if transform.inner != expand || expand.outer != group || group.inner != distinct || distinct.inner != leaf {
+		t.Fatal("first Close broke TransformColumns -> Expand -> Group -> Distinct -> source ownership")
+	}
+	if !transform.tableIteratorCleanupPending() || !expand.tableIteratorCleanupPending() ||
+		!group.tableIteratorCleanupPending() || !distinct.tableIteratorCleanupPending() {
+		t.Fatal("pending cleanup was not propagated through every wrapper")
+	}
+
+	retryErr := transform.Close()
+	if !errors.Is(retryErr, leafFailure) {
+		t.Fatalf("retry TransformColumns.Close=%v, want preserved leaf diagnostic", retryErr)
+	}
+	if leaf.closeCalls != 2 || leaf.pending {
+		t.Fatalf("leaf Close calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
+	}
+	if transform.inner != nil || expand.outer != nil || group.inner != nil || distinct.inner != nil {
+		t.Fatal("completed nested cleanup retained a child handle")
+	}
+	if transform.tableIteratorCleanupPending() || expand.tableIteratorCleanupPending() ||
+		group.tableIteratorCleanupPending() || distinct.tableIteratorCleanupPending() {
+		t.Fatal("completed cleanup remains pending in a wrapper")
+	}
+	if got := strings.Count(retryErr.Error(), leafFailure.Error()); got != 1 {
+		t.Fatalf("leaf failure appears %d times after retry, want once: %v", got, retryErr)
+	}
+	if err := transform.Close(); !errors.Is(err, leafFailure) {
+		t.Fatalf("idempotent Close=%v, want stable historical diagnostic", err)
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("idempotent Close replayed leaf callback: calls=%d", leaf.closeCalls)
 	}
 }
