@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"strings"
+	"errors"
 	"testing"
 )
 
@@ -28,7 +29,7 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 	}
 
 	iterator.clearActiveGroup()
-	if iterator.terminalErr == nil || !strings.Contains(iterator.terminalErr.Error(), "evaluation context byte balance") {
+	if iterator.terminalErr == nil || !errors.Is(iterator.terminalErr, ErrTableRetainedResourceCleanup) || !strings.Contains(iterator.terminalErr.Error(), "evaluation context byte balance") {
 		t.Fatalf("terminal cleanup error = %v, want retained reservation refund failure", iterator.terminalErr)
 	}
 	if iterator.retainedReservation != reservation || reservation.Bytes() != retainedBytes {
