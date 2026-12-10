@@ -1,3 +1,4 @@
+- [P10-2056 — Restore actionable CI evidence before interpreting failures](docs/P10-2056.md)
 - [P10-2046 — Equality cleanup staggered child recovery](docs/P10-2046.md)
 - [P10-2045 — Terminal Equality cleanup retry diagnostics](docs/P10-2045.md)
 - [P10-2044 — Equality iterator factory cleanup ownership](docs/P10-2044.md)
