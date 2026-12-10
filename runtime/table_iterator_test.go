@@ -4241,3 +4241,57 @@ func TestFusedIteratorClosePropagatesRetryableChildCleanupErrors(t *testing.T) {
 		})
 	}
 }
+
+
+func TestTableIterateContainsFactoryPanic(t *testing.T) {
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		panic("factory exploded")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if iterator != nil || err == nil {
+		t.Fatalf("Iterate = (%v, %v), want nil iterator and recovered factory error", iterator, err)
+	}
+	if !strings.Contains(err.Error(), "table iterator factory panicked: factory exploded") {
+		t.Fatalf("Iterate error = %v, want factory panic diagnostic", err)
+	}
+}
+
+type panicCloseFactoryIterator struct {
+	closeCalls int
+}
+
+func (it *panicCloseFactoryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *panicCloseFactoryIterator) Close() error {
+	it.closeCalls++
+	panic("partial factory close exploded")
+}
+
+func TestTableIteratePreservesFactoryAndPartialClosePanics(t *testing.T) {
+	factoryFailure := errors.New("factory initialization failed")
+	source := &panicCloseFactoryIterator{}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, factoryFailure
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if iterator != nil || err == nil {
+		t.Fatalf("Iterate = (%v, %v), want nil iterator and joined failures", iterator, err)
+	}
+	if !errors.Is(err, factoryFailure) {
+		t.Fatalf("Iterate error = %v, want factory failure", err)
+	}
+	if !strings.Contains(err.Error(), "table iterator Close panicked: partial factory close exploded") {
+		t.Fatalf("Iterate error = %v, want partial iterator Close panic diagnostic", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("partial iterator Close calls = %d, want exactly once", source.closeCalls)
+	}
+}
