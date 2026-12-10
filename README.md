@@ -1,3 +1,4 @@
+- [P10-2079 — Account for Type.ForFunction output signature allocation](docs/P10-2079.md)
 - [P10-2078 — Budget Type.ForRecord and Type.ForFunction descriptors](docs/P10-2078.md)
 - [P10-2077 — Stream Type.ForValue list inference](docs/P10-2077.md)
 - [P10-2076 — Budget Type.ForValue record and table inference](docs/P10-2076.md)
