@@ -1029,3 +1029,10 @@ Validation pending: tests are committed but have not been run locally; no CI pas
 Clarified the tableIteratorCleanupState contract: each implementation must report all still-owned transitive children and local resource handles, including reservations and working sets. Added a four-level wrapper regression for a leaf that returns a historical Close diagnostic after cleanup is already complete. It verifies diagnostic preservation, full-chain detachment, no pending state, and no callback replay on repeated root Close.
 
 Validation pending: tests have not been run locally; no CI pass is claimed.
+
+
+## P10-1968 — Cleanup-state owner matrix
+
+Audited all concrete tableIteratorCleanupState implementations in iterator core, pipeline fusion, and lazy Group. Added TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose, covering twelve iterator types and their direct-child / WorkingSet / retained-reservation ownership. Each case verifies pending state before Close and completed state after successful cleanup.
+
+CI follow-up: P10-1967's Go workflow failed on both the initial attempt and rerun. All five jobs failed before recording any steps (runner_id=0, empty step lists); log download returned BlobNotFound. The available evidence does not identify a source/test failure. Local test/race/vet execution remains unclaimed.
