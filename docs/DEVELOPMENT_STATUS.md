@@ -1271,3 +1271,9 @@ Validation pending: implementation and regression test committed; no local Go te
 Extended the P10-2004 regression to exercise consecutive failed refund attempts before repairing the aggregate byte balance. The test now verifies that repeated failures preserve the exact reservation/checkpoint, do not advance or close the source, and remain recoverable once accounting is repaired. This tightens the retry contract against transiently persistent cleanup failures without changing the runtime API.
 
 Validation pending: regression extension committed; no local Go test, race, vet, or fuzz result is claimed.
+
+## P10-2006 — Group-to-Distinct retained-reservation handoff
+
+Added a cross-operator lifecycle regression for the concrete localGroupStreamingIterator nested under distinctTableIterator. The test injects an aggregate byte-ledger mismatch so Group.Close cannot refund its retained reservation on the first attempt. It verifies Distinct keeps the Group child reachable and reports pending cleanup, then repairs the ledger and retries through the root. The retry must release the exact Group token, detach the completed child, leave zero charged bytes, and never invoke the already-completed source Close twice.
+
+Validation pending: regression committed; GitHub Actions has not yet reported a run for this commit. No local Go test/race/vet/fuzz pass is claimed.
