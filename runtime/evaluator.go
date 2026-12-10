@@ -494,6 +494,27 @@ func (state *valueEqualityState) popPending() error {
 	return nil
 }
 
+// closeValueEqualityPairTableIterators attempts both child cursors and
+// preserves any iterator that explicitly reports pending cleanup. A completed
+// cleanup is detached immediately so a later retry cannot replay it.
+func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
+	if pair == nil { return nil }
+	var closeErr error
+	for _, owner := range []*TableRowIterator{&pair.leftTableIterator, &pair.rightTableIterator} {
+		if *owner == nil { continue }
+		iterator := *owner
+		err := invokeTableIteratorClose(iterator)
+		if err != nil {
+			closeErr = errors.Join(closeErr, err)
+			if cleanup, ok := iterator.(tableIteratorCleanupState); ok && cleanup.tableIteratorCleanupPending() {
+				continue
+			}
+		}
+		*owner = nil
+	}
+	return closeErr
+}
+
 // hasPendingCleanup reports whether a nested table cursor still owns resources
 // after a failed Close attempt.
 func (state *valueEqualityState) hasPendingCleanup() bool {
@@ -514,19 +535,7 @@ func (state *valueEqualityState) Close() error {
 	if state == nil { return nil }
 	var closeErr error
 	for i := range state.pending {
-		pair := &state.pending[i]
-		for _, owner := range []*TableRowIterator{&pair.leftTableIterator, &pair.rightTableIterator} {
-			if *owner == nil { continue }
-			iterator := *owner
-			err := invokeTableIteratorClose(iterator)
-			if err != nil {
-				closeErr = errors.Join(closeErr, err)
-				if cleanup, ok := iterator.(tableIteratorCleanupState); ok && cleanup.tableIteratorCleanupPending() {
-					continue
-				}
-			}
-			*owner = nil
-		}
+		closeErr = errors.Join(closeErr, closeValueEqualityPairTableIterators(&state.pending[i]))
 	}
 	hasPendingIterator := false
 	for i := range state.pending {
@@ -865,12 +874,8 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if pair.leftTableDone || pair.rightTableDone {
 				if pair.leftTableDone && pair.rightTableDone {
-					leftCloseErr := invokeTableIteratorClose(pair.leftTableIterator)
-					pair.leftTableIterator = nil
-					rightCloseErr := invokeTableIteratorClose(pair.rightTableIterator)
-					pair.rightTableIterator = nil
-					if leftCloseErr != nil || rightCloseErr != nil {
-						state.terminalErr = errors.Join(leftCloseErr, rightCloseErr)
+					if closeErr := closeValueEqualityPairTableIterators(pair); closeErr != nil {
+						state.terminalErr = errors.Join(state.terminalErr, closeErr)
 						state.finish(false)
 						return false, state.terminalErr
 					}
