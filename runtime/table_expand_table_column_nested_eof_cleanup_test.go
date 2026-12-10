@@ -30,8 +30,6 @@ func TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError(t *testi
 		t.Fatalf("outer failure appears %d times in first error, want once: %v", got, firstErr)
 	}
 
-	secondErr := iterator.Next
-	_ = secondErr
 	_, _, closedErr := iterator.Next(NewEvaluationContext())
 	if !errors.Is(closedErr, nestedFailure) || !errors.Is(closedErr, outerFailure) {
 		t.Fatalf("closed Next error=%v, want both cleanup causes", closedErr)
