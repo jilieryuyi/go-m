@@ -206,13 +206,29 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 }
 
 func (it *validatingTableIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed {
+		// Preserve a child whose Close failed: nested iterators may retain
+		// retryable resource owners and need another Close attempt.
+		if it.inner != nil {
+			if err := invokeTableIteratorClose(it.inner); err == nil {
+				it.inner = nil
+			} else {
+				it.closeErr = errors.Join(it.closeErr, err)
+			}
+		}
+		return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	}
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.chargedContext = nil
-	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
-	it.inner = nil
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			it.closeErr = err
+		} else {
+			it.inner = nil
+		}
+	}
 	it.columns = nil
 	return it.closeErr
 }
