@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-var recordMergeBenchmarkSink Type
+var recordMergeBenchmarkFinish func([]Type) Type
 
 func benchmarkRecordPair(size int) (Type, Type) {
 	left := Type{Kind: TypeRecord}
@@ -31,7 +31,7 @@ func BenchmarkRecordMergePreparation(b *testing.B) {
 			b.ResetTimer()
 			for index := 0; index < b.N; index++ {
 				_, _, finish := prepareSmallRecordMerge(left, right)
-				recordMergeBenchmarkSink = finish(nil)
+				recordMergeBenchmarkFinish = finish
 			}
 		})
 		b.Run(fmt.Sprintf("indexed/%d", size), func(b *testing.B) {
@@ -39,7 +39,7 @@ func BenchmarkRecordMergePreparation(b *testing.B) {
 			b.ResetTimer()
 			for index := 0; index < b.N; index++ {
 				_, _, finish := prepareIndexedRecordMerge(left, right)
-				recordMergeBenchmarkSink = finish(nil)
+				recordMergeBenchmarkFinish = finish
 			}
 		})
 	}
