@@ -227,10 +227,6 @@ func (it *validatingTableIterator) Close() error {
 	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
-func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil
-}
-
 type filterTableIterator struct {
 	inner TableRowIterator
 	predicate Value
@@ -294,10 +290,6 @@ func (it *filterTableIterator) finish(err error) error {
 	return err
 }
 func (it *filterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
-
-func (it *filterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil
-}
 
 func (it *filterTableIterator) Close() error {
 	if !it.closed {
@@ -408,10 +400,6 @@ func (it *fusedFilterTableIterator) finish(err error) error {
 }
 
 func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
-
-func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil
-}
 
 func (it *fusedFilterTableIterator) Close() error {
 	if !it.closed {
@@ -587,10 +575,6 @@ func (it *projectFilterTableIterator) fail(err error) error {
 }
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
-
-func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
-}
 
 func (it *projectFilterTableIterator) Close() error {
 	if !it.closed {
@@ -792,10 +776,6 @@ func (it *filterProjectTableIterator) finish(err error) error {
 
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
 
-func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
-}
-
 func (it *filterProjectTableIterator) Close() error {
 	if !it.closed {
 		it.pendingRow = Value{}
@@ -937,10 +917,6 @@ func (it *transformTableIterator) finish(err error) error {
 	return errors.Join(err, it.workingSetReleaseErr)
 }
 func (it *transformTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
-
-func (it *transformTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil
-}
 
 func (it *transformTableIterator) Close() error {
 	if !it.closed {
