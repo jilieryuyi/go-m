@@ -107,6 +107,17 @@ func TestDateTimeZoneAddSwitchAndRemoveZone(t *testing.T) {
 	if !ok||pt.String()!="2024-03-01T12:30:00"{t.Fatalf("RemoveZone = %s",plain)}
 }
 
+func TestTableTransformColumnTypesDuration(t *testing.T) {
+	table,err:=NewTable([]TableColumn{{Name:"span"}},[]Value{mustRecord(t,RecordField{Name:"span",Value:TextValue("1.02:03:04.5")})})
+	if err!=nil{t.Fatal(err)}
+	typed,err:=table.TransformColumnTypesLazy([]TableColumnTypeTransform{{Column:"span",Type:semantic.Type{Kind:semantic.TypePrimitive,Name:"duration"}}})
+	if err!=nil{t.Fatal(err)}
+	result,err:=typed.Materialize(NewEvaluationContext(),0);if err!=nil{t.Fatal(err)}
+	value,found,err:=result.rows[0].FieldWithContext("span",NewEvaluationContext())
+	if err!=nil||!found{t.Fatalf("span field found=%v err=%v",found,err)}
+	duration,ok:=value.Duration();if !ok||duration.String()!="1.02:03:04.5"{t.Fatalf("converted duration = %s",value)}
+}
+
 func TestDurationDefaultOrderingAndTypeInference(t *testing.T) {
 	a,_:=DurationFromSeconds(big.NewRat(1,2));b,_:=DurationFromSeconds(big.NewRat(1,1))
 	av,_:=DurationValue(a);bv,_:=DurationValue(b)
