@@ -135,16 +135,17 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
+	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		it.terminalErr = errors.Join(it.closeErr, resourceErr)
-		it.cleanupTerminal = it.cleanupTerminal || (it.terminalErr == nil && it.closeErr == nil)
+		it.terminalErr = errors.Join(baseErr, resourceErr)
+		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
 	} else if it.cleanupTerminal {
 		// Clear only the terminal error created by a failed local refund.
 		// Permanent source/predicate errors installed by fail must survive.
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return errors.Join(it.closeErr, resourceErr)
+	return errors.Join(baseErr, resourceErr)
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -279,14 +280,15 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	}
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	resourceErr := it.distinct.releaseState()
+	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		it.terminalErr = errors.Join(it.closeErr, resourceErr)
-		it.cleanupTerminal = it.cleanupTerminal || (it.terminalErr == nil && it.closeErr == nil)
+		it.terminalErr = errors.Join(baseErr, resourceErr)
+		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
 	} else if it.cleanupTerminal {
 		// Clear only the terminal error created by a failed local refund.
 		// Permanent source/predicate errors installed by fail must survive.
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return errors.Join(it.closeErr, resourceErr)
+	return errors.Join(baseErr, resourceErr)
 }
