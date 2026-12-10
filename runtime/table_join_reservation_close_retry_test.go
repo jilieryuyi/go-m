@@ -236,3 +236,80 @@ func TestStreamJoinCloseAttemptsEveryReservationAndRetriesOnlyFailures(t *testin
 		t.Fatalf("upstream Close calls after retry=%d, want exactly once", left.calls)
 	}
 }
+
+
+// P10-1984 exercises staggered recovery: one failed reservation is repaired
+// while another remains invalid. Each Close retry must release every owner it
+// can, retain only the still-failing token, and report only the live failure.
+func TestStreamJoinCloseSupportsStaggeredReservationRecovery(t *testing.T) {
+	contexts := []*EvaluationContext{
+		NewEvaluationContextWithLimits(nil, 10, 1024),
+		NewEvaluationContextWithLimits(nil, 10, 1024),
+		NewEvaluationContext(),
+	}
+	reservations := make([]*retainedByteReservation, len(contexts))
+		for i, ctx := range contexts {
+			reservations[i] = newRetainedByteReservation(ctx)
+			if err := reservations[i].Reserve(int64(40 + i)); err != nil {
+				t.Fatalf("reserve %d: %v", i, err)
+			}
+		}
+	for i := 0; i < 2; i++ {
+		if !contexts[i].releaseBytes(int64(40 + i)) {
+			t.Fatalf("damage ledger %d", i)
+		}
+	}
+	iterator := &streamJoinIterator{
+		materializedRightReservation: reservations[0],
+		outputReservation: reservations[1],
+		indexReservation: reservations[2],
+	}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "build snapshot reservation release") ||
+		!strings.Contains(firstErr.Error(), "pending output reservation release") {
+		t.Fatalf("first Close=%v, want both independent failures", firstErr)
+	}
+	if iterator.indexReservation != nil || contexts[2].BytesConsumed() != 0 {
+		t.Fatal("independent healthy index reservation was not released")
+	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join must remain cleanup-pending while both failed owners remain")
+	}
+
+	if err := contexts[0].consumeBytes(40); err != nil {
+		t.Fatalf("repair build ledger: %v", err)
+	}
+	secondErr := iterator.Close()
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "pending output reservation release") ||
+		strings.Contains(secondErr.Error(), "build snapshot reservation release") {
+		t.Fatalf("second Close=%v, want only pending output failure", secondErr)
+	}
+	if iterator.materializedRightReservation != nil || reservations[0].Bytes() != 0 || contexts[0].BytesConsumed() != 0 {
+		t.Fatal("recovered build snapshot was not detached and refunded")
+	}
+	if iterator.outputReservation != reservations[1] || reservations[1].Bytes() != 41 {
+		t.Fatal("still-failing output reservation was not retained intact")
+	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join cleared cleanup-pending state while output reservation remains")
+	}
+
+	if err := contexts[1].consumeBytes(41); err != nil {
+		t.Fatalf("repair output ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("final Close=%v, want all cleanup complete", err)
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join still reports pending cleanup after all staged retries succeeded")
+	}
+	for i, ctx := range contexts {
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("context %d retains %d bytes after final retry", i, got)
+		}
+	}
+	if iterator.materializedRightReservation != nil || iterator.outputReservation != nil || iterator.indexReservation != nil {
+		t.Fatal("final retry left reservation ownership attached")
+	}
+}
