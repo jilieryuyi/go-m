@@ -176,7 +176,8 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 			current, inferErr := inferRuntimeValueType(item, ctx, depth+1)
 			if inferErr != nil { return semantic.UnknownType(), inferErr }
 			if !haveItem { itemType, haveItem = current, true; continue }
-			itemType = mergeInferredTypes(itemType, current)
+			itemType, inferErr = mergeInferredTypesWithContext(itemType, current, ctx)
+			if inferErr != nil { return semantic.UnknownType(), inferErr }
 		}
 		if !haveItem { itemType = semantic.UnknownType() }
 		return semantic.Type{Kind: semantic.TypeList, Item: typePointer(itemType)}, nil
@@ -255,6 +256,50 @@ func valueTypeInferenceScratchBytes(fields int) (int64, error) {
 		return 0, fmt.Errorf("value type inference scratch size overflow")
 	}
 	return int64(fields) * bytesPerField, nil
+}
+
+// mergeInferredTypesWithContext reserves a conservative scratch budget for
+// the semantic merge worklist and its structural record plans before invoking
+// the context-free semantic operation.
+func mergeInferredTypesWithContext(left, right semantic.Type, ctx *EvaluationContext) (semantic.Type, error) {
+	if ctx == nil { ctx = NewEvaluationContext() }
+	bytes, err := inferredTypeMergeScratchBytes(left, right, ctx)
+	if err != nil { return semantic.UnknownType(), err }
+	if err := ctx.consumeBytes(bytes); err != nil {
+		return semantic.UnknownType(), fmt.Errorf("type merge scratch: %w", err)
+	}
+	if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
+	return semantic.MergeTypes(left, right), nil
+}
+
+// inferredTypeMergeScratchBytes estimates the two input graphs, worklist
+// frames, and record/function output slots. Pointer-backed edges are visited
+// once so cyclic descriptors cannot make accounting itself loop forever.
+func inferredTypeMergeScratchBytes(left, right semantic.Type, ctx *EvaluationContext) (int64, error) {
+	stack := []semantic.Type{left, right}
+	seen := make(map[*semantic.Type]struct{})
+	var nodes, slots int64
+	const maxInt64 = int64(1<<63 - 1)
+	for len(stack) > 0 {
+		if err := ctx.HostContext().Err(); err != nil { return 0, err }
+		last := len(stack)-1
+		typ := stack[last]
+		stack = stack[:last]
+		nodes++
+		if nodes > maxInt64/96 { return 0, fmt.Errorf("type merge scratch size overflow") }
+		for _, child := range []*semantic.Type{typ.Item, typ.Row, typ.Return} {
+			if child == nil { continue }
+			if _, exists := seen[child]; exists { continue }
+			seen[child] = struct{}{}
+			stack = append(stack, *child)
+		}
+		slots += int64(len(typ.Fields)) + int64(len(typ.Parameters))
+		if slots > maxInt64/48 { return 0, fmt.Errorf("type merge scratch size overflow") }
+		for _, field := range typ.Fields { stack = append(stack, field.Type) }
+		for _, parameter := range typ.Parameters { stack = append(stack, parameter.Type) }
+	}
+	if nodes*96 > maxInt64-slots*48 { return 0, fmt.Errorf("type merge scratch size overflow") }
+	return nodes*96 + slots*48, nil
 }
 
 // mergeInferredTypes uses the same canonical common-supertype rules as table
