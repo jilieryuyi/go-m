@@ -1836,10 +1836,15 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.nodeID = ""
 		it.stats = nil
 	}
+	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				// Keep a live child's cleanup failure local to this attempt.
+				// The next Close must be able to recover without stale errors.
+				childCleanupErr = err
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				it.inner = nil
 			}
 		} else {
@@ -1855,13 +1860,13 @@ func (it *projectDistinctTableIterator) Close() error {
 		// operation error. Keep it out of terminalErr so a successful retry
 		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, resourceErr)
+		return errors.Join(baseErr, childCleanupErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
@@ -1933,10 +1938,15 @@ func (it *distinctTableIterator) Close() error {
 		it.stats = nil
 		it.nodeID = ""
 	}
+	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				// Keep a live child's cleanup failure local to this attempt.
+				// The next Close must be able to recover without stale errors.
+				childCleanupErr = err
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				it.inner = nil
 			}
 		} else {
@@ -1951,13 +1961,13 @@ func (it *distinctTableIterator) Close() error {
 		// operation error. Keep it out of terminalErr so a successful retry
 		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, resourceErr)
+		return errors.Join(baseErr, childCleanupErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
 }
 
 func tableColumnNames(columns []TableColumn) []string {
