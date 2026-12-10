@@ -2276,3 +2276,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-551 — List membership equation criteria](docs/P10-551.md)
 
 - [P10-2047 — Equality cleanup across nested frames](docs/P10-2047.md)
+
+- [P10-2048 — Abandon canceled nested Table equality safely](docs/P10-2048.md)
