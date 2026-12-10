@@ -921,3 +921,6 @@ The Filter → Project iterator and generic transform iterator now retain their 
 ## P10-1952 — Streaming Join reservation lifecycle
 
 The streaming Join iterator now preserves reservation owners when refund fails. Close retries retained snapshot, probe-key cache, output, hash-index, and match-tracking reservations without closing the probe source twice. Probe-cache cleanup happens before reading the next left row, EOF cleanup errors are surfaced, and failed local index-build rollback tokens are retained for retry. Added a Close-retry fault-injection test. CI remains the validation authority; no local Go test/race/vet run is claimed.
+
+
+P10-1952 follow-up audit also covered right-tail release, probe-key cancellation rollback, and local index-build rollback. Failed owners remain reachable, and deferred right-tail cleanup failures are surfaced at the next iterator boundary. A source scan of runtime/table_join_stream.go found no remaining bare ignored .Release() calls.
