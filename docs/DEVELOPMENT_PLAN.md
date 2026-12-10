@@ -2804,3 +2804,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify leaf cleanup diagnostics are not duplicated.
 - [x] Clear recovered working-set refund diagnostics after successful release.
 - [ ] Run focused nested cleanup tests, full Go tests, race detector, and vet on a functioning runner.
+
+
+## P10-2046 — Equality cleanup staggered child recovery
+
+- [x] Add mixed-outcome coverage where one equality Table iterator reports a completed cleanup diagnostic and its sibling remains pending.
+- [x] Verify the completed child detaches immediately and is never closed again.
+- [x] Verify the pending child remains owned and the equality frame reservation is retained.
+- [x] Verify retry closes only the pending child, refunds the exact retained bytes, and leaves Close idempotent.
+- [ ] Run the focused equality cleanup test, full Go test suite, race detector, and vet on a functioning runner.
+- [ ] Inspect CI job logs before attributing workflow failures to source changes.
