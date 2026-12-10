@@ -170,3 +170,55 @@ func TestBudgetedCallbackRetainsChargeAcrossFailureForAllTupleWidths(t *testing.
 		})
 	}
 }
+
+
+func TestBudgetedCallbackNestedInvocationsAccumulateOneContext(t *testing.T) {
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	context := NewEvaluationContextWithLimits(nil, 10, 3*slotBytes)
+	innerCalls := 0
+	outerCalls := 0
+
+	_, err := invokeBudgetedCallback([]Value{NumberFromInt64(1)}, context, "outer callback", func(_ []Value, ctx *EvaluationContext) (Value, error) {
+		outerCalls++
+		_, innerErr := invokeBudgetedCallback([]Value{NumberFromInt64(2), NumberFromInt64(3)}, ctx, "nested callback", func(args []Value, _ *EvaluationContext) (Value, error) {
+			innerCalls++
+			if len(args) != 2 {
+				t.Fatalf("nested callback argument count = %d, want 2", len(args))
+			}
+			return NullValue(), nil
+		})
+		return NullValue(), innerErr
+	})
+	if err != nil {
+		t.Fatalf("nested callback invocation: %v", err)
+	}
+	if outerCalls != 1 || innerCalls != 1 {
+		t.Fatalf("callback counts = outer:%d inner:%d, want 1 each", outerCalls, innerCalls)
+	}
+	if got, want := context.BytesConsumed(), 3*slotBytes; got != want {
+		t.Fatalf("nested callback bytes consumed = %d, want %d", got, want)
+	}
+}
+
+func TestBudgetedCallbackNestedAdmissionFailurePreservesOuterCharge(t *testing.T) {
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	context := NewEvaluationContextWithLimits(nil, 10, 2*slotBytes)
+	innerCalls := 0
+
+	_, err := invokeBudgetedCallback([]Value{NumberFromInt64(1)}, context, "outer callback", func(_ []Value, ctx *EvaluationContext) (Value, error) {
+		_, innerErr := invokeBudgetedCallback([]Value{NumberFromInt64(2), NumberFromInt64(3)}, ctx, "nested callback", func([]Value, *EvaluationContext) (Value, error) {
+			innerCalls++
+			return NullValue(), nil
+		})
+		return NullValue(), innerErr
+	})
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("nested admission error = %v, want byte-limit error", err)
+	}
+	if innerCalls != 0 {
+		t.Fatalf("nested callback calls = %d, want 0", innerCalls)
+	}
+	if got, want := context.BytesConsumed(), slotBytes; got != want {
+		t.Fatalf("bytes consumed after nested rejection = %d, want outer charge %d", got, want)
+	}
+}
