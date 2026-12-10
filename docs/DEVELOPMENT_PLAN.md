@@ -1,3 +1,11 @@
+# P10-2102 — Culture-aware Number.ToText
+
+- [x] Resolve output culture using the shared culture separator registry.
+- [x] Localize decimal separators without changing exact rational formatting.
+- [x] Reject unsupported cultures and invalid culture argument types.
+- [x] Cover invariant, en-US, German, French, and normalized culture aliases.
+- [ ] Execute focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+
 # P10-2101 — Culture-aware Number.FromText and Number.From
 
 - [x] Parse localized decimal and grouping separators for Number.FromText.
