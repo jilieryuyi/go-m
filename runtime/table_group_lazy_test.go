@@ -842,3 +842,54 @@ func TestLocalGroupStreamingAccountsAndTransfersKeyVectorReservation(t *testing.
 		t.Fatalf("bytes after clearing active group = %d, want 0", got)
 	}
 }
+
+
+type retryableGroupEqualityCursor struct {
+	calls int
+	pending bool
+	closeErr error
+}
+
+func (it *retryableGroupEqualityCursor) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+func (it *retryableGroupEqualityCursor) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		it.pending = true
+		return it.closeErr
+	}
+	it.pending = false
+	return nil
+}
+func (it *retryableGroupEqualityCursor) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestGroupCloseRetriesPendingCandidateEqualityCleanup(t *testing.T) {
+	closeFailure := errors.New("group nested equality cleanup failed")
+	cursor := &retryableGroupEqualityCursor{closeErr: closeFailure}
+	state := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: cursor}}}
+	iterator := &groupLazyIterator{candidateEquality: state}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first Close error = %v, want nested equality cleanup failure", firstErr)
+	}
+	if cursor.calls != 1 || !cursor.pending {
+		t.Fatalf("first cleanup state: calls=%d pending=%v, want 1 and true", cursor.calls, cursor.pending)
+	}
+	if iterator.candidateEquality == nil || !iterator.candidateEquality.hasPendingCleanup() {
+		t.Fatal("Group dropped candidate equality cleanup owner after failure")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close = %v, want successful cleanup", err)
+	}
+	if cursor.calls != 2 || cursor.pending {
+		t.Fatalf("retry cleanup state: calls=%d pending=%v, want 2 and false", cursor.calls, cursor.pending)
+	}
+	if iterator.candidateEquality != nil {
+		t.Fatal("Group retained candidate equality state after cleanup completed")
+	}
+}
