@@ -2558,3 +2558,8 @@ Separated `streamJoinIterator`'s permanent upstream Close/terminal errors from r
 
 
 P10-1960 follow-up: Join tail-release errors are now treated as retryable cleanup rather than permanent execution errors. The close path retries the still-live reservation owners and rebuilds the current cleanup result from those owners, avoiding stale `resourceCleanupErr` values after successful refunds. Regression coverage also verifies that a recovered tail-release failure does not remain in `terminalErr`.
+
+
+## P10-1961 — Complete Join reservation cleanup retry matrix
+
+Expanded the deterministic Join Close fault-injection matrix to cover all five independent retained owners: materialized build snapshot, fallback probe-key cache, pending output, hash index, and match tracking. The regression damages two early owners, verifies that later owners are still refunded, repairs the ledgers, and confirms a repeated Close retries only the still-live tokens. It also verifies that the probe source is closed exactly once. This is test coverage only; execution remains subject to a functioning Go runner.
