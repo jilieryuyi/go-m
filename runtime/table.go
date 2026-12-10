@@ -1109,7 +1109,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
 	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
 	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
-	result, resultErr := newTableWithContext(columns, outputRows, context)
+	result, resultErr = newTableWithContext(columns, outputRows, context)
 	if resultErr != nil { return nil, resultErr }
 
 	// NestedJoin is an eager, blocking operator, but it still participates in
