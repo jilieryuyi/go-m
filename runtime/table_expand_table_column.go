@@ -24,6 +24,8 @@ type expandTableColumnIterator struct {
 	pendingNestedRow Value
 	hasPendingNestedRow bool
 	nested TableRowIterator
+	nestedClosePending bool
+	outerClosePending bool
 	closed bool
 	closeErr error
 	nestedCloseErr error
@@ -214,52 +216,74 @@ func (it *expandTableColumnIterator) finish(err error) error {
 	return err
 }
 
-func (it *expandTableColumnIterator) closeNested() error {
-	if it.nested == nil { return nil }
-	nested := it.nested
-	it.nested = nil
-	if err := invokeTableIteratorClose(nested); err != nil {
-		it.nestedCloseErr = err
+func (it *expandTableColumnIterator) tableIteratorCleanupPending() bool {
+	return it.nested != nil || it.outer != nil
+}
+
+// closeOwnedIterator preserves an iterator whose Close failed while cleanup
+// is still pending. A historical diagnostic from an already-clean child is
+// retained, but its callback is never replayed. A later successful retry
+// clears only the retryable diagnostic.
+func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic *error) error {
+	if owner == nil || *owner == nil {
+		return nil
+	}
+	err := invokeTableIteratorClose(*owner)
+	if err != nil {
+		*diagnostic = errors.Join(*diagnostic, err)
+		if state, ok := (*owner).(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+			*owner = nil
+			*pending = false
+		} else {
+			*pending = true
+		}
 		return err
 	}
+	*owner = nil
+	if *pending {
+		*diagnostic = nil
+	}
+	*pending = false
 	return nil
 }
 
+func (it *expandTableColumnIterator) closeNested() error {
+	return closeExpandOwnedIterator(&it.nested, &it.nestedClosePending, &it.nestedCloseErr)
+}
+
+func (it *expandTableColumnIterator) closeOuter() error {
+	return closeExpandOwnedIterator(&it.outer, &it.outerClosePending, &it.outerCloseErr)
+}
+
 func (it *expandTableColumnIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
-	it.closed = true
-	it.pendingNestedRow = Value{}
-	it.hasPendingNestedRow = false
-	it.pendingSourceRow = Value{}
-	it.hasPendingSourceRow = false
-	it.pendingOuter = Value{}
-	nestedErr := it.nestedCloseErr
-	if it.nested != nil {
-		if err := it.closeNested(); err != nil {
-			nestedErr = it.nestedCloseErr
-		}
+	if !it.closed {
+		it.closed = true
+		it.pendingNestedRow = Value{}
+		it.hasPendingNestedRow = false
+		it.pendingSourceRow = Value{}
+		it.hasPendingSourceRow = false
+		it.pendingOuter = Value{}
+		it.fields = nil
+		it.outputNames = nil
+		it.optionalFields = nil
+		it.column = ""
+		it.outerColumnCount = 0
+		it.columnOptional = false
 	}
-	if it.outer != nil {
-		outer := it.outer
-		it.outer = nil
-		it.outerCloseErr = invokeTableIteratorClose(outer)
+
+	// Attempt both owners independently. One failed refund/Close must never
+	// prevent the other iterator from releasing its resources.
+	_ = it.closeNested()
+	_ = it.closeOuter()
+
+	var nestedErr, outerErr error
+	if it.nestedCloseErr != nil {
+		nestedErr = fmt.Errorf("nested iterator close: %w", it.nestedCloseErr)
 	}
-	it.fields = nil
-	it.outputNames = nil
-	it.optionalFields = nil
-	it.column = ""
-	it.outerColumnCount = 0
-	it.columnOptional = false
-	if nestedErr != nil && it.outerCloseErr != nil {
-		it.closeErr = errors.Join(
-			fmt.Errorf("nested iterator close: %w", nestedErr),
-			fmt.Errorf("outer iterator close: %w", it.outerCloseErr),
-		)
-	} else if nestedErr != nil {
-		it.closeErr = fmt.Errorf("nested iterator close: %w", nestedErr)
-	} else if it.outerCloseErr != nil {
-		it.closeErr = fmt.Errorf("outer iterator close: %w", it.outerCloseErr)
+	if it.outerCloseErr != nil {
+		outerErr = fmt.Errorf("outer iterator close: %w", it.outerCloseErr)
 	}
+	it.closeErr = errors.Join(nestedErr, outerErr)
 	return it.closeErr
 }
 
