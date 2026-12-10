@@ -1053,3 +1053,10 @@ CI follow-up for P10-1969: workflow run 48473713590 failed on both attempt 1 and
 Aligned closed-state Next behavior for Distinct, Project-Distinct, both fused Filter/Project/Distinct iterators, and local streaming Group. Next now exposes the current retryable reservation-release error while cleanup is pending, and stops exposing it after a successful Close retry while retaining permanent and historical diagnostics. Extended TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics to assert both sides of that transition across five iterator families.
 
 Validation pending: no local Go test/race/vet pass is claimed. Previous GitHub Actions attempts failed before recording job steps.
+
+
+## P10-1971 — Independent terminal and cleanup error state
+
+Changed tableIteratorClosedError to join operation and child-close diagnostics. Updated failure paths for validating, filter, fused filter, projection/filter, transform, distinct, project-distinct, and fused distinct iterators so terminalErr stores only the operation failure while closeErr/local release errors remain independently observable. Added TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies across ten iterator families, including retry and errors.Is checks.
+
+Validation pending: no local Go test/race/vet run is claimed. The P10-1970 workflow rerun completed with all five jobs failing before any steps were recorded.
