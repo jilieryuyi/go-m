@@ -301,6 +301,14 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) (resultErr erro
 	if it.initialized {
 		return it.initErr
 	}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	// initialize is also used directly by internal retry paths and tests.
+	// Do not move retained build ownership into an already-canceled context.
+	if err := ctx.HostContext().Err(); err != nil {
+		return err
+	}
 	// A previous local build rollback may have failed. Retry those exact
 	// reservation owners before allocating a replacement index.
 	if err := releaseJoinReservation(&it.indexReservation, "join hash index rollback retry"); err != nil { return err }
@@ -319,6 +327,12 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) (resultErr erro
 		// original owner and the retryable snapshot untouched.
 		if err := it.materializedRightReservation.Transfer(ctx); err != nil {
 			return fmt.Errorf("Table.Join build snapshot reservation: %w", err)
+		}
+		// Cancellation may race the transactional transfer. Stop before
+		// allocating/publishing an index; the retained snapshot remains valid
+		// and can be transferred again by the next healthy retry.
+		if err := ctx.HostContext().Err(); err != nil {
+			return err
 		}
 	}
 	if right == nil {
