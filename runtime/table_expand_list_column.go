@@ -164,16 +164,28 @@ func (it *expandListColumnIterator) finish(err error) error {
 	return err
 }
 
+func (it *expandListColumnIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil
+}
+
 func (it *expandListColumnIterator) Close() error {
-	if it.closed { return it.closeErr }
-	it.closed = true
-	it.clearPending()
-	it.column = ""
-	it.outerColumnCount = 0
+	if !it.closed {
+		it.closed = true
+		it.clearPending()
+		it.column = ""
+		it.outerColumnCount = 0
+	}
+	// Closing the wrapper is terminal, but a failed child cleanup remains
+	// owned and must be retried by a later Close call.
 	if it.inner != nil {
-		inner := it.inner
-		it.inner = nil
-		it.closeErr = invokeTableIteratorClose(inner)
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+				it.inner = nil
+			}
+		} else {
+			it.inner = nil
+		}
 	}
 	return it.closeErr
 }
