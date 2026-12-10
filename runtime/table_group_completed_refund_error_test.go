@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -60,5 +61,43 @@ func TestGroupLocalCompletedGroupRefundFailureSurfacesOnNext(t *testing.T) {
 	}
 	if got := context.BytesConsumed(); got != 0 {
 		t.Fatalf("context bytes after retry = %d, want 0", got)
+	}
+}
+
+
+// P10-1968: a terminal Group failure must win over an unrelated budget
+// failure in a later caller context. The retained checkpoint is no longer
+// eligible for handoff once terminalErr has been committed; cleanup must run
+// against its existing owner instead.
+func TestGroupLocalTerminalErrorPrecedesRetainedBudgetHandoff(t *testing.T) {
+	oldContext := NewEvaluationContextWithLimits(nil, 10, 128)
+	reservation := newRetainedByteReservation(oldContext)
+	if err := reservation.Reserve(24); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	source := &groupCloseCountingIterator{}
+	terminalErr := errors.New("group aggregation reached terminal failure")
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		activeRows: []Value{NullValue()},
+		retainedReservation: reservation,
+		resourceContext: oldContext,
+		terminalErr: terminalErr,
+	}
+	undersized := NewEvaluationContextWithLimits(nil, 10, 1)
+
+	if _, ok, err := iterator.Next(undersized); ok || !errors.Is(err, terminalErr) {
+		t.Fatalf("Next=(ok=%t, err=%v), want original terminal error", ok, err)
+	}
+	if undersized.BytesConsumed() != 0 {
+		t.Fatalf("undersized context charged %d bytes, want no handoff", undersized.BytesConsumed())
+	}
+	if oldContext.BytesConsumed() != 0 || reservation.Bytes() != 0 || reservation.Context() != nil {
+		t.Fatalf("terminal cleanup did not refund original owner: old=%d tokenBytes=%d tokenContext=%p",
+			oldContext.BytesConsumed(), reservation.Bytes(), reservation.Context())
+	}
+	if source.closeCalls != 1 || !iterator.closed {
+		t.Fatalf("terminal cleanup lifecycle: source closes=%d iterator closed=%t, want 1/true",
+			source.closeCalls, iterator.closed)
 	}
 }
