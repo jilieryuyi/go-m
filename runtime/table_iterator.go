@@ -870,7 +870,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("%s working set cleanup retry: %w", it.label, err)
+			cleanupErr := fmt.Errorf("%s working set cleanup retry: %w", it.label, err)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+			return Value{}, false, cleanupErr
 		}
 		it.workingSet = nil
 		it.workingSetReleaseErr = nil
@@ -930,9 +932,12 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if transformErr != nil {
 			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, transformErr)
 			if releaseErr := workingSet.Release(); releaseErr != nil {
-				wrapped = errors.Join(wrapped, fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr))
+				cleanupErr := fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr)
+				it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+				wrapped = errors.Join(wrapped, cleanupErr)
 			} else {
 				it.workingSet = nil
+				it.workingSetReleaseErr = nil
 			}
 			if isTransientEvaluationError(transformErr) { return Value{}, false, wrapped }
 			return Value{}, false, it.finish(wrapped)
@@ -982,7 +987,10 @@ func (it *transformTableIterator) Close() error {
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			it.workingSetReleaseErr = fmt.Errorf("%s working set close cleanup: %w", it.label, err)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(
+				it.workingSetReleaseErr,
+				fmt.Errorf("%s working set close cleanup: %w", it.label, err),
+			)
 		} else {
 			it.workingSet = nil
 			it.workingSetReleaseErr = nil
