@@ -2741,3 +2741,14 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify repeated Close does not replay a completed child callback.
 - [ ] Run focused Group cleanup tests, full Go tests, race detector, and vet on a functioning runner.
 - [ ] Audit remaining operator families for retry paths that append the same cleanup cause without deduplication.
+
+
+## P10-1986 — Expand wrapped cleanup error stability
+
+- [x] Replace wrapper-to-wrapper errors.Is comparison with the shared cause-aware cleanup aggregator.
+- [x] Cover independent nested and outer failures wrapped afresh on repeated Close attempts.
+- [x] Verify each underlying cause appears once and remains discoverable with errors.Is.
+- [x] Verify owners remain attached while cleanup is pending and detach after recovery.
+- [x] Verify retryable diagnostics clear after successful cleanup and callbacks are not replayed.
+- [ ] Run focused Expand cleanup tests, full Go tests, race detector, and vet on a functioning runner.
+- [ ] Continue the cross-operator audit for equivalent wrapper-comparison mistakes.
