@@ -1203,3 +1203,10 @@ Validation pending: GitHub Actions jobs have continued failing before runner all
 ## P10-1992 — TransformColumns nested cleanup-chain verification
 
 Extended the transitive cleanup regression from Expand -> Group -> Distinct -> source to TransformColumns -> Expand -> Group -> Distinct -> source. The test verifies that a leaf cleanup failure remains reachable from the root, every intermediate wrapper reports pending ownership, retry reaches the leaf, all handles are released after completion, and the leaf cause is retained exactly once. Also clear a recovered TransformColumns working-set release diagnostic when the refund finally succeeds, preventing a resolved local cleanup failure from remaining as stale state.
+
+
+## P10-1996 — Repeated Expand working-set refund failures
+
+Added a regression for an ExpandTableColumn output whose temporary working-set refund fails twice before the accounting ledger is repaired. The same reservation owner and pending nested row must remain reachable across both failures. The test verifies that repeated Next calls do not advance the nested cursor or re-run the lazy field thunk, then confirms that recovery publishes the original row once and returns retained bytes to zero.
+
+Validation pending: the regression is committed, but no local Go test/race/vet/fuzz pass is claimed. CI results must include actual executed job steps before being treated as source-level evidence.
