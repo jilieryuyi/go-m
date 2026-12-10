@@ -82,13 +82,15 @@ func invokeTableIteratorCallback(function, argument Value, context *EvaluationCo
 // closeTableIteratorOnce makes wrapper cleanup stable: the upstream iterator is
 // closed at most once and the original cleanup error is replayed on later calls.
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
-	if *closed { return *closeErr }
 	*closed = true
 	if inner != nil && *inner != nil {
-		*closeErr = invokeTableIteratorClose(*inner)
-		// A closed wrapper must not retain the upstream iterator (and its
-		// potentially large buffers or callback environments).
-		*inner = nil
+		if err := invokeTableIteratorClose(*inner); err != nil {
+			// A failed child Close may represent retryable resource cleanup.
+			// Keep the child reachable so an outer repeated Close can retry it.
+			*closeErr = errors.Join(*closeErr, err)
+		} else {
+			*inner = nil
+		}
 	}
 	return *closeErr
 }
@@ -296,12 +298,13 @@ func (it *filterTableIterator) finish(err error) error {
 	return err
 }
 func (it *filterTableIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
-	it.pendingRow = Value{}
-	it.hasPendingRow = false
-	it.pendingKeep = false
-	it.hasPendingKeep = false
-	it.predicate = Value{}
+	if !it.closed {
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.pendingKeep = false
+		it.hasPendingKeep = false
+		it.predicate = Value{}
+	}
 	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
@@ -403,17 +406,18 @@ func (it *fusedFilterTableIterator) finish(err error) error {
 }
 
 func (it *fusedFilterTableIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
-	it.pendingRow = Value{}
-	it.hasPendingRow = false
-	it.predicateCursor = 0
-	it.pendingKeep = false
-	it.hasPendingKeep = false
-	// Callback closures may retain large host environments after Close.
-	it.predicates = nil
-	it.indexes = nil
-	it.stats = nil
-	it.nodeIDs = nil
+	if !it.closed {
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.predicateCursor = 0
+		it.pendingKeep = false
+		it.hasPendingKeep = false
+		// Callback closures may retain large host environments after Close.
+		it.predicates = nil
+		it.indexes = nil
+		it.stats = nil
+		it.nodeIDs = nil
+	}
 	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
@@ -590,7 +594,7 @@ func (it *projectFilterTableIterator) Close() error {
 		it.indexes = nil
 		it.stats = nil
 		it.nodeIDs = nil
-		closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+		
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
@@ -601,6 +605,7 @@ func (it *projectFilterTableIterator) Close() error {
 		}
 	}
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 // filterProjectTableIterator fuses source-row filtering followed by projection.
 // Predicates see the complete input row; only surviving rows are projected.
@@ -786,7 +791,7 @@ func (it *filterProjectTableIterator) Close() error {
 		it.outputNames = nil
 		it.stats = nil
 		it.nodeIDs = nil
-		closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+		
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
@@ -797,6 +802,7 @@ func (it *filterProjectTableIterator) Close() error {
 		}
 	}
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 // transformTableIterator applies a lazy row transformation while retaining
 // the current source row across retryable evaluation failures.
@@ -919,7 +925,7 @@ func (it *transformTableIterator) Close() error {
 		// Transform closures can capture the full evaluation environment.
 		it.transform = nil
 		it.stats = nil
-		closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+		
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
@@ -930,6 +936,7 @@ func (it *transformTableIterator) Close() error {
 		}
 	}
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
 	if factory == nil { return nil, fmt.Errorf("table iterator factory must not be nil") }
