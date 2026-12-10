@@ -1352,3 +1352,10 @@ Validation: committed to `main`; Go tests, race, and vet have not been executed 
 Added a regression for the lifecycle branch where structural equality is resumable after cancellation, but its caller chooses to abandon the comparison. The test creates both nested Table cursors, cancels after the left cursor yields a row, verifies the equality state retains its cursors and frame reservation, then explicitly closes the state and verifies both cursors close and the retained byte budget returns to zero. A repeated Close must not replay cleanup. This complements retry-after-cancellation coverage by testing the explicit abandonment path.
 
 Validation: committed to `main`; this workflow does not execute Go tests. Focused test, full suite, race, and vet remain pending CI.
+
+
+## P10-2049 — Nested List/Table equality abandonment
+
+Added a deeper ownership regression: a Table comparison is reached through nested List equality frames, then the left Table iterator cancels the host context after yielding a row. The test verifies the Table iterators remain owned by the suspended child frame until the caller abandons the operation, and that closing the equality state drains the nested frames, closes both iterators, and refunds the retained stack reservation exactly once.
+
+CI follow-up: the prior workflow attempt was successfully queued for rerun. The current P10-2049 commit adds a second nesting-depth regression; validation is pending the resulting Actions run.
