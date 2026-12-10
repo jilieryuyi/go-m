@@ -2730,3 +2730,14 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Repair the final ledger and verify pending cleanup clears and all contexts return to zero.
 - [ ] Run focused Join cleanup tests, full Go tests, race detector, and vet on a functioning runner.
 - [ ] Continue to separate CI runner startup failures from source-level test results.
+
+
+## P10-1985 — Group cleanup diagnostic stability
+
+- [x] Apply cause-aware error aggregation to lazy Group child Close retries.
+- [x] Apply the same aggregation to local streaming Group retry paths.
+- [x] Test repeated wrapped child errors while cleanup remains pending.
+- [x] Verify diagnostic multiplicity stays stable, historical causes remain discoverable, and completed children detach.
+- [x] Verify repeated Close does not replay a completed child callback.
+- [ ] Run focused Group cleanup tests, full Go tests, race detector, and vet on a functioning runner.
+- [ ] Audit remaining operator families for retry paths that append the same cleanup cause without deduplication.
