@@ -276,7 +276,7 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (result Value, r
 	if tableColumnIndex(table.columns, sourceName) < 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: source column %q not found", sourceName) }
 	if tableColumnIndex(table.columns, newName) >= 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: output column %q already exists", newName) }
 	staging := newRetainedByteReservation(ctx)
-	defer releaseReservationAndJoin(staging, "Table.DuplicateColumn staging cleanup", &resultErr)
+	defer releaseReservationAndInvalidate(staging, "Table.DuplicateColumn staging cleanup", &resultErr, func() { result = Value{} })
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.DuplicateColumn input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
