@@ -14,7 +14,7 @@ func TestBlockingTableOperatorsReleaseTemporaryReservations(t *testing.T) {
 
 	t.Run("Group", func(t *testing.T) {
 		context := NewEvaluationContext()
-		grouped, err := source.GroupWithContext(context, []string{"id"}, nil, GroupKindGlobal)
+		grouped, err := source.Group(context, []string{"id"}, nil, GroupKindGlobal)
 		if err != nil || grouped == nil {
 			t.Fatalf("GroupWithContext=(%v,%v), want table", grouped, err)
 		}
