@@ -108,7 +108,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 func (it *expandListColumnIterator) releaseWorkingSet(operation string) error {
 	if it.workingSet == nil { return nil }
 	if err := it.workingSet.Release(); err != nil {
-		cleanupErr := fmt.Errorf("Table.ExpandListColumn %s: %w", operation, err)
+		cleanupErr := fmt.Errorf("%w: Table.ExpandListColumn %s: %w", ErrTableWorkingSetCleanup, operation, err)
 		it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 		return cleanupErr
 	}
