@@ -2638,3 +2638,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Release one token, retry the rejected token through a healthy destination, and verify every context returns to zero.
 - [ ] Run focused reservation tests, full Go tests, race detector, and vet on a functioning Go runner.
 - [ ] Keep validation status separate from commit status while GitHub job logs remain unavailable.
+
+
+## P10-1974 — Retained reservation mixed lifecycle transitions
+
+- [x] Exercise Reserve → partial refund → rejected over/negative refunds → rejected undersized transfer.
+- [x] Continue through successful transfer, growth, second transfer, partial refund, and full release.
+- [x] Assert token owner, token balance, and every participating EvaluationContext charge after each transition.
+- [x] Verify terminal Release is idempotent and cannot be followed by token resurrection through Reserve or Transfer.
+- [ ] Run focused reservation tests, full Go tests, race detector, and vet on a functioning Go runner.
+- [ ] Treat CI failure independently from code correctness; capture actionable job logs before diagnosing.
