@@ -653,3 +653,41 @@ func TestValueEqualityResumesStructuredErrorAfterStackBudgetExhaustion(t *testin
 		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
 	}
 }
+
+func TestValueEqualityKeepsOriginalReservationWhenContextTransferFails(t *testing.T) {
+	left := equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(11)})
+	right := equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(11)})
+	state := newValueEqualityState(left, right)
+
+	origin := NewEvaluationContextWithLimits(context.Background(), 1, valueEqualityPairRetainedBytes)
+	if equal, err := state.Next(origin); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("initial Next = (%t, %v), want row budget interruption", equal, err)
+	}
+	reservation := state.pendingReservation
+	if reservation == nil || reservation.Bytes() != valueEqualityPairRetainedBytes || reservation.Context() != origin {
+		t.Fatal("initial comparison did not retain its stack reservation in the origin context")
+	}
+	originCharge := origin.BytesConsumed()
+
+	undersized := NewEvaluationContextWithLimits(context.Background(), 100, valueEqualityPairRetainedBytes-1)
+	if equal, err := state.Next(undersized); !errors.Is(err, ErrEvaluationByteLimit) || equal {
+		t.Fatalf("Next with undersized destination = (%t, %v), want byte limit", equal, err)
+	}
+	if state.pendingReservation != reservation {
+		t.Fatal("failed context transfer replaced the reservation token")
+	}
+	if reservation.Context() != origin || reservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatal("failed context transfer changed reservation ownership or balance")
+	}
+	if origin.BytesConsumed() != originCharge || undersized.BytesConsumed() != 0 {
+		t.Fatalf("charges after failed transfer: origin=%d (want %d), destination=%d (want 0)", origin.BytesConsumed(), originCharge, undersized.BytesConsumed())
+	}
+
+	retry := NewEvaluationContextWithLimits(context.Background(), 100, valueEqualityPairRetainedBytes)
+	if equal, err := state.Next(retry); err != nil || !equal {
+		t.Fatalf("retry after failed transfer = (%t, %v), want equal", equal, err)
+	}
+	if origin.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
+		t.Fatalf("charges after successful retry: origin=%d retry=%d, want both zero", origin.BytesConsumed(), retry.BytesConsumed())
+	}
+}
