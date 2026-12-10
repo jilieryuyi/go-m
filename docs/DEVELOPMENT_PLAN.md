@@ -2517,7 +2517,9 @@ P10-1952 follow-up:
 - [x] Confirm accumulator Close is an exactly-once callback contract; do not retry a failed callback unless the public interface is explicitly changed.
 - [x] Add deterministic coverage proving accumulator Close and working-set refund failures are both preserved.
 - [x] Add deterministic coverage proving aggregation Result and accumulator Close failures are both preserved.
-- [ ] Continue auditing Group result-finalization and source-close dual-failure boundaries.
+- [x] Add deterministic coverage proving aggregation Result, accumulator Close, and source iterator Close failures are all preserved together.
+- [x] Verify aggregation Result, accumulator Close, and source iterator Close triple-failure joining, exactly-once cleanup, and working-set refund.
+- [ ] Continue auditing Group cancellation and partial factory ownership boundaries.
 - [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and repeated Close retry behavior for remaining gaps.
 - [ ] Add fault-injection tests for any newly identified gaps without changing callback invocation guarantees.
 - [ ] Run focused tests, full suite, race detector, vet, and relevant fuzz targets on a functioning Go runner; record actual results without treating infrastructure failures as code failures.
