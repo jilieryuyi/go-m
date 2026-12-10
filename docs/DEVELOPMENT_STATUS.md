@@ -790,3 +790,8 @@ Changed `retainedByteReservation.Release` to return an error if the underlying e
 ## P10-1930 — Atomic cross-context retained-byte transfer
 
 Replaced the retained reservation's two-step destination charge/source refund with `EvaluationContext.transferBytesTo`, which validates both balances and updates both contexts while holding both accounting locks. A package-level transfer gate serializes opposite-direction cross-context lock acquisition to prevent deadlock. Added a 128-round concurrent opposite-transfer conservation test, including final release back to zero usage. Details: `docs/P10-1930.md`. The preceding workflow #22387 failed across all five jobs and logs/step summaries were unavailable; the new commits have no workflow result yet. Local Go tests, race detector, and vet were not run.
+
+
+## P10-1931 — Reservation cleanup error propagation
+
+Added `releaseReservationAndJoin` so named-result table conversion and record-construction paths report cleanup failures without discarding the original error or silently losing a live reservation token. Applied to `Table.ToRows`, `Table.ToColumns`, `Table.ToList`, and `Table.FromRecords`; failed cleanup invalidates unpublished results. Added a retry regression test that verifies error joining and token ownership preservation. Details: `docs/P10-1931.md`. GitHub Actions result is pending/not yet available; local Go tests, race detector, and vet were not run.
