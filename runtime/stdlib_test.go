@@ -1615,6 +1615,15 @@ func TestListRemovalAndPredicateSkipRejectInvalidPredicateResults(t *testing.T) 
 }
 
 
+func TestStandardLibraryDateTimeZoneToLocalUsesDeterministicUTCDefault(t *testing.T) {
+	value := evalWithStandardLibrary(t, `DateTimeZone.ToLocal(DateTimeZone.FromText("2024-06-01T12:00:00+08:00"))`)
+	temporal, ok := value.Temporal()
+	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %s, want temporal", value.Kind()) }
+	if got, want := temporal.String(), "2024-06-01T04:00:00Z"; got != want {
+		t.Fatalf("DateTimeZone.ToLocal = %s, want %s", got, want)
+	}
+}
+
 func TestStandardLibraryDateTimeZoneFromUsesDeterministicDefaultContext(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`DateTimeZone.From(DateTime.FromText("2024-06-01 12:34:56"))`, `2024-06-01T12:34:56Z`},
