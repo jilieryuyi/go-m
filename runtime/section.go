@@ -18,6 +18,30 @@ type SectionEnvironment struct {
 	Exports Value
 }
 
+ 
+// SectionMemberEvaluationError associates a failure with the section member
+// whose expression produced it. Unwrap preserves errors.Is/errors.As behavior,
+// including retryable cancellation and resource-budget failures.
+type SectionMemberEvaluationError struct {
+	Section string
+	Member  string
+	Err     error
+}
+
+func (e *SectionMemberEvaluationError) Error() string {
+	if e == nil {
+		return "section member evaluation failed"
+	}
+	return fmt.Sprintf("section %q member %q: %v", e.Section, e.Member, e.Err)
+}
+
+func (e *SectionMemberEvaluationError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
 const sectionBindingPrefix = "\\x00section:"
 
 func sectionBindingKey(name string) string { return sectionBindingPrefix + name }
@@ -314,8 +338,17 @@ func (e *Evaluator) evaluateSectionSnapshotWithMemberValuesAndCollector(declarat
 			continue
 		}
 		expression := member.Value
+		sectionName := declaration.Name.Name
 		thunk := NewThunk(func(context *EvaluationContext) (Value, error) {
-			return e.EvaluateWithContext(expression, scope, context)
+			value, err := e.EvaluateWithContext(expression, scope, context)
+			if err != nil {
+				return Value{}, &SectionMemberEvaluationError{
+					Section: sectionName,
+					Member:  name,
+					Err:     err,
+				}
+			}
+			return value, nil
 		})
 		if err := scope.InitializeThunk(name, thunk); err != nil {
 			return nil, err
