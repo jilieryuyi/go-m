@@ -81,3 +81,10 @@ func TestNewDateTimeZoneFreezesNamedZoneOffset(t *testing.T) {
 		t.Fatalf("calendar arithmetic representation = %s", got)
 	}
 }
+
+func TestNewDateTimeZoneRejectsSubMinuteOffsets(t *testing.T) {
+	value := time.Date(2024, time.January, 1, 12, 0, 0, 0, time.FixedZone("odd-offset", 30))
+	if _, err := NewDateTimeZone(value); err == nil {
+		t.Fatal("accepted a DateTimeZone offset with second-level precision")
+	}
+}
