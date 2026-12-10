@@ -187,6 +187,7 @@ type streamJoinIterator struct {
 	nodeID string
 	// outputReservation owns the provisional charge for one unpublished row.
 	outputReservation *retainedByteReservation
+	resourceCleanupErr error
 	// Keep a fully constructed output row until the candidate cursor and
 	// match bitmap can be committed under a live consumer context.
 	pendingOutput Value
@@ -684,15 +685,13 @@ func (it *streamJoinIterator) commitRightTailRow(index int) {
 		// consumer does not make another Next call to observe final EOF.
 		it.rightRows.rows = nil
 		it.materializedRight = nil
-		if it.materializedRightReservation != nil {
-			it.materializedRightReservation.Release()
-			it.materializedRightReservation = nil
+		if err := releaseJoinReservation(&it.materializedRightReservation, "join build snapshot tail release"); err != nil {
+			it.resourceCleanupErr = errors.Join(it.resourceCleanupErr, err)
 		}
 		it.rightMatched = nil
 		it.rightRows = nil
-		if it.matchTrackingReservation != nil {
-			it.matchTrackingReservation.Release()
-			it.matchTrackingReservation = nil
+		if err := releaseJoinReservation(&it.matchTrackingReservation, "join match tracking tail release"); err != nil {
+			it.resourceCleanupErr = errors.Join(it.resourceCleanupErr, err)
 		}
 	}
 }
@@ -724,6 +723,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		// failures. Preserve the primary cause after Close releases state.
 		it.terminalErr = resultErr
 	}()
+	if it.resourceCleanupErr != nil {
+		return Value{}, false, it.resourceCleanupErr
+	}
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 	if err := it.initialize(ctx); err != nil {
 		return Value{}, false, err
@@ -1032,7 +1034,8 @@ func (it *streamJoinIterator) Close() error {
 		it.rightTailIndex = 0
 		it.candidateIndex = 0
 	}
-	var cleanupErr error
+	cleanupErr := it.resourceCleanupErr
+	it.resourceCleanupErr = nil
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.materializedRightReservation, "join build snapshot reservation release"))
 	cleanupErr = errors.Join(cleanupErr, it.clearFallbackLeftKeyValues())
 	cleanupErr = errors.Join(cleanupErr, it.releaseOutputReservation())
