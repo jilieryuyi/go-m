@@ -437,3 +437,72 @@ func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t
 			origin.BytesConsumed(), tooSmall.BytesConsumed(), retry.BytesConsumed())
 	}
 }
+
+
+// P10-2061: a reservation may transfer successfully to a context that is
+// already canceled. Cancellation must pause the state without losing ownership,
+// buffered values, or the ability to transfer again to a healthy context.
+func TestValueEqualityCanceledContextAfterReservationTransferCanResume(t *testing.T) {
+	var leftCalls, rightCalls int
+	leftChild := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 { return Value{}, false, nil }
+		return NumberFromInt64(2061), true, nil
+	})
+	rightChild := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 { return Value{}, false, nil }
+		return NumberFromInt64(2061), true, nil
+	})
+	left := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		leftCalls++
+		if index > 0 { return Value{}, false, nil }
+		return leftChild, true, nil
+	})
+	right := generatedEqualityList(func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		rightCalls++
+		if index > 0 { return Value{}, false, nil }
+		return rightChild, true, nil
+	})
+
+	state := newValueEqualityState(left, right)
+	origin := NewEvaluationContextWithLimits(nil, 3, 4096)
+	if equal, err := state.Next(origin); equal || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("initial equality = (%t, %v), want row-budget pause", equal, err)
+	}
+	reservation := state.pendingReservation
+	if reservation == nil || reservation.Context() != origin || reservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatal("initial retained frame reservation was not established on origin context")
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceled := NewEvaluationContextWithLimits(host, 100, valueEqualityPairRetainedBytes)
+	if equal, err := state.Next(canceled); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled destination = (%t, %v), want context cancellation", equal, err)
+	}
+	if state.pendingReservation != reservation || reservation.Context() != canceled || reservation.Bytes() != valueEqualityPairRetainedBytes {
+		t.Fatal("successful transfer to canceled context did not preserve reservation ownership")
+	}
+	if origin.BytesConsumed() != 0 || canceled.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("charges after canceled transfer: origin=%d canceled=%d, want 0/%d",
+			origin.BytesConsumed(), canceled.BytesConsumed(), valueEqualityPairRetainedBytes)
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("canceled attempt replayed outer generators: (%d,%d), want one each", leftCalls, rightCalls)
+	}
+
+	retry := NewEvaluationContext()
+	equal, err := state.Next(retry)
+	if err != nil || !equal {
+		t.Fatalf("healthy retry = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftCalls != 2 || rightCalls != 2 {
+		t.Fatalf("outer generator callbacks after completion = (%d,%d), want one value plus EOF probe", leftCalls, rightCalls)
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("retained reservation remained after successful comparison")
+	}
+	if origin.BytesConsumed() != 0 || canceled.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
+		t.Fatalf("charges after completion origin/canceled/retry=%d/%d/%d, want 0/0/0",
+			origin.BytesConsumed(), canceled.BytesConsumed(), retry.BytesConsumed())
+	}
+}
