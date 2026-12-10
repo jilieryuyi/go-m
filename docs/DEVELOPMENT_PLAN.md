@@ -2669,3 +2669,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Add a six-wrapper fault-injection matrix proving failed child Close remains reachable and a later Close retries it exactly once.
 - [ ] Run focused iterator cleanup tests, full Go tests, race detector, and vet on a functioning Go runner.
 - [ ] Review CI logs before diagnosing workflow failures.
+
+
+## P10-1977 — Nested cleanup completion and historical Close diagnostics
+
+- [x] Add an internal cleanup-state contract so parent wrappers can distinguish a child that still owns cleanup work from one that has completed cleanup but continues to report a historical Close error.
+- [x] Update Filter, fused Filter, Validating, Project+Filter, Filter+Project, and Transform wrappers to expose pending cleanup state.
+- [x] Ensure an outer wrapper detaches a child after its retry succeeds, even when the child preserves its original Close diagnostic.
+- [x] Add a nested four-layer regression test that retries from the outermost wrapper and checks that the leaf is not closed again after completion.
+- [ ] Run focused cleanup tests, full test suite, race detector, and vet; inspect actionable CI logs.
+- [ ] Extend the cleanup-state contract to other resource-owning iterator families after auditing their independent reservations and working sets.
