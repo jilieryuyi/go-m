@@ -1,3 +1,14 @@
+# P10-2105 — Temporal runtime integration
+
+- [x] Add temporal runtime Value kind and checked accessors.
+- [x] Include temporal values in diagnostics, structural equality, and ordering.
+- [x] Infer date/time/datetime/datetimezone semantic primitive types.
+- [x] Extend HostValue encode/decode for temporal scalar values.
+- [x] Register Date, Time, DateTime, and DateTimeZone conversion modules.
+- [x] Add integration tests for values, codec, inference, and standard-library calls.
+- [ ] Execute Go tests, race detector, and vet on a functioning runner.
+- [ ] Implement culture-aware temporal output and Table.TransformColumnTypes integration.
+
 # P10-2104 — Foundational temporal scalar model
 
 - [x] Define separate Date, Time, DateTime, and DateTimeZone domains.
