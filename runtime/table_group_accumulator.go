@@ -190,7 +190,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	workingSet := newTableWorkingSet(context)
-	defer workingSet.Release()
+	defer func() {
+		if releaseErr := workingSet.Release(); releaseErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental working-set release: %w", releaseErr))
+			result = nil
+		}
+	}()
 	createdAccumulators := make([]TableAccumulator, 0)
 	ownership := newTableAccumulatorOwnershipRegistry()
 	defer func() {
