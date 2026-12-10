@@ -225,7 +225,7 @@ func temporalDateTimeFromNumber(number *big.Rat) (Temporal, error) {
 	if err != nil { return Temporal{}, err }
 	nanos := new(big.Rat).Mul(fraction, new(big.Rat).SetInt64(temporalNanosecondsPerDay))
 	if !nanos.IsInt() { return Temporal{}, fmt.Errorf("datetime serial precision exceeds nanosecond resolution") }
-	if !days.IsInt64() { return Temporal{}, fmt.Errorf("datetime serial outside supported calendar range") }
+	if !days.IsInt64() || days.Int64() < -693593 || days.Int64() > 2958465 { return Temporal{}, fmt.Errorf("datetime serial outside supported calendar range") }
 	epoch := time.Date(temporalSerialEpochYear, temporalSerialEpochMonth, temporalSerialEpochDay, 0, 0, 0, 0, time.UTC)
 	value := epoch.AddDate(0, 0, int(days.Int64())).Add(time.Duration(nanos.Num().Int64()))
 	return NewDateTime(value)
