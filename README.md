@@ -1,3 +1,4 @@
+- [P10-1893 — Repeated cancellation across nested Group stages](docs/P10-1893.md)
 - [P10-1892 — Nested Group pipeline cancellation recovery](docs/P10-1892.md)
 - [P10-1891 — SelectRows → Group → SelectRows cancellation recovery](docs/P10-1891.md)
 - [P10-1890 — SelectRows to Group cancellation recovery](docs/P10-1890.md)
