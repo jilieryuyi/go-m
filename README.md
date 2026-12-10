@@ -1,3 +1,4 @@
+- [P10-2095 — Duplicate-heavy and deeply nested Record composition](docs/P10-2095.md)
 - [P10-2094 — Independent large Record merge oracle](docs/P10-2094.md)
 - [P10-2093 — Deterministic randomized Record merge parity](docs/P10-2093.md)
 - [P10-2092 — Indexed Record bitmap boundaries and merge benchmarks](docs/P10-2092.md)
