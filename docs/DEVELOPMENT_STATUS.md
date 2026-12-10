@@ -1210,3 +1210,10 @@ Extended the transitive cleanup regression from Expand -> Group -> Distinct -> s
 Added a regression for an ExpandTableColumn output whose temporary working-set refund fails twice before the accounting ledger is repaired. The same reservation owner and pending nested row must remain reachable across both failures. The test verifies that repeated Next calls do not advance the nested cursor or re-run the lazy field thunk, then confirms that recovery publishes the original row once and returns retained bytes to zero.
 
 Validation pending: the regression is committed, but no local Go test/race/vet/fuzz pass is claimed. CI results must include actual executed job steps before being treated as source-level evidence.
+
+
+## P10-1997 — Independent cleanup owners across Transform/Expand/Group/Distinct
+
+Added a full-pipeline cleanup regression for TransformColumns -> ExpandTableColumn -> Group -> Distinct -> source. The root TransformColumns and intermediate ExpandTableColumn own separate working-set reservations, while the deepest source has an independently retryable Close failure. The test verifies simultaneous failures, transitive ownership retention, independent ledger repair, complete recovery, exact diagnostic multiplicity, zero retained bytes in both contexts, and terminal idempotence.
+
+Validation pending: committed regression has not been run locally. No test/race/vet/fuzz pass is claimed without executed test evidence.
