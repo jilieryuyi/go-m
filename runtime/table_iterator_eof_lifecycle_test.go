@@ -130,14 +130,14 @@ func TestTableIteratorWrappersSurfaceCloseFailureAtEOF(t *testing.T) {
 			source := &eofCountingTableIterator{closeErr: closeFailure}
 			iterator := test.build(source)
 			_, ok, err := iterator.Next(NewEvaluationContext())
-			if ok || err == nil || err != closeFailure {
+			if ok || err == nil || !errors.Is(err, closeFailure) {
 				t.Fatalf("Next at EOF = (ok=%t, err=%v), want close failure", ok, err)
 			}
 			if source.closeCalls != 1 {
 				t.Fatalf("upstream Close calls = %d, want 1", source.closeCalls)
 			}
 			_, ok, retryErr := iterator.Next(NewEvaluationContext())
-			if ok || retryErr != closeFailure {
+			if ok || !errors.Is(retryErr, closeFailure) {
 				t.Fatalf("repeated Next = (ok=%t, err=%v), want same close failure", ok, retryErr)
 			}
 			if source.closeCalls != 1 {
