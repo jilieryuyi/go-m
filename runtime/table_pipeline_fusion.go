@@ -111,11 +111,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	}
 }
 func (it *filterProjectDistinctTableIterator) fail(err error) error {
-	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.Close()
+	if it.closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr))
+	}
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return err
+	return errors.Join(err, it.distinct.resourceReleaseErr)
 }
 
 func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -147,10 +149,14 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	resourceErr := it.distinct.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		it.terminalErr = errors.Join(baseErr, resourceErr)
+		// Keep retryable reservation-refund errors separate from permanent
+		// operation/child diagnostics. A later successful refund must clear
+		// the cleanup error without rewriting terminalErr.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-	} else if it.cleanupTerminal {
-		// Clear only the terminal error created by a failed local refund.
+		return errors.Join(baseErr, resourceErr)
+	}
+	if it.cleanupTerminal {
+		// Clear only the terminal marker created by a failed local refund.
 		// Permanent source/predicate errors installed by fail must survive.
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
@@ -266,11 +272,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	}
 }
 func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
-	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.Close()
+	if it.closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("iterator close: %w", it.closeErr))
+	}
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return err
+	return errors.Join(err, it.distinct.resourceReleaseErr)
 }
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -302,10 +310,14 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	resourceErr := it.distinct.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		it.terminalErr = errors.Join(baseErr, resourceErr)
+		// Keep retryable reservation-refund errors separate from permanent
+		// operation/child diagnostics. A later successful refund must clear
+		// the cleanup error without rewriting terminalErr.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-	} else if it.cleanupTerminal {
-		// Clear only the terminal error created by a failed local refund.
+		return errors.Join(baseErr, resourceErr)
+	}
+	if it.cleanupTerminal {
+		// Clear only the terminal marker created by a failed local refund.
 		// Permanent source/predicate errors installed by fail must survive.
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
