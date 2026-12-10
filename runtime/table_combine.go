@@ -193,13 +193,30 @@ func (it *tableCombineIterator) fail(err error) error {
 	return it.finish(err)
 }
 
-func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, error) {
+func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, it.closeErr
 	}
 	workingSet := newTableWorkingSet(context)
-	defer workingSet.Release()
+	defer func() {
+		if releaseErr := workingSet.Release(); releaseErr != nil {
+			cleanupErr := fmt.Errorf("Table.Combine working-set release: %w", releaseErr)
+			// Do not lose a fully projected row if releasing this call's
+			// temporary budget fails. Keep it as the iterator checkpoint so
+			// the caller can retry after repairing the accounting ledger.
+			if ok {
+				it.pendingRow = value
+				it.hasPendingRow = true
+				value = Value{}
+				ok = false
+			}
+			resultErr = errors.Join(resultErr, cleanupErr)
+			if it.closed {
+				it.terminalErr = errors.Join(it.terminalErr, cleanupErr)
+			}
+		}
+	}()
 	for it.index < len(it.tables) {
 		if context != nil {
 			if err := context.HostContext().Err(); err != nil {
