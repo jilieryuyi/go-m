@@ -1109,3 +1109,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed; GitHub Actio
 Added a composition regression for ExpandTableColumn -> GroupLazy -> Distinct -> source. The test injects a retryable leaf Close failure, verifies all intermediate owner handles and cleanup-state propagation remain intact, retries from the root, checks all layers clear pending state, and confirms repeated Close does not replay the leaf callback. This is a focused composition proof, not an exhaustive matrix of every operator/resource combination.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed; GitHub Actions failures without job steps/logs remain inconclusive.
+
+
+## P10-1979 — Join probe EOF cleanup ownership
+
+Fixed a Join EOF ownership gap: the probe iterator is no longer detached before its EOF-triggered Close succeeds. If cleanup remains pending, the child stays reachable through the Join root for explicit retry; if the child reports a historical diagnostic with no pending cleanup, Join preserves the diagnostic but detaches the completed child. Added a regression test for two failed cleanup attempts followed by successful root retry and idempotent repeated Close.
+
+Validation note: source and regression are committed; no local Go test/race/vet/fuzz pass is claimed. Check the associated Actions run for runner/log availability before treating CI as evidence.
