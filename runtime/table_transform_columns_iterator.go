@@ -90,7 +90,8 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	it.workingSet = workingSet
 	defer func() {
 		if releaseErr := workingSet.Release(); releaseErr != nil {
-			cleanupErr := fmt.Errorf("Table.TransformColumns row %d working set cleanup: %w", it.index, releaseErr)
+			cleanupErr := fmt.Errorf("Table.TransformColumns row %d working set cleanup: %w", rowIndex, releaseErr)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 			if resultErr == nil {
 				resultErr = cleanupErr
 			} else {
