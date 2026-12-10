@@ -1245,3 +1245,10 @@ Validation pending: committed tests have not been executed locally. No test/race
 Completed the second half of the SelectColumns cleanup audit. ProjectFilter and FilterProject Next-time working-set refund failures now consistently wrap ErrTableWorkingSetCleanup and retain active diagnostics through the deduplicating aggregator. A successful retry clears the active diagnostic and must complete before the source cursor advances. Tests assert errors.Is behavior and source non-advancement.
 
 Validation pending: code and tests committed; no local test/race/vet/fuzz pass is claimed.
+
+
+## P10-2002 — Distinct retained-resource cleanup error identity
+
+Added ErrTableRetainedResourceCleanup for Distinct retained-byte reservation refund failures. Distinct release now preserves the original cause and deduplicates repeated cleanup diagnostics while retaining the exact reservation token for retry. Regression tests cover ordinary and fused Distinct cleanup, errors.Is classification, recovery, diagnostic clearing, zero final accounting, and exactly-once upstream Close.
+
+Validation pending: code and tests committed; no local test/race/vet/fuzz pass is claimed.
