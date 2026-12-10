@@ -192,3 +192,86 @@ func TestRetainedByteReservationConcurrentRejectedAndValidHandoffs(t *testing.T)
 		}
 	}
 }
+
+
+// P10-1965: Reserve and Transfer must linearize against one another. A Reserve
+// racing a handoff is charged to whichever context owns the token at the
+// operation's linearization point, and the final token owner must hold the
+// complete aggregate balance.
+func TestRetainedByteReservationConcurrentReserveAndTransfer(t *testing.T) {
+	const transferCount = 24
+	const reserveCount = 48
+	const initial = int64(128)
+	const increment = int64(8)
+	origin := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(origin)
+	if err := reservation.Reserve(initial); err != nil {
+		t.Fatalf("initial Reserve: %v", err)
+	}
+
+	destinations := make([]*EvaluationContext, transferCount)
+	for i := range destinations {
+		destinations[i] = NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, transferCount+reserveCount)
+	for i := range destinations {
+		destination := destinations[i]
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- reservation.Transfer(destination)
+		}()
+	}
+	for i := 0; i < reserveCount; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- reservation.Reserve(increment)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent reservation operation: %v", err)
+		}
+	}
+
+	wantBytes := initial + reserveCount*increment
+	if got := reservation.Bytes(); got != wantBytes {
+		t.Fatalf("reservation bytes=%d, want %d", got, wantBytes)
+	}
+	owner := reservation.Context()
+	if owner == nil {
+		t.Fatal("reservation lost owner after concurrent Reserve/Transfer")
+	}
+	chargedOwners := 0
+	allContexts := append([]*EvaluationContext{origin}, destinations...)
+	for i, ctx := range allContexts {
+		got := ctx.BytesConsumed()
+		if ctx == owner {
+			chargedOwners++
+			if got != wantBytes {
+				t.Fatalf("owner context %d bytes=%d, want %d", i, got, wantBytes)
+			}
+		} else if got != 0 {
+			t.Fatalf("non-owner context %d retains %d bytes, want 0", i, got)
+		}
+	}
+	if chargedOwners != 1 {
+		t.Fatalf("charged owner count=%d, want exactly one", chargedOwners)
+	}
+	if err := reservation.Release(); err != nil {
+		t.Fatalf("Release: %v", err)
+	}
+	for i, ctx := range allContexts {
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("context %d retains %d bytes after Release", i, got)
+		}
+	}
+}
