@@ -983,3 +983,12 @@ Expanded the streaming Join cleanup matrix across all five independently owned r
 Clarified the source-iterator fixture contract for a Close callback that returns a historical diagnostic after cleanup has completed: its tableIteratorCleanupPending() reports false. Join must retain the diagnostic while dropping the completed child handle, so a later local reservation-refund retry cannot invoke the one-shot source callback again. This preserves the distinction between a persistent close error and still-pending child cleanup.
 
 Validation is pending. No local Go test, race, or vet pass is claimed; GitHub Actions results must be inspected separately.
+
+
+## P10-1962 — Group child Close completion ownership
+
+Fixed a lifecycle asymmetry in local streaming Group cleanup. Join already distinguishes a child Close diagnostic from child cleanup that remains pending; Group previously retained its child handle whenever Close returned any error. If the child had completed cleanup but returned a historical diagnostic, a later retry of the Group's independent retained-reservation refund could invoke that child Close callback again.
+
+Both the initial Group Close path and its repeated-Close retry path now consult tableIteratorCleanupState. The diagnostic remains observable and persistent, but the child handle is detached when the child reports no pending cleanup. A failed Group reservation refund remains reachable and independently retryable. Added a regression that injects both conditions and verifies the child Close callback executes exactly once while the reservation is successfully refunded on retry.
+
+Validation remains pending; no local Go test/race/vet pass is claimed. The preceding GitHub Actions run had failed jobs whose logs were unavailable through the repository integration, so CI must be rerun and inspected.
