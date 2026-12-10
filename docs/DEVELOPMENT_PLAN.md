@@ -2532,3 +2532,8 @@ P10-1952 follow-up:
 ## P10-1957 — Distinguish retryable cleanup errors from terminal execution errors
 
 Follow-up review found that clearing terminalErr after a successful Distinct reservation-refund retry could erase an earlier permanent source or predicate failure. Both fused Filter/Project/Distinct iterators now track whether terminalErr was created solely by a retryable local cleanup failure. A successful refund retry clears only that cleanup-only terminal state; permanent execution failures remain observable after repeated Close/Next. Regression coverage extends the permanent predicate/source cleanup lifecycle test. GitHub Actions results must be checked independently; no local Go test execution is claimed.
+
+
+## P10-1958 — Ordinary and Project→Distinct cleanup terminal state
+
+Extended the retryable-cleanup terminal-state fix beyond the two Filter/Project/Distinct fused iterators. Ordinary Distinct and Project→Distinct previously returned normal EOF from Next after an explicit Close whose retained-byte reservation refund failed. Both now cache cleanup-only failures as terminal errors and clear only those errors after a successful refund retry; permanent execution/source-close errors remain intact. Regression tests cover Next after failed Close and Next after successful retry, while preserving exactly-once upstream Close. GitHub Actions validation is pending; no local Go test execution is claimed.
