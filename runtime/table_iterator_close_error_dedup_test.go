@@ -104,3 +104,16 @@ func TestAppendTableIteratorCloseErrorPreservesNewCauseInJoinedRetry(t *testing.
 		}
 	}
 }
+
+func TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage(t *testing.T) {
+	firstResourceErr := errors.New("resource release failed")
+	secondResourceErr := errors.New("resource release failed")
+
+	got := appendTableIteratorCloseError(firstResourceErr, secondResourceErr)
+	if !errors.Is(got, firstResourceErr) || !errors.Is(got, secondResourceErr) {
+		t.Fatalf("joined error=%v, must preserve both distinct resource causes", got)
+	}
+	if count := strings.Count(got.Error(), "resource release failed"); count != 2 {
+		t.Fatalf("same-text independent causes appear %d times, want 2: %v", count, got)
+	}
+}
