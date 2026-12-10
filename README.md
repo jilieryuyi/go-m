@@ -1,3 +1,4 @@
+- [P10-2028 — Extend iterator panic containment to fused and transform wrappers](docs/P10-2028.md)
 - [P10-2027 — Table.Combine contains source iterator panics](docs/P10-2027.md)
 - [P10-2026 — Table.Combine intermediate-input EOF cleanup retry](docs/P10-2026.md)
 - [P10-2025 — Table.Combine EOF 清理重试与终止状态隔离](docs/P10-2025.md)
