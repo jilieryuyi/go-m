@@ -134,11 +134,15 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 			})
 		}
 	}
-	for _, field := range right.Fields {
-		// If a name is absent from the left side, preserve every right-side
-		// occurrence as before. If it is shared, all right occurrences are
-		// suppressed and the last one remains the matched child type.
-		if !matchedRight[rightIndex[field.Name]] {
+	// Propagate the match bit to every occurrence of a shared right-side name.
+	// This keeps duplicate-field compatibility while avoiding a map lookup for
+	// each field in the output pass below.
+	for index, field := range right.Fields {
+		matchedRight[index] = matchedRight[rightIndex[field.Name]]
+	}
+	for index, field := range right.Fields {
+		// Unmatched duplicate names are intentionally all preserved.
+		if !matchedRight[index] {
 			plans = append(plans, mergeRecordFieldPlan{
 				name: field.Name, fixed: field.Type, child: -1, optional: true,
 			})
