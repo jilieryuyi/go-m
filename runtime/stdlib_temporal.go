@@ -158,6 +158,73 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		}
 		return TemporalValue(result)
 	})
+	temporalRecord := func(name string, kind TemporalKind, fields []string) *NativeFunction {
+		return stdlibFunction("Temporal."+name, []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			value, ok := a[0].Temporal()
+			if !ok || value.Kind() != kind { return Value{}, fmt.Errorf("%s: unexpected temporal kind", name) }
+			t, _ := value.Time()
+			values := map[string]Value{
+				"Year": NumberFromInt64(int64(t.Year())), "Month": NumberFromInt64(int64(t.Month())),
+				"Day": NumberFromInt64(int64(t.Day())), "Hour": NumberFromInt64(int64(t.Hour())),
+				"Minute": NumberFromInt64(int64(t.Minute())),
+				"Second": NumberValue(new(big.Rat).SetFrac(big.NewInt(int64(t.Second())*1_000_000_000+int64(t.Nanosecond())), big.NewInt(1_000_000_000))),
+			}
+			if kind == TemporalDateTimeZone {
+				_, offset := t.Zone()
+				values["ZoneHours"] = NumberFromInt64(int64(offset / 3600))
+				values["ZoneMinutes"] = NumberFromInt64(int64((offset % 3600) / 60))
+			}
+			recordFields := make([]RecordField, 0, len(fields))
+			for _, field := range fields { recordFields = append(recordFields, RecordField{Name:field, Value:values[field]}) }
+			return RecordValue(recordFields...)
+		})
+	}
+	temporalFromRecord := func(name string, kind TemporalKind, fields []string) *NativeFunction {
+		return &NativeFunction{Name:"Temporal."+name, Parameters:[]NativeParameter{{Name:"record"}}, Contextual:func(a []Value, ctx *EvaluationContext)(Value,error){
+			if a[0].Kind()!=KindRecord { return Value{}, fmt.Errorf("%s: expected record", name) }
+			read := func(field string)(*big.Rat,error){
+				value, found, err := a[0].FieldWithContext(field,ctx)
+				if err!=nil{return nil,err}; if !found{return nil,fmt.Errorf("%s: missing field %q",name,field)}
+				n,ok:=value.Number();if !ok{return nil,fmt.Errorf("%s: field %q must be numeric",name,field)}
+				return n,nil
+			}
+			intField := func(field string)(int,error){
+				n,err:=read(field);if err!=nil{return 0,err}
+				if !n.IsInt()||!n.Num().IsInt64(){return 0,fmt.Errorf("%s: field %q must be an integer",name,field)}
+				v:=n.Num().Int64();if int64(int(v))!=v{return 0,fmt.Errorf("%s: field %q is out of range",name,field)}
+				return int(v),nil
+			}
+			parts:=map[string]int{}
+			for _,field:=range fields { if field=="Second" {continue}; v,err:=intField(field);if err!=nil{return Value{},err};parts[field]=v }
+			sec,err:=read("Second");if err!=nil{return Value{},err}
+			nanos:=new(big.Rat).Mul(sec,big.NewRat(1_000_000_000,1))
+			if !nanos.IsInt()||!nanos.Num().IsInt64(){return Value{},fmt.Errorf("%s: Second precision exceeds nanosecond resolution",name)}
+			secondNanos:=nanos.Num().Int64()
+			if secondNanos<0||secondNanos>=60_000_000_000{return Value{},fmt.Errorf("%s: Second must be in [0,60)",name)}
+			second:=int(secondNanos/1_000_000_000); nano:=int(secondNanos%1_000_000_000)
+			var result Temporal
+			switch kind {
+			case TemporalTime:
+				result,err=NewTime(parts["Hour"],parts["Minute"],second,nano)
+			case TemporalDateTime:
+				date, dateErr:=NewDate(parts["Year"],time.Month(parts["Month"]),parts["Day"]);if dateErr!=nil{return Value{},fmt.Errorf("%s: %w",name,dateErr)}
+				base,_:=date.Time();base=time.Date(base.Year(),base.Month(),base.Day(),parts["Hour"],parts["Minute"],second,nano,time.UTC)
+				result,err=NewDateTime(base)
+			case TemporalDateTimeZone:
+				date, dateErr:=NewDate(parts["Year"],time.Month(parts["Month"]),parts["Day"]);if dateErr!=nil{return Value{},fmt.Errorf("%s: %w",name,dateErr)}
+				hours,minutes:=parts["ZoneHours"],parts["ZoneMinutes"]
+				if hours < -14 || hours > 14 || minutes < -59 || minutes > 59 || hours*60+minutes < -14*60 || hours*60+minutes > 14*60 { return Value{},fmt.Errorf("%s: invalid zone offset",name) }
+				offset:=(hours*60+minutes)*60
+				base,_:=date.Time();base=time.Date(base.Year(),base.Month(),base.Day(),parts["Hour"],parts["Minute"],second,nano,time.FixedZone("",offset))
+				result,err=NewDateTimeZone(base)
+			}
+			if err!=nil{return Value{},fmt.Errorf("%s: %w",name,err)}
+			return TemporalValue(result)
+		}}
+	}
+	timeFields:=[]string{"Hour","Minute","Second"}
+	dateTimeFields:=[]string{"Year","Month","Day","Hour","Minute","Second"}
+	dateTimeZoneFields:=[]string{"Year","Month","Day","Hour","Minute","Second","ZoneHours","ZoneMinutes"}
 	dateRecord := stdlibFunction("Date.ToRecord", []string{"date"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 		value, ok := a[0].Temporal()
 		if !ok || value.Kind() != TemporalDate { return Value{}, fmt.Errorf("Date.ToRecord: expected date") }
@@ -266,9 +333,9 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 	}
 	return map[string][]*NativeFunction{
 		"Date": append([]*NativeFunction{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")}, dateFunctions...),
-		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd},
-		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone},
-		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone},
+		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd, temporalRecord("Time.ToRecord",TemporalTime,timeFields), temporalFromRecord("Time.FromRecord",TemporalTime,timeFields)},
+		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone, temporalRecord("DateTime.ToRecord",TemporalDateTime,dateTimeFields), temporalFromRecord("DateTime.FromRecord",TemporalDateTime,dateTimeFields)},
+		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone, temporalRecord("DateTimeZone.ToRecord",TemporalDateTimeZone,dateTimeZoneFields), temporalFromRecord("DateTimeZone.FromRecord",TemporalDateTimeZone,dateTimeZoneFields)},
 		"Duration":durationFunctions,
 	}
 }
