@@ -578,6 +578,7 @@ func TestValueEqualityCloseDetachesCompletedPeerBeforeRetryingPendingCursor(t *t
 type equalityPersistentCleanupFailureIterator struct {
 	closeCalls int
 	cause error
+	diagnostic error
 }
 
 func (it *equalityPersistentCleanupFailureIterator) Next(_ *EvaluationContext) (Value, bool, error) {
@@ -586,7 +587,7 @@ func (it *equalityPersistentCleanupFailureIterator) Next(_ *EvaluationContext) (
 
 func (it *equalityPersistentCleanupFailureIterator) Close() error {
 	it.closeCalls++
-	return errors.Join(it.cause, errors.New("retry cleanup diagnostic"))
+	return errors.Join(it.cause, it.diagnostic)
 }
 
 func (it *equalityPersistentCleanupFailureIterator) tableIteratorCleanupPending() bool {
@@ -620,7 +621,8 @@ func countEqualityErrorCause(err, target error) int {
 // the same underlying failure on every Next call.
 func TestValueEqualityTerminalCleanupRetryDeduplicatesErrorCauses(t *testing.T) {
 	cause := errors.New("persistent cursor cleanup failure")
-	iterator := &equalityPersistentCleanupFailureIterator{cause: cause}
+	diagnostic := errors.New("retry cleanup diagnostic")
+	iterator := &equalityPersistentCleanupFailureIterator{cause: cause, diagnostic: diagnostic}
 	state := &valueEqualityState{
 		pending: []valueEqualityPair{{leftTableIterator: iterator}},
 		terminalErr: cause,
@@ -635,6 +637,9 @@ func TestValueEqualityTerminalCleanupRetryDeduplicatesErrorCauses(t *testing.T) 
 		}
 		if got := countEqualityErrorCause(state.terminalErr, cause); got != 1 {
 			t.Fatalf("terminal error contains cause %d times after attempt %d, want exactly once: %v", got, attempt, state.terminalErr)
+		}
+		if got := countEqualityErrorCause(state.terminalErr, diagnostic); got != 1 {
+			t.Fatalf("terminal error contains diagnostic %d times after attempt %d, want exactly once: %v", got, attempt, state.terminalErr)
 		}
 	}
 	if iterator.closeCalls != 5 {
