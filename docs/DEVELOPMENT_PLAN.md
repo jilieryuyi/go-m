@@ -2628,3 +2628,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify the original context is fully refunded after retry and Close.
 - [ ] Run focused Join reservation tests, full Go tests, race detector, and vet on a functioning Go runner.
 - [ ] Keep CI status unverified until actionable job-step results are available.
+
+
+## P10-1973 — Multi-hop partial reservation handoff recovery
+
+- [x] Exercise two independently owned retained-byte tokens across multiple shared-owner handoffs.
+- [x] Split ownership across destinations and reject an undersized handoff for only one token.
+- [x] Verify the unrelated token remains unchanged and aggregate balances match token ownership at each boundary.
+- [x] Release one token, retry the rejected token through a healthy destination, and verify every context returns to zero.
+- [ ] Run focused reservation tests, full Go tests, race detector, and vet on a functioning Go runner.
+- [ ] Keep validation status separate from commit status while GitHub job logs remain unavailable.
