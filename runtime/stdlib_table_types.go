@@ -76,7 +76,7 @@ func (t *Table) TransformColumnTypesWithCultureLazyWithContext(context *Evaluati
 				}
 				target, selected := targets[fields[i].Name]
 				if !selected { continue }
-				converted, convertErr := convertColumnValueWithCulture(fields[i].Value, target, decimalSeparator, groupingSeparator)
+				converted, convertErr := convertColumnValueWithCultureAndLocale(fields[i].Value, target, culture, decimalSeparator, groupingSeparator)
 				if convertErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, convertErr) }
 				fields[i].Value = converted
 			}
@@ -105,7 +105,7 @@ func supportedColumnConversionType(target semantic.Type) bool {
 	if target.Kind == semantic.TypeNullable {
 		return target.Item != nil && supportedColumnConversionType(*target.Item)
 	}
-	return target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical")
+	return target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone")
 }
 
 func convertColumnValue(value Value, target semantic.Type) (Value, error) {
@@ -113,17 +113,43 @@ func convertColumnValue(value Value, target semantic.Type) (Value, error) {
 }
 
 func convertColumnValueWithCulture(value Value, target semantic.Type, decimalSeparator, groupingSeparator rune) (Value, error) {
+	return convertColumnValueWithCultureAndLocale(value, target, "", decimalSeparator, groupingSeparator)
+}
+
+func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, culture string, decimalSeparator, groupingSeparator rune) (Value, error) {
 	if target.Kind == semantic.TypeNullable {
 		if target.Item == nil {
 			return Value{}, fmt.Errorf("invalid nullable target type: missing underlying type")
 		}
 		if value.Kind() == KindNull { return value, nil }
-		return convertColumnValueWithCulture(value, *target.Item, decimalSeparator, groupingSeparator)
+		return convertColumnValueWithCultureAndLocale(value, *target.Item, culture, decimalSeparator, groupingSeparator)
 	}
 	if value.Kind() == KindNull {
 		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
 	}
 	switch target.Name {
+	case "date", "time", "datetime", "datetimezone":
+		if temporal, ok := value.Temporal(); ok {
+			source, _ := temporal.Time()
+			switch target.Name {
+			case "date": converted, err := NewDate(source.Year(), source.Month(), source.Day()); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			case "time": converted, err := NewTime(source.Hour(), source.Minute(), source.Second(), source.Nanosecond()); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			case "datetime": converted, err := NewDateTime(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			case "datetimezone": converted, err := NewDateTimeZone(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
+			}
+		}
+		text, ok := value.Text()
+		if !ok { return Value{}, fmt.Errorf("cannot convert %v to %s: %w", value.Kind(), target.Name, ErrTypeMismatch) }
+		var converted Temporal
+		var err error
+		switch target.Name {
+		case "date": converted, err = ParseDateText(text, culture)
+		case "time": converted, err = ParseTimeText(text)
+		case "datetime": converted, err = ParseDateTimeText(text, culture)
+		case "datetimezone": converted, err = ParseDateTimeZoneText(text)
+		}
+		if err != nil { return Value{}, err }
+		return TemporalValue(converted)
 	case "number":
 		if value.Kind() == KindNumber { return value, nil }
 		if value.Kind() != KindText { return Value{}, fmt.Errorf("cannot convert %v to number: %w", value.Kind(), ErrTypeMismatch) }
