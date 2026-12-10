@@ -877,10 +877,16 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, error) {
 	result, reservation, err := t.materializeWithReservation(context, maxRows)
 	if reservation != nil {
-		// Materialize returns the snapshot without exposing its reservation
-		// token. Transfer responsibility to the enclosing evaluation result:
-		// keep the budget charge, but do not leave an unreachable owner token.
-		reservation.Detach()
+		if err == nil {
+			// Materialize returns the snapshot without exposing its reservation
+			// token. Transfer responsibility to the enclosing evaluation result:
+			// keep the budget charge, but do not leave an unreachable owner token.
+			reservation.Detach()
+		} else {
+			// The internal materializer already attempted rollback. Retry once
+			// here and, critically, surface any still-unrecoverable refund error.
+			err = releaseReservationError(reservation, "Table.Materialize rollback", err)
+		}
 	}
 	return result, err
 }
@@ -915,9 +921,15 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 		}
 		if stats != nil { statsSnapshot = stats.Snapshot() }
 		if resultErr != nil {
-			reservation.Release()
+			if releaseErr := reservation.Release(); releaseErr != nil {
+				// Keep the live token in the named return value so internal callers
+				// can repair the accounting and retry the refund. Never silently
+				// discard ownership when Release reports failure.
+				resultErr = errors.Join(resultErr, fmt.Errorf("table materialization reservation release: %w", releaseErr))
+			} else {
+				reservation = nil
+			}
 			result = nil
-			reservation = nil
 		}
 	}()
 	if err := reserveTableColumnsSchema(reservation, t.columns, "Table.Materialize schema"); err != nil {
