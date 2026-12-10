@@ -122,19 +122,20 @@ func (r *retainedByteReservation) Detach() {
 
 // Release returns only this token's charges. It is safe for concurrent and
 // repeated calls; a token cannot be reused after release.
-func (r *retainedByteReservation) Release() {
-	if r == nil { return }
+func (r *retainedByteReservation) Release() error {
+	if r == nil { return nil }
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.released { return }
+	if r.released { return nil }
 	if r.context != nil && r.bytes > 0 && !r.context.releaseBytes(r.bytes) {
 		// Keep the token live and intact: the caller may retry after the
 		// aggregate accounting inconsistency has been repaired.
-		return
+		return fmt.Errorf("evaluation context byte balance is smaller than retained reservation release")
 	}
 	r.released = true
 	r.bytes = 0
 	r.context = nil
+	return nil
 }
 
 // reserveTableConversionBytesWithReservation accounts only allocations owned
