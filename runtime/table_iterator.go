@@ -80,8 +80,11 @@ func invokeTableIteratorCallback(function, argument Value, context *EvaluationCo
 }
 
 // tableIteratorCleanupState distinguishes a historical Close diagnostic from
-// cleanup that is still pending. It lets an outer wrapper release a child
-// after that child's retryable cleanup has eventually completed.
+// cleanup that is still pending. Implementations must report every resource
+// they still own, including nested children and local reservations/working
+// sets. A wrapper must remain pending while any transitive owner is pending;
+// this lets an outer wrapper detach it only after the complete cleanup chain
+// has finished.
 type tableIteratorCleanupState interface {
 	tableIteratorCleanupPending() bool
 }
