@@ -11,11 +11,11 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 97
+const StandardLibraryVersion = 98
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
+	return []string{"Number", "Logical", "Text", "Date", "Time", "DateTime", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -87,6 +87,42 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 			stdlibFunctionWithOptional("Number.From", []string{"value", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) { return numberFromValue(a) }),
 			stdlibFunctionWithOptional("Number.ToText", []string{"number", "format", "culture"}, []int{1, 2}, func(a []Value, _ *EvaluationContext) (Value, error) { return numberToTextValue(a) }),
+		},
+		"Date": {
+			stdlibFunctionWithOptional("Date.FromText", []string{"text", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				text, ok := a[0].Text(); if !ok { return Value{}, fmt.Errorf("Date.FromText: text must be text") }
+				culture := ""; if len(a) > 1 && a[1].Kind() != KindNull { culture, ok = a[1].Text(); if !ok { return Value{}, fmt.Errorf("Date.FromText: culture must be text or null") } }
+				temporal, err := ParseDateText(text, culture); if err != nil { return Value{}, fmt.Errorf("Date.FromText: %w", err) }; return TemporalValue(temporal)
+			}),
+			stdlibFunctionWithOptional("Date.From", []string{"value", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				if a[0].Kind() == KindNull { return NullValue(), nil }
+				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDate(value.Year(), value.Month(), value.Day()); if err != nil { return Value{}, err }; return TemporalValue(converted) }
+				if text, ok := a[0].Text(); ok { culture := ""; if len(a)>1 && a[1].Kind()!=KindNull { culture, ok = a[1].Text(); if !ok { return Value{}, ErrTypeMismatch } }; temporal, err := ParseDateText(text,culture); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				return Value{}, fmt.Errorf("Date.From: unsupported source kind %d", a[0].Kind())
+			}),
+		},
+		"Time": {
+			stdlibFunction("Time.FromText", []string{"text"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				text, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; temporal, err := ParseTimeText(text); if err != nil { return Value{}, fmt.Errorf("Time.FromText: %w", err) }; return TemporalValue(temporal)
+			}),
+			stdlibFunction("Time.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				if a[0].Kind() == KindNull { return NullValue(), nil }
+				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewTime(value.Hour(), value.Minute(), value.Second(), value.Nanosecond()); if err != nil { return Value{}, err }; return TemporalValue(converted) }
+				if text, ok := a[0].Text(); ok { temporal, err := ParseTimeText(text); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				return Value{}, fmt.Errorf("Time.From: unsupported source kind %d", a[0].Kind())
+			}),
+		},
+		"DateTime": {
+			stdlibFunctionWithOptional("DateTime.FromText", []string{"text", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				text, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; culture := ""; if len(a)>1 && a[1].Kind()!=KindNull { culture, ok = a[1].Text(); if !ok { return Value{}, ErrTypeMismatch } }
+				temporal, err := ParseDateTimeText(text,culture); if err != nil { return Value{}, fmt.Errorf("DateTime.FromText: %w", err) }; return TemporalValue(temporal)
+			}),
+			stdlibFunction("DateTime.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				if a[0].Kind() == KindNull { return NullValue(), nil }
+				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDateTime(value); if err != nil { return Value{}, err }; return TemporalValue(converted) }
+				if text, ok := a[0].Text(); ok { temporal, err := ParseDateTimeText(text,"invariant"); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				return Value{}, fmt.Errorf("DateTime.From: unsupported source kind %d", a[0].Kind())
+			}),
 		},
 		"Comparer": {
 			comparerFunction("Comparer.Ordinal", false),
