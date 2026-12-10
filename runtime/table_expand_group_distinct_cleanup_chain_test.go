@@ -464,3 +464,46 @@ func TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder(t *testing.T)
 		t.Fatalf("leaf diagnostic appears %d times, want once: %v", got, fourthErr)
 	}
 }
+
+
+// P10-2022 covers the same ownership chain when cleanup is triggered by
+// source EOF rather than an explicit root Close. A retryable leaf failure
+// must cross Distinct, Group, and Expand without losing the leaf handle.
+func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF(t *testing.T) {
+	leafFailure := errors.New("P10-2022 EOF leaf cleanup pending")
+	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandTableColumnIterator{outer: group}
+
+	_, ok, nextErr := expand.Next(NewEvaluationContext())
+	if ok {
+		t.Fatal("Next returned a row, want EOF")
+	}
+	if !errors.Is(nextErr, leafFailure) {
+		t.Fatalf("EOF Next error=%v, want leaf cleanup failure", nextErr)
+	}
+	if leaf.closeCalls != 2 || leaf.pending {
+		t.Fatalf("EOF cleanup leaf Close calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
+	}
+	if expand.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() ||
+		distinct.tableIteratorCleanupPending() {
+		t.Fatal("EOF cleanup left a transitive ownership handle pending")
+	}
+	if expand.outer != nil || group.inner != nil || distinct.inner != nil {
+		t.Fatal("EOF cleanup retained a completed child ownership handle")
+	}
+
+	// The diagnostic remains stable, but the completed leaf callback must not
+	// be replayed by later EOF or explicit Close calls.
+	_, ok, retryErr := expand.Next(NewEvaluationContext())
+	if ok || !errors.Is(retryErr, leafFailure) {
+		t.Fatalf("Next after EOF=(ok=%t, err=%v), want stable leaf diagnostic", ok, retryErr)
+	}
+	if err := expand.Close(); !errors.Is(err, leafFailure) {
+		t.Fatalf("Close after EOF=%v, want stable leaf diagnostic", err)
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("post-EOF calls replayed leaf Close: calls=%d, want 2", leaf.closeCalls)
+	}
+}
