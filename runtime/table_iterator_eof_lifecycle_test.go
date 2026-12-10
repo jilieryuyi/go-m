@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 type eofCountingTableIterator struct {
 	nextCalls int
@@ -110,7 +113,7 @@ func TestTableIteratorWrappersCloseUpstreamOnEOF(t *testing.T) {
 }
 
 func TestTableIteratorWrappersSurfaceCloseFailureAtEOF(t *testing.T) {
-	closeFailure := errIteratorCloseFailure
+	closeFailure := errors.New("upstream close failed")
 	builders := []struct {
 		name string
 		build func(TableRowIterator) TableRowIterator
