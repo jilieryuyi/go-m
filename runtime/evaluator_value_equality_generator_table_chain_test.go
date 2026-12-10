@@ -284,3 +284,83 @@ func TestValueEqualityResumesBufferedTableRowAfterPeerIteratorError(t *testing.T
 		t.Fatal("equality retained frame reservation after successful resume")
 	}
 }
+
+
+type factoryRetryEqualityIterator struct {
+	row Value
+	delivered bool
+	nextCalls int
+	closeCalls int
+}
+
+func (it *factoryRetryEqualityIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.delivered {
+		return Value{}, false, nil
+	}
+	it.delivered = true
+	return it.row, true, nil
+}
+
+func (it *factoryRetryEqualityIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+// P10-2059: if the right Table iterator factory fails after the left cursor
+// opens, the left cursor must be closed before the equality state retries.
+func TestValueEqualityRetriesAfterRightTableIteratorFactoryFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2059)})
+	leftIterators := []*factoryRetryEqualityIterator{}
+	rightIterator := &factoryRetryEqualityIterator{row: row}
+	transientErr := errors.New("right table iterator factory unavailable")
+	rightFactoryCalls := 0
+
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		iterator := &factoryRetryEqualityIterator{row: row}
+		leftIterators = append(leftIterators, iterator)
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		rightFactoryCalls++
+		if rightFactoryCalls == 1 {
+			return nil, transientErr
+		}
+		return rightIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
+	if equal, err := state.Next(NewEvaluationContext()); equal || !errors.Is(err, transientErr) {
+		t.Fatalf("first equality attempt = (%t, %v), want right factory error", equal, err)
+	}
+	if len(leftIterators) != 1 || leftIterators[0].closeCalls != 1 {
+		t.Fatalf("left cursor after right factory failure: created=%d closeCalls=%v, want one cursor closed once",
+			len(leftIterators), func() int { if len(leftIterators) == 0 { return 0 }; return leftIterators[0].closeCalls }())
+	}
+	if rightFactoryCalls != 1 {
+		t.Fatalf("right factory calls after first attempt = %d, want 1", rightFactoryCalls)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	if len(leftIterators) != 2 {
+		t.Fatalf("left cursor creations = %d, want 2 (failed attempt plus retry)", len(leftIterators))
+	}
+	if leftIterators[0].closeCalls != 1 || leftIterators[1].closeCalls != 1 {
+		t.Fatalf("left cursor close counts = (%d,%d), want exactly one each",
+			leftIterators[0].closeCalls, leftIterators[1].closeCalls)
+	}
+	if rightFactoryCalls != 2 {
+		t.Fatalf("right factory calls = %d, want 2", rightFactoryCalls)
+	}
+	if rightIterator.closeCalls != 1 {
+		t.Fatalf("right cursor close calls = %d, want 1", rightIterator.closeCalls)
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("equality retained frame reservation after successful retry")
+	}
+}
