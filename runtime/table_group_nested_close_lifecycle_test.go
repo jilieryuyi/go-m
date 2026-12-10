@@ -148,3 +148,93 @@ func TestThreeNestedLocalGroupsCloseAfterSourceCancellation(t *testing.T) {
 		t.Fatalf("Next after canceled iterator Close=(%t,%v), want closed error", ok, nextErr)
 	}
 }
+
+
+// P10-1898 checks retained-byte ownership across three nested streaming
+// Group iterators when the consumer switches evaluation contexts. A rejected
+// transfer must preserve the previous owner's charge; a later retry must
+// transfer the checkpoint and Close must refund the final owner.
+func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T) {
+	rows := make([]Value, 8)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: TextValue(fmt.Sprintf("K%02d", i))})
+	}
+	source := &p1896SequenceCloseSource{rows: rows}
+	input, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	level1, err := input.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level2, err := level1.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level3, err := level2.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := level3.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstContext := NewEvaluationContext()
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first Next=(%t,%v), want first group", ok, err)
+	}
+	if key, found := first.Field("key"); !found || key.String() != `"K00"` {
+		t.Fatalf("first group key=%v found=%t, want K00", key, found)
+	}
+	firstCharge := firstContext.BytesConsumed()
+	if firstCharge <= 0 {
+		t.Fatalf("first context retained bytes=%d, want a retained lookahead checkpoint", firstCharge)
+	}
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 0)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized transfer Next=(%t,%v), want byte-limit error", ok, err)
+	}
+	if got := firstContext.BytesConsumed(); got != firstCharge {
+		t.Fatalf("old owner after rejected transfer=%d, want unchanged %d", got, firstCharge)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context after rejected transfer=%d, want 0", got)
+	}
+
+	retryContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("healthy transfer retry=(%t,%v), want second group", ok, err)
+	}
+	if key, found := second.Field("key"); !found || key.String() != `"K01"` {
+		t.Fatalf("second group key=%v found=%t, want K01", key, found)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("old context after successful transfer=%d, want 0", got)
+	}
+	if got := retryContext.BytesConsumed(); got <= 0 {
+		t.Fatalf("retry context retained bytes=%d, want next lookahead checkpoint", got)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after budget transfer: %v", err)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("first context after Close=%d, want 0", got)
+	}
+	if got := retryContext.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context after Close=%d, want 0", got)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context after Close=%d, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+}
