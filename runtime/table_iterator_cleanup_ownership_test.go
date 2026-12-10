@@ -181,3 +181,44 @@ func TestFourLevelIteratorCleanupDetachesCompletedHistoricalDiagnostic(t *testin
 		t.Fatalf("leaf Close calls after repeated root Close=%d, want no replay", child.calls)
 	}
 }
+
+func TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(*EvaluationContext, TableRowIterator) TableRowIterator
+	}{
+		{"validating", func(_ *EvaluationContext, child TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: child} }},
+		{"filter", func(_ *EvaluationContext, child TableRowIterator) TableRowIterator { return &filterTableIterator{inner: child} }},
+		{"fused-filter", func(_ *EvaluationContext, child TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: child} }},
+		{"project-filter-working-set", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: child, workingSet: newTableWorkingSet(ctx)} }},
+		{"filter-project-working-set", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: child, workingSet: newTableWorkingSet(ctx)} }},
+		{"transform-working-set", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &transformTableIterator{inner: child, label: "test", workingSet: newTableWorkingSet(ctx)} }},
+		{"project-distinct-reservation", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: newRetainedByteReservation(ctx)}} }},
+		{"distinct-reservation", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: child, resourceReservation: newRetainedByteReservation(ctx)} }},
+		{"filter-project-distinct-reservation", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &filterProjectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: newRetainedByteReservation(ctx)}} }},
+		{"filter-then-project-distinct-reservation", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &filterThenProjectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: newRetainedByteReservation(ctx)}} }},
+		{"lazy-group-child", func(_ *EvaluationContext, child TableRowIterator) TableRowIterator { return &groupLazyIterator{inner: child} }},
+		{"local-group-child-and-reservation", func(ctx *EvaluationContext, child TableRowIterator) TableRowIterator { return &localGroupStreamingIterator{inner: child, retainedReservation: newRetainedByteReservation(ctx)} }},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+			child := &p101965PendingCloseIterator{}
+			iterator := builder.build(ctx, child)
+			state, ok := iterator.(tableIteratorCleanupState)
+			if !ok {
+				t.Fatal("iterator does not implement cleanup-state contract")
+			}
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("iterator did not report its initially owned child/resource")
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close=%v, want successful cleanup", err)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("iterator reports pending cleanup after successful Close")
+			}
+		})
+	}
+}
