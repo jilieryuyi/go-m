@@ -19,9 +19,11 @@ func durationNanoseconds(value Duration) (*big.Int, error) {
 func temporalFromShift(value Temporal, delta Duration, sign int64) (Temporal, error) {
 	nanos, err := durationNanoseconds(delta); if err != nil { return Temporal{}, err }
 	if sign < 0 { nanos.Neg(nanos) }
-	if !nanos.IsInt64() { return Temporal{}, fmt.Errorf("duration is outside supported timestamp range") }
 	base, _ := value.Time()
-	shifted := base.Add(time.Duration(nanos.Int64()))
+	secondsPart, nanosPart := new(big.Int), new(big.Int)
+	secondsPart.QuoRem(nanos, big.NewInt(1_000_000_000), nanosPart)
+	if !secondsPart.IsInt64() { return Temporal{}, fmt.Errorf("duration is outside supported timestamp range") }
+	shifted := time.Unix(base.Unix()+secondsPart.Int64(), int64(base.Nanosecond())+nanosPart.Int64()).In(base.Location())
 	if shifted.Year() < 1 || shifted.Year() > 9999 { return Temporal{}, fmt.Errorf("resulting temporal year is outside 1..9999") }
 	switch value.Kind() {
 	case TemporalDate:
@@ -42,8 +44,10 @@ func temporalDifference(left, right Temporal) (Duration, error) {
 	if left.Kind() != right.Kind() { return Duration{}, fmt.Errorf("%w: cannot subtract temporal domains %d and %d", ErrTypeMismatch, left.Kind(), right.Kind()) }
 	l, _ := left.Time(); r, _ := right.Time()
 	if left.Kind() == TemporalDateTimeZone { l = l.UTC(); r = r.UTC() }
-	delta := l.Sub(r)
-	return DurationFromSeconds(new(big.Rat).SetFrac(big.NewInt(int64(delta)), big.NewInt(int64(time.Second))))
+	seconds := new(big.Int).Sub(big.NewInt(l.Unix()), big.NewInt(r.Unix()))
+	nanos := big.NewInt(int64(l.Nanosecond()-r.Nanosecond()))
+	totalNanos := new(big.Int).Add(new(big.Int).Mul(seconds, big.NewInt(1_000_000_000)), nanos)
+	return DurationFromSeconds(new(big.Rat).SetFrac(totalNanos, big.NewInt(1_000_000_000)))
 }
 
 func compareTemporalValues(left, right Value) (int, error) {
