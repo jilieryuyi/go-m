@@ -1,3 +1,4 @@
+- [P10-1974 — Streaming Join EOF cleanup separation](docs/P10-1974.md)
 - [P10-1973 — Separate Group execution failures from cleanup diagnostics](docs/P10-1973.md)
 - [P10-1972 — Keep EOF cleanup diagnostics out of terminal operation state](docs/P10-1972.md)
 - [P10-1923 — Resource-budget lock benchmarks and CI runner diagnosis](docs/P10-1923.md)
