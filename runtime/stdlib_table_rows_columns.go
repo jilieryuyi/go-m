@@ -19,7 +19,10 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	// type graphs. Charge this temporary snapshot independently from the
 	// output rows, and release it when conversion finishes.
 	staging := newRetainedByteReservation(ctx)
-	defer func() {\n\t\treleaseReservationAndJoin(staging, "Table.ToRows schema staging release", &resultErr)\n\t\tif resultErr != nil { result = Value{} }\n\t}()
+	defer func() {
+\t\treleaseReservationAndJoin(staging, "Table.ToRows schema staging release", &resultErr)
+\t\tif resultErr != nil { result = Value{} }
+\t}()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToRows input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
@@ -130,7 +133,10 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	table, _ := args[0].Table()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	staging := newRetainedByteReservation(ctx)
-	defer func() {\n\t\treleaseReservationAndJoin(staging, "Table.ToColumns schema staging release", &resultErr)\n\t\tif resultErr != nil { result = Value{} }\n\t}()
+	defer func() {
+\t\treleaseReservationAndJoin(staging, "Table.ToColumns schema staging release", &resultErr)
+\t\tif resultErr != nil { result = Value{} }
+\t}()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToColumns input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
