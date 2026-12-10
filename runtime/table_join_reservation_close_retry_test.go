@@ -328,3 +328,55 @@ func TestStreamJoinIteratorObservesCancellationAfterClose(t *testing.T) {
 		t.Fatalf("Next() after Close = (ok=%v, err=%v), want context cancellation", ok, err)
 	}
 }
+
+type joinRetryableCloseIterator struct {
+	calls int
+	failures int
+	cause error
+}
+
+func (it *joinRetryableCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *joinRetryableCloseIterator) Close() error {
+	it.calls++
+	if it.calls <= it.failures {
+		return it.cause
+	}
+	return nil
+}
+
+func (it *joinRetryableCloseIterator) tableIteratorCleanupPending() bool {
+	return it.calls <= it.failures
+}
+
+func TestStreamJoinCloseDoesNotCacheRetryableChildCleanupError(t *testing.T) {
+	cleanupErr := errors.New("probe source close refund pending")
+	left := &joinRetryableCloseIterator{failures: 1, cause: cleanupErr}
+	iterator := &streamJoinIterator{left: left}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, cleanupErr) {
+		t.Fatalf("first Close() = %v, want retryable child cleanup error", firstErr)
+	}
+	if iterator.left != left || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join lost child ownership after retryable Close failure")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful cleanup without stale error", err)
+	}
+	if iterator.left != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("Join retained child ownership after successful retry")
+	}
+	if left.calls != 2 {
+		t.Fatalf("child Close calls = %d, want exactly 2", left.calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close() = %v, want nil", err)
+	}
+	if left.calls != 2 {
+		t.Fatalf("idempotent Close replayed child cleanup: calls=%d", left.calls)
+	}
+}
