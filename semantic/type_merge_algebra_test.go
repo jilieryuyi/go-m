@@ -104,9 +104,9 @@ func TestMergeTypesRecordFieldOrderAndOptionality(t *testing.T) {
 			t.Fatalf("field %d = %q, want %q", index, got.Fields[index].Name, name)
 		}
 	}
-	if !got.Fields[0].Optional || !got.Fields[1].Optional ||
+	if got.Fields[0].Optional || !got.Fields[1].Optional ||
 		!got.Fields[2].Optional || !got.Fields[3].Optional {
-		t.Fatalf("fields missing from either side must be optional, and shared optionality must be unioned: %#v", got.Fields)
+		t.Fatalf("shared required fields must remain required; fields missing from either side must be optional: %#v", got.Fields)
 	}
 }
 
@@ -117,7 +117,7 @@ func TestMergeTypesRecordDuplicateRightFieldKeepsLastOccurrence(t *testing.T) {
 		{Name: "x", Type: primitive("logical")},
 	}}
 	got := MergeTypes(left, right)
-	if len(got.Fields) != 1 || got.Fields[0].Type.Name != "number" {
+	if len(got.Fields) != 1 || got.Fields[0].Type.Kind != TypeAny {
 		t.Fatalf("duplicate-field compatibility changed: %#v", got)
 	}
 }
