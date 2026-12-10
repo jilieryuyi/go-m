@@ -195,3 +195,85 @@ func TestTransformExpandGroupDistinctRetriesIndependentRootAndLeafOwners(t *test
 		t.Fatalf("leaf diagnostic appears %d times after retry, want once: %v", got, retryErr)
 	}
 }
+
+
+// P10-1997 combines independent working-set refund failures at the
+// TransformColumns and ExpandTableColumn layers with a retryable leaf Close.
+// Repairing the two ledgers must not detach the nested iterator owner.
+func TestTransformExpandGroupDistinctRetriesAllIndependentCleanupOwners(t *testing.T) {
+	rootContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	expandContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	rootWorkingSet := injectWorkingSetReleaseFailure(t, rootContext)
+	expandWorkingSet := injectWorkingSetReleaseFailure(t, expandContext)
+	leafFailure := errors.New("P10-1997 deepest source cleanup failure")
+
+	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandTableColumnIterator{
+		outer: group,
+		workingSet: expandWorkingSet,
+	}
+	transform := &transformColumnsTableIterator{
+		inner: expand,
+		workingSet: rootWorkingSet,
+	}
+
+	firstErr := transform.Close()
+	if firstErr == nil || !errors.Is(firstErr, leafFailure) ||
+		!strings.Contains(firstErr.Error(), "working set close cleanup") {
+		t.Fatalf("first Close=%v, want root/Expand refund errors and leaf Close error", firstErr)
+	}
+	if transform.workingSet != rootWorkingSet || transform.inner != expand ||
+		expand.workingSet != expandWorkingSet || expand.outer != group ||
+		group.inner != distinct || distinct.inner != leaf {
+		t.Fatal("first Close detached one or more independently pending cleanup owners")
+	}
+	if !transform.tableIteratorCleanupPending() || !expand.tableIteratorCleanupPending() ||
+		!group.tableIteratorCleanupPending() || !distinct.tableIteratorCleanupPending() {
+		t.Fatal("pending cleanup ownership is not visible through the full pipeline")
+	}
+	if leaf.closeCalls != 1 {
+		t.Fatalf("leaf Close calls after first attempt=%d, want 1", leaf.closeCalls)
+	}
+
+	// Repair both independent aggregate ledgers. The original reservation
+	// tokens remain owned by their respective wrappers and must refund once.
+	repairWorkingSetReleaseFailure(t, rootContext)
+	repairWorkingSetReleaseFailure(t, expandContext)
+	secondErr := transform.Close()
+	if !errors.Is(secondErr, leafFailure) {
+		t.Fatalf("second Close=%v, want retained historical leaf diagnostic", secondErr)
+	}
+	if strings.Contains(secondErr.Error(), "working set close cleanup") {
+		t.Fatalf("recovered working-set refund diagnostics remain stale: %v", secondErr)
+	}
+	if transform.workingSet != nil || transform.inner != nil ||
+		expand.workingSet != nil || expand.outer != nil ||
+		group.inner != nil || distinct.inner != nil {
+		t.Fatal("successful retry retained a root, intermediate, or leaf owner")
+	}
+	if transform.tableIteratorCleanupPending() || expand.tableIteratorCleanupPending() ||
+		group.tableIteratorCleanupPending() || distinct.tableIteratorCleanupPending() {
+		t.Fatal("successful retry left cleanup pending in a pipeline layer")
+	}
+	if leaf.closeCalls != 2 || leaf.pending {
+		t.Fatalf("leaf Close calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
+	}
+	if got := rootContext.BytesConsumed(); got != 0 {
+		t.Fatalf("root context bytes after retry=%d, want 0", got)
+	}
+	if got := expandContext.BytesConsumed(); got != 0 {
+		t.Fatalf("Expand context bytes after retry=%d, want 0", got)
+	}
+	if got := strings.Count(secondErr.Error(), leafFailure.Error()); got != 1 {
+		t.Fatalf("leaf diagnostic appears %d times after retry, want once: %v", got, secondErr)
+	}
+
+	if err := transform.Close(); !errors.Is(err, leafFailure) {
+		t.Fatalf("terminal Close=%v, want stable historical leaf diagnostic", err)
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("terminal Close replayed leaf callback: calls=%d", leaf.closeCalls)
+	}
+}
