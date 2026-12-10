@@ -1,3 +1,4 @@
+- [P10-2143 — Complete DateTime and DateTimeZone.From conversion paths](docs/P10-2143.md)
 - [P10-2142 — Evaluation-scoped temporal conversion policy](docs/P10-2142.md)
 - [P10-2141 — Context-aware DateTimeZone.From](docs/P10-2141.md)
 - [P10-2140 — Deterministic local DateTimeZone resolution](docs/P10-2140.md)
