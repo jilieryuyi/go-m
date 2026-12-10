@@ -1382,3 +1382,8 @@ Added a deterministic cleanup matrix covering all mixed completed-diagnostic and
 Runtime code was not changed: the existing cleanup implementation already distinguishes completed diagnostic cleanup from retryable ownership. This batch broadens regression coverage across combinations that were previously tested only in selected hand-authored cases.
 
 Validation: source and documentation committed to `main`; Go tests, race detector, and vet still require an executing CI runner or local checkout.
+
+
+## P10-2051 CI observation
+
+The workflow triggered by the P10-2051 test commit completed with all five jobs failed. Each job payload again has `runner_id: null` and `steps: null`. This is consistent with the prior pre-step Actions failure and does not provide a test execution result. The new matrix test therefore remains unverified by CI.
