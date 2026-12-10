@@ -721,10 +721,18 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.closeCleanupErr)
 	}
 	if ctx==nil {ctx=NewEvaluationContext()}
+	cleanupOnlyResult := false
 	// Every terminal failure closes the probe source and drops retained build
 	// state. The public validating iterator also caches the terminal error.
 	defer func() {
 		if resultErr == nil { return }
+		if cleanupOnlyResult {
+			// EOF completed successfully; the returned error belongs solely to
+			// Close. Do not feed it back through terminal-failure cleanup or
+			// duplicate it with another Close attempt.
+			it.terminalErr = it.closeErr
+			return
+		}
 		// Context-scoped failures are retryable throughout the join, not just
 		// while building the right-side index. Probe-key evaluation and
 		// candidate comparison retain their cursors until the operation commits.
@@ -884,6 +892,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			// when EOF is observed. Close is idempotent, and its error is
 			// replayed by subsequent Next calls.
 			if closeErr := it.Close(); closeErr != nil {
+				cleanupOnlyResult = true
 				return Value{}, false, closeErr
 			}
 			return Value{}, false, nil
@@ -950,6 +959,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		// and retained build/index state now, and surface a close failure.
 		if it.stats != nil { it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{RowsOutObserved: true}) }
 		if closeErr := it.Close(); closeErr != nil {
+			cleanupOnlyResult = true
 			return Value{}, false, closeErr
 		}
 		return Value{}, false, nil
