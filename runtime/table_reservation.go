@@ -168,3 +168,21 @@ func reserveTableResultSlotsWithReservation(reservation *retainedByteReservation
 	return nil
 }
 
+
+ 
+// releaseReservationAndJoin reports cleanup failures without discarding the
+// operation error. Callers with named results can invalidate unpublished
+// values when this helper updates resultErr.
+func releaseReservationAndJoin(reservation *retainedByteReservation, operation string, resultErr *error) {
+	if reservation == nil || resultErr == nil {
+		return
+	}
+	if err := reservation.Release(); err != nil {
+		cleanupErr := fmt.Errorf("%s: %w", operation, err)
+		if *resultErr == nil {
+			*resultErr = cleanupErr
+		} else {
+			*resultErr = errors.Join(*resultErr, cleanupErr)
+		}
+	}
+}
