@@ -1772,6 +1772,10 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 	return err
 }
 
+func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.distinct.resourceReservation != nil
+}
+
 func (it *projectDistinctTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
@@ -1782,8 +1786,14 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.stats = nil
 		it.distinct.nodeID = ""
 		it.stats = nil
-		if it.inner != nil {
-			it.closeErr = invokeTableIteratorClose(it.inner)
+	}
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			it.closeErr = errors.Join(it.closeErr, err)
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+				it.inner = nil
+			}
+		} else {
 			it.inner = nil
 		}
 	}
@@ -1859,6 +1869,10 @@ func (it *distinctTableIterator) releaseState() error {
 	return it.resourceReleaseErr
 }
 
+func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.resourceReservation != nil
+}
+
 func (it *distinctTableIterator) Close() error {
 	if !it.closed {
 		it.closed = true
@@ -1867,8 +1881,14 @@ func (it *distinctTableIterator) Close() error {
 		it.keyNames = nil
 		it.stats = nil
 		it.nodeID = ""
-		if it.inner != nil {
-			it.closeErr = invokeTableIteratorClose(it.inner)
+	}
+	if it.inner != nil {
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			it.closeErr = errors.Join(it.closeErr, err)
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+				it.inner = nil
+			}
+		} else {
 			it.inner = nil
 		}
 	}
