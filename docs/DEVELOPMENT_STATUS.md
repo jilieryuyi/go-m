@@ -916,3 +916,8 @@ P10-1950 follow-up: repeated `Close()` now retries a retained failed working-set
 ## P10-1951 — Fused projection and transform working-set ownership
 
 The Filter → Project iterator and generic transform iterator now retain their temporary working-set owners, explicitly release before row publication, and retry cleanup before source advancement. Repeated Close also retries retained cleanup without closing upstream twice. Fault-injection regression tests cover source cursor stability and retry recovery. CI validation is pending; no local Go test/race/vet run is claimed.
+
+
+## P10-1952 — Streaming Join reservation lifecycle
+
+The streaming Join iterator now preserves reservation owners when refund fails. Close retries retained snapshot, probe-key cache, output, hash-index, and match-tracking reservations without closing the probe source twice. Probe-cache cleanup happens before reading the next left row, EOF cleanup errors are surfaced, and failed local index-build rollback tokens are retained for retry. Added a Close-retry fault-injection test. CI remains the validation authority; no local Go test/race/vet run is claimed.
