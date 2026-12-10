@@ -638,7 +638,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// All context-scoped failures preserve the active group, lookahead row,
 		// comparison cursor, and completed aggregation checkpoints. A caller may
 		// retry with a fresh context after depth exhaustion or cancellation too.
-		if resultErr == nil || isTransientEvaluationError(resultErr) { return }
+		if resultErr == nil || isTransientEvaluationError(resultErr) || errors.Is(resultErr, ErrTableRetainedResourceCleanup) { return }
 		operationErr := resultErr
 		closeErr := it.Close()
 		it.terminalErr = operationErr
