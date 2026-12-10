@@ -120,6 +120,10 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 		case "table": return value.Kind() == KindTable, nil
 		case "record": return value.IsRecordLike(), nil
 		case "list": return value.Kind() == KindList, nil
+		case "date": temporal, ok := value.Temporal(); return ok && temporal.Kind() == TemporalDate, nil
+		case "time": temporal, ok := value.Temporal(); return ok && temporal.Kind() == TemporalTime, nil
+		case "datetime": temporal, ok := value.Temporal(); return ok && temporal.Kind() == TemporalDateTime, nil
+		case "datetimezone": temporal, ok := value.Temporal(); return ok && temporal.Kind() == TemporalDateTimeZone, nil
 		default: return false, nil
 		}
 	case semantic.TypeList:
