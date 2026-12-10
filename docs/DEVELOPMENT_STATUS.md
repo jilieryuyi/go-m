@@ -862,3 +862,5 @@ P10-1941 post-review correction: fixed the `NestedJoin` named-result assignment 
 ## P10-1942 — Blocking operator cleanup propagation
 
 Extended error-aware deferred cleanup to `Table.Group`, `AggregateTableColumn`, `SortBy`, `Distinct`, `RenameColumnsWithContext`, `RemoveColumnsWithContext`, `GroupLazyWithComparerAndContext`, and `GroupLocalStreamingWithContext`. The blocking operators now join snapshot/working-set release errors into named results; lazy grouping schema staging reports release failures, while local streaming preserves its successful Detach transfer. Added `runtime/table_operator_cleanup_lifecycle_test.go` for representative blocking operator lifecycle coverage. Details: `docs/P10-1942.md`. No local Go test/race/vet run is claimed.
+
+P10-1942 CI follow-up: workflow #22476 completed with all five jobs failed (unit tests, static analysis/race, fuzz campaigns, Unicode validation, and runner/artifact smoke). The jobs endpoint returned no step details or log URLs; the cause is unknown. No passing validation is claimed.
