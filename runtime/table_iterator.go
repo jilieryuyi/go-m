@@ -1301,7 +1301,16 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 }
 
 
-func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext) (bool, error) {
+func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext) (equal bool, resultErr error) {
+	// Comparers are user-provided M/native callbacks. Contain panics at this
+	// runtime boundary so one faulty callback becomes a normal iterator error
+	// and the owning iterator can run its standard terminal cleanup path.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			equal = false
+			resultErr = fmt.Errorf("Table.Distinct comparer panicked: %v", recovered)
+		}
+	}()
 	callable, ok := comparer.Function()
 	if !ok { return false, fmt.Errorf("Table.Distinct comparer must be a function") }
 	if context == nil { context = NewEvaluationContext() }
