@@ -161,3 +161,48 @@ func TestTypeDescriptorScratchBytesOverflowAndBoundary(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTypeForFunctionChargesParameterOutputBeforeBuildingSignature(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	parameters, err := RecordValue(RecordField{Name: "amount", Value: TypeValue(number)})
+	if err != nil { t.Fatal(err) }
+	var function *NativeFunction
+	for _, candidate := range typeConstructionStandardLibraryFunctions() {
+		if candidate.Name == "Type.ForFunction" { function = candidate; break }
+	}
+	if function == nil { t.Fatal("Type.ForFunction was not registered") }
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 95)
+	_, err = function.Invoke([]Value{parameters, TypeValue(number)}, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Type.ForFunction error = %v, want byte-limit failure", err)
+	}
+	if got := ctx.BytesConsumed(); got != 64 {
+		t.Fatalf("bytes consumed = %d, want 64 (outer descriptor only)", got)
+	}
+}
+
+func TestTypeForFunctionBuildsSignatureWithinParameterBudget(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	parameters, err := RecordValue(RecordField{Name: "amount", Value: TypeValue(number)})
+	if err != nil { t.Fatal(err) }
+	var function *NativeFunction
+	for _, candidate := range typeConstructionStandardLibraryFunctions() {
+		if candidate.Name == "Type.ForFunction" { function = candidate; break }
+	}
+	if function == nil { t.Fatal("Type.ForFunction was not registered") }
+	ctx := NewEvaluationContextWithLimits(nil, 10, 96)
+	value, err := function.Invoke([]Value{parameters, TypeValue(number)}, ctx)
+	if err != nil { t.Fatalf("Type.ForFunction: %v", err) }
+	inferred, ok := value.TypeInfo()
+	if !ok || inferred.Kind != semantic.TypeFunction || len(inferred.Parameters) != 1 {
+		t.Fatalf("function type = %#v, want one-parameter function", inferred)
+	}
+	if inferred.Parameters[0].Name != "amount" || inferred.Parameters[0].Type.String() != "number" {
+		t.Fatalf("parameter = %#v, want amount: number", inferred.Parameters[0])
+	}
+	if got := ctx.BytesConsumed(); got != 96 {
+		t.Fatalf("bytes consumed = %d, want 96", got)
+	}
+}
