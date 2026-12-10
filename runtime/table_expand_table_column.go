@@ -37,13 +37,13 @@ type expandTableColumnIterator struct {
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value, resultOK bool, resultErr error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 	// A previous output row may have failed to refund its temporary working
 	// set. Retry that exact owner before touching the nested cursor or row.
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("Table.ExpandTableColumn working set cleanup retry: %w", err)
+			return Value{}, false, fmt.Errorf("%w: Table.ExpandTableColumn working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
 		}
 		it.workingSet = nil
 		it.workingSetReleaseErr = nil
@@ -85,7 +85,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			// ready, restore its pending nested row so retry cannot skip it.
 			defer func() {
 				if releaseErr := workingSet.Release(); releaseErr != nil {
-					cleanupErr := fmt.Errorf("Table.ExpandTableColumn working set cleanup: %w", releaseErr)
+					cleanupErr := fmt.Errorf("%w: Table.ExpandTableColumn working set cleanup: %w", ErrTableWorkingSetCleanup, releaseErr)
 					it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 					if resultErr == nil { resultErr = cleanupErr } else { resultErr = errors.Join(resultErr, cleanupErr) }
 					if resultOK {
@@ -306,7 +306,7 @@ func (it *expandTableColumnIterator) Close() error {
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr,
-				fmt.Errorf("Table.ExpandTableColumn working set close cleanup: %w", err))
+				fmt.Errorf("%w: Table.ExpandTableColumn working set close cleanup: %w", ErrTableWorkingSetCleanup, err))
 		} else {
 			it.workingSet = nil
 			it.workingSetReleaseErr = nil
