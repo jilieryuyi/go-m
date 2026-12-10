@@ -11,11 +11,11 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 98
+const StandardLibraryVersion = 99
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "Date", "Time", "DateTime", "DateTimeZone", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
+	return []string{"Number", "Logical", "Text", "Date", "Time", "DateTime", "DateTimeZone", "Duration", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "BufferMode", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -987,6 +987,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 	modules["Type"] = append(typeOnlyStandardLibraryFunctions(), typeConstructionStandardLibraryFunctions()...)
 
 	result := make(map[string]Value, len(modules))
+	for moduleName, functions := range temporalStandardLibraryModules() { modules[moduleName] = append(modules[moduleName], functions...) }
+
 	for moduleName, functions := range modules {
 		functions = applyStandardLibrarySignatures(functions)
 		fields := make([]RecordField, 0, len(functions))
