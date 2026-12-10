@@ -5985,3 +5985,7 @@ Extended the multi-key, capacity-constrained Frontier regression to compare orig
 ## P10-1229 — Join frontier candidate-order permutation stress
 
 Extended the multi-key continuation-reservation regression with 128 deterministic candidate-source permutations. Every permutation must retain the same semantic candidates `[0, 4, 5]`, supplementing the original/reversed source-order and key-insertion-order cases. The local deterministic generator keeps failures reproducible and adds no dependency. This establishes fixture-level candidate-order invariance only; global optimality still requires downstream multi-stage regret analysis. Details: `docs/P10-1229.md`. Go tests, race, vet, and CI remain unverified; current workflow logs are unavailable through the GitHub log endpoint.
+## P10-1945 — AddIndexColumn staging reservation rollback
+
+Fixed a second schema-staging cleanup path: Table.AddIndexColumn now joins deferred reservation refund failures into the returned error and preserves failed cleanup ownership for retry. Added rollback and successful-path accounting tests. This is a narrow resource-lifecycle hardening change; whole-project estimate remains **43–53% (central estimate 48%, low confidence)**. No validation pass or broad capability increase is claimed.
+
