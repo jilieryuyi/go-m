@@ -986,3 +986,52 @@ func TestGroupJoinGroupEqualityCleanupRetriesAcrossThreeLevels(t *testing.T) {
 		t.Fatal("outer Group retained nested Join after cleanup")
 	}
 }
+
+func TestGroupJoinGroupEqualityCleanupRetriesAllDeepFailures(t *testing.T) {
+	firstFailure := errors.New("first deep equality cursor cleanup failed")
+	secondFailure := errors.New("second deep equality cursor cleanup failed")
+	firstLeaf := &retryableGroupEqualityCursor{closeErr: firstFailure}
+	secondLeaf := &retryableGroupEqualityCursor{closeErr: secondFailure}
+	innerEquality := &valueEqualityState{pending: []valueEqualityPair{
+		{leftTableIterator: firstLeaf},
+		{leftTableIterator: secondLeaf},
+	}}
+	innerGroup := &localGroupStreamingIterator{candidateEquality: innerEquality}
+	joinEquality := &valueEqualityState{pending: []valueEqualityPair{
+		{leftTableIterator: innerGroup},
+	}}
+	join := &streamJoinIterator{pendingEquality: joinEquality}
+	outerGroup := &localGroupStreamingIterator{inner: join}
+
+	firstErr := outerGroup.Close()
+	if !errors.Is(firstErr, firstFailure) || !errors.Is(firstErr, secondFailure) {
+		t.Fatalf("first outer Group Close error = %v, want both deep cleanup failures", firstErr)
+	}
+	if firstLeaf.calls != 1 || !firstLeaf.pending || secondLeaf.calls != 1 || !secondLeaf.pending {
+		t.Fatalf("first leaf states: first=(%d,%v) second=(%d,%v), want both attempted and pending",
+			firstLeaf.calls, firstLeaf.pending, secondLeaf.calls, secondLeaf.pending)
+	}
+	if innerGroup.candidateEquality == nil || !innerGroup.candidateEquality.hasPendingCleanup() {
+		t.Fatal("inner Group dropped one or more failed equality cleanup owners")
+	}
+	if join.pendingEquality == nil || !join.pendingEquality.hasPendingCleanup() {
+		t.Fatal("Join dropped its nested Group cleanup owner")
+	}
+	if outerGroup.inner == nil || !outerGroup.tableIteratorCleanupPending() {
+		t.Fatal("outer Group dropped its Join cleanup owner")
+	}
+
+	if err := outerGroup.Close(); err != nil {
+		t.Fatalf("retry outer Group Close = %v, want successful cleanup: %v", err, err)
+	}
+	if firstLeaf.calls != 2 || firstLeaf.pending || secondLeaf.calls != 2 || secondLeaf.pending {
+		t.Fatalf("retry leaf states: first=(%d,%v) second=(%d,%v), want both cleared after one retry",
+			firstLeaf.calls, firstLeaf.pending, secondLeaf.calls, secondLeaf.pending)
+	}
+	if innerGroup.candidateEquality != nil || join.pendingEquality != nil {
+		t.Fatal("nested Group or Join retained equality state after retry")
+	}
+	if outerGroup.inner != nil || outerGroup.tableIteratorCleanupPending() {
+		t.Fatal("outer Group retained Join after all nested cleanup completed")
+	}
+}
