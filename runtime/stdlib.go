@@ -132,10 +132,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 				text, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }
 				temporal, err := ParseDateTimeZoneText(text); if err != nil { return Value{}, fmt.Errorf("DateTimeZone.FromText: %w", err) }; return TemporalValue(temporal)
 			}),
-			stdlibFunction("DateTimeZone.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("DateTimeZone.From", []string{"value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				if a[0].Kind() == KindNull { return NullValue(), nil }
 				if temporal, ok := a[0].Temporal(); ok {
-					converted, err := DateTimeZoneFromTemporal(temporal, DefaultTemporalConversionContext())
+					converted, err := DateTimeZoneFromTemporal(temporal, ctx.TemporalConversionContext())
 					if err != nil { return Value{}, fmt.Errorf("DateTimeZone.From: %w", err) }
 					return TemporalValue(converted)
 				}
