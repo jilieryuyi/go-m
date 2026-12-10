@@ -53,8 +53,8 @@ func TestTemporalStandardLibraryModules(t *testing.T) {
 	}
 	for _, test := range tests {
 		module, ok := library[test.module]; if !ok { t.Fatalf("missing module %s", test.module) }
-		functionValue, found, err := module.Field(test.function)
-		if err != nil || !found { t.Fatalf("missing %s.%s: found=%v err=%v", test.module, test.function, found, err) }
+		functionValue, found := module.Field(test.function)
+		if !found { t.Fatalf("missing %s.%s", test.module, test.function) }
 		callable, ok := functionValue.Function(); if !ok { t.Fatalf("%s.%s is not callable", test.module, test.function) }
 		result := callable.Call(test.args)
 		if result.Kind() == KindError { t.Fatalf("%s.%s returned %s", test.module, test.function, result) }
