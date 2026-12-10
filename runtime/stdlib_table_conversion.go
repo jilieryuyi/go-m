@@ -375,8 +375,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			// the duration of the current row.
 			rowScratchReservation = newRetainedByteReservation(ctx)
 			if err := reserveTableConversionBytesWithReservation(rowScratchReservation, 1, int64(len(columns)), "Table.ToList values scratch"); err != nil {
-				rowScratchReservation.Release()
-				return Value{}, fmt.Errorf("Table.ToList row %d values scratch: %w", rowIndex, err)
+				return Value{}, releaseReservationError(rowScratchReservation, "Table.ToList values scratch release", fmt.Errorf("Table.ToList row %d values scratch: %w", rowIndex, err))
 			}
 		}
 		// Resolve only schema-selected fields. Building FieldsWithContext plus
@@ -386,15 +385,13 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		for i, column := range columns {
 			value, exists, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil {
-				if rowScratchReservation != nil { rowScratchReservation.Release() }
-				return Value{}, fmt.Errorf("Table.ToList row %d column %q: %w", rowIndex, column.Name, fieldErr)
+				return Value{}, releaseReservationError(rowScratchReservation, "Table.ToList values scratch release", fmt.Errorf("Table.ToList row %d column %q: %w", rowIndex, column.Name, fieldErr))
 			}
 			if !exists {
 				if column.Optional {
 					value = NullValue()
 				} else {
-					if rowScratchReservation != nil { rowScratchReservation.Release() }
-					return Value{}, fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name)
+					return Value{}, releaseReservationError(rowScratchReservation, "Table.ToList values scratch release", fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name))
 				}
 			}
 			values[i] = value
@@ -414,19 +411,18 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			// budget ownership separate.
 			scratchBytes, outputBytes, sizeErr := tableToListTextSizes(values, ",", 1)
 			if sizeErr != nil {
-				rowScratchReservation.Release()
-				return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, sizeErr)
+				return Value{}, releaseReservationError(rowScratchReservation, "Table.ToList values scratch release", fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, sizeErr))
 			}
 			if err := reservation.Reserve(outputBytes); err != nil {
-				rowScratchReservation.Release()
-				return Value{}, fmt.Errorf("Table.ToList default combiner row %d output: %w", rowIndex, err)
+				return Value{}, releaseReservationError(rowScratchReservation, "Table.ToList values scratch release", fmt.Errorf("Table.ToList default combiner row %d output: %w", rowIndex, err))
 			}
 			if err := rowScratchReservation.Reserve(scratchBytes); err != nil {
-				rowScratchReservation.Release()
-				return Value{}, fmt.Errorf("Table.ToList default combiner row %d scratch: %w", rowIndex, err)
+				return Value{}, releaseReservationError(rowScratchReservation, "Table.ToList values scratch release", fmt.Errorf("Table.ToList default combiner row %d scratch: %w", rowIndex, err))
 			}
 			combined, combineErr := combineTextValues(values, ",", 1)
-			rowScratchReservation.Release()
+			if releaseErr := releaseReservationError(rowScratchReservation, "Table.ToList values scratch release", nil); releaseErr != nil {
+				return Value{}, fmt.Errorf("Table.ToList row %d: %w", rowIndex, releaseErr)
+			}
 			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
 			output = TextValue(combined)
 		}
