@@ -106,3 +106,82 @@ func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
 		})
 	}
 }
+
+// P10-1954: Distinct must retain a failed reservation token after dropping
+// duplicate-detection state, so a later Close can retry the exact refund
+// without closing the source twice.
+func TestDistinctCloseRetriesRetainedReservationRefund(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, *retainedByteReservation) (TableRowIterator, func() *distinctTableIterator)
+	}{
+		{
+			name: "ordinary-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) (TableRowIterator, func() *distinctTableIterator) {
+				it := &distinctTableIterator{
+					inner: source, seen: map[string]struct{}{"key": {}},
+					fallback: []Value{TextValue("retained")},
+					resourceReservation: reservation,
+				}
+				return it, func() *distinctTableIterator { return it }
+			},
+		},
+		{
+			name: "project-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) (TableRowIterator, func() *distinctTableIterator) {
+				it := &projectDistinctTableIterator{
+					inner: source, names: []string{"id"},
+					distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}},
+						fallback: []Value{TextValue("retained")},
+						resourceReservation: reservation,
+					},
+				}
+				return it, func() *distinctTableIterator { return &it.distinct }
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+			reservation := newRetainedByteReservation(ctx)
+			if err := reservation.Reserve(128); err != nil { t.Fatal(err) }
+			source := &lifecycleTestIterator{}
+			iterator, distinct := builder.build(source, reservation)
+
+			// Simulate a damaged aggregate ledger, as in other retained-owner
+			// refund retry tests. The token itself remains the source of truth.
+			if !ctx.releaseBytes(1) { t.Fatal("failed to prepare inconsistent ledger") }
+			firstErr := iterator.Close()
+			if firstErr == nil || !strings.Contains(firstErr.Error(), "Distinct retained resource release") {
+				t.Fatalf("first Close=%v, want retained-resource refund failure", firstErr)
+			}
+			if distinct().resourceReservation != reservation || reservation.Bytes() != 128 {
+				t.Fatal("failed refund discarded or mutated the retained reservation token")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after first attempt=%d, want exactly once", source.closeCalls)
+			}
+			if distinct().seen != nil || distinct().fallback != nil {
+				t.Fatal("failed refund retained duplicate-detection structures")
+			}
+
+			// Restore the deliberately damaged ledger and retry only the local
+			// reservation refund. Upstream Close must not be repeated.
+			if err := ctx.consumeBytes(1); err != nil { t.Fatal(err) }
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("second Close after ledger repair=%v, want successful refund", err)
+			}
+			if distinct().resourceReservation != nil || reservation.Bytes() != 0 {
+				t.Fatal("successful retry did not clear the retained reservation")
+			}
+			if ctx.BytesConsumed() != 0 {
+				t.Fatalf("bytes after repaired refund=%d, want 0", ctx.BytesConsumed())
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after retry=%d, want exactly once", source.closeCalls)
+			}
+		})
+	}
+}
