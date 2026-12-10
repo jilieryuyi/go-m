@@ -22,97 +22,107 @@ type expandListColumnIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	workingSet *tableWorkingSet
+	workingSetReleaseErr error
+	pendingOutput Value
+	hasPendingOutput bool
 }
 
-func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, ok bool, resultErr error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
-	workingSet := newTableWorkingSet(ctx)
-	defer workingSet.Release()
+	if err := it.releaseWorkingSet("working set cleanup retry"); err != nil { return Value{}, false, err }
+	if it.hasPendingOutput { return it.commitPendingOutput(), true, nil }
+	defer func() {
+		if it.workingSet != nil && !it.hasPendingOutput {
+			if cleanupErr := it.releaseWorkingSet("working set cleanup"); cleanupErr != nil {
+				resultErr = errors.Join(resultErr, cleanupErr)
+				result, ok = Value{}, false
+			}
+		}
+	}()
 	for {
 		if it.hasPendingRow {
-			if err := workingSet.Reserve(48); err != nil {
-				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn working set: %w", err))
-			}
-			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
-				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn schema working set: %w", err))
-			}
+			if it.workingSet == nil { it.workingSet = newTableWorkingSet(ctx) }
+			if err := it.workingSet.Reserve(48); err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn working set: %w", err)) }
+			if err := it.workingSet.ReserveItems(it.outerColumnCount, 24); err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn schema working set: %w", err)) }
 			if !it.listInitialized {
 				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
 				if err != nil { return Value{}, false, it.fail(err) }
-				// A lazy list-column thunk may cancel the consumer while still
-				// returning its value. Keep the source row pending and defer list
-				// initialization until a fresh context is supplied.
 				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 				if !found { return Value{}, false, it.fail(fmt.Errorf("source row is missing column %q", it.column)) }
-				if value.Kind() == KindNull {
-					it.nullPending = true
-				} else {
+				if value.Kind() == KindNull { it.nullPending = true } else {
 					if value.Kind() != KindList { return Value{}, false, it.fail(fmt.Errorf("column %q must contain lists or null", it.column)) }
 					it.items, err = NewListIterator(value, ctx)
 					if err != nil { return Value{}, false, it.fail(fmt.Errorf("column %q: %w", it.column, err)) }
 				}
 				it.listInitialized = true
-				// NewListIterator may itself perform context-sensitive setup.
-				// Keep the initialized iterator in pending state before returning.
 				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 			}
 			if it.nullPending {
-				row, err := it.withValue(NullValue(), ctx, workingSet)
+				row, err := it.withValue(NullValue(), ctx, it.workingSet)
 				if err != nil { return Value{}, false, it.fail(err) }
 				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
-				it.clearPending()
-				return row, true, nil
+				it.pendingOutput, it.hasPendingOutput = row, true
+				if err := it.releaseWorkingSet("working set cleanup"); err != nil { return Value{}, false, err }
+				return it.commitPendingOutput(), true, nil
 			}
 			if it.hasPendingItem {
-				row, err := it.withValue(it.pendingItem, ctx, workingSet)
+				row, err := it.withValue(it.pendingItem, ctx, it.workingSet)
 				if err != nil { return Value{}, false, it.fail(err) }
 				if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
-				it.pendingItem = Value{}
-				it.hasPendingItem = false
-				it.itemIndex++
-				return row, true, nil
+				it.pendingOutput, it.hasPendingOutput = row, true
+				if err := it.releaseWorkingSet("working set cleanup"); err != nil { return Value{}, false, err }
+				return it.commitPendingOutput(), true, nil
 			}
 			if it.items != nil {
-				item, ok, err := it.items.NextWithContext(ctx)
+				item, hasItem, err := it.items.NextWithContext(ctx)
 				if err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn item %d: %w", it.itemIndex, err)) }
-				if ok {
-					it.pendingItem = item
-					it.hasPendingItem = true
-					continue
-				}
+				if hasItem { it.pendingItem, it.hasPendingItem = item, true; continue }
 				it.clearPending()
-				// Empty lists do not emit a row. Their detached source fields and
-				// per-row bookkeeping are no longer live, so return that temporary
-				// reservation before scanning the next source row in this Next call.
-				workingSet.Release()
+				if err := it.releaseWorkingSet("empty-list working set cleanup"); err != nil { return Value{}, false, err }
 				continue
 			}
 			it.clearPending()
 			continue
 		}
-		row, ok, err := it.inner.Next(ctx)
+		row, hasRow, err := it.inner.Next(ctx)
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
 			return Value{}, false, it.finish(err)
 		}
-		if !ok {
-			if closeErr := it.Close(); closeErr != nil {
-				it.terminalErr = closeErr
-				return Value{}, false, closeErr
-			}
+		if !hasRow {
+			if closeErr := it.Close(); closeErr != nil { it.terminalErr = closeErr; return Value{}, false, closeErr }
 			return Value{}, false, nil
 		}
-		it.pendingRow = row
-		it.hasPendingRow = true
-		// The source may complete a row read while canceling this consumer.
-		// Retain the row before returning so a fresh context can resume without
-		// advancing the upstream iterator or constructing partial output.
-		if err := ctx.HostContext().Err(); err != nil {
-			return Value{}, false, err
-		}
+		it.pendingRow, it.hasPendingRow = row, true
+		if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
 	}
+}
+
+func (it *expandListColumnIterator) releaseWorkingSet(operation string) error {
+	if it.workingSet == nil { return nil }
+	if err := it.workingSet.Release(); err != nil {
+		cleanupErr := fmt.Errorf("Table.ExpandListColumn %s: %w", operation, err)
+		it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+		return cleanupErr
+	}
+	it.workingSet = nil
+	it.workingSetReleaseErr = nil
+	return nil
+}
+
+func (it *expandListColumnIterator) commitPendingOutput() Value {
+	result := it.pendingOutput
+	it.pendingOutput = Value{}
+	it.hasPendingOutput = false
+	if it.nullPending { it.clearPending() } else {
+		it.pendingItem = Value{}
+		it.hasPendingItem = false
+		it.itemIndex++
+	}
+	return result
 }
 
 func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
@@ -165,13 +175,15 @@ func (it *expandListColumnIterator) finish(err error) error {
 }
 
 func (it *expandListColumnIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil
+	return it.inner != nil || it.items != nil || it.workingSet != nil
 }
 
 func (it *expandListColumnIterator) Close() error {
 	if !it.closed {
 		it.closed = true
 		it.clearPending()
+		it.pendingOutput = Value{}
+		it.hasPendingOutput = false
 		it.column = ""
 		it.outerColumnCount = 0
 	}
@@ -187,7 +199,8 @@ func (it *expandListColumnIterator) Close() error {
 			it.inner = nil
 		}
 	}
-	return it.closeErr
+	if err := it.releaseWorkingSet("close cleanup"); err != nil { it.closeErr = appendTableIteratorCloseError(it.closeErr, err) }
+	return errors.Join(it.closeErr, it.workingSetReleaseErr)
 }
 
 func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) {
