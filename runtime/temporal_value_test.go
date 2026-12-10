@@ -40,6 +40,25 @@ func TestDateTimeZoneEqualityAndOrderingUseInstants(t *testing.T) {
 	if comparison, err := leftValue.Compare(rightValue); err != nil || comparison != 0 { t.Fatalf("equivalent instant comparison=%d err=%v", comparison, err) }
 }
 
+func TestTemporalValuesMatchTheirPrimitiveMTypes(t *testing.T) {
+	cases := []struct{ temporal Temporal; typeName string }{
+		{mustTemporal(t, ParseDateText("2024-02-29", "invariant")), "date"},
+		{mustTemporal(t, ParseTimeText("12:34:56")), "time"},
+		{mustTemporal(t, ParseDateTimeText("2024-02-29T12:34:56", "invariant")), "datetime"},
+		{mustTemporal(t, ParseDateTimeZoneText("2024-02-29T12:34:56Z")), "datetimezone"},
+	}
+	for _, test := range cases {
+		value, err := TemporalValue(test.temporal); if err != nil { t.Fatal(err) }
+		matches, err := valueMatchesType(value, semantic.Type{Kind:semantic.TypePrimitive, Name:test.typeName}, NewEvaluationContext())
+		if err != nil || !matches { t.Errorf("%s matches type %s: matches=%v err=%v", value, test.typeName, matches, err) }
+		for _, other := range []string{"date", "time", "datetime", "datetimezone"} {
+			if other == test.typeName { continue }
+			matches, err := valueMatchesType(value, semantic.Type{Kind:semantic.TypePrimitive, Name:other}, NewEvaluationContext())
+			if err != nil || matches { t.Errorf("%s unexpectedly matches %s: matches=%v err=%v", value, other, matches, err) }
+		}
+	}
+}
+
 func TestTemporalValueCodecRoundTripAllDomains(t *testing.T) {
 	values := []Temporal{
 		mustTemporal(t, ParseDateText("2024-02-29", "invariant")),
