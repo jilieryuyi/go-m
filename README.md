@@ -1,3 +1,4 @@
+- [P10-2023 — Expand 外层 EOF 清理错误分类](docs/P10-2023.md)
 - [P10-2022 — Nested EOF cleanup retry across Expand, Group, and Distinct](docs/P10-2022.md)
 - [P10-2021 — ExpandTableColumn multi-owner cleanup retry](docs/P10-2021.md)
 - [P10-2020 — ExpandTableColumn pending cleanup error propagation](docs/P10-2020.md)
