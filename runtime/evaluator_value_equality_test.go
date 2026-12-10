@@ -376,3 +376,39 @@ func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
 		t.Fatal("completion close replayed an already completed cursor")
 	}
 }
+
+func TestValueEqualityTerminalCleanupRetryErrorsRemainObservable(t *testing.T) {
+	terminalErr := errors.New("equality comparison already failed")
+	closeErr := errors.New("terminal iterator cleanup failed")
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatalf("reserve equality frame: %v", err)
+	}
+	iterator := &retryableEqualityCloseIterator{closeErr: closeErr}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: iterator}},
+		pendingReservation: reservation,
+		terminalErr: terminalErr,
+	}
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, terminalErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("first terminal Next = (%t, %v), want terminal and cleanup errors", equal, err)
+	}
+	if iterator.calls != 1 || !iterator.pending {
+		t.Fatalf("first cleanup state = (%d,%t), want pending first close", iterator.calls, iterator.pending)
+	}
+	if got := ctx.BytesConsumed(); got != valueEqualityPairRetainedBytes {
+		t.Fatalf("bytes after pending cleanup = %d, want reservation retained (%d)", got, valueEqualityPairRetainedBytes)
+	}
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, terminalErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("second terminal Next = (%t, %v), want sticky terminal and cleanup errors", equal, err)
+	}
+	if iterator.calls != 2 || iterator.pending {
+		t.Fatalf("second cleanup state = (%d,%t), want cleanup completed", iterator.calls, iterator.pending)
+	}
+	if state.pendingReservation != nil || got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("reservation after cleanup retry: token=%v bytes=%d, want nil and zero", state.pendingReservation, got)
+	}
+}
