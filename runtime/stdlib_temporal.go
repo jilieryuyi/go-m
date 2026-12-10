@@ -108,10 +108,8 @@ func temporalStandardFormat(t time.Time, kind TemporalKind, specifier, culture s
 		longTime = t.Format("3:04:05 PM")
 	case "de", "de-de":
 		shortDate = t.Format("02.01.2006")
-		longDate = fmt.Sprintf("%s, %d. %s %d", temporalFormatNameTokens(t, culture))
 		// Build localized long forms explicitly; time.Format does not localize names.
-		_, monthShort, weekday, _ := temporalFormatNameTokens(t, culture)
-		_ = monthShort
+		_, _, weekday, _ := temporalFormatNameTokens(t, culture)
 		month, _, _, _ := temporalFormatNameTokens(t, culture)
 		longDate = fmt.Sprintf("%s, %d. %s %d", weekday, t.Day(), month, t.Year())
 		monthDay = fmt.Sprintf("%d. %s", t.Day(), month)
