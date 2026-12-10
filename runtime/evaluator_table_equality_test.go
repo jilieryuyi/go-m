@@ -688,3 +688,106 @@ func TestValueEqualityCloseAbandonsGeneratedListTableNesting(t *testing.T) {
 		t.Fatalf("bytes after repeated generated List Close = %d, want 0", got)
 	}
 }
+
+
+// P10-2053: Equality cleanup must contain a child Close panic, continue
+// closing its sibling cursor, and preserve only resources that still report
+// pending cleanup.
+type equalityPanicCloseIterator struct {
+	calls int
+	pending bool
+	panicFirst bool
+	closeErr error
+}
+
+func (it *equalityPanicCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *equalityPanicCloseIterator) Close() error {
+	it.calls++
+	if it.panicFirst && it.calls == 1 {
+		panic("equality child close panic")
+	}
+	if it.pending {
+		it.pending = false
+	}
+	return it.closeErr
+}
+
+func (it *equalityPanicCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestValueEqualityCloseContainsPanicAndContinuesSiblingCleanup(t *testing.T) {
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatal(err)
+	}
+	left := &equalityPanicCloseIterator{panicFirst: true}
+	rightErr := errors.New("right equality cursor close diagnostic")
+	right := &equalityPanicCloseIterator{closeErr: rightErr}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: left, rightTableIterator: right}},
+		pendingReservation: reservation,
+	}
+
+	closeErr := state.Close()
+	if closeErr == nil || !strings.Contains(closeErr.Error(), "equality child close panic") {
+		t.Fatalf("Close error = %v, want contained child panic", closeErr)
+	}
+	if !errors.Is(closeErr, rightErr) {
+		t.Fatalf("Close error = %v, want sibling cleanup diagnostic", closeErr)
+	}
+	if left.calls != 1 || right.calls != 1 {
+		t.Fatalf("child Close calls: left=%d right=%d, want one each", left.calls, right.calls)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("completed cleanup retained state: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("repeated Close = %v, want nil", err)
+	}
+	if left.calls != 1 || right.calls != 1 {
+		t.Fatalf("repeated Close replayed child cleanup: left=%d right=%d", left.calls, right.calls)
+	}
+}
+
+func TestValueEqualityCloseRetriesPanicWithPendingChildOwnership(t *testing.T) {
+	ctx := NewEvaluationContext()
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
+		t.Fatal(err)
+	}
+	left := &equalityPanicCloseIterator{panicFirst: true, pending: true}
+	right := &equalityPanicCloseIterator{}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: left, rightTableIterator: right}},
+		pendingReservation: reservation,
+	}
+
+	firstErr := state.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "equality child close panic") {
+		t.Fatalf("first Close = %v, want contained child panic", firstErr)
+	}
+	if left.calls != 1 || right.calls != 1 {
+		t.Fatalf("first cleanup calls: left=%d right=%d, want one each", left.calls, right.calls)
+	}
+	if len(state.pending) != 1 || state.pending[0].leftTableIterator == nil || state.pending[0].rightTableIterator != nil {
+		t.Fatal("first Close did not retain only the child with pending cleanup")
+	}
+	if state.pendingReservation != reservation || ctx.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatal("first Close released reservation while child cleanup remained pending")
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("retry Close = %v, want successful cleanup", err)
+	}
+	if left.calls != 2 || right.calls != 1 {
+		t.Fatalf("retry cleanup calls: left=%d right=%d, want 2 and 1", left.calls, right.calls)
+	}
+	if len(state.pending) != 0 || state.pendingReservation != nil || ctx.BytesConsumed() != 0 {
+		t.Fatalf("retry retained state: frames=%d reservation=%p bytes=%d", len(state.pending), state.pendingReservation, ctx.BytesConsumed())
+	}
+}
