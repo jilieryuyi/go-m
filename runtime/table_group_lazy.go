@@ -718,6 +718,13 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.inner = nil
 			} else {
 				it.closeErr = errors.Join(it.closeErr, err)
+				// A child may return a historical Close diagnostic after its
+				// cleanup has completed. Preserve the diagnostic, but drop the
+				// completed handle so a later reservation retry cannot replay a
+				// one-shot child Close callback.
+				if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+					it.inner = nil
+				}
 			}
 		}
 		return it.closeErr
@@ -764,9 +771,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.nodeID = ""
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			// The child may still own retryable reservations. Do not sever the
-			// ownership chain until its Close has completed successfully.
+			// Retain the child only while it still owns pending cleanup. A
+			// historical diagnostic after completed cleanup remains observable
+			// but must not cause the child callback to be replayed.
 			cleanupErr = errors.Join(cleanupErr, err)
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+				it.inner = nil
+			}
 		} else {
 			it.inner = nil
 		}
