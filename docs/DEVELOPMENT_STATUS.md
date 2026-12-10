@@ -1191,3 +1191,10 @@ Validation pending: Actions jobs fail before runner assignment (runner_id=0, no 
 Fixed a lifecycle defect in expandListColumnIterator: it previously detached its child before calling Close and returned immediately on every later Close, permanently losing a child whose cleanup failed. The iterator now retains pending child ownership, retries Close, reports cleanup-pending state to parent wrappers, and preserves historical diagnostics after recovery. Added a focused failure/retry/idempotence regression test.
 
 Validation pending: GitHub Actions runner allocation failures have prevented source test execution; no passing test result is claimed.
+
+
+## P10-1991 — TransformColumns transitive cleanup ownership
+
+Added cleanup-pending reporting for TransformColumns and retained working-set refund diagnostics across retries. Close now exposes both its upstream iterator and temporary working-set reservation as live cleanup owners, so enclosing pipelines can retry both rather than treating a partially cleaned wrapper as complete. Added a combined-failure regression covering simultaneous working-set refund failure and child Close failure, ownership retention, repair, recovery, stable diagnostics, and idempotence.
+
+Validation pending: GitHub Actions jobs have continued failing before runner allocation; no test result is claimed.
