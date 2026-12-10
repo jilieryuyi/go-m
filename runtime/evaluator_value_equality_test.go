@@ -338,3 +338,41 @@ func TestValueEqualityNestedErrorReasonsRespectDepthLimit(t *testing.T) {
 		t.Fatalf("nested error equality error = %v, want ErrValueEqualityDepthLimit", err)
 	}
 }
+
+func TestValueEqualityPairCompletionRetainsRetryableTableCursors(t *testing.T) {
+	leftFailure := errors.New("left completion cleanup failed")
+	rightFailure := errors.New("right completion cleanup failed")
+	left := &retryableEqualityCloseIterator{closeErr: leftFailure}
+	right := &retryableEqualityCloseIterator{closeErr: rightFailure}
+	pair := &valueEqualityPair{
+		leftTableIterator: left,
+		rightTableIterator: right,
+	}
+
+	firstErr := closeValueEqualityPairTableIterators(pair)
+	if !errors.Is(firstErr, leftFailure) || !errors.Is(firstErr, rightFailure) {
+		t.Fatalf("first completion close error = %v, want both child failures", firstErr)
+	}
+	if pair.leftTableIterator == nil || pair.rightTableIterator == nil {
+		t.Fatal("completion close detached a cursor with pending cleanup")
+	}
+	if left.calls != 1 || right.calls != 1 {
+		t.Fatalf("first close calls = (%d,%d), want (1,1)", left.calls, right.calls)
+	}
+
+	if err := closeValueEqualityPairTableIterators(pair); err != nil {
+		t.Fatalf("completion cleanup retry = %v", err)
+	}
+	if pair.leftTableIterator != nil || pair.rightTableIterator != nil {
+		t.Fatal("successful retry did not detach both completed cursors")
+	}
+	if left.calls != 2 || right.calls != 2 {
+		t.Fatalf("retry close calls = (%d,%d), want (2,2)", left.calls, right.calls)
+	}
+	if err := closeValueEqualityPairTableIterators(pair); err != nil {
+		t.Fatalf("idempotent completion close = %v", err)
+	}
+	if left.calls != 2 || right.calls != 2 {
+		t.Fatal("completion close replayed an already completed cursor")
+	}
+}
