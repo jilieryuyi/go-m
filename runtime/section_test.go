@@ -1360,3 +1360,28 @@ func TestSectionMemberMetadataRemainsLazyUntilMemberRead(t *testing.T) {
 		t.Fatal("member metadata missing after forcing member")
 	}
 }
+
+func TestSectionMemberAttributesMergeWithExpressionMetadata(t *testing.T) {
+	program, diagnostics := parser.Parse(`section Metadata; [Rating = 6, Source = "declaration"] shared Answer = (42 meta [Rating = 5, Origin = "expression"]);`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse section: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, found, err := value.FieldWithContext("Answer", NewEvaluationContext())
+	if err != nil || !found || answer.String() != "42" {
+		t.Fatalf("Answer = %v, %v, %v", answer, found, err)
+	}
+	metadata, ok := answer.Metadata()
+	if !ok {
+		t.Fatal("merged member metadata missing")
+	}
+	for name, want := range map[string]string{"Rating": "6", "Origin": `"expression"`, "Source": `"declaration"`} {
+		got, exists, fieldErr := metadata.FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !exists || got.String() != want {
+			t.Errorf("metadata %s = %v, %v, %v; want %s", name, got, exists, fieldErr, want)
+		}
+	}
+}
