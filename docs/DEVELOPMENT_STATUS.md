@@ -938,3 +938,8 @@ Added fault-injection tests proving `GroupIncremental` preserves both an accumul
 ## P10-1955 — Fused Distinct cleanup retry
 
 Found and fixed a real ownership gap in both fused Filter/Project/Distinct iterators: Close previously ignored the nested Distinct reservation release error, then returned early on subsequent Close calls, making the failed refund permanently unreachable. Both wrappers now close upstream exactly once, clear the upstream reference, preserve the nested reservation token, and retry only the local Distinct refund on repeated Close. Added deterministic byte-ledger fault injection for both fused variants. The code and tests are committed; CI validation is pending and no local Go test/race/vet run is claimed.
+
+
+## P10-1956 — Fused Distinct terminal cleanup state
+
+A second audit found that an explicit Close with a failed nested reservation refund returned the error but did not retain it in terminalErr. Consequently, Next called after the failed Close could incorrectly report normal EOF. Both fused wrappers now record the cleanup failure as terminal state; a later successful reservation-refund retry clears that transient cleanup error when upstream Close itself succeeded. Regression assertions cover Next after failed Close (must return the cleanup error) and Next after successful retry (must return EOF). The change and test are committed; CI validation is pending.
