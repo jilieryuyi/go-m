@@ -188,6 +188,17 @@ func releaseReservationAndJoin(reservation *retainedByteReservation, operation s
 	}
 }
 
+ // releaseReservationAndInvalidate clears an unpublished result whenever
+ // releasing its staging reservation fails. Returning a usable-looking value
+ // alongside a cleanup error would let callers accidentally publish a value
+ // whose ownership transition did not complete.
+ func releaseReservationAndInvalidate(reservation *retainedByteReservation, operation string, resultErr *error, invalidate func()) {
+ 	releaseReservationAndJoin(reservation, operation, resultErr)
+ 	if resultErr != nil && *resultErr != nil && invalidate != nil {
+ 		invalidate()
+ 	}
+ }
+
 
 // releaseReservationError joins a reservation cleanup failure with the
 // operation error that caused the cleanup. It is useful for short-lived
