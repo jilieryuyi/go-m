@@ -60,6 +60,9 @@ func compareSortableValues(left, right Value) (int, error) {
 		if lt.Before(rt) { return -1, nil }
 		if lt.After(rt) { return 1, nil }
 		return 0, nil
+	case KindDuration:
+		l, _ := left.Duration(); r, _ := right.Duration(); ls, _ := l.Seconds(); rs, _ := r.Seconds(); return ls.Cmp(rs), nil
+
 	default:
 		return 0, fmt.Errorf("%w: values of type %s do not support default ordering", ErrTypeMismatch, sortValueTypeName(left))
 	}
