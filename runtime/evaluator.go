@@ -768,16 +768,28 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					}
 					pair.tableSchemaChecked = true
 				}
+				// A previous right-side factory failure may have left the
+				// first cursor with retryable cleanup. Retry that cleanup before
+				// opening another left cursor; otherwise a later attempt would
+				// overwrite the only reference to the still-owned iterator.
+				if pair.leftTableIterator != nil {
+					closeErr := closeValueEqualityPairTableIterators(pair)
+					if closeErr != nil {
+						state.cleanupErr = errors.Join(state.cleanupErr, fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
+					}
+					if pair.leftTableIterator != nil {
+						return false, closeErr
+					}
+				}
 				leftIterator, err := leftTable.Iterate()
 				if err != nil { return false, err }
 				rightIterator, err := rightTable.Iterate()
 				if err != nil {
-					closeErr := invokeTableIteratorClose(leftIterator)
+					pair.leftTableIterator = leftIterator
+					closeErr := closeValueEqualityPairTableIterators(pair)
 					if closeErr != nil {
-						// The equality state remains resumable after a transient
-						// factory failure, but a failed cleanup must survive that
-						// retry and prevent a later "successful" comparison from
-						// silently discarding the resource error.
+						// Preserve retryable cleanup in the pair. The next Next
+						// call must finish it before another iterator is opened.
 						state.cleanupErr = errors.Join(state.cleanupErr, fmt.Errorf("left table iterator close after right iterator open failure: %w", closeErr))
 					}
 					return false, errors.Join(err, closeErr)
