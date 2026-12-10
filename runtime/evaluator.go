@@ -478,14 +478,20 @@ func (state *valueEqualityState) reservePendingFrame(context *EvaluationContext)
 	return state.pendingReservation.Reserve(valueEqualityPairRetainedBytes)
 }
 
-func (state *valueEqualityState) popPending() {
+func (state *valueEqualityState) popPending() error {
 	last := len(state.pending) - 1
-	if last < 0 { return }
+	if last < 0 { return nil }
+	// Refund the retained frame before mutating the stack. If accounting fails,
+	// keep the frame attached so the caller can report the error and Close can
+	// retry releasing the still-owned reservation.
+	if last > 0 && state.pendingReservation != nil {
+		if err := state.pendingReservation.ReleaseBytes(valueEqualityPairRetainedBytes); err != nil {
+			return fmt.Errorf("release value equality frame reservation: %w", err)
+		}
+	}
 	state.pending[last] = valueEqualityPair{}
 	state.pending = state.pending[:last]
-	if last > 0 && state.pendingReservation != nil {
-		_ = state.pendingReservation.ReleaseBytes(valueEqualityPairRetainedBytes)
-	}
+	return nil
 }
 
 // hasPendingCleanup reports whether a nested table cursor still owns resources
@@ -609,12 +615,20 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			switch pair.left.Kind() {
 			case KindInvalid, KindNull:
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				continue
 			case KindLogical:
 				left, _ := pair.left.Logical()
 				right, _ := pair.right.Logical()
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				if left != right {
 					state.finish(false)
 					if state.terminalErr != nil { return false, state.terminalErr }
@@ -624,7 +638,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			case KindNumber:
 				left, _ := pair.left.Number()
 				right, _ := pair.right.Number()
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				if left.Cmp(right) != 0 {
 					state.finish(false)
 					if state.terminalErr != nil { return false, state.terminalErr }
@@ -634,7 +652,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			case KindText:
 				left, _ := pair.left.Text()
 				right, _ := pair.right.Text()
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				if left != right {
 					state.finish(false)
 					if state.terminalErr != nil { return false, state.terminalErr }
@@ -644,7 +666,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			case KindType:
 				left, leftOK := pair.left.TypeInfo()
 				right, rightOK := pair.right.TypeInfo()
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				if !leftOK || !rightOK || !semantic.EqualTypes(left, right) {
 					state.finish(false)
 					if state.terminalErr != nil { return false, state.terminalErr }
@@ -655,7 +681,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				left, leftOK := pair.left.Function()
 				right, rightOK := pair.right.Function()
 				equal := leftOK && rightOK && sameCallableIdentity(left, right)
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				if !equal {
 					state.finish(false)
 					if state.terminalErr != nil { return false, state.terminalErr }
@@ -673,7 +703,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err := state.reservePendingFrame(context); err != nil {
 					return false, err
 				}
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				state.pending = append(state.pending, valueEqualityPair{
 					left: left.Reason, right: right.Reason,
 					depth: pair.depth + 1,
@@ -753,7 +787,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				pair.initialized = true
 				continue
 			default:
-				state.popPending()
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 				state.finish(false)
 				if state.terminalErr != nil { return false, state.terminalErr }
 				return false, nil
@@ -761,7 +799,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		}
 
 		if pair.left.Kind() == KindList && !pair.dynamic && pair.index >= pair.length {
-			state.popPending()
+			if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 			continue
 		}
 		if pair.left.Kind() == KindList {
@@ -789,7 +831,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if pair.dynamic && (pair.leftDone || pair.rightDone) {
 				if pair.leftDone && pair.rightDone {
-					state.popPending()
+					if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 					continue
 				}
 				state.finish(false)
@@ -798,7 +844,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 		}
 		if (pair.left.Kind() == KindRecord || pair.left.Kind() == KindEmbeddedDocument) && pair.index >= pair.length {
-			state.popPending()
+			if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 			continue
 		}
 		if pair.left.Kind() == KindTable {
@@ -823,7 +873,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 						state.finish(false)
 						return false, state.terminalErr
 					}
-					state.popPending()
+					if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
 					continue
 				}
 				state.finish(false)
