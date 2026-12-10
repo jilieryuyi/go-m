@@ -252,3 +252,34 @@ func resolveLocalDateTimeZone(wallClock time.Time, location *time.Location) (tim
 		return time.Time{}, fmt.Errorf("local wall-clock time is ambiguous in timezone %q (DST overlap); provide an explicit UTC offset", location.String())
 	}
 }
+
+
+// DateTimeZoneFromTemporal attaches the conversion context's local-zone policy
+// when converting a Date, Time, or DateTime into DateTimeZone. Existing
+// DateTimeZone values retain their explicit offset and instant.
+func DateTimeZoneFromTemporal(value Temporal, context TemporalConversionContext) (Temporal, error) {
+	if !value.IsValid() {
+		return Temporal{}, fmt.Errorf("DateTimeZone.From: invalid temporal value")
+	}
+	base, _ := value.Time()
+	if value.Kind() == TemporalDateTimeZone {
+		return NewDateTimeZone(base)
+	}
+	location := context.location()
+	var wallClock time.Time
+	switch value.Kind() {
+	case TemporalDate:
+		wallClock = time.Date(base.Year(), base.Month(), base.Day(), 0, 0, 0, 0, time.UTC)
+	case TemporalTime:
+		wallClock = time.Date(1899, time.December, 30, base.Hour(), base.Minute(), base.Second(), base.Nanosecond(), time.UTC)
+	case TemporalDateTime:
+		wallClock = time.Date(base.Year(), base.Month(), base.Day(), base.Hour(), base.Minute(), base.Second(), base.Nanosecond(), time.UTC)
+	default:
+		return Temporal{}, fmt.Errorf("DateTimeZone.From: unsupported temporal kind %d", value.Kind())
+	}
+	resolved, err := resolveLocalDateTimeZone(wallClock, location)
+	if err != nil {
+		return Temporal{}, fmt.Errorf("DateTimeZone.From: %w", err)
+	}
+	return NewDateTimeZone(resolved)
+}
