@@ -1022,3 +1022,10 @@ Validation remains pending; no local Go test, race, or vet pass is claimed.
 Added three-level nested iterator cleanup coverage and a dual-owner projection Close test. The nested test verifies pending ownership propagates through fused-filter, validating, and filter wrappers, then detaches after retry. The dual-owner test independently fails working-set release and upstream Close, verifies both failures and references remain observable, repairs the accounting ledger, and confirms both cleanup paths complete. Duplicate cleanup-state declarations introduced during P10-1965 were removed; each wrapper now has one method declaration.
 
 Validation pending: tests are committed but have not been run locally; no CI pass is claimed.
+
+
+## P10-1967 — Transitive cleanup-state contract
+
+Clarified the tableIteratorCleanupState contract: each implementation must report all still-owned transitive children and local resource handles, including reservations and working sets. Added a four-level wrapper regression for a leaf that returns a historical Close diagnostic after cleanup is already complete. It verifies diagnostic preservation, full-chain detachment, no pending state, and no callback replay on repeated root Close.
+
+Validation pending: tests have not been run locally; no CI pass is claimed.
