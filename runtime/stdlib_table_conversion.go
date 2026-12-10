@@ -314,13 +314,21 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	// Table.Columns deep-copies the schema and nested semantic type graphs.
 	// Admit that temporary snapshot before acquiring the source iterator.
 	staging := newRetainedByteReservation(ctx)
-	defer staging.Release()
+	defer func() {
+		releaseReservationAndJoin(staging, "Table.ToList schema staging release", &resultErr)
+		if resultErr != nil { result = Value{} }
+	}()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	reservation := newRetainedByteReservation(ctx)
 	defer func() {
-		if resultErr != nil { reservation.Release() } else { reservation.Detach() }
+		if resultErr != nil {
+			releaseReservationAndJoin(reservation, "Table.ToList output reservation release", &resultErr)
+			result = Value{}
+		} else {
+			reservation.Detach()
+		}
 	}()
 	// Plain materialized tables expose their exact row count. Reserve the
 	// result-list backing array before iteration and avoid geometric growth;
