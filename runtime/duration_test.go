@@ -144,3 +144,35 @@ func TestDurationDefaultOrderingAndTypeInference(t *testing.T) {
 	matches,err:=valueMatchesType(av,semantic.Type{Kind: semantic.TypePrimitive, Name: "duration"},NewEvaluationContext())
 	if err!=nil||!matches{t.Fatalf("duration type match=%v err=%v",matches,err)}
 }
+
+func TestDurationTextRejectsNonDecimalRationals(t *testing.T) {
+	for _, input := range []string{
+		"0.00:00:1/3",
+		"0.00:00:1e2",
+		"0.00:00:1.2.3",
+		"0.00:00:.5",
+		"0.00:00:1.",
+		"0.24:00:00",
+		"0.00:60:00",
+		"0.00:00:60",
+	} {
+		if _, err := ParseDurationText(input); err == nil {
+			t.Errorf("ParseDurationText(%q) unexpectedly succeeded", input)
+		}
+	}
+	if _, err := ParseDurationText("+1.02:03:04.5"); err != nil {
+		t.Fatalf("positive sign should be accepted: %v", err)
+	}
+}
+
+func TestDurationStringFormatsRepeatingRationalWithoutLosingStoredExactness(t *testing.T) {
+	value, err := DurationFromSeconds(big.NewRat(1, 3))
+	if err != nil { t.Fatal(err) }
+	if got, want := value.String(), "0.00:00:00.333333333333333333"; got != want {
+		t.Fatalf("String() = %q, want %q", got, want)
+	}
+	seconds, _ := value.Seconds()
+	if seconds.Cmp(big.NewRat(1, 3)) != 0 {
+		t.Fatalf("formatting mutated exact duration: %s", seconds)
+	}
+}
