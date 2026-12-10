@@ -91,14 +91,45 @@ type tableIteratorCleanupState interface {
 
 // appendTableIteratorCloseError retains independent cleanup diagnostics but
 // avoids growing the error tree when a retry reports the same cause again.
+func containsEquivalentIteratorCloseError(current, candidate error) bool {
+	if current == nil || candidate == nil {
+		return false
+	}
+	if errors.Is(current, candidate) || errors.Is(candidate, current) {
+		return true
+	}
+	if many, ok := current.(interface{ Unwrap() []error }); ok {
+		for _, child := range many.Unwrap() {
+			if containsEquivalentIteratorCloseError(child, candidate) {
+				return true
+			}
+		}
+		return false
+	}
+	if one, ok := current.(interface{ Unwrap() error }); ok {
+		return containsEquivalentIteratorCloseError(one.Unwrap(), candidate)
+	}
+	return false
+}
+
+// appendTableIteratorCloseError preserves independent cleanup causes while
+// deduplicating a cause even when one attempt adds contextual wrapping. Joined
+// errors are processed component-by-component so a new independent cause is
+// never discarded just because another component was already observed.
 func appendTableIteratorCloseError(current, next error) error {
 	if next == nil {
+		return current
+	}
+	if many, ok := next.(interface{ Unwrap() []error }); ok {
+		for _, child := range many.Unwrap() {
+			current = appendTableIteratorCloseError(current, child)
+		}
 		return current
 	}
 	if current == nil {
 		return next
 	}
-	if errors.Is(current, next) {
+	if containsEquivalentIteratorCloseError(current, next) {
 		return current
 	}
 	return errors.Join(current, next)
