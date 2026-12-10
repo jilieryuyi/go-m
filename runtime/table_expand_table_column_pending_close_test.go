@@ -61,8 +61,8 @@ func TestExpandTableColumnCloseReleasesPendingRowsAfterTransientFailure(t *testi
 func TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently(t *testing.T) {
 	nestedCause := errors.New("ExpandTableColumn nested cleanup pending")
 	outerCause := errors.New("ExpandTableColumn outer cleanup pending")
-	nested := &p101965PendingCloseIterator{pending: true, firstErr: nestedCause}
-	outer := &p101965PendingCloseIterator{pending: true, firstErr: outerCause}
+	nested := &p1988FusionRetryCloseIterator{failures: 1, cause: nestedCause}
+	outer := &p1988FusionRetryCloseIterator{failures: 2, cause: outerCause}
 	iterator := &expandTableColumnIterator{outer: outer, nested: nested}
 
 	firstErr := iterator.Close()
@@ -78,7 +78,6 @@ func TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently(t *testing.T
 
 	// Resolve only the nested child. The outer cleanup remains pending and
 	// must be the only error/owner reported by the next attempt.
-	nested.pending = false
 	partialErr := iterator.Close()
 	if errors.Is(partialErr, nestedCause) {
 		t.Fatalf("partial recovery retained resolved nested error: %v", partialErr)
@@ -93,7 +92,6 @@ func TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently(t *testing.T
 		t.Fatalf("partial recovery close counts nested=%d outer=%d, want 2/2", nested.calls, outer.calls)
 	}
 
-	outer.pending = false
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("final Close=%v, want success", err)
 	}
