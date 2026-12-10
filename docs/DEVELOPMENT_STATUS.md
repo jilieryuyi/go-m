@@ -1172,3 +1172,10 @@ Validation pending: changes are committed but have not been executed locally. Gi
 Audited ordinary Distinct and fused Project-Distinct Close paths. Both accumulated upstream Close failures with errors.Join directly, unlike the shared cause-aware aggregation used by the base iterator and Group/Expand. A child that returns a newly wrapped instance of the same cause on each retry could therefore grow duplicate diagnostics. Both paths now use appendTableIteratorCloseError. Added retry regressions for ordinary Distinct and Project-Distinct covering fresh wrappers, stable cause multiplicity, transitive cleanup ownership, eventual recovery, preservation of historical diagnostics, and callback idempotence.
 
 Validation pending: GitHub Actions jobs continue to fail before runner assignment (runner_id=0, no steps); no source-level test result is available.
+
+
+## P10-1988 — Fused Filter/Project/Distinct cleanup retry stability
+
+Audited both fused Filter-Project-Distinct iterator variants. Their upstream Close paths still accumulated fresh child wrappers with errors.Join, unlike the ordinary Distinct and Project-Distinct implementations. Both now use appendTableIteratorCloseError. Added retry tests for each fusion order, asserting one rendered instance of the underlying cause across repeated failures, retained ownership until recovery, preserved historical diagnostics, and no callback replay.
+
+Validation pending: GitHub Actions runner allocation failures persist (runner_id=0 and no executed steps); no test result is claimed.
