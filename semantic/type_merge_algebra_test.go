@@ -134,3 +134,34 @@ func TestMergeTypesRecordPreservesUnmatchedDuplicateRightFields(t *testing.T) {
 		t.Fatalf("unmatched duplicate right fields should retain legacy multiplicity, got %#v", got.Fields)
 	}
 }
+
+
+func TestPrepareSmallRecordMergePreservesDuplicateAndOptionalSemantics(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "shared", Type: primitive("number")},
+		{Name: "left-only", Type: primitive("logical")},
+	}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "shared", Type: primitive("text")},
+		{Name: "right-only", Type: primitive("number")},
+		{Name: "right-only", Type: primitive("logical")},
+		{Name: "shared", Type: primitive("logical"), Optional: true},
+	}}
+	_, children, finish := prepareSmallRecordMerge(left, right)
+	if len(children) != 1 {
+		t.Fatalf("children = %d, want 1", len(children))
+	}
+	got := finish([]Type{AnyType()})
+	if len(got.Fields) != 4 {
+		t.Fatalf("got %d fields, want shared + left-only + both unmatched duplicates: %#v", len(got.Fields), got.Fields)
+	}
+	if got.Fields[0].Name != "left-only" || !got.Fields[0].Optional {
+		t.Fatalf("left-only field must be optional and sorted first: %#v", got.Fields[0])
+	}
+	if got.Fields[1].Name != "right-only" || got.Fields[2].Name != "right-only" {
+		t.Fatalf("unmatched duplicate right fields must both remain: %#v", got.Fields)
+	}
+	if got.Fields[3].Name != "shared" || !got.Fields[3].Optional || got.Fields[3].Type.Kind != TypeAny {
+		t.Fatalf("shared field must use last right occurrence and optionality union: %#v", got.Fields[3])
+	}
+}
