@@ -1,3 +1,4 @@
+- [P10-1889 — SelectRows recovery over nested Expand](docs/P10-1889.md)
 - [P10-1888 — Nested Expand budget and cancellation recovery](docs/P10-1888.md)
 - [P10-1887 — Nested Expand leaf cancellation ownership](docs/P10-1887.md)
 - [P10-1886 — Nested Expand cleanup failure propagation](docs/P10-1886.md)
