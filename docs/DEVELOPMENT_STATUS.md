@@ -808,3 +808,7 @@ Fixed a retained-resource ownership loss in `distinctTableIterator` and the fuse
 
  
 P10-1933 CI follow-up: workflow #22417 was triggered for the iterator cleanup code commit. All five jobs reported failure on the first attempt and again after rerunning failed jobs. GitHub exposed no job step summaries, and all five log downloads returned `BlobNotFound`; the failure cause cannot be established from the available evidence. Do not treat this run as a passing validation. Local Go tests, race detector, and vet remain unrun.
+
+## P10-1934 — Distinct cleanup error joining and retry
+
+Extended the P10-1933 lifecycle matrix for ordinary Distinct and fused Project-Distinct. The new regression arranges both an upstream Close error and a failed retained-byte refund, verifies the first Close joins both errors, then restores the ledger and retries. The retry must release the reservation, preserve the upstream Close error, and never invoke upstream Close twice. Details: `docs/P10-1934.md`. Local Go tests, race detector, and vet were not run; P10-1933 workflow #22417 failed all five jobs on both attempts with no accessible step summaries or logs, so its cause remains unknown. No passing validation is claimed for this batch.
