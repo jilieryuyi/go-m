@@ -1,0 +1,42 @@
+package runtime
+
+import (
+	"testing"
+	"time"
+)
+
+func TestDateAddWeeks(t *testing.T) {
+	date,err:=NewDate(2024,time.February,29);if err!=nil{t.Fatal(err)}
+	input,_:=TemporalValue(date)
+	result:=callDateFunction(t,"AddWeeks",input,NumberFromInt64(1))
+	temporalValueString(t,result,"2024-03-07")
+}
+
+func TestDateWeekBoundariesPreserveKind(t *testing.T) {
+	date,err:=NewDate(2024,time.March,1);if err!=nil{t.Fatal(err)}
+	dateValue,_:=TemporalValue(date)
+	temporalValueString(t,callDateFunction(t,"StartOfWeek",dateValue,NumberFromInt64(1)),"2024-02-26")
+	temporalValueString(t,callDateFunction(t,"EndOfWeek",dateValue,NumberFromInt64(1)),"2024-03-03")
+
+	dt,err:=NewDateTime(time.Date(2024,3,1,14,15,16,123,time.UTC));if err!=nil{t.Fatal(err)}
+	dtValue,_:=TemporalValue(dt)
+	temporalValueString(t,callDateFunction(t,"StartOfWeek",dtValue,NumberFromInt64(1)),"2024-02-26T00:00:00")
+	temporalValueString(t,callDateFunction(t,"EndOfWeek",dtValue,NumberFromInt64(1)),"2024-03-03T23:59:59.9999999")
+}
+
+func TestDateQuarterAndDayBoundaries(t *testing.T) {
+	dt,err:=NewDateTime(time.Date(2024,5,17,14,15,16,123456789,time.UTC));if err!=nil{t.Fatal(err)}
+	input,_:=TemporalValue(dt)
+	temporalValueString(t,callDateFunction(t,"StartOfQuarter",input),"2024-04-01T00:00:00")
+	temporalValueString(t,callDateFunction(t,"EndOfQuarter",input),"2024-06-30T23:59:59.9999999")
+	temporalValueString(t,callDateFunction(t,"StartOfDay",input),"2024-05-17T00:00:00")
+	temporalValueString(t,callDateFunction(t,"EndOfDay",input),"2024-05-17T23:59:59.9999999")
+}
+
+func TestDateTimeZoneWeekBoundaryPreservesOffset(t *testing.T) {
+	base:=time.Date(2024,3,1,14,15,16,0,time.FixedZone("",5*3600+30*60))
+	dtz,err:=NewDateTimeZone(base);if err!=nil{t.Fatal(err)}
+	input,_:=TemporalValue(dtz)
+	temporalValueString(t,callDateFunction(t,"StartOfWeek",input,NumberFromInt64(1)),"2024-02-26T00:00:00+05:30")
+	temporalValueString(t,callDateFunction(t,"EndOfWeek",input,NumberFromInt64(1)),"2024-03-03T23:59:59.9999999+05:30")
+}
