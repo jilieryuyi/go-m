@@ -295,6 +295,10 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		total += reservation.Bytes()
 	}
 	outerBytes := outer.retainedReservation.Bytes()
+	originBaseline := origin.BytesConsumed() - total
+	if originBaseline < 0 {
+		t.Fatalf("origin total charge=%d is smaller than retained reservations=%d", origin.BytesConsumed(), total)
+	}
 	if total <= outerBytes {
 		t.Fatalf("nested reservation total=%d, outer-only=%d; need inner reservations", total, outerBytes)
 	}
@@ -314,8 +318,8 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if got := partial.BytesConsumed(); got != outerBytes {
 		t.Fatalf("partial context charge=%d, want committed outer charge %d", got, outerBytes)
 	}
-	if got := origin.BytesConsumed(); got != total-outerBytes {
-		t.Fatalf("origin charge after partial transfer=%d, want remaining inner charge %d", got, total-outerBytes)
+	if got := origin.BytesConsumed(); got != originBaseline+total-outerBytes {
+		t.Fatalf("origin charge after partial transfer=%d, want baseline plus remaining inner charge %d", got, originBaseline+total-outerBytes)
 	}
 
 	retry := NewEvaluationContext()
@@ -329,8 +333,8 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 			t.Fatalf("layer %d owner after recovery=%p, want retry context %p", i, reservation.Context(), retry)
 		}
 	}
-	if got := origin.BytesConsumed(); got != 0 {
-		t.Fatalf("origin context after recovery=%d, want 0", got)
+	if got := origin.BytesConsumed(); got != originBaseline {
+		t.Fatalf("origin context after recovery=%d, want unrelated baseline %d", got, originBaseline)
 	}
 	if got := partial.BytesConsumed(); got != 0 {
 		t.Fatalf("partial context after recovery=%d, want 0", got)
@@ -342,8 +346,8 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if got := retry.BytesConsumed(); got != 0 {
 		t.Fatalf("retry context after Close=%d, want 0", got)
 	}
-	if got := origin.BytesConsumed(); got != 0 {
-		t.Fatalf("origin context after Close=%d, want 0", got)
+	if got := origin.BytesConsumed(); got != originBaseline {
+		t.Fatalf("origin context after Close=%d, want unrelated baseline %d", got, originBaseline)
 	}
 	if got := partial.BytesConsumed(); got != 0 {
 		t.Fatalf("partial context after Close=%d, want 0", got)
