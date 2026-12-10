@@ -206,11 +206,8 @@ func numberFromValue(args []Value) (Value, error) {
 		if !ok {
 			return Value{}, fmt.Errorf("Number.From: culture must be text or null")
 		}
-		if !strings.EqualFold(culture, "en-US") &&
-			!strings.EqualFold(culture, "en") &&
-			!strings.EqualFold(culture, "iv") &&
-			!strings.EqualFold(culture, "invariant") {
-			return Value{}, fmt.Errorf("Number.From: culture %q is not supported yet", culture)
+		if _, _, err := numberCultureSeparators(culture); err != nil {
+			return Value{}, fmt.Errorf("Number.From: %w", err)
 		}
 	}
 	switch args[0].Kind() {
