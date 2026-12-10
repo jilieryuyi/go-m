@@ -584,9 +584,6 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		defer func() { stats.addOperatorElapsedAtNode("Group", nodeID, time.Since(started)) }()
 	}
 	if context == nil { context = NewEvaluationContext() }
-	if it.resourceContext != context {
-		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
-	}
 	defer func() {
 		// All context-scoped failures preserve the active group, lookahead row,
 		// comparison cursor, and completed aggregation checkpoints. A caller may
@@ -597,7 +594,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		}
 		it.terminalErr = resultErr
 	}()
+	// A terminal failure means this iterator will never consume its retained
+	// checkpoint again. Report it before attempting to transfer that checkpoint
+	// into a caller's context; otherwise an unrelated budget/cancellation error
+	// can mask the real terminal cause and postpone deterministic cleanup.
 	if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+	if it.resourceContext != context {
+		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
+	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.done {
 		if closeErr := it.Close(); closeErr != nil {
