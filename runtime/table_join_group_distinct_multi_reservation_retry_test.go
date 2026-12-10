@@ -53,16 +53,33 @@ func TestJoinGroupDistinctRetriesMultipleRetainedReservations(t *testing.T) {
 		t.Fatalf("source Close calls after first attempt=%d, want 1", source.closeCalls)
 	}
 
-	// Restore the exact aggregate charge. The outermost retry must complete
-	// Group's refund and Join's independent index refund.
-	if err := ctx.consumeBytes(208); err != nil {
-		t.Fatalf("repair aggregate byte balance: %v", err)
+	// Repair only the Group ledger share first. Group must complete and detach
+	// while Join retains its independently failing index reservation.
+	if err := ctx.consumeBytes(112); err != nil {
+		t.Fatalf("repair Group reservation balance: %v", err)
+	}
+	secondErr := join.Close()
+	if secondErr == nil || !errors.Is(secondErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("second Join.Close=%v, want remaining Join reservation failure", secondErr)
+	}
+	if join.left != nil || group.retainedReservation != nil || join.indexReservation != joinReservation {
+		t.Fatal("partial recovery did not detach completed Group while retaining Join owner")
+	}
+	if !join.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() {
+		t.Fatal("partial recovery reported incorrect root/Group cleanup state")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after partial recovery=%d, want still 1", source.closeCalls)
+	}
+
+	// Repair the remaining Join reservation independently.
+	if err := ctx.consumeBytes(96); err != nil {
+		t.Fatalf("repair Join reservation balance: %v", err)
 	}
 	if err := join.Close(); err != nil {
-		t.Fatalf("Join.Close after ledger repair: %v", err)
+		t.Fatalf("Join.Close after final ledger repair: %v", err)
 	}
-	if join.left != nil || group.retainedReservation != nil ||
-		join.indexReservation != nil {
+	if join.left != nil || group.retainedReservation != nil || join.indexReservation != nil {
 		t.Fatal("successful retry retained a child or reservation owner")
 	}
 	if join.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() ||
@@ -70,7 +87,7 @@ func TestJoinGroupDistinctRetriesMultipleRetainedReservations(t *testing.T) {
 		t.Fatal("successful retry left transitive cleanup pending")
 	}
 	if source.closeCalls != 1 {
-		t.Fatalf("source Close calls after retry=%d, want still 1", source.closeCalls)
+		t.Fatalf("source Close calls after final retry=%d, want still 1", source.closeCalls)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("context bytes after cleanup=%d, want 0", got)
