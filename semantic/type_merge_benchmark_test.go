@@ -44,3 +44,25 @@ func BenchmarkRecordMergePreparation(b *testing.B) {
 		})
 	}
 }
+
+
+var recordMergeBenchmarkResult Type
+
+func BenchmarkRecordMergeComplete(b *testing.B) {
+	for _, size := range []int{9, 32, 64, 65, 128, 129, 256, 257} {
+		left, right := benchmarkRecordPair(size)
+		_, children, _ := prepareIndexedRecordMerge(left, right)
+		results := make([]Type, len(children))
+		for index := range results {
+			results[index] = primitive("number")
+		}
+		b.Run(fmt.Sprintf("indexed/%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for index := 0; index < b.N; index++ {
+				_, _, finish := prepareIndexedRecordMerge(left, right)
+				recordMergeBenchmarkResult = finish(results)
+			}
+		})
+	}
+}
