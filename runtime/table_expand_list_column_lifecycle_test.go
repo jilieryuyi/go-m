@@ -475,3 +475,37 @@ func TestValidatingTableIteratorObservesCancellationAfterClose(t *testing.T) {
 		t.Fatalf("inner Close calls = %d, want exactly one", inner.closed)
 	}
 }
+
+
+func TestFilterTableIteratorsObserveCancellationAfterClose(t *testing.T) {
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluation := NewEvaluationContextWithLimits(hostContext, 10, 1024)
+
+	cases := []struct {
+		name string
+		newIterator func(TableRowIterator) TableRowIterator
+	}{
+		{name: "filter", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &filterTableIterator{inner: inner}
+		}},
+		{name: "fused filter", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &fusedFilterTableIterator{inner: inner}
+		}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			inner := &expandListLifecycleIterator{}
+			iterator := test.newIterator(inner)
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close() = %v", err)
+			}
+			if _, ok, err := iterator.Next(evaluation); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("Next() after Close = (ok=%v, err=%v), want context cancellation", ok, err)
+			}
+			if inner.closed != 1 {
+				t.Fatalf("inner Close calls = %d, want exactly one", inner.closed)
+			}
+		})
+	}
+}
