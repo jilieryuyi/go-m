@@ -49,3 +49,49 @@ func TestDateTimeZoneWeekBoundaryPreservesOffset(t *testing.T) {
 	temporalValueString(t,callDateFunction(t,"StartOfWeek",input,NumberFromInt64(1)),"2024-02-26T00:00:00+05:30")
 	temporalValueString(t,callDateFunction(t,"EndOfWeek",input,NumberFromInt64(1)),"2024-03-03T23:59:59.9999999+05:30")
 }
+
+func TestDateCalendarArithmeticPreservesDateTimeComponents(t *testing.T) {
+	base, err := NewDateTime(time.Date(2024, 1, 31, 8, 9, 10, 123456789, time.UTC))
+	if err != nil { t.Fatal(err) }
+	input, _ := TemporalValue(base)
+	tests := []struct { name, want string; amount int64 }{
+		{"AddDays", "2024-02-01T08:09:10.123456789", 1},
+		{"AddMonths", "2024-02-29T08:09:10.123456789", 1},
+		{"AddYears", "2025-01-31T08:09:10.123456789", 1},
+		{"AddQuarters", "2024-04-30T08:09:10.123456789", 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			temporalValueString(t, callDateFunction(t, test.name, input, NumberFromInt64(test.amount)), test.want)
+		})
+	}
+}
+
+func TestDateCalendarArithmeticPreservesDateTimeZoneOffset(t *testing.T) {
+	zone := time.FixedZone("", 5*3600+30*60)
+	base, err := NewDateTimeZone(time.Date(2024, 1, 31, 8, 9, 10, 123456789, zone))
+	if err != nil { t.Fatal(err) }
+	input, _ := TemporalValue(base)
+	tests := []struct { name, want string }{
+		{"AddDays", "2024-02-01T08:09:10.123456789+05:30"},
+		{"AddMonths", "2024-02-29T08:09:10.123456789+05:30"},
+		{"AddYears", "2025-01-31T08:09:10.123456789+05:30"},
+		{"AddQuarters", "2024-04-30T08:09:10.123456789+05:30"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			temporalValueString(t, callDateFunction(t, test.name, input, NumberFromInt64(1)), test.want)
+		})
+	}
+}
+
+func TestDateCalendarArithmeticStillRejectsInvalidAmount(t *testing.T) {
+	date, err := NewDate(2024, time.January, 31)
+	if err != nil { t.Fatal(err) }
+	input, _ := TemporalValue(date)
+	for _, name := range []string{"AddDays", "AddMonths", "AddYears", "AddQuarters"} {
+		if result := callDateFunction(t, name, input, NumberValue(newRatSeconds("1.5"))); result.Kind() != KindError {
+			t.Errorf("Date.%s accepted fractional amount: %s", name, result)
+		}
+	}
+}
