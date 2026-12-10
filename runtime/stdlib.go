@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 102
+const StandardLibraryVersion = 103
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -1082,6 +1082,15 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Time.Add": {[]string{"time", "duration"}, "time"},
 		"Time.From": {[]string{"any"}, "time"},
 		"Date.From": {[]string{"any", "any"}, "date"},
+		"Date.ToRecord": {[]string{"date"}, "record"},
+		"Date.FromRecord": {[]string{"record"}, "date"},
+		"Date.Day": {[]string{"date"}, "number"},
+		"Date.Month": {[]string{"date"}, "number"},
+		"Date.Year": {[]string{"date"}, "number"},
+		"Date.DayOfYear": {[]string{"date"}, "number"},
+		"Date.DaysInMonth": {[]string{"date"}, "number"},
+		"Date.QuarterOfYear": {[]string{"date"}, "number"},
+		"Date.DayOfWeek": {[]string{"date", "any"}, "number"},
 		"DateTime.From": {[]string{"any"}, "datetime"},
 		"Number.IsEven": {[]string{"number"}, "logical"},
 		"Number.IsOdd": {[]string{"number"}, "logical"},
