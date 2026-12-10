@@ -1301,3 +1301,11 @@ Validation pending: the test is committed, but the repository's Actions log down
 Added a focused lifecycle regression for the TransformColumns wrapper, which owns both a local working-set reservation and a child iterator. The test makes both cleanup operations fail, repairs only the working-set ledger, verifies the wrapper releases that owner while retaining the child, then lets the child succeed on a later Close. It checks that the repaired working-set diagnostic does not remain stale, the child callback is retried without premature detachment, and the context byte balance returns to zero.
 
 Validation pending: regression committed; GitHub Actions logs remain inaccessible through the completed-job log endpoint (BlobNotFound). The latest workflow run's five jobs reported failure, but the available metadata does not establish the cause. No local Go test/race/vet/fuzz pass is claimed.
+
+## P10-2011 — ExpandList transient child-close diagnostic recovery
+
+Audited the ExpandList wrapper against the established ExpandTable cleanup contract and found a concrete inconsistency: ExpandList appended every child Close error to its permanent `closeErr`, even when the child explicitly reported cleanup still pending. A later successful retry detached the child but continued returning the stale transient error.
+
+Changed ExpandList Close to keep pending-child errors attempt-local, retain the child ownership handle while cleanup is pending, and cache a diagnostic permanently only when the child reports cleanup complete despite returning an error. Added a regression with two consecutive transient child Close failures followed by successful cleanup; it verifies the error is not cached, the child is not detached early, and repeated Close after success does not replay the callback.
+
+Validation pending: code and regression are committed. No local Go test/race/vet/fuzz execution is available in this workflow; Actions results must be checked separately.
