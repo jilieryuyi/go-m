@@ -1,3 +1,14 @@
+## P10-2053 — Equality cleanup panic containment and retry ownership
+
+Added two regressions in `runtime/evaluator_table_equality_test.go` for panic boundaries during structural Equality cleanup.
+
+- A child iterator Close panic is converted to an error; Equality still attempts the sibling cursor, joins both diagnostics, detaches completed resources, and releases the frame reservation.
+- When the panicking child reports cleanup still pending, Equality retains only that child and its reservation. A later Close retries that child without replaying the already-completed sibling cleanup.
+
+No runtime change was justified: `invokeTableIteratorClose` already contains panics, and Equality already consults the transitive cleanup-pending contract. The new tests lock down their composition.
+
+Local Go tests, race detector, and vet have not been executed in this session. CI validation remains pending.
+
 ## P10-1883 — Seeded Expand terminal lifecycle sequence
 
 Added a fixed-seed (0x5eed1883), 128-step Next/Close sequence after a permanent source-plus-cleanup failure. Every step verifies exact terminal-error replay, closed state, released ownership references, and exactly-once physical cleanup. The test intentionally avoids concurrent Next/Close because the iterator contract is single-consumer. No production change was justified. Details: docs/P10-1883.md.
