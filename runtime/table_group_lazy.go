@@ -734,7 +734,7 @@ func (it *localGroupStreamingIterator) Close() error {
 			if err := invokeTableIteratorClose(it.inner); err == nil {
 				it.inner = nil
 			} else {
-				it.closeErr = errors.Join(it.closeErr, err)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				// A child may return a historical Close diagnostic after its
 				// cleanup has completed. Preserve the diagnostic, but drop the
 				// completed handle so a later reservation retry cannot replay a
