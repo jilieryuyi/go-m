@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -113,5 +115,77 @@ func TestExpandTableColumnDropsAlreadyCleanChildButPreservesDiagnostic(t *testin
 	}
 	if nested.closeCalls != 1 {
 		t.Fatalf("historical child Close calls=%d, want exactly once", nested.closeCalls)
+	}
+}
+
+
+// P10-1986 returns a fresh wrapper on each Close attempt while retaining the
+// same underlying cause. Parent cleanup must deduplicate by cause identity,
+// not by comparing one wrapper against another wrapper.
+type p1986ExpandWrappedRetryIterator struct {
+	calls int
+	failures int
+	cause error
+}
+
+func (it *p1986ExpandWrappedRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p1986ExpandWrappedRetryIterator) Close() error {
+	it.calls++
+	if it.calls <= it.failures {
+		return fmt.Errorf("close attempt %d: %w", it.calls, it.cause)
+	}
+	return nil
+}
+
+func (it *p1986ExpandWrappedRetryIterator) tableIteratorCleanupPending() bool {
+	return it.calls <= it.failures
+}
+
+func TestExpandTableColumnDeduplicatesWrappedCloseErrorsAcrossRetries(t *testing.T) {
+	nestedCause := errors.New("P10-1986 nested refund failure")
+	outerCause := errors.New("P10-1986 outer refund failure")
+	nested := &p1986ExpandWrappedRetryIterator{failures: 3, cause: nestedCause}
+	outer := &p1986ExpandWrappedRetryIterator{failures: 3, cause: outerCause}
+	iterator := &expandTableColumnIterator{nested: nested, outer: outer}
+
+	for attempt := 1; attempt <= 3; attempt++ {
+		err := iterator.Close()
+		if !errors.Is(err, nestedCause) || !errors.Is(err, outerCause) {
+			t.Fatalf("Close attempt %d=%v, want both independent causes", attempt, err)
+		}
+		if got := strings.Count(err.Error(), nestedCause.Error()); got != 1 {
+			t.Fatalf("nested cause appears %d times after attempt %d: %v", got, attempt, err)
+		}
+		if got := strings.Count(err.Error(), outerCause.Error()); got != 1 {
+			t.Fatalf("outer cause appears %d times after attempt %d: %v", got, attempt, err)
+		}
+		if iterator.nested != nested || iterator.outer != outer {
+			t.Fatalf("attempt %d discarded an owner with pending cleanup", attempt)
+		}
+		if nested.calls != attempt || outer.calls != attempt {
+			t.Fatalf("attempt %d close calls nested=%d outer=%d", attempt, nested.calls, outer.calls)
+		}
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("successful cleanup retry=%v, want stale retryable diagnostics cleared", err)
+	}
+	if iterator.nested != nil || iterator.outer != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful retry retained child ownership")
+	}
+	if iterator.closeErr != nil {
+		t.Fatalf("closeErr after successful retry=%v, want nil", iterator.closeErr)
+	}
+	if nested.calls != 4 || outer.calls != 4 {
+		t.Fatalf("successful retry calls nested=%d outer=%d, want 4/4", nested.calls, outer.calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v", err)
+	}
+	if nested.calls != 4 || outer.calls != 4 {
+		t.Fatalf("idempotent Close replayed callbacks: nested=%d outer=%d", nested.calls, outer.calls)
 	}
 }
