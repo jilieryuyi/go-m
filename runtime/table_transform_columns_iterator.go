@@ -25,7 +25,7 @@ type transformColumnsTableIterator struct {
 	terminalErr error
 }
 
-func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
@@ -60,7 +60,21 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (Value
 		}
 		return Value{}, false, it.fail(context, fmt.Errorf("Table.TransformColumns row %d working set: %w", it.index, err))
 	}
-	defer workingSet.Release()
+	defer func() {
+		if releaseErr := workingSet.Release(); releaseErr != nil {
+			cleanupErr := fmt.Errorf("Table.TransformColumns row %d working set cleanup: %w", it.index, releaseErr)
+			if resultErr == nil {
+				resultErr = cleanupErr
+			} else {
+				resultErr = errors.Join(resultErr, cleanupErr)
+			}
+			// Do not publish a row whose temporary working-set accounting
+			// could not be reconciled. The reservation owner remains live so
+			// callers can diagnose and retry cleanup through the owner.
+			result = Value{}
+			resultOK = false
+		}
+	}()
 
 	if !it.fieldsReady {
 		fields, err := it.pendingRow.FieldsWithContext(context)
