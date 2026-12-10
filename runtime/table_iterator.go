@@ -447,6 +447,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup retry: %w", err)
 		}
 		it.workingSet = nil
+		it.workingSetReleaseErr = nil
 	}
 
 	if context == nil { context = NewEvaluationContext() }
@@ -630,6 +631,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup retry: %w", err)
 		}
 		it.workingSet = nil
+		it.workingSetReleaseErr = nil
 	}
 
 	if context == nil {
@@ -814,6 +816,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 			return Value{}, false, fmt.Errorf("%s working set cleanup retry: %w", it.label, err)
 		}
 		it.workingSet = nil
+		it.workingSetReleaseErr = nil
 	}
 
 	if context == nil { context = NewEvaluationContext() }
