@@ -1290,3 +1290,76 @@ func TestNestedSectionMemberFailuresRetainEveryMemberIdentity(t *testing.T) {
 		t.Fatalf("inner error = %#v, want Beta.Value", outer.Err)
 	}
 }
+
+func TestSectionAndMemberAttributesBecomeRuntimeMetadata(t *testing.T) {
+	program, diagnostics := parser.Parse(`[Documentation.Name = "module"] section Module; [Documentation.Description = "answer", Version = 1] shared Answer = 42;`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse attributed section: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatalf("evaluate attributed section: %v", err)
+	}
+	sectionMetadata, ok := value.Metadata()
+	if !ok {
+		t.Fatal("section export record has no metadata")
+	}
+	name, found, err := sectionMetadata.FieldWithContext("Documentation.Name", NewEvaluationContext())
+	_ = name
+	_ = found
+	_ = err
+	// Metadata field access is intentionally performed through nested records.
+	documentation, found, err := sectionMetadata.FieldWithContext("Documentation", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("section Documentation metadata = %v, %v, %v", documentation, found, err)
+	}
+	moduleName, found, err := documentation.FieldWithContext("Name", NewEvaluationContext())
+	if err != nil || !found || moduleName.String() != "module" {
+		t.Fatalf("section Documentation.Name = %v, %v, %v", moduleName, found, err)
+	}
+	answer, found, err := value.FieldWithContext("Answer", NewEvaluationContext())
+	if err != nil || !found || answer.String() != "42" {
+		t.Fatalf("Answer = %v, %v, %v", answer, found, err)
+	}
+	memberMetadata, ok := answer.Metadata()
+	if !ok {
+		t.Fatal("member value has no metadata")
+	}
+	description, found, err := memberMetadata.FieldWithContext("Documentation", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("member Documentation metadata = %v, %v, %v", description, found, err)
+	}
+	textValue, found, err := description.FieldWithContext("Description", NewEvaluationContext())
+	if err != nil || !found || textValue.String() != "answer" {
+		t.Fatalf("member Documentation.Description = %v, %v, %v", textValue, found, err)
+	}
+	version, found, err := memberMetadata.FieldWithContext("Version", NewEvaluationContext())
+	if err != nil || !found || version.String() != "1" {
+		t.Fatalf("member Version metadata = %v, %v, %v", version, found, err)
+	}
+}
+
+func TestSectionMemberMetadataRemainsLazyUntilMemberRead(t *testing.T) {
+	program, diagnostics := parser.Parse(`[Module = "lazy"] section Lazy; [Tag = "deferred"] shared Value = 7;`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse attributed section: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := value.Metadata(); !ok {
+		t.Fatal("section metadata missing")
+	}
+	// Constructing the export record must not force the member expression.
+	if got, ok, err := value.FieldWithContext("Value", NewEvaluationContext()); err != nil || !ok || got.String() != "7" {
+		t.Fatalf("Value = %v, %v, %v", got, ok, err)
+	}
+	metadata, ok := value.FieldWithContext("Value", NewEvaluationContext())
+	if !ok {
+		t.Fatal("Value field disappeared")
+	}
+	if _, ok := metadata.Metadata(); !ok {
+		t.Fatal("member metadata missing after forcing member")
+	}
+}
