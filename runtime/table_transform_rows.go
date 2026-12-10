@@ -46,7 +46,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		closed = true
 		current := iterator
 		iterator = nil
-		closeErr = current.Close()
+		closeErr = invokeTableIteratorClose(current)
 		return closeErr
 	}
 
@@ -76,7 +76,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if err := callCtx.HostContext().Err(); err != nil { return Value{}, false, err }
 
 		if pendingRow == nil {
-			row, ok, nextErr := iterator.Next(callCtx)
+			row, ok, nextErr := invokeTableIteratorNext(iterator, callCtx)
 			if nextErr != nil {
 				if contextErr := callCtx.HostContext().Err(); contextErr != nil {
 					return Value{}, false, contextErr
