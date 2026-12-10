@@ -1,3 +1,4 @@
+- [P10-2084 — Fast paths for atomic type merges](docs/P10-2084.md)
 - [P10-2083 — Incremental inference budget hardening](docs/P10-2083.md)
 - [P10-2082 — Bound the type-merge estimator itself](docs/P10-2082.md)
 - [P10-2081 — Computational work budgets for type composition](docs/P10-2081.md)
