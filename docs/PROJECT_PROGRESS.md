@@ -6023,3 +6023,6 @@ Extended the working-set ownership fix to Filter → Project and generic transfo
 ## P10-1952 — Streaming Join resource ownership
 
 Extended retryable cleanup to the streaming Join operator, covering several retained reservation categories and source-cursor boundaries. This improves runtime reliability and resource-accounting correctness; it does not materially increase M-language feature coverage. Overall estimate remains **43–53% (central estimate 48%, low confidence)** pending systematic conformance measurement.
+
+
+P10-1952 follow-up extended coverage to right-tail snapshot/match-bitmap release and cancellation rollback. No language-feature completion credit is claimed for these reliability changes.
