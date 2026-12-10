@@ -32,7 +32,7 @@ func TestStreamingJoinEOFDoesNotDuplicateCleanupFailure(t *testing.T) {
 	if iterator.terminalErr != nil {
 		t.Fatalf("terminalErr=%v, want nil for successful Join EOF", iterator.terminalErr)
 	}
-	cause := "join output reservation release"
+	cause := "join pending output reservation release"
 	if !strings.Contains(firstErr.Error(), cause) {
 		t.Fatalf("first EOF error=%v, want %q", firstErr, cause)
 	}
