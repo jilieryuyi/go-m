@@ -117,18 +117,23 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterProjectDistinctTableIterator) Close() error {
-	if it.closed { return it.closeErr }
-	it.closed = true
-	it.resetPending()
-	it.predicates = nil
-	it.indexes = nil
-	it.names = nil
-	it.nodeIDs = nil
-	it.distinct.closed = true
-	it.distinct.releaseState()
-	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
-	if it.closeErr != nil { it.terminalErr = it.closeErr }
-	return it.closeErr
+	if !it.closed {
+		it.closed = true
+		it.resetPending()
+		it.predicates = nil
+		it.indexes = nil
+		it.names = nil
+		it.nodeIDs = nil
+		it.distinct.closed = true
+		if it.inner != nil {
+			it.closeErr = invokeTableIteratorClose(it.inner)
+			it.inner = nil
+		}
+		if it.closeErr != nil { it.terminalErr = it.closeErr }
+	}
+	// Retry the nested Distinct reservation refund without closing upstream twice.
+	resourceErr := it.distinct.releaseState()
+	return errors.Join(it.closeErr, resourceErr)
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -245,16 +250,21 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 }
 
 func (it *filterThenProjectDistinctTableIterator) Close() error {
-	if it.closed { return it.closeErr }
-	it.closed = true
-	it.resetPending()
-	it.predicates = nil
-	it.indexes = nil
-	it.names = nil
-	it.nodeIDs = nil
-	it.distinct.closed = true
-	it.distinct.releaseState()
-	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
-	if it.closeErr != nil { it.terminalErr = it.closeErr }
-	return it.closeErr
+	if !it.closed {
+		it.closed = true
+		it.resetPending()
+		it.predicates = nil
+		it.indexes = nil
+		it.names = nil
+		it.nodeIDs = nil
+		it.distinct.closed = true
+		if it.inner != nil {
+			it.closeErr = invokeTableIteratorClose(it.inner)
+			it.inner = nil
+		}
+		if it.closeErr != nil { it.terminalErr = it.closeErr }
+	}
+	// Retry the nested Distinct reservation refund without closing upstream twice.
+	resourceErr := it.distinct.releaseState()
+	return errors.Join(it.closeErr, resourceErr)
 }
