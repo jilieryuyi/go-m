@@ -848,3 +848,5 @@ P10-1939 CI follow-up: workflow #22450 completed with all five jobs failed (unit
 ## P10-1940 — Working-set release error propagation
 
 Changed `tableWorkingSet.Release` to return the underlying retained-reservation cleanup error instead of swallowing it. `Table.GroupIncremental` now joins working-set cleanup failures into its named error and invalidates unpublished results. `tableCombineIterator.Next` propagates cleanup failures and restores a completed row to its pending checkpoint if per-call cleanup fails, avoiding row loss. Added `runtime/table_working_set_release_test.go`. Details: `docs/P10-1940.md`. No local Go test, race-detector, or vet run is claimed.
+
+P10-1940 CI follow-up: workflow #22457 completed with all five jobs failed (unit tests, static analysis/race, fuzz campaigns, Unicode validation, and runner/artifact smoke). GitHub exposed no step details or job logs; the failure cause remains unknown. No passing validation is claimed.
