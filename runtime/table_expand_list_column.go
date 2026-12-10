@@ -94,10 +94,18 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 		row, hasRow, err := it.inner.Next(ctx)
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				return Value{}, false, it.finishCleanup(err)
+			}
 			return Value{}, false, it.finish(err)
 		}
 		if !hasRow {
-			if closeErr := it.Close(); closeErr != nil { it.terminalErr = closeErr; return Value{}, false, closeErr }
+			if closeErr := it.Close(); closeErr != nil {
+				// EOF cleanup is retryable independently of evaluation
+				// termination. Keep it out of terminalErr while the child
+				// still owns resources.
+				return Value{}, false, closeErr
+			}
 			return Value{}, false, nil
 		}
 		it.pendingRow, it.hasPendingRow = row, true
@@ -169,6 +177,15 @@ func (it *expandListColumnIterator) clearPending() {
 func (it *expandListColumnIterator) fail(err error) error {
 	if isTransientEvaluationError(err) { return err }
 	return it.finish(err)
+}
+
+func (it *expandListColumnIterator) finishCleanup(err error) error {
+	closeErr := it.Close()
+	// A child Next error may itself represent a failed EOF cleanup. Keep
+	// that failure in the cleanup channel rather than terminalErr.
+	it.terminalErr = nil
+	if closeErr != nil { return closeErr }
+	return err
 }
 
 func (it *expandListColumnIterator) finish(err error) error {
