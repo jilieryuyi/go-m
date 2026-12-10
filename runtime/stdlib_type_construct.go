@@ -142,16 +142,21 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	case KindError:
 		return semantic.AnyType(), nil
 	case KindList:
-		length, lengthErr := value.ListLengthWithContext(ctx)
-		if lengthErr != nil { return semantic.UnknownType(), lengthErr }
+		// Stream each item once. In particular, do not call ListLength first:
+		// determining a generated list's length would force the generator and
+		// then a second indexed pass would revisit every cached item.
+		iterator, err := NewListIterator(value, ctx)
+		if err != nil { return semantic.UnknownType(), err }
+		defer iterator.Close()
 		itemType := semantic.UnknownType()
 		haveItem := false
-		for i := int64(0); i < length; i++ {
+		for {
 			if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
-			item, err := value.ListItem(ctx, i)
-			if err != nil { return semantic.UnknownType(), err }
-			current, err := inferRuntimeValueType(item, ctx, depth+1)
-			if err != nil { return semantic.UnknownType(), err }
+			item, ok, nextErr := iterator.NextWithContext(ctx)
+			if nextErr != nil { return semantic.UnknownType(), nextErr }
+			if !ok { break }
+			current, inferErr := inferRuntimeValueType(item, ctx, depth+1)
+			if inferErr != nil { return semantic.UnknownType(), inferErr }
 			if !haveItem { itemType, haveItem = current, true; continue }
 			itemType = mergeInferredTypes(itemType, current)
 		}
