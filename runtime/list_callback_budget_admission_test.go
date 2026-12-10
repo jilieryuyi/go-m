@@ -31,3 +31,25 @@ func TestBudgetedTwoArgumentHostCallbackAdmissionAndRetry(t *testing.T) {
 	if calls != 1 { t.Fatalf("callback calls after retry = %d, want exactly 1", calls) }
 	if got := retry.BytesConsumed(); got == 0 { t.Fatal("successful callback did not account for temporary arguments") }
 }
+
+func TestCallbackArgumentReservationRejectsIntegerOverflow(t *testing.T) {
+	evaluation := NewEvaluationContext()
+	if err := reserveCallbackArgumentBytes(evaluation, int64(^uint64(0)>>1), "overflow probe"); err == nil {
+		t.Fatal("expected argument byte-size overflow")
+	}
+	if got := evaluation.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after overflow rejection = %d, want 0", got)
+	}
+}
+
+func TestCallbackArgumentReservationIgnoresNonPositiveCounts(t *testing.T) {
+	evaluation := NewEvaluationContext()
+	for _, count := range []int64{0, -1, -64} {
+		if err := reserveCallbackArgumentBytes(evaluation, count, "empty tuple"); err != nil {
+			t.Fatalf("reserve count %d: %v", count, err)
+		}
+	}
+	if got := evaluation.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed for non-positive tuple sizes = %d, want 0", got)
+	}
+}
