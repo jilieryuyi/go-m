@@ -90,3 +90,36 @@ func TestStreamJoinCleanupRetryPreservesUpstreamCloseError(t *testing.T) {
 	}
 	if source.calls != 1 { t.Fatalf("source Close calls=%d, want 1", source.calls) }
 }
+
+
+// Close must attempt every independent reservation even when an earlier
+// token cannot be refunded. A later retry should release only the retained
+// owner and must not replay already completed refunds.
+func TestStreamJoinCloseAttemptsAllReservationRefunds(t *testing.T) {
+	badCtx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	bad := newRetainedByteReservation(badCtx)
+	if err := bad.Reserve(64); err != nil { t.Fatal(err) }
+	if !badCtx.releaseBytes(64) { t.Fatal("failed to inject bad token accounting") }
+
+	goodCtx := NewEvaluationContext()
+	good := newRetainedByteReservation(goodCtx)
+	if err := good.Reserve(32); err != nil { t.Fatal(err) }
+	iterator := &streamJoinIterator{
+		outputReservation: bad,
+		indexReservation: good,
+	}
+	firstErr := iterator.Close()
+	if firstErr == nil || iterator.outputReservation != bad {
+		t.Fatalf("first Close = %v, want failed output refund retained", firstErr)
+	}
+	if iterator.indexReservation != nil || good.Bytes() != 0 || goodCtx.BytesConsumed() != 0 {
+		t.Fatal("later index reservation was not released after earlier refund failure")
+	}
+	if err := badCtx.consumeBytes(64); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful remaining refund", err)
+	}
+	if iterator.outputReservation != nil || bad.Bytes() != 0 || badCtx.BytesConsumed() != 0 {
+		t.Fatal("remaining output reservation was not released on retry")
+	}
+}
