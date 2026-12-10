@@ -1,3 +1,4 @@
+- [P10-2037 — Preserve partial cleanup success across Group/Join levels](docs/P10-2037.md)
 - [P10-2036 — Preserve multiple failures across three-level Group/Join cleanup](docs/P10-2036.md)
 - [P10-2032 — Group nested equality cleanup retry](docs/P10-2032.md)
 - [P10-2033 — Propagate nested equality cleanup ownership through Join](docs/P10-2033.md)
