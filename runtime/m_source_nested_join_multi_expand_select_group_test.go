@@ -992,3 +992,73 @@ func TestExpandTableColumnTransientNestedFailurePreservesOwnership(t *testing.T)
 		t.Fatalf("cleanup calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
 	}
 }
+
+// P10-1886 exercises cleanup-error propagation across two nested Expand
+// layers. Each owned iterator fails Close independently; all causes must
+// survive while every physical Close is still invoked exactly once.
+func TestNestedExpandLayersPreserveAllCleanupFailures(t *testing.T) {
+	leafCloseErr := errors.New("leaf nested close failure")
+	middleOuterCloseErr := errors.New("middle outer close failure")
+	rootOuterCloseErr := errors.New("root outer close failure")
+	leafCalls, middleOuterCalls, rootOuterCalls := 0, 0, 0
+
+	leaf := &p101876CloseProbeIterator{
+		closeCalls: &leafCalls,
+		closeErr: leafCloseErr,
+	}
+	middleOuter := &p101876CloseProbeIterator{
+		closeCalls: &middleOuterCalls,
+		closeErr: middleOuterCloseErr,
+	}
+	middle := &expandTableColumnIterator{
+		outer: middleOuter,
+		nested: leaf,
+		pendingOuter: NullValue(),
+		fields: []string{"value"},
+		outputNames: []string{"middleValue"},
+		optionalFields: map[string]bool{"value": true},
+		column: "leaf",
+		outerColumnCount: 2,
+	}
+
+	rootOuter := &p101876CloseProbeIterator{
+		closeCalls: &rootOuterCalls,
+		closeErr: rootOuterCloseErr,
+	}
+	root := &expandTableColumnIterator{
+		outer: rootOuter,
+		nested: middle,
+		pendingOuter: NullValue(),
+		fields: []string{"middleValue"},
+		outputNames: []string{"rootValue"},
+		optionalFields: map[string]bool{"middleValue": true},
+		column: "middle",
+		outerColumnCount: 2,
+	}
+
+	_, hasRow, nextErr := root.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(nextErr, leafCloseErr) ||
+		!errors.Is(nextErr, middleOuterCloseErr) ||
+		!errors.Is(nextErr, rootOuterCloseErr) {
+		t.Fatalf("root Next=(%t,%v), want all three nested cleanup failures", hasRow, nextErr)
+	}
+	if leafCalls != 1 || middleOuterCalls != 1 || rootOuterCalls != 1 {
+		t.Fatalf("Close calls leaf=%d middleOuter=%d rootOuter=%d, want exactly one each",
+			leafCalls, middleOuterCalls, rootOuterCalls)
+	}
+	if !root.closed || !middle.closed || root.nested != nil || middle.nested != nil ||
+		root.outer != nil || middle.outer != nil {
+		t.Fatalf("nested Expand layers retained owned iterators after terminal cleanup")
+	}
+	if repeated := root.Close(); repeated != nextErr {
+		t.Fatalf("root repeated Close=%v, want stable terminal error %v", repeated, nextErr)
+	}
+	if repeated := middle.Close(); repeated == nil ||
+		!errors.Is(repeated, leafCloseErr) || !errors.Is(repeated, middleOuterCloseErr) {
+		t.Fatalf("middle repeated Close=%v, want its stable cleanup failures", repeated)
+	}
+	if leafCalls != 1 || middleOuterCalls != 1 || rootOuterCalls != 1 {
+		t.Fatalf("replayed Close repeated cleanup: leaf=%d middleOuter=%d rootOuter=%d",
+			leafCalls, middleOuterCalls, rootOuterCalls)
+	}
+}
