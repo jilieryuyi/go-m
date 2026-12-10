@@ -277,3 +277,88 @@ func TestTransformExpandGroupDistinctRetriesAllIndependentCleanupOwners(t *testi
 		t.Fatalf("terminal Close replayed leaf callback: calls=%d", leaf.closeCalls)
 	}
 }
+
+
+// P10-1998 repairs nested cleanup owners in separate phases. A successful
+// root refund must not hide the still-failing Expand refund; once the leaf
+// iterator has completed, Expand must remain attached solely for its own
+// outstanding working-set reservation.
+func TestTransformExpandGroupDistinctRecoversCleanupOwnersInSeparatePhases(t *testing.T) {
+	rootContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	expandContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	rootWorkingSet := injectWorkingSetReleaseFailure(t, rootContext)
+	expandWorkingSet := injectWorkingSetReleaseFailure(t, expandContext)
+	leafFailure := errors.New("P10-1998 staged leaf cleanup failure")
+
+	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandTableColumnIterator{outer: group, workingSet: expandWorkingSet}
+	transform := &transformColumnsTableIterator{inner: expand, workingSet: rootWorkingSet}
+
+	firstErr := transform.Close()
+	if firstErr == nil || !errors.Is(firstErr, leafFailure) ||
+		!strings.Contains(firstErr.Error(), "working set close cleanup") {
+		t.Fatalf("first Close=%v, want both refund and leaf failures", firstErr)
+	}
+	if transform.workingSet != rootWorkingSet || expand.workingSet != expandWorkingSet ||
+		transform.inner != expand || expand.outer != group {
+		t.Fatal("first Close did not retain all failed owners")
+	}
+	if leaf.closeCalls != 1 || !leaf.pending {
+		t.Fatalf("leaf after first Close: calls=%d pending=%t, want 1/true", leaf.closeCalls, leaf.pending)
+	}
+
+	// Recover only the root reservation. The intermediate refund is still
+	// broken, but its child chain is independently allowed to finish cleanup.
+	repairWorkingSetReleaseFailure(t, rootContext)
+	secondErr := transform.Close()
+	if secondErr == nil || !errors.Is(secondErr, leafFailure) {
+		t.Fatalf("second Close=%v, want historical leaf diagnostic", secondErr)
+	}
+	if strings.Contains(secondErr.Error(), "working set close cleanup") {
+		t.Fatalf("recovered root refund diagnostic remains stale: %v", secondErr)
+	}
+	if transform.workingSet != nil || transform.inner != expand {
+		t.Fatal("root did not release its own reservation or detached pending Expand")
+	}
+	if expand.workingSet != expandWorkingSet || expand.outer != nil {
+		t.Fatal("Expand must retain only its failed reservation after child cleanup completes")
+	}
+	if !transform.tableIteratorCleanupPending() || !expand.tableIteratorCleanupPending() {
+		t.Fatal("root stopped reporting pending cleanup while Expand refund remains outstanding")
+	}
+	if leaf.closeCalls != 2 || leaf.pending {
+		t.Fatalf("leaf after second Close: calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
+	}
+
+	// Now recover only the intermediate reservation. Root retry must reach
+	// that exact owner without replaying the already completed leaf callback.
+	repairWorkingSetReleaseFailure(t, expandContext)
+	thirdErr := transform.Close()
+	if thirdErr == nil || !errors.Is(thirdErr, leafFailure) {
+		t.Fatalf("third Close=%v, want stable historical leaf diagnostic", thirdErr)
+	}
+	if strings.Contains(thirdErr.Error(), "working set close cleanup") {
+		t.Fatalf("recovered Expand refund diagnostic remains stale: %v", thirdErr)
+	}
+	if transform.workingSet != nil || transform.inner != nil ||
+		expand.workingSet != nil || expand.outer != nil {
+		t.Fatal("final staged retry retained a completed owner")
+	}
+	if transform.tableIteratorCleanupPending() || expand.tableIteratorCleanupPending() {
+		t.Fatal("final staged retry still reports pending cleanup")
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("final retry replayed completed leaf Close: calls=%d, want 2", leaf.closeCalls)
+	}
+	if got := rootContext.BytesConsumed(); got != 0 {
+		t.Fatalf("root context bytes=%d, want 0", got)
+	}
+	if got := expandContext.BytesConsumed(); got != 0 {
+		t.Fatalf("Expand context bytes=%d, want 0", got)
+	}
+	if got := strings.Count(thirdErr.Error(), leafFailure.Error()); got != 1 {
+		t.Fatalf("historical leaf diagnostic appears %d times, want once: %v", got, thirdErr)
+	}
+}
