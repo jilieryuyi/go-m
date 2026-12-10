@@ -1,3 +1,4 @@
+- [P10-2090 — Repair Record merge comparator source formatting](docs/P10-2090.md)
 - [P10-2089 — Add an allocation-free lookup path for tiny Record merges](docs/P10-2089.md)
 - [P10-2088 — Pack Record merge match flags into a bitset](docs/P10-2088.md)
 - [P10-2087 — Use generic sorting for Record merge plans](docs/P10-2087.md)
