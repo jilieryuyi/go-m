@@ -2881,3 +2881,10 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [ ] Run focused equality cleanup tests and full Go test suite.
 - [ ] Run race detector and vet when a runner is available.
 - [ ] Continue investigating Actions jobs that fail before step records are created.
+
+
+## P10-2051 CI follow-up
+
+- [x] Inspect all five workflow jobs for the P10-2051 test commit.
+- [x] Confirm all jobs failed without runner IDs or step records.
+- [ ] Obtain a workflow run that actually starts steps before treating tests as validated.
