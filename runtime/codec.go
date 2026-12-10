@@ -162,7 +162,8 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 		duration, ok := value.Duration()
 		if !ok { return nil, ErrInvalidHostValue }
 		node.Kind = "duration"
-		node.Duration = duration.String()
+		seconds, _ := duration.Seconds()
+		node.Duration = seconds.RatString()
 	case KindList:
 		node.Kind = "list"
 		items, err := value.ListWithContext(evaluation)
@@ -278,9 +279,9 @@ func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Valu
 	case "text":
 		return TextValue(node.Text), nil
 	case "duration":
-		duration, err := ParseDurationText(node.Duration)
-		if err != nil { return Value{}, fmt.Errorf("%w: invalid duration payload", ErrInvalidHostValue) }
-		return DurationValue(duration)
+		seconds, ok := new(big.Rat).SetString(node.Duration)
+		if !ok { return Value{}, fmt.Errorf("%w: invalid duration payload", ErrInvalidHostValue) }
+		duration, err := DurationFromSeconds(seconds); if err != nil { return Value{}, ErrInvalidHostValue }; return DurationValue(duration)
 	case "temporal":
 		kind, err := strconv.Atoi(node.TemporalKind)
 		if err != nil { return Value{}, ErrInvalidHostValue }
