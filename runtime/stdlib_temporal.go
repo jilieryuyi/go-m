@@ -37,13 +37,14 @@ func temporalFormatLayout(format string, kind TemporalKind) string {
 
 func formatTemporal(value Temporal, format, culture string) (string,error) {
 	if !value.IsValid(){return "",ErrTypeMismatch}
+	if culture != "" { if _,err:=temporalDateLayouts(culture);err!=nil{return "",err} }
 	t,_:=value.Time()
 	if format=="" {
 		switch value.Kind(){
 		case TemporalDate:
-			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006"),nil;case "fr","fr-fr":return t.Format("02/01/2006"),nil}
+			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006"),nil;case "fr","fr-fr":return t.Format("02/01/2006"),nil;case "en","en-us":return t.Format("1/2/2006"),nil}
 		case TemporalDateTime:
-			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006 15:04:05"),nil;case "fr","fr-fr":return t.Format("02/01/2006 15:04:05"),nil}
+			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006 15:04:05"),nil;case "fr","fr-fr":return t.Format("02/01/2006 15:04:05"),nil;case "en","en-us":return t.Format("1/2/2006 3:04:05 PM"),nil}
 		}
 		return value.String(),nil
 	}
