@@ -483,3 +483,65 @@ func TestReleaseReservationErrorJoinsCauseAndCleanupFailure(t *testing.T) {
 		t.Fatal("failed scratch cleanup discarded reservation ownership")
 	}
 }
+
+
+// P10-1973: independently owned tokens may make several successful hops,
+// encounter a rejected destination, and then recover without a cross-token
+// transaction. Every step must conserve each token's charge.
+func TestRetainedByteReservationsMultiHopPartialTransferRecovery(t *testing.T) {
+	contexts := []*EvaluationContext{
+		NewEvaluationContextWithLimits(nil, 10, 512),
+		NewEvaluationContextWithLimits(nil, 10, 512),
+		NewEvaluationContextWithLimits(nil, 10, 512),
+		NewEvaluationContextWithLimits(nil, 10, 512),
+		NewEvaluationContextWithLimits(nil, 10, 512),
+	}
+	first := newRetainedByteReservation(contexts[0])
+	second := newRetainedByteReservation(contexts[0])
+	if err := first.Reserve(96); err != nil { t.Fatal(err) }
+	if err := second.Reserve(64); err != nil { t.Fatal(err) }
+
+	// Move both tokens through two common owners. Aggregate charges must be
+	// the sum of token balances, never a duplicated source/destination charge.
+	for _, destination := range []*EvaluationContext{contexts[1], contexts[2]} {
+		if err := first.Transfer(destination); err != nil { t.Fatalf("first transfer: %v", err) }
+		if err := second.Transfer(destination); err != nil { t.Fatalf("second transfer: %v", err) }
+		for i, ctx := range contexts {
+			want := int64(0)
+			if ctx == destination { want = 160 }
+			if got := ctx.BytesConsumed(); got != want {
+				t.Fatalf("context %d usage=%d after common handoff, want %d", i, got, want)
+			}
+		}
+	}
+
+	// Split the owners, then make the second token's destination too small.
+	if err := first.Transfer(contexts[3]); err != nil { t.Fatal(err) }
+	if err := second.Transfer(contexts[4]); err != nil { t.Fatal(err) }
+	if err := second.Transfer(NewEvaluationContextWithLimits(nil, 10, 63)); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized second-token transfer=%v, want ErrEvaluationByteLimit", err)
+	}
+	if first.Context() != contexts[3] || first.Bytes() != 96 {
+		t.Fatal("first token ownership changed after unrelated rejected transfer")
+	}
+	if second.Context() != contexts[4] || second.Bytes() != 64 {
+		t.Fatal("second token ownership changed after rejected transfer")
+	}
+	if contexts[3].BytesConsumed() != 96 || contexts[4].BytesConsumed() != 64 {
+		t.Fatalf("split balances=%d/%d, want 96/64", contexts[3].BytesConsumed(), contexts[4].BytesConsumed())
+	}
+
+	// Release one token, then retry the other through the now-available
+	// destination. A failed handoff must not poison later valid transfers.
+	if err := first.Release(); err != nil { t.Fatal(err) }
+	if err := second.Transfer(contexts[3]); err != nil { t.Fatalf("recovered transfer: %v", err) }
+	if contexts[3].BytesConsumed() != 64 || contexts[4].BytesConsumed() != 0 {
+		t.Fatalf("balances after recovery=%d/%d, want 64/0", contexts[3].BytesConsumed(), contexts[4].BytesConsumed())
+	}
+	if err := second.Release(); err != nil { t.Fatal(err) }
+	for i, ctx := range contexts {
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("context %d retained %d bytes after final releases", i, got)
+		}
+	}
+}
