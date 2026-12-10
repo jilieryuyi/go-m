@@ -1,3 +1,15 @@
+# P10-2137 — Explicit temporal conversion environment
+
+- [x] Add immutable TemporalConversionContext with injected time.Location.
+- [x] Make the zero-value/default policy deterministic UTC.
+- [x] Add culture + temporal-context table conversion APIs without breaking existing APIs.
+- [x] Apply zone conversion before extracting Date/Time/DateTime from DateTimeZone.
+- [x] Attach the configured zone when converting Date/Time/DateTime to DateTimeZone.
+- [x] Cover UTC, positive/negative offsets, and zero-value context.
+- [ ] Add a session-level default policy and thread it through all temporal standard-library functions.
+- [ ] Add M-source integration tests for DateTimeZone.From and DateTimeZone.ToLocal once the standard-library dispatch accepts the context.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning runner.
+
 # P10-2136 — Time-only conversion epoch semantics
 
 - [x] Use the M/OLE Automation epoch date 1899-12-30 when converting time to date.
