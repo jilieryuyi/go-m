@@ -37,8 +37,8 @@ type expandTableColumnIterator struct {
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value, resultOK bool, resultErr error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// A previous output row may have failed to refund its temporary working
 	// set. Retry that exact owner before touching the nested cursor or row.
 	if it.workingSet != nil {
