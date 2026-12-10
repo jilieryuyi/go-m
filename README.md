@@ -1,3 +1,4 @@
+- [P10-1899 — Partial nested Group budget handoff recovery](docs/P10-1899.md)
 - [P10-1898 — Nested Group retained-budget transfer](docs/P10-1898.md)
 - [P10-1897 — Nested Group cancellation followed by early Close](docs/P10-1897.md)
 - [P10-1896 — Three-level Group early-close lifecycle](docs/P10-1896.md)
