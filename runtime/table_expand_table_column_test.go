@@ -1084,15 +1084,14 @@ func (it *expandRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error
 
 func (it *expandRetryCloseIterator) Close() error {
 	it.calls++
-	if it.failures > 0 {
-		it.failures--
+	if it.calls <= it.failures {
 		return it.cause
 	}
 	return nil
 }
 
 func (it *expandRetryCloseIterator) tableIteratorCleanupPending() bool {
-	return it.failures > 0
+	return it.calls <= it.failures
 }
 
 func TestExpandTableColumnRetriesNestedAndOuterCloseIndependently(t *testing.T) {
