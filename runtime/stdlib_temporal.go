@@ -133,10 +133,10 @@ func temporalStandardFormat(t time.Time, kind TemporalKind, specifier, culture s
 	case "T":
 		if kind == TemporalDate { return "", false }; return longTime, true
 	case "g":
-		if kind == TemporalDate { return "", false }; return shortDate, true
+		if kind != TemporalDateTime && kind != TemporalDateTimeZone { return "", false }
 		return shortDate + " " + shortTime, true
 	case "G":
-		if kind == TemporalDate { return "", false }
+		if kind != TemporalDateTime && kind != TemporalDateTimeZone { return "", false }
 		return shortDate + " " + longTime, true
 	case "M", "m":
 		if kind == TemporalTime { return "", false }; return monthDay, true
