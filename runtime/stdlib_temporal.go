@@ -159,7 +159,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		return TemporalValue(result)
 	})
 	temporalRecord := func(name string, kind TemporalKind, fields []string) *NativeFunction {
-		return stdlibFunction("Temporal."+name, []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		return stdlibFunction(name, []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			value, ok := a[0].Temporal()
 			if !ok || value.Kind() != kind { return Value{}, fmt.Errorf("%s: unexpected temporal kind", name) }
 			t, _ := value.Time()
@@ -180,7 +180,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		})
 	}
 	temporalFromRecord := func(name string, kind TemporalKind, fields []string) *NativeFunction {
-		return &NativeFunction{Name:"Temporal."+name, Parameters:[]NativeParameter{{Name:"record"}}, Contextual:func(a []Value, ctx *EvaluationContext)(Value,error){
+		return &NativeFunction{Name:name, Parameters:[]NativeParameter{{Name:"record"}}, Contextual:func(a []Value, ctx *EvaluationContext)(Value,error){
 			if a[0].Kind()!=KindRecord { return Value{}, fmt.Errorf("%s: expected record", name) }
 			read := func(field string)(*big.Rat,error){
 				value, found, err := a[0].FieldWithContext(field,ctx)
