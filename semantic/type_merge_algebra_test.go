@@ -3,6 +3,7 @@ package semantic
 import (
     "fmt"
     "reflect"
+	"sort"
     "testing"
 )
 
@@ -307,6 +308,78 @@ func TestRecordMergeRandomizedDifferential(t *testing.T) {
 		indexed := indexedFinish(results)
 		if !reflect.DeepEqual(small, indexed) {
 			t.Fatalf("sample %d merged results differ: small=%#v indexed=%#v", sample, small, indexed)
+		}
+	}
+}
+
+
+// referenceRecordMerge is intentionally straightforward and allocation-heavy.
+// It serves as a test oracle rather than sharing the production bitmap algorithm.
+func referenceRecordMerge(left, right Type) Type {
+	leftNames := make(map[string]struct{}, len(left.Fields))
+	for _, field := range left.Fields {
+		leftNames[field.Name] = struct{}{}
+	}
+	plans := make([]TypeField, 0, len(left.Fields)+len(right.Fields))
+	for _, field := range left.Fields {
+		lastRight := -1
+		for index := range right.Fields {
+			if right.Fields[index].Name == field.Name {
+				lastRight = index
+			}
+		}
+		if lastRight >= 0 {
+			plans = append(plans, TypeField{
+				Name: field.Name, Type: AnyType(),
+				Optional: field.Optional || right.Fields[lastRight].Optional,
+			})
+		} else {
+			plans = append(plans, TypeField{Name: field.Name, Type: field.Type, Optional: true})
+		}
+	}
+	for _, field := range right.Fields {
+		if _, exists := leftNames[field.Name]; !exists {
+			plans = append(plans, TypeField{Name: field.Name, Type: field.Type, Optional: true})
+		}
+	}
+	sort.Slice(plans, func(i, j int) bool { return plans[i].Name < plans[j].Name })
+	return Type{Kind: TypeRecord, Fields: plans, Open: left.Open || right.Open}
+}
+
+func TestIndexedRecordMergeMatchesIndependentReferenceAtLargeSizes(t *testing.T) {
+	seed := uint32(0xa341316c)
+	next := func(limit uint32) uint32 {
+		seed = seed*22695477 + 1
+		return seed % limit
+	}
+	names := []string{"k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"}
+	typeNames := []string{"number", "text", "logical"}
+	for _, size := range []int{9, 63, 64, 65, 127, 128, 129, 130, 255, 256, 257} {
+		for sample := 0; sample < 24; sample++ {
+			left := Type{Kind: TypeRecord, Open: next(2) == 1}
+			right := Type{Kind: TypeRecord, Open: next(2) == 1}
+			for index := 0; index < size; index++ {
+				left.Fields = append(left.Fields, TypeField{
+					Name: names[next(uint32(len(names)))],
+					Type: primitive(typeNames[next(uint32(len(typeNames)))]),
+					Optional: next(2) == 1,
+				})
+				right.Fields = append(right.Fields, TypeField{
+					Name: names[next(uint32(len(names)))],
+					Type: primitive(typeNames[next(uint32(len(typeNames)))]),
+					Optional: next(2) == 1,
+				})
+			}
+			_, children, finish := prepareIndexedRecordMerge(left, right)
+			results := make([]Type, len(children))
+			for index := range results {
+				results[index] = AnyType()
+			}
+			got := finish(results)
+			want := referenceRecordMerge(left, right)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("size=%d sample=%d: indexed result differs from independent reference\ngot:  %#v\nwant: %#v", size, sample, got, want)
+			}
 		}
 	}
 }
