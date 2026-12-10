@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 101
+const StandardLibraryVersion = 102
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -98,6 +98,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if a[0].Kind() == KindNull { return NullValue(), nil }
 				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDate(value.Year(), value.Month(), value.Day()); if err != nil { return Value{}, err }; return TemporalValue(converted) }
 				if text, ok := a[0].Text(); ok { culture := ""; if len(a)>1 && a[1].Kind()!=KindNull { culture, ok = a[1].Text(); if !ok { return Value{}, ErrTypeMismatch } }; temporal, err := ParseDateText(text,culture); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				if number, ok := a[0].Number(); ok { converted, err := temporalDateFromNumber(number); if err != nil { return Value{}, fmt.Errorf("Date.From: %w", err) }; return TemporalValue(converted) }
 				return Value{}, fmt.Errorf("Date.From: unsupported source kind %d", a[0].Kind())
 			}),
 		},
@@ -122,6 +123,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if a[0].Kind() == KindNull { return NullValue(), nil }
 				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewDateTime(value); if err != nil { return Value{}, err }; return TemporalValue(converted) }
 				if text, ok := a[0].Text(); ok { temporal, err := ParseDateTimeText(text,"invariant"); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
+				if number, ok := a[0].Number(); ok { converted, err := temporalDateTimeFromNumber(number); if err != nil { return Value{}, fmt.Errorf("DateTime.From: %w", err) }; return TemporalValue(converted) }
 				return Value{}, fmt.Errorf("DateTime.From: unsupported source kind %d", a[0].Kind())
 			}),
 		},
@@ -1079,6 +1081,8 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Number.IntegerDivide": {[]string{"number", "number"}, "number"},
 		"Time.Add": {[]string{"time", "duration"}, "time"},
 		"Time.From": {[]string{"any"}, "time"},
+		"Date.From": {[]string{"any", "any"}, "date"},
+		"DateTime.From": {[]string{"any"}, "datetime"},
 		"Number.IsEven": {[]string{"number"}, "logical"},
 		"Number.IsOdd": {[]string{"number"}, "logical"},
 		"Number.Factorial": {[]string{"number"}, "number"},
