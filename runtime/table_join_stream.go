@@ -1070,7 +1070,6 @@ func (it *streamJoinIterator) Close() error {
 		it.rightMatched = nil
 		it.candidates = nil
 		it.currentLeft = Value{}
-		it.resetPendingEquality()
 		it.pendingOutput = Value{}
 		it.hasPendingOutput = false
 		it.leftKeyPending = false
@@ -1103,6 +1102,17 @@ func (it *streamJoinIterator) Close() error {
 		}
 	}
 
+	// A failed nested equality cleanup remains owned by the Join and is retried
+	// on every Close call. Do not clear the equality checkpoint until all
+	// nested table cursors have relinquished ownership.
+	var equalityCleanupErr error
+	if it.pendingEquality != nil {
+		equalityCleanupErr = it.pendingEquality.Close()
+		if !it.pendingEquality.hasPendingCleanup() {
+			it.resetPendingEquality()
+		}
+	}
+
 	// Cleanup failures are attempt-local. Keep them separate from the
 	// permanent upstream Close error so a successful refund retry clears only
 	// the cleanup failure, never the source error.
@@ -1113,6 +1123,7 @@ func (it *streamJoinIterator) Close() error {
 	it.resourceCleanupErr = nil
 	var cleanupErr error
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.materializedRightReservation, "join build snapshot reservation release"))
+	cleanupErr = errors.Join(cleanupErr, equalityCleanupErr)
 	cleanupErr = errors.Join(cleanupErr, it.clearFallbackLeftKeyValues())
 	cleanupErr = errors.Join(cleanupErr, it.releaseOutputReservation())
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.indexReservation, "join hash index reservation release"))
