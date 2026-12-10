@@ -283,3 +283,15 @@ func DateTimeZoneFromTemporal(value Temporal, context TemporalConversionContext)
 	}
 	return NewDateTimeZone(resolved)
 }
+
+
+// DateTimeZoneToLocal converts a DateTimeZone instant into the location selected
+// by the temporal conversion context. The returned value freezes the resulting
+// offset, as required by the M DateTimeZone scalar representation.
+func DateTimeZoneToLocal(value Temporal, context TemporalConversionContext) (Temporal, error) {
+	if !value.IsValid() || value.Kind() != TemporalDateTimeZone {
+		return Temporal{}, fmt.Errorf("DateTimeZone.ToLocal: expected datetimezone")
+	}
+	instant, _ := value.Time()
+	return NewDateTimeZone(instant.In(context.location()))
+}
