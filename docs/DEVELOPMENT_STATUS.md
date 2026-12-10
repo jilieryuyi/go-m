@@ -1,3 +1,5 @@
+P10-2105 CI refresh: latest push run `48661676998` again failed all five jobs before runner assignment (`runner_id=0`, zero steps); no Go tests or static analysis executed. This is an infrastructure failure, not source-level validation evidence.
+
 P10-2105 CI follow-up: push run `48661467268` failed all five jobs before runner assignment (`runner_id=0`, zero steps). Go commands did not execute; no source-level test outcome is available. Details: `docs/P10-2105.md`.
 
 P10-2105: integrated temporal scalars into `Value` as `KindTemporal`, including diagnostics, structural equality, same-domain ordering, `Type.ForValue` inference, HostValue codec round trips, and initial Date/Time/DateTime/DateTimeZone `From` / `FromText` modules. Details: `docs/P10-2105.md`.
