@@ -1102,3 +1102,10 @@ Validation pending: implementation and regression tests are committed, but no lo
 Added a dedicated cleanup-only terminal path for nested EOF Close failures in ExpandTableColumn. Cleanup diagnostics remain outside terminalErr, repeated reports of the same child cause are deduplicated, and independent nested/outer failures remain discoverable. Added a regression test covering repeated nested failure, outer failure, stable closed-state diagnostics, and successful later cleanup retry.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed; GitHub Actions continues to fail without recorded job steps/logs, so the result is inconclusive.
+
+
+## P10-1978 — Cross-operator cleanup ownership propagation
+
+Added a composition regression for ExpandTableColumn -> GroupLazy -> Distinct -> source. The test injects a retryable leaf Close failure, verifies all intermediate owner handles and cleanup-state propagation remain intact, retries from the root, checks all layers clear pending state, and confirms repeated Close does not replay the leaf callback. This is a focused composition proof, not an exhaustive matrix of every operator/resource combination.
+
+Validation pending: no local Go test/race/vet/fuzz pass is claimed; GitHub Actions failures without job steps/logs remain inconclusive.
