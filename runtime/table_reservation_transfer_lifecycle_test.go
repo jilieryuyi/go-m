@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"sync"
 	"testing"
 )
@@ -187,7 +188,7 @@ func TestRetainedByteReservationConcurrentRejectedAndValidHandoffs(t *testing.T)
 		}
 		if valid.BytesConsumed() != 0 || rejected.BytesConsumed() != 0 || origin.BytesConsumed() != 0 {
 			t.Fatalf("round %d leaked balances after Release: origin=%d valid=%d rejected=%d",
-				origin.BytesConsumed(), valid.BytesConsumed(), rejected.BytesConsumed())
+				round, origin.BytesConsumed(), valid.BytesConsumed(), rejected.BytesConsumed())
 		}
 	}
 }
