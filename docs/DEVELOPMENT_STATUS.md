@@ -1043,3 +1043,6 @@ CI follow-up: P10-1967's Go workflow failed on both the initial attempt and reru
 Fixed stale retained-reservation release errors in Distinct, Project-Distinct, both fused Filter/Project/Distinct iterators, and local streaming Group. Retryable reservation refund failures are no longer folded into permanent terminal/child-close diagnostics; local Group now tracks reservationReleaseErr independently. Added TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics across five iterator families, including ledger repair and no-child-callback-replay assertions.
 
 Validation pending: regression tests are committed but not run locally. The previous GitHub Actions run failed before recording steps; no test/race/vet/fuzz pass is claimed.
+
+
+CI follow-up for P10-1969: workflow run 48473713590 failed on both attempt 1 and the failed-job rerun (attempt 2). All five jobs reported failure with no recorded steps. This repeats the runner-startup failure pattern; it does not establish whether the code/tests pass. Validation remains pending.
