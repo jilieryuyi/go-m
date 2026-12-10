@@ -194,11 +194,61 @@ func ParseDateTimeZoneTextWithCultureAndContext(input, culture string, context T
 		return Temporal{}, err
 	}
 	location := context.location()
+	var lastParseErr error
 	for _, layout := range layouts {
-		parsed, parseErr := time.ParseInLocation(layout, localized, location)
-		if parseErr == nil {
-			return NewDateTimeZone(parsed)
+		wallClock, parseErr := time.ParseInLocation(layout, localized, time.UTC)
+		if parseErr != nil {
+			lastParseErr = parseErr
+			continue
 		}
+		resolved, resolveErr := resolveLocalDateTimeZone(wallClock, location)
+		if resolveErr != nil {
+			return Temporal{}, fmt.Errorf("datetimezone text %q: %w", input, resolveErr)
+		}
+		return NewDateTimeZone(resolved)
+	}
+	if lastParseErr != nil {
+		return Temporal{}, fmt.Errorf("invalid datetimezone text %q for culture %q: %w", input, culture, lastParseErr)
 	}
 	return Temporal{}, fmt.Errorf("invalid datetimezone text %q for culture %q; expected an explicit RFC3339 offset or a culture-specific local datetime", input, culture)
+}
+
+// resolveLocalDateTimeZone maps wall-clock fields to exactly one instant in a
+// location. It rejects DST gaps (zero matching instants) and overlaps (more
+// than one matching instant) instead of relying on time.ParseInLocation's
+// implementation-dependent choice or normalization.
+func resolveLocalDateTimeZone(wallClock time.Time, location *time.Location) (time.Time, error) {
+	if location == nil {
+		location = time.UTC
+	}
+	wallClock = time.Date(wallClock.Year(), wallClock.Month(), wallClock.Day(), wallClock.Hour(), wallClock.Minute(), wallClock.Second(), wallClock.Nanosecond(), time.UTC)
+	// A valid UTC offset must be discoverable from the zone rules near the
+	// requested wall-clock date. Sampling a broad window also covers date-line
+	// changes and non-hour DST transitions in historical IANA data.
+	const window = 48 * time.Hour
+	const step = 15 * time.Minute
+	offsets := make(map[int]struct{})
+	for delta := -window; delta <= window; delta += step {
+		_, offset := wallClock.Add(delta).In(location).Zone()
+		offsets[offset] = struct{}{}
+	}
+	matches := make([]time.Time, 0, 2)
+	for offset := range offsets {
+		candidate := wallClock.Add(-time.Duration(offset) * time.Second)
+		local := candidate.In(location)
+		if local.Year() == wallClock.Year() && local.Month() == wallClock.Month() &&
+			local.Day() == wallClock.Day() && local.Hour() == wallClock.Hour() &&
+			local.Minute() == wallClock.Minute() && local.Second() == wallClock.Second() &&
+			local.Nanosecond() == wallClock.Nanosecond() {
+			matches = append(matches, candidate)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return time.Time{}, fmt.Errorf("local wall-clock time does not exist in timezone %q (DST gap)", location.String())
+	case 1:
+		return matches[0].In(location), nil
+	default:
+		return time.Time{}, fmt.Errorf("local wall-clock time is ambiguous in timezone %q (DST overlap); provide an explicit UTC offset", location.String())
+	}
 }
