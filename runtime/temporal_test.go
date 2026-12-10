@@ -1,0 +1,63 @@
+package runtime
+
+import (
+	"testing"
+	"time"
+)
+
+func TestTemporalConstructorsValidateCalendarAndClockFields(t *testing.T) {
+	if _, err := NewDate(2024, time.February, 29); err != nil { t.Fatalf("leap day: %v", err) }
+	if _, err := NewDate(2023, time.February, 29); err == nil { t.Fatal("accepted invalid leap day") }
+	if _, err := NewDate(2024, time.Month(13), 1); err == nil { t.Fatal("accepted invalid month") }
+	if _, err := NewTime(23, 59, 59, 999999999); err != nil { t.Fatalf("last nanosecond of day: %v", err) }
+	for _, parts := range [][4]int{{24, 0, 0, 0}, {12, 60, 0, 0}, {12, 0, 60, 0}, {12, 0, 0, 1000000000}} {
+		if _, err := NewTime(parts[0], parts[1], parts[2], parts[3]); err == nil { t.Errorf("accepted invalid time components %v", parts) }
+	}
+}
+
+func TestParseDateTextUsesExplicitCultureLayouts(t *testing.T) {
+	tests := []struct{ input, culture, want string }{
+		{"2024-02-29", "invariant", "2024-02-29"},
+		{"2/29/2024", "en-US", "2024-02-29"},
+		{"29.02.2024", "de-DE", "2024-02-29"},
+		{"29/02/2024", "fr-FR", "2024-02-29"},
+	}
+	for _, test := range tests {
+		got, err := ParseDateText(test.input, test.culture)
+		if err != nil { t.Errorf("%s (%s): %v", test.input, test.culture, err); continue }
+		if got.String() != test.want { t.Errorf("%s (%s) = %s, want %s", test.input, test.culture, got, test.want) }
+	}
+	if _, err := ParseDateText("01/02/2024", "unknown"); err == nil { t.Fatal("accepted unknown culture") }
+	if _, err := ParseDateText("2024-02-30", "invariant"); err == nil { t.Fatal("accepted impossible date") }
+}
+
+func TestParseTimeTextPreservesFractionalSeconds(t *testing.T) {
+	got, err := ParseTimeText("23:59:58.123456789")
+	if err != nil { t.Fatal(err) }
+	if got.String() != "23:59:58.123456789" { t.Fatalf("got %s", got) }
+	if _, err := ParseTimeText("24:00:00"); err == nil { t.Fatal("accepted out-of-range hour") }
+}
+
+func TestParseDateTimeAndDateTimeZoneKeepTheirDomains(t *testing.T) {
+	datetime, err := ParseDateTimeText("2024-03-01 12:30:45.123", "invariant")
+	if err != nil { t.Fatal(err) }
+	if datetime.Kind() != TemporalDateTime || datetime.String() != "2024-03-01T12:30:45.123" {
+		t.Fatalf("unexpected datetime: kind=%d value=%s", datetime.Kind(), datetime)
+	}
+	zoned, err := ParseDateTimeZoneText("2024-03-01T12:30:45+08:00")
+	if err != nil { t.Fatal(err) }
+	if zoned.Kind() != TemporalDateTimeZone || zoned.String() != "2024-03-01T12:30:45+08:00" {
+		t.Fatalf("unexpected datetimezone: kind=%d value=%s", zoned.Kind(), zoned)
+	}
+	if _, err := ParseDateTimeZoneText("2024-03-01T12:30:45"); err == nil { t.Fatal("accepted datetimezone without explicit offset") }
+}
+
+func TestTemporalAccessorsReturnValueCopies(t *testing.T) {
+	value, err := ParseDateTimeZoneText("2024-03-01T12:30:45+08:00")
+	if err != nil { t.Fatal(err) }
+	got, ok := value.Time()
+	if !ok { t.Fatal("valid temporal has no time") }
+	got = got.Add(time.Hour)
+	again, _ := value.Time()
+	if again.Hour() != 12 { t.Fatalf("accessor mutation leaked: %s", again) }
+}
