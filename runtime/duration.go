@@ -113,8 +113,14 @@ func (d Duration) String() string {
 	if remainder.Sign() != 0 {
 		// Text output is a decimal diagnostic representation. The value and
 		// HostValue codec retain the exact rational independently of this format.
-		decimal := remainder.FloatString(18)
-		decimal = strings.TrimRight(strings.TrimPrefix(decimal, "0."), "0")
+		// Render at most 18 fractional digits by truncating the exact
+		// rational. FloatString rounds, which can carry into the next whole
+		// second (for example 0.9999999999999999999), producing a string that
+		// no longer describes the stored duration.
+		scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
+		scaled := new(big.Int).Mul(remainder.Num(), scale)
+		fraction := new(big.Int).Quo(scaled, remainder.Denom())
+		decimal := strings.TrimRight(fmt.Sprintf("%018s", fraction.String()), "0")
 		if decimal != "" {
 			result += "." + decimal
 		}
