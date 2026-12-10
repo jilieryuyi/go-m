@@ -1512,3 +1512,10 @@ CI validation is pending; no local Go test/race/vet result is claimed.
 ## P10-2077 CI follow-up
 
 Workflow run `48533905089` reported all five jobs failed with null runner IDs, null step records, and no job logs. The failed jobs have been re-queued. Until GitHub provides actual step output, the source/test result remains unverified; do not interpret this metadata as a Go test failure.
+
+
+## P10-2078 — Budget Type.ForRecord and Type.ForFunction descriptors
+
+`typeDescriptorFields`, shared by `Type.ForRecord` and `Type.ForFunction`, now charges evaluation byte budgets for the outer descriptor result/index allocations and nested `[Type, Optional]` descriptor indexes before allocating them. Descriptor traversal checks cancellation at both levels. Scratch-size arithmetic rejects negative values and integer overflow. Existing descriptor shape validation and source field ordering are preserved.
+
+Regression tests cover outer pre-allocation rejection, nested reservation rejection without charging rejected bytes, and size arithmetic boundaries. Local test/race/vet execution remains unavailable; CI validation is pending actionable runner output.
