@@ -114,3 +114,61 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 		}
 	})
 }
+
+
+type groupLazyRetryableCloseIterator struct {
+	closeCalls int
+	pending bool
+	firstErr error
+}
+
+func (it *groupLazyRetryableCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupLazyRetryableCloseIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		return it.firstErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *groupLazyRetryableCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestLazyGroupCloseRetainsPendingChildForRetry(t *testing.T) {
+	closeFailure := errors.New("lazy group child cleanup pending")
+	child := &groupLazyRetryableCloseIterator{pending: true, firstErr: closeFailure}
+	iterator := &groupLazyIterator{
+		source: &Table{},
+		keys: []string{"region"},
+		aggregations: []TableAggregation{{Name: "count"}},
+		inner: child,
+	}
+
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("first Close=%v, want child cleanup error", err)
+	}
+	if iterator.inner != child || !iterator.closed {
+		t.Fatal("first Close discarded a child that still owns pending cleanup")
+	}
+	if child.closeCalls != 1 {
+		t.Fatalf("child Close calls=%d after first attempt, want 1", child.closeCalls)
+	}
+
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("retry Close=%v, want retained historical diagnostic", err)
+	}
+	if iterator.inner != nil || child.pending {
+		t.Fatal("successful child cleanup retry did not detach child")
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("child Close calls=%d after retry, want 2", child.closeCalls)
+	}
+	if iterator.source != nil || iterator.keys != nil || iterator.aggregations != nil {
+		t.Fatal("Close retained materialized Group plan references")
+	}
+}
