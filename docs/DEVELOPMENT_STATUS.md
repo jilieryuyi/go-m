@@ -899,3 +899,8 @@ Added releaseReservationAndInvalidate and applied it to Table.AddIndexColumn and
 ## P10-1948 — Snapshot lazy ReplaceValue arguments
 
 Fixed a lazy-closure ownership bug in Table.ReplaceValue: its iterator previously read old/new replacement values from the caller-owned args slice at traversal time. The operator now snapshots those Value arguments before constructing the lazy iterator. Added a regression test that mutates the original args slice after construction and verifies stable replacement semantics. No local Go test/race/vet run is claimed.
+
+
+## P10-1949 — Propagate schema staging cleanup failures
+
+Fixed two remaining ignored staging cleanup paths: Table.RemoveRowsLazyWithContext and Table.Schema now propagate reservation release errors and invalidate unpublished outputs. Added RemoveRows budget rollback and successful staging-refund tests. The audit also identified a separate ignored working-set cleanup in the fused project/filter iterator; it needs a retained-owner retry implementation and remains open. No local Go test/race/vet run is claimed.
