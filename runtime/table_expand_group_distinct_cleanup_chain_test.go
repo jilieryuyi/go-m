@@ -362,3 +362,105 @@ func TestTransformExpandGroupDistinctRecoversCleanupOwnersInSeparatePhases(t *te
 		t.Fatalf("historical leaf diagnostic appears %d times, want once: %v", got, thirdErr)
 	}
 }
+
+
+// P10-1999 adds a third independent reservation owner and recovers them in
+// non-adjacent phases. The outer TransformColumns failure must not prevent
+// the middle TransformColumns and Expand layers from making cleanup progress.
+func TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder(t *testing.T) {
+	outerContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	middleContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	expandContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	outerWorkingSet := injectWorkingSetReleaseFailure(t, outerContext)
+	middleWorkingSet := injectWorkingSetReleaseFailure(t, middleContext)
+	expandWorkingSet := injectWorkingSetReleaseFailure(t, expandContext)
+	leafFailure := errors.New("P10-1999 leaf cleanup failure")
+
+	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandTableColumnIterator{outer: group, workingSet: expandWorkingSet}
+	middle := &transformColumnsTableIterator{inner: expand, workingSet: middleWorkingSet}
+	outer := &transformColumnsTableIterator{inner: middle, workingSet: outerWorkingSet}
+
+	firstErr := outer.Close()
+	if firstErr == nil || !errors.Is(firstErr, leafFailure) ||
+		!strings.Contains(firstErr.Error(), "working set close cleanup") {
+		t.Fatalf("first Close=%v, want three refund failures and leaf failure", firstErr)
+	}
+	if outer.workingSet != outerWorkingSet || middle.workingSet != middleWorkingSet ||
+		expand.workingSet != expandWorkingSet || outer.inner != middle ||
+		middle.inner != expand || expand.outer != group {
+		t.Fatal("first Close detached one or more of the three pending owners")
+	}
+	if leaf.closeCalls != 1 || !leaf.pending {
+		t.Fatalf("leaf first Close calls=%d pending=%t, want 1/true", leaf.closeCalls, leaf.pending)
+	}
+
+	// Repair the middle owner first while the root and Expand owners remain
+	// broken. Close must still traverse all layers and retain the other two.
+	repairWorkingSetReleaseFailure(t, middleContext)
+	secondErr := outer.Close()
+	if secondErr == nil || !errors.Is(secondErr, leafFailure) {
+		t.Fatalf("second Close=%v, want historical leaf diagnostic", secondErr)
+	}
+	if outer.workingSet != outerWorkingSet || outer.inner != middle ||
+		middle.workingSet != nil || middle.inner != expand ||
+		expand.workingSet != expandWorkingSet {
+		t.Fatal("middle-only recovery detached an unresolved outer or Expand owner")
+	}
+	if strings.Count(secondErr.Error(), "working set close cleanup") != 2 {
+		t.Fatalf("second Close should report exactly two unresolved refunds: %v", secondErr)
+	}
+	if leaf.closeCalls != 2 || leaf.pending {
+		t.Fatalf("leaf after middle recovery calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
+	}
+
+	// Repair the root next. Expand is still pending, but its child chain is
+	// already complete and must not be closed again.
+	repairWorkingSetReleaseFailure(t, outerContext)
+	thirdErr := outer.Close()
+	if thirdErr == nil || !errors.Is(thirdErr, leafFailure) {
+		t.Fatalf("third Close=%v, want stable leaf diagnostic", thirdErr)
+	}
+	if outer.workingSet != nil || outer.inner != middle ||
+		middle.workingSet != nil || middle.inner != expand ||
+		expand.workingSet != expandWorkingSet || expand.outer != nil {
+		t.Fatal("root recovery lost the sole remaining Expand reservation owner")
+	}
+	if strings.Count(thirdErr.Error(), "working set close cleanup") != 1 {
+		t.Fatalf("third Close should report only the Expand refund: %v", thirdErr)
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("third Close replayed completed leaf cleanup: calls=%d", leaf.closeCalls)
+	}
+
+	// The final independent repair must release the Expand reservation and
+	// let both TransformColumns wrappers detach it.
+	repairWorkingSetReleaseFailure(t, expandContext)
+	fourthErr := outer.Close()
+	if fourthErr == nil || !errors.Is(fourthErr, leafFailure) {
+		t.Fatalf("fourth Close=%v, want stable historical leaf diagnostic", fourthErr)
+	}
+	if strings.Contains(fourthErr.Error(), "working set close cleanup") {
+		t.Fatalf("fourth Close retained a recovered refund diagnostic: %v", fourthErr)
+	}
+	if outer.workingSet != nil || outer.inner != nil ||
+		middle.workingSet != nil || middle.inner != nil ||
+		expand.workingSet != nil || expand.outer != nil {
+		t.Fatal("final recovery retained a completed cleanup owner")
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("final recovery replayed leaf Close: calls=%d", leaf.closeCalls)
+	}
+	for name, ctx := range map[string]*EvaluationContext{
+		"outer": outerContext, "middle": middleContext, "expand": expandContext,
+	} {
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("%s context bytes=%d, want 0", name, got)
+		}
+	}
+	if got := strings.Count(fourthErr.Error(), leafFailure.Error()); got != 1 {
+		t.Fatalf("leaf diagnostic appears %d times, want once: %v", got, fourthErr)
+	}
+}
