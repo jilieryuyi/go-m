@@ -1,3 +1,4 @@
+- [P10-2044 — Equality iterator factory cleanup ownership](docs/P10-2044.md)
 - [P10-2043 — Equality reservation transfer failure recovery](docs/P10-2043.md)
 - [P10-2042 — Preserve equality table cursors on completion cleanup failure](docs/P10-2042.md)
 - [P10-2041 — Equality frame accounting errors and nested error depth](docs/P10-2041.md)
