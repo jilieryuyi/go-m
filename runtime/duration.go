@@ -114,7 +114,7 @@ func (d Duration) String() string {
 		// Text output is a decimal diagnostic representation. The value and
 		// HostValue codec retain the exact rational independently of this format.
 		decimal := remainder.FloatString(18)
-		decimal = strings.TrimRight(strings.TrimPrefix(decimal, "0"), "0")
+		decimal = strings.TrimRight(strings.TrimPrefix(decimal, "0."), "0")
 		if decimal != "" {
 			result += "." + decimal
 		}
