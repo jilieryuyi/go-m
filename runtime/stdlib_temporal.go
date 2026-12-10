@@ -103,7 +103,7 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 			if value.Kind() == TemporalDate { return t.Format("2006-01-02"), nil }
 			return t.UTC().Format("2006-01-02 15:04:05Z"), nil
 		case "R", "r":
-			return t.UTC().Format(time.RFC1123), nil
+			return t.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT"), nil
 		}
 	}
 	if format == "" {
