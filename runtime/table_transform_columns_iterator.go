@@ -38,6 +38,22 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 			return Value{}, false, fmt.Errorf("Table.TransformColumns row %d working set cleanup retry: %w", it.index, err)
 		}
 		it.workingSet = nil
+		it.workingSetReleaseErr = nil
+	}
+	// A completed row can be waiting only for its temporary working-set
+	// refund. Publish that exact result after the owner is successfully
+	// released; do not rerun transforms or reconstruct the row.
+	if it.hasPendingResult {
+		result := it.pendingResult
+		it.pendingResult = Value{}
+		it.hasPendingResult = false
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.fields = nil
+		it.fieldsReady = false
+		it.fieldIndex = 0
+		it.index++
+		return result, true, nil
 	}
 
 	if !it.hasPendingRow {
@@ -63,6 +79,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 
+	rowIndex := it.index
 	workingSet := newTableWorkingSet(context)
 	if err := workingSet.Reserve(64); err != nil {
 		if contextErr := context.HostContext().Err(); contextErr != nil {
@@ -82,10 +99,19 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 			// Do not publish a row whose temporary working-set accounting
 			// could not be reconciled. The reservation owner remains live so
 			// callers can diagnose and retry cleanup through the owner.
+			if resultOK {
+				// The row itself is complete. Keep it as the pending result and
+				// roll back the logical row index until its working-set owner is
+				// refunded, so retry publishes it without repeating callbacks.
+				it.pendingResult = result
+				it.hasPendingResult = true
+				it.index = rowIndex
+			}
 			result = Value{}
 			resultOK = false
 		} else {
 			it.workingSet = nil
+			it.workingSetReleaseErr = nil
 		}
 	}()
 
