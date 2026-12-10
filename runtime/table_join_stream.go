@@ -213,15 +213,22 @@ func (it *streamJoinIterator) resetPendingEquality() {
 // compareFallbackCandidate compares one composite-key candidate while
 // retaining the structural equality cursor across transient failures.
 
+func releaseJoinReservation(owner **retainedByteReservation, operation string) error {
+	if owner == nil || *owner == nil { return nil }
+	if err := (*owner).Release(); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	*owner = nil
+	return nil
+}
+
 // clearFallbackLeftKeyValues drops the per-probe composite-key snapshot and
-// refunds the exact retained slice charge.
-func (it *streamJoinIterator) clearFallbackLeftKeyValues() {
+// refunds the exact retained slice charge. A failed refund keeps its owner so
+// the next lifecycle boundary can retry it.
+func (it *streamJoinIterator) clearFallbackLeftKeyValues() error {
 	it.fallbackLeftKeyValues = nil
 	it.fallbackLeftKeyValueReady = nil
-	if it.fallbackLeftKeyValuesReservation != nil {
-		it.fallbackLeftKeyValuesReservation.Release()
-		it.fallbackLeftKeyValuesReservation = nil
-	}
+	return releaseJoinReservation(&it.fallbackLeftKeyValuesReservation, "join probe key cache release")
 }
 
 func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *EvaluationContext) (bool, error) {
@@ -572,7 +579,7 @@ func rightSemiBucketAlreadyMatched(candidates []int, matched []bool) bool {
 	return true
 }
 
-func (it *streamJoinIterator) releaseProbeIndexState() {
+func (it *streamJoinIterator) releaseProbeIndexState() error {
 	it.buckets = nil
 	it.fallbackRows = nil
 	it.candidates = nil
@@ -586,15 +593,17 @@ func (it *streamJoinIterator) releaseProbeIndexState() {
 		it.leftColumns = nil
 	}
 	it.resetPendingEquality()
-	it.clearFallbackLeftKeyValues()
-	if it.indexReservation != nil {
-		it.indexReservation.Release()
-		it.indexReservation = nil
-	}
+	cacheErr := it.clearFallbackLeftKeyValues()
+	indexErr := releaseJoinReservation(&it.indexReservation, "join probe index release")
+	return errors.Join(cacheErr, indexErr)
 }
 
 func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	if it.leftDone { return false, nil }
+	// Release the previous probe's cache before advancing the source. If the
+	// refund fails, the source cursor remains untouched and this call is safe
+	// to retry.
+	if err := it.clearFallbackLeftKeyValues(); err != nil { return false, err }
 	row, ok, err := it.left.Next(ctx)
 	if err != nil { return false, err }
 	if !ok {
@@ -604,7 +613,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		it.leftDone = true
 		// The lookup indexes are no longer needed; retain only the right-match
 		// bitmap required by right-tail join kinds.
-		it.releaseProbeIndexState()
+		if err := it.releaseProbeIndexState(); err != nil { return false, err }
 		// Probe EOF is durable. Release the exhausted source immediately,
 		// even when a right-side tail remains to be emitted. A retry after
 		// cancellation resumes from leftDone and never needs this iterator.
@@ -620,7 +629,6 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	}
 	it.currentLeft = row
 	it.resetPendingEquality()
-	it.clearFallbackLeftKeyValues()
 	it.leftIndex++
 	it.candidateIndex = 0
 	it.matched = false
