@@ -31,8 +31,8 @@ type expandListColumnIterator struct {
 
 func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, ok bool, resultErr error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if err := it.releaseWorkingSet("working set cleanup retry"); err != nil { return Value{}, false, err }
 	if it.hasPendingOutput { return it.commitPendingOutput(), true, nil }
 	defer func() {
