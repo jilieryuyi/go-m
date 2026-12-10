@@ -269,6 +269,9 @@ func TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics(t *tes
 			if child.calls != 1 {
 				t.Fatalf("child Close calls=%d, want 1", child.calls)
 			}
+			if _, ok, nextErr := iterator.Next(ctx); ok || nextErr == nil || !strings.Contains(nextErr.Error(), "byte balance") {
+				t.Fatalf("Next while cleanup pending = (ok=%v, err=%v), want pending reservation error", ok, nextErr)
+			}
 
 			if err := ctx.consumeBytes(64); err != nil {
 				t.Fatalf("repair reservation accounting: %v", err)
@@ -282,6 +285,9 @@ func TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics(t *tes
 			}
 			if child.calls != 1 {
 				t.Fatalf("child Close calls after retry=%d, want no replay", child.calls)
+			}
+			if _, ok, nextErr := iterator.Next(ctx); ok || !errors.Is(nextErr, historicalErr) || strings.Contains(nextErr.Error(), "byte balance") {
+				t.Fatalf("Next after cleanup retry = (ok=%v, err=%v), want historical diagnostic without repaired reservation error", ok, nextErr)
 			}
 			if state, ok := iterator.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
 				t.Fatal("iterator still reports pending cleanup after reservation repair")
