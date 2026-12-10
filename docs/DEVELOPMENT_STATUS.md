@@ -911,3 +911,8 @@ Fixed two remaining ignored staging cleanup paths: Table.RemoveRowsLazyWithConte
 The fused Project → Filter iterator now retains its temporary projection working set, propagates cleanup failures, and retries cleanup before advancing the source. A fault-injection regression test covers failed release, owner retention, no source advancement, and successful retry after accounting repair. CI validation is pending; no local Go test/race/vet run is claimed.
 
 P10-1950 follow-up: repeated `Close()` now retries a retained failed working-set release and replays the original cleanup error; upstream Close remains exactly-once. Added explicit Close-retry fault injection.
+
+
+## P10-1951 — Fused projection and transform working-set ownership
+
+The Filter → Project iterator and generic transform iterator now retain their temporary working-set owners, explicitly release before row publication, and retry cleanup before source advancement. Repeated Close also retries retained cleanup without closing upstream twice. Fault-injection regression tests cover source cursor stability and retry recovery. CI validation is pending; no local Go test/race/vet run is claimed.
