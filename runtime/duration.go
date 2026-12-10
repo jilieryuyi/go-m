@@ -42,16 +42,15 @@ func ParseDurationText(input string) (Duration, error) {
 	if input == "" { return Duration{}, fmt.Errorf("empty duration text") }
 	negative := strings.HasPrefix(input, "-")
 	unsigned := strings.TrimPrefix(strings.TrimPrefix(input, "-"), "+")
-	parts := strings.Split(unsigned, ".")
-	if len(parts) != 2 { return Duration{}, fmt.Errorf("duration must use d.hh:mm:ss format") }
-	days, err := strconv.ParseInt(parts[0], 10, 64)
+	dot := strings.IndexByte(unsigned, '.')
+	if dot < 1 { return Duration{}, fmt.Errorf("duration must use d.hh:mm:ss format") }
+	days, err := strconv.ParseInt(unsigned[:dot], 10, 64)
 	if err != nil || days < 0 { return Duration{}, fmt.Errorf("invalid duration day component") }
-	clock := strings.Split(parts[1], ":")
+	clock := strings.Split(unsigned[dot+1:], ":")
 	if len(clock) != 3 { return Duration{}, fmt.Errorf("duration clock must use hh:mm:ss") }
 	hours, e1 := strconv.ParseInt(clock[0],10,64)
 	minutes, e2 := strconv.ParseInt(clock[1],10,64)
-	secondsText := clock[2]
-	seconds, ok := new(big.Rat).SetString(secondsText)
+	seconds, ok := new(big.Rat).SetString(clock[2])
 	if e1 != nil || e2 != nil || !ok || hours > 23 || minutes > 59 || seconds.Sign() < 0 || seconds.Cmp(big.NewRat(60,1)) >= 0 {
 		return Duration{}, fmt.Errorf("invalid duration clock component")
 	}
