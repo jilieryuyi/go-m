@@ -1,3 +1,10 @@
+# P10-2131 — Unary Duration arithmetic
+
+- [x] Allow unary plus on Duration without changing its exact value.
+- [x] Allow unary minus on Duration using exact rational negation.
+- [x] Add evaluator-level M-source regression coverage.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning CI runner.
+
 # P10-2130 — General temporal format correctness
 
 - [x] Fix `g` to include both short date and short time.
