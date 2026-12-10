@@ -1,3 +1,4 @@
+- [P10-2092 — Indexed Record bitmap boundaries and merge benchmarks](docs/P10-2092.md)
 - [P10-2091 — Differential verification of Record merge paths](docs/P10-2091.md)
 - [P10-2090 — Repair Record merge comparator source formatting](docs/P10-2090.md)
 - [P10-2089 — Add an allocation-free lookup path for tiny Record merges](docs/P10-2089.md)
