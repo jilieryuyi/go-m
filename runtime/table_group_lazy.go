@@ -389,6 +389,28 @@ func isGroupBudgetError(err error) bool {
 
 // prepareCandidateKeys checkpoints key extraction by column. If a later lazy
 // field fails, already evaluated key fields are retained.
+// releaseCandidateKeyReservation refunds the comparison-only key vector after
+// its candidate has been committed to the active group. A failed refund keeps
+// the exact reservation token and key checkpoint reachable; Next retries it
+// before reading another source row.
+func (it *localGroupStreamingIterator) releaseCandidateKeyReservation() error {
+	if it.candidateKeyBytes > 0 {
+		if it.retainedReservation == nil {
+			return fmt.Errorf("%w: group candidate key reservation is missing", ErrTableRetainedResourceCleanup)
+		}
+		if err := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); err != nil {
+			return fmt.Errorf("%w: group candidate key reservation release: %w", ErrTableRetainedResourceCleanup, err)
+		}
+	}
+	it.candidateKeys = nil
+	it.candidateKeyBytes = 0
+	it.candidateKeyIndex = 0
+	it.candidateKeysReady = false
+	it.candidateCompareIndex = 0
+	it.candidateEquality = nil
+	return nil
+}
+
 func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationContext) error {
 	if it.candidateKeysReady { return nil }
 	if it.candidateKeys == nil {
@@ -637,6 +659,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
 	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	// A joined candidate no longer needs its comparison keys. If the prior
+	// refund failed, retry it before advancing the source or preparing keys for
+	// the next candidate; otherwise stale keys could be compared with a new row.
+	if !it.hasCandidate && it.candidateKeysReady {
+		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
+	}
 	if it.done {
 		if closeErr := it.Close(); closeErr != nil {
 			return Value{}, false, closeErr
@@ -699,14 +727,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		it.candidateCharged = false
 		// This candidate joined the current group; its key vector was only
 		// needed for comparison and can now be refunded.
-		if it.candidateKeyBytes > 0 && it.retainedReservation != nil {
-			if releaseErr := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); releaseErr != nil { return Value{}, false, fmt.Errorf("%w: group candidate key reservation release: %w", ErrTableRetainedResourceCleanup, releaseErr) }
-		}
-		it.candidateKeys = nil
-		it.candidateKeyBytes = 0
-		it.candidateKeyIndex = 0
-		it.candidateKeysReady = false
-		it.candidateCompareIndex = 0
+		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
 	}
 
 	if err := it.prepareGroupResult(context); err != nil { return Value{}, false, err }
@@ -786,7 +807,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.resultReady = false
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err != nil {
-			it.reservationReleaseErr = fmt.Errorf("group retained reservation release: %w", err)
+			it.reservationReleaseErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
 		} else {
 			it.retainedReservation = nil
 			it.reservationReleaseErr = nil
