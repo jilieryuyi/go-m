@@ -264,3 +264,49 @@ func TestIndexedRecordMergeBitmapWordBoundaries(t *testing.T) {
 		t.Fatalf("shared field occurrences = %d, want 1", sharedCount)
 	}
 }
+
+
+func TestRecordMergeRandomizedDifferential(t *testing.T) {
+	seed := uint32(0x6d2b79f5)
+	next := func(limit uint32) uint32 {
+		seed = seed*1664525 + 1013904223
+		return seed % limit
+	}
+	names := []string{"a", "b", "c", "d", "e", "f"}
+	typeNames := []string{"number", "text", "logical"}
+	for sample := 0; sample < 512; sample++ {
+		left := Type{Kind: TypeRecord, Open: next(2) == 1}
+		right := Type{Kind: TypeRecord, Open: next(2) == 1}
+		leftCount := int(next(9))
+		rightCount := int(next(9))
+		for index := 0; index < leftCount; index++ {
+			left.Fields = append(left.Fields, TypeField{
+				Name: names[next(uint32(len(names)))],
+				Type: primitive(typeNames[next(uint32(len(typeNames)))]),
+				Optional: next(2) == 1,
+			})
+		}
+		for index := 0; index < rightCount; index++ {
+			right.Fields = append(right.Fields, TypeField{
+				Name: names[next(uint32(len(names)))],
+				Type: primitive(typeNames[next(uint32(len(typeNames)))]),
+				Optional: next(2) == 1,
+			})
+		}
+
+		_, smallChildren, smallFinish := prepareSmallRecordMerge(left, right)
+		_, indexedChildren, indexedFinish := prepareIndexedRecordMerge(left, right)
+		if !reflect.DeepEqual(smallChildren, indexedChildren) {
+			t.Fatalf("sample %d child pairs differ: small=%#v indexed=%#v", sample, smallChildren, indexedChildren)
+		}
+		results := make([]Type, len(smallChildren))
+		for index := range results {
+			results[index] = Type{Kind: TypeNullable, Inner: typePointer(primitive(typeNames[next(uint32(len(typeNames)))]))}
+		}
+		small := smallFinish(results)
+		indexed := indexedFinish(results)
+		if !reflect.DeepEqual(small, indexed) {
+			t.Fatalf("sample %d merged results differ: small=%#v indexed=%#v", sample, small, indexed)
+		}
+	}
+}
