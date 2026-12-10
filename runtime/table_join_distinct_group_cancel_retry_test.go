@@ -111,3 +111,114 @@ func TestJoinDistinctGroupRetainsAggregationAcrossCancellation(t *testing.T) {
 		t.Fatalf("final source close counts: left=%d right=%d, want one each", leftCloses, rightCloses)
 	}
 }
+
+
+// P10-1900 cancels two consecutive Group publication attempts in a
+// Join -> Distinct -> Group pipeline. Each completed aggregation callback must
+// survive its own cancellation and must not be replayed by the next retry.
+func TestJoinDistinctGroupPreservesSeparateAggregationCheckpointsAcrossRetries(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	host1, cancel1 := context.WithCancel(context.Background())
+	defer cancel1()
+	host2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+
+	aggregationCalls := 0
+	aggregation := TableAggregation{
+		Name: "rowCount",
+		Function: FunctionValue(&NativeFunction{
+			Name: "CancelEachCompletedGroupOnce",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+				aggregationCalls++
+				group, ok := args[0].Table()
+				if !ok {
+					return Value{}, ErrTypeMismatch
+				}
+				count, err := group.CountRows(ctx)
+				if err != nil {
+					return Value{}, err
+				}
+				switch aggregationCalls {
+				case 1:
+					cancel1()
+				case 2:
+					cancel2()
+				}
+				return NumberFromInt64(int64(count)), nil
+			},
+		}),
+	}
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{aggregation})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	plan := grouped.Plan()
+	if plan.Operation != "Group" || len(plan.Children) != 1 ||
+		plan.Children[0].Operation != "Distinct" ||
+		len(plan.Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Operation != "Join" {
+		t.Fatalf("unexpected Join -> Distinct -> Group plan: %#v", plan)
+	}
+
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host1)); ok ||
+		!errors.Is(err, context.Canceled) {
+		t.Fatalf("first group attempt=(%t,%v), want cancellation after first aggregation", ok, err)
+	}
+	if aggregationCalls != 1 {
+		t.Fatalf("aggregation calls after first cancellation=%d, want 1", aggregationCalls)
+	}
+
+	first, ok, err := iterator.Next(NewEvaluationContextWithContext(host2))
+	if err != nil || !ok {
+		t.Fatalf("first group retry=(%t,%v), want North", ok, err)
+	}
+	if region, found := first.Field("region"); !found || region.String() != `"North"` {
+		t.Fatalf("first group region=%v found=%t, want North", region, found)
+	}
+	if aggregationCalls != 1 {
+		t.Fatalf("first retry replayed aggregation: calls=%d, want 1", aggregationCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host2)); ok ||
+		!errors.Is(err, context.Canceled) {
+		t.Fatalf("second group attempt=(%t,%v), want cancellation after second aggregation", ok, err)
+	}
+	if aggregationCalls != 2 {
+		t.Fatalf("aggregation calls after second cancellation=%d, want 2", aggregationCalls)
+	}
+
+	second, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("second group retry=(%t,%v), want South", ok, err)
+	}
+	if region, found := second.Field("region"); !found || region.String() != `"South"` {
+		t.Fatalf("second group region=%v found=%t, want South", region, found)
+	}
+	if aggregationCalls != 2 {
+		t.Fatalf("second retry replayed aggregation: calls=%d, want 2", aggregationCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF=(%t,%v), want clean EOF", ok, err)
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each",
+			leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+}
