@@ -1,3 +1,4 @@
+- [P10-1981 — Wrapped cleanup cause deduplication](docs/P10-1981.md)
 - [P10-1980 — Deduplicate repeated iterator cleanup diagnostics](docs/P10-1980.md)
 - [P10-1979 — Join probe EOF cleanup ownership](docs/P10-1979.md)
 - [P10-1978 — Cross-operator cleanup ownership propagation](docs/P10-1978.md)
