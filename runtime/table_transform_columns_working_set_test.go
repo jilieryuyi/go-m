@@ -8,6 +8,7 @@ import (
 
 func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
+	secondRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2)})
 	context := NewEvaluationContextWithLimits(nil, 10, 4096)
 	callbackCalls := 0
 	transform := FunctionValue(&NativeFunction{
@@ -25,7 +26,7 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 		},
 	})
 	iterator := &transformColumnsTableIterator{
-		inner: &sliceTableIterator{rows: []Value{row}},
+		inner: &sliceTableIterator{rows: []Value{row, secondRow}},
 		operations: map[string]TableColumnTransform{
 			"value": {Column: "value", Function: transform},
 		},
@@ -58,11 +59,26 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (%v, %t, %v), want successful pending row", value, ok, err)
 	}
+	firstValue, found := value.Field("value")
+	if !found || firstValue.String() != "1" {
+		t.Fatalf("recovered first row value=%v found=%t, want 1", firstValue, found)
+	}
 	if iterator.workingSet != nil {
 		t.Fatal("working-set owner remains after successful retry")
 	}
 	if callbackCalls != 1 {
 		t.Fatalf("transform callback calls after retry=%d, want exactly 1", callbackCalls)
+	}
+	value, ok, err = iterator.Next(context)
+	if err != nil || !ok {
+		t.Fatalf("second row Next = (%v, %t, %v), want next source row", value, ok, err)
+	}
+	secondValue, found := value.Field("value")
+	if !found || secondValue.String() != "2" {
+		t.Fatalf("second row value=%v found=%t, want 2", secondValue, found)
+	}
+	if callbackCalls != 2 {
+		t.Fatalf("transform callback calls after next row=%d, want 2", callbackCalls)
 	}
 	if got := context.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after cleanup retry = %d, want 0", got)
