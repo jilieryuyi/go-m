@@ -480,3 +480,61 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 		t.Fatalf("leaf Close calls after repeated Close=%d, want still 1", source.closeCalls)
 	}
 }
+
+
+// P10-1987: a failed reservation refund in a composed pipeline must not
+// discard ownership handles. Restoring the owner's ledger and closing again
+// must finish every layer's refund without reopening or reclosing leaf sources.
+func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+	distinct, err := joined.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatalf("Iterate: %v", err) }
+
+	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	if _, ok, nextErr := iterator.Next(owner); nextErr != nil || !ok {
+		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
+	}
+	retained := owner.BytesConsumed()
+	if retained <= 0 { t.Fatal("pipeline retained no budget before injected refund failure") }
+	if leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("source opens=(%d,%d), want one each", leftOpens, rightOpens)
+	}
+
+	// Simulate a corrupted aggregate ledger. Reservation tokens must retain
+	// their original owners and byte counts when releaseBytes rejects refund.
+	if !owner.releaseBytes(owner.BytesConsumed()) {
+		t.Fatal("failed to inject owner ledger deficit")
+	}
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil {
+		t.Fatal("first Close unexpectedly succeeded with all retained ledger entries removed")
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf closes after first Close=(%d,%d), want one each", leftCloses, rightCloses)
+	}
+
+	// Restore precisely the missing aggregate charge; retry should consume
+	// the still-live reservation tokens and leave the ledger at zero.
+	if err := owner.consumeBytes(retained); err != nil {
+		t.Fatalf("restore owner ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after ledger restoration: %v", err)
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("owner bytes after successful cleanup retry=%d, want 0", got)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("leaf closes after retry=(%d,%d), want still one each", leftCloses, rightCloses)
+	}
+	if leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("leaf opens after retry=(%d,%d), want still one each", leftOpens, rightOpens)
+	}
+}
