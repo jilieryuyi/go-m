@@ -17,6 +17,8 @@ The parser produces an `ast.Program` containing one or more `ast.Section` declar
 - Empty sections produce an empty member record.
 - Member errors are forced lazily and participate in the shared thunk cycle/error model.
 
+- Failures from a member expression are wrapped in `SectionMemberEvaluationError`, preserving the section/member identity and the original cause through `Unwrap`. Nested cross-section evaluation retains the complete member-failure chain. The member thunk remains the single memoization boundary; transient cancellation and budget failures remain retryable.
+
 ## Metadata and linking boundaries
 
 Section and member literal attributes are parsed and deep-cloned in the AST, but are not yet exposed as runtime metadata. External section loading and opaque document-linking records are not implemented.
