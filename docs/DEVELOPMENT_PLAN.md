@@ -2814,3 +2814,14 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify retry closes only the pending child, refunds the exact retained bytes, and leaves Close idempotent.
 - [ ] Run the focused equality cleanup test, full Go test suite, race detector, and vet on a functioning runner.
 - [ ] Inspect CI job logs before attributing workflow failures to source changes.
+
+
+## P10-2047 — Equality cleanup across nested frames
+
+- [x] Add two simultaneously pending equality frames with independent table iterator ownership.
+- [x] Verify a single Close attempts every frame and preserves all unfinished cleanup handles.
+- [x] Verify the shared retained-byte reservation remains fully charged while either child is pending.
+- [x] Verify retry releases both children, clears the stack, and refunds the exact reservation once.
+- [x] Verify repeated Close does not replay completed child cleanup.
+- [ ] Run focused equality cleanup tests, full Go tests, race detector, and vet on a functioning runner.
+- [ ] Inspect CI logs and report actual outcomes.
