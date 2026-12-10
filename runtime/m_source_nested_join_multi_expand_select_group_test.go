@@ -1200,3 +1200,79 @@ func TestMSourceNestedExpandPipelineBudgetFailureAndCancellationRecover(t *testi
 		t.Fatalf("recovered pipeline EOF=(%t,%v), want clean EOF", hasRow, nextErr)
 	}
 }
+
+// P10-1889 extends budget/cancellation recovery coverage across SelectRows,
+// ensuring a filter layered over two Expand stages neither advances its
+// upstream cursor on transient failure nor changes the surviving row order.
+func TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1]}),
+		leftMatches = Table.FromRecords({
+			[key = 1, value = "L1"],
+			[key = 1, value = "L2"]
+		}),
+		rightMatches = Table.FromRecords({
+			[key = 1, value = "R1"],
+			[key = 1, value = "R2"]
+		}),
+		firstJoin = Table.NestedJoin(base, {"id"}, leftMatches, {"key"}, "leftRows", JoinKind.LeftOuter),
+		secondJoin = Table.NestedJoin(firstJoin, {"id"}, rightMatches, {"key"}, "rightRows", JoinKind.LeftOuter),
+		firstExpand = Table.ExpandTableColumn(secondJoin, "leftRows", {"value"}, {"leftValue"}),
+		secondExpand = Table.ExpandTableColumn(firstExpand, "rightRows", {"value"}, {"rightValue"}),
+		filtered = Table.SelectRows(secondExpand, each [leftValue] = "L1")
+	in
+		filtered`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("filtered pipeline result kind=%v, want table", value.Kind())
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	defer iterator.Close()
+
+	for attempt := 0; attempt < 2; attempt++ {
+		limited := NewEvaluationContextWithLimits(nil, 100, 47)
+		if _, hasRow, nextErr := iterator.Next(limited); hasRow || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+			t.Fatalf("budget attempt %d Next=(%t,%v), want byte-limit failure", attempt, hasRow, nextErr)
+		}
+		if consumed := limited.BytesConsumed(); consumed != 0 {
+			t.Fatalf("budget attempt %d retained %d bytes, want 0", attempt, consumed)
+		}
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, hasRow, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); hasRow || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("canceled Next=(%t,%v), want context cancellation", hasRow, nextErr)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 8192)
+	for index, expected := range []string{"R1", "R2"} {
+		row, hasRow, nextErr := iterator.Next(ctx)
+		if nextErr != nil || !hasRow {
+			t.Fatalf("recovered filtered row %d Next=(%t,%v), want row", index, hasRow, nextErr)
+		}
+		left, leftOK, leftErr := row.FieldWithContext("leftValue", ctx)
+		if leftErr != nil || !leftOK {
+			t.Fatalf("recovered row %d leftValue found=%t err=%v", index, leftOK, leftErr)
+		}
+		leftText, leftTextOK := left.Text()
+		if !leftTextOK || leftText != "L1" {
+			t.Fatalf("recovered row %d leftValue=%q valid=%t, want L1", index, leftText, leftTextOK)
+		}
+		right, rightOK, rightErr := row.FieldWithContext("rightValue", ctx)
+		if rightErr != nil || !rightOK {
+			t.Fatalf("recovered row %d rightValue found=%t err=%v", index, rightOK, rightErr)
+		}
+		rightText, rightTextOK := right.Text()
+		if !rightTextOK || rightText != expected {
+			t.Fatalf("recovered row %d rightValue=%q valid=%t, want %s", index, rightText, rightTextOK, expected)
+		}
+	}
+	if _, hasRow, nextErr := iterator.Next(ctx); nextErr != nil || hasRow {
+		t.Fatalf("filtered pipeline EOF=(%t,%v), want clean EOF", hasRow, nextErr)
+	}
+}
