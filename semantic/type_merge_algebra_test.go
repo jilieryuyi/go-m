@@ -1,6 +1,7 @@
 package semantic
 
 import (
+    "fmt"
     "reflect"
     "testing"
 )
