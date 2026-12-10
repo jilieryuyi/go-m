@@ -12,12 +12,12 @@ func MergeTypes(left, right Type) Type {
 		if left.Kind == right.Kind && left.Name == right.Name && left.Open == right.Open {
 			return left
 		}
-		if left.Kind == TypeNever { return right }
-		if right.Kind == TypeNever { return left }
 		if left.Kind == TypeAny || right.Kind == TypeAny ||
 			left.Kind == TypeUnknown || right.Kind == TypeUnknown {
 			return AnyType()
 		}
+		if left.Kind == TypeNever { return right }
+		if right.Kind == TypeNever { return left }
 		if left.Kind == TypeNull { return NullableType(right) }
 		if right.Kind == TypeNull { return NullableType(left) }
 		if left.Kind != right.Kind { return AnyType() }
