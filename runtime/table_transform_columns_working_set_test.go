@@ -103,6 +103,9 @@ func TestTransformColumnsCloseRetriesWorkingSetAndChildCleanupTogether(t *testin
 	if !errors.Is(secondErr, childFailure) {
 		t.Fatalf("second Close=%v, want retained child diagnostic", secondErr)
 	}
+	if strings.Contains(secondErr.Error(), "working set close cleanup") {
+		t.Fatalf("recovered working-set refund remains as stale cleanup error: %v", secondErr)
+	}
 	if iterator.workingSet != nil || iterator.inner != nil || iterator.tableIteratorCleanupPending() || child.calls != 2 {
 		t.Fatalf("second Close did not finish both owners: workingSet=%p inner=%v pending=%t childCalls=%d", iterator.workingSet, iterator.inner, iterator.tableIteratorCleanupPending(), child.calls)
 	}
