@@ -140,6 +140,23 @@ func temporalDateTimeLayouts(culture string, withOffset bool) ([]string, error) 
 	return layouts, nil
 }
 
+// temporalZoneOffset validates the signed hour/minute components used by M
+// DateTimeZone constructors and records. Both components describe one signed
+// offset; allowing opposing signs makes the record representation ambiguous.
+func temporalZoneOffset(hours, minutes int64) (int, error) {
+	if hours < -14 || hours > 14 || minutes < -59 || minutes > 59 {
+		return 0, fmt.Errorf("timezone offset components are outside supported range")
+	}
+	if (hours < 0 && minutes > 0) || (hours > 0 && minutes < 0) {
+		return 0, fmt.Errorf("timezone offset hour and minute components must have the same sign")
+	}
+	totalMinutes := hours*60 + minutes
+	if totalMinutes < -14*60 || totalMinutes > 14*60 {
+		return 0, fmt.Errorf("timezone offset must be within ±14 hours")
+	}
+	return int(totalMinutes * 60), nil
+}
+
 // String returns a stable ISO-oriented representation for diagnostics and
 // host adapters. It does not perform culture-dependent formatting.
 func (t Temporal) String() string {
