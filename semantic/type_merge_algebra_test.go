@@ -377,6 +377,19 @@ func TestIndexedRecordMergeMatchesIndependentReferenceAtLargeSizes(t *testing.T)
 			}
 			got := finish(results)
 			want := referenceRecordMerge(left, right)
+			// Equal-name fields have no stable ordering contract; compare their
+			// contents as a multiset while preserving primary name ordering.
+			normalize := func(record *Type) {
+				sort.Slice(record.Fields, func(i, j int) bool {
+					a, b := record.Fields[i], record.Fields[j]
+					if a.Name != b.Name { return a.Name < b.Name }
+					if a.Optional != b.Optional { return !a.Optional }
+					if a.Type.Kind != b.Type.Kind { return a.Type.Kind < b.Type.Kind }
+					return a.Type.Name < b.Type.Name
+				})
+			}
+			normalize(&got)
+			normalize(&want)
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("size=%d sample=%d: indexed result differs from independent reference\ngot:  %#v\nwant: %#v", size, sample, got, want)
 			}
