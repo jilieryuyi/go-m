@@ -10,7 +10,7 @@ import (
 // (0) preserves the traditional eager snapshot. BufferMode.Delayed (1) returns
 // a lazy boundary that materializes exactly once when its first consumer asks
 // for rows; a transient failed materialization remains retryable.
-func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
+func tableBuffer(args []Value, context *EvaluationContext) (result Value, resultErr error) {
 	if len(args) < 1 || len(args) > 2 {
 		return Value{}, fmt.Errorf("Table.Buffer requires a table and optional options record")
 	}
@@ -49,7 +49,10 @@ func tableBuffer(args []Value, context *EvaluationContext) (Value, error) {
 	case 1:
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
 		staging := newRetainedByteReservation(context)
-		defer staging.Release()
+		defer func() {
+			releaseReservationAndJoin(staging, "Table.Buffer delayed schema staging release", &resultErr)
+			if resultErr != nil { result = Value{} }
+		}()
 		if err := reserveTableColumnsSchema(staging, table.columns, "Table.Buffer delayed input schema snapshot"); err != nil { return Value{}, err }
 		columns := table.Columns()
 		if err := context.HostContext().Err(); err != nil { return Value{}, err }
