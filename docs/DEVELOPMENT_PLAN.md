@@ -2447,3 +2447,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add regression coverage for caller argument-slice mutation after construction.
 - [ ] Audit other lazy table operators for closures over caller-owned argument slices.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+
+
+# P10-1949 — Schema staging cleanup
+
+- [x] Propagate RemoveRows lazy staging cleanup failures and invalidate unpublished output.
+- [x] Apply the same contract to Table.Schema.
+- [x] Add RemoveRows output-budget rollback and successful staging-release tests.
+- [ ] Refactor fused project/filter iterator to retain and retry working-set cleanup ownership.
+- [ ] Audit all remaining deferred reservation/working-set releases.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
