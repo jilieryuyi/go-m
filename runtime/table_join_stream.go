@@ -651,12 +651,22 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// Probe EOF is durable. Release the exhausted source immediately,
 		// even when a right-side tail remains to be emitted. A retry after
 		// cancellation resumes from leftDone and never needs this iterator.
-		left := it.left
-		it.left = nil
-		if left != nil {
+		// Keep the probe iterator attached until Close confirms that its
+		// cleanup ownership is gone. A failed EOF Close is terminal for row
+		// production, but it is still a live resource owner that the outer
+		// caller must be able to retry through streamJoinIterator.Close().
+		if it.left != nil {
+			left := it.left
 			if closeErr := invokeTableIteratorClose(left); closeErr != nil {
+				if state, ok := left.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+					// Some iterators return a historical diagnostic after
+					// completing cleanup. Preserve the error without retaining
+					// or replaying an already-clean child.
+					it.left = nil
+				}
 				return false, fmt.Errorf("join probe iterator close: %w", closeErr)
 			}
+			it.left = nil
 		}
 		if err := ctx.HostContext().Err(); err != nil { return false, err }
 		return false, nil
