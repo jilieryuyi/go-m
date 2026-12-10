@@ -239,7 +239,7 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 		} else {
 			var ok bool
 			var err error
-			row, ok, err = it.current.Next(context)
+			row, ok, err = invokeTableIteratorNext(it.current, context)
 			if err != nil {
 				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
 				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
