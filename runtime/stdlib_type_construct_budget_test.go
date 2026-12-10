@@ -206,3 +206,51 @@ func TestTypeForFunctionBuildsSignatureWithinParameterBudget(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 96", got)
 	}
 }
+
+
+func TestInferredTypeMergeScratchBudgetRejectsBeforeMerge(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "a", Type: number}}}
+	right := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "b", Type: number}}}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1)
+	_, err := mergeInferredTypesWithContext(left, right, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("merge error = %v, want byte-limit failure", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected merge consumed %d bytes, want 0", got)
+	}
+}
+
+func TestInferredTypeMergeScratchBudgetAccountsNestedGraph(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	leftItem := semantic.Type{Kind: semantic.TypeList, Item: &number}
+	rightItem := semantic.Type{Kind: semantic.TypeList, Item: &textType}
+	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "items", Type: leftItem}}}
+	right := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "items", Type: rightItem}}}
+	bytes, err := inferredTypeMergeScratchBytes(left, right, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if bytes <= 2*96 {
+		t.Fatalf("nested merge scratch = %d, want graph nodes and field slots accounted", bytes)
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 10, bytes)
+	merged, err := mergeInferredTypesWithContext(left, right, ctx)
+	if err != nil { t.Fatalf("merge within exact budget: %v", err) }
+	if merged.Kind != semantic.TypeRecord || len(merged.Fields) != 1 || merged.Fields[0].Type.Kind != semantic.TypeList {
+		t.Fatalf("merged type = %s, want record with list field", merged.String())
+	}
+	if got := ctx.BytesConsumed(); got != bytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, bytes)
+	}
+}
+
+func TestInferredTypeMergeScratchBytesHandlesCycles(t *testing.T) {
+	cyclic := semantic.Type{Kind: semantic.TypeList}
+	cyclic.Item = &cyclic
+	bytes, err := inferredTypeMergeScratchBytes(cyclic, semantic.AnyType(), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if bytes <= 0 {
+		t.Fatalf("cyclic graph scratch = %d, want positive bounded estimate", bytes)
+	}
+}
