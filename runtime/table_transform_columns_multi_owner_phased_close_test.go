@@ -9,6 +9,7 @@ import (
 type p2010PhasedCloseChild struct {
 	calls int
 	pending bool
+	failuresRemaining int
 	firstErr error
 }
 
@@ -18,7 +19,8 @@ func (it *p2010PhasedCloseChild) Next(*EvaluationContext) (Value, bool, error) {
 
 func (it *p2010PhasedCloseChild) Close() error {
 	it.calls++
-	if it.calls == 1 {
+	if it.failuresRemaining > 0 {
+		it.failuresRemaining--
 		return it.firstErr
 	}
 	it.pending = false
@@ -35,7 +37,7 @@ func TestTransformColumnsCloseRecoversIndependentOwnersInPhases(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
 	workingSet := injectWorkingSetReleaseFailure(t, ctx)
 	childFailure := errors.New("P10-2010 child cleanup remains pending")
-	child := &p2010PhasedCloseChild{pending: true, firstErr: childFailure}
+	child := &p2010PhasedCloseChild{pending: true, failuresRemaining: 2, firstErr: childFailure}
 	iterator := &transformColumnsTableIterator{
 		inner: child,
 		workingSet: workingSet,
