@@ -325,3 +325,16 @@ func TestValueEqualityPopPendingPreservesFrameWhenReservationRefundFails(t *test
 		t.Fatal("Close did not release retained frame and reservation after failed refund")
 	}
 }
+
+func TestValueEqualityNestedErrorReasonsRespectDepthLimit(t *testing.T) {
+	left := NullValue()
+	right := NullValue()
+	for i := 0; i <= maxValueEqualityDepth; i++ {
+		left = ErrorValue("nested", left)
+		right = ErrorValue("nested", right)
+	}
+	_, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if !errors.Is(err, ErrValueEqualityDepthLimit) {
+		t.Fatalf("nested error equality error = %v, want ErrValueEqualityDepthLimit", err)
+	}
+}
