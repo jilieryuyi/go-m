@@ -5993,3 +5993,6 @@ Fixed a second schema-staging cleanup path: Table.AddIndexColumn now joins defer
 
 The lazy TransformColumns iterator now surfaces temporary working-set refund errors, suppresses row publication on cleanup failure, and retains the failed owner for retry on the next demand. Regression coverage exercises ledger repair and successful retry while ensuring the callback result is not recomputed. No local test or CI pass is claimed.
 
+
+P10-1946 close-path hardening: explicit iterator Close now retries any retained failed working-set refund and preserves the owner if the refund still fails. Its error is joined with the underlying iterator close result.
+
