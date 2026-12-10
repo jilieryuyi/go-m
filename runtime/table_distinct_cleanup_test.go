@@ -268,3 +268,109 @@ func TestFusedDistinctCloseRetriesReservationRefund(t *testing.T) {
 		})
 	}
 }
+
+
+// P10-1962: an independent upstream Close failure and a retryable Distinct
+// reservation refund failure must both survive the first cleanup attempt.
+// Repairing the byte ledger should clear only the local cleanup failure;
+// the source error remains observable without closing the source twice.
+func TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, *retainedByteReservation) TableRowIterator
+	}{
+		{
+			name: "ordinary-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+				return &distinctTableIterator{
+					inner: source,
+					seen: map[string]struct{}{"key": {}},
+					resourceReservation: reservation,
+				}
+			},
+		},
+		{
+			name: "project-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+				return &projectDistinctTableIterator{
+					inner: source,
+					names: []string{"id"},
+					distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}},
+						resourceReservation: reservation,
+					},
+				}
+			},
+		},
+		{
+			name: "project-filter-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: source, names: []string{"id"}, predicates: []Value{TextValue("predicate")},
+					indexes: []int{0},
+					distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}},
+						resourceReservation: reservation,
+					},
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(source TableRowIterator, reservation *retainedByteReservation) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: source, names: []string{"id"}, predicates: []Value{TextValue("predicate")},
+					indexes: []int{0},
+					distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}},
+						resourceReservation: reservation,
+					},
+				}
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+			reservation := newRetainedByteReservation(ctx)
+			if err := reservation.Reserve(128); err != nil {
+				t.Fatal(err)
+			}
+			if !ctx.releaseBytes(1) {
+				t.Fatal("failed to inject byte-accounting inconsistency")
+			}
+			sourceErr := errors.New("independent source close failure")
+			source := &lifecycleTestIterator{closeErr: sourceErr}
+			iterator := builder.build(source, reservation)
+
+			firstErr := iterator.Close()
+			if !errors.Is(firstErr, sourceErr) ||
+				!strings.Contains(firstErr.Error(), "Distinct retained resource release") {
+				t.Fatalf("first Close=%v, want both source and reservation errors", firstErr)
+			}
+			if source.closeCalls != 1 || reservation.Bytes() != 128 {
+				t.Fatalf("first cleanup: source closes=%d reservation bytes=%d, want 1/128",
+					source.closeCalls, reservation.Bytes())
+			}
+
+			if err := ctx.consumeBytes(1); err != nil {
+				t.Fatalf("repair byte ledger: %v", err)
+			}
+			retryErr := iterator.Close()
+			if !errors.Is(retryErr, sourceErr) {
+				t.Fatalf("Close after refund retry=%v, want preserved source error", retryErr)
+			}
+			if strings.Contains(retryErr.Error(), "Distinct retained resource release") {
+				t.Fatalf("Close after refund retry retained stale local cleanup error: %v", retryErr)
+			}
+			if reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+				t.Fatalf("reservation after retry=%d context bytes=%d, want 0/0",
+					reservation.Bytes(), ctx.BytesConsumed())
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after retry=%d, want exactly once", source.closeCalls)
+			}
+		})
+	}
+}
