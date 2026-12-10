@@ -1,3 +1,4 @@
+- [P10-1917 — Callback hot-path benchmarks](docs/P10-1917.md)
 - [P10-1916 — Unified callback tuple budget admission](docs/P10-1916.md)
 - [P10-1915 — Three-argument M callback failure accounting](docs/P10-1915.md)
 - [P10-1914 — Three-argument callback failure accounting](docs/P10-1914.md)
