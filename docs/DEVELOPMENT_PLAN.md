@@ -1,3 +1,10 @@
+# P10-2130 — General temporal format correctness
+
+- [x] Fix `g` to include both short date and short time.
+- [x] Restrict `g` and `G` to DateTime and DateTimeZone values.
+- [x] Add M-source regressions for `g`, `G`, and incompatible Date/Time inputs.
+- [ ] Execute focused temporal tests, full suite, race detector, and vet on a functioning runner.
+
 # P10-2129 — Localized standard temporal format specifiers
 
 - [x] Support short/long date specifiers (`d`, `D`).
