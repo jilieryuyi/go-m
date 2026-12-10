@@ -405,3 +405,64 @@ func TestTableEqualityPreservesLeftRowWhenRightReadObservesCancellation(t *testi
 		t.Fatalf("iterator close state: left=%t right=%t, want both closed", leftIterator.closed, rightIterator.closed)
 	}
 }
+
+func TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry(t *testing.T) {
+	factoryErr := errors.New("right iterator factory failed")
+	closeErr := errors.New("left iterator cleanup pending")
+	leftCalls, rightCalls := 0, 0
+	leftIterator := &retryableEqualityCloseIterator{closeErr: closeErr}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		leftCalls++
+		if leftCalls == 1 {
+			return leftIterator, nil
+		}
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		rightCalls++
+		if rightCalls == 1 {
+			return nil, factoryErr
+		}
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := newValueEqualityState(TableValue(left), TableValue(right))
+	ctx := NewEvaluationContext()
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, factoryErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("first Next = (%t, %v), want factory and cleanup errors", equal, err)
+	}
+	if len(state.pending) != 1 || state.pending[0].leftTableIterator != leftIterator {
+		t.Fatal("retryable left iterator was not retained by the equality pair")
+	}
+	if leftIterator.calls != 1 || !leftIterator.pending {
+		t.Fatalf("left cleanup state = (%d, %t), want one pending close", leftIterator.calls, leftIterator.pending)
+	}
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
+		t.Fatalf("second Next = (%t, %v), want original cleanup diagnostic", equal, err)
+	}
+	if leftIterator.calls != 2 || leftIterator.pending {
+		t.Fatalf("left cleanup retry state = (%d, %t), want completed on second close", leftIterator.calls, leftIterator.pending)
+	}
+	if leftCalls != 1 || rightCalls != 1 {
+		t.Fatalf("factory calls while cleanup remained pending = (%d,%d), want (1,1)", leftCalls, rightCalls)
+	}
+
+	// The cleanup diagnostic is intentionally sticky: the comparison may
+	// resume, but cannot report success after an earlier resource failure.
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, closeErr) {
+		t.Fatalf("final Next = (%t, %v), want sticky cleanup error", equal, err)
+	}
+	if leftCalls != 2 || rightCalls != 2 {
+		t.Fatalf("factory calls after cleanup retry = (%d,%d), want (2,2)", leftCalls, rightCalls)
+	}
+	if state.hasPendingCleanup() {
+		t.Fatal("completed cleanup retained equality-owned resources")
+	}
+}
