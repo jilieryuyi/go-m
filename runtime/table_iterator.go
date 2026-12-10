@@ -16,6 +16,7 @@ import (
 const distinctFallbackEntryBytes = int64(unsafe.Sizeof(Value{}))*2 + 64
 
 var ErrTableMaterializationLimit = errors.New("table materialization limit exceeded")
+var ErrTableRetainedResourceCleanup = errors.New("table retained resource cleanup failed")
 
 // TableRowIterator yields one record at a time. Each iterator is a single-consumer
 // object: callers must not invoke Next concurrently, or race Next against Close.
@@ -1909,7 +1910,7 @@ func (it *distinctTableIterator) releaseState() error {
 	// reservation token reachable so a later Close can retry that refund.
 	if it.resourceReservation != nil {
 		if err := it.resourceReservation.Release(); err != nil {
-			it.resourceReleaseErr = fmt.Errorf("Distinct retained resource release: %w", err)
+			it.resourceReleaseErr = appendTableIteratorCloseError(it.resourceReleaseErr, fmt.Errorf("%w: Distinct retained resource release: %w", ErrTableRetainedResourceCleanup, err))
 		} else {
 			it.resourceReservation = nil
 			it.resourceReleaseErr = nil
