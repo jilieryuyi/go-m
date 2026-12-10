@@ -134,10 +134,11 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 			})
 		}
 	}
-	for index, field := range right.Fields {
-		// Preserve the prior map's last-duplicate-wins behavior for malformed
-		// descriptors: only the final occurrence can contribute a right-only field.
-		if rightIndex[field.Name] == index && !matchedRight[index] {
+	for _, field := range right.Fields {
+		// If a name is absent from the left side, preserve every right-side
+		// occurrence as before. If it is shared, all right occurrences are
+		// suppressed and the last one remains the matched child type.
+		if !matchedRight[rightIndex[field.Name]] {
 			plans = append(plans, mergeRecordFieldPlan{
 				name: field.Name, fixed: field.Type, child: -1, optional: true,
 			})
