@@ -252,3 +252,27 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 		})
 	}
 }
+
+
+// A retry initiated at the outermost wrapper must propagate through every
+// layer, not merely retry a directly-owned child.
+func TestNestedIteratorWrappersRetryChildCloseFromOutermostLayer(t *testing.T) {
+	leaf := &p1976RetryCloseIterator{}
+	var chain TableRowIterator = leaf
+	chain = &filterTableIterator{inner: chain}
+	chain = &transformTableIterator{inner: chain, label: "nested"}
+	chain = &validatingTableIterator{inner: chain}
+	chain = &fusedFilterTableIterator{inner: chain}
+	if err := chain.Close(); err == nil || !strings.Contains(err.Error(), "temporary child cleanup failure") {
+		t.Fatalf("first outer Close=%v, want leaf cleanup failure", err)
+	}
+	if leaf.closeCalls != 1 { t.Fatalf("leaf Close calls after first attempt=%d, want 1", leaf.closeCalls) }
+	if err := chain.Close(); err == nil || !strings.Contains(err.Error(), "temporary child cleanup failure") {
+		t.Fatalf("retry outer Close=%v, want preserved historical cleanup diagnostic", err)
+	}
+	if leaf.closeCalls != 2 { t.Fatalf("leaf Close calls after retry=%d, want 2", leaf.closeCalls) }
+	if err := chain.Close(); err == nil || !strings.Contains(err.Error(), "temporary child cleanup failure") {
+		t.Fatalf("third outer Close=%v, want stable historical diagnostic", err)
+	}
+	if leaf.closeCalls != 2 { t.Fatalf("leaf Close calls after completed cleanup=%d, want still 2", leaf.closeCalls) }
+}
