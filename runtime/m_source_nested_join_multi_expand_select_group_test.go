@@ -911,3 +911,38 @@ func TestExpandTableColumnSeededTerminalLifecycleSequence(t *testing.T) {
 		}
 	}
 }
+
+// P10-1884 covers Expand's outer EOF boundary independently from nested EOF.
+// A failing outer Close becomes the terminal result and must be replayed by
+// both Next and Close without repeating physical cleanup.
+func TestExpandTableColumnOuterEOFCloseFailureIsStable(t *testing.T) {
+	closeErr := errors.New("outer EOF cleanup failure")
+	closeCalls := 0
+	outer := &p101876CloseProbeIterator{
+		closeCalls: &closeCalls,
+		closeErr: closeErr,
+	}
+	iterator := &expandTableColumnIterator{outer: outer}
+
+	_, hasRow, firstErr := iterator.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(firstErr, closeErr) {
+		t.Fatalf("first Next=(%t,%v), want outer EOF cleanup failure", hasRow, firstErr)
+	}
+	if !iterator.closed || iterator.outer != nil {
+		t.Fatalf("EOF cleanup did not close and release outer iterator")
+	}
+	if closeCalls != 1 {
+		t.Fatalf("outer Close calls=%d, want exactly one", closeCalls)
+	}
+
+	_, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+	if hasRow || nextErr != firstErr {
+		t.Fatalf("repeated Next=(%t,%v), want identical terminal error %v", hasRow, nextErr, firstErr)
+	}
+	if closeErr := iterator.Close(); closeErr != firstErr {
+		t.Fatalf("repeated Close=%v, want identical terminal error %v", closeErr, firstErr)
+	}
+	if closeCalls != 1 {
+		t.Fatalf("replayed terminal operations repeated cleanup: Close calls=%d", closeCalls)
+	}
+}
