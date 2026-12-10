@@ -646,7 +646,8 @@ func TestTableCombinePreservesExpandedNullableAndOptionalSchema(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
-	}	combinedValue, err := tableCombine([]Value{ListValue(TableValue(expanded), TableValue(other))}, NewEvaluationContext())
+	}
+	combinedValue, err := tableCombine([]Value{ListValue(TableValue(expanded), TableValue(other))}, NewEvaluationContext())
 	if err != nil {
 		t.Fatal(err)
 	}
