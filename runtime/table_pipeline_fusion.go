@@ -19,6 +19,7 @@ type filterProjectDistinctTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	cleanupTerminal bool
 	pendingRow Value
 	hasPendingRow bool
 	pendingProjected Value
@@ -135,10 +136,12 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	resourceErr := it.distinct.releaseState()
 	if resourceErr != nil {
 		it.terminalErr = errors.Join(it.closeErr, resourceErr)
-	} else if it.closeErr == nil {
-		// A successful retry clears the transient cleanup failure so a closed
-		// iterator resumes reporting ordinary EOF from Next.
-		it.terminalErr = nil
+		it.cleanupTerminal = it.closeErr == nil
+	} else if it.cleanupTerminal {
+		// Clear only the terminal error created by a failed local refund.
+		// Permanent source/predicate errors installed by fail must survive.
+		it.terminalErr = it.closeErr
+		it.cleanupTerminal = false
 	}
 	return errors.Join(it.closeErr, resourceErr)
 }
@@ -275,10 +278,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	resourceErr := it.distinct.releaseState()
 	if resourceErr != nil {
 		it.terminalErr = errors.Join(it.closeErr, resourceErr)
-	} else if it.closeErr == nil {
-		// A successful retry clears the transient cleanup failure so a closed
-		// iterator resumes reporting ordinary EOF from Next.
-		it.terminalErr = nil
+		it.cleanupTerminal = it.closeErr == nil
+	} else if it.cleanupTerminal {
+		// Clear only the terminal error created by a failed local refund.
+		// Permanent source/predicate errors installed by fail must survive.
+		it.terminalErr = it.closeErr
+		it.cleanupTerminal = false
 	}
 	return errors.Join(it.closeErr, resourceErr)
 }
