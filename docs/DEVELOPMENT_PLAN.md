@@ -2398,3 +2398,13 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add non-Linux standard-library fallback with explicit guarantee boundary.
 - [ ] Run focused and full Go tests, race detector, and vet on a functioning runner.
 - [ ] Consider directory-descriptor-relative operations for parent-directory replacement resistance.
+
+
+# P10-1944 — DuplicateColumn staging reservation rollback
+
+- [x] Route the temporary input-schema reservation through retry-aware cleanup error propagation.
+- [x] Preserve the primary operator error while joining a staging refund failure.
+- [x] Add a failure-path test proving the staging reservation is refunded when output-schema reservation fails.
+- [x] Add a successful-path test proving only output-schema bytes remain charged.
+- [ ] Run focused test, full Go test suite, race detector, and vet on a functioning Go runner.
+- [ ] Inspect actionable CI job logs before attributing the recurring workflow failures.
