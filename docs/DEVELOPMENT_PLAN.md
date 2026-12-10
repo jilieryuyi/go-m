@@ -1,3 +1,11 @@
+# P10-2135 — Table duration conversion consistency
+
+- [x] Reuse the shared Duration.From conversion routine in Table.TransformColumnTypes.
+- [x] Cover numeric day counts, negative fractional days, and invariant text values.
+- [x] Verify conversion remains lazy until table materialization.
+- [x] Verify invalid row values report the affected column during materialization.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning runner.
+
 # P10-2134 — Duration standard-library conformance tests
 
 - [x] Test numeric-to-duration conversion as days, including negative values.
