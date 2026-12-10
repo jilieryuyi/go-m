@@ -1173,3 +1173,65 @@ func TestGroupJoinGroupCleanupRetainsOwnershipAcrossRepeatedFailures(t *testing.
 		t.Fatalf("idempotent Close repeated leaf cleanup: calls=%d, want 3", leaf.calls)
 	}
 }
+
+type failingNextRetryCloseIterator struct {
+	nextErr error
+	closeErr error
+	closeCalls int
+	pending bool
+}
+
+func (it *failingNextRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.nextErr
+}
+
+func (it *failingNextRetryCloseIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 {
+		it.pending = true
+		return it.closeErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *failingNextRetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestLocalGroupTerminalNextErrorSurvivesRetryableCloseFailure(t *testing.T) {
+	nextFailure := errors.New("group source Next failed")
+	closeFailure := errors.New("group source Close failed")
+	source := &failingNextRetryCloseIterator{nextErr: nextFailure, closeErr: closeFailure}
+	iterator := &localGroupStreamingIterator{inner: source}
+
+	_, _, err := iterator.Next(NewEvaluationContext())
+	if !errors.Is(err, nextFailure) || !errors.Is(err, closeFailure) {
+		t.Fatalf("Next error = %v, want both terminal Next and cleanup failures", err)
+	}
+	if source.closeCalls != 1 || !source.pending {
+		t.Fatalf("source after terminal Next: closeCalls=%d pending=%v, want 1 and true", source.closeCalls, source.pending)
+	}
+	if !iterator.closed || iterator.inner == nil || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Group did not retain its source while cleanup remained pending")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry = %v, want successful cleanup", err)
+	}
+	if source.closeCalls != 2 || source.pending || iterator.inner != nil {
+		t.Fatalf("source after Close retry: calls=%d pending=%v innerRetained=%v, want 2, false, false",
+			source.closeCalls, source.pending, iterator.inner != nil)
+	}
+
+	_, _, err = iterator.Next(NewEvaluationContext())
+	if !errors.Is(err, nextFailure) {
+		t.Fatalf("Next after cleanup = %v, want preserved terminal Next failure", err)
+	}
+	if errors.Is(err, closeFailure) {
+		t.Fatalf("Next after successful cleanup retained stale Close failure: %v", err)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("Next after Close replayed source cleanup: calls=%d, want 2", source.closeCalls)
+	}
+}
