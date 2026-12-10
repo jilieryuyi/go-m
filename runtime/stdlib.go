@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 99
+const StandardLibraryVersion = 100
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -1076,6 +1076,7 @@ type nativeSignatureSpec struct {
 func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFunction {
 	specs := map[string]nativeSignatureSpec{
 		"Number.IntegerDivide": {[]string{"number", "number"}, "number"},
+		"Time.Add": {[]string{"time", "duration"}, "time"},
 		"Number.IsEven": {[]string{"number"}, "logical"},
 		"Number.IsOdd": {[]string{"number"}, "logical"},
 		"Number.Factorial": {[]string{"number"}, "number"},
