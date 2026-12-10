@@ -17,11 +17,11 @@ func TestNumberToTextUsesCultureDecimalSeparator(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			number, ok := newNumberFromRatString(test.number)
-			if !ok {
-				t.Fatalf("invalid test number %q", test.number)
+			number, err := NumberFromString(test.number)
+			if err != nil {
+				t.Fatalf("invalid test number %q: %v", test.number, err)
 			}
-			got, err := numberToTextValue([]Value{NumberValue(number), NullValue(), TextValue(test.culture)})
+			got, err := numberToTextValue([]Value{number, NullValue(), TextValue(test.culture)})
 			if err != nil {
 				t.Fatalf("Number.ToText: %v", err)
 			}
