@@ -731,6 +731,7 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	if it.closed {
+		var childCleanupErr error
 		// A prior local refund or nested Close may have failed. Keep both
 		// ownership handles reachable so repeated Close can retry the complete
 		// cleanup chain without invoking an already-closed source twice.
@@ -745,21 +746,19 @@ func (it *localGroupStreamingIterator) Close() error {
 		if it.inner != nil {
 			if err := invokeTableIteratorClose(it.inner); err == nil {
 				it.inner = nil
+			} else if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				// A still-live child failure is local to this Close attempt.
+				childCleanupErr = err
 			} else {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-				// A child may return a historical Close diagnostic after its
-				// cleanup has completed. Preserve the diagnostic, but drop the
-				// completed handle so a later reservation retry cannot replay a
-				// one-shot child Close callback.
-				if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
-					it.inner = nil
-				}
+				it.inner = nil
 			}
 		}
-		return errors.Join(it.closeErr, it.reservationReleaseErr)
+		return errors.Join(it.closeErr, childCleanupErr, it.reservationReleaseErr)
 	}
 	it.closed = true
 	var cleanupErr error
+	var childCleanupErr error
 	if it.candidateEquality != nil {
 		it.candidateEquality.finish(false)
 		cleanupErr = errors.Join(cleanupErr, it.candidateEquality.terminalErr)
@@ -801,11 +800,12 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.nodeID = ""
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			// Retain the child only while it still owns pending cleanup. A
-			// historical diagnostic after completed cleanup remains observable
-			// but must not cause the child callback to be replayed.
-			cleanupErr = appendTableIteratorCloseError(cleanupErr, err)
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+			// Retain retryable child failures only for this attempt. Completed
+			// cleanup diagnostics are permanent and the child can be detached.
+			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				childCleanupErr = err
+			} else {
+				cleanupErr = appendTableIteratorCloseError(cleanupErr, err)
 				it.inner = nil
 			}
 		} else {
@@ -813,5 +813,5 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 	}
 	it.closeErr = cleanupErr
-	return errors.Join(it.closeErr, it.reservationReleaseErr)
+	return errors.Join(it.closeErr, childCleanupErr, it.reservationReleaseErr)
 }
