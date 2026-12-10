@@ -1062,3 +1062,64 @@ func TestNestedExpandLayersPreserveAllCleanupFailures(t *testing.T) {
 			leafCalls, middleOuterCalls, rootOuterCalls)
 	}
 }
+
+// P10-1887 verifies that a transient failure at the leaf of multiple Expand
+// layers propagates without prematurely closing or detaching any owner.
+func TestNestedExpandLayersPreserveOwnershipOnLeafCancellation(t *testing.T) {
+	leafCalls, middleOuterCalls, rootOuterCalls := 0, 0, 0
+	leaf := &p101876CloseProbeIterator{
+		closeCalls: &leafCalls,
+		nextErr: context.Canceled,
+	}
+	middleOuter := &p101876CloseProbeIterator{closeCalls: &middleOuterCalls}
+	middle := &expandTableColumnIterator{
+		outer: middleOuter,
+		nested: leaf,
+		pendingOuter: NullValue(),
+		fields: []string{"value"},
+		outputNames: []string{"middleValue"},
+		optionalFields: map[string]bool{"value": true},
+		column: "leaf",
+		outerColumnCount: 2,
+	}
+	rootOuter := &p101876CloseProbeIterator{closeCalls: &rootOuterCalls}
+	root := &expandTableColumnIterator{
+		outer: rootOuter,
+		nested: middle,
+		pendingOuter: NullValue(),
+		fields: []string{"middleValue"},
+		outputNames: []string{"rootValue"},
+		optionalFields: map[string]bool{"middleValue": true},
+		column: "middle",
+		outerColumnCount: 2,
+	}
+
+	_, hasRow, firstErr := root.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first root Next=(%t,%v), want leaf cancellation", hasRow, firstErr)
+	}
+	if root.closed || middle.closed || root.nested != middle ||
+		middle.nested != leaf || root.outer != rootOuter || middle.outer != middleOuter {
+		t.Fatalf("leaf cancellation changed nested ownership: root=%+v middle=%+v", root, middle)
+	}
+	if leafCalls != 0 || middleOuterCalls != 0 || rootOuterCalls != 0 {
+		t.Fatalf("leaf cancellation triggered cleanup: leaf=%d middleOuter=%d rootOuter=%d",
+			leafCalls, middleOuterCalls, rootOuterCalls)
+	}
+
+	// Retry from a fresh evaluation context. Once the leaf reaches EOF, both
+	// Expand layers must unwind in order and release all three owned cursors.
+	leaf.nextErr = nil
+	_, hasRow, retryErr := root.Next(NewEvaluationContext())
+	if hasRow || retryErr != nil {
+		t.Fatalf("retry root Next=(%t,%v), want clean EOF", hasRow, retryErr)
+	}
+	if !root.closed || !middle.closed || root.nested != nil || middle.nested != nil ||
+		root.outer != nil || middle.outer != nil {
+		t.Fatalf("successful retry retained nested iterator ownership")
+	}
+	if leafCalls != 1 || middleOuterCalls != 1 || rootOuterCalls != 1 {
+		t.Fatalf("cleanup calls leaf=%d middleOuter=%d rootOuter=%d, want exactly one each",
+			leafCalls, middleOuterCalls, rootOuterCalls)
+	}
+}
