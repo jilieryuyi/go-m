@@ -699,11 +699,19 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 
 func (it *localGroupStreamingIterator) Close() error {
 	if it.closed {
-		// A prior refund may have failed. Keep the token and allow a repeated
-		// Close to retry that local refund without closing the upstream twice.
+		// A prior local refund or nested Close may have failed. Keep both
+		// ownership handles reachable so repeated Close can retry the complete
+		// cleanup chain without invoking an already-closed source twice.
 		if it.retainedReservation != nil {
 			if err := it.retainedReservation.Release(); err == nil {
 				it.retainedReservation = nil
+			} else {
+				it.closeErr = errors.Join(it.closeErr, err)
+			}
+		}
+		if it.inner != nil {
+			if err := invokeTableIteratorClose(it.inner); err == nil {
+				it.inner = nil
 			} else {
 				it.closeErr = errors.Join(it.closeErr, err)
 			}
@@ -751,8 +759,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.stats = nil
 	it.nodeID = ""
 	if it.inner != nil {
-		cleanupErr = errors.Join(cleanupErr, invokeTableIteratorClose(it.inner))
-		it.inner = nil
+		if err := invokeTableIteratorClose(it.inner); err != nil {
+			// The child may still own retryable reservations. Do not sever the
+			// ownership chain until its Close has completed successfully.
+			cleanupErr = errors.Join(cleanupErr, err)
+		} else {
+			it.inner = nil
+		}
 	}
 	it.closeErr = cleanupErr
 	return it.closeErr
