@@ -155,7 +155,7 @@ func TestDistinctCloseRetriesRetainedReservationRefund(t *testing.T) {
 			// refund retry tests. The token itself remains the source of truth.
 			if !ctx.releaseBytes(1) { t.Fatal("failed to prepare inconsistent ledger") }
 			firstErr := iterator.Close()
-			if firstErr == nil || !strings.Contains(firstErr.Error(), "Distinct retained resource release") {
+			if firstErr == nil || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) || !strings.Contains(firstErr.Error(), "Distinct retained resource release") {
 				t.Fatalf("first Close=%v, want retained-resource refund failure", firstErr)
 			}
 			if distinct().resourceReservation != reservation || reservation.Bytes() != 128 {
@@ -167,7 +167,7 @@ func TestDistinctCloseRetriesRetainedReservationRefund(t *testing.T) {
 			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
 				t.Fatalf("Next after failed explicit Close = (ok=%t, err=%v), want cleanup error", ok, nextErr)
 			}
-			if retryErr := iterator.Close(); retryErr == nil {
+			if retryErr := iterator.Close(); retryErr == nil || !errors.Is(retryErr, ErrTableRetainedResourceCleanup) {
 				t.Fatal("repeated Close with unrepaired ledger unexpectedly succeeded")
 			}
 			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
@@ -244,7 +244,7 @@ func TestFusedDistinctCloseRetriesReservationRefund(t *testing.T) {
 
 			if !ctx.releaseBytes(1) { t.Fatal("failed to prepare inconsistent byte ledger") }
 			firstErr := iterator.Close()
-			if firstErr == nil || !strings.Contains(firstErr.Error(), "Distinct retained resource release") {
+			if firstErr == nil || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) || !strings.Contains(firstErr.Error(), "Distinct retained resource release") {
 				t.Fatalf("first Close=%v, want nested Distinct refund failure", firstErr)
 			}
 			if distinct.resourceReservation != reservation || reservation.Bytes() != 128 {
