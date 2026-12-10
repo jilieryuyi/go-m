@@ -1,0 +1,78 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+type p2011ExpandListCloseChild struct {
+	calls int
+	failuresRemaining int
+	pending bool
+	failure error
+}
+
+func (it *p2011ExpandListCloseChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p2011ExpandListCloseChild) Close() error {
+	it.calls++
+	if it.failuresRemaining > 0 {
+		it.failuresRemaining--
+		return it.failure
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p2011ExpandListCloseChild) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-2011: a transient child Close error must not become a permanent
+// ExpandList diagnostic after the child later completes cleanup.
+func TestExpandListColumnClearsTransientChildCloseDiagnostic(t *testing.T) {
+	failure := errors.New("P10-2011 transient child cleanup")
+	child := &p2011ExpandListCloseChild{
+		failuresRemaining: 2,
+		pending: true,
+		failure: failure,
+	}
+	iterator := &expandListColumnIterator{inner: child}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		err := iterator.Close()
+		if !errors.Is(err, failure) {
+			t.Fatalf("Close attempt %d=%v, want transient child failure", attempt, err)
+		}
+		if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatalf("attempt %d lost child cleanup ownership", attempt)
+		}
+		if iterator.closeErr != nil {
+			t.Fatalf("attempt %d cached retryable child error in closeErr: %v", attempt, iterator.closeErr)
+		}
+		if child.calls != attempt {
+			t.Fatalf("attempt %d child Close calls=%d", attempt, child.calls)
+		}
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("successful cleanup retry=%v, want transient diagnostic cleared", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful retry retained child ownership")
+	}
+	if iterator.closeErr != nil {
+		t.Fatalf("closeErr after successful retry=%v, want nil", iterator.closeErr)
+	}
+	if child.calls != 3 || child.pending {
+		t.Fatalf("child calls=%d pending=%t, want 3/false", child.calls, child.pending)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v", err)
+	}
+	if child.calls != 3 {
+		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
+	}
+}
