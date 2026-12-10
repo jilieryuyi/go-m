@@ -1,3 +1,4 @@
+- [P10-2063 — Deduplicate terminal Equality cleanup errors](docs/P10-2063.md)
 - [P10-2062 — Staggered Equality cursor cleanup ownership](docs/P10-2062.md)
 - [P10-2061 — Equality cancellation after reservation transfer](docs/P10-2061.md)
 - [P10-2060 — Equality retained-budget transfer retry](docs/P10-2060.md)
