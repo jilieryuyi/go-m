@@ -237,7 +237,14 @@ func (c *EvaluationContext) enterEvaluationDepth() (func(), error) {
 	if c.depth >= limit { c.mu.Unlock(); return func() {}, fmt.Errorf("%w: limit %d", ErrEvaluationDepthLimit, limit) }
 	c.depth++
 	c.mu.Unlock()
-	return func() { c.mu.Lock(); if c.depth > 0 { c.depth-- }; c.mu.Unlock() }, nil
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			c.depth--
+			c.mu.Unlock()
+		})
+	}, nil
 }
 
 // DepthLimit reports the maximum nested evaluator frames for one evaluation.
