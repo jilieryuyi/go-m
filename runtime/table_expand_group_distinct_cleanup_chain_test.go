@@ -134,3 +134,64 @@ func TestTransformExpandGroupDistinctPropagatesLeafCleanup(t *testing.T) {
 		t.Fatalf("idempotent Close replayed leaf callback: calls=%d", leaf.closeCalls)
 	}
 }
+
+
+// P10-1993 combines a retryable root working-set refund with a transitive
+// Expand -> Group -> Distinct -> source Close failure. Repairing one owner
+// must not hide or detach the other cleanup obligation.
+func TestTransformExpandGroupDistinctRetriesIndependentRootAndLeafOwners(t *testing.T) {
+	rootContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	rootWorkingSet := injectWorkingSetReleaseFailure(t, rootContext)
+	leafFailure := errors.New("P10-1993 transitive leaf cleanup failure")
+	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
+	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
+	group := &groupLazyIterator{inner: distinct}
+	expand := &expandTableColumnIterator{outer: group}
+	transform := &transformColumnsTableIterator{
+		inner: expand,
+		workingSet: rootWorkingSet,
+	}
+
+	firstErr := transform.Close()
+	if firstErr == nil || !errors.Is(firstErr, leafFailure) ||
+		!strings.Contains(firstErr.Error(), "working set close cleanup") {
+		t.Fatalf("first Close=%v, want independent root refund and leaf errors", firstErr)
+	}
+	if transform.workingSet != rootWorkingSet || transform.inner != expand ||
+		expand.outer != group || group.inner != distinct || distinct.inner != leaf {
+		t.Fatal("first Close detached an owner whose cleanup is still pending")
+	}
+	if !transform.tableIteratorCleanupPending() || !expand.tableIteratorCleanupPending() ||
+		!group.tableIteratorCleanupPending() || !distinct.tableIteratorCleanupPending() {
+		t.Fatal("pending cleanup was not visible from the root")
+	}
+	if leaf.closeCalls != 1 {
+		t.Fatalf("leaf Close calls after first attempt=%d, want 1", leaf.closeCalls)
+	}
+
+	repairWorkingSetReleaseFailure(t, rootContext)
+	retryErr := transform.Close()
+	if !errors.Is(retryErr, leafFailure) {
+		t.Fatalf("retry Close=%v, want preserved leaf diagnostic", retryErr)
+	}
+	if strings.Contains(retryErr.Error(), "working set close cleanup") {
+		t.Fatalf("recovered root refund remains as stale error: %v", retryErr)
+	}
+	if transform.workingSet != nil || transform.inner != nil ||
+		expand.outer != nil || group.inner != nil || distinct.inner != nil {
+		t.Fatal("successful retry retained a root or nested child handle")
+	}
+	if transform.tableIteratorCleanupPending() || expand.tableIteratorCleanupPending() ||
+		group.tableIteratorCleanupPending() || distinct.tableIteratorCleanupPending() {
+		t.Fatal("successful retry left transitive cleanup pending")
+	}
+	if leaf.closeCalls != 2 || leaf.pending {
+		t.Fatalf("leaf Close calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
+	}
+	if got := rootContext.BytesConsumed(); got != 0 {
+		t.Fatalf("root context bytes after retry=%d, want 0", got)
+	}
+	if got := strings.Count(retryErr.Error(), leafFailure.Error()); got != 1 {
+		t.Fatalf("leaf diagnostic appears %d times after retry, want once: %v", got, retryErr)
+	}
+}
