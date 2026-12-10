@@ -37,4 +37,22 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	if iterator.terminalErr != nil {
 		t.Fatalf("cleanup failure should remain retryable, terminal error = %v", iterator.terminalErr)
 	}
+	if iterator.workingSet == nil {
+		t.Fatal("failed working-set owner was discarded; want retryable owner retained")
+	}
+	// Repair the aggregate ledger and retry the same owner. The pending result
+	// must be published without invoking the transformation callback again.
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	value, ok, err = iterator.Next(context)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (%v, %t, %v), want successful pending row", value, ok, err)
+	}
+	if iterator.workingSet != nil {
+		t.Fatal("working-set owner remains after successful retry")
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cleanup retry = %d, want 0", got)
+	}
 }
