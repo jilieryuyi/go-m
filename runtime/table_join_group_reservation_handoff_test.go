@@ -1,0 +1,63 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+// P10-2007 exercises a retryable Group reservation refund through the
+// streaming Join cleanup boundary. Join must keep the left child attached
+// while Group still owns the failed refund, then detach it after repair.
+func TestJoinRetainsGroupUntilRetainedReservationRefundCompletes(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(112); err != nil {
+		t.Fatalf("Reserve: %v", err)
+	}
+	if !ctx.releaseBytes(1) {
+		t.Fatal("failed to inject aggregate byte-accounting mismatch")
+	}
+
+	source := &p1978CleanupChainLeaf{}
+	group := &localGroupStreamingIterator{
+		inner: source,
+		retainedReservation: reservation,
+		resourceContext: ctx,
+	}
+	join := &streamJoinIterator{left: group}
+
+	firstErr := join.Close()
+	if firstErr == nil || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Join.Close=%v, want Group retained-resource cleanup failure", firstErr)
+	}
+	if join.left != group || group.retainedReservation != reservation {
+		t.Fatal("Join detached Group or Group lost its failed reservation owner")
+	}
+	if !join.tableIteratorCleanupPending() || !group.tableIteratorCleanupPending() {
+		t.Fatal("pending Group refund was not propagated through Join")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after first attempt=%d, want exactly 1", source.closeCalls)
+	}
+
+	// Restore accounting and retry from the outermost owner. The Group should
+	// finish its local refund without replaying its completed source cleanup.
+	if err := ctx.consumeBytes(1); err != nil {
+		t.Fatalf("repair aggregate byte balance: %v", err)
+	}
+	if err := join.Close(); err != nil {
+		t.Fatalf("Join.Close after refund repair: %v", err)
+	}
+	if join.left != nil || group.retainedReservation != nil {
+		t.Fatal("successful retry retained the Group child or reservation")
+	}
+	if join.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() {
+		t.Fatal("completed cleanup still reports pending ownership")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after retry=%d, want still 1", source.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after cleanup=%d, want 0", got)
+	}
+}
