@@ -30,6 +30,10 @@ func tableReplaceValue(args []Value, context *EvaluationContext) (Value, error) 
 	if len(args) != 5 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ReplaceValue: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
 	replacer := args[3]
+	// Snapshot scalar arguments now. The lazy iterator may outlive the caller's
+	// argument slice, which is reusable mutable Go storage.
+	oldValue := args[1]
+	newValue := args[2]
 	if replacer.Kind() != KindFunction { return Value{}, fmt.Errorf("Table.ReplaceValue replacer must be a function") }
 	columns, err := textListOrSingle(args[4], context)
 	if err != nil { return Value{}, fmt.Errorf("Table.ReplaceValue columnsToSearch: %w", err) }
@@ -49,7 +53,7 @@ func tableReplaceValue(args []Value, context *EvaluationContext) (Value, error) 
 			if fieldErr != nil { return Value{}, fieldErr }
 			for i := range fields {
 				if _, found := selected[fields[i].Name]; !found { continue }
-				replaced, callErr := invokeMFunctionWithBudgetedArgs3(replacer, fields[i].Value, args[1], args[2], rowContext, "Table.ReplaceValue replacer")
+				replaced, callErr := invokeMFunctionWithBudgetedArgs3(replacer, fields[i].Value, oldValue, newValue, rowContext, "Table.ReplaceValue replacer")
 				if callErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, callErr) }
 				fields[i].Value = replaced
 			}
