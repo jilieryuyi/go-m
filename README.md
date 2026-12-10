@@ -1,3 +1,4 @@
+- [P10-1920 — Callback overhead baselines and concurrent admission](docs/P10-1920.md)
 - [P10-1919 — M callback cancellation and tuple-width benchmarks](docs/P10-1919.md)
 - [P10-1918 — Cancellation at the budgeted callback boundary](docs/P10-1918.md)
 - [P10-1917 — Callback hot-path benchmarks](docs/P10-1917.md)
