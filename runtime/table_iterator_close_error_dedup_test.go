@@ -207,8 +207,8 @@ func TestDistinctCloseDeduplicatesFreshlyWrappedChildErrors(t *testing.T) {
 		}
 	}
 
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("successful cleanup retry=%v, want nil", err)
+	if err := iterator.Close(); !errors.Is(err, cause) {
+		t.Fatalf("successful cleanup retry=%v, want preserved historical diagnostic", err)
 	}
 	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
 		t.Fatal("successful retry retained child ownership")
@@ -216,8 +216,8 @@ func TestDistinctCloseDeduplicatesFreshlyWrappedChildErrors(t *testing.T) {
 	if child.calls != 4 {
 		t.Fatalf("child Close calls=%d, want 4", child.calls)
 	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("idempotent Close=%v", err)
+	if err := iterator.Close(); !errors.Is(err, cause) {
+		t.Fatalf("idempotent Close=%v, want stable historical diagnostic", err)
 	}
 	if child.calls != 4 {
 		t.Fatalf("idempotent Close replayed child callback: %d", child.calls)
@@ -241,8 +241,8 @@ func TestProjectDistinctCloseDeduplicatesFreshlyWrappedChildErrors(t *testing.T)
 			t.Fatalf("Close attempt %d discarded pending child ownership", attempt)
 		}
 	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("successful cleanup retry=%v, want nil", err)
+	if err := iterator.Close(); !errors.Is(err, cause) {
+		t.Fatalf("successful cleanup retry=%v, want preserved historical diagnostic", err)
 	}
 	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
 		t.Fatal("successful retry retained child ownership")
