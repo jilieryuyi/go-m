@@ -604,8 +604,8 @@ func (it *projectFilterTableIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 	closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
 // filterProjectTableIterator fuses source-row filtering followed by projection.
 // Predicates see the complete input row; only surviving rows are projected.
@@ -801,8 +801,8 @@ func (it *filterProjectTableIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 	closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
 // transformTableIterator applies a lazy row transformation while retaining
 // the current source row across retryable evaluation failures.
@@ -935,8 +935,8 @@ func (it *transformTableIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 	closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
 }
 func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
 	if factory == nil { return nil, fmt.Errorf("table iterator factory must not be nil") }
