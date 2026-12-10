@@ -301,7 +301,7 @@ func TestRecordMergeRandomizedDifferential(t *testing.T) {
 		}
 		results := make([]Type, len(smallChildren))
 		for index := range results {
-			results[index] = Type{Kind: TypeNullable, Inner: typePointer(primitive(typeNames[next(uint32(len(typeNames)))]))}
+			results[index] = Type{Kind: TypeNullable, Item: typePointer(primitive(typeNames[next(uint32(len(typeNames)))]))}
 		}
 		small := smallFinish(results)
 		indexed := indexedFinish(results)
