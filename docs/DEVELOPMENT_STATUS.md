@@ -1277,3 +1277,9 @@ Validation pending: regression extension committed; no local Go test, race, vet,
 Added a cross-operator lifecycle regression for the concrete localGroupStreamingIterator nested under distinctTableIterator. The test injects an aggregate byte-ledger mismatch so Group.Close cannot refund its retained reservation on the first attempt. It verifies Distinct keeps the Group child reachable and reports pending cleanup, then repairs the ledger and retries through the root. The retry must release the exact Group token, detach the completed child, leave zero charged bytes, and never invoke the already-completed source Close twice.
 
 Validation pending: regression committed; GitHub Actions has not yet reported a run for this commit. No local Go test/race/vet/fuzz pass is claimed.
+
+## P10-2007 — Group-to-Join retained-reservation handoff
+
+Added a cross-operator lifecycle regression for a streaming Join whose left/probe iterator is a local streaming Group. The test injects a retained-byte ledger mismatch, then verifies Join.Close preserves the Group child while Group's reservation refund is pending. After repairing the ledger, a second Join.Close must complete the refund, detach the child, leave zero charged bytes, and avoid replaying the already-completed source Close.
+
+The previous Actions run (48494507836) reported all jobs failed, but its downloadable job logs were no longer available and the job-step endpoint returned no step details. The failure cause therefore remains undiagnosed; no test pass is claimed for P10-2006 or P10-2007.
