@@ -148,6 +148,23 @@ func appendTableIteratorCloseError(current, next error) error {
 	return errors.Join(current, next)
 }
 
+// tableIteratorCleanupPendingSafely contains panics from optional cleanup-state
+// implementations. A panic is treated conservatively as pending: detaching an
+// iterator whose cleanup status cannot be established could leak its resources.
+func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool, err error) {
+	cleanup, ok := iterator.(tableIteratorCleanupState)
+	if !ok || cleanup == nil {
+		return false, nil
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pending = true
+			err = fmt.Errorf("table iterator cleanup-state query panicked: %v", recovered)
+		}
+	}()
+	return cleanup.tableIteratorCleanupPending(), nil
+}
+
 // closeTableIteratorOnce makes child cleanup retryable while avoiding retention
 // when a child reports a historical error after cleanup has completed.
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
