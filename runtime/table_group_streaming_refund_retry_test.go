@@ -47,8 +47,8 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 {
 		t.Fatal("Close did not release the retained group reservation")
 	}
-	if got := ctx.BytesConsumed(); got != retainedBytes {
-		t.Fatalf("context bytes after cleanup retry = %d, want repaired unrelated balance %d", got, retainedBytes)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after cleanup retry = %d, want 0", got)
 	}
 	if inner.closeCalls != 1 {
 		t.Fatalf("source Close calls = %d, want exactly one", inner.closeCalls)
