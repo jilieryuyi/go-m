@@ -2689,3 +2689,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Add Distinct/ProjectDistinct regression coverage for failed child cleanup, successful retry, and final reference release.
 - [ ] Add equivalent fault-injection coverage for Group and Join resource-owning variants.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning CI runner; inspect step logs before diagnosing failures.
+
+
+## P10-1979 — Join probe-source cleanup retry
+
+- [x] Add Join cleanup-pending state covering the left probe iterator and every independently owned retained-byte reservation.
+- [x] Preserve the left iterator after a failed Close and retry it on subsequent Close calls without repeating one-time state teardown.
+- [x] Detach a child after successful cleanup, while retaining the original source-close diagnostic for stable error reporting.
+- [x] Add fault-injection coverage for failed first Close, successful second Close, pending-state transition, and no third child Close.
+- [ ] Add a multi-resource failure test proving reservation refunds remain independent when multiple releases fail in the same Close attempt.
+- [ ] Audit other Join variants and run focused/full tests, race detector, and vet on a functioning runner.
