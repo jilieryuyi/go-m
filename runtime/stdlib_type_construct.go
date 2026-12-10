@@ -263,43 +263,56 @@ func valueTypeInferenceScratchBytes(fields int) (int64, error) {
 // the context-free semantic operation.
 func mergeInferredTypesWithContext(left, right semantic.Type, ctx *EvaluationContext) (semantic.Type, error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
-	bytes, err := inferredTypeMergeScratchBytes(left, right, ctx)
+	bytes, work, err := inferredTypeMergeResources(left, right, ctx)
 	if err != nil { return semantic.UnknownType(), err }
-	if err := ctx.consumeBytes(bytes); err != nil {
-		return semantic.UnknownType(), fmt.Errorf("type merge scratch: %w", err)
+	if err := ctx.consumeWorkAndBytes(work, bytes); err != nil {
+		return semantic.UnknownType(), fmt.Errorf("type merge resources: %w", err)
 	}
 	if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
 	return semantic.MergeTypes(left, right), nil
 }
 
-// inferredTypeMergeScratchBytes estimates the two input graphs, worklist
-// frames, and record/function output slots. Pointer-backed edges are visited
-// once so cyclic descriptors cannot make accounting itself loop forever.
-func inferredTypeMergeScratchBytes(left, right semantic.Type, ctx *EvaluationContext) (int64, error) {
+// inferredTypeMergeResources estimates temporary memory and computational work
+// for semantic composition. Pointer-backed edges are visited once so cyclic
+// descriptors cannot make accounting itself loop forever.
+func inferredTypeMergeResources(left, right semantic.Type, ctx *EvaluationContext) (bytes, work int64, err error) {
 	stack := []semantic.Type{left, right}
 	seen := make(map[*semantic.Type]struct{})
 	var nodes, slots int64
 	const maxInt64 = int64(1<<63 - 1)
 	for len(stack) > 0 {
-		if err := ctx.HostContext().Err(); err != nil { return 0, err }
+		if err := ctx.HostContext().Err(); err != nil { return 0, 0, err }
 		last := len(stack)-1
 		typ := stack[last]
 		stack = stack[:last]
 		nodes++
-		if nodes > maxInt64/96 { return 0, fmt.Errorf("type merge scratch size overflow") }
+		if nodes > maxInt64/96 { return 0, 0, fmt.Errorf("type merge resource size overflow") }
 		for _, child := range []*semantic.Type{typ.Item, typ.Row, typ.Return} {
 			if child == nil { continue }
 			if _, exists := seen[child]; exists { continue }
 			seen[child] = struct{}{}
 			stack = append(stack, *child)
 		}
-		slots += int64(len(typ.Fields)) + int64(len(typ.Parameters))
-		if slots > maxInt64/48 { return 0, fmt.Errorf("type merge scratch size overflow") }
+		fieldSlots, parameterSlots := int64(len(typ.Fields)), int64(len(typ.Parameters))
+		if fieldSlots > maxInt64-slots || parameterSlots > maxInt64-slots-fieldSlots {
+			return 0, 0, fmt.Errorf("type merge resource size overflow")
+		}
+		slots += fieldSlots + parameterSlots
+		if slots > maxInt64/48 { return 0, 0, fmt.Errorf("type merge resource size overflow") }
 		for _, field := range typ.Fields { stack = append(stack, field.Type) }
 		for _, parameter := range typ.Parameters { stack = append(stack, parameter.Type) }
 	}
-	if nodes*96 > maxInt64-slots*48 { return 0, fmt.Errorf("type merge scratch size overflow") }
-	return nodes*96 + slots*48, nil
+	if nodes*96 > maxInt64-slots*48 { return 0, 0, fmt.Errorf("type merge resource size overflow") }
+	bytes = nodes*96 + slots*48
+	// Wide record merges sort their field plan, so account for logarithmic
+	// comparison work in addition to visiting each node and slot.
+	logFactor := int64(1)
+	for n := slots + 1; n > 1; n = (n + 1) / 2 { logFactor++ }
+	if slots > 0 && logFactor > (maxInt64-nodes)/slots {
+		return 0, 0, fmt.Errorf("type merge work estimate overflow")
+	}
+	work = nodes + slots*logFactor
+	return bytes, work, nil
 }
 
 // mergeInferredTypes uses the same canonical common-supertype rules as table
