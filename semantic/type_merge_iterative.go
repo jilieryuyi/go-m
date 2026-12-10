@@ -115,14 +115,14 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 	plans := make([]mergeRecordFieldPlan, 0, len(left.Fields)+len(right.Fields))
 	children := make([]typeCompositionPair, 0)
 	rightIndex := make(map[string]int, len(right.Fields))
-	matchedRight := make([]bool, len(right.Fields))
+	matchedRight := make([]uint64, (len(right.Fields)+63)/64)
 	for index := range right.Fields {
 		rightIndex[right.Fields[index].Name] = index
 	}
 	for _, field := range left.Fields {
 		if rightFieldIndex, exists := rightIndex[field.Name]; exists {
 			other := right.Fields[rightFieldIndex]
-			matchedRight[rightFieldIndex] = true
+			matchedRight[rightFieldIndex/64] |= uint64(1) << uint(rightFieldIndex%64)
 			child := len(children)
 			children = append(children, typeCompositionPair{left: field.Type, right: other.Type})
 			plans = append(plans, mergeRecordFieldPlan{
@@ -138,11 +138,14 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 	// This keeps duplicate-field compatibility while avoiding a map lookup for
 	// each field in the output pass below.
 	for index, field := range right.Fields {
-		matchedRight[index] = matchedRight[rightIndex[field.Name]]
+		matchedIndex := rightIndex[field.Name]
+		if matchedRight[matchedIndex/64]&(uint64(1)<<uint(matchedIndex%64)) != 0 {
+			matchedRight[index/64] |= uint64(1) << uint(index%64)
+		}
 	}
 	for index, field := range right.Fields {
 		// Unmatched duplicate names are intentionally all preserved.
-		if !matchedRight[index] {
+		if matchedRight[index/64]&(uint64(1)<<uint(index%64)) == 0 {
 			plans = append(plans, mergeRecordFieldPlan{
 				name: field.Name, fixed: field.Type, child: -1, optional: true,
 			})
