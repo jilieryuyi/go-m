@@ -2598,3 +2598,8 @@ Added a two-token handoff test with a destination budget that can accept the fir
 ## P10-1968 — Terminal Group errors before retained-budget handoff
 
 Fixed `localGroupStreamingIterator.Next` so a committed terminal error is checked before attempting to recharge retained rows into the caller's evaluation context. Previously, a later undersized context could return `ErrEvaluationByteLimit` first, masking the terminal cause and delaying cleanup; a canceled context could similarly obscure the terminal state. The regression test supplies a terminal error plus a retained reservation owned by an earlier context, then calls `Next` with an undersized context. It verifies the original terminal error is reported, no bytes are charged to the new context, and cleanup refunds the original owner exactly once.
+
+
+## P10-1969 — Avoid retained-budget handoff to canceled Group consumers
+
+Adjusted `localGroupStreamingIterator.Next` to check the caller's host context before transferring a retained checkpoint into a different EvaluationContext. A canceled caller cannot consume the checkpoint; transferring first could needlessly move ownership, or let the destination budget error mask cancellation. The post-transfer cancellation check remains to cover cancellation racing with the transfer. Added a regression test proving a canceled retry leaves the reservation charged to its original owner, performs no source reads, and still releases that original charge on explicit Close.
