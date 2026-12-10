@@ -140,12 +140,12 @@ func (t *Table) GroupLazyWithComparer(keys []string, aggregations []TableAggrega
 
 // GroupLazyWithComparerAndContext accounts for the detached source-schema
 // snapshot and retained projected schema at lazy-plan construction time.
-func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, comparer Value) (*Table, error) {
+func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, comparer Value) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
-	defer staging.Release()
+	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group schema staging release: %w", cleanupErr)); result = nil } }()
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.Group input schema snapshot"); err != nil { return nil, err }
 	inputColumns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -250,12 +250,12 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 // GroupLocalStreamingWithContext snapshots the input schema before publishing
 // a streaming grouping plan, so iterator creation never performs an
 // unbudgeted schema copy after opening the source.
-func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys []string, aggregations []TableAggregation) (*Table, error) {
+func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys []string, aggregations []TableAggregation) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
-	defer staging.Release()
+	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupLocalStreaming schema staging release: %w", cleanupErr)); result = nil } }()
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
