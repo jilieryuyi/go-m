@@ -112,6 +112,12 @@ func prepareMergeFrame(left, right Type) (*Type, []typeCompositionPair, func([]T
 }
 
 func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
+	// For tiny records, a bounded linear scan is cheaper than allocating a
+	// hash index and match bitmap. The general path below remains preferable
+	// once either side grows beyond this small fixed threshold.
+	if len(left.Fields) <= 8 && len(right.Fields) <= 8 {
+		return prepareSmallRecordMerge(left, right)
+	}
 	plans := make([]mergeRecordFieldPlan, 0, len(left.Fields)+len(right.Fields))
 	children := make([]typeCompositionPair, 0)
 	rightIndex := make(map[string]int, len(right.Fields))
@@ -163,6 +169,64 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 			fields = append(fields, TypeField{
 				Name: plan.name, Type: fieldType, Optional: plan.optional,
 			})
+		}
+		return Type{Kind: TypeRecord, Fields: fields, Open: left.Open || right.Open}
+	}
+}
+
+
+// prepareSmallRecordMerge avoids auxiliary maps and bitmaps for tiny records.
+// It deliberately scans the right side backwards so shared duplicate names
+// retain the same last-occurrence-wins rule as the indexed implementation.
+func prepareSmallRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
+	plans := make([]mergeRecordFieldPlan, 0, len(left.Fields)+len(right.Fields))
+	children := make([]typeCompositionPair, 0)
+	for _, field := range left.Fields {
+		rightIndex := -1
+		for index := len(right.Fields)-1; index >= 0; index-- {
+			if right.Fields[index].Name == field.Name {
+				rightIndex = index
+				break
+			}
+		}
+		if rightIndex >= 0 {
+			other := right.Fields[rightIndex]
+			child := len(children)
+			children = append(children, typeCompositionPair{left: field.Type, right: other.Type})
+			plans = append(plans, mergeRecordFieldPlan{
+				name: field.Name, child: child, optional: field.Optional || other.Optional,
+			})
+		} else {
+			plans = append(plans, mergeRecordFieldPlan{
+				name: field.Name, fixed: field.Type, child: -1, optional: true,
+			})
+		}
+	}
+	for _, field := range right.Fields {
+		foundOnLeft := false
+		for _, leftField := range left.Fields {
+			if leftField.Name == field.Name {
+				foundOnLeft = true
+				break
+			}
+		}
+		if !foundOnLeft {
+			plans = append(plans, mergeRecordFieldPlan{
+				name: field.Name, fixed: field.Type, child: -1, optional: true,
+			})
+		}
+	}
+	slices.SortFunc(plans, func(left, right mergeRecordFieldPlan) int {
+		if left.name < right.name { return -1 }
+		if left.name > right.name { return 1 }
+		return 0
+	})
+	return nil, children, func(results []Type) Type {
+		fields := make([]TypeField, 0, len(plans))
+		for _, plan := range plans {
+			fieldType := plan.fixed
+			if plan.child >= 0 { fieldType = results[plan.child] }
+			fields = append(fields, TypeField{Name: plan.name, Type: fieldType, Optional: plan.optional})
 		}
 		return Type{Kind: TypeRecord, Fields: fields, Open: left.Open || right.Open}
 	}
