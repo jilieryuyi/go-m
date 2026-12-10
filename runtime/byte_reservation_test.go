@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -417,5 +418,45 @@ func TestRetainedByteReservationOppositeTransfersAreDeadlockFreeAndConserved(t *
 		if got := right.BytesConsumed(); got != 0 {
 			t.Fatalf("round %d right usage after release = %d, want 0", round, got)
 		}
+	}
+}
+
+
+func TestReleaseReservationAndJoinPreservesTokenForRetry(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 64)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(24); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(24) {
+		t.Fatal("failed to arrange an inconsistent aggregate balance")
+	}
+
+	originalErr := errors.New("conversion failed")
+	resultErr := originalErr
+	releaseReservationAndJoin(reservation, "conversion reservation cleanup", &resultErr)
+	if !errors.Is(resultErr, originalErr) {
+		t.Fatalf("joined error %v does not preserve original error", resultErr)
+	}
+	if !strings.Contains(resultErr.Error(), "conversion reservation cleanup") {
+		t.Fatalf("joined error %v does not report cleanup failure", resultErr)
+	}
+	if reservation.Bytes() != 24 || reservation.Context() != ctx {
+		t.Fatal("failed cleanup discarded reservation ownership")
+	}
+
+	if err := ctx.consumeBytes(24); err != nil {
+		t.Fatalf("repair aggregate balance: %v", err)
+	}
+	resultErr = nil
+	releaseReservationAndJoin(reservation, "conversion reservation retry", &resultErr)
+	if resultErr != nil {
+		t.Fatalf("cleanup retry returned error: %v", resultErr)
+	}
+	if reservation.Bytes() != 0 || reservation.Context() != nil {
+		t.Fatal("successful cleanup retry did not release token")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context usage after cleanup retry = %d, want 0", got)
 	}
 }
