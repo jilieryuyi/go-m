@@ -47,7 +47,12 @@ func (r *retainedByteReservation) Transfer(context *EvaluationContext) error {
 	if r.context == context { return nil }
 	if r.bytes > 0 {
 		if err := context.consumeBytes(r.bytes); err != nil { return err }
-		if r.context != nil { r.context.releaseBytes(r.bytes) }
+		if r.context != nil && !r.context.releaseBytes(r.bytes) {
+			// The destination was charged first. Roll it back if the source
+			// could not refund this token, preserving the original owner.
+			context.releaseBytes(r.bytes)
+			return fmt.Errorf("retained byte reservation source balance is inconsistent")
+		}
 	}
 	r.context = context
 	return nil
@@ -67,7 +72,9 @@ func (r *retainedByteReservation) ReleaseBytes(bytes int64) error {
 		return fmt.Errorf("retained reservation release %d exceeds owned bytes %d", bytes, r.bytes)
 	}
 	if r.context == nil { return ErrEvaluationByteLimit }
-	r.context.releaseBytes(bytes)
+	if !r.context.releaseBytes(bytes) {
+		return fmt.Errorf("evaluation context byte balance is smaller than retained reservation refund")
+	}
 	r.bytes -= bytes
 	return nil
 }
@@ -120,8 +127,12 @@ func (r *retainedByteReservation) Release() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.released { return }
+	if r.context != nil && r.bytes > 0 && !r.context.releaseBytes(r.bytes) {
+		// Keep the token live and intact: the caller may retry after the
+		// aggregate accounting inconsistency has been repaired.
+		return
+	}
 	r.released = true
-	if r.context != nil && r.bytes > 0 { r.context.releaseBytes(r.bytes) }
 	r.bytes = 0
 	r.context = nil
 }
