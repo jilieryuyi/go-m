@@ -364,7 +364,8 @@ func TestFusedDistinctFailurePreservesRetryableChildCleanupError(t *testing.T) {
 			if child.calls != 1 {
 				t.Fatalf("child Close calls=%d, want 1", child.calls)
 			}
-			if retryErr := iterator.Close(); !errors.Is(retryErr, operationErr) {
+			retryErr := iterator.Close()
+			if !errors.Is(retryErr, operationErr) {
 				t.Fatalf("retry Close=%v, want preserved operation error", retryErr)
 			}
 			if errors.Is(retryErr, childErr) {
