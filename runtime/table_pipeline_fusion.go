@@ -45,7 +45,7 @@ func (it *filterProjectDistinctTableIterator) resetPending() {
 }
 func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr) }
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -205,7 +205,7 @@ func (it *filterThenProjectDistinctTableIterator) resetPending() {
 }
 func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr) }
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
