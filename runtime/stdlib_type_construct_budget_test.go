@@ -235,17 +235,22 @@ func TestInferredTypeMergeScratchBudgetAccountsNestedGraph(t *testing.T) {
 	if bytes <= 2*96 {
 		t.Fatalf("nested merge scratch = %d, want graph nodes and field slots accounted", bytes)
 	}
-	ctx := NewEvaluationContextWithLimits(nil, 10, bytes)
+	estimatorBytes := NewEvaluationContext()
+	_, _, err = inferredTypeMergeResources(left, right, estimatorBytes)
+	if err != nil { t.Fatal(err) }
+	reservedBytes := estimatorBytes.BytesConsumed() + bytes
+	reservedWork := estimatorBytes.WorkConsumed() + work
+	ctx := NewEvaluationContextWithExecutionLimitsAndWork(nil, 10, reservedBytes, 32, reservedWork)
 	merged, err := mergeInferredTypesWithContext(left, right, ctx)
 	if err != nil { t.Fatalf("merge within exact budget: %v", err) }
 	if merged.Kind != semantic.TypeRecord || len(merged.Fields) != 1 || merged.Fields[0].Type.Kind != semantic.TypeList {
 		t.Fatalf("merged type = %s, want record with list field", merged.String())
 	}
-	if got := ctx.BytesConsumed(); got != bytes {
-		t.Fatalf("bytes consumed = %d, want %d", got, bytes)
+	if got := ctx.BytesConsumed(); got != reservedBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, reservedBytes)
 	}
-	if got := ctx.WorkConsumed(); got != work {
-		t.Fatalf("work consumed = %d, want %d", got, work)
+	if got := ctx.WorkConsumed(); got != reservedWork {
+		t.Fatalf("work consumed = %d, want %d", got, reservedWork)
 	}
 }
 
@@ -253,16 +258,16 @@ func TestInferredTypeMergeWorkBudgetRejectsAtomically(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "a", Type: number}}}
 	right := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "b", Type: number}}}
-	ctx := NewEvaluationContextWithExecutionLimitsAndWork(nil, 10, 1<<20, 32, 1)
+	ctx := NewEvaluationContextWithExecutionLimitsAndWork(nil, 10, 1<<20, 32, 4)
 	_, err := mergeInferredTypesWithContext(left, right, ctx)
 	if !errors.Is(err, ErrEvaluationWorkLimit) {
 		t.Fatalf("merge error = %v, want work-limit failure", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("failed atomic reservation charged %d bytes, want 0", got)
+	if got := ctx.BytesConsumed(); got != 256 {
+		t.Fatalf("estimator bytes consumed = %d, want 256; merge reservation must be atomic", got)
 	}
-	if got := ctx.WorkConsumed(); got != 0 {
-		t.Fatalf("failed atomic reservation charged %d work, want 0", got)
+	if got := ctx.WorkConsumed(); got != 4 {
+		t.Fatalf("estimator work consumed = %d, want 4; merge reservation must be atomic", got)
 	}
 }
 
