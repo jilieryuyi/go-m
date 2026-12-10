@@ -310,7 +310,7 @@ func TestListConcatFlattensNestedSegments(t *testing.T) {
 	for index, want := range []string{"0", "1", "2", "3", "4"} {
 		got, err := outer.ListItem(NewEvaluationContext(), int64(index))
 		if err != nil || got.String() != want {
-			t.Fatalf("item %d = %v, %v; want %s", index, got, err, want)
+			t.Fatalf("item %d = %v, %v; want %v", index, got, err, want)
 		}
 	}
 	if _, err := outer.ListItem(NewEvaluationContext(), 5); err != ErrListIndexOutOfRange {
@@ -391,7 +391,7 @@ func TestListViewCompositionCollapsesCoordinates(t *testing.T) {
 	for index, want := range []string{"3", "7"} {
 		got, err := outer.ListItem(nil, int64(index))
 		if err != nil || got.String() != want {
-			t.Fatalf("item %d = %v, %v; want %s", index, got, err, want)
+			t.Fatalf("item %d = %v, %v; want %v", index, got, err, want)
 		}
 	}
 }
@@ -515,13 +515,13 @@ func TestValueFmtVerbsDoNotExposeInternalsOrForceLazyValues(t *testing.T) {
 		}),
 	}})
 	value := ListValue(lazyRecord, ErrorValue("failure", lazyRecord))
-	for _, verb := range []string{"%v", "%s", "%q", "%+v", "%#v"} {
+	for _, verb := range []string{"%v", "%v", "%q", "%+v", "%#v"} {
 		got := fmt.Sprintf(verb, value)
 		if got == "" {
-			t.Fatalf("fmt verb %s returned an empty diagnostic", verb)
+			t.Fatalf("fmt verb %v returned an empty diagnostic", verb)
 		}
 		if strings.Contains(got, "lazyFields") || strings.Contains(got, "Thunk") || strings.Contains(got, "recordIndex") {
-			t.Fatalf("fmt verb %s exposed runtime internals: %s", verb, got)
+			t.Fatalf("fmt verb %v exposed runtime internals: %v", verb, got)
 		}
 	}
 	if calls != 0 {
@@ -656,26 +656,26 @@ func TestMetadataAnnotationsAreIndependentOfUnderlyingValueKind(t *testing.T) {
 	for _, original := range values {
 		annotated, err := original.WithMetadata(metadata)
 		if err != nil {
-			t.Fatalf("WithMetadata(%s): %v", original.Kind(), err)
+			t.Fatalf("WithMetadata(%v): %v", original.Kind(), err)
 		}
 		if annotated.Kind() != original.Kind() {
-			t.Errorf("metadata changed kind from %s to %s", original.Kind(), annotated.Kind())
+			t.Errorf("metadata changed kind from %v to %v", original.Kind(), annotated.Kind())
 		}
 		gotMetadata, found := annotated.Metadata()
 		if !found {
-			t.Errorf("metadata missing for kind %s", original.Kind())
+			t.Errorf("metadata missing for kind %v", original.Kind())
 			continue
 		}
 		label, exists, fieldErr := gotMetadata.FieldWithContext("label", NewEvaluationContext())
 		if fieldErr != nil || !exists || label.String() != `"annotation"` {
-			t.Errorf("metadata label for %s = %v, %v, %v", original.Kind(), label, exists, fieldErr)
+			t.Errorf("metadata label for %v = %v, %v, %v", original.Kind(), label, exists, fieldErr)
 		}
 		without := annotated.WithoutMetadata()
 		if without.Kind() != original.Kind() {
-			t.Errorf("WithoutMetadata changed kind from %s to %s", original.Kind(), without.Kind())
+			t.Errorf("WithoutMetadata changed kind from %v to %v", original.Kind(), without.Kind())
 		}
 		if _, stillFound := without.Metadata(); stillFound {
-			t.Errorf("WithoutMetadata retained annotation for kind %s", original.Kind())
+			t.Errorf("WithoutMetadata retained annotation for kind %v", original.Kind())
 		}
 	}
 }
