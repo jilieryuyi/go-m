@@ -1338,3 +1338,10 @@ Validation is pending CI. No local Go test/race/vet/fuzz pass is claimed.
 Added a mixed-outcome regression for the two independent Table iterators owned by a structural Equality frame. One child reports an error after cleanup is complete while the other reports retryable pending cleanup. The test verifies immediate detachment of the completed child, retention of the pending child and frame reservation, successful retry of only the pending child, exact byte refund, and idempotent repeated Close. The runtime helper already implements the required ownership semantics, so this batch adds regression coverage rather than changing runtime behavior.
 
 Validation: committed to `main`; no local Go test/race/vet/fuzz execution is available in this workflow. CI status remains unconfirmed until a workflow run or check result is observed.
+
+
+## P10-2047 — Equality cleanup across nested frames
+
+Added a multi-frame structural Equality cleanup regression. Two independent pending frames each retain a table iterator and share the state's retained-byte reservation. The test verifies that one Close visits both frames and preserves both ownership handles and the complete reservation after both failures; a subsequent Close retries both children, clears the entire stack, refunds the exact retained bytes, and remains idempotent. The audited Close implementation already walks all pending frames, so this pass adds regression coverage rather than changing runtime behavior.
+
+Validation: committed to `main`; Go tests, race, and vet have not been executed in this workflow. CI status must be checked before claiming validation.
