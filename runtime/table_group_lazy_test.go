@@ -893,3 +893,14 @@ func TestGroupCloseRetriesPendingCandidateEqualityCleanup(t *testing.T) {
 		t.Fatal("Group retained candidate equality state after cleanup completed")
 	}
 }
+
+func TestGroupCleanupPendingIncludesCandidateEquality(t *testing.T) {
+	cursor := &retryableGroupEqualityCursor{pending: true}
+	iterator := &localGroupStreamingIterator{
+		closed: true,
+		candidateEquality: &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: cursor}}},
+	}
+	if !iterator.tableIteratorCleanupPending() {
+		t.Fatal("Group did not report pending nested equality cleanup")
+	}
+}
