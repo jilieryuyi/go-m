@@ -1,3 +1,5 @@
+P10-2105/P10-2106 validation refresh: run `48662580631` failed all five jobs before runner assignment (`runner_id=0`, zero steps). No Go tests, vet, or race detector ran. Temporal runtime integration now also includes primitive type checks and table-column conversion; validation remains pending.
+
 P10-2106 CI follow-up: run 48662387772 failed all five jobs before runner assignment (runner_id=0, zero steps). Go tests and analysis did not start; no source-level result is available. Details: docs/P10-2106.md.
 
 P10-2106: Table.TransformColumnTypes now accepts date, time, datetime, and datetimezone primitive targets. Text parsing reuses deterministic temporal parsers and culture selection; nullable values and lazy source iteration are preserved. Details: docs/P10-2106.md.
