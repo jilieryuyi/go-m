@@ -1,0 +1,130 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+	"strings"
+	"time"
+)
+
+func temporalFormatLayout(format string, kind TemporalKind) string {
+	tokens := []struct{ token, layout string }{
+		{"yyyy","2006"},{"yyy","2006"},{"yy","06"},
+		{"MMMM","January"},{"MMM","Jan"},{"MM","01"},{"M","1"},
+		{"dd","02"},{"d","2"},{"HH","15"},{"H","15"},
+		{"hh","03"},{"h","3"},{"mm","04"},{"m","4"},
+		{"ss","05"},{"s","5"},{"fffffff","0000000"},{"ffffff","000000"},{"fffff","00000"},{"ffff","0000"},{"fff","000"},{"ff","00"},{"f","0"},
+		{"zzz","-07:00"},{"zz","-07"},{"z","-7"},
+	}
+	var b strings.Builder
+	for i:=0;i<len(format); {
+		if format[i]=='\'' || format[i]=='"' {
+			quote:=format[i]; i++; for i<len(format) && format[i]!=quote { b.WriteByte(format[i]); i++ }; if i<len(format){i++}; continue
+		}
+		matched:=false
+		for _, item:=range tokens {
+			if strings.HasPrefix(format[i:],item.token) {
+				layout:=item.layout
+				if (item.token=="M" || item.token=="MM" || item.token=="MMM" || item.token=="MMMM") && kind==TemporalTime { layout=item.token }
+				if (item.token=="m" || item.token=="mm") && kind!=TemporalTime { layout=item.token }
+				if (strings.HasPrefix(item.token,"z")) && kind!=TemporalDateTimeZone { layout=item.token }
+				b.WriteString(layout); i+=len(item.token); matched=true; break
+			}
+		}
+		if !matched { b.WriteByte(format[i]); i++ }
+	}
+	return b.String()
+}
+
+func formatTemporal(value Temporal, format, culture string) (string,error) {
+	if !value.IsValid(){return "",ErrTypeMismatch}
+	t,_:=value.Time()
+	if format=="" {
+		switch value.Kind(){
+		case TemporalDate:
+			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006"),nil;case "fr","fr-fr":return t.Format("02/01/2006"),nil}
+		case TemporalDateTime:
+			switch strings.ToLower(strings.ReplaceAll(culture,"_","-")) {case "de","de-de":return t.Format("02.01.2006 15:04:05"),nil;case "fr","fr-fr":return t.Format("02/01/2006 15:04:05"),nil}
+		}
+		return value.String(),nil
+	}
+	return t.Format(temporalFormatLayout(format,value.Kind())),nil
+}
+
+func durationFromValue(value Value) (Duration,error) {
+	if d,ok:=value.Duration();ok{return d,nil}
+	if n,ok:=value.Number();ok{return DurationFromSeconds(new(big.Rat).Mul(n,big.NewRat(86400,1)))}
+	if text,ok:=value.Text();ok{return ParseDurationText(text)}
+	return Duration{},fmt.Errorf("%w: cannot convert kind %d to duration",ErrTypeMismatch,value.Kind())
+}
+
+func durationComponent(value Duration, unit int64) *big.Rat {
+	seconds,_:=value.Seconds()
+	if unit==86400 || unit==3600 || unit==60 {
+		q:=new(big.Int).Quo(seconds.Num(),new(big.Int).Mul(seconds.Denom(),big.NewInt(unit)))
+		return new(big.Rat).SetInt(q)
+	}
+	whole:=new(big.Int).Quo(seconds.Num(),seconds.Denom())
+	rest:=new(big.Int).Mod(whole,big.NewInt(unit))
+	fraction:=new(big.Rat).Sub(seconds,new(big.Rat).SetInt(whole))
+	return new(big.Rat).Add(new(big.Rat).SetInt(rest),fraction)
+}
+
+func temporalStandardLibraryModules() map[string][]*NativeFunction {
+	formatFn:=func(name string, kind TemporalKind) *NativeFunction {
+		return stdlibFunctionWithOptional(name,[]string{"value","format","culture"},[]int{1,2},func(a []Value,_ *EvaluationContext)(Value,error){
+			t,ok:=a[0].Temporal(); if !ok || t.Kind()!=kind{return Value{},fmt.Errorf("%s: expected temporal kind %d",name,kind)}
+			format,culture:="",""
+			if len(a)>1 && a[1].Kind()!=KindNull { format,ok=a[1].Text();if !ok{return Value{},fmt.Errorf("%s: format must be text or null",name)} }
+			if len(a)>2 && a[2].Kind()!=KindNull { culture,ok=a[2].Text();if !ok{return Value{},fmt.Errorf("%s: culture must be text or null",name)} }
+			text,err:=formatTemporal(t,format,culture);if err!=nil{return Value{},err};return TextValue(text),nil
+		})
+	}
+	dateAdd:=func(name string, unit string)*NativeFunction{
+		return stdlibFunction(name,[]string{"date","amount"},nil,func(a []Value,_ *EvaluationContext)(Value,error){
+			t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDate{return Value{},ErrTypeMismatch}
+			n,ok:=a[1].Number();if !ok||!n.IsInt()||!n.Num().IsInt64(){return Value{},fmt.Errorf("%s amount must be an int64 integer",name)}
+			base,_:=t.Time(); amount:=int(n.Num().Int64())
+			switch unit {case "days":base=base.AddDate(0,0,amount);case "months":base=base.AddDate(0,amount,0);case "years":base=base.AddDate(amount,0,0)}
+			result,err:=NewDate(base.Year(),base.Month(),base.Day());if err!=nil{return Value{},err};return TemporalValue(result)
+		})
+	}
+	addZone:=stdlibFunctionWithOptional("DateTime.AddZone",[]string{"datetime","hours","minutes"},[]int{2},func(a []Value,_ *EvaluationContext)(Value,error){
+		t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDateTime{return Value{},ErrTypeMismatch}
+		h,ok:=a[1].Number();if !ok||!h.IsInt()||!h.Num().IsInt64(){return Value{},fmt.Errorf("DateTime.AddZone hours must be integer")}
+		minutes:=int64(0);if len(a)>2&&a[2].Kind()!=KindNull{m,mok:=a[2].Number();if !mok||!m.IsInt()||!m.Num().IsInt64(){return Value{},fmt.Errorf("DateTime.AddZone minutes must be integer")};minutes=m.Num().Int64()}
+		offset:=h.Num().Int64()*3600+minutes*60;if offset < -14*3600 || offset > 14*3600{return Value{},fmt.Errorf("DateTime.AddZone offset must be within ±14 hours")}
+		base,_:=t.Time();zoned:=time.Date(base.Year(),base.Month(),base.Day(),base.Hour(),base.Minute(),base.Second(),base.Nanosecond(),time.FixedZone("",int(offset)))
+		result,err:=NewDateTimeZone(zoned);if err!=nil{return Value{},err};return TemporalValue(result)
+	})
+	removeZone:=stdlibFunction("DateTimeZone.RemoveZone",[]string{"datetimezone"},nil,func(a []Value,_ *EvaluationContext)(Value,error){
+		t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch};base,_:=t.Time();result,err:=NewDateTime(base);if err!=nil{return Value{},err};return TemporalValue(result)
+	})
+	switchZone:=stdlibFunctionWithOptional("DateTimeZone.SwitchZone",[]string{"datetimezone","hours","minutes"},[]int{2},func(a []Value,_ *EvaluationContext)(Value,error){
+		t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
+		h,ok:=a[1].Number();if !ok||!h.IsInt()||!h.Num().IsInt64(){return Value{},fmt.Errorf("DateTimeZone.SwitchZone hours must be integer")}
+		minutes:=int64(0);if len(a)>2&&a[2].Kind()!=KindNull{m,mok:=a[2].Number();if !mok||!m.IsInt()||!m.Num().IsInt64(){return Value{},fmt.Errorf("DateTimeZone.SwitchZone minutes must be integer")};minutes=m.Num().Int64()}
+		offset:=h.Num().Int64()*3600+minutes*60;if offset < -14*3600 || offset > 14*3600{return Value{},fmt.Errorf("DateTimeZone.SwitchZone offset must be within ±14 hours")}
+		base,_:=t.Time();shifted:=base.In(time.FixedZone("",int(offset)));result,err:=NewDateTimeZone(shifted);if err!=nil{return Value{},err};return TemporalValue(result)
+	})
+	durationFunctions:=[]*NativeFunction{
+		stdlibFunction("Duration.FromText",[]string{"text"},nil,func(a []Value,_ *EvaluationContext)(Value,error){text,ok:=a[0].Text();if !ok{return Value{},ErrTypeMismatch};d,err:=ParseDurationText(text);if err!=nil{return Value{},err};return DurationValue(d)}),
+		stdlibFunction("Duration.From",[]string{"value"},nil,func(a []Value,_ *EvaluationContext)(Value,error){if a[0].Kind()==KindNull{return NullValue(),nil};d,err:=durationFromValue(a[0]);if err!=nil{return Value{},err};return DurationValue(d)}),
+		stdlibFunction("Duration.ToText",[]string{"duration"},nil,func(a []Value,_ *EvaluationContext)(Value,error){d,ok:=a[0].Duration();if !ok{return Value{},ErrTypeMismatch};return TextValue(d.String()),nil}),
+	}
+	for _,item:=range []struct{name string;unit int64}{{"Days",86400},{"Hours",3600},{"Minutes",60},{"Seconds",1}}{
+		item:=item
+		durationFunctions=append(durationFunctions,stdlibFunction("Duration."+item.name,[]string{"duration"},nil,func(a []Value,_ *EvaluationContext)(Value,error){d,ok:=a[0].Duration();if !ok{return Value{},ErrTypeMismatch};return NumberValue(durationComponent(d,item.unit)),nil}))
+	}
+	for _,item:=range []struct{name string;unit int64}{{"TotalDays",86400},{"TotalHours",3600},{"TotalMinutes",60},{"TotalSeconds",1}}{
+		item:=item
+		durationFunctions=append(durationFunctions,stdlibFunction("Duration."+item.name,[]string{"duration"},nil,func(a []Value,_ *EvaluationContext)(Value,error){d,ok:=a[0].Duration();if !ok{return Value{},ErrTypeMismatch};seconds,_:=d.Seconds();return NumberValue(new(big.Rat).Quo(seconds,big.NewRat(item.unit,1))),nil}))
+	}
+	return map[string][]*NativeFunction{
+		"Date":{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")},
+		"Time":{formatFn("Time.ToText",TemporalTime)},
+		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone},
+		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone},
+		"Duration":durationFunctions,
+	}
+}
