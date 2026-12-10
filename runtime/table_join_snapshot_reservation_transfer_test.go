@@ -84,3 +84,49 @@ func TestStreamJoinBuildSnapshotReservationTransfersAcrossRetry(t *testing.T) {
 			first.BytesConsumed(), retry.BytesConsumed())
 	}
 }
+
+
+// P10-1970: initialize is an internal entry point as well as part of Next.
+// It must not transfer an already-retained snapshot into a context that was
+// canceled before initialization began.
+func TestStreamJoinInitializeDoesNotTransferSnapshotToCanceledContext(t *testing.T) {
+	owner := NewEvaluationContext()
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(48); err != nil {
+		t.Fatalf("Reserve snapshot: %v", err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	canceled := NewEvaluationContextWithContext(host)
+	snapshot := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	}}
+	iterator := &streamJoinIterator{
+		materializedRight: snapshot,
+		materializedRightReservation: reservation,
+		left: &sliceTableIterator{},
+		leftKeys: []string{"id"},
+		rightKeys: []string{"key"},
+		kind: JoinKindInner,
+	}
+	if err := iterator.initialize(canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("initialize error=%v, want context.Canceled", err)
+	}
+	if reservation.Context() != owner || reservation.Bytes() != 48 {
+		t.Fatalf("snapshot owner=%p bytes=%d, want original owner/48", reservation.Context(), reservation.Bytes())
+	}
+	if owner.BytesConsumed() != 48 || canceled.BytesConsumed() != 0 {
+		t.Fatalf("balances after canceled initialize: owner=%d canceled=%d, want 48/0",
+			owner.BytesConsumed(), canceled.BytesConsumed())
+	}
+	if iterator.initialized || iterator.indexReservation != nil || iterator.matchTrackingReservation != nil {
+		t.Fatal("canceled initialize published index or match-tracking state")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if owner.BytesConsumed() != 0 || reservation.Context() != nil {
+		t.Fatalf("Close did not release original snapshot owner: bytes=%d owner=%p",
+			owner.BytesConsumed(), reservation.Context())
+	}
+}
