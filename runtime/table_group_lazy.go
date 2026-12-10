@@ -503,18 +503,24 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	// been published. A charged lookahead candidate and its key vector belong
 	// to the next group and remain reserved; refund only this group's rows and keys.
 	if it.retainedReservation != nil && (len(it.activeRows) > 0 || it.activeKeyBytes > 0) {
-		released, sizeErr := tableRetainedRowBytes(len(it.activeRows))
-		if sizeErr == nil { released, sizeErr = addIncrementalGroupReservationBytes(released, it.activeKeyBytes) }
-		if sizeErr == nil {
-			if err := it.retainedReservation.ReleaseBytes(released); err == nil && it.retainedReservation.Bytes() == 0 {
-				if releaseErr := it.retainedReservation.Release(); releaseErr == nil {
-					it.retainedReservation = nil
-				}
+		released, cleanupErr := tableRetainedRowBytes(len(it.activeRows))
+		if cleanupErr == nil {
+			released, cleanupErr = addIncrementalGroupReservationBytes(released, it.activeKeyBytes)
+		}
+		if cleanupErr == nil {
+			cleanupErr = it.retainedReservation.ReleaseBytes(released)
+		}
+		if cleanupErr == nil && it.retainedReservation.Bytes() == 0 {
+			cleanupErr = it.retainedReservation.Release()
+			if cleanupErr == nil {
+				it.retainedReservation = nil
 			}
 		}
-		if sizeErr != nil {
-			// Keep the reservation intact if the deterministic estimate cannot
-			// be represented; Close will still release the complete token.
+		if cleanupErr != nil {
+			// The completed output row is still returned by this Next call.
+			// Surface the cleanup failure on the next call, where Close can
+			// retry the retained token without losing the already-published row.
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("group completed reservation release: %w", cleanupErr))
 		}
 	}
 	it.active = false
@@ -591,6 +597,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		}
 		it.terminalErr = resultErr
 	}()
+	if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.done {
 		if closeErr := it.Close(); closeErr != nil {
@@ -677,7 +684,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// EOF is already known: release the source before returning the final
 		// group. A close failure is reported on the following Next/Close so the
 		// successfully computed final row is not lost.
-		it.terminalErr = it.Close()
+		it.terminalErr = errors.Join(it.terminalErr, it.Close())
 	}
 	return result, true, nil
 }
