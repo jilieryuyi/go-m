@@ -299,3 +299,51 @@ func TestStreamJoinRightTailReleasesBuildAndMatchTrackingAfterLastRow(t *testing
 		t.Fatalf("bytes after Close=%d, want escaped output charges %d", got, want)
 	}
 }
+
+
+// P10-1972: RightOuter initialization admits match tracking before the hash
+// index. If the later index admission fails, the local match-tracking token
+// must be refunded while the completed build snapshot remains retryable.
+func TestStreamJoinIndexAdmissionFailureRollsBackMatchTrackingReservation(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(10)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindRightOuter)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	// The one-row build snapshot is 88 bytes. A 100-byte budget admits the
+	// snapshot and right-match bitmap, but not the subsequent 64-byte index.
+	first := NewEvaluationContextWithLimits(nil, 100, 100)
+	if _, ok, got := iterator.Next(first); ok || !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want transient hash-index admission failure", ok, got)
+	}
+	if got := first.BytesConsumed(); got != 88 {
+		t.Fatalf("first context retained %d bytes after rollback, want only 88-byte build snapshot", got)
+	}
+
+	// A fresh context can rebuild the local index from the retained snapshot.
+	// The source is not reopened and the prior context is fully refunded.
+	retry := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	row, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want unmatched right-tail row", ok, err)
+	}
+	if value, found, fieldErr := row.FieldWithContext("key", retry); fieldErr != nil || !found || value.String() != "10" {
+		t.Fatalf("right-tail key=(%v, found=%v, err=%v), want 10", value, found, fieldErr)
+	}
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained %d bytes after successful retry, want 0", got)
+	}
+	if retry.BytesConsumed() <= 88 {
+		t.Fatalf("retry context retained %d bytes, want snapshot plus index/match tracking/output", retry.BytesConsumed())
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("first context bytes after Close=%d, want 0", got)
+	}
+}
