@@ -1114,7 +1114,7 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"DateTimeZone.ZoneMinutes": {[]string{"datetimezone"}, "number"},
 		"DateTimeZone.ToUtc": {[]string{"datetimezone"}, "datetimezone"},
 		"DateTimeZone.ToLocal": {[]string{"datetimezone"}, "datetimezone"},
-		"Date.AddWeeks": {[]string{"date", "number"}, "date"},
+		"Date.AddWeeks": {[]string{"any", "number"}, "any"},
 		"Date.StartOfWeek": {[]string{"any", "any"}, "any"},
 		"Date.EndOfWeek": {[]string{"any", "any"}, "any"},
 		"Date.StartOfQuarter": {[]string{"any"}, "any"},
