@@ -2278,3 +2278,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P10-2047 — Equality cleanup across nested frames](docs/P10-2047.md)
 
 - [P10-2048 — Abandon canceled nested Table equality safely](docs/P10-2048.md)
+
+- [P10-2049 — Nested List/Table equality abandonment](docs/P10-2049.md)
