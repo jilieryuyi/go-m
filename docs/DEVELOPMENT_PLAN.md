@@ -2537,3 +2537,8 @@ Follow-up review found that clearing terminalErr after a successful Distinct res
 ## P10-1958 — Ordinary and Project→Distinct cleanup terminal state
 
 Extended the retryable-cleanup terminal-state fix beyond the two Filter/Project/Distinct fused iterators. Ordinary Distinct and Project→Distinct previously returned normal EOF from Next after an explicit Close whose retained-byte reservation refund failed. Both now cache cleanup-only failures as terminal errors and clear only those errors after a successful refund retry; permanent execution/source-close errors remain intact. Regression tests cover Next after failed Close and Next after successful retry, while preserving exactly-once upstream Close. GitHub Actions validation is pending; no local Go test execution is claimed.
+
+
+## P10-1958 follow-up — repeated refund failures
+
+Hardened cleanup-state classification for repeated Close attempts. A second (or later) failed reservation refund must not turn a cleanup-only terminal error into a permanent execution error, while a prior source/predicate terminal error must never be reclassified as cleanup-only. Applied the monotonic classification rule to ordinary Distinct, Project→Distinct, and both Filter/Project/Distinct fused iterators. Regression tests now inject two consecutive failed refunds before repairing the ledger, and verify Next continues to surface the cleanup error until the successful retry returns the iterator to EOF.
