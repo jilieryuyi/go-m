@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -67,7 +68,7 @@ func TestProjectFilterCloseRetriesFailedWorkingSetCleanup(t *testing.T) {
 	iterator := &projectFilterTableIterator{inner: inner, workingSet: workingSet}
 
 	firstErr := iterator.Close()
-	if firstErr == nil || !strings.Contains(firstErr.Error(), "close cleanup") {
+	if firstErr == nil || !errors.Is(firstErr, ErrTableWorkingSetCleanup) || !strings.Contains(firstErr.Error(), "close cleanup") {
 		t.Fatalf("first Close() = %v, want working-set cleanup error", firstErr)
 	}
 	if !iterator.closed || iterator.workingSet != workingSet {
@@ -89,5 +90,40 @@ func TestProjectFilterCloseRetriesFailedWorkingSetCleanup(t *testing.T) {
 	}
 	if inner.closeCalls != 1 {
 		t.Fatalf("upstream Close calls after retry = %d, want 1", inner.closeCalls)
+	}
+}
+
+
+func TestFilterProjectCloseReportsRetryableWorkingSetCleanupSentinel(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := newTableWorkingSet(ctx)
+	if err := workingSet.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(64) {
+		t.Fatal("failed to inject byte-accounting inconsistency")
+	}
+	inner := &matchingRowsTestIterator{}
+	iterator := &filterProjectTableIterator{inner: inner, workingSet: workingSet}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !errors.Is(firstErr, ErrTableWorkingSetCleanup) {
+		t.Fatalf("first Close=%v, want ErrTableWorkingSetCleanup", firstErr)
+	}
+	if iterator.workingSet != workingSet || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("failed refund lost the working-set owner")
+	}
+
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("repair byte accounting: %v", err)
+	}
+	if err := iterator.Close(); errors.Is(err, ErrTableWorkingSetCleanup) {
+		t.Fatalf("successful retry retained active cleanup sentinel: %v", err)
+	}
+	if iterator.workingSet != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful retry retained cleanup ownership")
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls=%d, want 1", inner.closeCalls)
 	}
 }
