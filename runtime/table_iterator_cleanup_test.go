@@ -521,3 +521,85 @@ func TestStreamJoinCloseRecoversChildAndReservationIndependently(t *testing.T) {
 		t.Fatal("terminal Close changed the already-released reservation")
 	}
 }
+
+
+package runtime
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+// P10-2016 guards the failure path shared by non-fused iterator wrappers:
+// finish must return a retryable child cleanup error from the first Close
+// attempt, while a later successful Close must clear that transient cause.
+func TestIteratorFinishPreservesRetryableChildCleanupErrors(t *testing.T) {
+	operationErr := errors.New("P10-2016 operation failure")
+	childErr := errors.New("P10-2016 child cleanup failure")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+		finish func(TableRowIterator, error) error
+	}{
+		{
+			name: "filter-project",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &filterProjectTableIterator{inner: child}
+			},
+			finish: func(iterator TableRowIterator, err error) error {
+				return iterator.(*filterProjectTableIterator).finish(err)
+			},
+		},
+		{
+			name: "transform",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &transformTableIterator{inner: child, label: "P10-2016"}
+			},
+			finish: func(iterator TableRowIterator, err error) error {
+				return iterator.(*transformTableIterator).finish(err)
+			},
+		},
+		{
+			name: "distinct",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &distinctTableIterator{inner: child}
+			},
+			finish: func(iterator TableRowIterator, err error) error {
+				return iterator.(*distinctTableIterator).finish(err)
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p1988FusionRetryCloseIterator{failures: 1, cause: childErr}
+			iterator := builder.build(child)
+			got := builder.finish(iterator, operationErr)
+			for _, cause := range []error{operationErr, childErr} {
+				if !errors.Is(got, cause) {
+					t.Fatalf("finish=%v, missing cause %v", got, cause)
+				}
+				if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+					t.Fatalf("cause %q appears %d times: %v", cause, count, got)
+				}
+			}
+			state := iterator.(tableIteratorCleanupState)
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("failed cleanup lost child ownership")
+			}
+			retryErr := iterator.Close()
+			if !errors.Is(retryErr, operationErr) {
+				t.Fatalf("retry Close=%v, want operation error", retryErr)
+			}
+			if errors.Is(retryErr, childErr) {
+				t.Fatalf("successful retry retained transient child error: %v", retryErr)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("successful retry retained child ownership")
+			}
+			if child.calls != 2 {
+				t.Fatalf("child Close calls=%d, want 2", child.calls)
+			}
+		})
+	}
+}
