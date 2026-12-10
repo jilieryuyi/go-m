@@ -1358,3 +1358,96 @@ func TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate(t *testing.T) {
 		t.Fatalf("predicate calls after recovery=%d, want %d (no replay of completed decision)", predicateCalls, len(rows))
 	}
 }
+
+// P10-1891 verifies cancellation in the downstream filter after a lazy Group
+// has consumed an upstream SelectRows pipeline. Retrying must not replay the
+// upstream predicate or the already-completed downstream decision.
+func TestMSourceSelectRowsGroupSelectRowsPipelineCancellationRecovery(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "department", Value: TextValue("B")}),
+	}
+	source, err := NewTable([]TableColumn{{Name: "department"}}, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upstreamCalls := 0
+	upstream, err := source.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "KeepSourceRows",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			upstreamCalls++
+			return LogicalValue(true), nil
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := upstream.GroupLazy([]string{"department"}, nil, GroupKindGlobal)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	downstreamCalls := 0
+	downstream, err := grouped.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "CancelFirstGroupedDecision",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			downstreamCalls++
+			if downstreamCalls == 1 {
+				cancel()
+			}
+			if _, found := args[0].Field("department"); !found {
+				return Value{}, errors.New("grouped row is missing department")
+			}
+			return LogicalValue(true), nil
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := downstream.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, hasRow, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); hasRow ||
+		!errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first Next=(%t,%v), want cancellation in downstream filter", hasRow, nextErr)
+	}
+	if upstreamCalls != len(rows) || downstreamCalls != 1 {
+		t.Fatalf("calls after cancellation upstream/downstream=%d/%d, want %d/1",
+			upstreamCalls, downstreamCalls, len(rows))
+	}
+
+	var got []string
+	for {
+		row, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil {
+			t.Fatalf("retry Next: %v", nextErr)
+		}
+		if !hasRow {
+			break
+		}
+		department, found, fieldErr := row.FieldWithContext("department", NewEvaluationContext())
+		if fieldErr != nil || !found {
+			t.Fatalf("department found=%t err=%v", found, fieldErr)
+		}
+		name, valid := department.Text()
+		if !valid {
+			t.Fatalf("department is not text: %v", department)
+		}
+		got = append(got, name)
+	}
+	if strings.Join(got, ",") != "A,B" {
+		t.Fatalf("grouped output=%v, want [A B]", got)
+	}
+	if upstreamCalls != len(rows) || downstreamCalls != 2 {
+		t.Fatalf("calls after recovery upstream/downstream=%d/%d, want %d/2",
+			upstreamCalls, downstreamCalls, len(rows))
+	}
+}
