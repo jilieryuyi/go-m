@@ -190,3 +190,65 @@ func TestWorkingSetIteratorCloseRetryPreservesUpstreamCloseError(t *testing.T) {
 		})
 	}
 }
+
+
+type p1976RetryCloseIterator struct {
+	closeCalls int
+}
+
+func (*p1976RetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p1976RetryCloseIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls == 1 { return errors.New("temporary child cleanup failure") }
+	return nil
+}
+
+// P10-1976: wrappers must retain a child after failed Close and retry it when
+// Close is called again. The original error remains observable, but ownership
+// is released once the child confirms cleanup.
+func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
+	builders := []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{"filter", func(inner TableRowIterator) TableRowIterator { return &filterTableIterator{inner: inner} }},
+		{"fused-filter", func(inner TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: inner} }},
+		{"validating", func(inner TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: inner} }},
+		{"project-filter", func(inner TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: inner} }},
+		{"filter-project", func(inner TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: inner} }},
+		{"transform", func(inner TableRowIterator) TableRowIterator { return &transformTableIterator{inner: inner} }},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p1976RetryCloseIterator{}
+			wrapper := builder.wrap(child)
+			if err := wrapper.Close(); err == nil || !strings.Contains(err.Error(), "temporary child cleanup failure") {
+				t.Fatalf("first Close=%v, want injected child failure", err)
+			}
+			var retained TableRowIterator
+			switch it := wrapper.(type) {
+			case *filterTableIterator: retained = it.inner
+			case *fusedFilterTableIterator: retained = it.inner
+			case *validatingTableIterator: retained = it.inner
+			case *projectFilterTableIterator: retained = it.inner
+			case *filterProjectTableIterator: retained = it.inner
+			case *transformTableIterator: retained = it.inner
+			}
+			if retained == nil { t.Fatal("wrapper discarded child after failed Close") }
+			_ = wrapper.Close()
+			if child.closeCalls != 2 { t.Fatalf("child Close calls=%d, want 2", child.closeCalls) }
+			switch it := wrapper.(type) {
+			case *filterTableIterator: retained = it.inner
+			case *fusedFilterTableIterator: retained = it.inner
+			case *validatingTableIterator: retained = it.inner
+			case *projectFilterTableIterator: retained = it.inner
+			case *filterProjectTableIterator: retained = it.inner
+			case *transformTableIterator: retained = it.inner
+			}
+			if retained != nil { t.Fatal("wrapper retained child after successful retry") }
+		})
+	}
+}
