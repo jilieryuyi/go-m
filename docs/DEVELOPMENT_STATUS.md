@@ -1,3 +1,5 @@
+P10-2104 CI follow-up: push run `48660384773` had four jobs fail before runner assignment (`runner_id=0`, zero steps); the static-analysis job remained queued when inspected. No Go test result is available. Details: `docs/P10-2104.md`.
+
 P10-2104: added foundational temporal scalar types and deterministic parsing APIs for Date, Time, DateTime, and DateTimeZone, with explicit culture layouts and RFC3339 offset validation. This is not yet integrated into runtime Value kinds or standard-library modules. Details: `docs/P10-2104.md`.
 
 P10-2103 CI follow-up: latest push run `48659814722` failed all five jobs with `runner_id=0` and zero executed steps. Go tests and analysis did not start; this does not establish a source-level test failure or success. Details: `docs/P10-2103.md`.
