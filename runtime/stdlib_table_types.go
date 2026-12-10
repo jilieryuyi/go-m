@@ -130,10 +130,9 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 	switch target.Name {
 	case "date", "time", "datetime", "datetimezone", "duration":
 		if target.Name == "duration" {
-			if existing, ok := value.Duration(); ok { return DurationValue(existing) }
-			if number, ok := value.Number(); ok { duration, _ := DurationFromSeconds(new(big.Rat).Mul(number, big.NewRat(86400,1))); return DurationValue(duration) }
-			if text, ok := value.Text(); ok { duration, err := ParseDurationText(text); if err != nil { return Value{}, err }; return DurationValue(duration) }
-			return Value{}, fmt.Errorf("cannot convert kind %d to duration: %w", value.Kind(), ErrTypeMismatch)
+			duration, err := durationFromValue(value)
+			if err != nil { return Value{}, fmt.Errorf("cannot convert kind %d to duration: %w", value.Kind(), err) }
+			return DurationValue(duration)
 		}
 		if temporal, ok := value.Temporal(); ok {
 			source, _ := temporal.Time()
