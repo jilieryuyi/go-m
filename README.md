@@ -1,3 +1,4 @@
+- [P10-2071 — Apply Section and member attributes as runtime metadata](docs/P10-2071.md)
 - [P10-2070 — Associate lazy failures with section-member identity](docs/P10-2070.md)
 - [P10-2069 — Enforce section-document name uniqueness](docs/P10-2069.md)
 - [P10-2069 — Enforce section-document name uniqueness](docs/P10-2069.md)
