@@ -172,17 +172,19 @@ func (c *EvaluationContext) consumeBytes(count int64) error {
 
 // releaseBytes returns a previously reserved retained-resource estimate when
 // the allocation transaction is abandoned before publishing its state.
-func (c *EvaluationContext) releaseBytes(count int64) {
-	if c == nil || count <= 0 { return }
+func (c *EvaluationContext) releaseBytes(count int64) bool {
+	if count <= 0 { return true }
+	if c == nil { return false }
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// A refund must never consume charges owned by another reservation.
-	// Callers track their own balance; an oversized or duplicate refund is
-	// therefore rejected without changing the shared evaluation accounting.
+	// Report failure so the caller can preserve its ownership token and retry
+	// rather than silently dropping a charge that was not actually refunded.
 	if count > c.bytesUsed {
-		return
+		return false
 	}
 	c.bytesUsed -= count
+	return true
 }
 
 // RowLimit reports the maximum number of rows this evaluation may consume.
