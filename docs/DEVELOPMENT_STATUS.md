@@ -943,3 +943,8 @@ Found and fixed a real ownership gap in both fused Filter/Project/Distinct itera
 ## P10-1956 — Fused Distinct terminal cleanup state
 
 A second audit found that an explicit Close with a failed nested reservation refund returned the error but did not retain it in terminalErr. Consequently, Next called after the failed Close could incorrectly report normal EOF. Both fused wrappers now record the cleanup failure as terminal state; a later successful reservation-refund retry clears that transient cleanup error when upstream Close itself succeeded. Regression assertions cover Next after failed Close (must return the cleanup error) and Next after successful retry (must return EOF). The change and test are committed; CI validation is pending.
+
+
+## P10-1957 — Distinguish retryable cleanup errors from terminal execution errors
+
+Follow-up review found that clearing terminalErr after a successful Distinct reservation-refund retry could erase an earlier permanent source or predicate failure. Both fused Filter/Project/Distinct iterators now track whether terminalErr was created solely by a retryable local cleanup failure. A successful refund retry clears only that cleanup-only terminal state; permanent execution failures remain observable after repeated Close/Next. Regression coverage extends the permanent predicate/source cleanup lifecycle test. GitHub Actions results must be checked independently; no local Go test execution is claimed.
