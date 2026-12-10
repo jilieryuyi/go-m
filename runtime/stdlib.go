@@ -11,7 +11,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 100
+const StandardLibraryVersion = 101
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -108,6 +108,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Time.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				if a[0].Kind() == KindNull { return NullValue(), nil }
 				if temporal, ok := a[0].Temporal(); ok { value, _ := temporal.Time(); converted, err := NewTime(value.Hour(), value.Minute(), value.Second(), value.Nanosecond()); if err != nil { return Value{}, err }; return TemporalValue(converted) }
+				if number, ok := a[0].Number(); ok { converted, err := temporalTimeFromNumberDays(number); if err != nil { return Value{}, fmt.Errorf("Time.From: %w", err) }; return TemporalValue(converted) }
 				if text, ok := a[0].Text(); ok { temporal, err := ParseTimeText(text); if err != nil { return Value{}, err }; return TemporalValue(temporal) }
 				return Value{}, fmt.Errorf("Time.From: unsupported source kind %d", a[0].Kind())
 			}),
