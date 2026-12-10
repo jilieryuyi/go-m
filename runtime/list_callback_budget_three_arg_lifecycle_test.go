@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"unsafe"
 
@@ -111,5 +112,61 @@ func TestBudgetedThreeArgumentMCallbackRejectsBeforeInvocation(t *testing.T) {
 	}
 	if got := context.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed after rejected M callback = %d, want 0", got)
+	}
+}
+
+
+func TestBudgetedCallbackAdmissionIsAtomicAcrossTupleWidths(t *testing.T) {
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	for _, width := range []int{1, 2, 3} {
+		t.Run(fmt.Sprintf("width_%d", width), func(t *testing.T) {
+			calls := 0
+			context := NewEvaluationContextWithLimits(nil, 10, int64(width)*slotBytes-1)
+			args := make([]Value, width)
+			for i := range args {
+				args[i] = NumberFromInt64(int64(i + 1))
+			}
+			_, err := invokeBudgetedCallback(args, context, "tuple-width admission probe", func([]Value, *EvaluationContext) (Value, error) {
+				calls++
+				return NullValue(), nil
+			})
+			if !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("admission error = %v, want byte-limit error", err)
+			}
+			if calls != 0 {
+				t.Fatalf("callback calls = %d, want 0", calls)
+			}
+			if got := context.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes consumed after rejected tuple = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestBudgetedCallbackRetainsChargeAcrossFailureForAllTupleWidths(t *testing.T) {
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	sentinel := errors.New("budgeted callback failure")
+	for _, width := range []int{1, 2, 3} {
+		t.Run(fmt.Sprintf("width_%d", width), func(t *testing.T) {
+			calls := 0
+			context := NewEvaluationContextWithLimits(nil, 10, int64(width)*slotBytes)
+			args := make([]Value, width)
+			_, err := invokeBudgetedCallback(args, context, "tuple-width failure probe", func(got []Value, _ *EvaluationContext) (Value, error) {
+				calls++
+				if len(got) != width {
+					t.Fatalf("callback argument count = %d, want %d", len(got), width)
+				}
+				return Value{}, sentinel
+			})
+			if !errors.Is(err, sentinel) {
+				t.Fatalf("callback error = %v, want sentinel in error chain", err)
+			}
+			if calls != 1 {
+				t.Fatalf("callback calls = %d, want 1", calls)
+			}
+			if got, want := context.BytesConsumed(), int64(width)*slotBytes; got != want {
+				t.Fatalf("bytes consumed after callback failure = %d, want %d", got, want)
+			}
+		})
 	}
 }
