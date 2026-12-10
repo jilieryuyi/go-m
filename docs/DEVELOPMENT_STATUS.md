@@ -875,3 +875,5 @@ P10-1943 CI follow-up: workflow #22482 completed with all five jobs failed (unit
 ## P10-1944 — DuplicateColumn staging reservation rollback
 
 Changed Table.DuplicateColumn to propagate deferred staging-reservation cleanup errors through its named result, preserving failed reservation ownership for retry instead of silently discarding a refund failure. Added focused tests for output-schema reservation failure after successful staging reservation and for successful-path staging refund. Details: docs/P10-1944.md. No local Go test, race-detector, or vet run is claimed; CI must be inspected on the exact final commit.
+
+P10-1944 CI follow-up: workflow #22491 for final implementation/documentation commit `e7ea3606ce1da2f27fd5c67b2867f633b47fcebe` completed with all five jobs failed (runner/artifact smoke, static analysis/race, unit tests, lexer/parser fuzz, and Unicode validation). GitHub exposed no step summaries or log URLs; direct job-log retrieval returned BlobNotFound for all five jobs. The failure cause therefore remains unknown. No local Go test, race-detector, or vet run is claimed.
