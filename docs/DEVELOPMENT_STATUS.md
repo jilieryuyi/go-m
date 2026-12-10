@@ -868,3 +868,5 @@ P10-1942 CI follow-up: workflow #22476 completed with all five jobs failed (unit
 ## P10-1943 — Group and eager projection working-set accounting
 
 Replaced `Table.Group`'s raw temporary byte counter with an owned `tableWorkingSet`, propagating cleanup errors and preventing result publication when cleanup fails. Fixed a separate eager `SelectColumnsWithContext` working-set leak: its detached row/field-vector reservation is now released after output construction, with cleanup errors surfaced. The projection reservation helper now charges through the explicit working-set owner. Added `runtime/table_select_columns_working_set_test.go`. Details: `docs/P10-1943.md`. No local Go test/race/vet run is claimed.
+
+P10-1943 CI follow-up: workflow #22482 completed with all five jobs failed (unit tests, static analysis/race, lexer/parser fuzz campaigns, Unicode validation, and runner/artifact smoke). The jobs endpoint supplied no step details or log URLs, so the failure cause remains unknown. No passing validation is claimed.
