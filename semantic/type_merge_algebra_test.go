@@ -396,3 +396,76 @@ func TestIndexedRecordMergeMatchesIndependentReferenceAtLargeSizes(t *testing.T)
 		}
 	}
 }
+
+
+func TestIndexedRecordMergeHandlesHighDuplicateMultiplicity(t *testing.T) {
+	const duplicateCount = 2048
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "shared", Type: primitive("number")},
+	}}
+	right := Type{Kind: TypeRecord}
+	for index := 0; index < duplicateCount; index++ {
+		right.Fields = append(right.Fields,
+			TypeField{Name: "shared", Type: primitive("text")},
+			TypeField{Name: "unmatched", Type: primitive("logical")},
+		)
+	}
+	_, children, finish := prepareIndexedRecordMerge(left, right)
+	if len(children) != 1 {
+		t.Fatalf("composition children = %d, want 1", len(children))
+	}
+	got := finish([]Type{AnyType()})
+	if len(got.Fields) != duplicateCount+1 {
+		t.Fatalf("merged fields = %d, want %d", len(got.Fields), duplicateCount+1)
+	}
+	shared, unmatched := 0, 0
+	for _, field := range got.Fields {
+		switch field.Name {
+		case "shared":
+			shared++
+		case "unmatched":
+			unmatched++
+			if !field.Optional {
+				t.Fatalf("unmatched duplicate must be optional: %#v", field)
+			}
+		default:
+			t.Fatalf("unexpected field name %q", field.Name)
+		}
+	}
+	if shared != 1 || unmatched != duplicateCount {
+		t.Fatalf("field multiplicities shared=%d unmatched=%d", shared, unmatched)
+	}
+}
+
+func TestMergeTypesDeeplyNestedListRecordComposition(t *testing.T) {
+	const depth = 4096
+	makeNested := func() Type {
+		current := primitive("number")
+		for index := 0; index < depth; index++ {
+			if index%2 == 0 {
+				current = Type{Kind: TypeList, Item: typePointer(current)}
+			} else {
+				current = Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: current}}}
+			}
+		}
+		return current
+	}
+	left, right := makeNested(), makeNested()
+	got := MergeTypes(left, right)
+	current := &got
+	for index := 0; index < depth; index++ {
+		switch current.Kind {
+		case TypeList:
+			if current.Item == nil { t.Fatalf("nil list item at depth %d", index) }
+			current = current.Item
+		case TypeRecord:
+			if len(current.Fields) != 1 { t.Fatalf("record field count at depth %d = %d", index, len(current.Fields)) }
+			current = &current.Fields[0].Type
+		default:
+			t.Fatalf("unexpected kind %v at depth %d", current.Kind, index)
+		}
+	}
+	if current.Kind != TypePrimitive || current.Name != "number" {
+		t.Fatalf("nested leaf = %#v, want number", *current)
+	}
+}
