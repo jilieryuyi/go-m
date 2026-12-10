@@ -190,3 +190,43 @@ func temporalTimeFromNumberDays(number *big.Rat) (Temporal, error) {
 	nanosecond := int(value % 1_000_000_000)
 	return NewTime(hour, minute, second, nanosecond)
 }
+
+const temporalSerialEpochYear = 1899
+const temporalSerialEpochMonth = time.December
+const temporalSerialEpochDay = 30
+const temporalNanosecondsPerDay int64 = 86_400_000_000_000
+
+// temporalSerialParts decomposes an exact M numeric date serial into a
+// mathematical floor day count and a non-negative fractional day.
+func temporalSerialParts(number *big.Rat) (*big.Int, *big.Rat, error) {
+	if number == nil {
+		return nil, nil, fmt.Errorf("%w: temporal serial must be numeric", ErrTypeMismatch)
+	}
+	day := new(big.Int).Quo(number.Num(), number.Denom())
+	remainder := new(big.Rat).Sub(number, new(big.Rat).SetInt(day))
+	if remainder.Sign() < 0 {
+		day.Sub(day, big.NewInt(1))
+		remainder.Add(remainder, big.NewRat(1, 1))
+	}
+	return day, remainder, nil
+}
+
+func temporalDateFromNumber(number *big.Rat) (Temporal, error) {
+	days, _, err := temporalSerialParts(number)
+	if err != nil { return Temporal{}, err }
+	epoch := time.Date(temporalSerialEpochYear, temporalSerialEpochMonth, temporalSerialEpochDay, 0, 0, 0, 0, time.UTC)
+	if !days.IsInt64() { return Temporal{}, fmt.Errorf("date serial outside supported calendar range") }
+	value := epoch.AddDate(0, 0, int(days.Int64()))
+	return NewDate(value.Year(), value.Month(), value.Day())
+}
+
+func temporalDateTimeFromNumber(number *big.Rat) (Temporal, error) {
+	days, fraction, err := temporalSerialParts(number)
+	if err != nil { return Temporal{}, err }
+	nanos := new(big.Rat).Mul(fraction, new(big.Rat).SetInt64(temporalNanosecondsPerDay))
+	if !nanos.IsInt() { return Temporal{}, fmt.Errorf("datetime serial precision exceeds nanosecond resolution") }
+	if !days.IsInt64() { return Temporal{}, fmt.Errorf("datetime serial outside supported calendar range") }
+	epoch := time.Date(temporalSerialEpochYear, temporalSerialEpochMonth, temporalSerialEpochDay, 0, 0, 0, 0, time.UTC)
+	value := epoch.AddDate(0, 0, int(days.Int64())).Add(time.Duration(nanos.Num().Int64()))
+	return NewDateTime(value)
+}
