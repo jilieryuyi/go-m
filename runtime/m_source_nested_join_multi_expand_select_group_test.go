@@ -946,3 +946,49 @@ func TestExpandTableColumnOuterEOFCloseFailureIsStable(t *testing.T) {
 		t.Fatalf("replayed terminal operations repeated cleanup: Close calls=%d", closeCalls)
 	}
 }
+
+// P10-1885 verifies that a transient nested Next failure preserves both
+// iterator layers and can resume with a fresh EvaluationContext.
+func TestExpandTableColumnTransientNestedFailurePreservesOwnership(t *testing.T) {
+	nestedCalls, outerCalls := 0, 0
+	nested := &p101876CloseProbeIterator{
+		closeCalls: &nestedCalls,
+		nextErr: context.Canceled,
+	}
+	outer := &p101876CloseProbeIterator{closeCalls: &outerCalls}
+	iterator := &expandTableColumnIterator{
+		outer: outer,
+		nested: nested,
+		pendingOuter: NullValue(),
+		fields: []string{"value"},
+		outputNames: []string{"expanded"},
+		optionalFields: map[string]bool{"value": true},
+		column: "nested",
+		outerColumnCount: 2,
+	}
+
+	_, hasRow, firstErr := iterator.Next(NewEvaluationContext())
+	if hasRow || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("transient nested Next=(%t,%v), want context cancellation", hasRow, firstErr)
+	}
+	if iterator.closed || iterator.nested != nested || iterator.outer != outer {
+		t.Fatalf("transient failure changed iterator ownership: closed=%t nested=%p outer=%p", iterator.closed, iterator.nested, iterator.outer)
+	}
+	if nestedCalls != 0 || outerCalls != 0 {
+		t.Fatalf("transient failure closed resources: nested=%d outer=%d", nestedCalls, outerCalls)
+	}
+
+	// The nested cursor is retryable. Clear the injected transient failure and
+	// let it reach EOF; Expand must then close both layers exactly once.
+	nested.nextErr = nil
+	_, hasRow, retryErr := iterator.Next(NewEvaluationContext())
+	if hasRow || retryErr != nil {
+		t.Fatalf("fresh-context retry=(%t,%v), want clean EOF", hasRow, retryErr)
+	}
+	if !iterator.closed || iterator.nested != nil || iterator.outer != nil {
+		t.Fatalf("successful retry did not release both iterator layers")
+	}
+	if nestedCalls != 1 || outerCalls != 1 {
+		t.Fatalf("cleanup calls nested=%d outer=%d, want exactly one each", nestedCalls, outerCalls)
+	}
+}
