@@ -252,3 +252,82 @@ func TestValidatingIteratorRetriesExpandTableWorkingSetCleanupWithoutClosingPipe
 		t.Fatalf("bytes after cleanup=%d, want 0", got)
 	}
 }
+
+
+// P10-1996 keeps the same working-set owner and nested row reachable across
+// multiple failed refund attempts. Re-entering Next must not advance the
+// nested cursor or re-run a lazy field thunk until the refund is repaired.
+func TestExpandRetainsWorkingSetAcrossRepeatedRefundFailures(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "items", Value: NullValue()},
+	)
+	fieldCalls := 0
+	nestedRow := lazyRecordValue([]LazyRecordField{{
+		Name: "value",
+		Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 && !eval.releaseBytes(168) {
+				t.Fatal("failed to inject repeated working-set refund failure")
+			}
+			return NumberFromInt64(123), nil
+		}),
+	}})
+	nested := &p101995ExpandSingleRowIterator{row: nestedRow}
+	iterator := &expandTableColumnIterator{
+		column: "items",
+		fields: []string{"value"},
+		outputNames: []string{"value"},
+		optionalFields: map[string]bool{},
+		outerColumnCount: 2,
+		pendingOuter: outerRow,
+		nested: nested,
+	}
+
+	if row, ok, err := iterator.Next(ctx); ok || err == nil ||
+		!errors.Is(err, ErrTableWorkingSetCleanup) {
+		t.Fatalf("first Next = (%v, %t, %v), want deferred refund failure", row, ok, err)
+	}
+	owner := iterator.workingSet
+	if owner == nil || !iterator.hasPendingNestedRow ||
+		nested.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatal("first failed refund lost the working-set owner or pending nested row")
+	}
+
+	if row, ok, err := iterator.Next(ctx); ok || err == nil ||
+		!errors.Is(err, ErrTableWorkingSetCleanup) ||
+		!strings.Contains(err.Error(), "cleanup retry") {
+		t.Fatalf("second Next = (%v, %t, %v), want another retryable refund failure", row, ok, err)
+	}
+	if iterator.workingSet != owner || !iterator.hasPendingNestedRow ||
+		nested.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatal("second failed refund replaced the owner, advanced the cursor, or repeated field evaluation")
+	}
+
+	// Repair the aggregate ledger only after two failed Release attempts.
+	if err := ctx.consumeBytes(168); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Next after repair = (%v, %t, %v), want original expanded row", row, ok, err)
+	}
+	value, found := row.Field("value")
+	if !found || value.String() != "123" {
+		t.Fatalf("expanded value=%v found=%t, want 123", value, found)
+	}
+	if iterator.workingSet != nil || iterator.hasPendingNestedRow ||
+		nested.nextCalls != 1 || fieldCalls != 1 {
+		t.Fatal("recovered Next did not publish the original row exactly once")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after recovered output=%d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after recovered output: %v", err)
+	}
+	if nested.closeCalls != 1 {
+		t.Fatalf("nested Close calls=%d, want exactly 1", nested.closeCalls)
+	}
+}
