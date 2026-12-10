@@ -182,6 +182,7 @@ type streamJoinIterator struct {
 	matched, haveLeft bool
 	closed bool
 	closeErr error
+	closeCleanupErr error
 	terminalErr error
 	stats *TableExecutionStats
 	nodeID string
@@ -703,8 +704,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		defer func() { stats.addOperatorElapsedAtNode("Join", nodeID, time.Since(started)) }()
 	}
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.closeCleanupErr)
 	}
 	if ctx==nil {ctx=NewEvaluationContext()}
 	// Every terminal failure closes the probe source and drops retained build
@@ -716,12 +716,14 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		// candidate comparison retain their cursors until the operation commits.
 		// Keep the iterator alive so callers can retry with a fresh context.
 		if isTransientEvaluationError(resultErr) { return }
+		primaryErr := resultErr
 		if closeErr := it.Close(); closeErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
+			resultErr = errors.Join(primaryErr, fmt.Errorf("join iterator close: %w", closeErr))
 		}
-		// Every permanent failure is terminal, not only build initialization
-		// failures. Preserve the primary cause after Close releases state.
-		it.terminalErr = resultErr
+		// Keep transient reservation-refund failures out of terminalErr: a
+		// later Close can retry them. The primary execution error and upstream
+		// Close error remain terminal and must survive that retry.
+		it.terminalErr = errors.Join(primaryErr, it.closeErr)
 	}()
 	if it.resourceCleanupErr != nil {
 		return Value{}, false, it.resourceCleanupErr
@@ -1034,6 +1036,11 @@ func (it *streamJoinIterator) Close() error {
 		it.rightTailIndex = 0
 		it.candidateIndex = 0
 	}
+
+	// Cleanup failures are attempt-local. Keep them separate from the
+	// permanent upstream Close error so a successful refund retry clears only
+	// the cleanup failure, never the source error.
+	it.closeCleanupErr = nil
 	cleanupErr := it.resourceCleanupErr
 	it.resourceCleanupErr = nil
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.materializedRightReservation, "join build snapshot reservation release"))
@@ -1041,10 +1048,8 @@ func (it *streamJoinIterator) Close() error {
 	cleanupErr = errors.Join(cleanupErr, it.releaseOutputReservation())
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.indexReservation, "join hash index reservation release"))
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.matchTrackingReservation, "join match tracking reservation release"))
-	if cleanupErr != nil {
-		it.closeErr = errors.Join(it.closeErr, cleanupErr)
-	}
-	return it.closeErr
+	it.closeCleanupErr = cleanupErr
+	return errors.Join(it.closeErr, it.closeCleanupErr)
 }
 
 
