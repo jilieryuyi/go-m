@@ -1,3 +1,4 @@
+- [P10-1908 — Contain panics in lazy table callbacks](docs/P10-1908.md)
 - [P10-1907 — Contain panics from table aggregation callbacks](docs/P10-1907.md)
 - [P10-1906 — Contain panics from Join and Sort comparers](docs/P10-1906.md)
 - [P10-1905 — Contain panics from Table.Group comparers](docs/P10-1905.md)
