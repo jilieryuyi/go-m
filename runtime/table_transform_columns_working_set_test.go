@@ -56,3 +56,66 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 		t.Fatalf("bytes after cleanup retry = %d, want 0", got)
 	}
 }
+
+
+type p101991TransformCloseRetryChild struct {
+	calls int
+	pending bool
+	failure error
+}
+
+func (it *p101991TransformCloseRetryChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p101991TransformCloseRetryChild) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		return it.failure
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p101991TransformCloseRetryChild) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestTransformColumnsCloseRetriesWorkingSetAndChildCleanupTogether(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := injectWorkingSetReleaseFailure(t, ctx)
+	childFailure := errors.New("P10-1991 TransformColumns child cleanup failure")
+	child := &p101991TransformCloseRetryChild{pending: true, failure: childFailure}
+	iterator := &transformColumnsTableIterator{inner: child, workingSet: workingSet}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !errors.Is(firstErr, childFailure) || !strings.Contains(firstErr.Error(), "working set close cleanup") {
+		t.Fatalf("first Close=%v, want independent working-set and child failures", firstErr)
+	}
+	if iterator.workingSet != workingSet || iterator.inner != child || !iterator.tableIteratorCleanupPending() || child.calls != 1 {
+		t.Fatalf("first Close lost cleanup ownership: workingSet=%p inner=%v pending=%t childCalls=%d", iterator.workingSet, iterator.inner, iterator.tableIteratorCleanupPending(), child.calls)
+	}
+
+	// Repair the accounting ledger so the same working-set owner can refund.
+	repairWorkingSetReleaseFailure(t, ctx)
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, childFailure) {
+		t.Fatalf("second Close=%v, want retained child diagnostic", secondErr)
+	}
+	if iterator.workingSet != nil || iterator.inner != nil || iterator.tableIteratorCleanupPending() || child.calls != 2 {
+		t.Fatalf("second Close did not finish both owners: workingSet=%p inner=%v pending=%t childCalls=%d", iterator.workingSet, iterator.inner, iterator.tableIteratorCleanupPending(), child.calls)
+	}
+	if got := strings.Count(secondErr.Error(), childFailure.Error()); got != 1 {
+		t.Fatalf("child cleanup cause appears %d times after retry, want once: %v", got, secondErr)
+	}
+
+	if err := iterator.Close(); !errors.Is(err, childFailure) {
+		t.Fatalf("idempotent Close=%v, want stable child diagnostic", err)
+	}
+	if child.calls != 2 {
+		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cleanup recovery=%d, want 0", got)
+	}
+}
