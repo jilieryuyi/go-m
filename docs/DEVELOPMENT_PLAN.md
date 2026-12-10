@@ -1,3 +1,11 @@
+# P10-2132 — Time and Duration binary arithmetic
+
+- [x] Support `Time + Duration` with modulo-24-hour rollover.
+- [x] Support `Time - Duration` with modulo-24-hour rollover.
+- [x] Preserve exact nanosecond precision and Time result domain.
+- [x] Cover negative durations and midnight boundaries.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning runner.
+
 # P10-2131 — Unary Duration arithmetic
 
 - [x] Allow unary plus on Duration without changing its exact value.
