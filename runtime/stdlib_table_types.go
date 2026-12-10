@@ -36,6 +36,12 @@ func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnType
 // TransformColumnTypesWithCultureLazyWithContext preserves the legacy API while
 // allowing callers to account for the detached schema snapshot in their evaluation.
 func (t *Table) TransformColumnTypesWithCultureLazyWithContext(context *EvaluationContext, operations []TableColumnTypeTransform, culture string) (*Table, error) {
+	return t.TransformColumnTypesWithCultureAndTemporalContextLazyWithContext(context, operations, culture, DefaultTemporalConversionContext())
+}
+
+// TransformColumnTypesWithCultureAndTemporalContextLazyWithContext converts
+// selected columns with explicit culture and local-zone semantics.
+func (t *Table) TransformColumnTypesWithCultureAndTemporalContextLazyWithContext(context *EvaluationContext, operations []TableColumnTypeTransform, culture string, temporalContext TemporalConversionContext) (*Table, error) {
 	decimalSeparator, groupingSeparator, err := numberCultureSeparators(culture)
 	if err != nil { return nil, err }
 	if t == nil { return nil, fmt.Errorf("nil table") }
@@ -76,7 +82,7 @@ func (t *Table) TransformColumnTypesWithCultureLazyWithContext(context *Evaluati
 				}
 				target, selected := targets[fields[i].Name]
 				if !selected { continue }
-				converted, convertErr := convertColumnValueWithCultureAndLocale(fields[i].Value, target, culture, decimalSeparator, groupingSeparator)
+				converted, convertErr := convertColumnValueWithTemporalContext(fields[i].Value, target, culture, decimalSeparator, groupingSeparator, temporalContext)
 				if convertErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, convertErr) }
 				fields[i].Value = converted
 			}
