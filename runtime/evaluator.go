@@ -151,7 +151,7 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	if err != nil { return Value{}, err }
 	metadata, err := e.EvaluateWithContext(expression.Metadata, environment, context)
 	if err != nil { return Value{}, err }
-	return value.WithMetadata(metadata)
+	return value.WithMergedMetadata(metadata)
  }
 
 
