@@ -87,3 +87,79 @@ func TestExpandCloseRetriesWorkingSetAndOuterIteratorIndependently(t *testing.T)
 		t.Fatalf("idempotent Close replayed outer callback: calls=%d", outer.closeCalls)
 	}
 }
+
+
+func TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluation(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "items", Value: NullValue()},
+	)
+	fieldCalls := 0
+	nestedRow := lazyRecordValue([]LazyRecordField{{
+		Name: "value",
+		Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 {
+				// Expand reserves 48 bytes of fixed overhead, two outer
+				// fields, one selected nested field, and two output fields.
+				// Corrupt exactly this token's aggregate balance after the
+				// real lazy field has been evaluated but before deferred
+				// working-set Release runs.
+				if !eval.releaseBytes(168) {
+					t.Fatal("failed to inject refund failure during lazy field evaluation")
+				}
+			}
+			return NumberFromInt64(99), nil
+		}),
+	}})
+	nested := &p8194SingleRowIterator{row: nestedRow}
+	iterator := &expandTableColumnIterator{
+		column: "items",
+		fields: []string{"value"},
+		outputNames: []string{"value"},
+		optionalFields: map[string]bool{},
+		outerColumnCount: 2,
+		pendingOuter: outerRow,
+		nested: nested,
+	}
+
+	if row, ok, err := iterator.Next(ctx); ok || err == nil ||
+		!strings.Contains(err.Error(), "working set cleanup") {
+		t.Fatalf("first Next() = (%v, %t, %v), want deferred working-set refund failure", row, ok, err)
+	}
+	if iterator.workingSet == nil || !iterator.hasPendingNestedRow ||
+		iterator.pendingNestedRow.Kind() != KindRecord {
+		t.Fatal("real Next lost its working-set owner or uncommitted nested row")
+	}
+	if nested.nextCalls != 0 || fieldCalls != 1 {
+		t.Fatalf("nested Next calls=%d field evaluations=%d, want 0/1", nested.nextCalls, fieldCalls)
+	}
+
+	// Restore only the aggregate ledger. The original reservation token
+	// remains owned by Expand and must perform the actual refund on retry.
+	if err := ctx.consumeBytes(168); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("Next after repair = (%v, %t, %v), want original expanded row", row, ok, err)
+	}
+	value, found := row.Field("value")
+	if !found || value.String() != "99" {
+		t.Fatalf("expanded value=%v found=%t, want 99", value, found)
+	}
+	if iterator.workingSet != nil || iterator.hasPendingNestedRow ||
+		nested.nextCalls != 0 || fieldCalls != 1 {
+		t.Fatal("retry did not publish the retained row exactly once")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after retry=%d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after successful retry: %v", err)
+	}
+	if nested.closeCalls != 1 {
+		t.Fatalf("nested Close calls=%d, want 1", nested.closeCalls)
+	}
+}
