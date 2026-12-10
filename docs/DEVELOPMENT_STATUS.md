@@ -780,3 +780,8 @@ Updated `consumeResources`, `consumeRows`, and `consumeBytes` to reject negative
 ## P10-1928 — Retained-byte refund lifecycle integrity
 
 Made byte refunds report success/failure and updated retained reservation operations to preserve token ownership when the aggregate refund cannot be applied. Partial and full release no longer discard the token's balance on failed refunds. Transfer now rolls back its destination charge and preserves the source owner if source refund fails. Added failure/retry regression coverage for release and transfer. Details: `docs/P10-1928.md`. GitHub Actions has not yet reported a run for this batch; local Go tests, race detector, and vet were not run, so no passing validation is claimed.
+
+
+### P10-1929 follow-up — Observable release failures
+
+Changed `retainedByteReservation.Release` to return an error if the underlying evaluation context cannot refund the token's full balance. The token remains live and retains its context/byte balance so callers can retry; repeated successful release remains idempotent. Added an assertion that the failure is observable, not merely reflected in unchanged state. Updated P10-1928 notes accordingly. Validation is pending GitHub Actions; no local Go test run is claimed.
