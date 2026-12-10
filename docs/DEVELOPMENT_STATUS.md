@@ -1238,3 +1238,10 @@ Validation pending: the regression is committed but has not been executed locall
 Lifecycle audit identified inconsistent Close-time working-set diagnostics in ProjectFilter and FilterProject iterators. Both now wrap failed refunds with ErrTableWorkingSetCleanup and use the shared deduplicating error aggregator. Regression coverage verifies errors.Is visibility, recovery, owner detachment, and exactly-once upstream Close.
 
 Validation pending: committed tests have not been executed locally. No test/race/vet/fuzz pass is claimed.
+
+
+## P10-2001 — SelectColumns Next-time cleanup contract
+
+Completed the second half of the SelectColumns cleanup audit. ProjectFilter and FilterProject Next-time working-set refund failures now consistently wrap ErrTableWorkingSetCleanup and retain active diagnostics through the deduplicating aggregator. A successful retry clears the active diagnostic and must complete before the source cursor advances. Tests assert errors.Is behavior and source non-advancement.
+
+Validation pending: code and tests committed; no local test/race/vet/fuzz pass is claimed.
