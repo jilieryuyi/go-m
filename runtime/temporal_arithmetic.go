@@ -98,3 +98,34 @@ func evaluateTemporalArithmetic(operator token.Kind, left, right Value) (Value, 
 	}
 	return Value{}, fmt.Errorf("%w: unsupported temporal arithmetic for kinds %d and %d", ErrTypeMismatch, left.Kind(), right.Kind())
 }
+
+// temporalTimeAdd applies a duration to a time-of-day value. M time values
+// wrap within a 24-hour day; they never acquire a calendar date or zone.
+func temporalTimeAdd(value Temporal, delta Duration) (Temporal, error) {
+	if !value.IsValid() || value.Kind() != TemporalTime {
+		return Temporal{}, fmt.Errorf("%w: Time.Add requires a time value", ErrTypeMismatch)
+	}
+	deltaNanos, err := durationNanoseconds(delta)
+	if err != nil {
+		return Temporal{}, err
+	}
+	base, _ := value.Time()
+	dayNanos := big.NewInt(86_400_000_000_000)
+	currentNanos := big.NewInt(int64(base.Hour())*3_600_000_000_000 +
+		int64(base.Minute())*60_000_000_000 +
+		int64(base.Second())*1_000_000_000 +
+		int64(base.Nanosecond()))
+	total := new(big.Int).Add(currentNanos, deltaNanos)
+	total.Mod(total, dayNanos)
+	if total.Sign() < 0 {
+		total.Add(total, dayNanos)
+	}
+	n := total.Int64()
+	hour := int(n / 3_600_000_000_000)
+	n %= 3_600_000_000_000
+	minute := int(n / 60_000_000_000)
+	n %= 60_000_000_000
+	second := int(n / 1_000_000_000)
+	nanosecond := int(n % 1_000_000_000)
+	return NewTime(hour, minute, second, nanosecond)
+}
