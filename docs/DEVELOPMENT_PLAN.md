@@ -2794,3 +2794,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Preserve working-set refund diagnostics across retries without losing the reservation owner.
 - [x] Test simultaneous local refund and child Close failures, independent causes, recovery, and idempotence.
 - [ ] Run focused TransformColumns tests, full Go tests, race detector, and vet on a functioning runner.
+
+
+## P10-1992 — Nested TransformColumns cleanup-chain verification
+
+- [x] Extend the real wrapper chain through TransformColumns.
+- [x] Verify pending ownership propagates from leaf to root.
+- [x] Verify retry releases every intermediate child handle.
+- [x] Verify leaf cleanup diagnostics are not duplicated.
+- [x] Clear recovered working-set refund diagnostics after successful release.
+- [ ] Run focused nested cleanup tests, full Go tests, race detector, and vet on a functioning runner.
