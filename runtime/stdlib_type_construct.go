@@ -50,8 +50,14 @@ func typeConstructionStandardLibraryFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			returnType, ok := args[1].TypeInfo()
 			if !ok { return Value{}, fmt.Errorf("Type.ForFunction: returnType must be a type value") }
+			parameterBytes, sizeErr := typeDescriptorScratchBytes(len(parameters), 32)
+			if sizeErr != nil { return Value{}, sizeErr }
+			if err := ctx.consumeBytes(parameterBytes); err != nil {
+				return Value{}, fmt.Errorf("Type.ForFunction parameter output: %w", err)
+			}
 			result := semantic.Type{Kind: semantic.TypeFunction, Return: typePointer(returnType)}
 			for _, field := range parameters {
+				if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 				result.Parameters = append(result.Parameters, semantic.FunctionTypeParameter{Name: field.Name, Type: field.Type, Optional: field.Optional})
 			}
 			return TypeValue(result), nil
