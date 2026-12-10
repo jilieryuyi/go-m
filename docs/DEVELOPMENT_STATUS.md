@@ -1224,3 +1224,10 @@ Validation pending: committed regression has not been run locally. No test/race/
 Added a staged-recovery regression for TransformColumns -> ExpandTableColumn -> Group -> Distinct -> source. The test first fails both root and intermediate working-set refunds plus leaf Close, then repairs only the root ledger and verifies that the leaf chain can complete while Expand remains attached solely for its pending local reservation. A final independent repair releases Expand. It checks pending-state propagation, stale refund diagnostic clearing, stable historical leaf diagnostics, no completed callback replay, and zero bytes in both contexts.
 
 Validation pending: the regression is committed but has not been executed locally. No test/race/vet/fuzz pass is claimed.
+
+
+## P10-1999 — Three-level out-of-order cleanup recovery
+
+Added a three-reservation ownership regression for TransformColumns -> TransformColumns -> ExpandTableColumn -> Group -> Distinct -> source. The test starts with all three working-set refunds and the leaf Close failing, then repairs the middle, outer, and Expand reservations in separate phases. It verifies cleanup progress despite an unresolved outer owner, exact unresolved-error counts at each phase, transitive ownership retention, no replay of completed leaf cleanup, stable historical diagnostics, and zero bytes in all three evaluation contexts.
+
+Validation pending: the regression is committed but has not been executed locally. No test/race/vet/fuzz pass is claimed.
