@@ -276,3 +276,32 @@ func TestNestedIteratorWrappersRetryChildCloseFromOutermostLayer(t *testing.T) {
 	}
 	if leaf.closeCalls != 2 { t.Fatalf("leaf Close calls after completed cleanup=%d, want still 2", leaf.closeCalls) }
 }
+
+
+func TestDistinctFamiliesExposeCompletedNestedCleanup(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+		child func(TableRowIterator) TableRowIterator
+	}{
+		{"distinct", func(inner TableRowIterator) TableRowIterator {
+			return &distinctTableIterator{inner: inner, seen: make(map[string]struct{})}
+		}, func(it TableRowIterator) TableRowIterator { return it.(*distinctTableIterator).inner }},
+		{"project-distinct", func(inner TableRowIterator) TableRowIterator {
+			return &projectDistinctTableIterator{inner: inner, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+		}, func(it TableRowIterator) TableRowIterator { return it.(*projectDistinctTableIterator).inner }},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			leaf := &p1976RetryCloseIterator{}
+			wrapper := builder.build(leaf)
+			if err := wrapper.Close(); err == nil { t.Fatal("first Close unexpectedly succeeded") }
+			if builder.child(wrapper) == nil { t.Fatal("failed child Close lost ownership reference") }
+			_ = wrapper.Close()
+			if leaf.closeCalls != 2 { t.Fatalf("leaf Close calls=%d, want 2", leaf.closeCalls) }
+			if builder.child(wrapper) != nil { t.Fatal("completed child cleanup retained reference") }
+			state := wrapper.(tableIteratorCleanupState)
+			if state.tableIteratorCleanupPending() { t.Fatal("cleanup state still pending after successful retry") }
+		})
+	}
+}
