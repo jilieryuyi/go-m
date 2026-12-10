@@ -3,7 +3,6 @@ package runtime
 import (
 	"math/big"
 	"testing"
-	"time"
 
 	"github.com/jilieryuyi/go-m/token"
 )
@@ -59,5 +58,4 @@ func TestTimeArithmeticDoesNotChangeTemporalDomain(t *testing.T) {
 	if !ok || result.Kind() != TemporalTime || result.String() != base.String() {
 		t.Fatalf("adding one day changed Time domain/value: %v", got)
 	}
-	_ = time.UTC
 }
