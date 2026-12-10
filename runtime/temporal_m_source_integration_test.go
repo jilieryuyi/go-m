@@ -115,3 +115,20 @@ func TestTemporalCultureNamesAndAMPMFormatting(t *testing.T) {
 		})
 	}
 }
+
+func TestTemporalCustomFormatLiteralIsolation(t *testing.T) {
+	tests := []struct { name, source, want string }{
+		{"quoted English month remains literal in German culture", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "'January' 'Friday' 'PM' MMMM d", "de-DE")`, "January Friday PM März 1"},
+		{"escaped format token remains literal", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "\\M \\P h:mm tt", "de-DE")`, "M P 1:05 nachm."},
+		{"doubled quote inside quoted literal", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "'it''s' dddd", "en-US")`, "it's Friday"},
+		{"quoted marker-like token remains literal", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 13, Minute = 5, Second = 0]), "'MMMM' 'dddd' h:mm tt", "fr-FR")`, "MMMM dddd 1:05 PM"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := evaluateSourceWithStandardLibrary(t, test.source)
+			if err != nil { t.Fatalf("evaluate %s: %v", test.source, err) }
+			actual, ok := got.Text()
+			if !ok || actual != test.want { t.Fatalf("Evaluate(%s) = %q; want %q", test.source, actual, test.want) }
+		})
+	}
+}
