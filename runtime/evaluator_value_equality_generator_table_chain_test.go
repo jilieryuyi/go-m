@@ -1,0 +1,117 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+// P10-2055: a generated outer List yields a generated inner List, which in
+// turn yields a lazy Table. Cancellation between the two table cursor reads
+// must preserve every already-published generator value and the buffered row.
+type equalityChainCancelIterator struct {
+	row Value
+	cancel context.CancelFunc
+	delivered bool
+	nextCalls int
+	closeCalls int
+}
+
+func (it *equalityChainCancelIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.delivered {
+		return Value{}, false, nil
+	}
+	it.delivered = true
+	if it.cancel != nil {
+		it.cancel()
+	}
+	return it.row, true, nil
+}
+
+func (it *equalityChainCancelIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func generatedEqualityList(next func(*EvaluationContext, int64) (Value, bool, error)) Value {
+	generator := &listGeneratorData{next: next}
+	return Value{kind: KindList, listGenerator: generator}
+}
+
+func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2055)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftTableIterator := &equalityChainCancelIterator{row: row, cancel: cancel}
+	rightTableIterator := &equalityChainCancelIterator{row: row}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftTableIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightTableIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var leftInnerCalls, rightInnerCalls int
+	leftInner := generatedEqualityList(func(*EvaluationContext, int64) (Value, bool, error) {
+		leftInnerCalls++
+		return TableValue(leftTable), true, nil
+	})
+	rightInner := generatedEqualityList(func(*EvaluationContext, int64) (Value, bool, error) {
+		rightInnerCalls++
+		return TableValue(rightTable), true, nil
+	})
+
+	var leftOuterCalls, rightOuterCalls int
+	leftOuter := generatedEqualityList(func(*EvaluationContext, int64) (Value, bool, error) {
+		leftOuterCalls++
+		return leftInner, true, nil
+	})
+	rightOuter := generatedEqualityList(func(*EvaluationContext, int64) (Value, bool, error) {
+		rightOuterCalls++
+		return rightInner, true, nil
+	})
+
+	state := newValueEqualityState(leftOuter, rightOuter)
+	if equal, err := state.Next(NewEvaluationContextWithContext(host)); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first equality attempt = (%t, %v), want cancellation", equal, err)
+	}
+	if leftOuterCalls != 1 || rightOuterCalls != 1 || leftInnerCalls != 1 || rightInnerCalls != 1 {
+		t.Fatalf("generator callbacks after cancellation: outer=(%d,%d) inner=(%d,%d), want one each",
+			leftOuterCalls, rightOuterCalls, leftInnerCalls, rightInnerCalls)
+	}
+	if leftTableIterator.closeCalls != 0 || rightTableIterator.closeCalls != 0 {
+		t.Fatalf("transient cancellation closed cursors early: left=%d right=%d",
+			leftTableIterator.closeCalls, rightTableIterator.closeCalls)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed nested equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftOuterCalls != 1 || rightOuterCalls != 1 || leftInnerCalls != 1 || rightInnerCalls != 1 {
+		t.Fatalf("resume replayed generator callbacks: outer=(%d,%d) inner=(%d,%d)",
+			leftOuterCalls, rightOuterCalls, leftInnerCalls, rightInnerCalls)
+	}
+	if leftTableIterator.nextCalls != 2 || rightTableIterator.nextCalls != 3 {
+		t.Fatalf("table Next calls: left=%d right=%d, want 2 and 3 (buffered left row is not reread)",
+			leftTableIterator.nextCalls, rightTableIterator.nextCalls)
+	}
+	if leftTableIterator.closeCalls != 1 || rightTableIterator.closeCalls != 1 {
+		t.Fatalf("table Close calls: left=%d right=%d, want exactly one each",
+			leftTableIterator.closeCalls, rightTableIterator.closeCalls)
+	}
+	if got := state.pendingReservation; got != nil {
+		t.Fatalf("equality retained frame reservation after completion: %p", got)
+	}
+}
