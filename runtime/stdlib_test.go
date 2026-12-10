@@ -1613,3 +1613,20 @@ func TestListRemovalAndPredicateSkipRejectInvalidPredicateResults(t *testing.T) 
 		})
 	}
 }
+
+
+func TestStandardLibraryDateTimeZoneFromUsesDeterministicDefaultContext(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`DateTimeZone.From(DateTime.FromText("2024-06-01 12:34:56"))`, `2024-06-01T12:34:56Z`},
+		{`DateTimeZone.From(Date.FromText("2024-06-01"))`, `2024-06-01T00:00:00Z`},
+		{`DateTimeZone.From(Time.FromText("08:09:10"))`, `1899-12-30T08:09:10Z`},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		temporal, ok := value.Temporal()
+		if !ok { t.Fatalf("%s returned %s, want temporal", test.source, value.Kind()) }
+		if got := temporal.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
