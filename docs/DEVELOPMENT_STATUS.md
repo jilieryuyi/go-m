@@ -1116,3 +1116,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed; GitHub Actio
 Fixed a Join EOF ownership gap: the probe iterator is no longer detached before its EOF-triggered Close succeeds. If cleanup remains pending, the child stays reachable through the Join root for explicit retry; if the child reports a historical diagnostic with no pending cleanup, Join preserves the diagnostic but detaches the completed child. Added a regression test for two failed cleanup attempts followed by successful root retry and idempotent repeated Close.
 
 Validation note: source and regression are committed; no local Go test/race/vet/fuzz pass is claimed. Check the associated Actions run for runner/log availability before treating CI as evidence.
+
+
+## P10-1980 — Deduplicate repeated iterator cleanup diagnostics
+
+Added appendTableIteratorCloseError to retain independent cleanup causes without repeatedly joining the same cause during retry. Applied it to closeTableIteratorOnce and streaming Join's probe Close path. Added four-attempt regressions for the generic wrapper and Join, verifying stable single-occurrence diagnostics and retained child ownership.
+
+Validation pending: no local Go test/race/vet/fuzz pass is claimed. Recent Actions runs have failed without recorded steps/logs, so they do not provide a source-level test verdict.
