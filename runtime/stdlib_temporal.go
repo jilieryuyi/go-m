@@ -14,7 +14,7 @@ func temporalFormatLayout(format string, kind TemporalKind) string {
 		{"dddd", "Monday"}, {"ddd", "Mon"}, {"dd", "02"}, {"d", "2"},
 		{"HH", "15"}, {"H", "\x01HOUR24\x02"},
 		{"hh", "03"}, {"h", "\x01HOUR12\x02"},
-		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"}, {"tt", "PM"}, {"t", "\x01DESIGNATOR\x02"},
+		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"}, {"tt", "\x01AMPM\x02"}, {"t", "\x01DESIGNATOR\x02"},
 		{"fffffff", "0000000"}, {"ffffff", "000000"}, {"fffff", "00000"}, {"ffff", "0000"}, {"fff", "000"}, {"ff", "00"}, {"f", "0"},
 		{"FFFFFFF", "9999999"}, {"FFFFFF", "999999"}, {"FFFFF", "99999"}, {"FFFF", "9999"}, {"FFF", "999"}, {"FF", "99"}, {"F", "9"},
 		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", "\x01ZONEKIND\x02"},
@@ -58,11 +58,11 @@ func localizeTemporalNames(value, culture string) string {
 	if culture == "fr" { months, weeks = monthsFR, weekFR }
 	for i := range monthsEN {
 		value = strings.ReplaceAll(value, monthsEN[i], months[i])
-		value = strings.ReplaceAll(value, monthsEN[i][:3], months[i][:min(3, len(months[i]))])
+		value = strings.ReplaceAll(value, monthsEN[i][:3], months[i][:3])
 	}
 	for i := range weekEN {
 		value = strings.ReplaceAll(value, weekEN[i], weeks[i])
-		value = strings.ReplaceAll(value, weekEN[i][:3], weeks[i][:min(3, len(weeks[i]))])
+		value = strings.ReplaceAll(value, weekEN[i][:3], weeks[i][:3])
 	}
 	return value
 }
@@ -107,13 +107,9 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 	case "de", "de-de":
 		am, pm = "vorm.", "nachm."
 	}
-	if t.Hour() < 12 {
-		formatted = strings.ReplaceAll(formatted, "PM", am)
-	} else {
-		formatted = strings.ReplaceAll(formatted, "PM", pm)
-	}
 	designator := pm
 	if t.Hour() < 12 { designator = am }
+	formatted = strings.ReplaceAll(formatted, "\x01AMPM\x02", designator)
 	formatted = strings.ReplaceAll(formatted, "\x01DESIGNATOR\x02", string([]rune(designator)[0]))
 	if normalizedCulture == "de" || normalizedCulture == "de-de" {
 		formatted = localizeTemporalNames(formatted, "de")
