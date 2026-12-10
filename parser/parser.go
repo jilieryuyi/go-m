@@ -88,6 +88,7 @@ func (p *Parser) ParseProgram() *ast.Program {
 func (p *Parser) parseSectionDocument(start token.Position) *ast.Program {
 	program := &ast.Program{}
 	end := start
+	seenSections := make(map[string]struct{})
 	for p.current().Kind != token.EOF {
 		if p.current().Kind != token.Section && !p.literalAttributesFollowedBy(token.Section) {
 			p.report(p.current(), "expected section declaration")
@@ -95,6 +96,7 @@ func (p *Parser) parseSectionDocument(start token.Position) *ast.Program {
 			continue
 		}
 		section := p.parseSection()
+		p.reportDuplicateIdentifier(section.Name, seenSections, "section")
 		program.Sections = append(program.Sections, section)
 		end = section.GetSpan().End
 	}
