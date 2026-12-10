@@ -1,13 +1,12 @@
 package runtime
 
 import (
-	"math"
 	"testing"
 )
 
 func BenchmarkEvaluationContextConsumeResources(b *testing.B) {
 	b.Run("combined", func(b *testing.B) {
-		evaluation := NewEvaluationContextWithLimits(nil, math.MaxInt64, math.MaxInt64)
+		evaluation := NewEvaluationContextWithLimits(nil, int64(^uint64(0) >> 1), math.MaxInt64)
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
