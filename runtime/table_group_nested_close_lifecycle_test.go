@@ -238,3 +238,117 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
 	}
 }
+
+
+// P10-1899 exercises a deliberately partial ownership handoff. The outer
+// Group reservation fits in the destination context, while the combined
+// middle/inner reservations do not. The failed nested call must remain
+// retryable even though the outer layer has already transferred successfully.
+func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
+	rows := make([]Value, 8)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: TextValue(fmt.Sprintf("P%02d", i))})
+	}
+	source := &p1896SequenceCloseSource{rows: rows}
+	input, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	level1, err := input.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level2, err := level1.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level3, err := level2.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := level3.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	outer := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	middle := outer.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	inner := middle.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+
+	origin := NewEvaluationContext()
+	if _, ok, err := iterator.Next(origin); err != nil || !ok {
+		t.Fatalf("initial Next=(%t,%v), want first grouped row", ok, err)
+	}
+	reservations := []*retainedByteReservation{
+		outer.retainedReservation, middle.retainedReservation, inner.retainedReservation,
+	}
+	var total int64
+	for i, reservation := range reservations {
+		if reservation == nil || reservation.Bytes() <= 0 {
+			t.Fatalf("layer %d reservation=%#v, want positive retained checkpoint", i, reservation)
+		}
+		if reservation.Context() != origin {
+			t.Fatalf("layer %d owner=%p, want origin context %p", i, reservation.Context(), origin)
+		}
+		total += reservation.Bytes()
+	}
+	outerBytes := outer.retainedReservation.Bytes()
+	if total <= outerBytes {
+		t.Fatalf("nested reservation total=%d, outer-only=%d; need inner reservations", total, outerBytes)
+	}
+
+	// The outer transfer can commit, but the inner transfer cannot fit after
+	// that charge has been applied to this context.
+	partial := NewEvaluationContextWithLimits(nil, 100, outerBytes)
+	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("partial transfer Next=(%t,%v), want byte-limit error", ok, err)
+	}
+	if outer.retainedReservation.Context() != partial {
+		t.Fatal("outer reservation did not complete its independently valid transfer")
+	}
+	if middle.retainedReservation.Context() != origin || inner.retainedReservation.Context() != origin {
+		t.Fatal("failed nested transfer changed an inner reservation owner")
+	}
+	if got := partial.BytesConsumed(); got != outerBytes {
+		t.Fatalf("partial context charge=%d, want committed outer charge %d", got, outerBytes)
+	}
+	if got := origin.BytesConsumed(); got != total-outerBytes {
+		t.Fatalf("origin charge after partial transfer=%d, want remaining inner charge %d", got, total-outerBytes)
+	}
+
+	retry := NewEvaluationContext()
+	if _, ok, err := iterator.Next(retry); err != nil || !ok {
+		t.Fatalf("recovery retry=(%t,%v), want second grouped row", ok, err)
+	}
+	for i, reservation := range []*retainedByteReservation{
+		outer.retainedReservation, middle.retainedReservation, inner.retainedReservation,
+	} {
+		if reservation == nil || reservation.Context() != retry {
+			t.Fatalf("layer %d owner after recovery=%p, want retry context %p", i, reservation.Context(), retry)
+		}
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after recovery=%d, want 0", got)
+	}
+	if got := partial.BytesConsumed(); got != 0 {
+		t.Fatalf("partial context after recovery=%d, want 0", got)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after recovered partial transfer: %v", err)
+	}
+	if got := retry.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context after Close=%d, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context after Close=%d, want 0", got)
+	}
+	if got := partial.BytesConsumed(); got != 0 {
+		t.Fatalf("partial context after Close=%d, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+}
