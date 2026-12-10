@@ -904,3 +904,39 @@ func TestGroupCleanupPendingIncludesCandidateEquality(t *testing.T) {
 		t.Fatal("Group did not report pending nested equality cleanup")
 	}
 }
+
+
+func TestGroupCloseRetriesNestedJoinEqualityCleanup(t *testing.T) {
+	closeFailure := errors.New("nested Join equality cursor cleanup failed")
+	cursor := &retryableGroupEqualityCursor{closeErr: closeFailure}
+	equality := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: cursor}}}
+	join := &streamJoinIterator{pendingEquality: equality}
+	group := &localGroupStreamingIterator{inner: join}
+
+	firstErr := group.Close()
+	if !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("first Group Close error = %v, want nested Join cleanup failure", firstErr)
+	}
+	if cursor.calls != 1 || !cursor.pending {
+		t.Fatalf("first nested cleanup state: calls=%d pending=%v, want 1 and true", cursor.calls, cursor.pending)
+	}
+	if group.inner == nil || !group.tableIteratorCleanupPending() {
+		t.Fatal("Group dropped nested Join while its equality cursor still needed cleanup")
+	}
+	if !join.tableIteratorCleanupPending() {
+		t.Fatal("Join did not retain its nested equality cleanup state")
+	}
+
+	if err := group.Close(); err != nil {
+		t.Fatalf("retry Group Close = %v, want successful nested cleanup", err)
+	}
+	if cursor.calls != 2 || cursor.pending {
+		t.Fatalf("retry nested cleanup state: calls=%d pending=%v, want 2 and false", cursor.calls, cursor.pending)
+	}
+	if group.inner != nil || group.tableIteratorCleanupPending() {
+		t.Fatal("Group retained nested Join after its equality cursor cleanup completed")
+	}
+	if join.tableIteratorCleanupPending() {
+		t.Fatal("Join still reports pending cleanup after nested cursor closed")
+	}
+}
