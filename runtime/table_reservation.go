@@ -9,6 +9,8 @@ import (
 // retainedByteReservation owns an exact subset of an EvaluationContext's byte
 // budget. It is intentionally independent of BytesConsumed deltas, so other
 // concurrent users of the context cannot be charged or refunded accidentally.
+var ErrTableWorkingSetCleanup = errors.New("table working set cleanup failed")
+
 type retainedByteReservation struct {
 	mu sync.Mutex
 	context *EvaluationContext
