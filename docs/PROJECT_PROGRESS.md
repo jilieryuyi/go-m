@@ -6000,3 +6000,7 @@ P10-1946 close-path hardening: explicit iterator Close now retries any retained 
 
 Table.AddIndexColumn and Table.DuplicateColumn now clear their unpublished result if staging reservation cleanup fails, while retaining the failed reservation token for retry. A direct regression test covers error propagation, result suppression, and successful cleanup retry after ledger repair. This is resource-lifecycle correctness work, not a broad feature-completion milestone. Overall estimate remains **43–53% (central estimate 48%, low confidence)**. No local validation pass is claimed.
 
+## P10-1948 — ReplaceValue argument snapshot
+
+Table.ReplaceValue now snapshots old/new values rather than retaining a mutable caller-owned argument slice in its lazy callback. A regression test covers mutation after lazy operator construction. This improves deterministic lazy evaluation and closure ownership; it does not materially change feature coverage. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)**. No local validation pass is claimed.
+
