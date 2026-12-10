@@ -170,8 +170,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	// or table materialization fails, no partial constructor result is published.
 	outputReservation := newRetainedByteReservation(ctx)
 	if err := outputReservation.Reserve(itemCount * resultRowSlotBytes); err != nil {
-		outputReservation.Release()
-		return Value{}, fmt.Errorf("Table.FromList result capacity: %w", err)
+		return Value{}, releaseReservationError(outputReservation, "Table.FromList failed reservation cleanup", fmt.Errorf("Table.FromList result capacity: %w", err))
 	}
 	rows := make([]Value, 0, int(itemCount))
 	published := false
