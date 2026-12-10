@@ -52,3 +52,42 @@ func TestProjectFilterRetriesWorkingSetCleanupBeforeReadingNextRow(t *testing.T)
 		t.Fatal(err)
 	}
 }
+
+
+func TestProjectFilterCloseRetriesFailedWorkingSetCleanup(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := newTableWorkingSet(ctx)
+	if err := workingSet.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(64) {
+		t.Fatal("failed to inject byte-accounting inconsistency")
+	}
+	inner := &matchingRowsTestIterator{}
+	iterator := &projectFilterTableIterator{inner: inner, workingSet: workingSet}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "close cleanup") {
+		t.Fatalf("first Close() = %v, want working-set cleanup error", firstErr)
+	}
+	if !iterator.closed || iterator.workingSet != workingSet {
+		t.Fatal("failed Close did not preserve closed state and cleanup owner")
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls = %d, want 1", inner.closeCalls)
+	}
+
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("repair byte accounting: %v", err)
+	}
+	secondErr := iterator.Close()
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "close cleanup") {
+		t.Fatalf("second Close() = %v, want cached original cleanup error", secondErr)
+	}
+	if iterator.workingSet != nil {
+		t.Fatal("repeated Close did not release retained working-set owner")
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls after retry = %d, want 1", inner.closeCalls)
+	}
+}
