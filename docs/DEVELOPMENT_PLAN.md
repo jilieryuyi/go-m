@@ -2468,3 +2468,5 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add fault-injection coverage for cleanup retry and source-position stability.
 - [ ] Audit remaining iterator-local working sets and deferred reservation releases.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+
+- [x] Make repeated Close retry retained working-set cleanup while preserving exactly-once upstream Close.
