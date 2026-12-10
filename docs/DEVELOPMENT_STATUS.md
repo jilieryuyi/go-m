@@ -1544,3 +1544,8 @@ The structural merge resource estimator now charges its own scratch storage, poi
 ## P10-2083 — Incremental inference budget hardening
 
 Reduced per-node allocations in the type graph estimator, moved cancellation checks ahead of visit charging, and added estimator byte/work exhaustion tests plus a cumulative heterogeneous-list inference budget regression. CI validation remains subject to runner log availability.
+
+
+## P10-2084 — Atomic type merge fast paths
+
+Added a scalar-descriptor fast path to `semantic.MergeTypes`, bypassing graph equality/fingerprint/cycle worklists when both inputs have no structural edges. Added precedence and compatibility tests plus allocation-reporting benchmarks for primitive, unknown/never, and nullable merges. Execution validation remains pending.
