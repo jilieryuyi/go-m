@@ -1,3 +1,4 @@
+- [P10-2018 — Independent recovery of nested iterator cleanup obligations](docs/P10-2018.md)
 - [P10-2017 — Complete iterator failure cleanup propagation audit](docs/P10-2017.md)
 - [P10-2016 — Preserve retryable cleanup errors in iterator failure paths](docs/P10-2016.md)
 - [P10-1982 — Preserve distinct cleanup causes](docs/P10-1982.md)
