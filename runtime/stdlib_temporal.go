@@ -209,8 +209,53 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		weekday := int64(t.Weekday())
 		return NumberFromInt64((weekday-first+7)%7), nil
 	})
+	dateBoundary := func(name string, boundary func(time.Time) time.Time) *NativeFunction {
+		return stdlibFunction("Date."+name, []string{"date"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			value, ok := a[0].Temporal()
+			if !ok || value.Kind() != TemporalDate { return Value{}, fmt.Errorf("Date.%s: expected date", name) }
+			t, _ := value.Time()
+			resultTime := boundary(t)
+			result, err := NewDate(resultTime.Year(), resultTime.Month(), resultTime.Day())
+			if err != nil { return Value{}, fmt.Errorf("Date.%s: %w", name, err) }
+			return TemporalValue(result)
+		})
+	}
+	startOfMonth := dateBoundary("StartOfMonth", func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC) })
+	endOfMonth := dateBoundary("EndOfMonth", func(t time.Time) time.Time { return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC) })
+	startOfYear := dateBoundary("StartOfYear", func(t time.Time) time.Time { return time.Date(t.Year(), time.January, 1, 0, 0, 0, 0, time.UTC) })
+	endOfYear := dateBoundary("EndOfYear", func(t time.Time) time.Time { return time.Date(t.Year(), time.December, 31, 0, 0, 0, 0, time.UTC) })
+	weekNumber := func(name string, monthOnly bool) *NativeFunction {
+		return stdlibFunctionWithOptional("Date."+name, []string{"date", "firstDayOfWeek"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+			value, ok := a[0].Temporal()
+			if !ok || value.Kind() != TemporalDate { return Value{}, fmt.Errorf("Date.%s: expected date", name) }
+			first := int64(0)
+			if len(a) > 1 && a[1].Kind() != KindNull {
+				n, valid := a[1].Number()
+				if !valid || !n.IsInt() || !n.Num().IsInt64() { return Value{}, fmt.Errorf("Date.%s: firstDayOfWeek must be an integer from 0 to 6", name) }
+				first = n.Num().Int64()
+			}
+			if first < 0 || first > 6 { return Value{}, fmt.Errorf("Date.%s: firstDayOfWeek must be from 0 to 6", name) }
+			t, _ := value.Time()
+			periodStart := time.Date(t.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
+			if monthOnly { periodStart = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC) }
+			offset := (int64(periodStart.Weekday()) - first + 7) % 7
+			week := (int64(t.YearDay()) - 1)
+			if monthOnly { week = int64(t.Day() - 1) }
+			week = (week + offset) / 7 + 1
+			return NumberFromInt64(week), nil
+		})
+	}
+	addQuarters := stdlibFunction("Date.AddQuarters", []string{"date", "numberOfQuarters"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		n, ok := a[1].Number()
+		if !ok || !n.IsInt() || !n.Num().IsInt64() { return Value{}, fmt.Errorf("Date.AddQuarters amount must be an integer") }
+		quarters := n.Num().Int64()
+		if quarters < -40000 || quarters > 40000 { return Value{}, fmt.Errorf("Date.AddQuarters amount is outside supported date range") }
+		months := NumberFromInt64(quarters * 3)
+		monthAdder := dateAdd("Date.AddQuarters", "months")
+		return monthAdder.Call([]Value{a[0], months}), nil
+	})
 	dateFunctions := []*NativeFunction{
-		dateRecord, dateFromRecord,
+		dateRecord, dateFromRecord, startOfMonth, endOfMonth, startOfYear, endOfYear, weekNumber("WeekOfYear", false), weekNumber("WeekOfMonth", true), addQuarters,
 		dateComponent("Day", func(t time.Time) int { return t.Day() }),
 		dateComponent("Month", func(t time.Time) int { return int(t.Month()) }),
 		dateComponent("Year", func(t time.Time) int { return t.Year() }),
