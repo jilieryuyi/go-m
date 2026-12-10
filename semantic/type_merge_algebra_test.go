@@ -64,6 +64,7 @@ func TestMergeTypesAtomicFastPathPreservesLatticePrecedence(t *testing.T) {
 	}{
 		{name: "same primitive", left: primitive("number"), right: primitive("number"), want: primitive("number")},
 		{name: "different primitives", left: primitive("number"), right: primitive("text"), want: AnyType()},
+		{name: "same primitive ignores metadata", left: Type{Kind: TypePrimitive, Name: "number", Open: true}, right: primitive("number"), want: Type{Kind: TypePrimitive, Name: "number", Open: true}},
 		{name: "unknown dominates never", left: UnknownType(), right: NeverType(), want: AnyType()},
 		{name: "any dominates never", left: AnyType(), right: NeverType(), want: AnyType()},
 		{name: "never is identity", left: NeverType(), right: primitive("number"), want: primitive("number")},
