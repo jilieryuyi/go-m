@@ -359,3 +359,90 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
 	}
 }
+
+
+// P10-1975 verifies that a failed Close at any nested Group layer does not
+// sever the iterator ownership chain. A later outer Close must reach every
+// child and retry every retained reservation while closing the leaf source
+// exactly once.
+func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.T) {
+	rows := make([]Value, 8)
+	for i := range rows {
+		rows[i] = mustRecord(t, RecordField{Name: "key", Value: TextValue(fmt.Sprintf("R%02d", i))})
+	}
+	source := &p1896SequenceCloseSource{rows: rows}
+	input, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	level1, err := input.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	level2, err := level1.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	level3, err := level2.GroupLocalStreaming([]string{"key"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, err := level3.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	owner := NewEvaluationContext()
+	if _, ok, err := iterator.Next(owner); err != nil || !ok {
+		t.Fatalf("initial Next=(%t,%v), want first grouped row", ok, err)
+	}
+	outer := iterator.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	middle := outer.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	inner := middle.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	reservations := []*retainedByteReservation{
+		outer.retainedReservation, middle.retainedReservation, inner.retainedReservation,
+	}
+	var total int64
+	for i, reservation := range reservations {
+		if reservation == nil || reservation.Bytes() <= 0 {
+			t.Fatalf("layer %d has no retained reservation: %#v", i, reservation)
+		}
+		if reservation.Context() != owner {
+			t.Fatalf("layer %d owner=%p, want shared owner %p", i, reservation.Context(), owner)
+		}
+		total += reservation.Bytes()
+	}
+	if got := owner.BytesConsumed(); got < total {
+		t.Fatalf("owner usage=%d smaller than retained total=%d", got, total)
+	}
+
+	// Make every token's refund fail without mutating token ownership.
+	if !owner.releaseBytes(owner.BytesConsumed()) {
+		t.Fatal("failed to inject aggregate-ledger deficit")
+	}
+	firstCloseErr := iterator.Close()
+	if firstCloseErr == nil {
+		t.Fatal("first Close unexpectedly succeeded with every reservation ledger entry missing")
+	}
+	if outer.inner == nil || middle.inner == nil {
+		t.Fatal("failed nested Close severed a child iterator ownership link")
+	}
+	for i, reservation := range reservations {
+		if reservation.Bytes() <= 0 || reservation.Context() != owner {
+			t.Fatalf("layer %d lost reservation ownership after failed Close", i)
+		}
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("leaf source Close calls after first attempt=%d, want 1", source.closeCalls)
+	}
+
+	if err := owner.consumeBytes(total); err != nil {
+		t.Fatalf("restore aggregate ledger for all nested tokens: %v", err)
+	}
+	// closeErr remains diagnostic/sticky, but the repeated call must still
+	// traverse the retained child chain and finish every actual refund.
+	_ = iterator.Close()
+	for i, group := range []*localGroupStreamingIterator{outer, middle, inner} {
+		if group.retainedReservation != nil {
+			t.Fatalf("layer %d retained a token after successful retry", i)
+		}
+	}
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("owner usage after nested cleanup retry=%d, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("leaf source Close calls after retry=%d, want exactly 1", source.closeCalls)
+	}
+}
