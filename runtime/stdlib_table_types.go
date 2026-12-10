@@ -39,6 +39,12 @@ func (t *Table) TransformColumnTypesWithCultureLazyWithContext(context *Evaluati
 	return t.TransformColumnTypesWithCultureAndTemporalContextLazyWithContext(context, operations, culture, DefaultTemporalConversionContext())
 }
 
+// TransformColumnTypesWithCultureAndTemporalContextLazy applies an explicit
+// temporal conversion policy while preserving lazy row evaluation.
+func (t *Table) TransformColumnTypesWithCultureAndTemporalContextLazy(operations []TableColumnTypeTransform, culture string, temporalContext TemporalConversionContext) (*Table, error) {
+	return t.TransformColumnTypesWithCultureAndTemporalContextLazyWithContext(NewEvaluationContext(), operations, culture, temporalContext)
+}
+
 // TransformColumnTypesWithCultureAndTemporalContextLazyWithContext converts
 // selected columns with explicit culture and local-zone semantics.
 func (t *Table) TransformColumnTypesWithCultureAndTemporalContextLazyWithContext(context *EvaluationContext, operations []TableColumnTypeTransform, culture string, temporalContext TemporalConversionContext) (*Table, error) {
