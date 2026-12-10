@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"strconv"
+	"strings"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -33,6 +35,8 @@ type HostValueNode struct {
 	Bool   bool             `json:"bool,omitempty"`
 	Number string           `json:"number,omitempty"`
 	Text   string           `json:"text,omitempty"`
+	TemporalKind string `json:"temporalKind,omitempty"`
+	Temporal string `json:"temporal,omitempty"`
 	List   []*HostValueNode `json:"list,omitempty"`
 	Record []HostRecordField `json:"record,omitempty"`
 	Type   *HostType        `json:"type,omitempty"`
@@ -147,6 +151,12 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 	case KindText:
 		node.Kind = "text"
 		node.Text, _ = value.Text()
+	case KindTemporal:
+		temporal, ok := value.Temporal()
+		if !ok { return nil, ErrInvalidHostValue }
+		node.Kind = "temporal"
+		node.TemporalKind = strconv.Itoa(int(temporal.Kind()))
+		node.Temporal = temporal.String()
 	case KindList:
 		node.Kind = "list"
 		items, err := value.ListWithContext(evaluation)
@@ -261,6 +271,24 @@ func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Valu
 		return NumberValue(number), nil
 	case "text":
 		return TextValue(node.Text), nil
+	case "temporal":
+		kind, err := strconv.Atoi(node.TemporalKind)
+		if err != nil { return Value{}, ErrInvalidHostValue }
+		var temporal Temporal
+		switch TemporalKind(kind) {
+		case TemporalDate:
+			temporal, err = ParseDateText(node.Temporal, "invariant")
+		case TemporalTime:
+			temporal, err = ParseTimeText(node.Temporal)
+		case TemporalDateTime:
+			temporal, err = ParseDateTimeText(strings.Replace(node.Temporal, "T", " ", 1), "invariant")
+		case TemporalDateTimeZone:
+			temporal, err = ParseDateTimeZoneText(node.Temporal)
+		default:
+			return Value{}, ErrInvalidHostValue
+		}
+		if err != nil { return Value{}, fmt.Errorf("%w: invalid temporal payload", ErrInvalidHostValue) }
+		return TemporalValue(temporal)
 	case "list":
 		items := make([]Value, len(node.List))
 		for i, child := range node.List {
