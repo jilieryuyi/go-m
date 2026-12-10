@@ -1,3 +1,5 @@
+P10-2107: introduced an exact rational Duration runtime scalar, HostValue codec support, semantic inference/type checks, equality and ordering, Duration standard-library functions, temporal formatting and arithmetic, zone operations, calendar-safe Date.AddMonths/AddYears, and duration table-column conversion. Details: `docs/P10-2107.md`. Validation is pending: latest completed Actions run before this entry failed all five jobs before runner assignment (`runner_id=0`, zero steps); no Go commands ran.
+
 P10-2105/P10-2106 validation refresh: run `48662580631` failed all five jobs before runner assignment (`runner_id=0`, zero steps). No Go tests, vet, or race detector ran. Temporal runtime integration now also includes primitive type checks and table-column conversion; validation remains pending.
 
 P10-2106 CI follow-up: run 48662387772 failed all five jobs before runner assignment (runner_id=0, zero steps). Go tests and analysis did not start; no source-level result is available. Details: docs/P10-2106.md.
