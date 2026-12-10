@@ -1134,3 +1134,30 @@ func TestExpandTableColumnRetriesNestedAndOuterCloseIndependently(t *testing.T) 
 		t.Fatalf("third Close replayed child cleanup: nested/outer=%d/%d", nested.calls, outer.calls)
 	}
 }
+
+func TestExpandTableColumnRetryDoesNotReplayCompletedSiblingClose(t *testing.T) {
+	nestedErr := errors.New("nested historical close diagnostic")
+	outerErr := errors.New("outer close refund pending")
+	nested := &expandCloseErrorIterator{closeErr: nestedErr}
+	outer := &expandRetryCloseIterator{failures: 1, cause: outerErr}
+	iterator := &expandTableColumnIterator{
+		nested: nested,
+		outer: outer,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, nestedErr) || !errors.Is(firstErr, outerErr) {
+		t.Fatalf("first Close() = %v, want both diagnostics", firstErr)
+	}
+	if nested.closeCalls != 1 || outer.calls != 1 || iterator.nested != nil || iterator.outer != outer {
+		t.Fatalf("first cleanup state nestedCalls=%d outerCalls=%d nested=%p outer=%p", nested.closeCalls, outer.calls, iterator.nested, iterator.outer)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, nestedErr) || errors.Is(secondErr, outerErr) {
+		t.Fatalf("second Close() = %v, want only completed nested diagnostic", secondErr)
+	}
+	if nested.closeCalls != 1 || outer.calls != 2 || iterator.outer != nil {
+		t.Fatalf("retry replayed completed sibling or retained owner: nestedCalls=%d outerCalls=%d outer=%p", nested.closeCalls, outer.calls, iterator.outer)
+	}
+}
