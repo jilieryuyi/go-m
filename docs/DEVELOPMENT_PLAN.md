@@ -2752,3 +2752,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify retryable diagnostics clear after successful cleanup and callbacks are not replayed.
 - [ ] Run focused Expand cleanup tests, full Go tests, race detector, and vet on a functioning runner.
 - [ ] Continue the cross-operator audit for equivalent wrapper-comparison mistakes.
+
+
+## P10-1987 — Distinct cleanup diagnostic retry stability
+
+- [x] Audit ordinary Distinct and fused Project-Distinct upstream Close aggregation.
+- [x] Replace direct errors.Join accumulation with the shared cause-aware helper.
+- [x] Add fresh-wrapper retry tests for ordinary Distinct and Project-Distinct.
+- [x] Verify stable error identity/multiplicity, retained ownership, recovery, and no callback replay.
+- [ ] Run focused tests, full Go tests, race detector, and vet on a functioning CI runner.
+- [ ] Continue auditing remaining fused Table iterator Close implementations for direct error accumulation.
