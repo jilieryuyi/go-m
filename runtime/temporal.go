@@ -20,8 +20,9 @@ const (
 
 // Temporal is an immutable-by-convention temporal scalar. Date values are
 // normalized to midnight UTC; Time values use a fixed reference date in UTC;
-// DateTime preserves its parsed wall-clock location; DateTimeZone preserves
-// the explicit offset. Accessors return value copies.
+// DateTime stores wall-clock fields without a zone; DateTimeZone stores wall-clock
+// fields with a frozen numeric UTC offset (not a geographic/DST-aware zone).
+// Accessors return value copies.
 type Temporal struct {
 	kind TemporalKind
 	value time.Time
