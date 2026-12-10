@@ -1,3 +1,4 @@
+- [P10-2122 — Temporal comparison and arithmetic conformance matrix](docs/P10-2122.md)
 - [P10-2121 — Enforce DateTimeZone offset precision and round-trip invariants](docs/P10-2121.md)
 - [P10-2120 — Freeze DateTimeZone offsets and isolate values from DST rules](docs/P10-2120.md)
 - [P10-2119 — Preserve temporal kinds in month and year boundaries](docs/P10-2119.md)
