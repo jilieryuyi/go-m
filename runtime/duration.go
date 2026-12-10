@@ -78,8 +78,8 @@ func (d Duration) String() string {
 	seconds := new(big.Int).Mod(rest, big.NewInt(60))
 	result := fmt.Sprintf("%s%s.%02d:%02d:%02d", map[bool]string{true:"-",false:""}[negative], days.String(), hours.Int64(), minutes.Int64(), seconds.Int64())
 	if remainder.Sign() != 0 {
-		// M temporal precision is capped at nanoseconds. Rejecting precision
-		// loss here keeps host text round-trips deterministic.
+		// The diagnostic formatter emits up to 18 fractional decimal digits for
+		// repeating rationals. The host codec stores the exact rational directly.
 		scaled := new(big.Rat).Mul(remainder, new(big.Rat).SetInt64(1_000_000_000))
 		if !scaled.IsInt() { return result + "." + remainder.FloatString(18) }
 		fraction := fmt.Sprintf("%09d", scaled.Num().Int64())
