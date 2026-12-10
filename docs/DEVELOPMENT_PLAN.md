@@ -2659,3 +2659,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Repair the aggregate ledger and verify a repeated outer Close reaches all nested layers, refunds every token, and closes the leaf source exactly once.
 - [ ] Run focused nested Group tests, full Go tests, race detector, and vet on a functioning Go runner.
 - [ ] Inspect CI job logs before attributing any workflow failure to code.
+
+
+## P10-1976 — Retryable child cleanup across iterator wrappers
+
+- [x] Centralize child Close retry behavior: retain the child after an error and detach it only after a successful Close.
+- [x] Apply repeated-close traversal to Filter, fused Filter, Project+Filter, Filter+Project, Transform, and validating wrappers.
+- [x] Preserve each wrapper's one-time state reset while allowing only the child cleanup obligation to be retried.
+- [x] Add a six-wrapper fault-injection matrix proving failed child Close remains reachable and a later Close retries it exactly once.
+- [ ] Run focused iterator cleanup tests, full Go tests, race detector, and vet on a functioning Go runner.
+- [ ] Review CI logs before diagnosing workflow failures.
