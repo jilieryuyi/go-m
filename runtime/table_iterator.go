@@ -1767,15 +1767,17 @@ func (it *projectDistinctTableIterator) Close() error {
 	// This fused wrapper owns the nested Distinct reservation and can retry its
 	// refund independently from the already-closed source iterator.
 	resourceErr := it.distinct.releaseState()
+	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 		it.terminalErr = errors.Join(baseErr, resourceErr)
 		it.cleanupTerminal = baseErr == nil
-	} else if it.cleanupTerminal {
+		return errors.Join(baseErr, resourceErr)
+	}
+	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), resourceErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
@@ -1849,15 +1851,17 @@ func (it *distinctTableIterator) Close() error {
 	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
+	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 	if resourceErr != nil {
-		baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
 		it.terminalErr = errors.Join(baseErr, resourceErr)
 		it.cleanupTerminal = baseErr == nil
-	} else if it.cleanupTerminal {
+		return errors.Join(baseErr, resourceErr)
+	}
+	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), resourceErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }
 
 func tableColumnNames(columns []TableColumn) []string {
