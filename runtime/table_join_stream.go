@@ -638,7 +638,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	// refund fails, the source cursor remains untouched and this call is safe
 	// to retry.
 	if err := it.clearFallbackLeftKeyValues(); err != nil { return false, err }
-	row, ok, err := it.left.Next(ctx)
+	row, ok, err := invokeTableIteratorNext(it.left, ctx)
 	if err != nil { return false, err }
 	if !ok {
 		// EOF is durable: if the source cancels in the same call, retry must
