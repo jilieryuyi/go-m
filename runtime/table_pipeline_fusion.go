@@ -114,6 +114,7 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	closeErr := it.Close()
 	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
 	it.terminalErr = err
+	it.cleanupTerminal = false
 	return err
 }
 
@@ -256,6 +257,7 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	closeErr := it.Close()
 	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
 	it.terminalErr = err
+	it.cleanupTerminal = false
 	return err
 }
 
