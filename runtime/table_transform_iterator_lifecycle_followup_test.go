@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -81,4 +82,70 @@ func TestTransformTableIteratorKeepsTransientCallbackRetryable(t *testing.T) {
 	if source.closeCalls!=0 { t.Fatal("transient failure closed source") }
 	if _,ok,err:=iterator.Next(NewEvaluationContext()); err!=nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v)",ok,err) }
 	if calls!=2 || source.closeCalls!=0 { t.Fatalf("callback calls=%d source closes=%d, want 2/0",calls,source.closeCalls) }
+}
+
+
+func TestTransformTableIteratorPublishesPendingResultBeforeAllocatingNextWorkingSet(t *testing.T) {
+	first := retryTestRow(11)
+	second := retryTestRow(22)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	calls := 0
+	source := &sliceTableIterator{rows: []Value{first, second}}
+	iterator := &transformTableIterator{
+		inner: source,
+		label: "test transform refund retry",
+		transform: func(value Value, callContext *EvaluationContext) (Value, error) {
+			calls++
+			// The iterator owns a 64-byte working set while this callback runs.
+			// Make its deferred refund fail after the result has been computed.
+			if !callContext.releaseBytes(64) {
+				return Value{}, ErrEvaluationByteLimit
+			}
+			return value, nil
+		},
+	}
+
+	if value, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") {
+		t.Fatalf("first Next=(%v,%t,%v), want refund failure without publishing", value, ok, err)
+	}
+	if iterator.workingSet == nil || !iterator.hasPendingResult || calls != 1 {
+		t.Fatalf("after refund failure: owner=%p pendingResult=%t callbackCalls=%d", iterator.workingSet, iterator.hasPendingResult, calls)
+	}
+
+	// Restore the aggregate ledger. The retained reservation token is still
+	// owned by the iterator and must refund itself before the first row appears.
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	got, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(%v,%t,%v), want retained first row", got, ok, err)
+	}
+	if got != first {
+		gotValue, gotFound, gotErr := got.FieldWithContext("value", ctx)
+		wantValue, wantFound, wantErr := first.FieldWithContext("value", ctx)
+		if gotErr != nil || wantErr != nil || !gotFound || !wantFound || gotValue.String() != wantValue.String() {
+			t.Fatalf("recovered first row=%v, want original first row", got)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("callback calls after publishing retained result=%d, want 1", calls)
+	}
+	if iterator.workingSet != nil || iterator.hasPendingResult {
+		t.Fatal("working set or pending result remains after refund recovery")
+	}
+
+	got, ok, err = iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("second Next=(%v,%t,%v), want second source row", got, ok, err)
+	}
+	if calls != 2 {
+		t.Fatalf("callback calls after second row=%d, want 2", calls)
+	}
+	if consumed := ctx.BytesConsumed(); consumed != 0 {
+		t.Fatalf("bytes after two rows=%d, want 0", consumed)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after rows: %v", err)
+	}
 }
