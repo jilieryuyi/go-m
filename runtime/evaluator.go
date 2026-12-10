@@ -589,7 +589,12 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		return false, fmt.Errorf("nil value equality state")
 	}
 	if state.terminalErr != nil {
-		return false, errors.Join(state.terminalErr, state.Close())
+		// Terminal comparisons cannot resume, but cleanup can. Persist every
+		// retry failure so a later successful Close does not erase a resource
+		// error observed while unwinding the terminal state.
+		closeErr := state.Close()
+		state.terminalErr = errors.Join(state.terminalErr, closeErr)
+		return false, state.terminalErr
 	}
 	if state.done {
 		return state.equal, nil
