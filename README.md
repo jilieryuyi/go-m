@@ -1,3 +1,4 @@
+- [P10-1979 — Join probe EOF cleanup ownership](docs/P10-1979.md)
 - [P10-1978 — Cross-operator cleanup ownership propagation](docs/P10-1978.md)
 - [P10-1977 — Nested EOF cleanup error separation](docs/P10-1977.md)
 - [P10-1976 — ExpandTableColumn child Close retry ownership](docs/P10-1976.md)
