@@ -204,3 +204,81 @@ func TestValueEqualityClosesNestedGeneratedTableCursorsAfterMismatch(t *testing.
 		t.Fatal("equality retained frame reservation after decisive mismatch")
 	}
 }
+
+
+// retryOnceEqualityIterator injects a single transient producer error before
+// publishing its row. It lets the equality test verify that the opposite
+// cursor's already-buffered row survives the failed attempt.
+type retryOnceEqualityIterator struct {
+	row Value
+	firstErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *retryOnceEqualityIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.firstErr != nil {
+		err := it.firstErr
+		it.firstErr = nil
+		return Value{}, false, err
+	}
+	if it.nextCalls > 2 {
+		return Value{}, false, nil
+	}
+	return it.row, true, nil
+}
+
+func (it *retryOnceEqualityIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+// P10-2058: a transient right-side iterator failure must not discard or
+// re-consume the row already buffered from the left-side iterator.
+func TestValueEqualityResumesBufferedTableRowAfterPeerIteratorError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2058)})
+	transientErr := errors.New("transient right table read failure")
+	leftIterator := &retryOnceEqualityIterator{row: row}
+	rightIterator := &retryOnceEqualityIterator{row: row, firstErr: transientErr}
+
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	state := newValueEqualityState(TableValue(leftTable), TableValue(rightTable))
+	if equal, err := state.Next(NewEvaluationContext()); equal || !errors.Is(err, transientErr) {
+		t.Fatalf("first equality attempt = (%t, %v), want transient right iterator error", equal, err)
+	}
+	if leftIterator.nextCalls != 1 || rightIterator.nextCalls != 1 {
+		t.Fatalf("calls after transient failure: left=%d right=%d, want 1 each",
+			leftIterator.nextCalls, rightIterator.nextCalls)
+	}
+	if leftIterator.closeCalls != 0 || rightIterator.closeCalls != 0 {
+		t.Fatalf("transient error closed live cursors: left=%d right=%d, want 0 each",
+			leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("resumed equality = (%t, %v), want (true, nil)", equal, err)
+	}
+	if leftIterator.nextCalls != 2 {
+		t.Fatalf("left iterator calls = %d, want 2 (one row plus EOF; buffered row must not be reread)", leftIterator.nextCalls)
+	}
+	if rightIterator.nextCalls != 3 {
+		t.Fatalf("right iterator calls = %d, want 3 (transient error, row, EOF)", rightIterator.nextCalls)
+	}
+	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
+		t.Fatalf("final Close calls: left=%d right=%d, want exactly one each",
+			leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	if state.pendingReservation != nil {
+		t.Fatal("equality retained frame reservation after successful resume")
+	}
+}
