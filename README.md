@@ -1,3 +1,4 @@
+- [P10-2076 — Budget Type.ForValue record and table inference](docs/P10-2076.md)
 - [P10-2075 — Type.ForValue opaque and annotated value coverage](docs/P10-2075.md)
 - [P10-2074 — Metadata across every runtime value kind](docs/P10-2074.md)
 - [P10-2073 — Metadata compatibility and evaluation-context propagation](docs/P10-2073.md)
