@@ -67,3 +67,9 @@ func parseTemporalTestTime(t *testing.T, value string) time.Time {
 	if err != nil { t.Fatal(err) }
 	return parsed
 }
+
+func TestDateTimeZoneRecordRoundTripPreservesSubHourNegativeOffset(t *testing.T) {
+	value, err := NewDateTimeZone(time.Date(2024, time.January, 2, 3, 4, 5, 6, time.FixedZone("", -30*60)))
+	if err != nil { t.Fatal(err) }
+	assertTemporalRoundTrip(t, "DateTimeZone", "DateTimeZone", value, "2024-01-02T03:04:05.000000006-00:30")
+}
