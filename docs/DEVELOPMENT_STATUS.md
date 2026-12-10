@@ -1,3 +1,5 @@
+P10-2102 CI follow-up: latest push run `48659260808` failed all five jobs with `runner_id=0` and zero executed steps. Go tests and analysis did not start; no source-level failure or passing result can be inferred. Details: `docs/P10-2102.md`.
+
 P10-2102: `Number.ToText` now uses the shared culture registry and emits localized decimal separators for the general format; unsupported cultures and invalid culture argument types are rejected. Added invariant/en-US/German/French/alias tests. Grouping is intentionally not added to general formatting. Details: `docs/P10-2102.md`.
 
 P10-2101 CI follow-up: latest push run `48658900502` failed all five jobs with `runner_id=0` and zero executed steps. Go tests and analysis did not start; no source-level failure or passing result can be inferred. Details: `docs/P10-2101.md`.
