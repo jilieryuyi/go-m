@@ -155,13 +155,15 @@ func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *err
 	var attemptErr error
 	if inner != nil && *inner != nil {
 		if err := invokeTableIteratorClose(*inner); err != nil {
-			if state, ok := (*inner).(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+			pending, stateErr := tableIteratorCleanupPendingSafely(*inner)
+			if pending {
 				// A live child cleanup failure is scoped to this attempt. Keep
 				// ownership for retry, but do not cache the transient diagnostic.
-				attemptErr = err
+				// A failed state probe is also attempt-local and remains visible.
+				attemptErr = errors.Join(err, stateErr)
 			} else {
 				// Preserve diagnostics from children whose cleanup is complete.
-				*closeErr = appendTableIteratorCloseError(*closeErr, err)
+				*closeErr = appendTableIteratorCloseError(*closeErr, errors.Join(err, stateErr))
 				*inner = nil
 			}
 		} else {
