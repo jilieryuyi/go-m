@@ -305,3 +305,26 @@ func TestDistinctFamiliesExposeCompletedNestedCleanup(t *testing.T) {
 		})
 	}
 }
+
+
+func TestStreamJoinRetainsAndRetriesFailedLeftClose(t *testing.T) {
+	left := &p1976RetryCloseIterator{}
+	join := &streamJoinIterator{left: left}
+	firstErr := join.Close()
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "temporary child cleanup failure") {
+		t.Fatalf("first Join Close=%v, want injected left cleanup failure", firstErr)
+	}
+	if join.left == nil { t.Fatal("Join discarded left iterator after failed Close") }
+	if !join.tableIteratorCleanupPending() { t.Fatal("Join should report pending child cleanup") }
+
+	secondErr := join.Close()
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "temporary child cleanup failure") {
+		t.Fatalf("second Join Close=%v, want stable historical diagnostic", secondErr)
+	}
+	if left.closeCalls != 2 { t.Fatalf("left Close calls=%d, want 2", left.closeCalls) }
+	if join.left != nil { t.Fatal("Join retained left iterator after successful retry") }
+	if join.tableIteratorCleanupPending() { t.Fatal("Join reports pending cleanup after successful retry") }
+
+	_ = join.Close()
+	if left.closeCalls != 2 { t.Fatalf("left Close calls after terminal retry=%d, want 2", left.closeCalls) }
+}
