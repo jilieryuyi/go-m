@@ -1095,3 +1095,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed.
 Fixed Expand ownership loss when nested or outer iterator Close fails while cleanup remains pending. Both child references are retained independently, repeated Expand Close retries them, retryable diagnostics clear after successful retry, and historical diagnostics from already-clean children remain without callback replay. Expand now implements tableIteratorCleanupPending so enclosing wrappers can observe transitive child ownership. Added tests for simultaneous nested/outer retry failures and historical child diagnostics.
 
 Validation pending: implementation and regression tests are committed, but no local Go test/race/vet/fuzz pass is claimed. Recent Actions failures have lacked recorded steps/logs.
+
+
+## P10-1977 — Nested EOF cleanup error separation
+
+Added a dedicated cleanup-only terminal path for nested EOF Close failures in ExpandTableColumn. Cleanup diagnostics remain outside terminalErr, repeated reports of the same child cause are deduplicated, and independent nested/outer failures remain discoverable. Added a regression test covering repeated nested failure, outer failure, stable closed-state diagnostics, and successful later cleanup retry.
+
+Validation pending: no local Go test/race/vet/fuzz pass is claimed; GitHub Actions continues to fail without recorded job steps/logs, so the result is inconclusive.
