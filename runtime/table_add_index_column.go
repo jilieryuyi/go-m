@@ -7,7 +7,7 @@ import (
 
 // AddIndexColumn appends a numeric row index while keeping the source table
 // lazy. Each traversal starts at start and advances by step in source order.
-func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, step int64) (*Table, error) {
+func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, step int64) (resultTable *Table, resultErr error) {
 	if t == nil {
 		return nil, fmt.Errorf("nil table")
 	}
@@ -20,7 +20,7 @@ func (t *Table) AddIndexColumn(context *EvaluationContext, name string, start, s
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
-	defer staging.Release()
+	defer releaseReservationAndJoin(staging, "Table.AddIndexColumn staging cleanup", &resultErr)
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.AddIndexColumn input schema snapshot"); err != nil { return nil, err }
 	columns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
