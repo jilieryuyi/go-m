@@ -12,6 +12,15 @@ func TestDateAddWeeks(t *testing.T) {
 	temporalValueString(t,result,"2024-03-07")
 }
 
+func TestDateAddWeeksPreservesDateTimeKinds(t *testing.T) {
+	dt,err:=NewDateTime(time.Date(2024,2,29,8,9,10,123,time.UTC));if err!=nil{t.Fatal(err)}
+	dtValue,_:=TemporalValue(dt)
+	temporalValueString(t,callDateFunction(t,"AddWeeks",dtValue,NumberFromInt64(1)),"2024-03-07T08:09:10.000000123")
+	dtz,err:=NewDateTimeZone(time.Date(2024,2,29,8,9,10,0,time.FixedZone("",-7*3600)));if err!=nil{t.Fatal(err)}
+	dtzValue,_:=TemporalValue(dtz)
+	temporalValueString(t,callDateFunction(t,"AddWeeks",dtzValue,NumberFromInt64(1)),"2024-03-07T08:09:10-07:00")
+}
+
 func TestDateWeekBoundariesPreserveKind(t *testing.T) {
 	date,err:=NewDate(2024,time.March,1);if err!=nil{t.Fatal(err)}
 	dateValue,_:=TemporalValue(date)
