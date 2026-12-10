@@ -1387,3 +1387,12 @@ Validation: source and documentation committed to `main`; Go tests, race detecto
 ## P10-2051 CI observation
 
 The workflow triggered by the P10-2051 test commit completed with all five jobs failed. Each job payload again has `runner_id: null` and `steps: null`. This is consistent with the prior pre-step Actions failure and does not provide a test execution result. The new matrix test therefore remains unverified by CI.
+
+
+## P10-2052 — Equality resumes across nested Generator cancellation and panic
+
+Added `TestValueEqualityResumesAfterNestedGeneratorCanceledPanic`. The test composes a dynamic List Generator, a nested Generator callback, and resumable structural Equality. The first inner production cancels the host context and panics; Equality retains its cursor and successfully resumes under a fresh context. The test checks cancellation precedence, producer invocation counts, frame retention, reservation release, and memoized completion.
+
+Runtime code was not changed because the existing Generator cancellation path and Equality retry path already implement the required behavior. This regression covers their integration boundary.
+
+Validation: test and documentation committed to `main`; CI/local test execution remains unconfirmed.
