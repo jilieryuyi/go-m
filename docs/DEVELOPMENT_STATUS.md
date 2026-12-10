@@ -1368,3 +1368,8 @@ Added a lifecycle regression for generated Lists whose cached values are Tables.
 Runtime code was not changed: the current equality-state owner already retains the child Table frame and closes its cursors when the comparison is abandoned. This test connects the List Generator production path to that ownership contract.
 
 Validation: committed to `main`. Local Go test, race, and vet execution are unavailable in this workflow; Actions results must be inspected separately.
+
+
+## P10-2050 CI observation
+
+The push workflow for the P10-2050 runtime-test commit completed with all five jobs marked failed. The GitHub job payloads contain no step records (`steps: null`) and no runner identifiers; job-log retrieval is unavailable. The workflow definition uses standard `ubuntu-latest` runners and ordinary checkout/setup-go steps. This evidence points to a failure before job execution, but does not establish the infrastructure root cause and provides no test result. Do not treat the workflow as a code-level failure or as successful validation.
