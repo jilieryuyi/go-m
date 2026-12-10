@@ -858,3 +858,7 @@ Added reverse-order `releaseRetainedReservations`, which attempts all reservatio
 P10-1941 CI follow-up: workflow #22464 completed with all five jobs failed (unit tests, static analysis/race, fuzz campaigns, Unicode validation, and runner/artifact smoke). GitHub returned no job step details or log URLs, so the failure cause is unknown. No passing validation is claimed.
 
 P10-1941 post-review correction: fixed the `NestedJoin` named-result assignment after converting the function to named returns. The latest code commit is `470c71f789c7a444c92170099de9be6a1c0e99a2`; no workflow run was returned for that commit at the time of this update. The earlier workflow #22464 result applies to the preceding test commit, not this final correction.
+
+## P10-1942 — Blocking operator cleanup propagation
+
+Extended error-aware deferred cleanup to `Table.Group`, `AggregateTableColumn`, `SortBy`, `Distinct`, `RenameColumnsWithContext`, `RemoveColumnsWithContext`, `GroupLazyWithComparerAndContext`, and `GroupLocalStreamingWithContext`. The blocking operators now join snapshot/working-set release errors into named results; lazy grouping schema staging reports release failures, while local streaming preserves its successful Detach transfer. Added `runtime/table_operator_cleanup_lifecycle_test.go` for representative blocking operator lifecycle coverage. Details: `docs/P10-1942.md`. No local Go test/race/vet run is claimed.
