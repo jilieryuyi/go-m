@@ -16,7 +16,7 @@ func TestTemporalValueEqualityOrderingAndTypeInference(t *testing.T) {
 	if err != nil || equal { t.Fatalf("different dates equal=%v err=%v", equal, err) }
 	if comparison, err := a.Compare(b); err != nil || comparison >= 0 { t.Fatalf("date comparison=%d err=%v", comparison, err) }
 	inferred, err := inferRuntimeValueType(a, NewEvaluationContext(), 0)
-	if err != nil || inferred.Kind != 3 || inferred.Name != "date" { t.Fatalf("inferred type=%v err=%v", inferred, err) }
+	if err != nil || inferred.Kind != semantic.TypePrimitive || inferred.Name != "date" { t.Fatalf("inferred type=%v err=%v", inferred, err) }
 	if a.String() != "2024-02-29" { t.Fatalf("diagnostic value=%s", a) }
 }
 
