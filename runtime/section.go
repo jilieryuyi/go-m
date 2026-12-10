@@ -338,12 +338,13 @@ func (e *Evaluator) evaluateSectionSnapshotWithMemberValuesAndCollector(declarat
 			continue
 		}
 		expression := member.Value
+		attributes := member.Attributes
 		sectionName := declaration.Name.Name
 		thunk := NewThunk(func(context *EvaluationContext) (Value, error) {
 			value, err := e.EvaluateWithContext(expression, scope, context)
-			if err == nil && member.Attributes != nil {
+			if err == nil && attributes != nil {
 				var metadata Value
-				metadata, err = e.EvaluateWithContext(member.Attributes, scope, context)
+				metadata, err = e.EvaluateWithContext(attributes, scope, context)
 				if err == nil {
 					value, err = value.WithMetadata(metadata)
 				}
