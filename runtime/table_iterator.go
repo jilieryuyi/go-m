@@ -638,7 +638,7 @@ func (it *projectFilterTableIterator) Close() error {
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			it.workingSetReleaseErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("%w: Table.SelectColumns working set close cleanup: %w", ErrTableWorkingSetCleanup, err))
 		} else {
 			it.workingSet = nil
 			it.workingSetReleaseErr = nil
@@ -835,7 +835,7 @@ func (it *filterProjectTableIterator) Close() error {
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			it.workingSetReleaseErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, fmt.Errorf("%w: Table.SelectColumns working set close cleanup: %w", ErrTableWorkingSetCleanup, err))
 		} else {
 			it.workingSet = nil
 			it.workingSetReleaseErr = nil
