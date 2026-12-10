@@ -295,3 +295,77 @@ func TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics(t *tes
 		})
 	}
 }
+
+func TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies(t *testing.T) {
+	operationErr := errors.New("terminal operation failure")
+	cleanupErr := errors.New("upstream cleanup failure")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+		finish func(TableRowIterator, error) error
+		terminal func(TableRowIterator) error
+	}{
+		{"validating", func(child TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*validatingTableIterator).finish(err) },
+			func(it TableRowIterator) error { return it.(*validatingTableIterator).terminalErr }},
+		{"filter", func(child TableRowIterator) TableRowIterator { return &filterTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*filterTableIterator).finish(err) },
+			func(it TableRowIterator) error { return it.(*filterTableIterator).terminalErr }},
+		{"fused-filter", func(child TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*fusedFilterTableIterator).finish(err) },
+			func(it TableRowIterator) error { return it.(*fusedFilterTableIterator).terminalErr }},
+		{"project-filter", func(child TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*projectFilterTableIterator).fail(err) },
+			func(it TableRowIterator) error { return it.(*projectFilterTableIterator).terminalErr }},
+		{"filter-project", func(child TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*filterProjectTableIterator).finish(err) },
+			func(it TableRowIterator) error { return it.(*filterProjectTableIterator).terminalErr }},
+		{"transform", func(child TableRowIterator) TableRowIterator { return &transformTableIterator{inner: child, label: "test"} },
+			func(it TableRowIterator, err error) error { return it.(*transformTableIterator).finish(err) },
+			func(it TableRowIterator) error { return it.(*transformTableIterator).terminalErr }},
+		{"distinct", func(child TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*distinctTableIterator).finish(err) },
+			func(it TableRowIterator) error { return it.(*distinctTableIterator).terminalErr }},
+		{"project-distinct", func(child TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*projectDistinctTableIterator).fail(err) },
+			func(it TableRowIterator) error { return it.(*projectDistinctTableIterator).terminalErr }},
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator { return &filterProjectDistinctTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*filterProjectDistinctTableIterator).fail(err) },
+			func(it TableRowIterator) error { return it.(*filterProjectDistinctTableIterator).terminalErr }},
+		{"filter-then-project-distinct", func(child TableRowIterator) TableRowIterator { return &filterThenProjectDistinctTableIterator{inner: child} },
+			func(it TableRowIterator, err error) error { return it.(*filterThenProjectDistinctTableIterator).fail(err) },
+			func(it TableRowIterator) error { return it.(*filterThenProjectDistinctTableIterator).terminalErr }},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p101965PendingCloseIterator{pending: true, firstErr: cleanupErr}
+			iterator := builder.build(child)
+			firstErr := builder.finish(iterator, operationErr)
+			if !errors.Is(firstErr, operationErr) || !errors.Is(firstErr, cleanupErr) {
+				t.Fatalf("finish error=%v, want operation and cleanup causes", firstErr)
+			}
+			if got := builder.terminal(iterator); !errors.Is(got, operationErr) || errors.Is(got, cleanupErr) {
+				t.Fatalf("cached terminalErr=%v, want only operation failure", got)
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok ||
+				!errors.Is(nextErr, operationErr) || !errors.Is(nextErr, cleanupErr) {
+				t.Fatalf("closed Next=(ok=%v, err=%v), want both independent causes", ok, nextErr)
+			}
+
+			if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+				t.Fatalf("Close retry=%v, want cleanup diagnostic", err)
+			}
+			if child.calls != 2 || child.pending {
+				t.Fatalf("child calls=%d pending=%t, want completed second attempt", child.calls, child.pending)
+			}
+			if got := builder.terminal(iterator); !errors.Is(got, operationErr) || errors.Is(got, cleanupErr) {
+				t.Fatalf("terminalErr changed after cleanup retry: %v", got)
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok ||
+				!errors.Is(nextErr, operationErr) || !errors.Is(nextErr, cleanupErr) {
+				t.Fatalf("closed Next after retry=(ok=%v, err=%v), want terminal and retained historical causes", ok, nextErr)
+			}
+		})
+	}
+}
