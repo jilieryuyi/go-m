@@ -294,3 +294,28 @@ func TestInferredTypeMergeScratchBytesHandlesCycles(t *testing.T) {
 		t.Fatalf("cyclic graph scratch = %d, want positive bounded estimate", bytes)
 	}
 }
+
+
+func TestInferredTypeMergeEstimatorStopsAtScratchBudget(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "value", Type: number}}}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 200)
+	_, _, err := inferredTypeMergeResources(left, semantic.AnyType(), ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("estimator error = %v, want byte-limit failure", err)
+	}
+	if got := ctx.BytesConsumed(); got != 192 {
+		t.Fatalf("estimator charged %d bytes, want initial 192-byte scratch only", got)
+	}
+}
+
+func TestInferredTypeMergeEstimatorStopsAtWorkBudget(t *testing.T) {
+	ctx := NewEvaluationContextWithExecutionLimitsAndWork(nil, 10, 1<<20, 32, 1)
+	_, _, err := inferredTypeMergeResources(semantic.AnyType(), semantic.AnyType(), ctx)
+	if !errors.Is(err, ErrEvaluationWorkLimit) {
+		t.Fatalf("estimator error = %v, want work-limit failure", err)
+	}
+	if got := ctx.WorkConsumed(); got != 1 {
+		t.Fatalf("estimator charged %d work, want exactly one visited node", got)
+	}
+}
