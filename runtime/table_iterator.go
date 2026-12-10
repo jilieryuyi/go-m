@@ -844,6 +844,7 @@ func (it *filterProjectTableIterator) Close() error {
 type transformTableIterator struct {
 	inner TableRowIterator
 	transform func(Value, *EvaluationContext) (Value, error)
+	transformWithWorkingSet func(Value, *EvaluationContext, *tableWorkingSet) (Value, error)
 	index int
 	label string
 	stats *TableExecutionStats
@@ -928,7 +929,13 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		return Value{}, false, it.fail(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err))
 	}
 	if !it.hasPendingResult {
-		result, transformErr := it.transform(row, context)
+		var result Value
+		var transformErr error
+		if it.transformWithWorkingSet != nil {
+			result, transformErr = it.transformWithWorkingSet(row, context, workingSet)
+		} else {
+			result, transformErr = it.transform(row, context)
+		}
 		if transformErr != nil {
 			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, transformErr)
 			if releaseErr := workingSet.Release(); releaseErr != nil {
@@ -982,6 +989,7 @@ func (it *transformTableIterator) Close() error {
 		it.hasPendingResult = false
 		// Transform closures can capture the full evaluation environment.
 		it.transform = nil
+		it.transformWithWorkingSet = nil
 		it.stats = nil
 		
 	}
