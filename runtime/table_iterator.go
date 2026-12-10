@@ -954,7 +954,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if releaseErr := workingSet.Release(); releaseErr != nil {
-		cleanupErr := fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr)
+		cleanupErr := fmt.Errorf("%w: %s working set cleanup: %w", ErrTableWorkingSetCleanup, it.label, releaseErr)
 		it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 		return Value{}, false, cleanupErr
 	}
