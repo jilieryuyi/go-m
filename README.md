@@ -1,3 +1,4 @@
+- [P10-2058 — Preserve buffered Table equality rows across transient peer errors](docs/P10-2058.md)
 - [P10-2057 — Nested generated Table equality short-circuit cleanup](docs/P10-2057.md)
 - [P10-2056 — Restore actionable CI evidence before interpreting failures](docs/P10-2056.md)
 - [P10-2046 — Equality cleanup staggered child recovery](docs/P10-2046.md)
