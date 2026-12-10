@@ -1088,3 +1088,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed. Workflow run
 Fixed the direct outer-source EOF path so an outer iterator Close failure remains in Close-owned state and is not copied into terminalErr. Added a regression test covering successful EOF, repeated closed-state Next, single diagnostic occurrence, and exactly-once source Next/Close. Nested iterator cleanup/error aggregation remains a separate follow-up audit.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed.
+
+
+## P10-1976 — ExpandTableColumn child Close retry ownership
+
+Fixed Expand ownership loss when nested or outer iterator Close fails while cleanup remains pending. Both child references are retained independently, repeated Expand Close retries them, retryable diagnostics clear after successful retry, and historical diagnostics from already-clean children remain without callback replay. Expand now implements tableIteratorCleanupPending so enclosing wrappers can observe transitive child ownership. Added tests for simultaneous nested/outer retry failures and historical child diagnostics.
+
+Validation pending: implementation and regression tests are committed, but no local Go test/race/vet/fuzz pass is claimed. Recent Actions failures have lacked recorded steps/logs.
