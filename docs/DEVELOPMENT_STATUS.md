@@ -904,3 +904,8 @@ Fixed a lazy-closure ownership bug in Table.ReplaceValue: its iterator previousl
 ## P10-1949 — Propagate schema staging cleanup failures
 
 Fixed two remaining ignored staging cleanup paths: Table.RemoveRowsLazyWithContext and Table.Schema now propagate reservation release errors and invalidate unpublished outputs. Added RemoveRows budget rollback and successful staging-refund tests. The audit also identified a separate ignored working-set cleanup in the fused project/filter iterator; it needs a retained-owner retry implementation and remains open. No local Go test/race/vet run is claimed.
+
+
+## P10-1950 — Project/filter working-set ownership
+
+The fused Project → Filter iterator now retains its temporary projection working set, propagates cleanup failures, and retries cleanup before advancing the source. A fault-injection regression test covers failed release, owner retention, no source advancement, and successful retry after accounting repair. CI validation is pending; no local Go test/race/vet run is claimed.
