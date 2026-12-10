@@ -153,6 +153,10 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 		return semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}, nil
 	case KindText:
 		return semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}, nil
+	case KindTemporal:
+		temporal, _ := value.Temporal()
+		name := map[TemporalKind]string{TemporalDate:"date", TemporalTime:"time", TemporalDateTime:"datetime", TemporalDateTimeZone:"datetimezone"}[temporal.Kind()]
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: name}, nil
 	case KindType:
 		return semantic.Type{Kind: semantic.TypePrimitive, Name: "type"}, nil
 	case KindFunction:
