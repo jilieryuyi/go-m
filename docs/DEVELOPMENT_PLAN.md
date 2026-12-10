@@ -2771,3 +2771,10 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify stable cause multiplicity, retained ownership, eventual recovery, and idempotent callbacks.
 - [ ] Run focused fusion tests, full Go tests, race detector, and vet on a functioning runner.
 - [ ] Continue auditing all iterator Close implementations and cleanup-state propagation.
+
+## P10-1989 — Fused terminal and cleanup diagnostic separation
+
+- [x] Keep child Close diagnostics in closeErr instead of duplicating them into terminalErr.
+- [x] Verify each fused ordering preserves independent operation and child cleanup causes exactly once.
+- [x] Verify pending ownership survives the initial failure and clears after retry.
+- [ ] Run focused fusion tests, full Go tests, race detector, and vet on a functioning runner.
