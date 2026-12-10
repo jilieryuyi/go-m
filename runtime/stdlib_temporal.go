@@ -26,6 +26,15 @@ func temporalFormatLayout(format string, kind TemporalKind) (string, []string) {
 		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", "\x01ZONEKIND\x02"},
 	}
 	for i := 0; i < len(format); {
+		// A decimal point immediately followed by optional fractional-second
+		// digits belongs to Go's fractional layout directive. Keeping it in the
+		// layout lets time.Format omit the decimal point when every F digit is
+			// absent; treating it as an ordinary literal would leave a dangling dot.
+		if format[i] == '.' && i+1 < len(format) && format[i+1] == 'F' {
+			b.WriteByte('.')
+			i++
+			continue
+		}
 		if format[i] == '\\' {
 			i++
 			if i < len(format) { literal(format[i:i+1]); i++ } else { literal("\\") }
