@@ -1123,3 +1123,80 @@ func TestNestedExpandLayersPreserveOwnershipOnLeafCancellation(t *testing.T) {
 			leafCalls, middleOuterCalls, rootOuterCalls)
 	}
 }
+
+// P10-1888 verifies that a byte-budget failure in a multi-stage
+// NestedJoin/Expand pipeline leaves the composed iterator retryable and does
+// not skip or duplicate rows when a later context has sufficient capacity.
+func TestMSourceNestedExpandPipelineBudgetFailureAndCancellationRecover(t *testing.T) {
+	source := `let
+		base = Table.FromRecords({[id = 1]}),
+		leftMatches = Table.FromRecords({
+			[key = 1, value = "L1"],
+			[key = 1, value = "L2"]
+		}),
+		rightMatches = Table.FromRecords({
+			[key = 1, value = "R1"],
+			[key = 1, value = "R2"]
+		}),
+		firstJoin = Table.NestedJoin(base, {"id"}, leftMatches, {"key"}, "leftRows", JoinKind.LeftOuter),
+		secondJoin = Table.NestedJoin(firstJoin, {"id"}, rightMatches, {"key"}, "rightRows", JoinKind.LeftOuter),
+		firstExpand = Table.ExpandTableColumn(secondJoin, "leftRows", {"value"}, {"leftValue"}),
+		secondExpand = Table.ExpandTableColumn(firstExpand, "rightRows", {"value"}, {"rightValue"})
+	in
+		secondExpand`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("pipeline result kind=%v, want table", value.Kind())
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	defer iterator.Close()
+
+	for attempt := 0; attempt < 3; attempt++ {
+		limited := NewEvaluationContextWithLimits(nil, 100, 47)
+		if _, hasRow, nextErr := iterator.Next(limited); hasRow || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+			t.Fatalf("budget attempt %d Next=(%t,%v), want retryable byte-limit failure", attempt, hasRow, nextErr)
+		}
+		if consumed := limited.BytesConsumed(); consumed != 0 {
+			t.Fatalf("budget attempt %d retained %d bytes, want 0", attempt, consumed)
+		}
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	cancelled := NewEvaluationContextWithContext(host)
+	if _, hasRow, nextErr := iterator.Next(cancelled); hasRow || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled turn Next=(%t,%v), want context cancellation", hasRow, nextErr)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 8192)
+	want := []string{
+		`L1/R1`, `L1/R2`, `L2/R1`, `L2/R2`,
+	}
+	for index, expected := range want {
+		row, hasRow, nextErr := iterator.Next(ctx)
+		if nextErr != nil || !hasRow {
+			t.Fatalf("recovered row %d Next=(%t,%v), want row", index, hasRow, nextErr)
+		}
+		left, leftOK, leftErr := row.FieldWithContext("leftValue", ctx)
+		if leftErr != nil || !leftOK {
+			t.Fatalf("recovered row %d leftValue found=%t err=%v", index, leftOK, leftErr)
+		}
+		right, rightOK, rightErr := row.FieldWithContext("rightValue", ctx)
+		if rightErr != nil || !rightOK {
+			t.Fatalf("recovered row %d rightValue found=%t err=%v", index, rightOK, rightErr)
+		}
+		leftText, leftTextOK := left.Text()
+		rightText, rightTextOK := right.Text()
+		got := leftText + "/" + rightText
+		if !leftTextOK || !rightTextOK || got != expected {
+			t.Fatalf("recovered row %d=%q, want %q", index, got, expected)
+		}
+	}
+	if _, hasRow, nextErr := iterator.Next(ctx); nextErr != nil || hasRow {
+		t.Fatalf("recovered pipeline EOF=(%t,%v), want clean EOF", hasRow, nextErr)
+	}
+}
