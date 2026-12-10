@@ -221,9 +221,7 @@ func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic
 	}
 	err := invokeTableIteratorClose(*owner)
 	if err != nil {
-		if *diagnostic == nil || !errors.Is(*diagnostic, err) {
-			*diagnostic = errors.Join(*diagnostic, err)
-		}
+		*diagnostic = appendTableIteratorCloseError(*diagnostic, err)
 		if state, ok := (*owner).(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
 			*owner = nil
 			*pending = false
