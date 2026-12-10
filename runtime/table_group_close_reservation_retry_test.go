@@ -50,8 +50,8 @@ func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	if err := context.consumeBytes(64); err != nil {
 		t.Fatalf("restore aggregate balance: %v", err)
 	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("second Close after repair: %v", err)
+	if err := iterator.Close(); err == nil || !strings.Contains(err.Error(), "group retained reservation release") {
+		t.Fatalf("second Close error = %v, want stable cached cleanup error", err)
 	}
 	if iterator.retainedReservation != nil {
 		t.Fatal("successful retry did not clear the released reservation")
