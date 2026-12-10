@@ -95,22 +95,32 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 	}
 	dateAdd:=func(name string, unit string)*NativeFunction{
 		return stdlibFunction(name,[]string{"date","amount"},nil,func(a []Value,_ *EvaluationContext)(Value,error){
-			t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDate{return Value{},ErrTypeMismatch}
+			value,ok:=a[0].Temporal()
+			if !ok || (value.Kind()!=TemporalDate && value.Kind()!=TemporalDateTime && value.Kind()!=TemporalDateTimeZone) { return Value{},fmt.Errorf("%s: expected date, datetime, or datetimezone",name) }
 			n,ok:=a[1].Number();if !ok||!n.IsInt()||!n.Num().IsInt64(){return Value{},fmt.Errorf("%s amount must be an int64 integer",name)}
-			base,_:=t.Time(); amount64:=n.Num().Int64()
-			if (unit=="months" && (amount64 < -120000 || amount64 > 120000)) || (unit=="years" && (amount64 < -9999 || amount64 > 9999)) || (unit=="days" && (amount64 < -3652058 || amount64 > 3652058)) || (unit=="weeks" && (amount64 < -521722 || amount64 > 521722)) { return Value{},fmt.Errorf("%s amount is outside supported date range",name) }
+			base,_:=value.Time(); amount64:=n.Num().Int64()
+			if (unit=="months" && (amount64 < -120000 || amount64 > 120000)) || (unit=="years" && (amount64 < -9999 || amount64 > 9999)) || (unit=="days" && (amount64 < -3652058 || amount64 > 3652058)) { return Value{},fmt.Errorf("%s amount is outside supported date range",name) }
 			switch unit {
-			case "days": base=base.AddDate(0,0,int(amount64))
-			case "weeks": base=base.AddDate(0,0,int(amount64*7))
+			case "days":
+				base=base.AddDate(0,0,int(amount64))
 			case "months":
-				target:=time.Date(base.Year(),base.Month()+time.Month(amount64),1,0,0,0,0,time.UTC)
-				last:=time.Date(target.Year(),target.Month()+1,0,0,0,0,0,time.UTC).Day()
-				day:=base.Day();if day>last{day=last};base=time.Date(target.Year(),target.Month(),day,0,0,0,0,time.UTC)
+				target:=time.Date(base.Year(),base.Month()+time.Month(amount64),1,base.Hour(),base.Minute(),base.Second(),base.Nanosecond(),base.Location())
+				last:=time.Date(target.Year(),target.Month()+1,0,base.Hour(),base.Minute(),base.Second(),base.Nanosecond(),base.Location()).Day()
+				day:=base.Day();if day>last{day=last}
+				base=time.Date(target.Year(),target.Month(),day,base.Hour(),base.Minute(),base.Second(),base.Nanosecond(),base.Location())
 			case "years":
 				year:=base.Year()+int(amount64);month:=base.Month();day:=base.Day()
-				last:=time.Date(year,month+1,0,0,0,0,0,time.UTC).Day();if day>last{day=last};base=time.Date(year,month,day,0,0,0,0,time.UTC)
+				last:=time.Date(year,month+1,0,base.Hour(),base.Minute(),base.Second(),base.Nanosecond(),base.Location()).Day();if day>last{day=last}
+				base=time.Date(year,month,day,base.Hour(),base.Minute(),base.Second(),base.Nanosecond(),base.Location())
 			}
-			result,err:=NewDate(base.Year(),base.Month(),base.Day());if err!=nil{return Value{},err};return TemporalValue(result)
+			switch value.Kind() {
+			case TemporalDate:
+				result,err:=NewDate(base.Year(),base.Month(),base.Day());if err!=nil{return Value{},err};return TemporalValue(result)
+			case TemporalDateTime:
+				result,err:=NewDateTime(base);if err!=nil{return Value{},err};return TemporalValue(result)
+			default:
+				result,err:=NewDateTimeZone(base);if err!=nil{return Value{},err};return TemporalValue(result)
+			}
 		})
 	}
 	addZone:=stdlibFunctionWithOptional("DateTime.AddZone",[]string{"datetime","hours","minutes"},[]int{2},func(a []Value,_ *EvaluationContext)(Value,error){
