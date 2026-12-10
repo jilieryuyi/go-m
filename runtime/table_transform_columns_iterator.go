@@ -187,6 +187,7 @@ func (it *transformColumnsTableIterator) Close() error {
 			)
 		} else {
 			it.workingSet = nil
+			it.workingSetReleaseErr = nil
 		}
 	}
 	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
