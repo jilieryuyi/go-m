@@ -232,3 +232,64 @@ func TestGroupFilterDistinctNestedCleanupRetriesAcrossOwnershipLayers(t *testing
 		})
 	}
 }
+
+
+func TestGroupFilterDistinctNestedCleanupSurvivesRepeatedFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "lazy group",
+			wrap: func(source TableRowIterator) TableRowIterator {
+				return &groupLazyIterator{inner: &filterTableIterator{
+					inner: &distinctTableIterator{inner: source},
+				}}
+			},
+		},
+		{
+			name: "streaming group",
+			wrap: func(source TableRowIterator) TableRowIterator {
+				return &localGroupStreamingIterator{inner: &filterTableIterator{
+					inner: &distinctTableIterator{inner: source},
+				}}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cleanupErr := errors.New("nested cleanup remains pending")
+			source := &wrapperRetryCloseIterator{failures: 2, cause: cleanupErr}
+			iterator := tc.wrap(source)
+			state := iterator.(tableIteratorCleanupState)
+
+			for attempt := 1; attempt <= 2; attempt++ {
+				err := iterator.Close()
+				if !errors.Is(err, cleanupErr) {
+					t.Fatalf("Close attempt %d = %v, want nested cleanup error", attempt, err)
+				}
+				if !state.tableIteratorCleanupPending() {
+					t.Fatalf("cleanup ownership lost after failed attempt %d", attempt)
+				}
+				if source.calls != attempt {
+					t.Fatalf("source Close calls after attempt %d = %d", attempt, source.calls)
+				}
+			}
+
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("third Close() = %v, want successful recovery without stale error", err)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("cleanup ownership remains after successful recovery")
+			}
+			if source.calls != 3 {
+				t.Fatalf("source Close calls after recovery = %d, want 3", source.calls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("terminal Close() = %v, want idempotent success", err)
+			}
+			if source.calls != 3 {
+				t.Fatalf("terminal Close repeated completed cleanup: calls=%d", source.calls)
+			}
+		})
+	}
+}
