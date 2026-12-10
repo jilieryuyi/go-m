@@ -128,7 +128,7 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
 	}
 	switch target.Name {
-	case "date", "time", "datetime", "datetimezone":
+	case "date", "time", "datetime", "datetimezone", "duration":
 		if target.Name == "duration" {
 			if existing, ok := value.Duration(); ok { return DurationValue(existing) }
 			if number, ok := value.Number(); ok { duration, _ := DurationFromSeconds(new(big.Rat).Mul(number, big.NewRat(86400,1))); return DurationValue(duration) }
