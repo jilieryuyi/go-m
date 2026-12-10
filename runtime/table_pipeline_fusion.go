@@ -145,7 +145,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return errors.Join(baseErr, resourceErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -290,5 +290,5 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return errors.Join(baseErr, resourceErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }
