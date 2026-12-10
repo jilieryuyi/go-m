@@ -109,3 +109,55 @@ func TestTypeForValueListInferenceResumesAfterTransientGeneratorError(t *testing
 		t.Fatalf("generator calls after retry = %d, want 4 (successful prefix, transient retry, EOF)", calls)
 	}
 }
+
+
+func TestTypeDescriptorFieldsChargesScratchBeforeAllocatingIndexes(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	value, err := RecordValue(RecordField{Name: "amount", Value: TypeValue(number)})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 10, 63)
+	_, err = typeDescriptorFields(value, ctx, "Type.ForRecord")
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("descriptor error = %v, want byte-limit failure", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected descriptor scratch consumed %d bytes, want 0", got)
+	}
+}
+
+func TestTypeDescriptorFieldsChargesNestedDescriptorIndexes(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	descriptor, err := RecordValue(
+		RecordField{Name: "Type", Value: TypeValue(number)},
+		RecordField{Name: "Optional", Value: LogicalValue(true)},
+	)
+	if err != nil { t.Fatal(err) }
+	value, err := RecordValue(RecordField{Name: "amount", Value: descriptor})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 10, 127)
+	_, err = typeDescriptorFields(value, ctx, "Type.ForRecord")
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("nested descriptor error = %v, want byte-limit failure", err)
+	}
+	if got := ctx.BytesConsumed(); got != 64 {
+		t.Fatalf("bytes consumed = %d, want outer reservation 64", got)
+	}
+}
+
+func TestTypeDescriptorScratchBytesOverflowAndBoundary(t *testing.T) {
+	if got, err := typeDescriptorScratchBytes(3, 32); err != nil || got != 96 {
+		t.Fatalf("scratch bytes = (%d, %v), want (96, nil)", got, err)
+	}
+	if _, err := typeDescriptorScratchBytes(-1, 32); err == nil {
+		t.Fatal("negative field count was accepted")
+	}
+	if _, err := typeDescriptorScratchBytes(1, -1); err == nil {
+		t.Fatal("negative field size was accepted")
+	}
+	maxInt := int(^uint(0) >> 1)
+	if int64(maxInt) > (int64(1<<63-1))/32 {
+		if _, err := typeDescriptorScratchBytes(maxInt, 32); err == nil {
+			t.Fatal("overflowing field count was accepted")
+		}
+	}
+}
