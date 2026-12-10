@@ -120,7 +120,8 @@ func (d Duration) String() string {
 		scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
 		scaled := new(big.Int).Mul(remainder.Num(), scale)
 		fraction := new(big.Int).Quo(scaled, remainder.Denom())
-		decimal := strings.TrimRight(fmt.Sprintf("%018s", fraction.String()), "0")
+		digits := fraction.String()
+		decimal := strings.TrimRight(strings.Repeat("0", 18-len(digits))+digits, "0")
 		if decimal != "" {
 			result += "." + decimal
 		}
