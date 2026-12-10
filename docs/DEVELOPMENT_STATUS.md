@@ -1323,3 +1323,11 @@ Validation pending: implementation and regression are committed. GitHub Actions 
 Audited the shared `transformTableIterator` used by TransformRows and other row-transforming table operators. Its implementation already keeps the local working-set reservation and upstream iterator as independent cleanup owners, and uses the shared retry-aware child-close helper. Added a focused regression to lock down this contract: the first Close fails both owners, the working-set refund is repaired independently, the second Close releases only that owner while retaining the still-pending child, and the third Close completes child cleanup. The test also checks zero remaining byte accounting and idempotent Close without callback replay.
 
 No runtime code change was warranted in this pass: the audited implementation already satisfies the ownership protocol. Validation is pending CI; no local Go test/race/vet/fuzz pass is claimed.
+
+## P10-2014 — fused Project/Filter/Distinct child-close retry recovery
+
+Audited both fused execution orders: Project → Filter → Distinct and Filter → Project → Distinct. Both Close methods previously appended every child Close error to the permanent closeErr, even when the child explicitly reported cleanup still pending. This made a transient failure remain observable after a later successful child cleanup.
+
+Updated both wrappers to keep pending-child errors attempt-local, retain the child owner while cleanup remains pending, and cache only diagnostics from children that report cleanup complete. The current-attempt child error is joined with any independent Distinct reservation-release error. Added a shared regression covering two failed Close attempts, successful recovery, ownership propagation, and idempotent Close without callback replay.
+
+Validation is pending CI. No local Go test/race/vet/fuzz pass is claimed.
