@@ -156,14 +156,14 @@ func (t *Table) RemoveRowsLazy(offset, count int) (*Table, error) {
 
 // RemoveRowsLazyWithContext accounts for the detached input schema and the
 // retained output schema while preserving the context-free legacy API.
-func (t *Table) RemoveRowsLazyWithContext(context *EvaluationContext, offset, count int) (*Table, error) {
+func (t *Table) RemoveRowsLazyWithContext(context *EvaluationContext, offset, count int) (resultTable *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("Table.RemoveRows requires a table") }
 	if offset < 0 { return nil, fmt.Errorf("Table.RemoveRows offset must be non-negative") }
 	if count < 0 { return nil, fmt.Errorf("Table.RemoveRows count must be non-negative") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	staging := newRetainedByteReservation(context)
-	defer staging.Release()
+	defer releaseReservationAndInvalidate(staging, "Table.RemoveRows staging cleanup", &resultErr, func() { resultTable = nil })
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.RemoveRows input schema snapshot"); err != nil { return nil, err }
 	columns := t.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
