@@ -128,7 +128,9 @@ func (c *EvaluationContext) BytesConsumed() int64 {
 // consumeResources reserves row and byte budgets atomically for constructors
 // that allocate a known number of logical items and a known backing size.
 func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
-	if rows <= 0 && bytes <= 0 { return nil }
+	if rows < 0 { return fmt.Errorf("negative row resource reservation: %d", rows) }
+	if bytes < 0 { return fmt.Errorf("negative byte resource reservation: %d", bytes) }
+	if rows == 0 && bytes == 0 { return nil }
 	if c == nil {
 		if rows > 0 { return ErrEvaluationRowLimit }
 		return ErrEvaluationByteLimit
@@ -153,7 +155,8 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 
 // consumeBytes charges serialized payload bytes to the shared evaluation budget.
 func (c *EvaluationContext) consumeBytes(count int64) error {
-	if count <= 0 { return nil }
+	if count < 0 { return fmt.Errorf("negative byte resource reservation: %d", count) }
+	if count == 0 { return nil }
 	if c == nil { return ErrEvaluationByteLimit }
 	if err := c.HostContext().Err(); err != nil { return err }
 	c.mu.Lock()
@@ -213,7 +216,8 @@ func (c *EvaluationContext) RowsConsumed() int64 {
 
 // consumeRows charges row traversal to the shared evaluation budget.
 func (c *EvaluationContext) consumeRows(count int64) error {
-	if count <= 0 { return nil }
+	if count < 0 { return fmt.Errorf("negative row resource reservation: %d", count) }
+	if count == 0 { return nil }
 	if c == nil { return ErrEvaluationRowLimit }
 	if err := c.HostContext().Err(); err != nil { return err }
 	c.mu.Lock()
