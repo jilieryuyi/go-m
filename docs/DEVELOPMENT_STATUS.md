@@ -1074,3 +1074,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed. GitHub Actio
 Fixed the same terminal/cleanup state mixing in groupLazyIterator and localGroupStreamingIterator. Permanent Group operation failures now remain in terminalErr while child Close and reservation-release errors remain in cleanup fields. EOF cleanup errors no longer become terminal operation failures; the final successfully computed group row is preserved even when eager source cleanup fails. Added three regression tests for lazy Group EOF, local streaming Group EOF, and independent read/Close failures.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed. Implementation run 48475381704 and regression-test run 48475446544 failed all five jobs without recording execution steps. Re-running failed jobs for 48475446544 produced the same no-step failure pattern; no source-level test verdict can be drawn.
+
+
+## P10-1974 — Streaming Join EOF cleanup separation
+
+Fixed streaming Join EOF paths that allowed cleanup-only Close failures to flow through the permanent terminal-error defer, causing a second Close attempt and duplicate closed-state diagnostics. EOF cleanup failures now remain in Close-owned error fields; successful EOF does not populate terminalErr. Added a regression test injecting a retained-output reservation refund inconsistency and checking that repeated closed-state Next reports the cleanup diagnostic once.
+
+Validation pending: no local Go test/race/vet/fuzz pass is claimed. CI status must be interpreted only from actual job step records and logs.
