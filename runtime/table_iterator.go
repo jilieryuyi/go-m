@@ -122,7 +122,7 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if one, ok := candidate.(interface{ Unwrap() error }); ok {
 		return containsEquivalentIteratorCloseError(current, one.Unwrap())
 	}
-	return current == candidate
+	return false
 }
 
 // appendTableIteratorCloseError preserves independent cleanup causes while
