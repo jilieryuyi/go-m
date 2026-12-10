@@ -1,3 +1,14 @@
+# P10-2055 — Generated List → Table equality resume chain
+
+- [x] Construct two levels of generated Lists ending in independent lazy Tables.
+- [x] Cancel between left and right Table cursor reads.
+- [x] Resume Equality with a fresh EvaluationContext.
+- [x] Verify generated callbacks are not replayed.
+- [x] Verify buffered Table row is not reread and both cursors close exactly once.
+- [x] Verify Equality frame reservation is released at completion.
+- [ ] Run focused test, full unit suite, race detector, and vet on a functioning Go runner.
+- [x] No production change required by the observed retry contract.
+
 # P10-2054 — Preserve equality read and dual-cleanup failures
 
 - [x] Inject a primary read failure from the left Table iterator.
