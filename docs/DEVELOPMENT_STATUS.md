@@ -1137,3 +1137,10 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed. The latest A
 Added a regression proving that two independent resource errors with identical text are not collapsed by cleanup error deduplication. Both distinct error identities remain discoverable through errors.Is and both diagnostic occurrences remain present. This guards against unsafe string-based deduplication while preserving P10-1981's wrapped-cause behavior.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed. CI runs continue to fail without recorded steps/logs, so no source-level verdict is available.
+
+
+## P10-1983 — Stabilize nested cleanup error aggregation across retries
+
+Added regressions for nested `errors.Join` trees containing duplicate wrapped causes, newly observed independent failures, and repeated retry aggregation. The tests verify that every independent cause remains discoverable through `errors.Is`, each cause is rendered once, the first diagnostic context is retained, and nil nested components do not interfere with aggregation. This extends P10-1981/P10-1982 coverage from individual joins and same-message identities to repeated nested error-tree composition.
+
+Validation pending: regression tests are committed but have not been run locally. CI runner failures without recorded job steps/logs remain inconclusive; no test, race, vet, or fuzz pass is claimed.
