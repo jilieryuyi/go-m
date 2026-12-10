@@ -174,5 +174,14 @@ func (it *transformColumnsTableIterator) Close() error {
 	it.operations = nil
 	it.defaultTransform = Value{}
 	it.missingNames = nil
-	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	var cleanupErr error
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			cleanupErr = fmt.Errorf("Table.TransformColumns working set close cleanup: %w", err)
+		} else {
+			it.workingSet = nil
+		}
+	}
+	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	return errors.Join(cleanupErr, closeErr)
 }
