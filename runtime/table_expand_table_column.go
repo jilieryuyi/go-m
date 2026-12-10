@@ -200,17 +200,15 @@ func (it *expandTableColumnIterator) fail(err error) error {
 
 func (it *expandTableColumnIterator) finish(err error) error {
 	closeErr := it.Close()
+	if it.nestedCloseErr != nil && errors.Is(err, it.nestedCloseErr) {
+		// Closing an exhausted nested iterator is cleanup, not an evaluation
+		// failure. Keep the complete diagnostic in closeErr only; caching it
+		// in terminalErr would make closed-state Next report it twice.
+		it.terminalErr = nil
+		return closeErr
+	}
 	if closeErr != nil {
-		// closeNested may already have supplied the nested close failure as
-		// the primary operation error. Do not join that same cause twice;
-		// still preserve an independent outer-cursor cleanup failure.
-		if it.nestedCloseErr != nil && errors.Is(err, it.nestedCloseErr) {
-			if it.outerCloseErr != nil {
-				err = errors.Join(err, fmt.Errorf("outer iterator close: %w", it.outerCloseErr))
-			}
-		} else {
-			err = errors.Join(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr))
-		}
+		err = errors.Join(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr))
 	}
 	it.terminalErr = err
 	return err
