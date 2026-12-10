@@ -6018,3 +6018,8 @@ Fixed the fused Project/Filter iterator's ignored working-set cleanup error. The
 ## P10-1951 — Iterator resource lifecycle
 
 Extended the working-set ownership fix to Filter → Project and generic transform iterators. This closes two more ignored-cleanup paths and improves retry safety; it does not materially change language feature coverage. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)** until conformance is measured systematically.
+
+
+## P10-1952 — Streaming Join resource ownership
+
+Extended retryable cleanup to the streaming Join operator, covering several retained reservation categories and source-cursor boundaries. This improves runtime reliability and resource-accounting correctness; it does not materially increase M-language feature coverage. Overall estimate remains **43–53% (central estimate 48%, low confidence)** pending systematic conformance measurement.
