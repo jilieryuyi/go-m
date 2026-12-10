@@ -45,6 +45,11 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 
 	t.Run("local streaming group", func(t *testing.T) {
 		source := &p8203GroupCloseSource{closeErr: closeFailure}
+		resourceContext := NewEvaluationContext()
+		reservation := newRetainedByteReservation(resourceContext)
+		if err := reservation.Reserve(16); err != nil {
+			t.Fatalf("reserve retained bytes: %v", err)
+		}
 		iterator := &localGroupStreamingIterator{
 			inner:                    source,
 			inputColumns:             []TableColumn{{Name: "region"}},
@@ -72,6 +77,8 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 			resultReady:              true,
 			stats:                    newTableExecutionStats(),
 			nodeID:                   "local-group-node",
+			resourceContext:          resourceContext,
+			retainedReservation:      reservation,
 		}
 
 		if err := iterator.Close(); !errors.Is(err, closeFailure) {
@@ -83,14 +90,15 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 		if !iterator.closed || iterator.inner != nil || iterator.inputColumns != nil ||
 			iterator.keys != nil || iterator.aggregations != nil ||
 			iterator.active || iterator.activeKeys != nil || iterator.activeKeyBytes != 0 || iterator.activeRows != nil ||
-			iterator.candidate.IsValid() || iterator.hasCandidate ||
+			iterator.candidate.IsValid() || iterator.hasCandidate || iterator.candidateCharged ||
 			iterator.candidateKeys != nil || iterator.candidateKeyBytes != 0 || iterator.candidateKeyIndex != 0 ||
 			iterator.candidateKeysReady || iterator.candidateCompareIndex != 0 ||
 			iterator.groupBoundary || iterator.aggregationSubtable != nil ||
 			iterator.aggregationFields != nil || iterator.aggregationIndex != 0 ||
 			iterator.pendingAggregationValue.IsValid() || iterator.hasPendingAggregationValue ||
 			iterator.completedResult.IsValid() || iterator.resultReady ||
-			iterator.stats != nil || iterator.nodeID != "" {
+			iterator.stats != nil || iterator.nodeID != "" ||
+			iterator.resourceContext != nil || iterator.retainedReservation != nil {
 			t.Fatal("local streaming Group iterator retained owned state after Close")
 		}
 		if source.closeCalls != 1 {
