@@ -66,7 +66,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }; if !ok { closeErr := it.Close(); if closeErr != nil { it.terminalErr = closeErr; return Value{}, false, it.terminalErr }; return Value{}, false, nil }
 			it.pendingRow = row
 			it.hasPendingRow = true
@@ -231,7 +231,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }; if !ok { closeErr := it.Close(); if closeErr != nil { it.terminalErr = closeErr; return Value{}, false, it.terminalErr }; return Value{}, false, nil }
 			it.pendingRow = row
 			it.hasPendingRow = true
