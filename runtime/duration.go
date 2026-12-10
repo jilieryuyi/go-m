@@ -39,27 +39,60 @@ func (d Duration) Seconds() (*big.Rat, bool) {
 // representation. Fractional seconds are retained exactly as a rational.
 func ParseDurationText(input string) (Duration, error) {
 	input = strings.TrimSpace(input)
-	if input == "" { return Duration{}, fmt.Errorf("empty duration text") }
-	negative := strings.HasPrefix(input, "-")
-	unsigned := strings.TrimPrefix(strings.TrimPrefix(input, "-"), "+")
-	dot := strings.IndexByte(unsigned, '.')
-	if dot < 1 { return Duration{}, fmt.Errorf("duration must use d.hh:mm:ss format") }
-	days, err := strconv.ParseInt(unsigned[:dot], 10, 64)
-	if err != nil || days < 0 { return Duration{}, fmt.Errorf("invalid duration day component") }
-	clock := strings.Split(unsigned[dot+1:], ":")
-	if len(clock) != 3 { return Duration{}, fmt.Errorf("duration clock must use hh:mm:ss") }
-	hours, e1 := strconv.ParseInt(clock[0],10,64)
-	minutes, e2 := strconv.ParseInt(clock[1],10,64)
-	seconds, ok := new(big.Rat).SetString(clock[2])
-	if e1 != nil || e2 != nil || !ok || hours < 0 || hours > 23 || minutes < 0 || minutes > 59 || seconds.Sign() < 0 || seconds.Cmp(big.NewRat(60,1)) >= 0 {
+	if input == "" {
+		return Duration{}, fmt.Errorf("empty duration text")
+	}
+	negative := false
+	if input[0] == '-' || input[0] == '+' {
+		negative = input[0] == '-'
+		input = input[1:]
+	}
+	dot := strings.IndexByte(input, '.')
+	if dot < 1 || strings.IndexByte(input[dot+1:], '.') >= 0 {
+		return Duration{}, fmt.Errorf("duration must use d.hh:mm:ss[.fraction] format")
+	}
+	days, err := strconv.ParseUint(input[:dot], 10, 64)
+	if err != nil {
+		return Duration{}, fmt.Errorf("invalid duration day component")
+	}
+	clock := strings.Split(input[dot+1:], ":")
+	if len(clock) != 3 {
+		return Duration{}, fmt.Errorf("duration clock must use hh:mm:ss")
+	}
+	hours, e1 := strconv.ParseUint(clock[0], 10, 8)
+	minutes, e2 := strconv.ParseUint(clock[1], 10, 8)
+	secondsText := clock[2]
+	if e1 != nil || e2 != nil || hours > 23 || minutes > 59 || secondsText == "" {
 		return Duration{}, fmt.Errorf("invalid duration clock component")
 	}
-	whole := new(big.Int).Mul(big.NewInt(days), big.NewInt(86400))
-	whole.Add(whole, big.NewInt(hours*3600+minutes*60))
-	total := new(big.Rat).SetInt(whole)
-	total.Add(total, seconds)
-	if negative { total.Neg(total) }
-	return Duration{seconds:total}, nil
+	// Accept decimal seconds only. big.Rat.SetString also accepts fractions
+	// such as "1/3", which are useful internally but are not M duration text.
+	parts := strings.Split(secondsText, ".")
+	if len(parts) > 2 || parts[0] == "" {
+		return Duration{}, fmt.Errorf("invalid duration seconds component")
+	}
+	for _, part := range parts {
+		if part == "" && len(parts) == 2 {
+			return Duration{}, fmt.Errorf("invalid duration fractional seconds")
+		}
+		for _, ch := range part {
+			if ch < '0' || ch > '9' {
+				return Duration{}, fmt.Errorf("invalid duration seconds component")
+			}
+		}
+	}
+	seconds, ok := new(big.Rat).SetString(secondsText)
+	if !ok || seconds.Cmp(big.NewRat(60, 1)) >= 0 {
+		return Duration{}, fmt.Errorf("invalid duration seconds component")
+	}
+	whole := new(big.Int).SetUint64(days)
+	whole.Mul(whole, big.NewInt(86400))
+	whole.Add(whole, new(big.Int).SetUint64(hours*3600+minutes*60))
+	total := new(big.Rat).Add(new(big.Rat).SetInt(whole), seconds)
+	if negative {
+		total.Neg(total)
+	}
+	return Duration{seconds: total}, nil
 }
 
 func (d Duration) String() string {
@@ -78,12 +111,13 @@ func (d Duration) String() string {
 	seconds := new(big.Int).Mod(rest, big.NewInt(60))
 	result := fmt.Sprintf("%s%s.%02d:%02d:%02d", map[bool]string{true:"-",false:""}[negative], days.String(), hours.Int64(), minutes.Int64(), seconds.Int64())
 	if remainder.Sign() != 0 {
-		// The diagnostic formatter emits up to 18 fractional decimal digits for
-		// repeating rationals. The host codec stores the exact rational directly.
-		scaled := new(big.Rat).Mul(remainder, new(big.Rat).SetInt64(1_000_000_000))
-		if !scaled.IsInt() { return result + "." + remainder.FloatString(18) }
-		fraction := fmt.Sprintf("%09d", scaled.Num().Int64())
-		result += "." + strings.TrimRight(fraction, "0")
+		// Text output is a decimal diagnostic representation. The value and
+		// HostValue codec retain the exact rational independently of this format.
+		decimal := remainder.FloatString(18)
+		decimal = strings.TrimRight(strings.TrimPrefix(decimal, "0"), "0")
+		if decimal != "" {
+			result += "." + decimal
+		}
 	}
 	return result
 }
