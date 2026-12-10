@@ -1345,3 +1345,10 @@ Validation: committed to `main`; no local Go test/race/vet/fuzz execution is ava
 Added a multi-frame structural Equality cleanup regression. Two independent pending frames each retain a table iterator and share the state's retained-byte reservation. The test verifies that one Close visits both frames and preserves both ownership handles and the complete reservation after both failures; a subsequent Close retries both children, clears the entire stack, refunds the exact retained bytes, and remains idempotent. The audited Close implementation already walks all pending frames, so this pass adds regression coverage rather than changing runtime behavior.
 
 Validation: committed to `main`; Go tests, race, and vet have not been executed in this workflow. CI status must be checked before claiming validation.
+
+
+## P10-2048 — Abandon canceled nested Table equality safely
+
+Added a regression for the lifecycle branch where structural equality is resumable after cancellation, but its caller chooses to abandon the comparison. The test creates both nested Table cursors, cancels after the left cursor yields a row, verifies the equality state retains its cursors and frame reservation, then explicitly closes the state and verifies both cursors close and the retained byte budget returns to zero. A repeated Close must not replay cleanup. This complements retry-after-cancellation coverage by testing the explicit abandonment path.
+
+Validation: committed to `main`; this workflow does not execute Go tests. Focused test, full suite, race, and vet remain pending CI.
