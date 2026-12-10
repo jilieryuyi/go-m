@@ -62,3 +62,52 @@ func TestBudgetedThreeArgumentHostCallbackPanicRetainsArgumentAccounting(t *test
 		context, "three-argument panic probe",
 	)
 }
+
+
+func TestBudgetedThreeArgumentMCallbackErrorRetainsArgumentAccounting(t *testing.T) {
+	program, diagnostics := parser.Parse("(first, second, third) => missingCallbackName")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse callback: %v", diagnostics)
+	}
+	callback, err := NewEvaluator().Evaluate(program.Expression, NewEnvironment(nil))
+	if err != nil {
+		t.Fatalf("evaluate callback: %v", err)
+	}
+
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	context := NewEvaluationContextWithLimits(nil, 10, 3*slotBytes)
+	_, err = invokeMFunctionWithBudgetedArgs3(
+		callback, NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3),
+		context, "three-argument M callback error probe",
+	)
+	if err == nil {
+		t.Fatal("expected unresolved-name evaluation error")
+	}
+	if got, want := context.BytesConsumed(), 3*slotBytes; got != want {
+		t.Fatalf("bytes consumed after M callback error = %d, want %d", got, want)
+	}
+}
+
+func TestBudgetedThreeArgumentMCallbackRejectsBeforeInvocation(t *testing.T) {
+	program, diagnostics := parser.Parse("(first, second, third) => first + second + third")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse callback: %v", diagnostics)
+	}
+	callback, err := NewEvaluator().Evaluate(program.Expression, NewEnvironment(nil))
+	if err != nil {
+		t.Fatalf("evaluate callback: %v", err)
+	}
+
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	context := NewEvaluationContextWithLimits(nil, 10, 3*slotBytes-1)
+	_, err = invokeMFunctionWithBudgetedArgs3(
+		callback, NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3),
+		context, "three-argument M callback admission probe",
+	)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("admission error = %v, want byte-limit error", err)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected M callback = %d, want 0", got)
+	}
+}
