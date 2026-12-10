@@ -488,6 +488,53 @@ func (state *valueEqualityState) popPending() {
 	}
 }
 
+// hasPendingCleanup reports whether a nested table cursor still owns resources
+// after a failed Close attempt.
+func (state *valueEqualityState) hasPendingCleanup() bool {
+	if state == nil { return false }
+	for i := range state.pending {
+		pair := &state.pending[i]
+		if pair.leftTableIterator != nil || pair.rightTableIterator != nil { return true }
+	}
+	return false
+}
+
+// Close releases nested table cursors retained by an interrupted comparison.
+// Iterators that advertise pending cleanup remain attached so their owner can
+// retry Close; completed-but-diagnostic failures are reported without retaining
+// an already-clean resource.
+func (state *valueEqualityState) Close() error {
+	if state == nil { return nil }
+	var closeErr error
+	for i := range state.pending {
+		pair := &state.pending[i]
+		for _, owner := range []*TableRowIterator{&pair.leftTableIterator, &pair.rightTableIterator} {
+			if *owner == nil { continue }
+			iterator := *owner
+			err := invokeTableIteratorClose(iterator)
+			if err != nil {
+				closeErr = errors.Join(closeErr, err)
+				if cleanup, ok := iterator.(tableIteratorCleanupState); ok && cleanup.tableIteratorCleanupPending() {
+					continue
+				}
+			}
+			*owner = nil
+		}
+	}
+	if !state.hasPendingCleanup() {
+		clear(state.pending)
+		state.pending = nil
+		if state.pendingReservation != nil {
+			if err := state.pendingReservation.Release(); err != nil {
+				closeErr = errors.Join(closeErr, err)
+			} else {
+				state.pendingReservation = nil
+			}
+		}
+	}
+	return closeErr
+}
+
 func (state *valueEqualityState) finish(equal bool) {
 	var closeErr error
 	for i := range state.pending {
