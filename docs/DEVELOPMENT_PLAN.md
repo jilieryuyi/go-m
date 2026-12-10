@@ -2836,3 +2836,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify repeated Close does not replay cursor cleanup.
 - [ ] Run focused equality tests, full Go tests, race detector, and vet on a functioning runner.
 - [ ] Inspect CI results before marking validation complete.
+
+
+## P10-2049 — Nested List/Table equality abandonment
+
+- [x] Reach a Table equality frame through nested List frames.
+- [x] Cancel after the left Table iterator yields a row.
+- [x] Verify suspended nested frames retain cursor ownership until explicit abandonment.
+- [x] Verify Close drains nested frames, closes both Table cursors, and refunds the retained reservation once.
+- [ ] Confirm the rerun of the previous runner-level CI failure.
+- [ ] Run focused equality tests, full Go tests, race detector, and vet on the new commit.
