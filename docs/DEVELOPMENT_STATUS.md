@@ -887,3 +887,5 @@ Extended retry-aware cleanup propagation to the public Table.AddIndexColumn path
 ## P10-1946 — TransformColumns working-set cleanup propagation
 
 Replaced the ignored deferred working-set refund with named-result error propagation. If a refund fails, TransformColumns does not publish the pending row and retains the exact working-set owner on its iterator. A subsequent Next retries that owner before allocating a new working set. Added an injected accounting-mismatch regression that repairs the ledger and verifies retry succeeds without invoking the callback twice. Details: docs/P10-1946.md. No local Go test/race/vet run is claimed.
+
+P10-1946 follow-up: `Close` now also retries and reports any retained working-set refund, joining it with inner-iterator close failures. The owner is cleared only after a successful refund.
