@@ -143,9 +143,24 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		item:=item
 		durationFunctions=append(durationFunctions,stdlibFunction("Duration."+item.name,[]string{"duration"},nil,func(a []Value,_ *EvaluationContext)(Value,error){d,ok:=a[0].Duration();if !ok{return Value{},ErrTypeMismatch};seconds,_:=d.Seconds();return NumberValue(new(big.Rat).Quo(seconds,big.NewRat(item.unit,1))),nil}))
 	}
+	timeAdd := stdlibFunction("Time.Add", []string{"time", "duration"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		clock, ok := a[0].Temporal()
+		if !ok || clock.Kind() != TemporalTime {
+			return Value{}, fmt.Errorf("Time.Add: first argument must be time")
+		}
+		duration, ok := a[1].Duration()
+		if !ok {
+			return Value{}, fmt.Errorf("Time.Add: second argument must be duration")
+		}
+		result, err := temporalTimeAdd(clock, duration)
+		if err != nil {
+			return Value{}, fmt.Errorf("Time.Add: %w", err)
+		}
+		return TemporalValue(result)
+	})
 	return map[string][]*NativeFunction{
 		"Date":{formatFn("Date.ToText",TemporalDate),dateAdd("Date.AddDays","days"),dateAdd("Date.AddMonths","months"),dateAdd("Date.AddYears","years")},
-		"Time":{formatFn("Time.ToText",TemporalTime)},
+		"Time":{formatFn("Time.ToText",TemporalTime), timeAdd},
 		"DateTime":{formatFn("DateTime.ToText",TemporalDateTime),addZone},
 		"DateTimeZone":{formatFn("DateTimeZone.ToText",TemporalDateTimeZone),removeZone,switchZone},
 		"Duration":durationFunctions,
