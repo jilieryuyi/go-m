@@ -1,6 +1,6 @@
 package semantic
 
-import "sort"
+import "slices"
 
 type mergeRecordFieldPlan struct {
 	name     string
@@ -148,7 +148,7 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 			})
 		}
 	}
-	sort.Slice(plans, func(i, j int) bool { return plans[i].name < plans[j].name })
+	slices.SortFunc(plans, func(left, right mergeRecordFieldPlan) int {\n\t\tif left.name < right.name {\n\t\t\treturn -1\n\t\t}\n\t\tif left.name > right.name {\n\t\t\treturn 1\n\t\t}\n\t\treturn 0\n\t})
 
 	return nil, children, func(results []Type) Type {
 		fields := make([]TypeField, 0, len(plans))
