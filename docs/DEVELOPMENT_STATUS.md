@@ -1331,3 +1331,10 @@ Audited both fused execution orders: Project → Filter → Distinct and Filter 
 Updated both wrappers to keep pending-child errors attempt-local, retain the child owner while cleanup remains pending, and cache only diagnostics from children that report cleanup complete. The current-attempt child error is joined with any independent Distinct reservation-release error. Added a shared regression covering two failed Close attempts, successful recovery, ownership propagation, and idempotent Close without callback replay.
 
 Validation is pending CI. No local Go test/race/vet/fuzz pass is claimed.
+
+
+## P10-2046 — Equality cleanup staggered child recovery
+
+Added a mixed-outcome regression for the two independent Table iterators owned by a structural Equality frame. One child reports an error after cleanup is complete while the other reports retryable pending cleanup. The test verifies immediate detachment of the completed child, retention of the pending child and frame reservation, successful retry of only the pending child, exact byte refund, and idempotent repeated Close. The runtime helper already implements the required ownership semantics, so this batch adds regression coverage rather than changing runtime behavior.
+
+Validation: committed to `main`; no local Go test/race/vet/fuzz execution is available in this workflow. CI status remains unconfirmed until a workflow run or check result is observed.
