@@ -1252,3 +1252,10 @@ Validation pending: code and tests committed; no local test/race/vet/fuzz pass i
 Added ErrTableRetainedResourceCleanup for Distinct retained-byte reservation refund failures. Distinct release now preserves the original cause and deduplicates repeated cleanup diagnostics while retaining the exact reservation token for retry. Regression tests cover ordinary and fused Distinct cleanup, errors.Is classification, recovery, diagnostic clearing, zero final accounting, and exactly-once upstream Close.
 
 Validation pending: code and tests committed; no local test/race/vet/fuzz pass is claimed.
+
+
+## P10-2003 — Group retained-resource cleanup error identity
+
+Standardized streaming Group reservation refund failures with ErrTableRetainedResourceCleanup across completed-group, candidate-key, and terminal Close paths. Close diagnostics are deduplicated while failed reservation ownership remains retryable. Regression tests now assert sentinel identity for completed-group and active-group refund recovery.
+
+Validation pending: implementation and regression tests committed; no local test/race/vet/fuzz pass is claimed.
