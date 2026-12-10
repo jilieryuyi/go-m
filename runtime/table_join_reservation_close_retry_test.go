@@ -123,3 +123,31 @@ func TestStreamJoinCloseAttemptsAllReservationRefunds(t *testing.T) {
 		t.Fatal("remaining output reservation was not released on retry")
 	}
 }
+
+
+// A cleanup error raised while committing the final right-tail row is
+// retryable. If Close can refund the live token, it must not become the
+// iterator's permanent terminal error.
+func TestStreamJoinTailCleanupRetryDoesNotBecomeTerminal(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(64); err != nil { t.Fatal(err) }
+	if !ctx.releaseBytes(64) { t.Fatal("failed to inject byte-accounting inconsistency") }
+	cleanupErr := errors.New("tail reservation release failed")
+	iterator := &streamJoinIterator{
+		outputReservation: reservation,
+		resourceCleanupErr: cleanupErr,
+	}
+	// The Next call first reports the cached tail-release error. Its terminal
+	// cleanup path retries the reservation and succeeds after ledger repair.
+	if err := ctx.consumeBytes(64); err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, cleanupErr) {
+		t.Fatalf("Next = (ok=%t, err=%v), want original tail cleanup error", ok, nextErr)
+	}
+	if iterator.outputReservation != nil || iterator.closeCleanupErr != nil {
+		t.Fatal("Close did not clear the recovered tail reservation")
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr != nil {
+		t.Fatalf("Next after successful cleanup retry = (ok=%t, err=%v), want EOF", ok, nextErr)
+	}
+}
