@@ -1265,3 +1265,9 @@ Validation pending: implementation and regression tests committed; no local test
 Fixed a retry-state defect in local streaming Group. After a candidate row joined the active group, a failed candidate-key reservation refund could leave the previous key vector marked ready; the next call could otherwise advance the source and compare a new candidate against stale keys. Candidate-key refunds now retain their reservation/checkpoint on failure, retry before source advancement, clear key state only after a successful refund, and preserve the iterator for retry when the cleanup sentinel is returned. Added a regression covering the accounting failure, non-advancement, repair, retry, stale-state clearing, and exactly-once source Close.
 
 Validation pending: implementation and regression test committed; no local Go test/race/vet/fuzz pass is claimed.
+
+## P10-2005 — Group candidate-key repeated-refund failure coverage
+
+Extended the P10-2004 regression to exercise consecutive failed refund attempts before repairing the aggregate byte balance. The test now verifies that repeated failures preserve the exact reservation/checkpoint, do not advance or close the source, and remain recoverable once accounting is repaired. This tightens the retry contract against transiently persistent cleanup failures without changing the runtime API.
+
+Validation pending: regression extension committed; no local Go test, race, vet, or fuzz result is claimed.
