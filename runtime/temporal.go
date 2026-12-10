@@ -1,0 +1,152 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// TemporalKind identifies the distinct temporal domains in the M value model.
+// Date and Time deliberately remain distinct from DateTime: a time-only value
+// must not acquire an accidental calendar date during parsing or conversion.
+type TemporalKind uint8
+
+const (
+	TemporalDate TemporalKind = iota + 1
+	TemporalTime
+	TemporalDateTime
+	TemporalDateTimeZone
+)
+
+// Temporal is an immutable-by-convention temporal scalar. Date values are
+// normalized to midnight UTC; Time values use a fixed reference date in UTC;
+// DateTime preserves its parsed wall-clock location; DateTimeZone preserves
+// the explicit offset. Accessors return value copies.
+type Temporal struct {
+	kind TemporalKind
+	value time.Time
+}
+
+func NewDate(year int, month time.Month, day int) (Temporal, error) {
+	if year < 1 || year > 9999 { return Temporal{}, fmt.Errorf("date year must be between 1 and 9999") }
+	value := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	if value.Year() != year || value.Month() != month || value.Day() != day {
+		return Temporal{}, fmt.Errorf("invalid calendar date %04d-%02d-%02d", year, month, day)
+	}
+	return Temporal{kind: TemporalDate, value: value}, nil
+}
+
+func NewTime(hour, minute, second, nanosecond int) (Temporal, error) {
+	if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 || nanosecond < 0 || nanosecond >= 1e9 {
+		return Temporal{}, fmt.Errorf("invalid time components")
+	}
+	value := time.Date(1, time.January, 1, hour, minute, second, nanosecond, time.UTC)
+	return Temporal{kind: TemporalTime, value: value}, nil
+}
+
+func NewDateTime(value time.Time) (Temporal, error) {
+	if value.IsZero() { return Temporal{}, fmt.Errorf("datetime must not be the zero time") }
+	if value.Year() < 1 || value.Year() > 9999 { return Temporal{}, fmt.Errorf("datetime year must be between 1 and 9999") }
+	return Temporal{kind: TemporalDateTime, value: value}, nil
+}
+
+func NewDateTimeZone(value time.Time) (Temporal, error) {
+	if value.IsZero() { return Temporal{}, fmt.Errorf("datetimezone must not be the zero time") }
+	if value.Year() < 1 || value.Year() > 9999 { return Temporal{}, fmt.Errorf("datetimezone year must be between 1 and 9999") }
+	_, offset := value.Zone()
+	if offset < -14*60*60 || offset > 14*60*60 { return Temporal{}, fmt.Errorf("datetimezone offset must be within ±14 hours") }
+	return Temporal{kind: TemporalDateTimeZone, value: value}, nil
+}
+
+func (t Temporal) Kind() TemporalKind { return t.kind }
+func (t Temporal) IsValid() bool { return t.kind >= TemporalDate && t.kind <= TemporalDateTimeZone }
+func (t Temporal) Time() (time.Time, bool) {
+	if !t.IsValid() { return time.Time{}, false }
+	return t.value, true
+}
+
+// ParseDateText accepts unambiguous ISO dates by default. A named culture
+// enables a deliberately small, deterministic set of localized date layouts.
+func ParseDateText(input, culture string) (Temporal, error) {
+	input = strings.TrimSpace(input)
+	layouts, err := temporalDateLayouts(culture)
+	if err != nil { return Temporal{}, err }
+	for _, layout := range layouts {
+		parsed, parseErr := time.ParseInLocation(layout, input, time.UTC)
+		if parseErr == nil { return NewDate(parsed.Year(), parsed.Month(), parsed.Day()) }
+	}
+	return Temporal{}, fmt.Errorf("invalid date text %q for culture %q", input, culture)
+}
+
+func ParseTimeText(input string) (Temporal, error) {
+	input = strings.TrimSpace(input)
+	for _, layout := range []string{"15:04:05.999999999", "15:04:05", "15:04"} {
+		parsed, err := time.Parse(layout, input)
+		if err == nil { return NewTime(parsed.Hour(), parsed.Minute(), parsed.Second(), parsed.Nanosecond()) }
+	}
+	return Temporal{}, fmt.Errorf("invalid time text %q", input)
+}
+
+func ParseDateTimeText(input, culture string) (Temporal, error) {
+	input = strings.TrimSpace(input)
+	layouts, err := temporalDateTimeLayouts(culture, false)
+	if err != nil { return Temporal{}, err }
+	for _, layout := range layouts {
+		parsed, parseErr := time.ParseInLocation(layout, input, time.UTC)
+		if parseErr == nil { return NewDateTime(parsed) }
+	}
+	return Temporal{}, fmt.Errorf("invalid datetime text %q for culture %q", input, culture)
+}
+
+func ParseDateTimeZoneText(input string) (Temporal, error) {
+	input = strings.TrimSpace(input)
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		parsed, err := time.Parse(layout, input)
+		if err == nil { return NewDateTimeZone(parsed) }
+	}
+	return Temporal{}, fmt.Errorf("invalid datetimezone text %q; an explicit RFC3339 offset is required", input)
+}
+
+func temporalDateLayouts(culture string) ([]string, error) {
+	switch strings.ToLower(strings.ReplaceAll(culture, "_", "-")) {
+	case "", "iv", "invariant", "en-us", "en":
+		return []string{"2006-01-02", "1/2/2006"}, nil
+	case "de-de", "de":
+		return []string{"02.01.2006", "2006-01-02"}, nil
+	case "fr-fr", "fr":
+		return []string{"02/01/2006", "2006-01-02"}, nil
+	default:
+		return nil, fmt.Errorf("unsupported temporal culture %q", culture)
+	}
+}
+
+func temporalDateTimeLayouts(culture string, withOffset bool) ([]string, error) {
+	dateLayouts, err := temporalDateLayouts(culture)
+	if err != nil { return nil, err }
+	var layouts []string
+	for _, dateLayout := range dateLayouts {
+		layouts = append(layouts, dateLayout+" 15:04:05.999999999", dateLayout+" 15:04:05", dateLayout+" 15:04")
+	}
+	if withOffset { layouts = append(layouts, time.RFC3339Nano, time.RFC3339) }
+	return layouts, nil
+}
+
+// String returns a stable ISO-oriented representation for diagnostics and
+// host adapters. It does not perform culture-dependent formatting.
+func (t Temporal) String() string {
+	if !t.IsValid() { return "<invalid-temporal>" }
+	switch t.kind {
+	case TemporalDate:
+		return t.value.Format("2006-01-02")
+	case TemporalTime:
+		if t.value.Nanosecond() == 0 { return t.value.Format("15:04:05") }
+		return strings.TrimRight(strings.TrimRight(t.value.Format("15:04:05.000000000"), "0"), ".")
+	case TemporalDateTime:
+		if t.value.Nanosecond() == 0 { return t.value.Format("2006-01-02T15:04:05") }
+		return strings.TrimRight(strings.TrimRight(t.value.Format("2006-01-02T15:04:05.000000000"), "0"), ".")
+	case TemporalDateTimeZone:
+		return t.value.Format(time.RFC3339Nano)
+	default:
+		return "<invalid-temporal>"
+	}
+}
