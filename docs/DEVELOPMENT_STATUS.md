@@ -1,3 +1,5 @@
+P10-2107 CI follow-up: run `48665103013` failed all five jobs before runner assignment (`runner_id=0`, zero steps). Go tests, static analysis, and race detection did not execute; this is infrastructure evidence, not a source-level test result. Details: `docs/P10-2107.md`.
+
 P10-2107: introduced an exact rational Duration runtime scalar, HostValue codec support, semantic inference/type checks, equality and ordering, Duration standard-library functions, temporal formatting and arithmetic, zone operations, calendar-safe Date.AddMonths/AddYears, and duration table-column conversion. Details: `docs/P10-2107.md`. Validation is pending: latest completed Actions run before this entry failed all five jobs before runner assignment (`runner_id=0`, zero steps); no Go commands ran.
 
 P10-2105/P10-2106 validation refresh: run `48662580631` failed all five jobs before runner assignment (`runner_id=0`, zero steps). No Go tests, vet, or race detector ran. Temporal runtime integration now also includes primitive type checks and table-column conversion; validation remains pending.
