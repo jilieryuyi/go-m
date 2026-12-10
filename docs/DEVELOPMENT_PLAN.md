@@ -2786,3 +2786,11 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Expose transitive cleanup state to enclosing iterator wrappers.
 - [x] Test first failure, successful retry, historical diagnostic stability, and idempotence.
 - [ ] Run focused ExpandListColumn tests, full Go tests, race detector, and vet on a functioning runner.
+
+
+## P10-1991 — TransformColumns transitive cleanup ownership
+
+- [x] Expose pending cleanup while either the upstream iterator or working-set reservation remains owned.
+- [x] Preserve working-set refund diagnostics across retries without losing the reservation owner.
+- [x] Test simultaneous local refund and child Close failures, independent causes, recovery, and idempotence.
+- [ ] Run focused TransformColumns tests, full Go tests, race detector, and vet on a functioning runner.
