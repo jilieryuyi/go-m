@@ -2470,3 +2470,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
 
 - [x] Make repeated Close retry retained working-set cleanup while preserving exactly-once upstream Close.
+
+
+# P10-1951 — Filter/project and transform cleanup
+
+- [x] Retain Filter → Project iterator working-set ownership and retry failed release.
+- [x] Retain generic transform iterator working-set ownership and retry failed release.
+- [x] Do not publish rows until temporary working-set release succeeds.
+- [x] Retry retained cleanup from repeated Close while preserving exactly-once upstream Close.
+- [x] Add fault-injection tests for source cursor stability and cleanup retry.
+- [ ] Audit remaining deferred working-set and reservation releases.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
