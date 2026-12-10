@@ -166,3 +166,27 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		"Duration":durationFunctions,
 	}
 }
+
+func temporalTimeFromNumberDays(number *big.Rat) (Temporal, error) {
+	if number == nil {
+		return Temporal{}, fmt.Errorf("%w: time serial must be a number", ErrTypeMismatch)
+	}
+	// M numeric time values represent a fraction of a day. Reduce modulo one
+	// day so negative and multi-day values retain only their clock component.
+	nanos := new(big.Rat).Mul(number, new(big.Rat).SetInt64(86_400_000_000_000))
+	if !nanos.IsInt() {
+		return Temporal{}, fmt.Errorf("time serial precision exceeds nanosecond resolution")
+	}
+	total := new(big.Int).Mod(new(big.Int).Set(nanos.Num()), big.NewInt(86_400_000_000_000))
+	if total.Sign() < 0 {
+		total.Add(total, big.NewInt(86_400_000_000_000))
+	}
+	value := total.Int64()
+	hour := int(value / 3_600_000_000_000)
+	value %= 3_600_000_000_000
+	minute := int(value / 60_000_000_000)
+	value %= 60_000_000_000
+	second := int(value / 1_000_000_000)
+	nanosecond := int(value % 1_000_000_000)
+	return NewTime(hour, minute, second, nanosecond)
+}
