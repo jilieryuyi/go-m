@@ -71,9 +71,15 @@ func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) 
 	if ctx == nil { ctx = NewEvaluationContext() }
 	fields, err := value.FieldsWithContext(ctx)
 	if err != nil { return nil, err }
+	baseBytes, err := typeDescriptorScratchBytes(len(fields), 64)
+	if err != nil { return nil, err }
+	if err := ctx.consumeBytes(baseBytes); err != nil {
+		return nil, fmt.Errorf("%s descriptor scratch: %w", function, err)
+	}
 	result := make([]semantic.TypeField, 0, len(fields))
 	seen := make(map[string]struct{}, len(fields))
 	for _, field := range fields {
+		if err := ctx.HostContext().Err(); err != nil { return nil, err }
 		if field.Name == "" {
 			return nil, fmt.Errorf("%s: field name must not be empty", function)
 		}
@@ -86,8 +92,14 @@ func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) 
 			if descriptorErr != nil {
 				return nil, fmt.Errorf("%s field %q: %w", function, field.Name, descriptorErr)
 			}
+			descriptorBytes, sizeErr := typeDescriptorScratchBytes(len(descriptorFields), 32)
+			if sizeErr != nil { return nil, sizeErr }
+			if err := ctx.consumeBytes(descriptorBytes); err != nil {
+				return nil, fmt.Errorf("%s field %q descriptor scratch: %w", function, field.Name, err)
+			}
 			descriptorNames := make(map[string]struct{}, len(descriptorFields))
 			for _, descriptorField := range descriptorFields {
+				if err := ctx.HostContext().Err(); err != nil { return nil, err }
 				if _, duplicate := descriptorNames[descriptorField.Name]; duplicate {
 					return nil, fmt.Errorf("%s field %q: duplicate descriptor field %q", function, field.Name, descriptorField.Name)
 				}
@@ -214,6 +226,19 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	default:
 		return semantic.UnknownType(), nil
 	}
+}
+
+// typeDescriptorScratchBytes estimates the temporary lookup entries and
+// output slots allocated while decoding Type.ForRecord/Type.ForFunction
+// descriptors. Keep the multiplier explicit so budget behavior is testable.
+func typeDescriptorScratchBytes(fields int, bytesPerField int64) (int64, error) {
+	if fields < 0 || bytesPerField < 0 {
+		return 0, fmt.Errorf("type descriptor scratch size must not be negative")
+	}
+	if bytesPerField != 0 && int64(fields) > (int64(1<<63-1))/bytesPerField {
+		return 0, fmt.Errorf("type descriptor scratch size overflow")
+	}
+	return int64(fields) * bytesPerField, nil
 }
 
 // valueTypeInferenceScratchBytes accounts for the per-field lookup index and
