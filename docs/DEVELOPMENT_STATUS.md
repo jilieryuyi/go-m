@@ -924,3 +924,8 @@ The streaming Join iterator now preserves reservation owners when refund fails. 
 
 
 P10-1952 follow-up audit also covered right-tail release, probe-key cancellation rollback, and local index-build rollback. Failed owners remain reachable, and deferred right-tail cleanup failures are surfaced at the next iterator boundary. A source scan of runtime/table_join_stream.go found no remaining bare ignored .Release() calls.
+
+
+## P10-1953 — Local streaming Group refund retry
+
+Audited the local Group streaming iterator's active-group and lookahead reservation lifecycle. Added fault-injection coverage proving that a failed ReleaseBytes at the completed-group boundary preserves the reservation owner, allows the already-completed output boundary to stand, and can be recovered by Close after byte-accounting repair. Repeated Close does not close the source twice. CI validation pending; no local test/race/vet run is claimed.
