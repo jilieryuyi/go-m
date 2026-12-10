@@ -2457,3 +2457,14 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [ ] Refactor fused project/filter iterator to retain and retry working-set cleanup ownership.
 - [ ] Audit all remaining deferred reservation/working-set releases.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+
+
+# P10-1950 — Project/filter working-set cleanup
+
+- [x] Retain projection working-set ownership on the fused Project/Filter iterator.
+- [x] Propagate failed cleanup without publishing the pending row.
+- [x] Retry cleanup before source advancement on the next Next call.
+- [x] Join explicit Close cleanup errors with upstream Close errors.
+- [x] Add fault-injection coverage for cleanup retry and source-position stability.
+- [ ] Audit remaining iterator-local working sets and deferred reservation releases.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
