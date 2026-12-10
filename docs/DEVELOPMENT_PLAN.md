@@ -1,3 +1,11 @@
+# P10-2099 — Generic solve insertion-order invariance
+
+- [x] Generate reproducible 36-variable relation graphs with random cycles and a directed reachability backbone.
+- [x] Combine nested Record lower-bound evidence and multiple upper-bound checks.
+- [x] Compare complete solver substitutions under reversed bound and relation insertion orders.
+- [x] Assert inferred types satisfy declared upper bounds.
+- [ ] Run focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+
 # P10-2098 — Generic relation SCC differential oracle
 
 - [x] Implement a test-only transitive-closure SCC oracle independent of production traversal.
