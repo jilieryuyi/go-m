@@ -124,6 +124,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 		case "time": temporal, ok := value.Temporal(); return ok && temporal.Kind() == TemporalTime, nil
 		case "datetime": temporal, ok := value.Temporal(); return ok && temporal.Kind() == TemporalDateTime, nil
 		case "datetimezone": temporal, ok := value.Temporal(); return ok && temporal.Kind() == TemporalDateTimeZone, nil
+		case "duration": _, ok := value.Duration(); return ok, nil
 		default: return false, nil
 		}
 	case semantic.TypeList:
