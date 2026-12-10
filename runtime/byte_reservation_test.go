@@ -545,3 +545,78 @@ func TestRetainedByteReservationsMultiHopPartialTransferRecovery(t *testing.T) {
 		}
 	}
 }
+
+
+// P10-1974: exercise the full sequential state-transition path rather than
+// isolated operation pairs. Failed transitions must be non-mutating, while
+// successful partial refunds and handoffs preserve the exact remaining charge.
+func TestRetainedByteReservationMixedLifecycleTransitionsConserveOwnership(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 10, 512)
+	middle := NewEvaluationContextWithLimits(nil, 10, 512)
+	final := NewEvaluationContextWithLimits(nil, 10, 512)
+	tooSmall := NewEvaluationContextWithLimits(nil, 10, 49)
+	reservation := newRetainedByteReservation(origin)
+
+	assertState := func(stage string, owner *EvaluationContext, balance int64) {
+		t.Helper()
+		if reservation.Context() != owner || reservation.Bytes() != balance {
+			t.Fatalf("%s: token owner/balance=(%p,%d), want (%p,%d)",
+				stage, reservation.Context(), reservation.Bytes(), owner, balance)
+		}
+		for name, ctx := range map[string]*EvaluationContext{
+			"origin": origin, "middle": middle, "final": final, "tooSmall": tooSmall,
+		} {
+			want := int64(0)
+			if ctx == owner { want = balance }
+			if got := ctx.BytesConsumed(); got != want {
+				t.Fatalf("%s: %s usage=%d, want %d", stage, name, got, want)
+			}
+		}
+	}
+
+	if err := reservation.Reserve(100); err != nil { t.Fatal(err) }
+	assertState("initial reserve", origin, 100)
+
+	if err := reservation.ReleaseBytes(30); err != nil { t.Fatalf("first partial refund: %v", err) }
+	assertState("partial refund", origin, 70)
+
+	if err := reservation.ReleaseBytes(71); err == nil {
+		t.Fatal("over-refund unexpectedly succeeded")
+	}
+	if err := reservation.ReleaseBytes(-1); err == nil {
+		t.Fatal("negative partial refund unexpectedly succeeded")
+	}
+	assertState("rejected refunds", origin, 70)
+
+	if err := reservation.Transfer(tooSmall); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized handoff=%v, want ErrEvaluationByteLimit", err)
+	}
+	assertState("rejected handoff", origin, 70)
+
+	if err := reservation.Transfer(middle); err != nil { t.Fatalf("first handoff: %v", err) }
+	assertState("first handoff", middle, 70)
+
+	if err := reservation.Reserve(20); err != nil { t.Fatalf("growth after handoff: %v", err) }
+	assertState("growth after handoff", middle, 90)
+
+	if err := reservation.Transfer(final); err != nil { t.Fatalf("second handoff: %v", err) }
+	assertState("second handoff", final, 90)
+
+	if err := reservation.ReleaseBytes(40); err != nil { t.Fatalf("final partial refund: %v", err) }
+	assertState("final partial refund", final, 50)
+
+	if err := reservation.Release(); err != nil { t.Fatalf("final release: %v", err) }
+	assertState("final release", nil, 0)
+
+	// Terminal Release is idempotent and cannot be used to resurrect a token.
+	if err := reservation.Reserve(1); err == nil {
+		t.Fatal("Reserve unexpectedly resurrected a fully released token")
+	}
+	if err := reservation.Transfer(origin); err == nil {
+		t.Fatal("Transfer unexpectedly resurrected a fully released token")
+	}
+	if err := reservation.Release(); err != nil {
+		t.Fatalf("repeated Release: %v", err)
+	}
+	assertState("terminal state", nil, 0)
+}
