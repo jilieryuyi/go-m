@@ -1165,3 +1165,10 @@ Validation pending: regression tests and source changes are committed but have n
 Changed Expand's owned-iterator cleanup helper to use the shared cause-aware error aggregator. Previously, comparing an accumulated wrapper with a newly wrapped instance of the same underlying cause using errors.Is(old, new) could fail, allowing repeated retries to append duplicate diagnostics. Added a regression with independent nested and outer causes, each wrapped afresh across three failed Close attempts, followed by successful cleanup. The test checks stable diagnostic multiplicity, errors.Is identity, retained ownership, diagnostic clearing after recovery, and no callback replay.
 
 Validation pending: changes are committed but have not been executed locally. GitHub Actions runner startup failures have not provided source-level test results.
+
+
+## P10-1987 — Distinct cleanup diagnostic retry stability
+
+Audited ordinary Distinct and fused Project-Distinct Close paths. Both accumulated upstream Close failures with errors.Join directly, unlike the shared cause-aware aggregation used by the base iterator and Group/Expand. A child that returns a newly wrapped instance of the same cause on each retry could therefore grow duplicate diagnostics. Both paths now use appendTableIteratorCloseError. Added retry regressions for ordinary Distinct and Project-Distinct covering fresh wrappers, stable cause multiplicity, transitive cleanup ownership, eventual recovery, and callback idempotence.
+
+Validation pending: GitHub Actions jobs continue to fail before runner assignment (runner_id=0, no steps); no source-level test result is available.
