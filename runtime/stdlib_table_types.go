@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -177,6 +178,32 @@ func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) 
 	text := strings.TrimSpace(input)
 	if groupingSeparator == '\u202f' { text = strings.ReplaceAll(text, "\u00a0", "\u202f") }
 	if text == "" { return nil, fmt.Errorf("cannot parse an empty string as number") }
+
+	// Parse the exponent independently from the locale-specific mantissa.
+	// M's numeric text conversion accepts scientific notation regardless of
+	// whether the culture uses a comma or period as its decimal separator.
+	exponent := ""
+	if index := strings.IndexAny(text, "eE"); index >= 0 {
+		if strings.IndexAny(text[index+1:], "eE") >= 0 {
+			return nil, fmt.Errorf("invalid numeric exponent in %q", input)
+		}
+		exponentText := text[index+1:]
+		if exponentText == "" || exponentText == "+" || exponentText == "-" {
+			return nil, fmt.Errorf("invalid numeric exponent in %q", input)
+		}
+		for _, digit := range strings.TrimPrefix(strings.TrimPrefix(exponentText, "+"), "-") {
+			if digit < '0' || digit > '9' {
+				return nil, fmt.Errorf("invalid numeric exponent in %q", input)
+			}
+		}
+		parsedExponent, err := strconv.ParseInt(exponentText, 10, 32)
+		if err != nil || parsedExponent < -10000 || parsedExponent > 10000 {
+			return nil, fmt.Errorf("numeric exponent out of supported range in %q", input)
+		}
+		exponent = "e" + strconv.FormatInt(parsedExponent, 10)
+		text = text[:index]
+	}
+
 	// Accept a leading sign, but do not accept signs embedded in the magnitude.
 	sign := ""
 	if text[0] == '+' || text[0] == '-' { sign, text = text[:1], text[1:] }
@@ -205,79 +232,8 @@ func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) 
 	}
 	normalized := sign + integerPart
 	if len(parts) == 2 { normalized += "." + fractionPart }
+	normalized += exponent
 	parsed, ok := new(big.Rat).SetString(normalized)
 	if !ok { return nil, fmt.Errorf("cannot parse %q as number", input) }
 	return parsed, nil
-}
-
-func tableTransformColumnTypes(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) < 2 {
-		return Value{}, fmt.Errorf("%w: Table.TransformColumnTypes requires a table and operations", ErrInvalidArity)
-	}
-	if args[0].Kind() != KindTable {
-		return Value{}, fmt.Errorf("Table.TransformColumnTypes: %w", ErrTypeMismatch)
-	}
-	table, _ := args[0].Table()
-	culture := ""
-	if len(args) > 2 && args[2].Kind() != KindNull {
-		var ok bool
-		culture, ok = args[2].Text()
-		if !ok {
-			return Value{}, fmt.Errorf("Table.TransformColumnTypes culture must be text or null")
-		}
-	}
-	if ctx == nil {
-		ctx = NewEvaluationContext()
-	}
-	// Cancellation must be observed before inspecting or snapshotting the
-	// caller-owned operation list. Otherwise a cancelled evaluation can still
-	// force a large lazy argument graph and consume its byte budget.
-	if err := ctx.HostContext().Err(); err != nil {
-		return Value{}, err
-	}
-	operationCount, err := args[1].ListLengthWithContext(ctx)
-	if err != nil {
-		return Value{}, fmt.Errorf("Table.TransformColumnTypes operations: %w", err)
-	}
-	if operationCount > int64(int(^uint(0)>>1)) {
-		return Value{}, ErrListTooLarge
-	}
-	if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumnTypes operations", operationCount, 64, int64(len(table.columns)), 96); err != nil {
-		return Value{}, err
-	}
-	if err := ctx.HostContext().Err(); err != nil {
-		return Value{}, err
-	}
-	items, err := args[1].ListWithContext(ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	operations := make([]TableColumnTypeTransform, len(items))
-	for i, item := range items {
-		if err := ctx.HostContext().Err(); err != nil {
-			return Value{}, err
-		}
-		pairLength, pairErr := item.ListLengthWithContext(ctx)
-		if pairErr != nil || pairLength != 2 {
-			return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d must contain a column name and type", i)
-		}
-		if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumnTypes operation pair", 1, 48); err != nil {
-			return Value{}, err
-		}
-		pair, pairErr := item.ListWithContext(ctx)
-		if pairErr != nil || len(pair) != 2 {
-			return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d must contain a column name and type", i)
-		}
-		name, nameOK := pair[0].Text()
-		typeInfo, typeOK := pair[1].TypeInfo()
-		if !nameOK || !typeOK {
-			return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d requires a text column name and type value", i)
-		}
-		operations[i] = TableColumnTypeTransform{Column: name, Type: typeInfo}
-	}
-	result, err := table.TransformColumnTypesWithCultureLazy(operations, culture)
-	if err != nil {
-		return Value{}, err
-	}
-	return TableValue(result), nil
 }
