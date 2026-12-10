@@ -130,3 +130,14 @@ func TestDateMonthAndYearBoundariesPreserveDateTimeZoneOffset(t *testing.T) {
 		})
 	}
 }
+
+func TestDateCalendarArithmeticDoesNotApplyNamedZoneDST(t *testing.T) {
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil { t.Skipf("IANA timezone data unavailable: %v", err) }
+	inputTime := time.Date(2024, time.March, 9, 12, 30, 0, 123456789, location)
+	inputTemporal, err := NewDateTimeZone(inputTime)
+	if err != nil { t.Fatal(err) }
+	input := mustTemporalValue(t, inputTemporal)
+	result := callDateFunction(t, "AddDays", input, NumberFromInt64(1))
+	temporalValueString(t, result, "2024-03-10T12:30:00.123456789-05:00")
+}
