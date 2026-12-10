@@ -894,3 +894,8 @@ P10-1946 follow-up: `Close` now also retries and reports any retained working-se
 ## P10-1947 — Unpublished result invalidation on staging cleanup failure
 
 Added releaseReservationAndInvalidate and applied it to Table.AddIndexColumn and Table.DuplicateColumn. If deferred staging cleanup fails, the named result is cleared before returning the joined error, preventing callers from receiving a usable-looking table whose ownership transition failed. Added an injected reservation/accounting mismatch test that verifies result suppression, retained cleanup ownership, and successful retry after ledger repair. Details: docs/P10-1947.md. No local Go test/race/vet run is claimed.
+
+
+## P10-1948 — Snapshot lazy ReplaceValue arguments
+
+Fixed a lazy-closure ownership bug in Table.ReplaceValue: its iterator previously read old/new replacement values from the caller-owned args slice at traversal time. The operator now snapshots those Value arguments before constructing the lazy iterator. Added a regression test that mutates the original args slice after construction and verifies stable replacement semantics. No local Go test/race/vet run is claimed.
