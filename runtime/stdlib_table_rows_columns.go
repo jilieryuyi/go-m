@@ -272,7 +272,12 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 
 	reservation := newRetainedByteReservation(ctx)
 	published := false
-	defer func() { if !published { reservation.Release() } }()
+	defer func() {
+		if !published {
+			releaseReservationAndJoin(reservation, "Table.FromRows output reservation release", &resultErr)
+			if resultErr != nil { result = Value{} }
+		}
+	}()
 
 	var columns []TableColumn
 	var schemaStagingBytes int64
@@ -374,7 +379,12 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 
 	reservation := newRetainedByteReservation(ctx)
 	published := false
-	defer func() { if !published { reservation.Release() } }()
+	defer func() {
+		if !published {
+			releaseReservationAndJoin(reservation, "Table.FromColumns output reservation release", &resultErr)
+			if resultErr != nil { result = Value{} }
+		}
+	}()
 
 	// The constructor retains three parallel staging arrays while it reads
 	// source columns. Reserve their combined logical storage before allocating
