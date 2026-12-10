@@ -2778,3 +2778,11 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify each fused ordering preserves independent operation and child cleanup causes exactly once.
 - [x] Verify pending ownership survives the initial failure and clears after retry.
 - [ ] Run focused fusion tests, full Go tests, race detector, and vet on a functioning runner.
+
+## P10-1990 — ExpandListColumn cleanup ownership
+
+- [x] Keep the upstream iterator attached when Close reports pending cleanup.
+- [x] Retry child Close on subsequent parent Close calls.
+- [x] Expose transitive cleanup state to enclosing iterator wrappers.
+- [x] Test first failure, successful retry, historical diagnostic stability, and idempotence.
+- [ ] Run focused ExpandListColumn tests, full Go tests, race detector, and vet on a functioning runner.
