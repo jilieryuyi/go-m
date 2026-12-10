@@ -159,14 +159,21 @@ func numberToTextValue(args []Value) (Value, error) {
 			return Value{}, fmt.Errorf("Number.ToText: unsupported format %q; only G is currently supported", format)
 		}
 	}
+	culture := ""
 	if len(args) > 2 && args[2].Kind() != KindNull {
-		culture, ok := args[2].Text()
-		if !ok { return Value{}, fmt.Errorf("Number.ToText: culture must be text or null") }
-		if !strings.EqualFold(culture, "en-US") && !strings.EqualFold(culture, "en") && !strings.EqualFold(culture, "iv") && !strings.EqualFold(culture, "invariant") {
-			return Value{}, fmt.Errorf("Number.ToText: culture %q is not supported yet", culture)
+		var cultureOK bool
+		culture, cultureOK = args[2].Text()
+		if !cultureOK { return Value{}, fmt.Errorf("Number.ToText: culture must be text or null") }
+	}
+	decimalSeparator, _, err := numberCultureSeparators(culture)
+	if err != nil { return Value{}, fmt.Errorf("Number.ToText: %w", err) }
+	formatted := numberToText(number)
+	if decimalSeparator != '.' {
+		if index := strings.IndexByte(formatted, '.'); index >= 0 {
+			formatted = formatted[:index] + string(decimalSeparator) + formatted[index+1:]
 		}
 	}
-	return TextValue(numberToText(number)), nil
+	return TextValue(formatted), nil
 }
 
 
