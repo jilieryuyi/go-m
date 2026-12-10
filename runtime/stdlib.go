@@ -1078,6 +1078,7 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 	specs := map[string]nativeSignatureSpec{
 		"Number.IntegerDivide": {[]string{"number", "number"}, "number"},
 		"Time.Add": {[]string{"time", "duration"}, "time"},
+		"Time.From": {[]string{"any"}, "time"},
 		"Number.IsEven": {[]string{"number"}, "logical"},
 		"Number.IsOdd": {[]string{"number"}, "logical"},
 		"Number.Factorial": {[]string{"number"}, "number"},
