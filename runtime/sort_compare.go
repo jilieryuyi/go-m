@@ -80,6 +80,8 @@ func sortValueTypeName(value Value) string {
 		return "number"
 	case KindText:
 		return "text"
+	case KindDuration:
+		return "duration"
 	case KindTemporal:
 		t, _ := value.Temporal()
 		switch t.Kind() { case TemporalDate: return "date"; case TemporalTime: return "time"; case TemporalDateTime: return "datetime"; case TemporalDateTimeZone: return "datetimezone" }
