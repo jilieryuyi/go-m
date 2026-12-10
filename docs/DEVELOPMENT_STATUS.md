@@ -1359,3 +1359,12 @@ Validation: committed to `main`; this workflow does not execute Go tests. Focuse
 Added a deeper ownership regression: a Table comparison is reached through nested List equality frames, then the left Table iterator cancels the host context after yielding a row. The test verifies the Table iterators remain owned by the suspended child frame until the caller abandons the operation, and that closing the equality state drains the nested frames, closes both iterators, and refunds the retained stack reservation exactly once.
 
 CI follow-up: the prior workflow attempt was successfully queued for rerun. The current P10-2049 commit adds a second nesting-depth regression; validation is pending the resulting Actions run.
+
+
+## P10-2050 — Generated List/Table equality abandonment
+
+Added a lifecycle regression for generated Lists whose cached values are Tables. Both List generators produce one Table value, structural equality opens both Table cursors, and the left cursor cancels the host context after yielding a row. The suspended equality state is then explicitly abandoned. The test verifies both Table cursors are released, the equality frame reservation is refunded, repeated Close is idempotent, and neither List producer is re-executed during cleanup.
+
+Runtime code was not changed: the current equality-state owner already retains the child Table frame and closes its cursors when the comparison is abandoned. This test connects the List Generator production path to that ownership contract.
+
+Validation: committed to `main`. Local Go test, race, and vet execution are unavailable in this workflow; Actions results must be inspected separately.
