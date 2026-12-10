@@ -383,3 +383,65 @@ func TestStreamJoinCloseRetriesMultipleReservationRefundsIndependently(t *testin
 		t.Fatal("Join reports pending cleanup after all reservation refunds succeeded")
 	}
 }
+
+
+// P10-1981: reservation refunds are independent even when Join retains tokens
+// charged to different EvaluationContexts after a partial context handoff.
+func TestStreamJoinCloseRetriesOnlyFailedReservationRefund(t *testing.T) {
+	const each int64 = 32
+	contexts := make([]*EvaluationContext, 5)
+	reservations := make([]*retainedByteReservation, len(contexts))
+	for i := range contexts {
+		contexts[i] = NewEvaluationContext()
+		reservations[i] = newRetainedByteReservation(contexts[i])
+		if err := reservations[i].Reserve(each); err != nil {
+			t.Fatalf("reserve token %d: %v", i, err)
+		}
+	}
+	owners := &streamJoinIterator{
+		materializedRightReservation: reservations[0],
+		fallbackLeftKeyValuesReservation: reservations[1],
+		outputReservation: reservations[2],
+		indexReservation: reservations[3],
+		matchTrackingReservation: reservations[4],
+	}
+
+	// Damage only one ledger. Close must still refund every independent token
+	// whose owner can complete, rather than short-circuiting after the failure.
+	if !contexts[2].releaseBytes(each) {
+		t.Fatal("failed to arrange one-context ledger mismatch")
+	}
+	firstErr := owners.Close()
+	if firstErr == nil {
+		t.Fatal("Close unexpectedly succeeded with one damaged reservation ledger")
+	}
+	for i, reservation := range reservations {
+		if i == 2 {
+			if reservation.Bytes() != each || reservation.Context() != contexts[i] {
+				t.Fatalf("failed token lost ownership: bytes=%d context=%p", reservation.Bytes(), reservation.Context())
+			}
+			continue
+		}
+		if reservation.Bytes() != 0 || reservation.Context() != nil {
+			t.Fatalf("independent token %d was not refunded: bytes=%d context=%p", i, reservation.Bytes(), reservation.Context())
+		}
+	}
+	if !owners.tableIteratorCleanupPending() {
+		t.Fatal("Join reports no pending cleanup while one reservation remains")
+	}
+
+	if err := contexts[2].consumeBytes(each); err != nil {
+		t.Fatalf("repair damaged reservation ledger: %v", err)
+	}
+	if err := owners.Close(); err != nil {
+		t.Fatalf("Close after repairing the one failed ledger: %v", err)
+	}
+	for i, reservation := range reservations {
+		if reservation.Bytes() != 0 || reservation.Context() != nil {
+			t.Fatalf("token %d still owns resources after retry", i)
+		}
+	}
+	if owners.tableIteratorCleanupPending() {
+		t.Fatal("Join reports pending cleanup after the final refund retry")
+	}
+}
