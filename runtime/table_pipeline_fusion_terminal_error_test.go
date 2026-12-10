@@ -80,6 +80,13 @@ func TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure(t *testing.T) {
 			if inner.closeCalls != 1 || inner.nextCalls != 1 {
 				t.Fatalf("source calls after terminal retry: Next=%d Close=%d, want 1 and 1", inner.nextCalls, inner.closeCalls)
 			}
+			if err := iterator.Close(); !errors.Is(err, closeErr) {
+				t.Fatalf("Close after permanent terminal failure = %v, want source close error", err)
+			}
+			_, ok, afterCloseErr := iterator.Next(NewEvaluationContext())
+			if ok || !errors.Is(afterCloseErr, predicateErr) || !errors.Is(afterCloseErr, closeErr) {
+				t.Fatalf("Next after repeated Close = (ok=%t, err=%v), want original permanent and cleanup errors", ok, afterCloseErr)
+			}
 		})
 	}
 }
