@@ -1,11 +1,12 @@
 package runtime
 
 import (
-	"github.com/jilieryuyi/go-m/parser"
 	"context"
 	"errors"
 	"testing"
 	"unsafe"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestBudgetedHostCallbackPreCanceledContextRejectsBeforeHostCode(t *testing.T) {
