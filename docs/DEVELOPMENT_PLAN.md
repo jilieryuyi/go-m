@@ -1,3 +1,11 @@
+# P10-2097 — Deep meet and checked substitution coverage
+
+- [x] Build independently composed 4,096-level alternating List/Record operands.
+- [x] Exercise `GreatestLowerBound` with a nullable leaf difference and inspect the complete result iteratively.
+- [x] Exercise `SubstituteTypeChecked` with a terminal generic variable and inspect the substituted graph iteratively.
+- [x] Keep production behavior unchanged; the batch adds regression coverage only.
+- [ ] Run focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+
 # P10-2055 — Generated List → Table equality resume chain
 
 - [x] Construct two levels of generated Lists ending in independent lazy Tables.
