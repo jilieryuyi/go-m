@@ -38,9 +38,10 @@ func invokeHostFunctionWithBudgetedArg(function, argument Value, context *Evalua
 	return invokeHostFunction(function, arguments[:], context)
 }
 
-// invokeHostFunctionWithBudgetedArgs2 is the two-argument counterpart used by
-// flattening transforms. Reserving first prevents callbacks from running when
-// their argument tuple cannot be admitted by the active evaluation budget.
+// invokeHostFunctionWithBudgetedArgs2 is the shared two-argument host callback
+// boundary used by table comparers and other runtime operations. Reserving
+// first prevents callbacks from running when their argument tuple cannot be
+// admitted by the active evaluation budget.
 func invokeHostFunctionWithBudgetedArgs2(function, first, second Value, context *EvaluationContext, operation string) (Value, error) {
 	if context == nil {
 		context = NewEvaluationContext()
