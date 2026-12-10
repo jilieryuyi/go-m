@@ -135,3 +135,59 @@ func TestRetainedByteReservationConcurrentMultiContextHandoffs(t *testing.T) {
 		t.Fatal("released token retained context or bytes")
 	}
 }
+
+
+// P10-1964: a capacity-rejected handoff racing a valid handoff must not
+// partially debit the current owner or leave a speculative destination charge.
+func TestRetainedByteReservationConcurrentRejectedAndValidHandoffs(t *testing.T) {
+	const rounds = 64
+	const owned = int64(128)
+	for round := 0; round < rounds; round++ {
+		origin := NewEvaluationContextWithLimits(nil, 100, 512)
+		valid := NewEvaluationContextWithLimits(nil, 100, 512)
+		rejected := NewEvaluationContextWithLimits(nil, 100, owned-1)
+		reservation := newRetainedByteReservation(origin)
+		if err := reservation.Reserve(owned); err != nil {
+			t.Fatalf("round %d Reserve: %v", round, err)
+		}
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var validErr, rejectedErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			validErr = reservation.Transfer(valid)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			rejectedErr = reservation.Transfer(rejected)
+		}()
+		close(start)
+		wg.Wait()
+
+		if validErr != nil {
+			t.Fatalf("round %d valid handoff failed: %v", round, validErr)
+		}
+		if !errors.Is(rejectedErr, ErrEvaluationByteLimit) {
+			t.Fatalf("round %d rejected handoff error=%v, want byte-limit error", round, rejectedErr)
+		}
+		if reservation.Context() != valid || reservation.Bytes() != owned {
+			t.Fatalf("round %d token owner=%p bytes=%d, want valid=%p bytes=%d",
+				round, reservation.Context(), reservation.Bytes(), valid, owned)
+		}
+		if origin.BytesConsumed() != 0 || valid.BytesConsumed() != owned || rejected.BytesConsumed() != 0 {
+			t.Fatalf("round %d balances origin=%d valid=%d rejected=%d, want 0/%d/0",
+				origin.BytesConsumed(), valid.BytesConsumed(), rejected.BytesConsumed(), owned)
+		}
+		if err := reservation.Release(); err != nil {
+			t.Fatalf("round %d Release: %v", round, err)
+		}
+		if valid.BytesConsumed() != 0 || rejected.BytesConsumed() != 0 || origin.BytesConsumed() != 0 {
+			t.Fatalf("round %d leaked balances after Release: origin=%d valid=%d rejected=%d",
+				origin.BytesConsumed(), valid.BytesConsumed(), rejected.BytesConsumed())
+		}
+	}
+}
