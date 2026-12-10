@@ -48,5 +48,6 @@ func TestDateTimeZoneComponentsAndConversions(t *testing.T) {
 	if local.Kind()==KindError||!ok { t.Fatalf("ToLocal failed: %s",local) }
 	localTime,_:=localTemporal.Time()
 	_,offset:=localTime.Zone()
-	if offset!=int(time.Local.Offset(time.Now())) { t.Fatalf("ToLocal offset = %d, want local zone offset",offset) }
+	_,wantOffset:=base.In(time.Local).Zone()
+	if offset!=wantOffset || !localTime.Equal(base) { t.Fatalf("ToLocal result = %s offset %d, want instant-preserving local offset %d",localTime,offset,wantOffset) }
 }
