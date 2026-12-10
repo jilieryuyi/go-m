@@ -1309,3 +1309,11 @@ Audited the ExpandList wrapper against the established ExpandTable cleanup contr
 Changed ExpandList Close to keep pending-child errors attempt-local, retain the child ownership handle while cleanup is pending, and cache a diagnostic permanently only when the child reports cleanup complete despite returning an error. Added a regression with two consecutive transient child Close failures followed by successful cleanup; it verifies the error is not cached, the child is not detached early, and repeated Close after success does not replay the callback. A companion case verifies that an error from a child which reports cleanup already complete remains a stable historical diagnostic and its callback is not replayed.
 
 Validation pending: code and regression are committed. No local Go test/race/vet/fuzz execution is available in this workflow; Actions results must be checked separately.
+
+## P10-2012 — ExpandTable completed-child diagnostic transition
+
+A second audit found a related edge case in the shared ExpandTable child-close helper. If a child first returned an error while cleanup remained pending, then returned a different error while reporting cleanup complete, the helper accumulated both diagnostics. The earlier error was only an attempt-local failure and should not survive the transition to completed cleanup.
+
+Changed the helper so pending failures are returned only for the current attempt. If the child later reports cleanup complete with an error, only that final diagnostic is retained; if cleanup succeeds, the retryable diagnostic is cleared. Added a regression that exercises the pending-to-complete transition with distinct errors and verifies stable repeated Close behavior without replaying the child callback.
+
+Validation pending: implementation and regression are committed. GitHub Actions logs remain unavailable through the current log endpoint; no local Go test/race/vet/fuzz pass is claimed.
