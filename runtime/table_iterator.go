@@ -139,17 +139,23 @@ func appendTableIteratorCloseError(current, next error) error {
 // when a child reports a historical error after cleanup has completed.
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	*closed = true
+	var attemptErr error
 	if inner != nil && *inner != nil {
 		if err := invokeTableIteratorClose(*inner); err != nil {
-			*closeErr = appendTableIteratorCloseError(*closeErr, err)
-			if state, ok := (*inner).(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
+			if state, ok := (*inner).(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+				// A live child cleanup failure is scoped to this attempt. Keep
+				// ownership for retry, but do not cache the transient diagnostic.
+				attemptErr = err
+			} else {
+				// Preserve diagnostics from children whose cleanup is complete.
+				*closeErr = appendTableIteratorCloseError(*closeErr, err)
 				*inner = nil
 			}
 		} else {
 			*inner = nil
 		}
 	}
-	return *closeErr
+	return errors.Join(*closeErr, attemptErr)
 }
 
 // tableIteratorClosedError preserves an operation's terminal error while also
