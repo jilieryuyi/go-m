@@ -1304,11 +1304,7 @@ func TestSectionAndMemberAttributesBecomeRuntimeMetadata(t *testing.T) {
 	if !ok {
 		t.Fatal("section export record has no metadata")
 	}
-	name, found, err := sectionMetadata.FieldWithContext("Documentation.Name", NewEvaluationContext())
-	_ = name
-	_ = found
-	_ = err
-	// Metadata field access is intentionally performed through nested records.
+
 	documentation, found, err := sectionMetadata.FieldWithContext("Documentation", NewEvaluationContext())
 	if err != nil || !found {
 		t.Fatalf("section Documentation metadata = %v, %v, %v", documentation, found, err)
@@ -1355,7 +1351,8 @@ func TestSectionMemberMetadataRemainsLazyUntilMemberRead(t *testing.T) {
 	if got, ok, err := value.FieldWithContext("Value", NewEvaluationContext()); err != nil || !ok || got.String() != "7" {
 		t.Fatalf("Value = %v, %v, %v", got, ok, err)
 	}
-	metadata, ok := value.FieldWithContext("Value", NewEvaluationContext())
+	metadata, ok, err := value.FieldWithContext("Value", NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
 	if !ok {
 		t.Fatal("Value field disappeared")
 	}
