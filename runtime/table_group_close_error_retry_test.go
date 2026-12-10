@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -49,4 +50,29 @@ func TestLocalGroupCloseDeduplicatesRepeatedChildDiagnostics(t *testing.T) {
 	if err := iterator.Close(); !errors.Is(err, cause) { t.Fatalf("successful retry=%v", err) }
 	if iterator.inner != nil || child.calls != 4 { t.Fatalf("completed retry child=%p calls=%d", iterator.inner, child.calls) }
 	if err := iterator.Close(); !errors.Is(err, cause) || child.calls != 4 { t.Fatalf("repeated Close=%v calls=%d", err, child.calls) }
+}
+
+
+func TestGroupIteratorsObserveCancellationAfterClose(t *testing.T) {
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluation := NewEvaluationContextWithLimits(hostContext, 10, 1024)
+
+	cases := []struct {
+		name string
+		iterator TableRowIterator
+	}{
+		{name: "lazy", iterator: &groupLazyIterator{}},
+		{name: "local streaming", iterator: &localGroupStreamingIterator{}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if err := test.iterator.Close(); err != nil {
+				t.Fatalf("Close() = %v", err)
+			}
+			if _, ok, err := test.iterator.Next(evaluation); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("Next() after Close = (ok=%v, err=%v), want context cancellation", ok, err)
+			}
+		})
+	}
 }
