@@ -59,7 +59,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 						return Value{}, false, err
 					}
 				} else {
-					if err := it.closeNested(); err != nil { return Value{}, false, it.finish(fmt.Errorf("nested iterator close: %w", err)) }
+					if err := it.closeNested(); err != nil { return Value{}, false, it.finishCleanup(fmt.Errorf("nested iterator close: %w", err)) }
 					it.pendingOuter = Value{}
 					continue
 				}
@@ -200,13 +200,6 @@ func (it *expandTableColumnIterator) fail(err error) error {
 
 func (it *expandTableColumnIterator) finish(err error) error {
 	closeErr := it.Close()
-	if it.nestedCloseErr != nil && errors.Is(err, it.nestedCloseErr) {
-		// Closing an exhausted nested iterator is cleanup, not an evaluation
-		// failure. Keep the complete diagnostic in closeErr only; caching it
-		// in terminalErr would make closed-state Next report it twice.
-		it.terminalErr = nil
-		return closeErr
-	}
 	if closeErr != nil {
 		err = errors.Join(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr))
 	}
@@ -228,7 +221,9 @@ func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic
 	}
 	err := invokeTableIteratorClose(*owner)
 	if err != nil {
-		*diagnostic = errors.Join(*diagnostic, err)
+		if *diagnostic == nil || !errors.Is(*diagnostic, err) {
+			*diagnostic = errors.Join(*diagnostic, err)
+		}
 		if state, ok := (*owner).(tableIteratorCleanupState); ok && !state.tableIteratorCleanupPending() {
 			*owner = nil
 			*pending = false
@@ -243,6 +238,17 @@ func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic
 	}
 	*pending = false
 	return nil
+}
+
+func (it *expandTableColumnIterator) finishCleanup(err error) error {
+	closeErr := it.Close()
+	// EOF-driven child Close failures are cleanup-only. Preserve their full
+	// diagnostic in closeErr, never duplicate them in terminalErr.
+	it.terminalErr = nil
+	if closeErr != nil {
+		return closeErr
+	}
+	return err
 }
 
 func (it *expandTableColumnIterator) closeNested() error {
