@@ -166,9 +166,9 @@ func (w *tableWorkingSet) ReleaseBytes(bytes int64) error {
 }
 
 // Release is idempotent so callers may safely defer it across all exits.
-func (w *tableWorkingSet) Release() {
-	if w == nil || w.reservation == nil { return }
-	w.reservation.Release()
+func (w *tableWorkingSet) Release() error {
+	if w == nil || w.reservation == nil { return nil }
+	return w.reservation.Release()
 }
 
 
