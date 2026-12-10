@@ -1,7 +1,10 @@
 package runtime
 
 import (
+	"errors"
+	"fmt"
 	"math/big"
+	"strings"
 	"testing"
 )
 
@@ -201,5 +204,81 @@ func TestWindowAndFilterOrderRemainObservable(t *testing.T) {
 	}
 	if windowResult.RowCount() != 0 {
 		t.Fatalf("Take -> Filter row count = %d, want 0", windowResult.RowCount())
+	}
+}
+
+
+// P10-1988 returns fresh wrappers around one stable cause on each retry.
+type p1988FusionRetryCloseIterator struct {
+	calls int
+	failures int
+	cause error
+}
+
+func (it *p1988FusionRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p1988FusionRetryCloseIterator) Close() error {
+	it.calls++
+	if it.calls <= it.failures {
+		return fmt.Errorf("fused source close attempt %d: %w", it.calls, it.cause)
+	}
+	return nil
+}
+
+func (it *p1988FusionRetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.calls <= it.failures
+}
+
+func TestFilterProjectDistinctCloseDeduplicatesWrappedSourceErrors(t *testing.T) {
+	cause := errors.New("P10-1988 filter-project-distinct source close failure")
+	child := &p1988FusionRetryCloseIterator{failures: 3, cause: cause}
+	iterator := &filterProjectDistinctTableIterator{inner: child}
+	assertFusionCloseRetries(t, iterator.Close, func() bool {
+		return iterator.inner == child && iterator.tableIteratorCleanupPending()
+	}, child, cause)
+}
+
+func TestFilterThenProjectDistinctCloseDeduplicatesWrappedSourceErrors(t *testing.T) {
+	cause := errors.New("P10-1988 filter-then-project-distinct source close failure")
+	child := &p1988FusionRetryCloseIterator{failures: 3, cause: cause}
+	iterator := &filterThenProjectDistinctTableIterator{inner: child}
+	assertFusionCloseRetries(t, iterator.Close, func() bool {
+		return iterator.inner == child && iterator.tableIteratorCleanupPending()
+	}, child, cause)
+}
+
+func assertFusionCloseRetries(t *testing.T, closeFn func() error, pending func() bool, child *p1988FusionRetryCloseIterator, cause error) {
+	t.Helper()
+	for attempt := 1; attempt <= 3; attempt++ {
+		err := closeFn()
+		if !errors.Is(err, cause) {
+			t.Fatalf("Close attempt %d=%v, want original cause", attempt, err)
+		}
+		if count := strings.Count(err.Error(), cause.Error()); count != 1 {
+			t.Fatalf("Close attempt %d repeated cause %d times: %v", attempt, count, err)
+		}
+		if !pending() {
+			t.Fatalf("Close attempt %d discarded pending child ownership", attempt)
+		}
+		if child.calls != attempt {
+			t.Fatalf("Close attempt %d child calls=%d", attempt, child.calls)
+		}
+	}
+	if err := closeFn(); !errors.Is(err, cause) {
+		t.Fatalf("successful retry=%v, want preserved historical diagnostic", err)
+	}
+	if pending() {
+		t.Fatal("successful retry retained child ownership")
+	}
+	if child.calls != 4 {
+		t.Fatalf("successful retry child calls=%d, want 4", child.calls)
+	}
+	if err := closeFn(); !errors.Is(err, cause) {
+		t.Fatalf("idempotent Close=%v, want stable historical diagnostic", err)
+	}
+	if child.calls != 4 {
+		t.Fatalf("idempotent Close replayed child callback: %d", child.calls)
 	}
 }
