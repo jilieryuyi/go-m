@@ -1588,7 +1588,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
 		for _, aggregation := range aggregations {
-			result, invokeErr := invokeHostFunctionWithBudgetedArg(aggregation.Function, tableValueOwned(subtable), context, "Table.Group aggregation")
+			result, invokeErr := invokeTableAggregation(aggregation.Function, tableValueOwned(subtable), context, "Table.Group aggregation")
 			if invokeErr != nil { return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr) }
 			fields = append(fields, RecordField{Name:aggregation.Name, Value:result})
 		}
@@ -1672,7 +1672,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 		resultFields := make([]RecordField, 0, len(columns))
 		for _, field := range fields { if field.Name != columnName { resultFields = append(resultFields, field) } }
 		for _, aggregation := range aggregations {
-			value, invokeErr := invokeHostFunctionWithBudgetedArg(aggregation.Function, TableValue(nested), context, "Table.AggregateTableColumn aggregation")
+			value, invokeErr := invokeTableAggregation(aggregation.Function, TableValue(nested), context, "Table.AggregateTableColumn aggregation")
 			if invokeErr != nil { return nil, fmt.Errorf("Table.AggregateTableColumn row %d aggregation %q: %w", rowIndex, aggregation.Name, invokeErr) }
 			resultFields = append(resultFields, RecordField{Name:aggregation.Name, Value:value})
 		}
@@ -1684,6 +1684,18 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	return newTableWithContext(columns, rows, context)
 }
 
+// invokeTableAggregation contains panics from user-defined table aggregation
+// callbacks. The owning blocking operator then follows its normal deferred
+// cleanup path for snapshots and temporary working-set reservations.
+func invokeTableAggregation(function, argument Value, context *EvaluationContext, operation string) (result Value, resultErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			result = Value{}
+			resultErr = fmt.Errorf("%s panicked: %v", operation, recovered)
+		}
+	}()
+	return invokeHostFunctionWithBudgetedArg(function, argument, context, operation)
+}
 // SortCriterion identifies one stable table sort key.
 type SortCriterion struct {
 	Column     string
