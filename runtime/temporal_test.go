@@ -200,3 +200,15 @@ func TestDateTimeZoneFromTemporalRejectsLocalDSTGap(t *testing.T) {
 		t.Fatal("accepted DateTime wall-clock value in DST gap")
 	}
 }
+
+
+func TestDateTimeZoneToLocalUsesConversionContext(t *testing.T) {
+	value, err := ParseDateTimeZoneText("2024-06-01T12:00:00Z")
+	if err != nil { t.Fatal(err) }
+	location := time.FixedZone("UTC-03", -3*60*60)
+	converted, err := DateTimeZoneToLocal(value, NewTemporalConversionContext(location))
+	if err != nil { t.Fatal(err) }
+	if got, want := converted.String(), "2024-06-01T09:00:00-03:00"; got != want {
+		t.Fatalf("DateTimeZone.ToLocal = %s, want %s", got, want)
+	}
+}
