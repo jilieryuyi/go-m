@@ -1067,3 +1067,10 @@ Validation pending: no local Go test/race/vet run is claimed. The P10-1970 workf
 Removed EOF-path assignments that copied child Close failures into terminalErr. Updated Filter, fused Filter, Project/Filter, Filter/Project, Transform, Distinct, and Project-Distinct so EOF cleanup failures remain in closeErr or the dedicated WorkingSet/resource-release channel; validating's existing EOF finalizer is covered as a baseline. Added TestEOFChildCloseErrorIsNotDuplicatedByClosedNext across eight iterator families, checking both the first EOF result and closed-state Next with errors.Is and exact cause occurrence counts.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed. GitHub Actions run 48474990642 failed all five jobs before recording any steps; no job logs or step details were available. This is an infrastructure/runner observability failure, not evidence of a source-level test failure.
+
+
+## P10-1973 — Separate Group execution failures from cleanup diagnostics
+
+Fixed the same terminal/cleanup state mixing in groupLazyIterator and localGroupStreamingIterator. Permanent Group operation failures now remain in terminalErr while child Close and reservation-release errors remain in cleanup fields. EOF cleanup errors no longer become terminal operation failures; the final successfully computed group row is preserved even when eager source cleanup fails. Added three regression tests for lazy Group EOF, local streaming Group EOF, and independent read/Close failures.
+
+Validation pending: no local Go test/race/vet/fuzz pass is claimed. Recent Actions runs have failed before recording job steps; inspect the current push run for actual runner evidence before drawing a source-level conclusion.
