@@ -112,12 +112,14 @@ func prepareMergeFrame(left, right Type) (*Type, []typeCompositionPair, func([]T
 }
 
 func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
-	// For tiny records, a bounded linear scan is cheaper than allocating a
-	// hash index and match bitmap. The general path below remains preferable
-	// once either side grows beyond this small fixed threshold.
+	// Tiny records avoid auxiliary hash indexes and match bitmaps.
 	if len(left.Fields) <= 8 && len(right.Fields) <= 8 {
 		return prepareSmallRecordMerge(left, right)
 	}
+	return prepareIndexedRecordMerge(left, right)
+}
+
+func prepareIndexedRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]Type) Type) {
 	plans := make([]mergeRecordFieldPlan, 0, len(left.Fields)+len(right.Fields))
 	children := make([]typeCompositionPair, 0)
 	rightIndex := make(map[string]int, len(right.Fields))
