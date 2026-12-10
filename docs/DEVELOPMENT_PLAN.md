@@ -2522,6 +2522,8 @@ P10-1952 follow-up:
 - [x] Recover source iterator Close panics through the shared safe-close boundary; ensure accumulator and working-set cleanup still complete.
 - [ ] Continue auditing Group cancellation and partial factory ownership boundaries.
 - [x] Verify Distinct retained-index refund failure preserves the reservation token and repeated Close retries only the local refund for ordinary and Project→Distinct iterators.
-- [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and fused Filter/Project/Distinct ownership for remaining gaps.
+- [x] Fix both fused Filter/Project/Distinct Close paths to preserve nested reservation refund errors and retry on repeated Close without closing upstream twice.
+- [x] Add fault-injection regression coverage for both fused Close paths.
+- [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and remaining fused ownership paths.
 - [ ] Add fault-injection tests for any newly identified gaps without changing callback invocation guarantees.
 - [ ] Run focused tests, full suite, race detector, vet, and relevant fuzz targets on a functioning Go runner; record actual results without treating infrastructure failures as code failures.
