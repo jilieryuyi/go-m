@@ -1519,3 +1519,8 @@ Workflow run `48533905089` reported all five jobs failed with null runner IDs, n
 `typeDescriptorFields`, shared by `Type.ForRecord` and `Type.ForFunction`, now charges evaluation byte budgets for the outer descriptor result/index allocations and nested `[Type, Optional]` descriptor indexes before allocating them. Descriptor traversal checks cancellation at both levels. Scratch-size arithmetic rejects negative values and integer overflow. Existing descriptor shape validation and source field ordering are preserved.
 
 Regression tests cover outer pre-allocation rejection, nested reservation rejection without charging rejected bytes, and size arithmetic boundaries. Local test/race/vet execution remains unavailable; CI validation is pending actionable runner output.
+
+
+## P10-2079 — Account for Type.ForFunction output signature allocation
+
+`Type.ForFunction` now charges its second-stage `[]semantic.FunctionTypeParameter` allocation before building the output signature. This closes a budget gap after `typeDescriptorFields` has already charged the descriptor's temporary TypeField slice and lookup maps. Parameter copying also observes host cancellation. Regression tests cover rejection at the second reservation boundary and successful signature construction within the exact 96-byte budget for one parameter. Local Go test/race/vet execution remains unavailable; CI evidence is pending actionable step logs.
