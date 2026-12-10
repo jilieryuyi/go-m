@@ -205,7 +205,7 @@ func (it *expandListColumnIterator) Close() error {
 			it.inner = nil
 		}
 	}
-	if err := it.releaseWorkingSet("close cleanup"); err != nil { it.closeErr = appendTableIteratorCloseError(it.closeErr, err) }
+	_ = it.releaseWorkingSet("close cleanup")
 	return errors.Join(it.closeErr, it.workingSetReleaseErr)
 }
 
