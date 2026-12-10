@@ -60,6 +60,19 @@ func TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance(t *testin
 		t.Fatal("failed candidate-key refund lost its reservation or retry checkpoint")
 	}
 
+	// Repeated failure must remain retryable and must not advance the source,
+	// discard the reservation, or close the child prematurely.
+	_, ok, repeatedErr := iterator.Next(ctx)
+	if ok || !errors.Is(repeatedErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("repeated Next=(ok=%t, err=%v), want retained-resource cleanup failure", ok, repeatedErr)
+	}
+	if source.nextCalls != 0 || source.closeCalls != 0 {
+		t.Fatalf("source calls after repeated refund failure: Next=%d Close=%d, want 0/0", source.nextCalls, source.closeCalls)
+	}
+	if iterator.retainedReservation != reservation || iterator.candidateKeyBytes != retainedBytes {
+		t.Fatal("repeated refund failure lost reservation ownership")
+	}
+
 	if err := ctx.consumeBytes(retainedBytes); err != nil {
 		t.Fatalf("repair byte accounting: %v", err)
 	}
