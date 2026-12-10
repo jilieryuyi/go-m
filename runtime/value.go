@@ -236,13 +236,23 @@ func (v Value) WithMetadata(metadata Value) (Value, error) {
 // WithMergedMetadata implements M's metadata-combination semantics: existing
 // fields are retained and fields in the new record take precedence.
 func (v Value) WithMergedMetadata(metadata Value) (Value, error) {
+	return v.WithMergedMetadataContext(metadata, NewEvaluationContext())
+}
+
+// WithMergedMetadataContext merges metadata using the caller's evaluation
+// context, preserving cancellation and resource-budget accounting while
+// combining lazy metadata records.
+func (v Value) WithMergedMetadataContext(metadata Value, context *EvaluationContext) (Value, error) {
 	if metadata.Kind() != KindRecord {
 		return Value{}, fmt.Errorf("%w: metadata must be a record", ErrTypeMismatch)
 	}
 	if v.metadata == nil {
 		return v.WithMetadata(metadata)
 	}
-	merged, err := recordCombine([]Value{ListValue(*v.metadata, metadata)}, NewEvaluationContext())
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	merged, err := recordCombine([]Value{ListValue(*v.metadata, metadata)}, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("merge value metadata: %w", err)
 	}
