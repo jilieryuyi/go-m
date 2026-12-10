@@ -2481,3 +2481,15 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Add fault-injection tests for source cursor stability and cleanup retry.
 - [ ] Audit remaining deferred working-set and reservation releases.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+
+
+# P10-1952 — Streaming Join reservation cleanup
+
+- [x] Preserve reservation owners when stream Join cleanup fails.
+- [x] Retry outstanding reservation refunds from repeated Close without double-closing the probe source.
+- [x] Release the previous probe-key cache before advancing the left source.
+- [x] Surface EOF probe-index cleanup errors.
+- [x] Retain failed local index-build rollback owners for retry.
+- [x] Add fault-injection coverage for pending-output reservation cleanup.
+- [ ] Audit right-tail release and all remaining local reservation rollback paths.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
