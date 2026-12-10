@@ -189,3 +189,65 @@ func TestExpandTableColumnDeduplicatesWrappedCloseErrorsAcrossRetries(t *testing
 		t.Fatalf("idempotent Close replayed callbacks: nested=%d outer=%d", nested.calls, outer.calls)
 	}
 }
+
+type p2012ExpandTransitionChild struct {
+	calls int
+	firstErr error
+	finalErr error
+}
+
+func (it *p2012ExpandTransitionChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p2012ExpandTransitionChild) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		return it.firstErr
+	}
+	if it.calls == 2 {
+		return it.finalErr
+	}
+	return nil
+}
+
+func (it *p2012ExpandTransitionChild) tableIteratorCleanupPending() bool {
+	return it.calls == 1
+}
+
+// P10-2012: once a child reports cleanup complete, earlier retryable
+// diagnostics must not be promoted into its permanent historical error.
+func TestExpandTableColumnDiscardsEarlierPendingCloseDiagnostics(t *testing.T) {
+	firstFailure := errors.New("P10-2012 retryable child close failure")
+	finalFailure := errors.New("P10-2012 completed child close diagnostic")
+	child := &p2012ExpandTransitionChild{firstErr: firstFailure, finalErr: finalFailure}
+	iterator := &expandTableColumnIterator{nested: child}
+
+	first := iterator.Close()
+	if !errors.Is(first, firstFailure) || errors.Is(first, finalFailure) {
+		t.Fatalf("first Close=%v, want only retryable failure", first)
+	}
+	if iterator.nested != child || !iterator.nestedClosePending {
+		t.Fatal("first Close did not retain pending child ownership")
+	}
+
+	second := iterator.Close()
+	if !errors.Is(second, finalFailure) || errors.Is(second, firstFailure) {
+		t.Fatalf("second Close=%v, want only final completed diagnostic", second)
+	}
+	if iterator.nested != nil || iterator.nestedClosePending {
+		t.Fatal("completed child cleanup retained ownership")
+	}
+	if iterator.nestedCloseErr == nil || !errors.Is(iterator.nestedCloseErr, finalFailure) ||
+		errors.Is(iterator.nestedCloseErr, firstFailure) {
+		t.Fatalf("nestedCloseErr=%v, want only final diagnostic", iterator.nestedCloseErr)
+	}
+
+	third := iterator.Close()
+	if !errors.Is(third, finalFailure) || errors.Is(third, firstFailure) {
+		t.Fatalf("third Close=%v, want stable final diagnostic only", third)
+	}
+	if child.calls != 2 {
+		t.Fatalf("child Close calls=%d, want exactly 2", child.calls)
+	}
+}
