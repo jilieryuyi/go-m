@@ -77,3 +77,74 @@ func TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup(t *testing.T) {
 		})
 	}
 }
+
+
+// P10-1959: temporary working-set refunds are independent from upstream
+// Close errors. A failed refund remains visible through Next and can be
+// retried without replaying the upstream Close call.
+func TestWorkingSetIteratorCloseRetriesRefundWithoutCachingItAsCloseError(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, *tableWorkingSet) TableRowIterator
+	}{
+		{
+			name: "project-filter",
+			build: func(source TableRowIterator, workingSet *tableWorkingSet) TableRowIterator {
+				return &projectFilterTableIterator{inner: source, workingSet: workingSet}
+			},
+		},
+		{
+			name: "filter-project",
+			build: func(source TableRowIterator, workingSet *tableWorkingSet) TableRowIterator {
+				return &filterProjectTableIterator{inner: source, workingSet: workingSet}
+			},
+		},
+		{
+			name: "transform",
+			build: func(source TableRowIterator, workingSet *tableWorkingSet) TableRowIterator {
+				return &transformTableIterator{inner: source, label: "test transform", workingSet: workingSet}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			ctx := NewEvaluationContext()
+			workingSet := newTableWorkingSet(ctx)
+			if err := workingSet.Reserve(64); err != nil { t.Fatal(err) }
+			if !ctx.releaseBytes(1) { t.Fatal("failed to arrange aggregate-ledger mismatch") }
+
+			source := &countingTableIterator{}
+			iterator := builder.build(source, workingSet)
+			firstErr := iterator.Close()
+			if firstErr == nil || !strings.Contains(firstErr.Error(), "working set close cleanup") {
+				t.Fatalf("first Close = %v, want working-set refund failure", firstErr)
+			}
+			if workingSet.reservation.Bytes() != 64 {
+				t.Fatalf("failed refund changed reservation bytes to %d", workingSet.reservation.Bytes())
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
+				t.Fatalf("Next after failed Close = (ok=%t, err=%v), want cleanup error", ok, nextErr)
+			}
+			if retryErr := iterator.Close(); retryErr == nil {
+				t.Fatal("repeated Close with damaged ledger unexpectedly succeeded")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls after failed retries = %d, want 1", source.closeCalls)
+			}
+
+			if err := ctx.consumeBytes(1); err != nil { t.Fatal(err) }
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close after ledger repair = %v, want successful refund", err)
+			}
+			if workingSet.reservation.Bytes() != 0 || workingSet.reservation.Context() != nil {
+				t.Fatal("successful retry did not release working-set reservation")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls after retry = %d, want 1", source.closeCalls)
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr != nil {
+				t.Fatalf("Next after successful cleanup retry = (ok=%t, err=%v), want EOF", ok, nextErr)
+			}
+		})
+	}
+}
