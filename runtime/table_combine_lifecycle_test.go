@@ -186,3 +186,34 @@ func TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing(t *testing
 	}
 	if source.calls != 2 { t.Fatalf("child Close calls after terminal replay=%d, want 2", source.calls) }
 }
+
+
+func TestNestedWrapperPropagatesTableCombinePendingCleanup(t *testing.T) {
+	closeCause := errors.New("nested Combine child cleanup")
+	source := &p1988FusionRetryCloseIterator{failures: 1, cause: closeCause}
+	value, err := tableCombine([]Value{ListValue(TableValue(combineLifecycleTable(t, &combineLifecycleIterator{})))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	inner, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	combined := inner.(*tableCombineIterator)
+	combined.current = source
+	outer := &filterTableIterator{inner: combined}
+
+	firstErr := outer.Close()
+	if !errors.Is(firstErr, closeCause) {
+		t.Fatalf("outer Close=%v, want nested Combine cleanup cause", firstErr)
+	}
+	if outer.inner != combined || !outer.tableIteratorCleanupPending() {
+		t.Fatal("outer wrapper discarded Combine while its child cleanup remained pending")
+	}
+	if source.calls != 1 { t.Fatalf("leaf Close calls=%d, want 1", source.calls) }
+
+	if retryErr := outer.Close(); retryErr != nil {
+		t.Fatalf("outer retry Close=%v, want successful transitive cleanup", retryErr)
+	}
+	if outer.inner != nil || outer.tableIteratorCleanupPending() || combined.current != nil {
+		t.Fatal("nested Combine ownership chain remained attached after cleanup")
+	}
+	if source.calls != 2 { t.Fatalf("leaf Close calls after retry=%d, want 2", source.calls) }
+}
