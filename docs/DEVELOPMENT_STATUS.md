@@ -795,3 +795,8 @@ Replaced the retained reservation's two-step destination charge/source refund wi
 ## P10-1931 — Reservation cleanup error propagation
 
 Added `releaseReservationAndJoin` so named-result table conversion and record-construction paths report cleanup failures without discarding the original error or silently losing a live reservation token. Applied to `Table.ToRows`, `Table.ToColumns`, `Table.ToList`, and `Table.FromRecords`; failed cleanup invalidates unpublished results. Added a retry regression test that verifies error joining and token ownership preservation. Details: `docs/P10-1931.md`. GitHub Actions result is pending/not yet available; local Go tests, race detector, and vet were not run.
+
+
+## P10-1932 — Table conversion reservation cleanup closure
+
+Extended cleanup error propagation to `Table.FromList`, `Table.FromRows`, `Table.FromColumns`, delayed `Table.Buffer`, and `Table.ToList` row scratch reservations. Reordered schema-staging cleanup ahead of output detachment in `Table.ToRows`, `Table.ToColumns`, and `Table.ToList`, ensuring staging cleanup failure cannot invalidate a result after its output reservation has already been detached. Added `releaseReservationError` and a regression test for joined operation/cleanup errors and retained ownership. Details: `docs/P10-1932.md`. Workflow #22413: Unicode validation, unit tests, static analysis/race, and fuzz jobs reported failure; runner smoke remained queued at last check. Job step summaries were empty and log downloads returned BlobNotFound; the failure cause is unknown. Local Go tests, race detector, and vet were not run.
