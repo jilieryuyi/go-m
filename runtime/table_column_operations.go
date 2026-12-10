@@ -266,7 +266,7 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	return TableValue(result), nil
 }
 
-func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (Value, error) {
+func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
 	if len(args) != 3 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.DuplicateColumn: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
 	if ctx == nil { ctx = NewEvaluationContext() }
@@ -276,7 +276,7 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	if tableColumnIndex(table.columns, sourceName) < 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: source column %q not found", sourceName) }
 	if tableColumnIndex(table.columns, newName) >= 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: output column %q already exists", newName) }
 	staging := newRetainedByteReservation(ctx)
-	defer staging.Release()
+	defer releaseReservationAndJoin(staging, "Table.DuplicateColumn staging cleanup", &resultErr)
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.DuplicateColumn input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
