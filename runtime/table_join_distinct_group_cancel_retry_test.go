@@ -222,3 +222,119 @@ func TestJoinDistinctGroupPreservesSeparateAggregationCheckpointsAcrossRetries(t
 			leftOpens, rightOpens, leftCloses, rightCloses)
 	}
 }
+
+
+// P10-1901 combines cancellation and budget exhaustion in one composed
+// Join -> Distinct -> Group pipeline. A failed context handoff between two
+// retries must not discard either completed aggregation checkpoint.
+func TestJoinDistinctGroupRecoversAcrossCancellationAndBudgetFailure(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	cancelHost, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	aggregationCalls := 0
+	aggregation := TableAggregation{
+		Name: "rowCount",
+		Function: FunctionValue(&NativeFunction{
+			Name: "CancelFirstCompletedGroup",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+				aggregationCalls++
+				group, ok := args[0].Table()
+				if !ok {
+					return Value{}, ErrTypeMismatch
+				}
+				count, err := group.CountRows(ctx)
+				if err != nil {
+					return Value{}, err
+				}
+				if aggregationCalls == 1 {
+					cancel()
+				}
+				return NumberFromInt64(int64(count)), nil
+			},
+		}),
+	}
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatalf("JoinLazy: %v", err)
+	}
+	distinct, err := joined.DistinctLazy()
+	if err != nil {
+		t.Fatalf("DistinctLazy: %v", err)
+	}
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{aggregation})
+	if err != nil {
+		t.Fatalf("GroupLocalStreaming: %v", err)
+	}
+	iterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	defer iterator.Close()
+
+	origin := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelHost)); ok ||
+		!errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next=(%t,%v), want context cancellation", ok, err)
+	}
+	if aggregationCalls != 1 {
+		t.Fatalf("aggregation calls after cancellation=%d, want 1", aggregationCalls)
+	}
+
+	// A tiny context must fail to accept the retained Join/Distinct/Group
+	// state. This failure is transient and must not consume the checkpoint.
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 1)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized retry=(%t,%v), want byte-limit error", ok, err)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context retained %d bytes after failed handoff, want 0", got)
+	}
+	if aggregationCalls != 1 {
+		t.Fatalf("budget failure replayed aggregation: calls=%d, want 1", aggregationCalls)
+	}
+
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first successful retry=(%t,%v), want North", ok, err)
+	}
+	if region, found := first.Field("region"); !found || region.String() != `"North"` {
+		t.Fatalf("first region=%v found=%t, want North", region, found)
+	}
+	if aggregationCalls != 1 {
+		t.Fatalf("successful retry replayed aggregation: calls=%d, want 1", aggregationCalls)
+	}
+
+	secondHost, secondCancel := context.WithCancel(context.Background())
+	defer secondCancel()
+	secondContext := NewEvaluationContextWithContext(secondHost)
+	// The callback for South completes and cancellation is observed before
+	// publication. It must remain checkpointed independently of North.
+	second, ok, err := iterator.Next(secondContext)
+	if err != nil || !ok {
+		t.Fatalf("second group=(%t,%v), want South", ok, err)
+	}
+	if region, found := second.Field("region"); !found || region.String() != `"South"` {
+		t.Fatalf("second region=%v found=%t, want South", region, found)
+	}
+	if aggregationCalls != 2 {
+		t.Fatalf("aggregation calls after South=%d, want 2", aggregationCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF=(%t,%v), want clean EOF", ok, err)
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each",
+			leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context final charge=%d, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != 0 {
+		t.Fatalf("origin context final charge=%d, want 0", got)
+	}
+}
