@@ -1295,3 +1295,9 @@ Validation pending: regression committed; GitHub Actions job logs for the prior 
 Strengthened the P10-2008 multi-owner regression to repair the two owners in separate phases. After both refunds fail, the test repairs only Group's 112-byte reservation and retries Join.Close. Group must then finish and detach, while Join retains its still-failing 96-byte index reservation. A final independent repair must release the Join owner without re-closing the already-completed source. This verifies partial progress across cleanup layers rather than requiring all ledgers to recover simultaneously.
 
 Validation pending: the test is committed, but the repository's Actions log download endpoint currently returns BlobNotFound for completed jobs. All five jobs in the latest run reported failure, and the cause cannot yet be diagnosed from the available metadata. No local Go test/race/vet/fuzz pass is claimed.
+
+## P10-2010 — TransformColumns independent-owner phased Close
+
+Added a focused lifecycle regression for the TransformColumns wrapper, which owns both a local working-set reservation and a child iterator. The test makes both cleanup operations fail, repairs only the working-set ledger, verifies the wrapper releases that owner while retaining the child, then lets the child succeed on a later Close. It checks that the repaired working-set diagnostic does not remain stale, the child callback is retried without premature detachment, and the context byte balance returns to zero.
+
+Validation pending: regression committed; GitHub Actions logs remain inaccessible through the completed-job log endpoint (BlobNotFound). The latest workflow run's five jobs reported failure, but the available metadata does not establish the cause. No local Go test/race/vet/fuzz pass is claimed.
