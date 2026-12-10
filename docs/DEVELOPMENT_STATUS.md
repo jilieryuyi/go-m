@@ -1008,3 +1008,10 @@ Validation remains pending. No local Go test, race, or vet pass is claimed; chec
 Aligned Project → Filter → Distinct and Filter → Project → Distinct fused iterators with the cleanup ownership protocol used by standalone Distinct wrappers. A failed child Close no longer causes unconditional detachment: pending child cleanup remains retryable, completed children are detached, and historical diagnostics remain observable without callback replay. Both fused wrappers now expose tableIteratorCleanupState, including nested Distinct reservation ownership. Added TestFusedDistinctWrappersRetainPendingChildCleanup for both operator orders.
 
 Validation remains pending. No local Go test, race, or vet pass is claimed; CI must be checked independently.
+
+
+## P10-1965 — Cleanup-state propagation through iterator wrappers
+
+Aligned validatingTableIterator.Close with the shared closeTableIteratorOnce policy and added tableIteratorCleanupState propagation to validating, filter, fused-filter, project-filter, filter-project, and transform wrappers. Projection/transform wrappers report pending cleanup when either their child or their local working set remains owned. Added TestIteratorWrappersPropagatePendingChildCleanup covering retry and propagation across all six wrappers.
+
+Validation remains pending; no local Go test, race, or vet pass is claimed.
