@@ -775,3 +775,8 @@ Hardened `EvaluationContext.releaseBytes` so an oversized refund cannot reset ag
 ## P10-1927 — Reject negative resource reservations
 
 Updated `consumeResources`, `consumeRows`, and `consumeBytes` to reject negative reservation amounts before accounting mutation; zero remains a no-op. The combined API validates both dimensions before charging either, preventing mixed-sign requests from partially mutating usage. Added regression tests for negative row, byte, and combined reservations plus zero-value behavior. Details: `docs/P10-1927.md`. An earlier Actions run (22368) failed all five jobs and its logs are no longer available (404); no new workflow result is available yet. Local Go tests, race detector, and vet were not run; no passing validation is claimed.
+
+
+## P10-1928 — Retained-byte refund lifecycle integrity
+
+Made byte refunds report success/failure and updated retained reservation operations to preserve token ownership when the aggregate refund cannot be applied. Partial and full release no longer discard the token's balance on failed refunds. Transfer now rolls back its destination charge and preserves the source owner if source refund fails. Added failure/retry regression coverage for release and transfer. Details: `docs/P10-1928.md`. GitHub Actions has not yet reported a run for this batch; local Go tests, race detector, and vet were not run, so no passing validation is claimed.
