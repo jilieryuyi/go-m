@@ -431,7 +431,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 	})
 	toLocal := stdlibFunction("DateTimeZone.ToLocal", []string{"datetimezone"}, nil, func(a []Value,_ *EvaluationContext)(Value,error){
 		value,ok:=a[0].Temporal();if !ok||value.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
-		t,_:=value.Time(); result,err:=NewDateTimeZone(t.In(time.Local));if err!=nil{return Value{},err};return TemporalValue(result)
+		result,err:=DateTimeZoneToLocal(value,DefaultTemporalConversionContext());if err!=nil{return Value{},err};return TemporalValue(result)
 	})
 	timeFields:=[]string{"Hour","Minute","Second"}
 	dateTimeFields:=[]string{"Year","Month","Day","Hour","Minute","Second"}
