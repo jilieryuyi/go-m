@@ -800,3 +800,8 @@ Added `releaseReservationAndJoin` so named-result table conversion and record-co
 ## P10-1932 — Table conversion reservation cleanup closure
 
 Extended cleanup error propagation to `Table.FromList`, `Table.FromRows`, `Table.FromColumns`, delayed `Table.Buffer`, and `Table.ToList` row scratch reservations. Reordered schema-staging cleanup ahead of output detachment in `Table.ToRows`, `Table.ToColumns`, and `Table.ToList`, ensuring staging cleanup failure cannot invalidate a result after its output reservation has already been detached. Added `releaseReservationError` and a regression test for joined operation/cleanup errors and retained ownership. Details: `docs/P10-1932.md`. Workflow #22413: Unicode validation, unit tests, static analysis/race, and fuzz jobs reported failure; runner smoke remained queued at last check. Job step summaries were empty and log downloads returned BlobNotFound; the failure cause is unknown. Local Go tests, race detector, and vet were not run.
+
+
+## P10-1933 — Retryable Distinct iterator resource cleanup
+
+Fixed a retained-resource ownership loss in `distinctTableIterator` and the fused `projectDistinctTableIterator`: a failed Reservation refund no longer causes the owner token to be discarded. Both iterator Close paths now retain and retry the refund on subsequent Close calls, while invoking upstream Close at most once. Added `TestDistinctIteratorCloseRetriesFailedResourceRefund` for both iterator forms. Details: `docs/P10-1933.md`. Local Go tests, race detector, and vet were not run.
