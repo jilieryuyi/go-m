@@ -164,8 +164,14 @@ func TestDistinctCloseRetriesRetainedReservationRefund(t *testing.T) {
 			if source.closeCalls != 1 {
 				t.Fatalf("source Close calls after first attempt=%d, want exactly once", source.closeCalls)
 			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
+				t.Fatalf("Next after failed explicit Close = (ok=%t, err=%v), want cleanup error", ok, nextErr)
+			}
 			if distinct().seen != nil || distinct().fallback != nil {
 				t.Fatal("failed refund retained duplicate-detection structures")
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
+				t.Fatalf("Next after failed explicit Close = (ok=%t, err=%v), want cleanup error", ok, nextErr)
 			}
 
 			// Restore the deliberately damaged ledger and retry only the local
@@ -182,6 +188,12 @@ func TestDistinctCloseRetriesRetainedReservationRefund(t *testing.T) {
 			}
 			if source.closeCalls != 1 {
 				t.Fatalf("source Close calls after retry=%d, want exactly once", source.closeCalls)
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr != nil {
+				t.Fatalf("Next after successful cleanup retry = (ok=%t, err=%v), want EOF", ok, nextErr)
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr != nil {
+				t.Fatalf("Next after successful cleanup retry = (ok=%t, err=%v), want EOF", ok, nextErr)
 			}
 		})
 	}
