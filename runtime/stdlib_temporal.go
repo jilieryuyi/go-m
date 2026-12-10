@@ -392,10 +392,18 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 	endOfQuarter:=temporalBoundary("EndOfQuarter",func(t time.Time)time.Time{month:=time.Month(((int(t.Month())-1)/3)*3+4);return time.Date(t.Year(),month,1,0,0,0,0,t.Location()).Add(-100*time.Nanosecond)})
 	startOfDay:=temporalBoundary("StartOfDay",func(t time.Time)time.Time{return time.Date(t.Year(),t.Month(),t.Day(),0,0,0,0,t.Location())})
 	endOfDay:=temporalBoundary("EndOfDay",func(t time.Time)time.Time{return time.Date(t.Year(),t.Month(),t.Day()+1,0,0,0,0,t.Location()).Add(-100*time.Nanosecond)})
-	startOfMonth := dateBoundary("StartOfMonth", func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC) })
-	endOfMonth := dateBoundary("EndOfMonth", func(t time.Time) time.Time { return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC) })
-	startOfYear := dateBoundary("StartOfYear", func(t time.Time) time.Time { return time.Date(t.Year(), time.January, 1, 0, 0, 0, 0, time.UTC) })
-	endOfYear := dateBoundary("EndOfYear", func(t time.Time) time.Time { return time.Date(t.Year(), time.December, 31, 0, 0, 0, 0, time.UTC) })
+	startOfMonth := dateBoundary("StartOfMonth", func(t time.Time) time.Time {
+		return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+	})
+	endOfMonth := dateBoundary("EndOfMonth", func(t time.Time) time.Time {
+		return time.Date(t.Year(), t.Month()+1, 0, 23, 59, 59, 999999900, t.Location())
+	})
+	startOfYear := dateBoundary("StartOfYear", func(t time.Time) time.Time {
+		return time.Date(t.Year(), time.January, 1, 0, 0, 0, 0, t.Location())
+	})
+	endOfYear := dateBoundary("EndOfYear", func(t time.Time) time.Time {
+		return time.Date(t.Year(), time.December, 31, 23, 59, 59, 999999900, t.Location())
+	})
 	weekNumber := func(name string, monthOnly bool) *NativeFunction {
 		return stdlibFunctionWithOptional("Date."+name, []string{"date", "firstDayOfWeek"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
 			value, ok := a[0].Temporal()
