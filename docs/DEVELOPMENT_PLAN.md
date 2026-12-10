@@ -2568,3 +2568,8 @@ Expanded the deterministic Join Close fault-injection matrix to cover all five i
 ## P10-1962 — Distinct cleanup: preserve independent source errors across refund retries
 
 Added a cross-wrapper fault-injection regression for ordinary Distinct, Project→Distinct, Project→Filter→Distinct, and Filter→Project→Distinct. Each case combines an upstream source Close failure with a separately failing retained-byte refund. The first Close must expose both failures; after repairing the deliberately damaged ledger, the next Close must release the reservation, clear only the recovered local cleanup error, preserve the upstream error, and avoid calling source Close again. This extends the cleanup matrix beyond isolated failures to independent simultaneous failures. Execution remains pending a functioning Go test runner.
+
+
+## P10-1963 — Concurrent retained-budget handoff stress coverage
+
+Added a 32-destination concurrent handoff regression for retainedByteReservation. All goroutines transfer the same token to distinct EvaluationContexts concurrently. The test asserts that every transfer succeeds, exactly one final context owns the complete retained balance, all prior contexts are fully refunded, and a final Release clears the last owner. This complements the existing concurrent Transfer/Release race test by exercising Transfer/Transfer serialization and multi-hop ownership, which is the synchronization primitive used by Distinct retries across consumer contexts. Execution remains pending CI.
