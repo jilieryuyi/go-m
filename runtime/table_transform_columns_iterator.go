@@ -30,12 +30,12 @@ type transformColumnsTableIterator struct {
 func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// A previous call may have failed to refund its temporary working set.
 	// Retry that exact owner before admitting another row or allocating a new one.
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("Table.TransformColumns row %d working set cleanup retry: %w", it.index, err)
+			return Value{}, false, fmt.Errorf("%w: Table.TransformColumns row %d working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.index, err)
 		}
 		it.workingSet = nil
 		it.workingSetReleaseErr = nil
@@ -90,7 +90,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	it.workingSet = workingSet
 	defer func() {
 		if releaseErr := workingSet.Release(); releaseErr != nil {
-			cleanupErr := fmt.Errorf("Table.TransformColumns row %d working set cleanup: %w", rowIndex, releaseErr)
+			cleanupErr := fmt.Errorf("%w: Table.TransformColumns row %d working set cleanup: %w", ErrTableWorkingSetCleanup, rowIndex, releaseErr)
 			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 			if resultErr == nil {
 				resultErr = cleanupErr
@@ -210,7 +210,7 @@ func (it *transformColumnsTableIterator) Close() error {
 		if err := it.workingSet.Release(); err != nil {
 			it.workingSetReleaseErr = appendTableIteratorCloseError(
 				it.workingSetReleaseErr,
-				fmt.Errorf("Table.TransformColumns working set close cleanup: %w", err),
+				fmt.Errorf("%w: Table.TransformColumns working set close cleanup: %w", ErrTableWorkingSetCleanup, err),
 			)
 		} else {
 			it.workingSet = nil
