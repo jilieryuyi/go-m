@@ -316,7 +316,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// operation/child diagnostics. A later successful refund must clear
 		// the cleanup error without rewriting terminalErr.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, resourceErr)
+		return errors.Join(baseErr, childCleanupErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		// Clear only the terminal marker created by a failed local refund.
@@ -324,5 +324,5 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
 }
