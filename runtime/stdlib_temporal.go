@@ -92,11 +92,70 @@ func temporalFormatNameTokens(t time.Time, culture string) (string, string, stri
 	return months[month], shortMonths[month], weeks[day], shortWeeks[day]
 }
 
+func temporalStandardFormat(t time.Time, kind TemporalKind, specifier, culture string) (string, bool) {
+	normalized := strings.ToLower(strings.ReplaceAll(culture, "_", "-"))
+	if normalized == "" { normalized = "invariant" }
+	shortDate := t.Format("2006-01-02")
+	longDate := t.Format("Monday, January 2, 2006")
+	shortTime := t.Format("15:04")
+	longTime := t.Format("15:04:05")
+	monthDay := t.Format("January 2")
+	monthYear := t.Format("January 2006")
+	switch normalized {
+	case "en", "en-us", "invariant", "iv":
+		shortDate = t.Format("1/2/2006")
+		shortTime = t.Format("3:04 PM")
+		longTime = t.Format("3:04:05 PM")
+	case "de", "de-de":
+		shortDate = t.Format("02.01.2006")
+		longDate = fmt.Sprintf("%s, %d. %s %d", temporalFormatNameTokens(t, culture))
+		// Build localized long forms explicitly; time.Format does not localize names.
+		_, monthShort, weekday, _ := temporalFormatNameTokens(t, culture)
+		_ = monthShort
+		month, _, _, _ := temporalFormatNameTokens(t, culture)
+		longDate = fmt.Sprintf("%s, %d. %s %d", weekday, t.Day(), month, t.Year())
+		monthDay = fmt.Sprintf("%d. %s", t.Day(), month)
+		monthYear = fmt.Sprintf("%s %d", month, t.Year())
+	case "fr", "fr-fr":
+		shortDate = t.Format("02/01/2006")
+		month, _, weekday, _ := temporalFormatNameTokens(t, culture)
+		longDate = fmt.Sprintf("%s %d %s %d", weekday, t.Day(), month, t.Year())
+		monthDay = fmt.Sprintf("%d %s", t.Day(), month)
+		monthYear = fmt.Sprintf("%s %d", month, t.Year())
+	default:
+		return "", false
+	}
+	switch specifier {
+	case "d":
+		if kind == TemporalTime { return "", false }; return shortDate, true
+	case "D":
+		if kind == TemporalTime { return "", false }; return longDate, true
+	case "t":
+		if kind == TemporalDate { return "", false }; return shortTime, true
+	case "T":
+		if kind == TemporalDate { return "", false }; return longTime, true
+	case "g":
+		if kind == TemporalDate { return "", false }; return shortDate, true
+		return shortDate + " " + shortTime, true
+	case "G":
+		if kind == TemporalDate { return "", false }
+		return shortDate + " " + longTime, true
+	case "M", "m":
+		if kind == TemporalTime { return "", false }; return monthDay, true
+	case "Y", "y":
+		if kind == TemporalTime { return "", false }; return monthYear, true
+	}
+	return "", false
+}
+
 func formatTemporal(value Temporal, format, culture string) (string, error) {
 	if !value.IsValid() { return "", ErrTypeMismatch }
 	if culture != "" { if _, err := temporalDateLayouts(culture); err != nil { return "", err } }
 	t, _ := value.Time()
 	if len(format) == 1 {
+		if standard, ok := temporalStandardFormat(t, value.Kind(), format, culture); ok {
+			return standard, nil
+		}
 		switch format {
 		case "O", "o":
 			switch value.Kind() {
