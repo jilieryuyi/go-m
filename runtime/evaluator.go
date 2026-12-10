@@ -666,6 +666,14 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					return false, nil
 				}
 				continue
+			case KindTemporal:
+				left, leftOK := pair.left.Temporal()
+				right, rightOK := pair.right.Temporal()
+				equal := leftOK && rightOK && left.Kind() == right.Kind()
+				if equal { lt, _ := left.Time(); rt, _ := right.Time(); equal = lt.Equal(rt) }
+				if err := state.popPending(); err != nil { state.terminalErr = errors.Join(state.terminalErr, err); state.finish(false); return false, state.terminalErr }
+				if !equal { state.finish(false); if state.terminalErr != nil { return false, state.terminalErr }; return false, nil }
+				continue
 			case KindText:
 				left, _ := pair.left.Text()
 				right, _ := pair.right.Text()
