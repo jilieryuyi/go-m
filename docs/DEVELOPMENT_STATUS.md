@@ -1486,3 +1486,12 @@ Validation: test and documentation committed to `main`; CI/local test execution 
 ## P10-2052 CI observation
 
 The workflow triggered by the P10-2052 test commit completed with all five jobs failed. Every job again has a null runner ID and null step list. No Go test process or test result is observable from this run; the regression remains unverified by CI.
+
+
+## P10-2076 — Budget Type.ForValue record and table inference
+
+Added evaluation-budget accounting for the temporary lookup index and inferred type-field output created by `Type.ForValue` when inspecting record-like values and table schemas. Rejected scratch reservations fail before the corresponding maps are allocated and do not consume budget. Table inference now reads the immutable schema snapshot directly rather than making an unaccounted copy through `Table.Columns()`. Cancellation is checked during field and column traversal. Table inference remains schema-only and does not open row iterators.
+
+Regression tests cover record and table byte-limit rejection, zero charge after rejected reservations, and scratch-size overflow boundaries.
+
+Validation remains pending: no local Go test/race/vet execution was available. The latest Actions run's jobs all reported failure, but its step records and downloadable logs were unavailable; no code-level failure or pass is inferred from that metadata.
