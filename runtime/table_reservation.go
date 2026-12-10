@@ -187,3 +187,21 @@ func releaseReservationAndJoin(reservation *retainedByteReservation, operation s
 		}
 	}
 }
+
+
+// releaseReservationError joins a reservation cleanup failure with the
+// operation error that caused the cleanup. It is useful for short-lived
+// scratch reservations whose cleanup must complete before returning.
+func releaseReservationError(reservation *retainedByteReservation, operation string, operationErr error) error {
+	if reservation == nil {
+		return operationErr
+	}
+	if err := reservation.Release(); err != nil {
+		cleanupErr := fmt.Errorf("%s: %w", operation, err)
+		if operationErr == nil {
+			return cleanupErr
+		}
+		return errors.Join(operationErr, cleanupErr)
+	}
+	return operationErr
+}
