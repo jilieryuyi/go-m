@@ -875,6 +875,22 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		it.workingSet = nil
 		it.workingSetReleaseErr = nil
 	}
+	// If transformation completed and only its temporary reservation refund
+	// failed, publish the retained result immediately after refund recovery.
+	// Allocating another working set here could fail under a tight budget and
+	// incorrectly turn a recoverable cleanup error into row loss.
+	if it.hasPendingResult {
+		result := it.pendingResult
+		it.pendingResult = Value{}
+		it.hasPendingResult = false
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.index++
+		if it.stats != nil && it.label == "Table.SelectColumns" {
+			it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1})
+		}
+		return result, true, nil
+	}
 
 	if context == nil { context = NewEvaluationContext() }
 	if stats := it.stats; stats != nil && it.label == "Table.SelectColumns" {
@@ -926,7 +942,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if releaseErr := workingSet.Release(); releaseErr != nil {
-		return Value{}, false, fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr)
+		cleanupErr := fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr)
+		it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+		return Value{}, false, cleanupErr
 	}
 	it.workingSet = nil
 	result := it.pendingResult
