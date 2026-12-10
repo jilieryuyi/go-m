@@ -699,6 +699,7 @@ type groupIncrementalTripleFailureSource struct {
 	nextCalls int
 	closeCalls int
 	closeErr error
+	panicOnClose bool
 }
 
 func (s *groupIncrementalTripleFailureSource) Next(*EvaluationContext) (Value, bool, error) {
@@ -709,6 +710,7 @@ func (s *groupIncrementalTripleFailureSource) Next(*EvaluationContext) (Value, b
 
 func (s *groupIncrementalTripleFailureSource) Close() error {
 	s.closeCalls++
+	if s.panicOnClose { panic("source close panic") }
 	return s.closeErr
 }
 
@@ -741,4 +743,28 @@ func TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures(t *testing
 	if acc.closeCalls != 1 { t.Errorf("accumulator Close calls=%d, want exactly once", acc.closeCalls) }
 	if source.closeCalls != 1 { t.Errorf("source Close calls=%d, want exactly once", source.closeCalls) }
 	if got := ctx.BytesConsumed(); got != 0 { t.Errorf("temporary GroupIncremental bytes=%d, want 0", got) }
+}
+
+func TestGroupIncrementalRecoversSourceClosePanicAndClosesAccumulators(t *testing.T) {
+	source := &groupIncrementalTripleFailureSource{
+		row: mustRecord(t, RecordField{Name: "key", Value: TextValue("only")}),
+		panicOnClose: true,
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	acc := &ownershipTrackingAccumulator{}
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	result, gotErr := table.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "value", InitialRetainedBytes: 32,
+		NewAccumulator: func() TableAccumulator { return acc },
+	}}, GroupKindGlobal)
+	if result != nil { t.Fatalf("result=%#v, want nil after source Close panic", result) }
+	if gotErr == nil || !strings.Contains(gotErr.Error(), "source iterator close: table iterator Close panicked: source close panic") {
+		t.Fatalf("error=%v, want recovered source Close panic", gotErr)
+	}
+	if acc.closeCalls != 1 { t.Errorf("accumulator Close calls=%d, want exactly once", acc.closeCalls) }
+	if source.closeCalls != 1 { t.Errorf("source Close calls=%d, want exactly once", source.closeCalls) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Errorf("temporary bytes=%d, want 0", got) }
 }
