@@ -17,6 +17,7 @@ func TestExpandRetriesWorkingSetRefundBeforeReplayingPendingNestedRow(t *testing
 		outputNames: []string{"value"},
 		outerColumnCount: 1,
 		pendingOuter: outerRow,
+		nested: &sliceTableIterator{},
 		pendingNestedRow: nestedRow,
 		hasPendingNestedRow: true,
 		workingSet: workingSet,
