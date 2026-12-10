@@ -1080,4 +1080,4 @@ Validation pending: no local Go test/race/vet/fuzz pass is claimed. Implementati
 
 Fixed streaming Join EOF paths that allowed cleanup-only Close failures to flow through the permanent terminal-error defer, causing a second Close attempt and duplicate closed-state diagnostics. EOF cleanup failures now remain in Close-owned error fields; successful EOF does not populate terminalErr. Added a regression test injecting a retained-output reservation refund inconsistency and checking that repeated closed-state Next reports the cleanup diagnostic once.
 
-Validation pending: no local Go test/race/vet/fuzz pass is claimed. CI status must be interpreted only from actual job step records and logs.
+Validation pending: no local Go test/race/vet/fuzz pass is claimed. Workflow run 48475892308 failed all five jobs; re-running failed jobs produced the same failure with steps=null and logs unavailable. No source-level test verdict can be drawn.
