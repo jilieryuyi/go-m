@@ -64,6 +64,9 @@ type joinCloseErrorIterator struct {
 }
 func (it *joinCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
 func (it *joinCloseErrorIterator) Close() error { it.calls++; return it.err }
+// The callback reports a historical diagnostic after completing cleanup.
+// The outer Join must retain the error but must not invoke this one-shot Close again.
+func (it *joinCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestStreamJoinCleanupRetryPreservesUpstreamCloseError(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
