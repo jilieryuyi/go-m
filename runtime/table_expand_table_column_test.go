@@ -1072,3 +1072,66 @@ func TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF(t *tes
 	}
 }
 
+type expandRetryCloseIterator struct {
+	calls int
+	failures int
+	cause error
+}
+
+func (it *expandRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *expandRetryCloseIterator) Close() error {
+	it.calls++
+	if it.failures > 0 {
+		it.failures--
+		return it.cause
+	}
+	return nil
+}
+
+func (it *expandRetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.failures > 0
+}
+
+func TestExpandTableColumnRetriesNestedAndOuterCloseIndependently(t *testing.T) {
+	nestedErr := errors.New("nested close refund pending")
+	outerErr := errors.New("outer close refund pending")
+	nested := &expandRetryCloseIterator{failures: 1, cause: nestedErr}
+	outer := &expandRetryCloseIterator{failures: 1, cause: outerErr}
+	iterator := &expandTableColumnIterator{
+		nested: nested,
+		outer: outer,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, nestedErr) || !errors.Is(firstErr, outerErr) {
+		t.Fatalf("first Close() = %v, want both independent cleanup failures", firstErr)
+	}
+	if nested.calls != 1 || outer.calls != 1 {
+		t.Fatalf("first close calls nested/outer = %d/%d, want 1/1", nested.calls, outer.calls)
+	}
+	if iterator.nested != nested || iterator.outer != outer {
+		t.Fatal("first Close detached an iterator with pending cleanup")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close() = %v, want successful cleanup retry", err)
+	}
+	if nested.calls != 2 || outer.calls != 2 {
+		t.Fatalf("retry close calls nested/outer = %d/%d, want 2/2", nested.calls, outer.calls)
+	}
+	if iterator.nested != nil || iterator.outer != nil {
+		t.Fatal("successful retry retained nested or outer iterator")
+	}
+	if iterator.nestedCloseErr != nil || iterator.outerCloseErr != nil {
+		t.Fatalf("successful retry retained stale diagnostics: nested=%v outer=%v", iterator.nestedCloseErr, iterator.outerCloseErr)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close() = %v, want idempotent success", err)
+	}
+	if nested.calls != 2 || outer.calls != 2 {
+		t.Fatalf("third Close replayed child cleanup: nested/outer=%d/%d", nested.calls, outer.calls)
+	}
+}
