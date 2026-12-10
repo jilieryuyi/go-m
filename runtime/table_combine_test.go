@@ -646,8 +646,7 @@ func TestTableCombinePreservesExpandedNullableAndOptionalSchema(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-	combinedValue, err := tableCombine([]Value{ListValue(TableValue(expanded), TableValue(other))}, NewEvaluationContext())
+	}	combinedValue, err := tableCombine([]Value{ListValue(TableValue(expanded), TableValue(other))}, NewEvaluationContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -833,5 +832,72 @@ func TestTableCombineLineageSnapshotsEachInputOperationInOrder(t *testing.T) {
 	after := combined.Plan().ColumnLineage
 	if after[0].Sources[0].Operation != "LeftInput" || after[0].Sources[1].Operation != "RightInput" {
 		t.Fatalf("lineage changed with source metadata: %+v", after[0].Sources)
+	}
+}
+
+type combineRetryableEOFIterator struct {
+	closeErr error
+	closeCalls int
+	pending bool
+}
+
+func (it *combineRetryableEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *combineRetryableEOFIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls <= 2 {
+		it.pending = true
+		return it.closeErr
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *combineRetryableEOFIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestTableCombineIntermediateEOFCleanupRemainsRetryable(t *testing.T) {
+	cleanupErr := errors.New("intermediate Combine input cleanup pending")
+	upstream := &combineRetryableEOFIterator{closeErr: cleanupErr}
+	first := &Table{
+		columns: []TableColumn{{Name: "id"}},
+		iteratorFactory: func() (TableRowIterator, error) { return upstream, nil },
+	}
+	second, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil {
+		t.Fatalf("NewTable: %v", err)
+	}
+	iterator := &tableCombineIterator{
+		tables: []*Table{first, second},
+		columns: []TableColumn{{Name: "id"}},
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, cleanupErr) {
+		t.Fatalf("first Next() = (ok=%v, err=%v), want intermediate EOF cleanup failure", ok, firstErr)
+	}
+	if iterator.terminalErr != nil {
+		t.Fatalf("terminalErr = %v, want nil for retryable EOF cleanup", iterator.terminalErr)
+	}
+	if !iterator.tableIteratorCleanupPending() || upstream.closeCalls != 2 {
+		t.Fatalf("pending=%v close calls=%d, want pending ownership after two failed attempts",
+			iterator.tableIteratorCleanupPending(), upstream.closeCalls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() retry = %v, want successful cleanup", err)
+	}
+	if iterator.tableIteratorCleanupPending() || upstream.closeCalls != 3 {
+		t.Fatalf("pending=%v close calls=%d, want detached ownership after third attempt",
+			iterator.tableIteratorCleanupPending(), upstream.closeCalls)
+	}
+	if iterator.terminalErr != nil {
+		t.Fatalf("terminalErr after successful cleanup = %v, want nil", iterator.terminalErr)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next() after successful cleanup = (ok=%v, err=%v), want clean closed state", ok, err)
 	}
 }
