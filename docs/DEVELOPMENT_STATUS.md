@@ -1396,3 +1396,8 @@ Added `TestValueEqualityResumesAfterNestedGeneratorCanceledPanic`. The test comp
 Runtime code was not changed because the existing Generator cancellation path and Equality retry path already implement the required behavior. This regression covers their integration boundary.
 
 Validation: test and documentation committed to `main`; CI/local test execution remains unconfirmed.
+
+
+## P10-2052 CI observation
+
+The workflow triggered by the P10-2052 test commit completed with all five jobs failed. Every job again has a null runner ID and null step list. No Go test process or test result is observable from this run; the regression remains unverified by CI.
