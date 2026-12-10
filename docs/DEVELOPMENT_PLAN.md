@@ -2583,3 +2583,8 @@ Extended retained-byte reservation concurrency coverage with 64 rounds in which 
 ## P10-1965 — Concurrent reservation growth and ownership handoff
 
 Added a mixed-operation stress test that races 48 retained-byte Reserve calls against 24 transfers of the same token to different EvaluationContexts. The test verifies the token's final balance equals the initial charge plus every successful growth operation, exactly one context owns the aggregate charge after all operations linearize, all non-owners are fully refunded, and Release clears the final balance. This covers a distinct interleaving from Transfer/Transfer and Transfer/Release: reservation growth while ownership is moving. CI execution remains pending.
+
+
+## P10-1966 — Concurrent reservation growth and release
+
+Added a 128-round lifecycle race test for Reserve versus Release. The test accepts either legal linearization: Reserve succeeds first and Release refunds the enlarged balance, or Release wins and Reserve observes the terminal released state. It also verifies that the token cannot be resurrected by a later Reserve and that the EvaluationContext remains fully refunded. CI diagnostics are still unavailable through the current GitHub job-log endpoint; do not treat the run as passing until a fresh actionable result is available.
