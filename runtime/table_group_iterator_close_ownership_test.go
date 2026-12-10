@@ -51,34 +51,34 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 			t.Fatalf("reserve retained bytes: %v", err)
 		}
 		iterator := &localGroupStreamingIterator{
-			inner:                    source,
-			inputColumns:             []TableColumn{{Name: "region"}},
-			keys:                     []string{"region"},
-			aggregations:             []TableAggregation{{Name: "count"}},
-			active:                   true,
-			activeKeys:               []Value{TextValue("North")},
-			activeKeyBytes:            8,
-			activeRows:               []Value{TextValue("row")},
-			candidate:                TextValue("lookahead"),
-			hasCandidate:             true,
-			candidateKeys:            []Value{TextValue("South")},
-			candidateKeyBytes:         8,
-			candidateCharged:          true,
-			candidateKeyIndex:        1,
-			candidateKeysReady:       true,
-			candidateCompareIndex:    1,
-			groupBoundary:            true,
-			aggregationSubtable:      &Table{},
-			aggregationFields:        []RecordField{{Name: "count", Value: NumberFromInt64(1)}},
-			aggregationIndex:         1,
-			pendingAggregationValue:  NumberFromInt64(2),
+			inner:                      source,
+			inputColumns:               []TableColumn{{Name: "region"}},
+			keys:                       []string{"region"},
+			aggregations:               []TableAggregation{{Name: "count"}},
+			active:                     true,
+			activeKeys:                 []Value{TextValue("North")},
+			activeKeyBytes:             8,
+			activeRows:                 []Value{TextValue("row")},
+			candidate:                  TextValue("lookahead"),
+			hasCandidate:               true,
+			candidateKeys:              []Value{TextValue("South")},
+			candidateKeyBytes:          8,
+			candidateCharged:           true,
+			candidateKeyIndex:          1,
+			candidateKeysReady:         true,
+			candidateCompareIndex:      1,
+			groupBoundary:              true,
+			aggregationSubtable:        &Table{},
+			aggregationFields:          []RecordField{{Name: "count", Value: NumberFromInt64(1)}},
+			aggregationIndex:           1,
+			pendingAggregationValue:    NumberFromInt64(2),
 			hasPendingAggregationValue: true,
-			completedResult:          TextValue("completed"),
-			resultReady:              true,
-			stats:                    newTableExecutionStats(),
-			nodeID:                   "local-group-node",
-			resourceContext:          resourceContext,
-			retainedReservation:      reservation,
+			completedResult:            TextValue("completed"),
+			resultReady:                true,
+			stats:                      newTableExecutionStats(),
+			nodeID:                     "local-group-node",
+			resourceContext:            resourceContext,
+			retainedReservation:        reservation,
 		}
 
 		if err := iterator.Close(); !errors.Is(err, closeFailure) {
@@ -89,17 +89,21 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 		}
 		if !iterator.closed || iterator.inner != nil || iterator.inputColumns != nil ||
 			iterator.keys != nil || iterator.aggregations != nil ||
-			iterator.active || iterator.activeKeys != nil || iterator.activeKeyBytes != 0 || iterator.activeRows != nil ||
-			iterator.candidate.IsValid() || iterator.hasCandidate || iterator.candidateCharged ||
-			iterator.candidateKeys != nil || iterator.candidateKeyBytes != 0 || iterator.candidateKeyIndex != 0 ||
-			iterator.candidateKeysReady || iterator.candidateCompareIndex != 0 ||
-			iterator.groupBoundary || iterator.aggregationSubtable != nil ||
-			iterator.aggregationFields != nil || iterator.aggregationIndex != 0 ||
-			iterator.pendingAggregationValue.IsValid() || iterator.hasPendingAggregationValue ||
-			iterator.completedResult.IsValid() || iterator.resultReady ||
-			iterator.stats != nil || iterator.nodeID != "" ||
+			iterator.active || iterator.activeKeys != nil || iterator.activeKeyBytes != 0 ||
+			iterator.activeRows != nil || iterator.candidate.IsValid() ||
+			iterator.hasCandidate || iterator.candidateCharged ||
+			iterator.candidateKeys != nil || iterator.candidateKeyBytes != 0 ||
+			iterator.candidateKeyIndex != 0 || iterator.candidateKeysReady ||
+			iterator.candidateCompareIndex != 0 || iterator.groupBoundary ||
+			iterator.aggregationSubtable != nil || iterator.aggregationFields != nil ||
+			iterator.aggregationIndex != 0 || iterator.pendingAggregationValue.IsValid() ||
+			iterator.hasPendingAggregationValue || iterator.completedResult.IsValid() ||
+			iterator.resultReady || iterator.stats != nil || iterator.nodeID != "" ||
 			iterator.resourceContext != nil || iterator.retainedReservation != nil {
 			t.Fatal("local streaming Group iterator retained owned state after Close")
+		}
+		if reservation.Bytes() != 0 {
+			t.Fatalf("retained reservation bytes=%d after Close, want 0", reservation.Bytes())
 		}
 		if source.closeCalls != 1 {
 			t.Fatalf("upstream Close calls=%d, want exactly one", source.closeCalls)
