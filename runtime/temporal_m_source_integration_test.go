@@ -64,3 +64,36 @@ func TestTemporalStandardLibraryMSourceRejectsContradictoryOffset(t *testing.T) 
 	if err != nil { return }
 	t.Fatalf("M expression returned error value unexpectedly: %s", got)
 }
+
+func TestTemporalCustomFormatOptionalFractionAndZoneDesignator(t *testing.T) {
+	tests := []struct { name, source, want string }{
+		{
+			"optional fraction and UTC designator",
+			`DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45.123]), "H:mm:ss.FFF K")`,
+			"12:30:45.123 Z",
+		},
+		{
+			"zero optional fraction removes decimal point",
+			`DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45]), "H:mm:ss.FFF K")`,
+			"12:30:45 Z",
+		},
+		{
+			"nonzero offset designator",
+			`DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45, ZoneHours = 8, ZoneMinutes = 0]), "H:mm:ss K")`,
+			"12:30:45 +08:00",
+		},
+		{
+			"DateTime has no zone designator",
+			`DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 8, Minute = 5, Second = 0]), "H:mm:ss K")`,
+			"8:05:00 ",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := evaluateSourceWithStandardLibrary(t, test.source)
+			if err != nil { t.Fatalf("evaluate %s: %v", test.source, err) }
+			actual, ok := got.Text()
+			if !ok || actual != test.want { t.Fatalf("Evaluate(%s) = %q; want %q", test.source, actual, test.want) }
+		})
+	}
+}
