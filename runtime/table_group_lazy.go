@@ -599,6 +599,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// into a caller's context; otherwise an unrelated budget/cancellation error
 	// can mask the real terminal cause and postpone deterministic cleanup.
 	if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+	// A canceled consumer cannot make progress. Check it before transferring
+	// the retained checkpoint so cancellation neither moves ownership to a
+	// context that will not consume it nor gets masked by that context's budget.
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.resourceContext != context {
 		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
 	}
