@@ -1458,14 +1458,14 @@ func tableGroupKeysEqual(left, right []Value, comparer Value, context *Evaluatio
 	return true, nil
 }
 
-func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (*Table, error) {
+func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	defer snapshotReservation.Release()
+	defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr)); result = nil } }()
 	keyIndexes := make([]int, len(keys))
 	for i, key := range keys {
 		keyIndexes[i] = tableColumnIndex(materialized.columns, key)
@@ -1631,13 +1631,13 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 
 // AggregateTableColumn replaces a nested table column with the values
 // produced by aggregation functions over each nested table.
-func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName string, aggregations []TableAggregation) (*Table, error) {
+func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName string, aggregations []TableAggregation) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if len(aggregations) == 0 { return nil, fmt.Errorf("Table.AggregateTableColumn requires aggregations") }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	defer snapshotReservation.Release()
+	defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn snapshot release: %w", cleanupErr)); result = nil } }()
 	index := tableColumnIndex(materialized.columns, columnName)
 	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
 	seen := make(map[string]struct{}, len(materialized.columns)+len(aggregations))
@@ -1652,7 +1652,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	// construction state. The final output table receives its own retained
 	// allocation charge from newTableWithContext.
 	workingSet := newTableWorkingSet(context)
-	defer workingSet.Release()
+	defer func() { if cleanupErr := workingSet.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn working-set release: %w", cleanupErr)); result = nil } }()
 	const maxInt64 = int64(^uint64(0) >> 1)
 	columnCount := int64(len(materialized.columns)-1+len(aggregations))
 	rowCount := int64(len(materialized.rows))
@@ -1721,13 +1721,13 @@ func (t *Table) Sort(columnName string, descending bool) (*Table, error) {
 
 // SortBy applies ordered sort criteria. A non-null comparer receives two cell
 // values and must return a number whose sign indicates their ordering.
-func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value) (*Table, error) {
+func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
-		defer snapshotReservation.Release()
+		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Sort snapshot release: %w", cleanupErr)); result = nil } }()
 		return materialized.SortBy(context, criteria, comparer)
 	}
 	seen := make(map[string]struct{}, len(criteria))
@@ -1748,7 +1748,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	// allocating a detached Rows() snapshot. The result owns and charges its
 	// own detached row slice and normalized records.
 	workingSet := newTableWorkingSet(context)
-	defer workingSet.Release()
+	defer func() { if cleanupErr := workingSet.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Sort working-set release: %w", cleanupErr)); result = nil } }()
 	reserveWorking := func(bytes int64) error {
 		return workingSet.Reserve(bytes)
 	}
@@ -2277,20 +2277,20 @@ func tableDistinctFallbackFingerprint(fields []RecordField) uint64 {
 	return fingerprint ^ uint64(len(fields))*1099511628211
 }
 
-func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
+func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
-		defer snapshotReservation.Release()
+		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Distinct snapshot release: %w", cleanupErr)); result = nil } }()
 		return materialized.Distinct(context)
 	}
 	// Temporary hash/fallback indexes and detached field vectors are scoped
 	// to this call. The output table has its own reservation, so release this
 	// working set on both success and failure.
 	workingSet := newTableWorkingSet(context)
-	defer workingSet.Release()
+	defer func() { if cleanupErr := workingSet.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Distinct working-set release: %w", cleanupErr)); result = nil } }()
 	reserveWorking := workingSet.Reserve
 	// Hashable rows use exact type-tagged keys. Composite rows use semantic
 	// equality in a separate fallback set, preserving first-seen order.
