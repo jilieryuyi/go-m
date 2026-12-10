@@ -564,3 +564,54 @@ func TestNestedExpandTableThenListRetriesItemProducedDuringCancellation(t *testi
 	}
 }
 
+
+
+type p1990ExpandListRetryCloseSource struct {
+	calls int
+	pending bool
+	failure error
+}
+
+func (it *p1990ExpandListRetryCloseSource) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p1990ExpandListRetryCloseSource) Close() error {
+	it.calls++
+	if it.calls == 1 {
+		return it.failure
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p1990ExpandListRetryCloseSource) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestExpandListColumnCloseRetriesPendingChildCleanup(t *testing.T) {
+	failure := errors.New("P10-1990 ExpandListColumn child cleanup failure")
+	child := &p1990ExpandListRetryCloseSource{pending: true, failure: failure}
+	iterator := &expandListColumnIterator{inner: child, column: "items", outerColumnCount: 1}
+
+	if err := iterator.Close(); !errors.Is(err, failure) {
+		t.Fatalf("first Close=%v, want child cleanup failure", err)
+	}
+	if child.calls != 1 || iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+		t.Fatalf("first Close lost retry ownership: calls=%d inner=%v pending=%t", child.calls, iterator.inner, iterator.tableIteratorCleanupPending())
+	}
+
+	if err := iterator.Close(); !errors.Is(err, failure) {
+		t.Fatalf("retry Close=%v, want preserved historical diagnostic", err)
+	}
+	if child.calls != 2 || child.pending || iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatalf("retry did not finish cleanup: calls=%d childPending=%t inner=%v", child.calls, child.pending, iterator.inner)
+	}
+
+	if err := iterator.Close(); !errors.Is(err, failure) {
+		t.Fatalf("idempotent Close=%v, want stable historical diagnostic", err)
+	}
+	if child.calls != 2 {
+		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
+	}
+}
