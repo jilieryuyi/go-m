@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -229,7 +230,7 @@ func TestInferredTypeMergeScratchBudgetAccountsNestedGraph(t *testing.T) {
 	rightItem := semantic.Type{Kind: semantic.TypeList, Item: &textType}
 	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "items", Type: leftItem}}}
 	right := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "items", Type: rightItem}}}
-	bytes, err := inferredTypeMergeScratchBytes(left, right, NewEvaluationContext())
+	bytes, work, err := inferredTypeMergeResources(left, right, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	if bytes <= 2*96 {
 		t.Fatalf("nested merge scratch = %d, want graph nodes and field slots accounted", bytes)
@@ -242,6 +243,41 @@ func TestInferredTypeMergeScratchBudgetAccountsNestedGraph(t *testing.T) {
 	}
 	if got := ctx.BytesConsumed(); got != bytes {
 		t.Fatalf("bytes consumed = %d, want %d", got, bytes)
+	}
+	if got := ctx.WorkConsumed(); got != work {
+		t.Fatalf("work consumed = %d, want %d", got, work)
+	}
+}
+
+func TestInferredTypeMergeWorkBudgetRejectsAtomically(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "a", Type: number}}}
+	right := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "b", Type: number}}}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1<<20)
+	ctx.maxWork = 1
+	_, err := mergeInferredTypesWithContext(left, right, ctx)
+	if !errors.Is(err, ErrEvaluationWorkLimit) {
+		t.Fatalf("merge error = %v, want work-limit failure", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed atomic reservation charged %d bytes, want 0", got)
+	}
+	if got := ctx.WorkConsumed(); got != 0 {
+		t.Fatalf("failed atomic reservation charged %d work, want 0", got)
+	}
+}
+
+func TestInferredTypeMergeWideRecordWorkEstimateScalesWithSort(t *testing.T) {
+	fields := make([]semantic.TypeField, 256)
+	for i := range fields {
+		fields[i] = semantic.TypeField{Name: fmt.Sprintf("field_%03d", i), Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}
+	}
+	left := semantic.Type{Kind: semantic.TypeRecord, Fields: fields}
+	right := semantic.Type{Kind: semantic.TypeRecord, Fields: fields}
+	_, work, err := inferredTypeMergeResources(left, right, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if work <= int64(len(fields))*2 {
+		t.Fatalf("wide-record work = %d, want logarithmic sort work above linear slots", work)
 	}
 }
 
