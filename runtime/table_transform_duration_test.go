@@ -16,7 +16,7 @@ func TestTableTransformColumnTypesDurationConversions(t *testing.T) {
 		want string
 	}{
 		{name: "numeric day count", input: NumberFromInt64(2), want: "2.00:00:00"},
-		{name: "negative fractional day count", input: NumberValueMustForTest(t, "-1/2"), want: "-0.12:00:00"},
+		{name: "negative fractional day count", input: mustRationalNumberValueForTest(t, "-1/2"), want: "-0.12:00:00"},
 		{name: "duration text", input: TextValue("1.02:03:04.5"), want: "1.02:03:04.5"},
 	}
 	for _, test := range cases {
@@ -51,7 +51,7 @@ func TestTableTransformColumnTypesDurationFailureIsReportedAtMaterialization(t *
 	}
 }
 
-func NumberValueMustForTest(t *testing.T, value string) Value {
+func mustRationalNumberValueForTest(t *testing.T, value string) Value {
 	t.Helper()
 	number, ok := new(big.Rat).SetString(value)
 	if !ok { t.Fatalf("invalid test rational %q", value) }
