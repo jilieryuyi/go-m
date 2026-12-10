@@ -785,3 +785,8 @@ Made byte refunds report success/failure and updated retained reservation operat
 ### P10-1929 follow-up — Observable release failures
 
 Changed `retainedByteReservation.Release` to return an error if the underlying evaluation context cannot refund the token's full balance. The token remains live and retains its context/byte balance so callers can retry; repeated successful release remains idempotent. Added an assertion that the failure is observable, not merely reflected in unchanged state. Updated P10-1928 notes accordingly. Validation is pending GitHub Actions; no local Go test run is claimed.
+
+
+## P10-1930 — Atomic cross-context retained-byte transfer
+
+Replaced the retained reservation's two-step destination charge/source refund with `EvaluationContext.transferBytesTo`, which validates both balances and updates both contexts while holding both accounting locks. A package-level transfer gate serializes opposite-direction cross-context lock acquisition to prevent deadlock. Added a 128-round concurrent opposite-transfer conservation test, including final release back to zero usage. Details: `docs/P10-1930.md`. The preceding workflow #22387 failed across all five jobs and logs/step summaries were unavailable; the new commits have no workflow result yet. Local Go tests, race detector, and vet were not run.
