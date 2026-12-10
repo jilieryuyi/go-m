@@ -523,13 +523,6 @@ func TestStreamJoinCloseRecoversChildAndReservationIndependently(t *testing.T) {
 }
 
 
-package runtime
-
-import (
-	"errors"
-	"strings"
-	"testing"
-)
 
 // P10-2016 guards the failure path shared by non-fused iterator wrappers:
 // finish must return a retryable child cleanup error from the first Close
