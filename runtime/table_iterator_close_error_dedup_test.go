@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"errors"
+	"errors"\n\t"fmt"
 	"strings"
 	"testing"
 )
@@ -65,5 +65,42 @@ func TestStreamJoinCloseDeduplicatesRepeatedProbeCloseCause(t *testing.T) {
 	}
 	if iterator.left != probe || !iterator.tableIteratorCleanupPending() {
 		t.Fatal("Join lost the still-owned probe iterator after repeated Close failures")
+	}
+}
+
+func TestAppendTableIteratorCloseErrorDeduplicatesWrappedCause(t *testing.T) {
+	cause := errors.New("P10-1981 shared cleanup cause")
+	first := fmt.Errorf("first layer: %w", cause)
+	second := fmt.Errorf("retry layer: %w", cause)
+
+	got := appendTableIteratorCloseError(first, second)
+	if !errors.Is(got, cause) {
+		t.Fatalf("joined error=%v, want shared cause", got)
+	}
+	if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+		t.Fatalf("wrapped cause appears %d times, want once: %v", count, got)
+	}
+	if !strings.Contains(got.Error(), "first layer") {
+		t.Fatalf("deduplication replaced original diagnostic context: %v", got)
+	}
+}
+
+func TestAppendTableIteratorCloseErrorPreservesNewCauseInJoinedRetry(t *testing.T) {
+	firstCause := errors.New("P10-1981 first resource release")
+	secondCause := errors.New("P10-1981 second resource release")
+	thirdCause := errors.New("P10-1981 newly failing resource")
+	current := errors.Join(firstCause, secondCause)
+	retry := errors.Join(fmt.Errorf("retry context: %w", firstCause), thirdCause)
+
+	got := appendTableIteratorCloseError(current, retry)
+	for _, cause := range []error{firstCause, secondCause, thirdCause} {
+		if !errors.Is(got, cause) {
+			t.Fatalf("joined error=%v, missing independent cause %v", got, cause)
+		}
+	}
+	for _, cause := range []error{firstCause, secondCause, thirdCause} {
+		if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+			t.Fatalf("cause %q appears %d times, want once: %v", cause, count, got)
+		}
 	}
 }
