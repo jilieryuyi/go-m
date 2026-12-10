@@ -2588,3 +2588,8 @@ Added a mixed-operation stress test that races 48 retained-byte Reserve calls ag
 ## P10-1966 — Concurrent reservation growth and release
 
 Added a 128-round lifecycle race test for Reserve versus Release. The test accepts either legal linearization: Reserve succeeds first and Release refunds the enlarged balance, or Release wins and Reserve observes the terminal released state. It also verifies that the token cannot be resurrected by a later Reserve and that the EvaluationContext remains fully refunded. CI diagnostics are still unavailable through the current GitHub job-log endpoint; do not treat the run as passing until a fresh actionable result is available.
+
+
+## P10-1967 — Partial multi-token handoff recovery
+
+Added a two-token handoff test with a destination budget that can accept the first reservation but not the second. It verifies per-token ownership semantics explicitly: the first token remains transferred, the rejected token retains its original owner and full balance, releasing the first token does not affect the second, and the second token can retry after destination capacity is refunded. This does not assume a transaction across independent tokens; it verifies conservation and recoverability for partial progress.
