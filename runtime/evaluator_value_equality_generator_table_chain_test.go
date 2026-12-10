@@ -212,6 +212,7 @@ func TestValueEqualityClosesNestedGeneratedTableCursorsAfterMismatch(t *testing.
 type retryOnceEqualityIterator struct {
 	row Value
 	firstErr error
+	delivered bool
 	nextCalls int
 	closeCalls int
 }
@@ -223,9 +224,10 @@ func (it *retryOnceEqualityIterator) Next(_ *EvaluationContext) (Value, bool, er
 		it.firstErr = nil
 		return Value{}, false, err
 	}
-	if it.nextCalls > 2 {
+	if it.delivered {
 		return Value{}, false, nil
 	}
+	it.delivered = true
 	return it.row, true, nil
 }
 
