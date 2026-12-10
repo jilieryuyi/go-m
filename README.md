@@ -1,3 +1,4 @@
+- [P10-2022 — Nested EOF cleanup retry across Expand, Group, and Distinct](docs/P10-2022.md)
 - [P10-2021 — ExpandTableColumn multi-owner cleanup retry](docs/P10-2021.md)
 - [P10-2020 — ExpandTableColumn pending cleanup error propagation](docs/P10-2020.md)
 - [P10-2019 — Table.Combine child cleanup ownership](docs/P10-2019.md)
