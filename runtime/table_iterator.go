@@ -398,16 +398,7 @@ func (it *fusedFilterTableIterator) Close() error {
 	it.indexes = nil
 	it.stats = nil
 	it.nodeIDs = nil
-	var cleanupErr error
-	if it.workingSet != nil {
-		if err := it.workingSet.Release(); err != nil {
-			cleanupErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
-		} else {
-			it.workingSet = nil
-		}
-	}
-	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	return errors.Join(cleanupErr, closeErr)
+	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
 // projectFilterTableIterator combines a projection immediately followed by
@@ -581,7 +572,16 @@ func (it *projectFilterTableIterator) Close() error {
 	it.indexes = nil
 	it.stats = nil
 	it.nodeIDs = nil
-	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	var cleanupErr error
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			cleanupErr = fmt.Errorf("Table.SelectColumns working set close cleanup: %w", err)
+		} else {
+			it.workingSet = nil
+		}
+	}
+	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	return errors.Join(cleanupErr, closeErr)
 }
 
 // filterProjectTableIterator fuses source-row filtering followed by projection.
