@@ -389,24 +389,6 @@ func evaluateArithmetic(operator token.Kind, left, right Value) (Value, error) {
 // compareSortableValues is the common scalar ordering used by List and Table
 // sorting. It is intentionally separate from compareValues: relational
 // operators retain their stricter M expression semantics for null/logical.
-func compareSortableValues(left, right Value) (int, error) {
-	if left.Kind() == KindNull { if right.Kind() == KindNull { return 0, nil }; return -1, nil }
-	if right.Kind() == KindNull { return 1, nil }
-	if left.Kind() != right.Kind() { return 0, fmt.Errorf("%w: cannot sort kind %d with kind %d", ErrTypeMismatch, left.Kind(), right.Kind()) }
-	switch left.Kind() {
-	case KindNumber:
-		l, _ := left.Number(); r, _ := right.Number(); return l.Cmp(r), nil
-	case KindText:
-		l, _ := left.Text(); r, _ := right.Text()
-		if l < r { return -1, nil }; if l > r { return 1, nil }; return 0, nil
-	case KindLogical:
-		l, _ := left.Logical(); r, _ := right.Logical()
-		if l == r { return 0, nil }; if !l { return -1, nil }; return 1, nil
-	default:
-		return 0, fmt.Errorf("%w: values of kind %d are not sortable", ErrTypeMismatch, left.Kind())
-	}
-}
-
 func compareValues(left, right Value) (int, error) {
 	if left.Kind() == KindDuration {
 		l, lok := left.Duration(); r, rok := right.Duration()
