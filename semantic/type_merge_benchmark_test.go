@@ -1,0 +1,46 @@
+package semantic
+
+import (
+	"fmt"
+	"testing"
+)
+
+var recordMergeBenchmarkSink Type
+
+func benchmarkRecordPair(size int) (Type, Type) {
+	left := Type{Kind: TypeRecord}
+	right := Type{Kind: TypeRecord}
+	for index := 0; index < size; index++ {
+		left.Fields = append(left.Fields, TypeField{
+			Name: fmt.Sprintf("field-%d", index),
+			Type: primitive("number"),
+		})
+		right.Fields = append(right.Fields, TypeField{
+			Name: fmt.Sprintf("field-%d", index+size/2),
+			Type: primitive("text"),
+		})
+	}
+	return left, right
+}
+
+func BenchmarkRecordMergePreparation(b *testing.B) {
+	for _, size := range []int{4, 8, 9, 32, 64, 65, 128} {
+		left, right := benchmarkRecordPair(size)
+		b.Run(fmt.Sprintf("small/%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for index := 0; index < b.N; index++ {
+				_, _, finish := prepareSmallRecordMerge(left, right)
+				recordMergeBenchmarkSink = finish(nil)
+			}
+		})
+		b.Run(fmt.Sprintf("indexed/%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for index := 0; index < b.N; index++ {
+				_, _, finish := prepareIndexedRecordMerge(left, right)
+				recordMergeBenchmarkSink = finish(nil)
+			}
+		})
+	}
+}
