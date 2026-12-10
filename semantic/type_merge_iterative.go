@@ -157,7 +157,15 @@ func prepareRecordMerge(left, right Type) (*Type, []typeCompositionPair, func([]
 			})
 		}
 	}
-	slices.SortFunc(plans, func(left, right mergeRecordFieldPlan) int {\n\t\tif left.name < right.name {\n\t\t\treturn -1\n\t\t}\n\t\tif left.name > right.name {\n\t\t\treturn 1\n\t\t}\n\t\treturn 0\n\t})
+	slices.SortFunc(plans, func(left, right mergeRecordFieldPlan) int {
+		if left.name < right.name {
+			return -1
+		}
+		if left.name > right.name {
+			return 1
+		}
+		return 0
+	})
 
 	return nil, children, func(results []Type) Type {
 		fields := make([]TypeField, 0, len(plans))
