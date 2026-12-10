@@ -130,3 +130,81 @@ func TestStreamJoinInitializeDoesNotTransferSnapshotToCanceledContext(t *testing
 			owner.BytesConsumed(), reservation.Context())
 	}
 }
+
+
+// cancelOnSecondErrContext makes cancellation deterministic at the
+// post-transfer checkpoint: the preflight check succeeds, then the context
+// becomes canceled before initialize can publish its index.
+type cancelOnSecondErrContext struct {
+	context.Context
+	cancel context.CancelFunc
+	checks int
+}
+
+func (ctx *cancelOnSecondErrContext) Err() error {
+	ctx.checks++
+	if ctx.checks == 1 {
+		ctx.cancel()
+		return nil
+	}
+	return ctx.Context.Err()
+}
+
+// P10-1971: a cancellation racing a successful snapshot transfer must leave
+// the retained snapshot retryable and releaseable by its current owner.
+func TestStreamJoinInitializeCancellationAfterSnapshotTransferKeepsRetryableOwnership(t *testing.T) {
+	owner := NewEvaluationContext()
+	reservation := newRetainedByteReservation(owner)
+	if err := reservation.Reserve(48); err != nil {
+		t.Fatalf("Reserve snapshot: %v", err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	raceContext := &cancelOnSecondErrContext{Context: host, cancel: cancel}
+	canceled := NewEvaluationContextWithContext(raceContext)
+	snapshot := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	}}
+	iterator := &streamJoinIterator{
+		materializedRight: snapshot,
+		materializedRightReservation: reservation,
+		left: &sliceTableIterator{},
+		leftKeys: []string{"id"},
+		rightKeys: []string{"key"},
+		kind: JoinKindInner,
+	}
+
+	if err := iterator.initialize(canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("initialize error=%v, want context.Canceled", err)
+	}
+	if raceContext.checks != 2 {
+		t.Fatalf("host cancellation checks=%d, want preflight and post-transfer checks", raceContext.checks)
+	}
+	if reservation.Context() != canceled || reservation.Bytes() != 48 {
+		t.Fatalf("snapshot owner=%p bytes=%d, want canceled context/48 after transfer", reservation.Context(), reservation.Bytes())
+	}
+	if owner.BytesConsumed() != 0 || canceled.BytesConsumed() != 48 {
+		t.Fatalf("balances after raced cancellation: old=%d new=%d, want 0/48",
+			owner.BytesConsumed(), canceled.BytesConsumed())
+	}
+	if iterator.initialized || iterator.indexReservation != nil || iterator.matchTrackingReservation != nil {
+		t.Fatal("cancellation after transfer published partial Join index state")
+	}
+
+	retry := NewEvaluationContext()
+	if err := iterator.initialize(retry); err != nil {
+		t.Fatalf("healthy retry initialization: %v", err)
+	}
+	if reservation.Context() != retry || canceled.BytesConsumed() != 0 || retry.BytesConsumed() <= 48 {
+		t.Fatalf("retry ownership/balances: owner=%p canceled=%d retry=%d; want retry owner, 0, and snapshot plus index",
+			reservation.Context(), canceled.BytesConsumed(), retry.BytesConsumed())
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if owner.BytesConsumed() != 0 || canceled.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
+		t.Fatalf("balances after Close: old=%d canceled=%d retry=%d, want all zero",
+			owner.BytesConsumed(), canceled.BytesConsumed(), retry.BytesConsumed())
+	}
+}
