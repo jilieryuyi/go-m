@@ -2608,3 +2608,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 ## P10-1970 — Guard Join snapshot ownership transfer against cancellation
 
 `streamJoinIterator.initialize` can be entered by internal retry paths independently of the outer `Next` cancellation checkpoint. It now normalizes a nil EvaluationContext and checks host cancellation before attempting rollback retries or transferring a retained build snapshot. It also checks cancellation immediately after a successful snapshot transfer, before allocating or publishing the next index state, covering cancellation racing the transfer. Added a regression test for an already-canceled initialization context: the snapshot reservation remains charged to its original owner, no index state is published, and Close refunds the original owner.
+
+
+## P10-1971 — Join snapshot transfer cancellation-race recovery
+
+- [x] Add a deterministic context that cancels after the preflight check and before the post-transfer check.
+- [x] Verify the successful transfer remains owned by the canceled context and no partial Join index is published.
+- [x] Retry initialization with a healthy context and verify the retained snapshot transfers without rebuilding or losing its reservation.
+- [x] Verify Close refunds the original, canceled, and retry contexts to zero.
+- [ ] Run the focused Join snapshot transfer tests, full Go test suite, race detector, and vet on a functioning Go runner.
+- [ ] Do not claim validation success until CI exposes executable job steps and test results.
