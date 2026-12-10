@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -900,9 +901,16 @@ const (
 // NestedJoin matches rows using one or more key columns. The result contains
 // all left columns plus a nested-table column holding matching right rows.
 // Key columns are paired by position and may have different names.
-func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, newColumn string, kind JoinKind, keyComparers ...[]Value) (*Table, error) {
+func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, newColumn string, kind JoinKind, keyComparers ...[]Value) (result *Table, resultErr error) {
 	if t == nil || right == nil { return nil, fmt.Errorf("Table.NestedJoin requires two tables") }
 	if context == nil { context = NewEvaluationContext() }
+	reservations := make([]*retainedByteReservation, 0, 4)
+	defer func() {
+		if cleanupErr := releaseRetainedReservations(reservations, "Table.NestedJoin"); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, cleanupErr)
+			result = nil
+		}
+	}()
 	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) {
 		return nil, fmt.Errorf("Table.NestedJoin requires equally sized, non-empty key lists")
 	}
@@ -928,10 +936,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	left, leftSnapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	defer leftSnapshotReservation.Release()
+	reservations = append(reservations, leftSnapshotReservation)
 	rightMaterialized, rightSnapshotReservation, err := right.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	defer rightSnapshotReservation.Release()
+	reservations = append(reservations, rightSnapshotReservation)
 	for i := range leftKeys {
 		if tableColumnIndex(left.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
 		if tableColumnIndex(rightMaterialized.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
@@ -950,7 +958,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// iterator retains it after this function returns. Keep every index charge
 	// in a temporary working set and release it on both success and failure.
 	indexWorkingSet := newTableWorkingSet(context)
-	defer indexWorkingSet.Release()
+	reservations = append(reservations, indexWorkingSet.reservation)
 	reserveIndexBytes := indexWorkingSet.Reserve
 	if needsRightTracking {
 		trackingBytes, sizeErr := tableJoinMatchTrackingBytes(len(rightMaterialized.rows))
@@ -1084,7 +1092,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// graphs. Keep that temporary workspace separately budgeted from the
 	// final NestedJoin output schema.
 	leftSchemaStaging := newRetainedByteReservation(context)
-	defer leftSchemaStaging.Release()
+	reservations = append(reservations, leftSchemaStaging)
 	if err := reserveTableColumnsSchema(leftSchemaStaging, left.columns, "Table.NestedJoin left schema snapshot"); err != nil { return nil, err }
 	leftOutputColumns := left.Columns()
 	if err := context.HostContext().Err(); err != nil { return nil, err }
