@@ -855,3 +855,59 @@ func TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures(t *testing.T
 		})
 	}
 }
+
+// P10-1883 uses a fixed-seed operation sequence to check Expand's terminal
+// lifecycle model. Once a permanent source error is observed, arbitrary
+// Next/Close repetitions must not reopen or re-close either owned resource.
+func TestExpandTableColumnSeededTerminalLifecycleSequence(t *testing.T) {
+	const seed uint32 = 0x5eed1883
+	state := seed
+	nextOperation := func() uint32 {
+		state = state*1664525 + 1013904223
+		return state
+	}
+
+	sourceErr := errors.New("seeded outer source failure")
+	closeErr := errors.New("seeded outer cleanup failure")
+	closeCalls := 0
+	iterator := &expandTableColumnIterator{
+		outer: &p101876CloseProbeIterator{
+			closeCalls: &closeCalls,
+			nextErr: sourceErr,
+			closeErr: closeErr,
+		},
+	}
+
+	_, ok, terminalErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(terminalErr, sourceErr) || !errors.Is(terminalErr, closeErr) {
+		t.Fatalf("seed=%#x initial Next=(%t,%v), want source and cleanup causes", seed, ok, terminalErr)
+	}
+	if !iterator.closed {
+		t.Fatalf("seed=%#x iterator not closed after permanent failure", seed)
+	}
+
+	for step := 0; step < 128; step++ {
+		op := nextOperation() % 2
+		switch op {
+		case 0:
+			_, nextOK, nextErr := iterator.Next(NewEvaluationContext())
+			if nextOK || nextErr != terminalErr {
+				t.Fatalf("seed=%#x step=%d Next=(%t,%v), want cached terminal error %v", seed, step, nextOK, nextErr, terminalErr)
+			}
+		case 1:
+			closeResult := iterator.Close()
+			if closeResult != terminalErr {
+				t.Fatalf("seed=%#x step=%d Close=%v, want cached terminal error %v", seed, step, closeResult, terminalErr)
+			}
+		}
+		if !iterator.closed {
+			t.Fatalf("seed=%#x step=%d iterator unexpectedly reopened", seed, step)
+		}
+		if closeCalls != 1 {
+			t.Fatalf("seed=%#x step=%d physical Close calls=%d, want exactly one", seed, step, closeCalls)
+		}
+		if iterator.outer != nil || iterator.nested != nil {
+			t.Fatalf("seed=%#x step=%d iterator retained owned resources", seed, step)
+		}
+	}
+}
