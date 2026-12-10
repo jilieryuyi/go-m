@@ -60,7 +60,7 @@ func TestTableTransformColumnTypesRejectsUnsupportedAndUnknown(t *testing.T) {
 	if _, err := table.TransformColumnTypesLazy([]TableColumnTypeTransform{{Column:"missing", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}}}); err == nil {
 		t.Fatal("expected unknown column error")
 	}
-	if _, err := table.TransformColumnTypesLazy([]TableColumnTypeTransform{{Column:"value", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"date"}}}); err == nil {
+	if _, err := table.TransformColumnTypesLazy([]TableColumnTypeTransform{{Column:"value", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"duration"}}}); err == nil {
 		t.Fatal("expected unsupported type error")
 	}
 }
