@@ -1343,3 +1343,29 @@ func TestSectionMemberNamesRemainCaseSensitive(t *testing.T) {
 		t.Fatalf("case-distinct member names produced diagnostics: %v", diagnostics)
 	}
 }
+
+
+func TestSectionDocumentRejectsDuplicateSectionNames(t *testing.T) {
+	source := "section S; A = 1; section S; B = 2;"
+	program, diagnostics := Parse(source)
+	if len(program.Sections) != 2 {
+		t.Fatalf("sections = %d, want both declarations preserved", len(program.Sections))
+	}
+	if len(diagnostics) != 1 || diagnostics[0].Message != `duplicate section "S"` {
+		t.Fatalf("diagnostics = %v, want one duplicate section diagnostic", diagnostics)
+	}
+	secondNameOffset := len("section S; A = 1; section ")
+	if diagnostics[0].Span.Start.Offset != secondNameOffset {
+		t.Fatalf("diagnostic starts at byte %d, want %d", diagnostics[0].Span.Start.Offset, secondNameOffset)
+	}
+	if !program.HasSyntaxErrors {
+		t.Fatal("program.HasSyntaxErrors = false, want true")
+	}
+}
+
+func TestSameSharedMemberNameAcrossSectionsRemainsValidSyntax(t *testing.T) {
+	_, diagnostics := Parse("section First; shared Value = 1; section Second; shared Value = 2;")
+	if len(diagnostics) != 0 {
+		t.Fatalf("cross-section shared member collision is valid syntax, got diagnostics: %v", diagnostics)
+	}
+}
