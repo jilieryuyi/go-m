@@ -747,7 +747,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 }
 
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.retainedReservation != nil
+	return it.inner != nil || it.retainedReservation != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())
 }
 
 func (it *localGroupStreamingIterator) Close() error {
@@ -787,11 +787,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.closed = true
 	var cleanupErr error
 	var childCleanupErr error
+	var equalityCleanupErr error
 	if it.candidateEquality != nil {
-		equalityCleanupErr := it.candidateEquality.Close()
-		cleanupErr = errors.Join(cleanupErr, equalityCleanupErr)
+		equalityCleanupErr = it.candidateEquality.Close()
 		if !it.candidateEquality.hasPendingCleanup() {
 			it.candidateEquality = nil
+			cleanupErr = errors.Join(cleanupErr, equalityCleanupErr)
+		} else {
+			childCleanupErr = errors.Join(childCleanupErr, equalityCleanupErr)
 		}
 	}
 	it.candidate = Value{}
