@@ -77,6 +77,23 @@ func TestDurationStandardLibraryAndTemporalFormatting(t *testing.T) {
 	if addedDate.String()!="2024-03-29"{t.Fatalf("Date.AddMonths = %s",addedDate)}
 }
 
+func TestDateTimeDifferenceBeyondTimeDurationRange(t *testing.T) {
+	start,err:=ParseDateTimeText("1000-01-01T00:00:00","invariant");if err!=nil{t.Fatal(err)}
+	end,err:=ParseDateTimeText("9000-01-01T00:00:00","invariant");if err!=nil{t.Fatal(err)}
+	startValue,_:=TemporalValue(start);endValue,_:=TemporalValue(end)
+	difference,err:=evaluateArithmetic(token.Minus,endValue,startValue);if err!=nil{t.Fatal(err)}
+	duration,ok:=difference.Duration();if !ok{t.Fatal("expected duration")}
+	seconds,_:=duration.Seconds()
+	if seconds.Cmp(big.NewRat(9_000_000_000,1))<=0{t.Fatalf("large date difference unexpectedly small: %s",seconds)}
+}
+
+func TestTemporalFormatCultureValidationAndDateTimeMinutes(t *testing.T) {
+	datetime,err:=ParseDateTimeText("2024-03-01T12:34:56","invariant");if err!=nil{t.Fatal(err)}
+	formatted,err:=formatTemporal(datetime,"yyyy-MM-dd HH:mm:ss","invariant")
+	if err!=nil||formatted!="2024-03-01 12:34:56"{t.Fatalf("formatted=%q err=%v",formatted,err)}
+	if _,err:=formatTemporal(datetime,"","unsupported-CULTURE");err==nil{t.Fatal("expected unsupported culture error")}
+}
+
 func TestDurationComponentsAndCalendarClamping(t *testing.T) {
 	library,err:=NewStandardLibrary();if err!=nil{t.Fatal(err)}
 	module,_:=library["Duration"]
