@@ -703,6 +703,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err := state.reservePendingFrame(context); err != nil {
 					return false, err
 				}
+				childDepth := pair.depth + 1
 				if err := state.popPending(); err != nil {
 					state.terminalErr = errors.Join(state.terminalErr, err)
 					state.finish(false)
@@ -710,7 +711,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				state.pending = append(state.pending, valueEqualityPair{
 					left: left.Reason, right: right.Reason,
-					depth: pair.depth + 1,
+					depth: childDepth,
 				})
 				continue
 			case KindList:
