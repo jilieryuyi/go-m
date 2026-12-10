@@ -1,3 +1,4 @@
+- [P10-2111 — Numeric Time.From conversion](docs/P10-2111.md)
 - [P10-2110 — Duration text validation and formatting](docs/P10-2110.md)
 - [P10-2109 — Time.Add and time-of-day arithmetic](docs/P10-2109.md)
 - [P10-2108 — Temporal compatibility completion plan](docs/P10-2108.md)
