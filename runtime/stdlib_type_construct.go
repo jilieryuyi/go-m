@@ -160,9 +160,15 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	case KindRecord, KindEmbeddedDocument:
 		fields, err := value.FieldsWithContext(ctx)
 		if err != nil { return semantic.UnknownType(), err }
+		scratchBytes, err := valueTypeInferenceScratchBytes(len(fields))
+		if err != nil { return semantic.UnknownType(), err }
+		if err := ctx.consumeBytes(scratchBytes); err != nil {
+			return semantic.UnknownType(), fmt.Errorf("record type inference scratch: %w", err)
+		}
 		result := semantic.Type{Kind: semantic.TypeRecord}
 		seenFields := make(map[string]struct{}, len(fields))
 		for _, field := range fields {
+			if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
 			if _, duplicate := seenFields[field.Name]; duplicate {
 				return semantic.UnknownType(), fmt.Errorf("record contains duplicate field %q", field.Name)
 			}
@@ -175,10 +181,18 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	case KindTable:
 		table, ok := value.Table()
 		if !ok || table == nil { return semantic.UnknownType(), nil }
+		// Table snapshots are immutable; inspect the backing schema to avoid
+		// allocating an unaccounted copy through Columns().
+		columns := table.columns
+		scratchBytes, err := valueTypeInferenceScratchBytes(len(columns))
+		if err != nil { return semantic.UnknownType(), err }
+		if err := ctx.consumeBytes(scratchBytes); err != nil {
+			return semantic.UnknownType(), fmt.Errorf("table type inference scratch: %w", err)
+		}
 		row := semantic.Type{Kind: semantic.TypeRecord}
-		columns := table.Columns()
 		seenColumns := make(map[string]struct{}, len(columns))
 		for _, column := range columns {
+			if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
 			if _, duplicate := seenColumns[column.Name]; duplicate {
 				return semantic.UnknownType(), fmt.Errorf("table contains duplicate column %q", column.Name)
 			}
@@ -195,6 +209,16 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	default:
 		return semantic.UnknownType(), nil
 	}
+}
+
+// valueTypeInferenceScratchBytes accounts for the per-field lookup index and
+// output type-field slot built by record and table inference.
+func valueTypeInferenceScratchBytes(fields int) (int64, error) {
+	const bytesPerField int64 = 48
+	if fields < 0 || int64(fields) > (int64(1<<63-1))/bytesPerField {
+		return 0, fmt.Errorf("value type inference scratch size overflow")
+	}
+	return int64(fields) * bytesPerField, nil
 }
 
 // mergeInferredTypes uses the same canonical common-supertype rules as table
