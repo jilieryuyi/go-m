@@ -723,12 +723,25 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 			}
 			if child.calls != 1 { t.Fatalf("child Close calls=%d, want 1", child.calls) }
 
+			// Let the child recover while the local refund is still damaged.
+			// The second Close must finish only the child obligation and keep
+			// the reservation token for a later independent retry.
+			partialErr := iterator.Close()
+			if !errors.Is(partialErr, test.resourceErr) {
+				t.Fatalf("partial recovery Close=%v, want remaining resource error %v", partialErr, test.resourceErr)
+			}
+			if errors.Is(partialErr, childErr) {
+				t.Fatalf("partial recovery retained resolved child error: %v", partialErr)
+			}
+			if bytes() != 64 { t.Fatalf("partial recovery lost retained bytes: %d", bytes()) }
+			if child.calls != 2 { t.Fatalf("child Close calls after partial recovery=%d, want 2", child.calls) }
+
 			if err := test.repair(ctx); err != nil { t.Fatal(err) }
 			if retryErr := iterator.Close(); retryErr != nil {
-				t.Fatalf("Close after independent repairs=%v, want success", retryErr)
+				t.Fatalf("Close after resource repair=%v, want success", retryErr)
 			}
 			if bytes() != 0 { t.Fatalf("retained bytes after retry=%d, want 0", bytes()) }
-			if child.calls != 2 { t.Fatalf("child Close calls after retry=%d, want 2", child.calls) }
+			if child.calls != 2 { t.Fatalf("child Close calls after resource retry=%d, want still 2", child.calls) }
 			if state := iterator.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
 				t.Fatal("iterator reports pending cleanup after both owners recovered")
 			}
