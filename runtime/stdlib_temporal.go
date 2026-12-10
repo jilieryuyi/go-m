@@ -59,14 +59,27 @@ func durationFromValue(value Value) (Duration,error) {
 
 func durationComponent(value Duration, unit int64) *big.Rat {
 	seconds,_:=value.Seconds()
-	if unit==86400 || unit==3600 || unit==60 {
-		q:=new(big.Int).Quo(seconds.Num(),new(big.Int).Mul(seconds.Denom(),big.NewInt(unit)))
-		return new(big.Rat).SetInt(q)
+	negative:=seconds.Sign()<0
+	absolute:=new(big.Rat).Abs(seconds)
+	whole:=new(big.Int).Quo(absolute.Num(),absolute.Denom())
+	remainder:=new(big.Rat).Sub(absolute,new(big.Rat).SetInt(whole))
+	var component *big.Int
+	switch unit {
+	case 86400:
+		component=new(big.Int).Quo(whole,big.NewInt(86400))
+	case 3600:
+		component=new(big.Int).Mod(whole,big.NewInt(86400))
+		component.Quo(component,big.NewInt(3600))
+	case 60:
+		component=new(big.Int).Mod(whole,big.NewInt(3600))
+		component.Quo(component,big.NewInt(60))
+	default:
+		component=new(big.Int).Mod(whole,big.NewInt(60))
 	}
-	whole:=new(big.Int).Quo(seconds.Num(),seconds.Denom())
-	rest:=new(big.Int).Mod(whole,big.NewInt(unit))
-	fraction:=new(big.Rat).Sub(seconds,new(big.Rat).SetInt(whole))
-	return new(big.Rat).Add(new(big.Rat).SetInt(rest),fraction)
+	result:=new(big.Rat).SetInt(component)
+	if unit==1 { result.Add(result,remainder) }
+	if negative { result.Neg(result) }
+	return result
 }
 
 func temporalStandardLibraryModules() map[string][]*NativeFunction {
