@@ -117,3 +117,46 @@ func TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage(t *
 		t.Fatalf("same-text independent causes appear %d times, want 2: %v", count, got)
 	}
 }
+
+
+func TestAppendTableIteratorCloseErrorNestedJoinRetryIsStable(t *testing.T) {
+	first := errors.New("P10-1983 first cleanup")
+	second := errors.New("P10-1983 second cleanup")
+	third := errors.New("P10-1983 third cleanup")
+	wrappedFirst := fmt.Errorf("outer release: %w", first)
+	initial := errors.Join(wrappedFirst, errors.Join(second, first))
+
+	got := appendTableIteratorCloseError(nil, initial)
+	got = appendTableIteratorCloseError(got, errors.Join(
+		fmt.Errorf("retry release: %w", first),
+		third,
+		fmt.Errorf("second retry: %w", second),
+	))
+	for attempt := 0; attempt < 5; attempt++ {
+		got = appendTableIteratorCloseError(got, initial)
+		got = appendTableIteratorCloseError(got, errors.Join(first, second, third))
+	}
+
+	for _, cause := range []error{first, second, third} {
+		if !errors.Is(got, cause) {
+			t.Fatalf("aggregated error=%v, missing cause %v", got, cause)
+		}
+		if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+			t.Fatalf("cause %q appears %d times after nested retries, want once: %v", cause, count, got)
+		}
+	}
+	if !strings.Contains(got.Error(), "outer release") {
+		t.Fatalf("first diagnostic context was lost: %v", got)
+	}
+}
+
+func TestAppendTableIteratorCloseErrorIgnoresNilNestedComponents(t *testing.T) {
+	cause := errors.New("P10-1983 surviving cleanup")
+	got := appendTableIteratorCloseError(nil, errors.Join(nil, cause, errors.Join(nil)))
+	if !errors.Is(got, cause) {
+		t.Fatalf("aggregated error=%v, want surviving cause", got)
+	}
+	if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+		t.Fatalf("surviving cause appears %d times, want once: %v", count, got)
+	}
+}
