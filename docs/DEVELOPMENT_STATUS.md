@@ -1495,3 +1495,8 @@ Added evaluation-budget accounting for the temporary lookup index and inferred t
 Regression tests cover record and table byte-limit rejection, zero charge after rejected reservations, and scratch-size overflow boundaries.
 
 Validation remains pending: no local Go test/race/vet execution was available. The latest Actions run's jobs all reported failure, but its step records and downloadable logs were unavailable; no code-level failure or pass is inferred from that metadata.
+
+
+## P10-2076 CI follow-up
+
+Workflow run `48533496249` initially reported all five jobs failed with no runner IDs, step records, or retrievable logs. The failed jobs have now been re-queued. Validation remains pending until the rerun completes and provides actionable job results.
