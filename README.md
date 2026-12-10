@@ -1,3 +1,5 @@
+- [P10-2070 — Associate lazy failures with section-member identity](docs/P10-2070.md)
+- [P10-2069 — Enforce section-document name uniqueness](docs/P10-2069.md)
 - [P10-2069 — Enforce section-document name uniqueness](docs/P10-2069.md)
 - [P10-2068 — Harden shared Table iterator cleanup](docs/P10-2068.md)
 - [P10-2067 — Contain Equality cleanup-state probe panics](docs/P10-2067.md)
