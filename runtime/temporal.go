@@ -226,7 +226,7 @@ func resolveLocalDateTimeZone(wallClock time.Time, location *time.Location) (tim
 	// requested wall-clock date. Sampling a broad window also covers date-line
 	// changes and non-hour DST transitions in historical IANA data.
 	const window = 48 * time.Hour
-	const step = 15 * time.Minute
+	const step = time.Hour
 	offsets := make(map[int]struct{})
 	for delta := -window; delta <= window; delta += step {
 		_, offset := wallClock.Add(delta).In(location).Zone()
