@@ -1,3 +1,13 @@
+## P10-2054 — Preserve equality read and dual-cleanup failures
+
+Added `TestValuesEqualWithContextPreservesReadAndBothCleanupFailures` to `runtime/evaluator_table_equality_test.go`.
+
+The test makes the left Table cursor fail during `Next`, then makes both cursor `Close` calls return distinct diagnostics. It verifies that the non-resumable `valuesEqualWithContext` helper returns a false result while preserving all three errors through `errors.Is`, closes both cursors exactly once, and does not read the right cursor after the left-side read failure.
+
+No production change was required: the current helper calls `finish(false)` on a non-resumable error, and `finish` joins the primary comparison error with cleanup diagnostics while attempting every owned cursor.
+
+Local Go tests, race detection, and vet have not been executed in this session. CI status must be interpreted from actual step records, not job conclusions alone.
+
 CI follow-up for P10-2053: Actions run 48524067625 marked all five jobs failed, but the Jobs API returned `steps: null` for every job. No test or analysis step result is available, so this run does not establish whether the code compiled or tests executed. The run was triggered by the initial test commit, before the subsequent missing-import correction; no run for the corrected commit was returned by the commit-scoped Actions query. Local Go tests, race detection, and vet remain unexecuted in this session.
 
 ## P10-2053 — Equality cleanup panic containment and retry ownership
