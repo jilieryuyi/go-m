@@ -2762,3 +2762,12 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Verify stable error identity/multiplicity, retained ownership, recovery, historical diagnostic stability, and no callback replay.
 - [ ] Run focused tests, full Go tests, race detector, and vet on a functioning CI runner.
 - [ ] Continue auditing remaining fused Table iterator Close implementations for direct error accumulation.
+
+
+## P10-1988 — Fused Filter/Project/Distinct cleanup retry stability
+
+- [x] Replace direct Close-error joins in both fused Filter-Project-Distinct variants.
+- [x] Test fresh wrappers around the same cause across repeated upstream Close failures.
+- [x] Verify stable cause multiplicity, retained ownership, eventual recovery, and idempotent callbacks.
+- [ ] Run focused fusion tests, full Go tests, race detector, and vet on a functioning runner.
+- [ ] Continue auditing all iterator Close implementations and cleanup-state propagation.
