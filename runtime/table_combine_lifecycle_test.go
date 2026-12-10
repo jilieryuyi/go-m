@@ -217,3 +217,53 @@ func TestNestedWrapperPropagatesTableCombinePendingCleanup(t *testing.T) {
 	}
 	if source.calls != 2 { t.Fatalf("leaf Close calls after retry=%d, want 2", source.calls) }
 }
+
+
+// P10-2025 verifies that an EOF Close failure which still owns a live child
+// is not cached as a terminal diagnostic. A later Close can finish cleanup
+// without leaving a stale terminalErr behind.
+func TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError(t *testing.T) {
+	closeCause := errors.New("combine EOF cleanup remains pending")
+	source := &p1988FusionRetryCloseIterator{failures: 2, cause: closeCause}
+	value, err := tableCombine([]Value{ListValue(TableValue(combineLifecycleTable(t, &combineLifecycleIterator{})))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	combined := iterator.(*tableCombineIterator)
+	combined.current = source
+
+	_, ok, nextErr := combined.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, closeCause) {
+		t.Fatalf("EOF Next=(ok=%t, err=%v), want pending child cleanup", ok, nextErr)
+	}
+	if combined.terminalErr != nil {
+		t.Fatalf("terminalErr after retryable EOF cleanup=%v, want nil", combined.terminalErr)
+	}
+	if combined.current != source || !combined.tableIteratorCleanupPending() {
+		t.Fatal("Combine lost child ownership after retryable EOF cleanup")
+	}
+
+	if retryErr := combined.Close(); !errors.Is(retryErr, closeCause) {
+		t.Fatalf("second Close=%v, want second pending cleanup failure", retryErr)
+	}
+	if combined.terminalErr != nil {
+		t.Fatalf("terminalErr after second pending cleanup=%v, want nil", combined.terminalErr)
+	}
+	if combined.current != source || !combined.tableIteratorCleanupPending() {
+		t.Fatal("second Close lost still-pending child ownership")
+	}
+
+	if retryErr := combined.Close(); retryErr != nil {
+		t.Fatalf("third Close=%v, want successful cleanup", retryErr)
+	}
+	if combined.current != nil || combined.tableIteratorCleanupPending() {
+		t.Fatal("successful retry retained child ownership")
+	}
+	if combined.terminalErr != nil {
+		t.Fatalf("terminalErr after successful cleanup=%v, want nil", combined.terminalErr)
+	}
+	if source.calls != 3 {
+		t.Fatalf("child Close calls=%d, want 3 bounded attempts", source.calls)
+	}
+}
