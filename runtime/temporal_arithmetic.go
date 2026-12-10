@@ -69,9 +69,25 @@ func evaluateTemporalArithmetic(operator token.Kind, left, right Value) (Value, 
 			result, _ := DurationFromSeconds(ls); return DurationValue(result)
 		}
 		if left.Kind() == KindTemporal && right.Kind() == KindDuration {
-			temporal, _ := left.Temporal(); duration, _ := right.Duration()
-			sign := int64(1); if operator == token.Minus { sign = -1 }
-			result, err := temporalFromShift(temporal, duration, sign); if err != nil { return Value{}, err }; return TemporalValue(result)
+			temporal, _ := left.Temporal()
+			duration, _ := right.Duration()
+			if temporal.Kind() == TemporalTime {
+				if operator == token.Minus {
+					seconds, ok := duration.Seconds()
+					if !ok { return Value{}, ErrTypeMismatch }
+					var err error
+					duration, err = DurationFromSeconds(new(big.Rat).Neg(seconds))
+					if err != nil { return Value{}, err }
+				}
+				result, err := temporalTimeAdd(temporal, duration)
+				if err != nil { return Value{}, err }
+				return TemporalValue(result)
+			}
+			sign := int64(1)
+			if operator == token.Minus { sign = -1 }
+			result, err := temporalFromShift(temporal, duration, sign)
+			if err != nil { return Value{}, err }
+			return TemporalValue(result)
 		}
 		if operator == token.Plus && left.Kind() == KindDuration && right.Kind() == KindTemporal {
 			return evaluateTemporalArithmetic(operator, right, left)
