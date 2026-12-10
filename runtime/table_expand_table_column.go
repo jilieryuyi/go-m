@@ -316,15 +316,22 @@ func (it *expandTableColumnIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
-	_ = it.closeNested()
-	_ = it.closeOuter()
+	nestedAttemptErr := it.closeNested()
+	outerAttemptErr := it.closeOuter()
 
 	var workingSetErr, nestedErr, outerErr error
 	if it.workingSetReleaseErr != nil { workingSetErr = it.workingSetReleaseErr }
-	if it.nestedCloseErr != nil {
+	// A pending child remains attached and its Close error is attempt-local.
+	// Completed children are detached by closeExpandOwnedIterator, whose
+	// historical diagnostic is retained in the corresponding *CloseErr field.
+	if it.nested != nil {
+		nestedErr = nestedAttemptErr
+	} else if it.nestedCloseErr != nil {
 		nestedErr = fmt.Errorf("nested iterator close: %w", it.nestedCloseErr)
 	}
-	if it.outerCloseErr != nil {
+	if it.outer != nil {
+		outerErr = outerAttemptErr
+	} else if it.outerCloseErr != nil {
 		outerErr = fmt.Errorf("outer iterator close: %w", it.outerCloseErr)
 	}
 	it.closeErr = errors.Join(workingSetErr, nestedErr, outerErr)
