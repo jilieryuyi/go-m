@@ -1,3 +1,5 @@
+P10-2055 CI follow-up: Actions run 48525433428 (triggered by the EOF-boundary correction) marked all five jobs failed, but every Jobs API entry returned `steps: null`. No runner/step evidence is available; this run does not establish that Go compilation or tests executed. Local tests, race detection, and vet remain unexecuted in this session.
+
 ## P10-2055 — Generated List → Table equality resume chain
 
 Added `runtime/evaluator_value_equality_generator_table_chain_test.go` with `TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain`.
