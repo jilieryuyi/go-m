@@ -113,12 +113,14 @@ func (p *Parser) parseSection() *ast.Section {
 	semicolon := p.expect(token.Semicolon, "expected ';' after section name")
 	end := semicolon.End
 	section := &ast.Section{Attributes: attributes, Name: name}
+	seenMembers := make(map[string]struct{})
 
 	for p.current().Kind != token.EOF && p.current().Kind != token.Section &&
 		!p.literalAttributesFollowedBy(token.Section) {
 		before := p.index
 		member := p.parseSectionMember()
 		if member != nil {
+			p.reportDuplicateIdentifier(member.Name, seenMembers, "section member")
 			section.Members = append(section.Members, member)
 			end = member.GetSpan().End
 		}
