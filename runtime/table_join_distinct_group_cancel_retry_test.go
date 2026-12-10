@@ -38,11 +38,8 @@ func TestJoinDistinctGroupRetainsAggregationAcrossCancellation(t *testing.T) {
 				if countErr != nil {
 					return Value{}, countErr
 				}
-				switch aggregationCalls {
-				case 1:
+				if aggregationCalls == 1 {
 					cancel()
-				case 2:
-					secondCancel()
 				}
 				return NumberFromInt64(int64(count)), nil
 			},
@@ -254,8 +251,11 @@ func TestJoinDistinctGroupRecoversAcrossCancellationAndBudgetFailure(t *testing.
 				if err != nil {
 					return Value{}, err
 				}
-				if aggregationCalls == 1 {
+				switch aggregationCalls {
+				case 1:
 					cancel()
+				case 2:
+					secondCancel()
 				}
 				return NumberFromInt64(int64(count)), nil
 			},
