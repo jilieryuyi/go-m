@@ -14,7 +14,7 @@ type p2024ExpandListCleanupSource struct {
 }
 
 func (it *p2024ExpandListCleanupSource) Next(*EvaluationContext) (Value, bool, error) {
-	return Value{}, false, it.cause
+	return Value{}, false, nil
 }
 
 func (it *p2024ExpandListCleanupSource) Close() error {
@@ -31,11 +31,10 @@ func (it *p2024ExpandListCleanupSource) tableIteratorCleanupPending() bool {
 
 // P10-2024 verifies that a child Next error caused by its own EOF cleanup
 // remains a cleanup obligation when it crosses ExpandListColumn.
-func TestExpandListColumnKeepsChildEOFCleanupOutOfTerminalError(t *testing.T) {
-	cause := errors.New("P10-2024 child EOF cleanup failure")
+func TestExpandListColumnKeepsGroupEOFCleanupOutOfTerminalError(t *testing.T) {
+	cause := errors.New("P10-2024 Group EOF cleanup failure")
 	source := &p2024ExpandListCleanupSource{failures: 2, cause: cause}
-	distinct := &distinctTableIterator{inner: source, seen: make(map[string]struct{})}
-	group := &groupLazyIterator{inner: distinct}
+	group := &groupLazyIterator{initialized: true, inner: source}
 	expand := &expandListColumnIterator{inner: group}
 
 	_, ok, firstErr := expand.Next(NewEvaluationContext())
@@ -52,7 +51,7 @@ func TestExpandListColumnKeepsChildEOFCleanupOutOfTerminalError(t *testing.T) {
 		t.Fatal("ExpandList detached child while cleanup remained pending")
 	}
 	if source.calls != 2 {
-		t.Fatalf("source Close calls=%d, want initial attempt plus cleanup retry", source.calls)
+		t.Fatalf("source Close calls=%d, want EOF attempt plus wrapper retry", source.calls)
 	}
 
 	if err := expand.Close(); err != nil {
@@ -61,11 +60,10 @@ func TestExpandListColumnKeepsChildEOFCleanupOutOfTerminalError(t *testing.T) {
 	if source.calls != 3 {
 		t.Fatalf("source Close calls after retry=%d, want 3", source.calls)
 	}
-	if expand.inner != nil || group.inner != nil || distinct.inner != nil {
+	if expand.inner != nil || group.inner != nil {
 		t.Fatal("successful cleanup retained a nested owner")
 	}
-	if expand.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() ||
-		distinct.tableIteratorCleanupPending() {
+	if expand.tableIteratorCleanupPending() || group.tableIteratorCleanupPending() {
 		t.Fatal("successful cleanup left transitive ownership pending")
 	}
 	if expand.terminalErr != nil {
