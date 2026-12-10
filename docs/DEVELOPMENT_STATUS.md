@@ -1283,3 +1283,9 @@ Validation pending: regression committed; GitHub Actions has not yet reported a 
 Added a cross-operator lifecycle regression for a streaming Join whose left/probe iterator is a local streaming Group. The test injects a retained-byte ledger mismatch, then verifies Join.Close preserves the Group child while Group's reservation refund is pending. After repairing the ledger, a second Join.Close must complete the refund, detach the child, leave zero charged bytes, and avoid replaying the already-completed source Close.
 
 The previous Actions run (48494507836) reported all jobs failed, but its downloadable job logs were no longer available and the job-step endpoint returned no step details. The failure cause therefore remains undiagnosed; no test pass is claimed for P10-2006 or P10-2007.
+
+## P10-2008 — Multi-owner Join → Group → Distinct cleanup retry
+
+Added a nested cleanup regression with two independent retained-byte reservations: one owned by the Group child and one by the outer streaming Join. The test corrupts the aggregate ledger so both refunds fail during the first root Close, verifies both reservation tokens remain reachable and the completed Distinct/source cleanup is detached exactly once, then repairs the ledger and retries from Join. The retry must release both owners, clear the transitive cleanup-pending state, and leave the context byte count at zero.
+
+Validation pending: regression committed; GitHub Actions job logs for the prior runs were unavailable (GitHub returned BlobNotFound), so their failure causes remain undiagnosed. No local Go test/race/vet/fuzz pass is claimed.
