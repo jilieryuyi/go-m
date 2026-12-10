@@ -492,6 +492,12 @@ func TestFilterTableIteratorsObserveCancellationAfterClose(t *testing.T) {
 		{name: "fused filter", newIterator: func(inner TableRowIterator) TableRowIterator {
 			return &fusedFilterTableIterator{inner: inner}
 		}},
+		{name: "expand list", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &expandListColumnIterator{inner: inner}
+		}},
+		{name: "expand table", newIterator: func(inner TableRowIterator) TableRowIterator {
+			return &expandTableColumnIterator{outer: inner}
+		}},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
