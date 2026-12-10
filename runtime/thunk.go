@@ -21,6 +21,7 @@ var (
 	ErrEvaluationRowLimit = errors.New("evaluation row budget exceeded")
 	ErrEvaluationByteLimit = errors.New("evaluation byte budget exceeded")
 	ErrEvaluationDepthLimit = errors.New("evaluation depth limit exceeded")
+	ErrEvaluationWorkLimit = errors.New("evaluation work budget exceeded")
 )
 
 // DefaultEvaluationRowLimit bounds row traversal and materialization across one evaluation.
@@ -28,6 +29,7 @@ const (
 	DefaultEvaluationRowLimit int64 = 1_000_000
 	DefaultEvaluationByteLimit int64 = 64 << 20
 	DefaultEvaluationDepthLimit int = 512
+	DefaultEvaluationWorkLimit int64 = 10_000_000
 )
 
 type thunkState uint8
@@ -50,6 +52,8 @@ type EvaluationContext struct {
 	rowsUsed    int64
 	maxBytes    int64
 	bytesUsed   int64
+	maxWork     int64
+	workUsed    int64
 	maxDepth    int
 	depth       int
 	postCancellationDeferrals int
@@ -104,6 +108,7 @@ func NewEvaluationContextWithExecutionLimits(hostContext context.Context, maxRow
 		hostContext: hostContext,
 		maxRows:     maxRows,
 		maxBytes:    maxBytes,
+		maxWork:     DefaultEvaluationWorkLimit,
 		maxDepth:    maxDepth,
 	}
 }
@@ -150,6 +155,41 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 	}
 	if rows > 0 { c.rowsUsed += rows }
 	if bytes > 0 { c.bytesUsed += bytes }
+	return nil
+}
+
+// WorkConsumed reports the computational work units reserved by this evaluation.
+func (c *EvaluationContext) WorkConsumed() int64 {
+	if c == nil { return 0 }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.workUsed
+}
+
+// consumeWorkAndBytes atomically reserves estimated CPU work and scratch memory.
+// Failed reservations leave both counters unchanged.
+func (c *EvaluationContext) consumeWorkAndBytes(work, bytes int64) error {
+	if work < 0 || bytes < 0 { return fmt.Errorf("negative evaluation resource reservation") }
+	if work == 0 && bytes == 0 { return nil }
+	if c == nil {
+		if work > 0 { return ErrEvaluationWorkLimit }
+		return ErrEvaluationByteLimit
+	}
+	if err := c.HostContext().Err(); err != nil { return err }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	workLimit := c.maxWork
+	if workLimit <= 0 { workLimit = DefaultEvaluationWorkLimit }
+	byteLimit := c.maxBytes
+	if byteLimit <= 0 { byteLimit = DefaultEvaluationByteLimit }
+	if work > workLimit-c.workUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationWorkLimit, workLimit, c.workUsed, work)
+	}
+	if bytes > byteLimit-c.bytesUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, c.bytesUsed, bytes)
+	}
+	c.workUsed += work
+	c.bytesUsed += bytes
 	return nil
 }
 
