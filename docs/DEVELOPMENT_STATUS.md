@@ -1534,3 +1534,8 @@ Runtime List inference now uses `mergeInferredTypesWithContext` instead of calli
 ## P10-2081 — Computational work budgets for type composition
 
 `EvaluationContext` now tracks a separate cumulative work budget alongside row and byte limits. Runtime structural type merges reserve estimated work and scratch bytes atomically before semantic composition. Work estimates account for visited type nodes, field/parameter slots, and logarithmic sorting cost for wide records. Existing constructors retain compatibility and use a safe default; callers may set a custom work limit with `NewEvaluationContextWithExecutionLimitsAndWork`. Tests cover atomic rejection, nested graphs, wide Records, and cyclic graphs.
+
+
+## P10-2082 — Bound the type-merge estimator itself
+
+The structural merge resource estimator now charges its own scratch storage, pointer index entries, work-stack pushes, and descriptor visits incrementally before allocating or traversing. Estimator costs remain charged if a later stage fails because those costs have already occurred. The semantic merge's estimated work and bytes are still reserved atomically as a separate stage. Tests cover combined exact-budget execution and a work limit that allows estimation but rejects semantic composition.
