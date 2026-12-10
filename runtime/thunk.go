@@ -91,25 +91,21 @@ func NewEvaluationContextWithLimits(hostContext context.Context, maxRows, maxByt
 // shared row, byte, and nested-evaluation budgets. Non-positive limits select
 // their respective safe defaults.
 func NewEvaluationContextWithExecutionLimits(hostContext context.Context, maxRows, maxBytes int64, maxDepth int) *EvaluationContext {
-	if hostContext == nil {
-		hostContext = context.Background()
-	}
-	if maxRows <= 0 {
-		maxRows = DefaultEvaluationRowLimit
-	}
-	if maxBytes <= 0 {
-		maxBytes = DefaultEvaluationByteLimit
-	}
-	if maxDepth <= 0 {
-		maxDepth = DefaultEvaluationDepthLimit
-	}
+	return NewEvaluationContextWithExecutionLimitsAndWork(hostContext, maxRows, maxBytes, maxDepth, DefaultEvaluationWorkLimit)
+}
+
+// NewEvaluationContextWithExecutionLimitsAndWork creates an evaluation context
+// with explicit row, byte, depth, and computational-work budgets. Non-positive
+// limits select their respective safe defaults.
+func NewEvaluationContextWithExecutionLimitsAndWork(hostContext context.Context, maxRows, maxBytes int64, maxDepth int, maxWork int64) *EvaluationContext {
+	if hostContext == nil { hostContext = context.Background() }
+	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
+	if maxBytes <= 0 { maxBytes = DefaultEvaluationByteLimit }
+	if maxDepth <= 0 { maxDepth = DefaultEvaluationDepthLimit }
+	if maxWork <= 0 { maxWork = DefaultEvaluationWorkLimit }
 	return &EvaluationContext{
-		active:      make(map[*Thunk]bool),
-		hostContext: hostContext,
-		maxRows:     maxRows,
-		maxBytes:    maxBytes,
-		maxWork:     DefaultEvaluationWorkLimit,
-		maxDepth:    maxDepth,
+		active: make(map[*Thunk]bool), hostContext: hostContext,
+		maxRows: maxRows, maxBytes: maxBytes, maxWork: maxWork, maxDepth: maxDepth,
 	}
 }
 
@@ -156,6 +152,15 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 	if rows > 0 { c.rowsUsed += rows }
 	if bytes > 0 { c.bytesUsed += bytes }
 	return nil
+}
+
+// WorkLimit reports the maximum computational work units for this evaluation.
+func (c *EvaluationContext) WorkLimit() int64 {
+	if c == nil { return DefaultEvaluationWorkLimit }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.maxWork <= 0 { return DefaultEvaluationWorkLimit }
+	return c.maxWork
 }
 
 // WorkConsumed reports the computational work units reserved by this evaluation.
