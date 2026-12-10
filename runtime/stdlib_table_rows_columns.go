@@ -19,23 +19,21 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	// type graphs. Charge this temporary snapshot independently from the
 	// output rows, and release it when conversion finishes.
 	staging := newRetainedByteReservation(ctx)
+	var reservation *retainedByteReservation
 	defer func() {
 		releaseReservationAndJoin(staging, "Table.ToRows schema staging release", &resultErr)
-		if resultErr != nil { result = Value{} }
+		if resultErr != nil {
+			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToRows output reservation release", &resultErr) }
+			result = Value{}
+		} else if reservation != nil {
+			reservation.Detach()
+		}
 	}()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToRows input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 
-	reservation := newRetainedByteReservation(ctx)
-	defer func() {
-		if resultErr != nil {
-			releaseReservationAndJoin(reservation, "Table.ToRows output reservation release", &resultErr)
-			result = Value{}
-		} else {
-			reservation.Detach()
-		}
-	}()
+	reservation = newRetainedByteReservation(ctx)
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
 	defer func() {
@@ -133,23 +131,21 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	table, _ := args[0].Table()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	staging := newRetainedByteReservation(ctx)
+	var reservation *retainedByteReservation
 	defer func() {
 		releaseReservationAndJoin(staging, "Table.ToColumns schema staging release", &resultErr)
-		if resultErr != nil { result = Value{} }
+		if resultErr != nil {
+			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToColumns output reservation release", &resultErr) }
+			result = Value{}
+		} else if reservation != nil {
+			reservation.Detach()
+		}
 	}()
 	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToColumns input schema snapshot"); err != nil { return Value{}, err }
 	columns := table.Columns()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 
-	reservation := newRetainedByteReservation(ctx)
-	defer func() {
-		if resultErr != nil {
-			releaseReservationAndJoin(reservation, "Table.ToColumns output reservation release", &resultErr)
-			result = Value{}
-		} else {
-			reservation.Detach()
-		}
-	}()
+	reservation = newRetainedByteReservation(ctx)
 	// A plain materialized table has an exact row count. Reserve both the
 	// outer column-list slots and all retained cell slots atomically, then
 	// allocate exact-capacity inner slices. This avoids append's geometric
