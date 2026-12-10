@@ -2103,7 +2103,7 @@ func (t *Table) SelectColumns(names []string) (*Table, error) {
 	return t.SelectColumnsWithContext(NewEvaluationContext(), names)
 }
 
-func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []string) (*Table, error) {
+func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []string) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
@@ -2184,7 +2184,14 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	}
 	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot select zero columns from a non-empty table") }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "SelectColumns"); err != nil { return nil, err }
+	workingSet := newTableWorkingSet(context)
+	defer func() {
+		if cleanupErr := workingSet.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.SelectColumns working-set release: %w", cleanupErr))
+			result = nil
+		}
+	}()
+	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "SelectColumns"); err != nil { return nil, err }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -2229,7 +2236,7 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 
 // reserveTableProjectionWorkingSet charges the detached row/field vectors
 // used by eager schema projection operators before those vectors are allocated.
-func reserveTableProjectionWorkingSet(context *EvaluationContext, rowCount, columnCount int, operation string) error {
+func reserveTableProjectionWorkingSet(workingSet *tableWorkingSet, rowCount, columnCount int, operation string) error {
 	const maxInt64 = int64(^uint64(0) >> 1)
 	rows, columns := int64(rowCount), int64(columnCount)
 	if columns > maxInt64/48 {
@@ -2244,7 +2251,7 @@ func reserveTableProjectionWorkingSet(context *EvaluationContext, rowCount, colu
 		return fmt.Errorf("Table.%s working-set size overflow", operation)
 	}
 	bytes := columnBytes + rows*perRow
-	if err := context.consumeBytes(bytes); err != nil {
+	if err := workingSet.Reserve(bytes); err != nil {
 		return fmt.Errorf("Table.%s working set: %w", operation, err)
 	}
 	return nil
