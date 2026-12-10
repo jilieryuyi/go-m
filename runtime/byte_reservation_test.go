@@ -360,3 +360,62 @@ func TestRetainedByteReservationTransferRollsBackDestinationWhenSourceRefundFail
 		t.Fatalf("destination usage after Release = %d, want 0", got)
 	}
 }
+
+
+func TestRetainedByteReservationOppositeTransfersAreDeadlockFreeAndConserved(t *testing.T) {
+	const rounds = 128
+	for round := 0; round < rounds; round++ {
+		left := NewEvaluationContextWithLimits(nil, 10, 128)
+		right := NewEvaluationContextWithLimits(nil, 10, 128)
+		leftOwner := newRetainedByteReservation(left)
+		rightOwner := newRetainedByteReservation(right)
+		if err := leftOwner.Reserve(64); err != nil {
+			t.Fatalf("round %d left Reserve: %v", round, err)
+		}
+		if err := rightOwner.Reserve(64); err != nil {
+			t.Fatalf("round %d right Reserve: %v", round, err)
+		}
+
+		start := make(chan struct{})
+		errs := make(chan error, 2)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- leftOwner.Transfer(right)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- rightOwner.Transfer(left)
+		}()
+		close(start)
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("round %d opposite Transfer: %v", round, err)
+			}
+		}
+
+		if got := left.BytesConsumed(); got != 128 {
+			t.Fatalf("round %d left usage = %d, want 128", round, got)
+		}
+		if got := right.BytesConsumed(); got != 128 {
+			t.Fatalf("round %d right usage = %d, want 128", round, got)
+		}
+		if err := leftOwner.Release(); err != nil {
+			t.Fatalf("round %d release left owner: %v", round, err)
+		}
+		if err := rightOwner.Release(); err != nil {
+			t.Fatalf("round %d release right owner: %v", round, err)
+		}
+		if got := left.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d left usage after release = %d, want 0", round, got)
+		}
+		if got := right.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d right usage after release = %d, want 0", round, got)
+		}
+	}
+}
