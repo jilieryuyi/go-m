@@ -1529,3 +1529,8 @@ Regression tests cover outer pre-allocation rejection, nested reservation reject
 ## P10-2080 — Budget structural type merges during runtime inference
 
 Runtime List inference now uses `mergeInferredTypesWithContext` instead of calling the context-free semantic merge directly. The helper iteratively estimates the two input type graphs, including record fields, function parameters and pointer-backed nested edges, reserves scratch bytes before composition, and checks cancellation. Pointer identity tracking bounds accounting for cyclic type graphs. The semantic package's merge rules are unchanged. Regression tests cover pre-merge budget rejection, exact-budget nested graph merging, and cyclic graph accounting. Local Go test/race/vet execution remains unavailable; CI results still lack actionable runner step logs.
+
+
+## P10-2081 — Computational work budgets for type composition
+
+`EvaluationContext` now tracks a separate cumulative work budget alongside row and byte limits. Runtime structural type merges reserve estimated work and scratch bytes atomically before semantic composition. Work estimates account for visited type nodes, field/parameter slots, and logarithmic sorting cost for wide records. Existing constructors retain compatibility and use a safe default; callers may set a custom work limit with `NewEvaluationContextWithExecutionLimitsAndWork`. Tests cover atomic rejection, nested graphs, wide Records, and cyclic graphs.
