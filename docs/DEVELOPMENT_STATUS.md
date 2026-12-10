@@ -1524,3 +1524,8 @@ Regression tests cover outer pre-allocation rejection, nested reservation reject
 ## P10-2079 — Account for Type.ForFunction output signature allocation
 
 `Type.ForFunction` now charges its second-stage `[]semantic.FunctionTypeParameter` allocation before building the output signature. This closes a budget gap after `typeDescriptorFields` has already charged the descriptor's temporary TypeField slice and lookup maps. Parameter copying also observes host cancellation. Regression tests cover rejection at the second reservation boundary and successful signature construction within the exact 96-byte budget for one parameter. Local Go test/race/vet execution remains unavailable; CI evidence is pending actionable step logs.
+
+
+## P10-2080 — Budget structural type merges during runtime inference
+
+Runtime List inference now uses `mergeInferredTypesWithContext` instead of calling the context-free semantic merge directly. The helper iteratively estimates the two input type graphs, including record fields, function parameters and pointer-backed nested edges, reserves scratch bytes before composition, and checks cancellation. Pointer identity tracking bounds accounting for cyclic type graphs. The semantic package's merge rules are unchanged. Regression tests cover pre-merge budget rejection, exact-budget nested graph merging, and cyclic graph accounting. Local Go test/race/vet execution remains unavailable; CI results still lack actionable runner step logs.
