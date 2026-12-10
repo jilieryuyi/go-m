@@ -6008,3 +6008,8 @@ Table.ReplaceValue now snapshots old/new values rather than retaining a mutable 
 
 Table.RemoveRowsLazyWithContext and Table.Schema now use the shared cleanup-and-invalidate contract. Added RemoveRows staging budget tests. This is resource-lifecycle correctness work, not a feature-coverage milestone. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)**. No local validation pass is claimed.
 
+
+
+## P10-1950 — Iterator working-set lifecycle
+
+Fixed the fused Project/Filter iterator's ignored working-set cleanup error. The iterator now owns the reservation across calls and retries cleanup before consuming another source row. This improves resource-lifecycle reliability, not broad language feature coverage. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)** until feature conformance is measured systematically.
