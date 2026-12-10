@@ -574,3 +574,70 @@ func TestValueEqualityCloseDetachesCompletedPeerBeforeRetryingPendingCursor(t *t
 		t.Fatalf("reservation after cleanup retry = %#v, bytes=%d, want nil/0", state.pendingReservation, origin.BytesConsumed())
 	}
 }
+
+type equalityPersistentCleanupFailureIterator struct {
+	closeCalls int
+	cause error
+}
+
+func (it *equalityPersistentCleanupFailureIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *equalityPersistentCleanupFailureIterator) Close() error {
+	it.closeCalls++
+	return errors.Join(it.cause, errors.New("retry cleanup diagnostic"))
+}
+
+func (it *equalityPersistentCleanupFailureIterator) tableIteratorCleanupPending() bool {
+	return true
+}
+
+func countEqualityErrorCause(err, target error) int {
+	if err == nil {
+		return 0
+	}
+	if many, ok := err.(interface{ Unwrap() []error }); ok {
+		count := 0
+		for _, child := range many.Unwrap() {
+			count += countEqualityErrorCause(child, target)
+		}
+		return count
+	}
+	if one, ok := err.(interface{ Unwrap() error }); ok {
+		if err == target {
+			return 1
+		}
+		return countEqualityErrorCause(one.Unwrap(), target)
+	}
+	if err == target {
+		return 1
+	}
+	return 0
+}
+
+// P10-2063: terminal cleanup retries must not grow the error tree by joining
+// the same underlying failure on every Next call.
+func TestValueEqualityTerminalCleanupRetryDeduplicatesErrorCauses(t *testing.T) {
+	cause := errors.New("persistent cursor cleanup failure")
+	iterator := &equalityPersistentCleanupFailureIterator{cause: cause}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: iterator}},
+		terminalErr: cause,
+		done: true,
+	}
+	ctx := NewEvaluationContext()
+
+	for attempt := 1; attempt <= 5; attempt++ {
+		_, err := state.Next(ctx)
+		if !errors.Is(err, cause) {
+			t.Fatalf("Next attempt %d error = %v, want cause %v", attempt, err, cause)
+		}
+		if got := countEqualityErrorCause(state.terminalErr, cause); got != 1 {
+			t.Fatalf("terminal error contains cause %d times after attempt %d, want exactly once: %v", got, attempt, state.terminalErr)
+		}
+	}
+	if iterator.closeCalls != 5 {
+		t.Fatalf("cleanup retry calls = %d, want 5", iterator.closeCalls)
+	}
+}
