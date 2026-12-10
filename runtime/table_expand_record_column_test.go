@@ -387,3 +387,64 @@ func TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion(t
 		t.Fatalf("nested field thunk reran during retry = %d, want 1", fieldCalls)
 	}
 }
+
+
+func TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	fieldCalls := 0
+	payload := lazyRecordValue([]LazyRecordField{
+		{Name: "value", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			fieldCalls++
+			// Generic transform owner (64) + ExpandRecord scratch (48) +
+			// two outer slots (48) + one selected slot (24) + two output
+			// slots (48) = 232 bytes.
+			if !eval.releaseBytes(232) {
+				return Value{}, errors.New("could not inject ExpandRecordColumn refund failure")
+			}
+			return NumberFromInt64(73), nil
+		})},
+	})
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(5)},
+		RecordField{Name: "payload", Value: payload},
+	)
+	source := &expandListFailureRowIterator{row: row}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	resultValue, err := tableExpandRecordColumn([]Value{
+		TableValue(table), TextValue("payload"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, ok := resultValue.Table()
+	if !ok { t.Fatal("ExpandRecordColumn did not return a table") }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	if row, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") {
+		t.Fatalf("first Next=(%v,%t,%v), want working-set refund failure", row, ok, err)
+	}
+	if fieldCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("field evaluations=%d source reads=%d, want 1/1", fieldCalls, source.nextCalls)
+	}
+
+	if err := ctx.consumeBytes(232); err != nil {
+		t.Fatalf("repair aggregate ledger: %v", err)
+	}
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(%v,%t,%v), want retained expanded row", row, ok, err)
+	}
+	value, found, err := row.FieldWithContext("value", ctx)
+	if err != nil || !found || value.String() != "73" {
+		t.Fatalf("expanded value=%v found=%t err=%v, want 73", value, found, err)
+	}
+	if fieldCalls != 1 || source.nextCalls != 1 {
+		t.Fatalf("after retry field evaluations=%d source reads=%d, want 1/1", fieldCalls, source.nextCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after recovered row=%d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+}
