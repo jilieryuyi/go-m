@@ -254,7 +254,13 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 				var childCloseErr error
 				closeErr := closeTableIteratorOnce(&it.current, &childClosed, &childCloseErr)
 				if closeErr != nil {
-					return Value{}, false, it.finish(fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr))
+					// This is an EOF cleanup failure, not an execution failure. Close
+					// retries the child once and keeps ownership if cleanup is still pending;
+					// a later explicit Close can complete the same obligation.
+					return Value{}, false, errors.Join(
+						fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr),
+						it.Close(),
+					)
 				}
 				// The input iterator is now fully detached. Drop the consumed
 				// Table instead of retaining earlier inputs until final EOF.
