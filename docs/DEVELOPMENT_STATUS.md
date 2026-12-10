@@ -7,7 +7,7 @@ Added `runtime/evaluator_value_equality_generator_table_chain_test.go` with `Tes
 The test builds two levels of generated Lists whose leaf values are independent lazy Tables. The left Table iterator cancels the host context after yielding its first row; the right iterator observes cancellation before yielding. A fresh EvaluationContext resumes the same Equality state.
 
 Assertions cover:
-- Both outer and inner generator callbacks execute once per requested index (one value plus one EOF probe per side); successful generated values are not recomputed after cancellation.
+- Both outer and inner generator callbacks execute once per requested index: index 0 before cancellation, then one index-1 EOF probe after resume; successful generated values are not recomputed after cancellation.
 - Both Table cursors remain owned during transient cancellation.
 - The already-buffered left row is not read again on resume.
 - Both Table cursors close exactly once at successful completion.
