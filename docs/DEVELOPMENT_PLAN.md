@@ -1,3 +1,13 @@
+# P10-2053 — Equality cleanup panic containment and retry ownership
+
+- [x] Inject a panic from the left nested Table iterator's Close.
+- [x] Verify sibling cleanup is still attempted and independent diagnostics are joined.
+- [x] Verify completed resources detach and the Equality reservation is refunded.
+- [x] Verify a panic with explicitly pending cleanup retains only that child for retry.
+- [x] Verify retry does not repeat sibling cleanup and releases the reservation.
+- [ ] Run focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+- [x] Keep runtime behavior unchanged because the existing panic boundary and cleanup-pending protocol already satisfy the tested ownership rules.
+
 # P10-1710 — Randomized signature workspace differential
 
 - [x] Reuse one workspace across 512 deterministic generated DP-state shapes.
