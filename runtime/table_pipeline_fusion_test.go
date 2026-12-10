@@ -312,3 +312,70 @@ func TestFusedDistinctClosePreservesIndependentOperationAndChildCauses(t *testin
 		})
 	}
 }
+
+
+// P10-2015 ensures fail() does not hide a retryable child Close error.
+// The operation error and cleanup error must both remain discoverable, while
+// the child remains owned until a later Close successfully releases it.
+func TestFusedDistinctFailurePreservesRetryableChildCleanupError(t *testing.T) {
+	operationErr := errors.New("P10-2015 fused operation failure")
+	childErr := errors.New("P10-2015 fused child cleanup failure")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+		fail func(TableRowIterator, error) error
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{inner: child}
+			},
+			fail: func(iterator TableRowIterator, err error) error {
+				return iterator.(*filterProjectDistinctTableIterator).fail(err)
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(child TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{inner: child}
+			},
+			fail: func(iterator TableRowIterator, err error) error {
+				return iterator.(*filterThenProjectDistinctTableIterator).fail(err)
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p1988FusionRetryCloseIterator{failures: 1, cause: childErr}
+			iterator := builder.build(child)
+			got := builder.fail(iterator, operationErr)
+			for _, cause := range []error{operationErr, childErr} {
+				if !errors.Is(got, cause) {
+					t.Fatalf("failure=%v, missing cause %v", got, cause)
+				}
+				if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+					t.Fatalf("cause %q appears %d times: %v", cause, count, got)
+				}
+			}
+			state := iterator.(tableIteratorCleanupState)
+			if !state.tableIteratorCleanupPending() {
+				t.Fatal("failed child cleanup lost ownership")
+			}
+			if child.calls != 1 {
+				t.Fatalf("child Close calls=%d, want 1", child.calls)
+			}
+			if retryErr := iterator.Close(); !errors.Is(retryErr, operationErr) {
+				t.Fatalf("retry Close=%v, want preserved operation error", retryErr)
+			}
+			if errors.Is(retryErr, childErr) {
+				t.Fatalf("successful retry retained transient child error: %v", retryErr)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("successful retry retained child ownership")
+			}
+			if child.calls != 2 {
+				t.Fatalf("child Close calls=%d, want 2", child.calls)
+			}
+		})
+	}
+}
