@@ -319,3 +319,19 @@ func TestInferredTypeMergeEstimatorStopsAtWorkBudget(t *testing.T) {
 		t.Fatalf("estimator charged %d work, want exactly one visited node", got)
 	}
 }
+
+
+func TestInferRuntimeValueTypeAccumulatesHeterogeneousMergeBudget(t *testing.T) {
+	values := make([]Value, 0, 12)
+	for i := 0; i < 6; i++ {
+		values = append(values, NumberFromInt64(int64(i)), TextValue(fmt.Sprintf("v%d", i)))
+	}
+	ctx := NewEvaluationContextWithExecutionLimitsAndWork(nil, 32, 1<<20, 32, 12)
+	_, err := inferRuntimeValueType(ListValue(values...), ctx, 0)
+	if !errors.Is(err, ErrEvaluationWorkLimit) {
+		t.Fatalf("heterogeneous inference error = %v, want cumulative work-limit failure", err)
+	}
+	if got := ctx.WorkConsumed(); got != 12 {
+		t.Fatalf("work consumed = %d, want cumulative budget exhausted at 12", got)
+	}
+}
