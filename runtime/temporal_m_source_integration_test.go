@@ -69,12 +69,12 @@ func TestTemporalCustomFormatOptionalFractionAndZoneDesignator(t *testing.T) {
 	tests := []struct { name, source, want string }{
 		{
 			"optional fraction and UTC designator",
-			`DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45.123]), "H:mm:ss.FFF K")`,
+			`DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45.123, ZoneHours = 0, ZoneMinutes = 0]), "H:mm:ss.FFF K")`,
 			"12:30:45.123 Z",
 		},
 		{
 			"zero optional fraction removes decimal point",
-			`DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45]), "H:mm:ss.FFF K")`,
+			`DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45, ZoneHours = 0, ZoneMinutes = 0]), "H:mm:ss.FFF K")`,
 			"12:30:45 Z",
 		},
 		{
