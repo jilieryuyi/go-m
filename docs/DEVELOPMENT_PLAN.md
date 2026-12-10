@@ -2573,3 +2573,8 @@ Added a cross-wrapper fault-injection regression for ordinary Distinct, Project�
 ## P10-1963 — Concurrent retained-budget handoff stress coverage
 
 Added a 32-destination concurrent handoff regression for retainedByteReservation. All goroutines transfer the same token to distinct EvaluationContexts concurrently. The test asserts that every transfer succeeds, exactly one final context owns the complete retained balance, all prior contexts are fully refunded, and a final Release clears the last owner. This complements the existing concurrent Transfer/Release race test by exercising Transfer/Transfer serialization and multi-hop ownership, which is the synchronization primitive used by Distinct retries across consumer contexts. Execution remains pending CI.
+
+
+## P10-1964 — Rejected and successful reservation handoffs racing
+
+Extended retained-byte reservation concurrency coverage with 64 rounds in which one goroutine attempts a valid context handoff while another attempts a handoff to a destination whose byte limit is one byte below the reservation. The valid handoff must succeed regardless of lock acquisition order; the undersized handoff must return ErrEvaluationByteLimit without changing ownership or leaking a speculative charge. The test then releases the token and verifies every context returns to zero. This specifically exercises failure atomicity under contention, complementing concurrent multi-destination successful handoffs and the Transfer/Release race test. CI execution remains pending.
