@@ -535,3 +535,70 @@ func TestValueEqualityCloseAbandonsCanceledNestedTableComparison(t *testing.T) {
 		t.Fatalf("bytes after repeated Close = %d, want 0", got)
 	}
 }
+
+
+// P10-2049: exercise the abandonment path when the Table cursor is owned by
+// a deeper frame beneath one or more List equality frames.
+func TestValueEqualityCloseAbandonsListTableListNesting(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(29)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leftIterator := &equalityCancelOnFirstRowIterator{row: row, cancel: cancel}
+	rightIterator := &equalityContextAwareIterator{row: row}
+	leftTable, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return leftIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightTable, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return rightIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The nested list forces the Table iterators to be owned by a child
+	// equality frame rather than the root comparison frame.
+	left := ListValue(ListValue(TableValue(leftTable)))
+	right := ListValue(ListValue(TableValue(rightTable)))
+	state := newValueEqualityState(left, right)
+	ctx := NewEvaluationContextWithContext(host)
+
+	if equal, err := state.Next(ctx); equal || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
+	}
+	if leftIterator.closed || rightIterator.closed {
+		t.Fatal("nested Table cursors were closed before the owner abandoned the comparison")
+	}
+	if len(state.pending) < 3 {
+		t.Fatalf("pending equality depth = %d, want root, nested List, and Table frames", len(state.pending))
+	}
+	if state.pendingReservation == nil || state.pendingReservation.Bytes() == 0 {
+		t.Fatal("nested comparison did not retain its frame reservation")
+	}
+
+	if err := state.Close(); err != nil {
+		t.Fatalf("Close nested comparison: %v", err)
+	}
+	if !leftIterator.closed || !rightIterator.closed {
+		t.Fatalf("nested cursor close state: left=%t right=%t, want both closed",
+			leftIterator.closed, rightIterator.closed)
+	}
+	if state.pending != nil || state.pendingReservation != nil {
+		t.Fatal("Close retained nested equality frames or reservation")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after nested abandonment = %d, want 0", got)
+	}
+	if err := state.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated nested Close = %d, want 0", got)
+	}
+}
