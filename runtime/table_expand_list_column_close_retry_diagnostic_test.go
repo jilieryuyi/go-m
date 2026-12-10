@@ -76,3 +76,40 @@ func TestExpandListColumnClearsTransientChildCloseDiagnostic(t *testing.T) {
 		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
 	}
 }
+
+type p2011ExpandListHistoricalChild struct {
+	calls int
+	failure error
+}
+
+func (it *p2011ExpandListHistoricalChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p2011ExpandListHistoricalChild) Close() error {
+	it.calls++
+	return it.failure
+}
+
+func (it *p2011ExpandListHistoricalChild) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func TestExpandListColumnPreservesDiagnosticFromAlreadyCleanChild(t *testing.T) {
+	failure := errors.New("P10-2011 historical child close diagnostic")
+	child := &p2011ExpandListHistoricalChild{failure: failure}
+	iterator := &expandListColumnIterator{inner: child}
+
+	if err := iterator.Close(); !errors.Is(err, failure) {
+		t.Fatalf("first Close=%v, want historical diagnostic", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("ExpandList retained child after it reported cleanup complete")
+	}
+	if err := iterator.Close(); !errors.Is(err, failure) {
+		t.Fatalf("second Close=%v, want preserved historical diagnostic", err)
+	}
+	if child.calls != 1 {
+		t.Fatalf("historical child Close calls=%d, want exactly 1", child.calls)
+	}
+}
