@@ -11,10 +11,10 @@ func temporalFormatLayout(format string, kind TemporalKind) string {
 	tokens := []struct{ token, layout string }{
 		{"yyyy", "2006"}, {"yyy", "2006"}, {"yy", "06"}, {"y", "\x01YEAR\x02"},
 		{"MMMM", "January"}, {"MMM", "Jan"}, {"MM", "01"}, {"M", "1"},
-		{"dd", "02"}, {"d", "2"},
+		{"dddd", "Monday"}, {"ddd", "Mon"}, {"dd", "02"}, {"d", "2"},
 		{"HH", "15"}, {"H", "\x01HOUR24\x02"},
 		{"hh", "03"}, {"h", "\x01HOUR12\x02"},
-		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"},
+		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"}, {"tt", "PM"}, {"t", "\x01DESIGNATOR\x02"},
 		{"fffffff", "0000000"}, {"ffffff", "000000"}, {"fffff", "00000"}, {"ffff", "0000"}, {"fff", "000"}, {"ff", "00"}, {"f", "0"},
 		{"FFFFFFF", "9999999"}, {"FFFFFF", "999999"}, {"FFFFF", "99999"}, {"FFFF", "9999"}, {"FFF", "999"}, {"FF", "99"}, {"F", "9"},
 		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", "\x01ZONEKIND\x02"},
@@ -45,6 +45,26 @@ func temporalFormatLayout(format string, kind TemporalKind) string {
 		if !matched { b.WriteByte(format[i]); i++ }
 	}
 	return b.String()
+}
+
+func localizeTemporalNames(value, culture string) string {
+	monthsEN := []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
+	monthsDE := []string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
+	monthsFR := []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
+	weekEN := []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+	weekDE := []string{"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"}
+	weekFR := []string{"lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"}
+	months, weeks := monthsDE, weekDE
+	if culture == "fr" { months, weeks = monthsFR, weekFR }
+	for i := range monthsEN {
+		value = strings.ReplaceAll(value, monthsEN[i], months[i])
+		value = strings.ReplaceAll(value, monthsEN[i][:3], months[i][:min(3, len(months[i]))])
+	}
+	for i := range weekEN {
+		value = strings.ReplaceAll(value, weekEN[i], weeks[i])
+		value = strings.ReplaceAll(value, weekEN[i][:3], weeks[i][:min(3, len(weeks[i]))])
+	}
+	return value
 }
 
 func formatTemporal(value Temporal, format, culture string) (string, error) {
@@ -81,6 +101,25 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 		if offset == 0 { zoneKind = "Z" } else { zoneKind = t.Format("-07:00") }
 	}
 	formatted = strings.ReplaceAll(formatted, "\x01ZONEKIND\x02", zoneKind)
+	am, pm := "AM", "PM"
+	normalizedCulture := strings.ToLower(strings.ReplaceAll(culture, "_", "-"))
+	switch normalizedCulture {
+	case "de", "de-de":
+		am, pm = "vorm.", "nachm."
+	}
+	if t.Hour() < 12 {
+		formatted = strings.ReplaceAll(formatted, "PM", am)
+	} else {
+		formatted = strings.ReplaceAll(formatted, "PM", pm)
+	}
+	designator := pm
+	if t.Hour() < 12 { designator = am }
+	formatted = strings.ReplaceAll(formatted, "\x01DESIGNATOR\x02", string([]rune(designator)[0]))
+	if normalizedCulture == "de" || normalizedCulture == "de-de" {
+		formatted = localizeTemporalNames(formatted, "de")
+	} else if normalizedCulture == "fr" || normalizedCulture == "fr-fr" {
+		formatted = localizeTemporalNames(formatted, "fr")
+	}
 	return formatted, nil
 }
 
