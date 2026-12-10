@@ -1232,3 +1232,61 @@ func TestSectionEnvironmentMemberAccessHandlesNilAndUnknownSections(t *testing.T
 		t.Fatalf("empty section GetMemberWithContext error = %v, want ErrUnknownBinding", err)
 	}
 }
+
+func TestSectionMemberFailuresCarryIdentityAndMemoize(t *testing.T) {
+	program, diagnostics := parser.Parse("section Broken; shared Value = Missing;")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse program: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatalf("section initialization must remain lazy: %v", err)
+	}
+
+	_, found, firstErr := value.FieldWithContext("Value", NewEvaluationContext())
+	if !found {
+		t.Fatalf("failed lazy field should remain present: %v", firstErr)
+	}
+	var memberErr *SectionMemberEvaluationError
+	if !errors.As(firstErr, &memberErr) {
+		t.Fatalf("first error = %T %v, want SectionMemberEvaluationError", firstErr, firstErr)
+	}
+	if memberErr.Section != "Broken" || memberErr.Member != "Value" {
+		t.Fatalf("member error identity = %q.%q, want Broken.Value", memberErr.Section, memberErr.Member)
+	}
+	if !errors.Is(firstErr, ErrUnknownBinding) {
+		t.Fatalf("member error does not preserve ErrUnknownBinding: %v", firstErr)
+	}
+
+	_, secondFound, secondErr := value.FieldWithContext("Value", NewEvaluationContext())
+	if !secondFound || secondErr != firstErr {
+		t.Fatalf("second lookup = found %v, err %v; want memoized error identity %v", secondFound, secondErr, firstErr)
+	}
+}
+
+func TestNestedSectionMemberFailuresRetainEveryMemberIdentity(t *testing.T) {
+	program, diagnostics := parser.Parse("section Alpha; shared Result = Beta!Value; section Beta; shared Value = Missing;")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse program: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alpha, ok := value.Field("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha section")
+	}
+	_, found, err := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if !found || !errors.Is(err, ErrUnknownBinding) {
+		t.Fatalf("Alpha.Result lookup = found %v, err %v; want wrapped unknown binding", found, err)
+	}
+	var outer *SectionMemberEvaluationError
+	if !errors.As(err, &outer) || outer.Section != "Alpha" || outer.Member != "Result" {
+		t.Fatalf("outer error = %#v, want Alpha.Result", outer)
+	}
+	inner, ok := outer.Err.(*SectionMemberEvaluationError)
+	if !ok || inner.Section != "Beta" || inner.Member != "Value" {
+		t.Fatalf("inner error = %#v, want Beta.Value", outer.Err)
+	}
+}
