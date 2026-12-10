@@ -543,7 +543,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 			// The completed output row is still returned by this Next call.
 			// Surface the cleanup failure on the next call, where Close can
 			// retry the retained token without losing the already-published row.
-			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("group completed reservation release: %w", cleanupErr))
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("%w: group completed reservation release: %w", ErrTableRetainedResourceCleanup, cleanupErr))
 		}
 	}
 	it.active = false
@@ -700,7 +700,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// This candidate joined the current group; its key vector was only
 		// needed for comparison and can now be refunded.
 		if it.candidateKeyBytes > 0 && it.retainedReservation != nil {
-			if releaseErr := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); releaseErr != nil { return Value{}, false, releaseErr }
+			if releaseErr := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); releaseErr != nil { return Value{}, false, fmt.Errorf("%w: group candidate key reservation release: %w", ErrTableRetainedResourceCleanup, releaseErr) }
 		}
 		it.candidateKeys = nil
 		it.candidateKeyBytes = 0
@@ -740,7 +740,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.retainedReservation = nil
 				it.reservationReleaseErr = nil
 			} else {
-				it.reservationReleaseErr = fmt.Errorf("group retained reservation release: %w", err)
+				it.reservationReleaseErr = appendTableIteratorCloseError(it.reservationReleaseErr, fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err))
 			}
 		}
 		if it.inner != nil {
