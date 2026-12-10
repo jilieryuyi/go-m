@@ -46,3 +46,46 @@ func TestEvaluatorClosurePreservesThunkContext(t *testing.T) {
 		t.Fatalf("recursive function dependency = %v, want ErrCyclicThunk", err)
 	}
 }
+
+func TestEvaluatorMetaOperatorMergesExistingMetadata(t *testing.T) {
+	value, err := evaluateSource(t, `"Mozart" meta [Rating = 5] meta [Tags = {"Classical"}, Rating = 6]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value.String() != `"Mozart"` {
+		t.Fatalf("metadata changed underlying value: %s", value)
+	}
+	metadata, ok := value.Metadata()
+	if !ok {
+		t.Fatal("metadata missing")
+	}
+	rating, found, err := metadata.FieldWithContext("Rating", NewEvaluationContext())
+	if err != nil || !found || rating.String() != "6" {
+		t.Fatalf("Rating = %v, %v, %v; want 6", rating, found, err)
+	}
+	tags, found, err := metadata.FieldWithContext("Tags", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("Tags = %v, %v, %v", tags, found, err)
+	}
+	items, err := tags.List()
+	if err != nil || len(items) != 1 || items[0].String() != `"Classical"` {
+		t.Fatalf("Tags items = %v, %v; want [Classical]", items, err)
+	}
+}
+
+func TestValueReplaceMetadataDoesNotMerge(t *testing.T) {
+	value, err := evaluateSource(t, `Value.ReplaceMetadata("Mozart" meta [Rating = 5], [Tags = {"Classical"}])`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, ok := value.Metadata()
+	if !ok {
+		t.Fatal("replacement metadata missing")
+	}
+	if _, found, err := metadata.FieldWithContext("Rating", NewEvaluationContext()); err != nil || found {
+		t.Fatalf("old Rating survived replacement: found=%v err=%v", found, err)
+	}
+	if _, found, err := metadata.FieldWithContext("Tags", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("replacement Tags missing: found=%v err=%v", found, err)
+	}
+}
