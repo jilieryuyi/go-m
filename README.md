@@ -1,4 +1,5 @@
 - [P10-2032 — Group nested equality cleanup retry](docs/P10-2032.md)
+- [P10-2033 — Propagate nested equality cleanup ownership through Join](docs/P10-2033.md)
 - [P10-2031 — Retry nested equality cursor cleanup](docs/P10-2031.md)
 - [P10-2030 — Join probe and iterator factory panic boundaries](docs/P10-2030.md)
 - [P10-2029 — Contain panic at Table.TransformRows iterator boundary](docs/P10-2029.md)
