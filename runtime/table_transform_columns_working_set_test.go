@@ -9,10 +9,12 @@ import (
 func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})
 	context := NewEvaluationContextWithLimits(nil, 10, 4096)
+	callbackCalls := 0
 	transform := FunctionValue(&NativeFunction{
 		Name: "CorruptWorkingSetAccounting",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, callContext *EvaluationContext) (Value, error) {
+			callbackCalls++
 			// Next reserves 64 bytes for its row working set before invoking
 			// this callback. Simulate an accounting inconsistency so Release
 			// must report, rather than silently swallow, its failed refund.
@@ -41,6 +43,12 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	if iterator.workingSet == nil {
 		t.Fatal("failed working-set owner was discarded; want retryable owner retained")
 	}
+	if !iterator.hasPendingResult || iterator.pendingResult.Kind() != KindRecord {
+		t.Fatal("completed transformed row was lost after refund failure")
+	}
+	if callbackCalls != 1 {
+		t.Fatalf("transform callback calls after failed refund=%d, want 1", callbackCalls)
+	}
 	// Repair the aggregate ledger and retry the same owner. The pending result
 	// must be published without invoking the transformation callback again.
 	if err := context.consumeBytes(64); err != nil {
@@ -52,6 +60,9 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	}
 	if iterator.workingSet != nil {
 		t.Fatal("working-set owner remains after successful retry")
+	}
+	if callbackCalls != 1 {
+		t.Fatalf("transform callback calls after retry=%d, want exactly 1", callbackCalls)
 	}
 	if got := context.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after cleanup retry = %d, want 0", got)
