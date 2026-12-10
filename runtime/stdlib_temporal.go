@@ -127,7 +127,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDateTime{return Value{},ErrTypeMismatch}
 		h,ok:=a[1].Number();if !ok||!h.IsInt()||!h.Num().IsInt64(){return Value{},fmt.Errorf("DateTime.AddZone hours must be integer")}
 		minutes:=int64(0);if len(a)>2&&a[2].Kind()!=KindNull{m,mok:=a[2].Number();if !mok||!m.IsInt()||!m.Num().IsInt64(){return Value{},fmt.Errorf("DateTime.AddZone minutes must be integer")};minutes=m.Num().Int64()}
-		hours:=h.Num().Int64();if hours < -14 || hours > 14 || minutes < -59 || minutes > 59{return Value{},fmt.Errorf("DateTime.AddZone offset must be within ±14 hours")};offset:=hours*3600+minutes*60;if offset < -14*3600 || offset > 14*3600{return Value{},fmt.Errorf("DateTime.AddZone offset must be within ±14 hours")}
+		hours:=h.Num().Int64();offset,offsetErr:=temporalZoneOffset(hours,minutes);if offsetErr!=nil{return Value{},fmt.Errorf("DateTime.AddZone: %w",offsetErr)}
 		base,_:=t.Time();zoned:=time.Date(base.Year(),base.Month(),base.Day(),base.Hour(),base.Minute(),base.Second(),base.Nanosecond(),time.FixedZone("",int(offset)))
 		result,err:=NewDateTimeZone(zoned);if err!=nil{return Value{},err};return TemporalValue(result)
 	})
@@ -138,7 +138,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 		t,ok:=a[0].Temporal();if !ok||t.Kind()!=TemporalDateTimeZone{return Value{},ErrTypeMismatch}
 		h,ok:=a[1].Number();if !ok||!h.IsInt()||!h.Num().IsInt64(){return Value{},fmt.Errorf("DateTimeZone.SwitchZone hours must be integer")}
 		minutes:=int64(0);if len(a)>2&&a[2].Kind()!=KindNull{m,mok:=a[2].Number();if !mok||!m.IsInt()||!m.Num().IsInt64(){return Value{},fmt.Errorf("DateTimeZone.SwitchZone minutes must be integer")};minutes=m.Num().Int64()}
-		hours:=h.Num().Int64();if hours < -14 || hours > 14 || minutes < -59 || minutes > 59{return Value{},fmt.Errorf("DateTimeZone.SwitchZone offset must be within ±14 hours")};offset:=hours*3600+minutes*60;if offset < -14*3600 || offset > 14*3600{return Value{},fmt.Errorf("DateTimeZone.SwitchZone offset must be within ±14 hours")}
+		hours:=h.Num().Int64();offset,offsetErr:=temporalZoneOffset(hours,minutes);if offsetErr!=nil{return Value{},fmt.Errorf("DateTimeZone.SwitchZone: %w",offsetErr)}
 		base,_:=t.Time();shifted:=base.In(time.FixedZone("",int(offset)));result,err:=NewDateTimeZone(shifted);if err!=nil{return Value{},err};return TemporalValue(result)
 	})
 	durationFunctions:=[]*NativeFunction{
@@ -227,8 +227,7 @@ func temporalStandardLibraryModules() map[string][]*NativeFunction {
 			case TemporalDateTimeZone:
 				date, dateErr:=NewDate(parts["Year"],time.Month(parts["Month"]),parts["Day"]);if dateErr!=nil{return Value{},fmt.Errorf("%s: %w",name,dateErr)}
 				hours,minutes:=parts["ZoneHours"],parts["ZoneMinutes"]
-				if hours < -14 || hours > 14 || minutes < -59 || minutes > 59 || hours*60+minutes < -14*60 || hours*60+minutes > 14*60 { return Value{},fmt.Errorf("%s: invalid zone offset",name) }
-				offset:=(hours*60+minutes)*60
+				offset,offsetErr:=temporalZoneOffset(int64(hours),int64(minutes));if offsetErr!=nil{return Value{},fmt.Errorf("%s: invalid zone offset: %w",name,offsetErr)}
 				base,_:=date.Time();base=time.Date(base.Year(),base.Month(),base.Day(),parts["Hour"],parts["Minute"],second,nano,time.FixedZone("",offset))
 				result,err=NewDateTimeZone(base)
 			}
