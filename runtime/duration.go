@@ -55,7 +55,9 @@ func ParseDurationText(input string) (Duration, error) {
 	if e1 != nil || e2 != nil || !ok || hours > 23 || minutes > 59 || seconds.Sign() < 0 || seconds.Cmp(big.NewRat(60,1)) >= 0 {
 		return Duration{}, fmt.Errorf("invalid duration clock component")
 	}
-	total := new(big.Rat).SetInt64(days*86400 + hours*3600 + minutes*60)
+	whole := new(big.Int).Mul(big.NewInt(days), big.NewInt(86400))
+	whole.Add(whole, big.NewInt(hours*3600+minutes*60))
+	total := new(big.Rat).SetInt(whole)
 	total.Add(total, seconds)
 	if negative { total.Neg(total) }
 	return Duration{seconds:total}, nil
