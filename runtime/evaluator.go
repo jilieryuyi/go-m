@@ -361,6 +361,9 @@ func (e *Evaluator) evaluateBinary(expression *ast.BinaryExpr, environment *Envi
 }
 
 func evaluateArithmetic(operator token.Kind, left, right Value) (Value, error) {
+	if left.Kind() == KindTemporal || right.Kind() == KindTemporal || left.Kind() == KindDuration || right.Kind() == KindDuration {
+		return evaluateTemporalArithmetic(operator, left, right)
+	}
 	l, lok := left.Number()
 	r, rok := right.Number()
 	if !lok || !rok {
@@ -405,6 +408,14 @@ func compareSortableValues(left, right Value) (int, error) {
 }
 
 func compareValues(left, right Value) (int, error) {
+	if left.Kind() == KindDuration {
+		l, lok := left.Duration(); r, rok := right.Duration()
+		if !lok || !rok { return 0, fmt.Errorf("%w: duration comparison requires duration operands", ErrTypeMismatch) }
+		ls, _ := l.Seconds(); rs, _ := r.Seconds(); return ls.Cmp(rs), nil
+	}
+	if left.Kind() == KindTemporal {
+		return compareTemporalValues(left, right)
+	}
 	if l, ok := left.Number(); ok {
 		r, rok := right.Number()
 		if !rok {
@@ -671,6 +682,14 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				right, rightOK := pair.right.Temporal()
 				equal := leftOK && rightOK && left.Kind() == right.Kind()
 				if equal { lt, _ := left.Time(); rt, _ := right.Time(); equal = lt.Equal(rt) }
+				if err := state.popPending(); err != nil { state.terminalErr = errors.Join(state.terminalErr, err); state.finish(false); return false, state.terminalErr }
+				if !equal { state.finish(false); if state.terminalErr != nil { return false, state.terminalErr }; return false, nil }
+				continue
+			case KindDuration:
+				left, leftOK := pair.left.Duration()
+				right, rightOK := pair.right.Duration()
+				equal := leftOK && rightOK
+				if equal { l, _ := left.Seconds(); r, _ := right.Seconds(); equal = l.Cmp(r) == 0 }
 				if err := state.popPending(); err != nil { state.terminalErr = errors.Join(state.terminalErr, err); state.finish(false); return false, state.terminalErr }
 				if !equal { state.finish(false); if state.terminalErr != nil { return false, state.terminalErr }; return false, nil }
 				continue
