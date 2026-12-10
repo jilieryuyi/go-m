@@ -2516,6 +2516,7 @@ P10-1952 follow-up:
 - [x] Trace incremental Group accumulator creation, replacement, finalization, and Close ownership.
 - [x] Confirm accumulator Close is an exactly-once callback contract; do not retry a failed callback unless the public interface is explicitly changed.
 - [x] Add deterministic coverage proving accumulator Close and working-set refund failures are both preserved.
+- [x] Add deterministic coverage proving aggregation Result and accumulator Close failures are both preserved.
 - [ ] Continue auditing Group result-finalization and source-close dual-failure boundaries.
 - [ ] Audit Distinct retained-index transfer, EOF release, cancellation rollback, and repeated Close retry behavior for remaining gaps.
 - [ ] Add fault-injection tests for any newly identified gaps without changing callback invocation guarantees.
