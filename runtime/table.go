@@ -1404,7 +1404,16 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 // materializing API and the deferred GroupLazy iterator. Statistics describe
 // deterministic retained-state accounting, not exact Go heap allocations.
 
-func tableGroupKeysEqual(left, right []Value, comparer Value, context *EvaluationContext) (bool, error) {
+func tableGroupKeysEqual(left, right []Value, comparer Value, context *EvaluationContext) (equal bool, resultErr error) {
+	// A group comparer is user-provided code. Convert panics into ordinary
+	// evaluation errors so blocking Group can unwind its working-set charges
+	// and snapshot reservations through its normal return path.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			equal = false
+			resultErr = fmt.Errorf("Table.Group comparer panicked: %v", recovered)
+		}
+	}()
 	if len(left) != len(right) { return false, nil }
 	if comparer.Kind() == KindFunction {
 		var leftKey, rightKey Value
