@@ -1185,3 +1185,9 @@ Validation pending: GitHub Actions runner allocation failures persist (runner_id
 Removed a redundant assignment that copied fused iterator closeErr into terminalErr before joining both fields for the Close result. The duplicate representation could render one child cleanup cause twice. Added regressions for both fused Filter/Project/Distinct orderings, including simultaneous independent operation and child cleanup causes, pending ownership, and successful retry.
 
 Validation pending: Actions jobs fail before runner assignment (runner_id=0, no steps); no source-level test result is claimed.
+
+## P10-1990 — ExpandListColumn child cleanup retry
+
+Fixed a lifecycle defect in expandListColumnIterator: it previously detached its child before calling Close and returned immediately on every later Close, permanently losing a child whose cleanup failed. The iterator now retains pending child ownership, retries Close, reports cleanup-pending state to parent wrappers, and preserves historical diagnostics after recovery. Added a focused failure/retry/idempotence regression test.
+
+Validation pending: GitHub Actions runner allocation failures have prevented source test execution; no passing test result is claimed.
