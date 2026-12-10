@@ -10,6 +10,15 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+type metadataTestCallable struct{}
+
+func (metadataTestCallable) Call(arguments []Value) Value {
+	if len(arguments) == 0 {
+		return NullValue()
+	}
+	return arguments[0]
+}
+
 func TestPrimitiveValues(t *testing.T) {
 	if NullValue().Kind() != KindNull {
 		t.Fatal("null kind mismatch")
@@ -645,6 +654,19 @@ func TestMetadataAnnotationsAreIndependentOfUnderlyingValueKind(t *testing.T) {
 			return TextValue("annotation"), nil
 		})},
 	})
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked := &LinkedDocument{exports: lazyRecordValue(nil)}
+	embedded, err := EmbeddedDocumentValue(&EmbeddedDocument{document: linked})
+	if err != nil {
+		t.Fatal(err)
+	}
 	values := []Value{
 		NullValue(),
 		LogicalValue(true),
@@ -652,6 +674,11 @@ func TestMetadataAnnotationsAreIndependentOfUnderlyingValueKind(t *testing.T) {
 		TextValue("text"),
 		ListValue(NumberFromInt64(1)),
 		lazyRecordValue(nil),
+		FunctionValue(metadataTestCallable{}),
+		TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}),
+		ErrorValue("failure", TextValue("reason")),
+		TableValue(table),
+		embedded,
 	}
 	for _, original := range values {
 		annotated, err := original.WithMetadata(metadata)
