@@ -1,3 +1,4 @@
+- [P10-2119 — Preserve temporal kinds in month and year boundaries](docs/P10-2119.md)
 - [P10-2118 — Preserve temporal kinds in calendar arithmetic](docs/P10-2118.md)
 - [P10-2117 — Week, quarter, and day boundaries](docs/P10-2117.md)
 - [P10-2116 — Temporal component accessors and timezone conversion](docs/P10-2116.md)
