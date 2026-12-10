@@ -52,10 +52,13 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 			aggregations:             []TableAggregation{{Name: "count"}},
 			active:                   true,
 			activeKeys:               []Value{TextValue("North")},
+			activeKeyBytes:            8,
 			activeRows:               []Value{TextValue("row")},
 			candidate:                TextValue("lookahead"),
 			hasCandidate:             true,
 			candidateKeys:            []Value{TextValue("South")},
+			candidateKeyBytes:         8,
+			candidateCharged:          true,
 			candidateKeyIndex:        1,
 			candidateKeysReady:       true,
 			candidateCompareIndex:    1,
@@ -79,9 +82,9 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 		}
 		if !iterator.closed || iterator.inner != nil || iterator.inputColumns != nil ||
 			iterator.keys != nil || iterator.aggregations != nil ||
-			iterator.active || iterator.activeKeys != nil || iterator.activeRows != nil ||
+			iterator.active || iterator.activeKeys != nil || iterator.activeKeyBytes != 0 || iterator.activeRows != nil ||
 			iterator.candidate.IsValid() || iterator.hasCandidate ||
-			iterator.candidateKeys != nil || iterator.candidateKeyIndex != 0 ||
+			iterator.candidateKeys != nil || iterator.candidateKeyBytes != 0 || iterator.candidateKeyIndex != 0 ||
 			iterator.candidateKeysReady || iterator.candidateCompareIndex != 0 ||
 			iterator.groupBoundary || iterator.aggregationSubtable != nil ||
 			iterator.aggregationFields != nil || iterator.aggregationIndex != 0 ||
