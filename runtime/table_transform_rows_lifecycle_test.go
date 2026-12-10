@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -215,4 +216,95 @@ func (it *closeErrorTransformRowsIterator) Next(*EvaluationContext) (Value, bool
 
 func (it *closeErrorTransformRowsIterator) Close() error {
 	return it.closeErr
+}
+
+
+func TestTableTransformRowsContainsSourceNextPanic(t *testing.T) {
+	closeFailure := errors.New("TransformRows source close failed")
+	source := &panicTransformRowsIterator{closeErr: closeFailure}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return args[0], nil },
+	})
+	result, err := tableTransformRows([]Value{TableValue(table), identity}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, readErr := result.ListItem(NewEvaluationContext(), 0)
+	if readErr == nil || !strings.Contains(readErr.Error(), "table iterator Next panicked: transform-rows source exploded") {
+		t.Fatalf("ListItem error = %v, want contained source panic", readErr)
+	}
+	if !errors.Is(readErr, closeFailure) {
+		t.Fatalf("ListItem error = %v, want source close error", readErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly once", source.closeCalls)
+	}
+	_, repeatedErr := result.ListItem(NewEvaluationContext(), 0)
+	if repeatedErr == nil || !strings.Contains(repeatedErr.Error(), "transform-rows source exploded") {
+		t.Fatalf("repeated ListItem error = %v, want cached panic diagnostic", repeatedErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after replay = %d, want exactly once", source.closeCalls)
+	}
+}
+
+func TestTableTransformRowsContainsSourceClosePanic(t *testing.T) {
+	source := &panicTransformRowsCloseIterator{}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return args[0], nil },
+	})
+	result, err := tableTransformRows([]Value{TableValue(table), identity}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, readErr := result.ListItem(NewEvaluationContext(), 0)
+	if readErr == nil || !strings.Contains(readErr.Error(), "table iterator Close panicked: transform-rows close exploded") {
+		t.Fatalf("ListItem error = %v, want contained Close panic", readErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly once", source.closeCalls)
+	}
+}
+
+type panicTransformRowsIterator struct {
+	closeErr error
+	closeCalls int
+}
+
+func (it *panicTransformRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	panic("transform-rows source exploded")
+}
+
+func (it *panicTransformRowsIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+type panicTransformRowsCloseIterator struct {
+	closeCalls int
+}
+
+func (it *panicTransformRowsCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *panicTransformRowsCloseIterator) Close() error {
+	it.closeCalls++
+	panic("transform-rows close exploded")
 }
