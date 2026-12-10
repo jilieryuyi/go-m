@@ -189,6 +189,18 @@ func (c *EvaluationContext) RowLimit() int64 {
 	return c.maxRows
 }
 
+// ResourceUsage returns a consistent snapshot of the row and byte budgets consumed.
+// Unlike calling RowsConsumed and BytesConsumed separately, both values are read
+// under one lock and therefore describe the same accounting instant.
+func (c *EvaluationContext) ResourceUsage() (rows, bytes int64) {
+	if c == nil {
+		return 0, 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rowsUsed, c.bytesUsed
+}
+
 // RowsConsumed reports the number of row items consumed by this evaluation.
 func (c *EvaluationContext) RowsConsumed() int64 {
 	if c == nil { return 0 }
