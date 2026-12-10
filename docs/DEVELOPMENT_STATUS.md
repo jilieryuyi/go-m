@@ -805,3 +805,6 @@ Extended cleanup error propagation to `Table.FromList`, `Table.FromRows`, `Table
 ## P10-1933 — Retryable Distinct iterator resource cleanup
 
 Fixed a retained-resource ownership loss in `distinctTableIterator` and the fused `projectDistinctTableIterator`: a failed Reservation refund no longer causes the owner token to be discarded. Both iterator Close paths now retain and retry the refund on subsequent Close calls, while invoking upstream Close at most once. Added `TestDistinctIteratorCloseRetriesFailedResourceRefund` for both iterator forms. Details: `docs/P10-1933.md`. Local Go tests, race detector, and vet were not run.
+
+ 
+P10-1933 CI follow-up: workflow #22417 was triggered for the iterator cleanup code commit. All five jobs reported failure on the first attempt and again after rerunning failed jobs. GitHub exposed no job step summaries, and all five log downloads returned `BlobNotFound`; the failure cause cannot be established from the available evidence. Do not treat this run as a passing validation. Local Go tests, race detector, and vet remain unrun.
