@@ -815,6 +815,7 @@ type transformTableIterator struct {
 	closeErr error
 	terminalErr error
 	closed bool
+	workingSet *tableWorkingSet
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -822,6 +823,12 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			return Value{}, false, fmt.Errorf("%s working set cleanup retry: %w", it.label, err)
+		}
+		it.workingSet = nil
+	}
 
 	if context == nil { context = NewEvaluationContext() }
 	if stats := it.stats; stats != nil && it.label == "Table.SelectColumns" {
@@ -853,19 +860,30 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	// returning it; avoid running a transform callback in that canceled turn.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	workingSet := newTableWorkingSet(context)
+	it.workingSet = workingSet
 	if err := workingSet.Reserve(64); err != nil {
 		return Value{}, false, it.fail(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err))
 	}
-	defer workingSet.Release()
 	if !it.hasPendingResult {
-		result, err := it.transform(row, context)
-		if err != nil {
-			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
+		result, transformErr := it.transform(row, context)
+		if transformErr != nil {
+			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, transformErr)
+			if releaseErr := workingSet.Release(); releaseErr != nil {
+				wrapped = errors.Join(wrapped, fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr))
+			} else {
+				it.workingSet = nil
+			}
+			if isTransientEvaluationError(transformErr) { return Value{}, false, wrapped }
+			return Value{}, false, it.finish(wrapped)
 		}
 		it.pendingResult = result
 		it.hasPendingResult = true
 	}
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if releaseErr := workingSet.Release(); releaseErr != nil {
+		return Value{}, false, fmt.Errorf("%s working set cleanup: %w", it.label, releaseErr)
+	}
+	it.workingSet = nil
 	result := it.pendingResult
 	it.pendingResult = Value{}
 	it.hasPendingResult = false
@@ -888,7 +906,15 @@ func (it *transformTableIterator) finish(err error) error {
 	return err
 }
 func (it *transformTableIterator) Close() error {
-	if it.closed { return tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed {
+		if it.workingSet != nil {
+			if err := it.workingSet.Release(); err != nil {
+				return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), fmt.Errorf("%s working set close cleanup retry: %w", it.label, err))
+			}
+			it.workingSet = nil
+		}
+		return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingResult = Value{}
@@ -896,7 +922,17 @@ func (it *transformTableIterator) Close() error {
 	// Transform closures can capture the full evaluation environment.
 	it.transform = nil
 	it.stats = nil
-	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	var cleanupErr error
+	if it.workingSet != nil {
+		if err := it.workingSet.Release(); err != nil {
+			cleanupErr = fmt.Errorf("%s working set close cleanup: %w", it.label, err)
+		} else {
+			it.workingSet = nil
+		}
+	}
+	closeErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	if cleanupErr != nil { it.closeErr = errors.Join(it.closeErr, cleanupErr) }
+	return errors.Join(cleanupErr, closeErr)
 }
 
 // NewLazyTable creates a table backed by a repeatable row-iterator factory.
