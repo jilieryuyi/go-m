@@ -1,3 +1,11 @@
+# P10-2100 — Culture-aware scientific numeric text parsing
+
+- [x] Parse signed decimal exponents independently of localized mantissas.
+- [x] Preserve exact rational output and existing grouping validation.
+- [x] Cover invariant, comma-decimal, and narrow-no-break-space grouping cases.
+- [x] Reject malformed and out-of-bound exponents.
+- [ ] Run focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+
 # P10-2099 — Generic solve insertion-order invariance
 
 - [x] Generate reproducible 36-variable relation graphs with random cycles and a directed reachability backbone.
