@@ -132,3 +132,20 @@ func TestTemporalCustomFormatLiteralIsolation(t *testing.T) {
 		})
 	}
 }
+
+func TestTemporalInvariantStandardFormats(t *testing.T) {
+	tests := []struct { name, source, want string }{
+		{"round trip datetimezone preserves numeric offset", `DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45.1234567, ZoneHours = 8, ZoneMinutes = 0]), "O")`, "2024-03-01T12:30:45.1234567+08:00"},
+		{"sortable datetime omits offset", `DateTime.ToText(DateTime.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 45]), "s")`, "2024-03-01T12:30:45"},
+		{"universal sortable converts to UTC", `DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 0, ZoneHours = 8, ZoneMinutes = 0]), "u")`, "2024-03-01 04:30:00Z"},
+		{"RFC format uses GMT", `DateTimeZone.ToText(DateTimeZone.FromRecord([Year = 2024, Month = 3, Day = 1, Hour = 12, Minute = 30, Second = 0, ZoneHours = 8, ZoneMinutes = 0]), "R")`, "Fri, 01 Mar 2024 04:30:00 GMT"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := evaluateSourceWithStandardLibrary(t, test.source)
+			if err != nil { t.Fatalf("evaluate %s: %v", test.source, err) }
+			actual, ok := got.Text()
+			if !ok || actual != test.want { t.Fatalf("Evaluate(%s) = %q; want %q", test.source, actual, test.want) }
+		})
+	}
+}
