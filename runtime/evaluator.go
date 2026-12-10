@@ -541,14 +541,7 @@ func (state *valueEqualityState) hasPendingCleanup() bool {
 	if state.pendingReservation != nil { return true }
 	for i := range state.pending {
 		pair := &state.pending[i]
-		if pair.leftTableIterator != nil {
-			if pending, _ := tableIteratorCleanupPendingSafely(pair.leftTableIterator); pending { return true }
-			return true // an attached cursor is still owned until Close detaches it
-		}
-		if pair.rightTableIterator != nil {
-			if pending, _ := tableIteratorCleanupPendingSafely(pair.rightTableIterator); pending { return true }
-			return true
-		}
+		if pair.leftTableIterator != nil || pair.rightTableIterator != nil { return true }
 	}
 	return false
 }
