@@ -100,11 +100,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 		return &transformTableIterator{
 			inner: inner,
 			label: "Table.ExpandRecordColumn",
-			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
-				workingSet := newTableWorkingSet(rowContext)
-				// Install cleanup before the first reservation: every later
-				// reservation can fail independently.
-				defer workingSet.Release()
+			transformWithWorkingSet: func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
 				if reserveErr := workingSet.Reserve(48); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn working set: %w", reserveErr)
 				}
