@@ -1179,3 +1179,9 @@ Validation pending: GitHub Actions jobs continue to fail before runner assignmen
 Audited both fused Filter-Project-Distinct iterator variants. Their upstream Close paths still accumulated fresh child wrappers with errors.Join, unlike the ordinary Distinct and Project-Distinct implementations. Both now use appendTableIteratorCloseError. Added retry tests for each fusion order, asserting one rendered instance of the underlying cause across repeated failures, retained ownership until recovery, preserved historical diagnostics, and no callback replay.
 
 Validation pending: GitHub Actions runner allocation failures persist (runner_id=0 and no executed steps); no test result is claimed.
+
+## P10-1989 — Fused iterator terminal/cleanup diagnostic separation
+
+Removed a redundant assignment that copied fused iterator closeErr into terminalErr before joining both fields for the Close result. The duplicate representation could render one child cleanup cause twice. Added regressions for both fused Filter/Project/Distinct orderings, including simultaneous independent operation and child cleanup causes, pending ownership, and successful retry.
+
+Validation pending: Actions jobs fail before runner assignment (runner_id=0, no steps); no source-level test result is claimed.
