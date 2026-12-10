@@ -882,3 +882,8 @@ P10-1944 CI follow-up: workflow #22491 for final implementation/documentation co
 ## P10-1945 — AddIndexColumn staging reservation rollback
 
 Extended retry-aware cleanup propagation to the public Table.AddIndexColumn path. Its temporary input-schema snapshot now uses named results and releaseReservationAndJoin, matching the DuplicateColumn ownership contract. Added regressions for rollback after output-schema reservation failure and successful-path retained-byte accounting. Details: docs/P10-1945.md. No local Go test/race/vet run is claimed.
+
+
+## P10-1946 — TransformColumns working-set cleanup propagation
+
+Replaced the ignored deferred working-set refund with named-result error propagation. If a refund fails, TransformColumns does not publish the pending row and retains the exact working-set owner on its iterator. A subsequent Next retries that owner before allocating a new working set. Added an injected accounting-mismatch regression that repairs the ledger and verifies retry succeeds without invoking the callback twice. Details: docs/P10-1946.md. No local Go test/race/vet run is claimed.
