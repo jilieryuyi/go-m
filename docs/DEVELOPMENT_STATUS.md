@@ -812,3 +812,5 @@ P10-1933 CI follow-up: workflow #22417 was triggered for the iterator cleanup co
 ## P10-1934 — Distinct cleanup error joining and retry
 
 Extended the P10-1933 lifecycle matrix for ordinary Distinct and fused Project-Distinct. The new regression arranges both an upstream Close error and a failed retained-byte refund, verifies the first Close joins both errors, then restores the ledger and retries. The retry must release the reservation, preserve the upstream Close error, and never invoke upstream Close twice. Details: `docs/P10-1934.md`. Local Go tests, race detector, and vet were not run; P10-1933 workflow #22417 failed all five jobs on both attempts with no accessible step summaries or logs, so its cause remains unknown. No passing validation is claimed for this batch.
+
+P10-1934 CI follow-up: workflow #22421 completed with all five jobs failed (runner/artifact smoke, static analysis/race, fuzz, Unicode validation, and unit tests). GitHub returned empty job step summaries and no job log URLs, so the failure cause cannot be established. Do not treat this run as a passing validation. Local Go tests, race detector, and vet remain unrun.
