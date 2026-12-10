@@ -272,15 +272,31 @@ func mergeInferredTypesWithContext(left, right semantic.Type, ctx *EvaluationCon
 	return semantic.MergeTypes(left, right), nil
 }
 
-// inferredTypeMergeResources estimates temporary memory and computational work
-// for semantic composition. Pointer-backed edges are visited once so cyclic
-// descriptors cannot make accounting itself loop forever.
+// inferredTypeMergeResources accounts for its own traversal allocations and
+// work incrementally, then returns the separate reservation required by the
+// semantic merge. Estimator storage and traversal are charged before growth.
 func inferredTypeMergeResources(left, right semantic.Type, ctx *EvaluationContext) (bytes, work int64, err error) {
-	stack := []semantic.Type{left, right}
+	const (
+		stackEntryBytes int64 = 32
+		seenEntryBytes int64 = 48
+		initialScratchBytes int64 = 192
+		maxInt64 int64 = 1<<63 - 1
+	)
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := ctx.consumeWorkAndBytes(0, initialScratchBytes); err != nil {
+		return 0, 0, fmt.Errorf("type merge estimator scratch: %w", err)
+	}
+	stack := make([]semantic.Type, 0, 2)
+	stack = append(stack, left, right)
 	seen := make(map[*semantic.Type]struct{})
 	var nodes, slots int64
-	const maxInt64 = int64(1<<63 - 1)
+	push := func(typ semantic.Type) error {
+		if err := ctx.consumeWorkAndBytes(0, stackEntryBytes); err != nil { return err }
+		stack = append(stack, typ)
+		return nil
+	}
 	for len(stack) > 0 {
+		if err := ctx.consumeWorkAndBytes(1, 0); err != nil { return 0, 0, fmt.Errorf("type merge estimator traversal: %w", err) }
 		if err := ctx.HostContext().Err(); err != nil { return 0, 0, err }
 		last := len(stack)-1
 		typ := stack[last]
@@ -290,8 +306,11 @@ func inferredTypeMergeResources(left, right semantic.Type, ctx *EvaluationContex
 		for _, child := range []*semantic.Type{typ.Item, typ.Row, typ.Return} {
 			if child == nil { continue }
 			if _, exists := seen[child]; exists { continue }
+			if err := ctx.consumeWorkAndBytes(0, seenEntryBytes); err != nil {
+				return 0, 0, fmt.Errorf("type merge estimator index: %w", err)
+			}
 			seen[child] = struct{}{}
-			stack = append(stack, *child)
+			if err := push(*child); err != nil { return 0, 0, fmt.Errorf("type merge estimator stack: %w", err) }
 		}
 		fieldSlots, parameterSlots := int64(len(typ.Fields)), int64(len(typ.Parameters))
 		if fieldSlots > maxInt64-slots || parameterSlots > maxInt64-slots-fieldSlots {
@@ -299,13 +318,15 @@ func inferredTypeMergeResources(left, right semantic.Type, ctx *EvaluationContex
 		}
 		slots += fieldSlots + parameterSlots
 		if slots > maxInt64/48 { return 0, 0, fmt.Errorf("type merge resource size overflow") }
-		for _, field := range typ.Fields { stack = append(stack, field.Type) }
-		for _, parameter := range typ.Parameters { stack = append(stack, parameter.Type) }
+		for _, field := range typ.Fields {
+			if err := push(field.Type); err != nil { return 0, 0, fmt.Errorf("type merge estimator stack: %w", err) }
+		}
+		for _, parameter := range typ.Parameters {
+			if err := push(parameter.Type); err != nil { return 0, 0, fmt.Errorf("type merge estimator stack: %w", err) }
+		}
 	}
 	if nodes*96 > maxInt64-slots*48 { return 0, 0, fmt.Errorf("type merge resource size overflow") }
 	bytes = nodes*96 + slots*48
-	// Wide record merges sort their field plan, so account for logarithmic
-	// comparison work in addition to visiting each node and slot.
 	logFactor := int64(1)
 	for n := slots + 1; n > 1; n = (n + 1) / 2 { logFactor++ }
 	if slots > 0 && logFactor > (maxInt64-nodes)/slots {
