@@ -854,3 +854,5 @@ P10-1940 CI follow-up: workflow #22457 completed with all five jobs failed (unit
 ## P10-1941 — Multi-reservation cleanup stack
 
 Added reverse-order `releaseRetainedReservations`, which attempts all reservation releases and aggregates every cleanup error. `Table.NestedJoin` now registers both materialized input snapshot reservations, its join-index working set, and schema staging in one cleanup stack; cleanup failures are joined into the named result and prevent publishing an output. Added `runtime/table_reservation_stack_cleanup_test.go` for partial-success cleanup, retained-token retry, and idempotent already-released tokens. Other direct deferred releases in Group, AggregateTableColumn, SortBy, Distinct, and lazy grouping remain under audit. Details: `docs/P10-1941.md`. No local Go test/race/vet run is claimed.
+
+P10-1941 CI follow-up: workflow #22464 completed with all five jobs failed (unit tests, static analysis/race, fuzz campaigns, Unicode validation, and runner/artifact smoke). GitHub returned no job step details or log URLs, so the failure cause is unknown. No passing validation is claimed.
