@@ -1,3 +1,4 @@
+- [P10-2126 — Culture-aware temporal names and AM/PM designators](docs/P10-2126.md)
 - [P10-2125 — Temporal custom format compatibility](docs/P10-2125.md)
 - [P10-2124 — M-source temporal integration tests](docs/P10-2124.md)
 - [P10-2123 — Signed DateTimeZone offset component validation](docs/P10-2123.md)
