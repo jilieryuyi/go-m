@@ -1,3 +1,4 @@
+- [P10-1913 — Callback failure accounting and panic boundaries](docs/P10-1913.md)
 - [P10-1912 — M callback budget parity and comparer error chains](docs/P10-1912.md)
 - [P10-1911 — Shared comparer budget admission contract](docs/P10-1911.md)
 - [P10-1910 — Distinct comparer budget admission and retry](docs/P10-1910.md)
