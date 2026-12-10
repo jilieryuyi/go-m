@@ -504,7 +504,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	// workspace. Retry the same owner before reading another source row.
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup retry: %w", err)
+			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+			return Value{}, false, cleanupErr
 		}
 		it.workingSet = nil
 		it.workingSetReleaseErr = nil
@@ -560,7 +562,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}()
 			if projectionErr == nil {
 				if err := workingSet.Release(); err != nil {
-					return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup: %w", err)
+					cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup: %w", ErrTableWorkingSetCleanup, err)
+				it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+				return Value{}, false, cleanupErr
 				}
 				it.workingSet = nil
 			}
@@ -689,7 +693,9 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
-			return Value{}, false, fmt.Errorf("Table.SelectColumns working set cleanup retry: %w", err)
+			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+			return Value{}, false, cleanupErr
 		}
 		it.workingSet = nil
 		it.workingSetReleaseErr = nil
@@ -786,7 +792,9 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			return err
 		}()
 		if releaseErr := workingSet.Release(); releaseErr != nil {
-			return Value{}, false, errors.Join(projectionErr, fmt.Errorf("Table.SelectColumns working set cleanup: %w", releaseErr))
+			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup: %w", ErrTableWorkingSetCleanup, releaseErr)
+			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+			return Value{}, false, errors.Join(projectionErr, cleanupErr)
 		}
 		it.workingSet = nil
 		if projectionErr != nil {
