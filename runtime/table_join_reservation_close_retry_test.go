@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -311,5 +312,19 @@ func TestStreamJoinCloseSupportsStaggeredReservationRecovery(t *testing.T) {
 	}
 	if iterator.materializedRightReservation != nil || iterator.outputReservation != nil || iterator.indexReservation != nil {
 		t.Fatal("final retry left reservation ownership attached")
+	}
+}
+
+
+func TestStreamJoinIteratorObservesCancellationAfterClose(t *testing.T) {
+	iterator := &streamJoinIterator{}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluation := NewEvaluationContextWithLimits(hostContext, 10, 1024)
+	if _, ok, err := iterator.Next(evaluation); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next() after Close = (ok=%v, err=%v), want context cancellation", ok, err)
 	}
 }
