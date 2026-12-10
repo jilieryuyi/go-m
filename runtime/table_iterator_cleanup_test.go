@@ -445,3 +445,79 @@ func TestStreamJoinCloseRetriesOnlyFailedReservationRefund(t *testing.T) {
 		t.Fatal("Join reports pending cleanup after the final refund retry")
 	}
 }
+
+
+// P10-1982: Join must recover a failed child Close and a failed reservation
+// refund independently. Repairing one owner must not cause the other owner
+// to be retried unnecessarily or discarded prematurely.
+func TestStreamJoinCloseRecoversChildAndReservationIndependently(t *testing.T) {
+	ctx := NewEvaluationContext()
+	const retained int64 = 64
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(retained); err != nil {
+		t.Fatalf("reserve Join resource: %v", err)
+	}
+	if !ctx.releaseBytes(retained) {
+		t.Fatal("failed to arrange reservation ledger mismatch")
+	}
+
+	left := &p1976RetryCloseIterator{}
+	join := &streamJoinIterator{
+		left: left,
+		indexReservation: reservation,
+	}
+
+	firstErr := join.Close()
+	if firstErr == nil ||
+		!strings.Contains(firstErr.Error(), "temporary child cleanup failure") ||
+		!strings.Contains(firstErr.Error(), "join hash index reservation release") {
+		t.Fatalf("first Close=%v, want both child and reservation cleanup failures", firstErr)
+	}
+	if left.closeCalls != 1 {
+		t.Fatalf("child Close calls after first attempt=%d, want 1", left.closeCalls)
+	}
+	if join.left == nil {
+		t.Fatal("Join discarded child after failed child Close")
+	}
+	if reservation.Bytes() != retained || reservation.Context() != ctx {
+		t.Fatalf("failed reservation lost ownership: bytes=%d context=%p", reservation.Bytes(), reservation.Context())
+	}
+	if !join.tableIteratorCleanupPending() {
+		t.Fatal("Join reports no pending cleanup after two independent failures")
+	}
+
+	// Repair only the reservation ledger. The next outer Close must retry both
+	// owners: the child gets its second Close attempt and the token is refunded.
+	if err := ctx.consumeBytes(retained); err != nil {
+		t.Fatalf("repair reservation ledger: %v", err)
+	}
+	secondErr := join.Close()
+	if secondErr == nil || !strings.Contains(secondErr.Error(), "temporary child cleanup failure") {
+		t.Fatalf("second Close=%v, want preserved historical child diagnostic", secondErr)
+	}
+	if strings.Contains(secondErr.Error(), "join hash index reservation release") {
+		t.Fatalf("second Close retained resolved reservation failure: %v", secondErr)
+	}
+	if left.closeCalls != 2 {
+		t.Fatalf("child Close calls after recovery=%d, want 2", left.closeCalls)
+	}
+	if join.left != nil {
+		t.Fatal("Join retained child after successful retry")
+	}
+	if reservation.Bytes() != 0 || reservation.Context() != nil {
+		t.Fatalf("reservation still owned after recovery: bytes=%d context=%p", reservation.Bytes(), reservation.Context())
+	}
+	if join.tableIteratorCleanupPending() {
+		t.Fatal("Join reports pending cleanup after both owners recovered")
+	}
+
+	// A third Close preserves the historical diagnostic but must not invoke
+	// the child again or attempt another refund.
+	_ = join.Close()
+	if left.closeCalls != 2 {
+		t.Fatalf("child Close calls after terminal retry=%d, want 2", left.closeCalls)
+	}
+	if reservation.Bytes() != 0 || reservation.Context() != nil {
+		t.Fatal("terminal Close changed the already-released reservation")
+	}
+}
