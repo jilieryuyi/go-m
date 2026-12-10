@@ -1,3 +1,11 @@
+# P10-2101 — Culture-aware Number.FromText and Number.From
+
+- [x] Parse localized decimal and grouping separators for Number.FromText.
+- [x] Forward Number.From culture into text parsing.
+- [x] Reuse the shared supported-culture registry and preserve exact rational values.
+- [x] Cover localized scientific notation, aliases, malformed values, and culture forwarding.
+- [ ] Run focused tests, full unit suite, race detector, and vet on a functioning Go runner.
+
 # P10-2100 — Culture-aware scientific numeric text parsing
 
 - [x] Parse signed decimal exponents independently of localized mantissas.
