@@ -1,3 +1,12 @@
+# P10-2054 — Preserve equality read and dual-cleanup failures
+
+- [x] Inject a primary read failure from the left Table iterator.
+- [x] Inject distinct cleanup failures from both left and right iterators.
+- [x] Verify `valuesEqualWithContext` preserves all three causes via `errors.Is`.
+- [x] Verify both owned iterators are closed exactly once and the right cursor is not read after left failure.
+- [x] Confirm existing `finish(false)` / `Close` aggregation is sufficient; no runtime change needed.
+- [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
+
 # P10-2053 — Equality cleanup panic containment and retry ownership
 
 - [x] Inject a panic from the left nested Table iterator's Close.
