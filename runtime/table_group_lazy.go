@@ -697,6 +697,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	return result, true, nil
 }
 
+func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.retainedReservation != nil
+}
+
 func (it *localGroupStreamingIterator) Close() error {
 	if it.closed {
 		// A prior local refund or nested Close may have failed. Keep both
