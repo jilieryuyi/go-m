@@ -328,3 +328,58 @@ func TestStreamJoinRetainsAndRetriesFailedLeftClose(t *testing.T) {
 	_ = join.Close()
 	if left.closeCalls != 2 { t.Fatalf("left Close calls after terminal retry=%d, want 2", left.closeCalls) }
 }
+
+
+// P10-1980: Join owns several independent reservation tokens. A failed
+// aggregate-ledger refund must not prevent later tokens from being attempted,
+// and each failed token must remain available for a subsequent Close retry.
+func TestStreamJoinCloseRetriesMultipleReservationRefundsIndependently(t *testing.T) {
+	ctx := NewEvaluationContext()
+	const each int64 = 32
+	reservations := make([]*retainedByteReservation, 5)
+	for i := range reservations {
+		reservations[i] = newRetainedByteReservation(ctx)
+		if err := reservations[i].Reserve(each); err != nil {
+			t.Fatalf("reserve token %d: %v", i, err)
+		}
+	}
+	owners := &streamJoinIterator{
+		materializedRightReservation: reservations[0],
+		fallbackLeftKeyValuesReservation: reservations[1],
+		outputReservation: reservations[2],
+		indexReservation: reservations[3],
+		matchTrackingReservation: reservations[4],
+	}
+	const total = each * int64(len(reservations))
+	if !ctx.releaseBytes(total) {
+		t.Fatal("failed to arrange aggregate-ledger mismatch")
+	}
+
+	firstErr := owners.Close()
+	if firstErr == nil {
+		t.Fatal("Close unexpectedly succeeded with a damaged aggregate ledger")
+	}
+	for i, reservation := range reservations {
+		if reservation.Bytes() != each || reservation.Context() != ctx {
+			t.Fatalf("reservation %d lost ownership after failed refund: bytes=%d context=%p", i, reservation.Bytes(), reservation.Context())
+		}
+	}
+	if !owners.tableIteratorCleanupPending() {
+		t.Fatal("Join reports no pending cleanup while reservation tokens remain")
+	}
+
+	if err := ctx.consumeBytes(total); err != nil {
+		t.Fatalf("restore aggregate ledger for retry: %v", err)
+	}
+	if err := owners.Close(); err != nil {
+		t.Fatalf("Close after ledger repair: %v", err)
+	}
+	for i, reservation := range reservations {
+		if reservation.Bytes() != 0 || reservation.Context() != nil {
+			t.Fatalf("reservation %d still owns resources after retry", i)
+		}
+	}
+	if owners.tableIteratorCleanupPending() {
+		t.Fatal("Join reports pending cleanup after all reservation refunds succeeded")
+	}
+}
