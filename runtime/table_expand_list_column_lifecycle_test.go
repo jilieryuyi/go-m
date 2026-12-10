@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -453,5 +454,24 @@ func TestExpandListWorkingSetCleanupRetriesThroughNestedValidatingIterators(t *t
 	if outer.tableIteratorCleanupPending() || inner.tableIteratorCleanupPending() ||
 		expand.tableIteratorCleanupPending() || ctx.BytesConsumed() != 0 {
 		t.Fatal("nested iterator cleanup did not release all owners")
+	}
+}
+
+
+func TestValidatingTableIteratorObservesCancellationAfterClose(t *testing.T) {
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluation := NewEvaluationContextWithLimits(hostContext, 10, 1024)
+	inner := &expandListLifecycleIterator{}
+	iterator := &validatingTableIterator{inner: inner}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+	if _, ok, err := iterator.Next(evaluation); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next() after Close = (ok=%v, err=%v), want context cancellation", ok, err)
+	}
+	if inner.closed != 1 {
+		t.Fatalf("inner Close calls = %d, want exactly one", inner.closed)
 	}
 }
