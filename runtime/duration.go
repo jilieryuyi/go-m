@@ -51,7 +51,7 @@ func ParseDurationText(input string) (Duration, error) {
 	hours, e1 := strconv.ParseInt(clock[0],10,64)
 	minutes, e2 := strconv.ParseInt(clock[1],10,64)
 	seconds, ok := new(big.Rat).SetString(clock[2])
-	if e1 != nil || e2 != nil || !ok || hours > 23 || minutes > 59 || seconds.Sign() < 0 || seconds.Cmp(big.NewRat(60,1)) >= 0 {
+	if e1 != nil || e2 != nil || !ok || hours < 0 || hours > 23 || minutes < 0 || minutes > 59 || seconds.Sign() < 0 || seconds.Cmp(big.NewRat(60,1)) >= 0 {
 		return Duration{}, fmt.Errorf("invalid duration clock component")
 	}
 	whole := new(big.Int).Mul(big.NewInt(days), big.NewInt(86400))
