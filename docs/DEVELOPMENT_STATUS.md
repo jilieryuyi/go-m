@@ -992,3 +992,12 @@ Fixed a lifecycle asymmetry in local streaming Group cleanup. Join already disti
 Both the initial Group Close path and its repeated-Close retry path now consult tableIteratorCleanupState. The diagnostic remains observable and persistent, but the child handle is detached when the child reports no pending cleanup. A failed Group reservation refund remains reachable and independently retryable. Added a regression that injects both conditions and verifies the child Close callback executes exactly once while the reservation is successfully refunded on retry.
 
 Validation remains pending; no local Go test/race/vet pass is claimed. The preceding GitHub Actions run had failed jobs whose logs were unavailable through the repository integration, so CI must be rerun and inspected.
+
+
+## P10-1963 — Materialized lazy Group child cleanup ownership
+
+Extended the cleanup-state contract from local streaming Group to the materialized lazy Group iterator. Previously groupLazyIterator.Close detached its inner iterator unconditionally after the first Close call, even when the child explicitly reported pending cleanup. That could orphan child-owned reservations and made cleanup retries impossible.
+
+The lazy Group iterator now retains the child handle while tableIteratorCleanupState reports pending cleanup, retries it on repeated Close, and detaches it after successful cleanup. If a child reports a historical diagnostic but no pending cleanup, the diagnostic remains observable while the completed handle is detached to avoid callback replay. The iterator also exposes its own cleanup-pending state to enclosing operators. Added TestLazyGroupCloseRetainsPendingChildForRetry to verify the child remains reachable after the first failure, succeeds on retry, and is detached only after cleanup completes.
+
+Validation remains pending. No local Go test, race, or vet pass is claimed; check the CI run for this commit before treating the change as validated.
