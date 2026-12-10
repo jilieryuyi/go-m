@@ -494,6 +494,23 @@ func (state *valueEqualityState) popPending() error {
 	return nil
 }
 
+// tableIteratorCleanupPendingSafely contains panics from optional cleanup-state
+// implementations. A panic is treated conservatively as pending: detaching an
+// iterator whose cleanup status cannot be established could leak its resources.
+func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool, err error) {
+	cleanup, ok := iterator.(tableIteratorCleanupState)
+	if !ok || cleanup == nil {
+		return false, nil
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pending = true
+			err = fmt.Errorf("table iterator cleanup-state query panicked: %v", recovered)
+		}
+	}()
+	return cleanup.tableIteratorCleanupPending(), nil
+}
+
 // closeValueEqualityPairTableIterators attempts both child cursors and
 // preserves any iterator that explicitly reports pending cleanup. A completed
 // cleanup is detached immediately so a later retry cannot replay it.
@@ -506,7 +523,9 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
 		err := invokeTableIteratorClose(iterator)
 		if err != nil {
 			closeErr = errors.Join(closeErr, err)
-			if cleanup, ok := iterator.(tableIteratorCleanupState); ok && cleanup.tableIteratorCleanupPending() {
+			pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+			closeErr = errors.Join(closeErr, stateErr)
+			if pending {
 				continue
 			}
 		}
@@ -522,7 +541,14 @@ func (state *valueEqualityState) hasPendingCleanup() bool {
 	if state.pendingReservation != nil { return true }
 	for i := range state.pending {
 		pair := &state.pending[i]
-		if pair.leftTableIterator != nil || pair.rightTableIterator != nil { return true }
+		if pair.leftTableIterator != nil {
+			if pending, _ := tableIteratorCleanupPendingSafely(pair.leftTableIterator); pending { return true }
+			return true // an attached cursor is still owned until Close detaches it
+		}
+		if pair.rightTableIterator != nil {
+			if pending, _ := tableIteratorCleanupPendingSafely(pair.rightTableIterator); pending { return true }
+			return true
+		}
 	}
 	return false
 }
