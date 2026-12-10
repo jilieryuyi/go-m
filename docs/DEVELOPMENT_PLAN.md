@@ -2428,3 +2428,5 @@ Added coverage for custom comparer success followed by cancellation and transien
 - [x] Test injected ledger mismatch, no row publication, repair, and callback-free retry.
 - [ ] Run focused tests, full suite, race detector, and vet on a functioning Go runner.
 - [ ] Continue audit of other lazy iterators with deferred reservation cleanup.
+
+- [x] Make explicit Close retry/report a retained working-set refund and preserve ownership after another failure.
