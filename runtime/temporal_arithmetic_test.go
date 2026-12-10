@@ -1,0 +1,90 @@
+package runtime
+
+import (
+	"math/big"
+	"testing"
+	"time"
+
+	"github.com/jilieryuyi/go-m/token"
+)
+
+func temporalValueForArithmeticTest(t *testing.T, value Temporal) Value {
+	t.Helper()
+	result, err := TemporalValue(value)
+	if err != nil { t.Fatal(err) }
+	return result
+}
+
+func durationValueForArithmeticTest(t *testing.T, seconds *big.Rat) Value {
+	t.Helper()
+	duration, err := DurationFromSeconds(seconds)
+	if err != nil { t.Fatal(err) }
+	result, err := DurationValue(duration)
+	if err != nil { t.Fatal(err) }
+	return result
+}
+
+func TestDateTimeZoneComparisonUsesAbsoluteInstantAcrossOffsets(t *testing.T) {
+	cases := []struct { left, right string; want int }{
+		{"2024-01-01T12:00:00+08:00", "2024-01-01T04:00:00Z", 0},
+		{"2024-01-01T12:00:00+08:00", "2024-01-01T05:00:00Z", -1},
+		{"2024-01-01T12:00:00-05:00", "2024-01-01T16:00:00Z", 1},
+	}
+	for _, test := range cases {
+		left, err := ParseDateTimeZoneText(test.left); if err != nil { t.Fatal(err) }
+		right, err := ParseDateTimeZoneText(test.right); if err != nil { t.Fatal(err) }
+		comparison, err := compareTemporalValues(temporalValueForArithmeticTest(t,left), temporalValueForArithmeticTest(t,right))
+		if err != nil || comparison != test.want { t.Errorf("%s compared with %s = %d, %v; want %d",test.left,test.right,comparison,err,test.want) }
+	}
+}
+
+func TestDateTimeComparisonUsesWallClockFields(t *testing.T) {
+	west, err := NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 0, time.FixedZone("west",-5*3600)))
+	if err != nil { t.Fatal(err) }
+	east, err := NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 0, time.FixedZone("east",8*3600)))
+	if err != nil { t.Fatal(err) }
+	comparison, err := compareTemporalValues(temporalValueForArithmeticTest(t,west),temporalValueForArithmeticTest(t,east))
+	if err != nil || comparison != 0 { t.Fatalf("same DateTime wall clock comparison = %d, %v",comparison,err) }
+}
+
+func TestTemporalDifferenceIsAntisymmetricAcrossDomains(t *testing.T) {
+	cases := []struct { name string; left, right Temporal }{
+		{"date", mustTemporal(t,NewDate(2024,time.March,2)), mustTemporal(t,NewDate(2024,time.March,1))},
+		{"datetime", mustTemporal(t,NewDateTime(time.Date(2024,3,2,1,2,3,4,time.UTC))), mustTemporal(t,NewDateTime(time.Date(2024,3,1,1,2,3,4,time.UTC)))},
+		{"datetimezone", mustTemporal(t,ParseDateTimeZoneText("2024-03-02T01:02:03.000000004+08:00")), mustTemporal(t,ParseDateTimeZoneText("2024-03-01T01:02:03.000000004-05:00"))},
+		{"time", mustTemporal(t,NewTime(1,0,0,0)), mustTemporal(t,NewTime(0,0,0,0))},
+	}
+	for _, test := range cases {
+		forward, err := temporalDifference(test.left,test.right); if err != nil { t.Fatalf("%s forward: %v",test.name,err) }
+		reverse, err := temporalDifference(test.right,test.left); if err != nil { t.Fatalf("%s reverse: %v",test.name,err) }
+		f,_:=forward.Seconds(); r,_:=reverse.Seconds()
+		if new(big.Rat).Add(f,r).Sign()!=0 { t.Errorf("%s difference is not antisymmetric: %s and %s",test.name,f,r) }
+	}
+}
+
+func TestTemporalDifferenceRejectsDifferentDomains(t *testing.T) {
+	date,_:=NewDate(2024,time.January,1)
+	datetime,_:=NewDateTime(time.Date(2024,1,1,0,0,0,0,time.UTC))
+	if _,err:=temporalDifference(date,datetime); err==nil { t.Fatal("subtracted Date and DateTime") }
+	if _,err:=compareTemporalValues(temporalValueForArithmeticTest(t,date),temporalValueForArithmeticTest(t,datetime)); err==nil { t.Fatal("compared Date and DateTime") }
+}
+
+func TestDateTimeZoneDurationArithmeticPreservesOffsetAndNanoseconds(t *testing.T) {
+	base,err:=ParseDateTimeZoneText("2024-01-01T00:00:00.000000001-03:30");if err!=nil{t.Fatal(err)}
+	value:=temporalValueForArithmeticTest(t,base)
+	plus:=durationValueForArithmeticTest(t,big.NewRat(1,1_000_000_000))
+	result,err:=evaluateArithmetic(token.Plus,value,plus);if err!=nil{t.Fatal(err)}
+	got,ok:=result.Temporal()
+	if !ok||got.String()!="2024-01-01T00:00:00.000000002-03:30"{t.Fatalf("add 1ns = %s",result)}
+	minus:=durationValueForArithmeticTest(t,big.NewRat(-2,1_000_000_000))
+	result,err=evaluateArithmetic(token.Plus,value,minus);if err!=nil{t.Fatal(err)}
+	got,ok=result.Temporal()
+	if !ok||got.String()!="2023-12-31T23:59:59.999999999-03:30"{t.Fatalf("add negative 2ns = %s",result)}
+}
+
+func TestTemporalArithmeticRejectsSubNanosecondShift(t *testing.T) {
+	date,_:=NewDate(2024,time.January,1)
+	value:=temporalValueForArithmeticTest(t,date)
+	third:=durationValueForArithmeticTest(t,big.NewRat(1,3_000_000_000))
+	if _,err:=evaluateArithmetic(token.Plus,value,third);err==nil { t.Fatal("accepted duration below nanosecond precision") }
+}
