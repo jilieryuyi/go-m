@@ -1123,3 +1123,10 @@ Validation note: source and regression are committed; no local Go test/race/vet/
 Added appendTableIteratorCloseError to retain independent cleanup causes without repeatedly joining the same cause during retry. Applied it to closeTableIteratorOnce and streaming Join's probe Close path. Added four-attempt regressions for the generic wrapper and Join, verifying stable single-occurrence diagnostics and retained child ownership.
 
 Validation pending: no local Go test/race/vet/fuzz pass is claimed. Recent Actions runs have failed without recorded steps/logs, so they do not provide a source-level test verdict.
+
+
+## P10-1981 — Deduplicate wrapped cleanup causes without losing independent failures
+
+Extended appendTableIteratorCloseError to recognize the same cause through different %w wrappers, recursively inspect existing error trees, and merge newly joined cleanup errors component-by-component. This avoids duplicate wrapped causes without dropping newly observed independent resource failures. Added regressions for both cases.
+
+Validation pending: no local Go test/race/vet/fuzz pass is claimed. The latest Actions run failed without recorded steps/logs; no source-level verdict is available.
