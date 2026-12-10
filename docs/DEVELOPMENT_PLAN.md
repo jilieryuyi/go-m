@@ -2699,3 +2699,13 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Add fault-injection coverage for failed first Close, successful second Close, pending-state transition, and no third child Close.
 - [ ] Add a multi-resource failure test proving reservation refunds remain independent when multiple releases fail in the same Close attempt.
 - [ ] Audit other Join variants and run focused/full tests, race detector, and vet on a functioning runner.
+
+
+## P10-1980 — Join multi-reservation cleanup retry matrix
+
+- [x] Add a fault-injection regression covering all five independently owned Join reservation tokens: build snapshot, probe-key cache, pending output, hash index, and match tracking.
+- [x] Verify a damaged aggregate byte ledger causes each refund to fail without losing any token's byte count or context ownership.
+- [x] Verify Join reports pending cleanup while any token remains and a later Close releases every token after the ledger is repaired.
+- [x] Keep cleanup attempts independent: each release is evaluated even when earlier releases fail.
+- [ ] Extend the same matrix to mixed outcomes where one reservation refunds successfully while another fails.
+- [ ] Re-run the complete CI suite and investigate runner failures once step logs are available.
