@@ -6013,3 +6013,8 @@ Table.RemoveRowsLazyWithContext and Table.Schema now use the shared cleanup-and-
 ## P10-1950 — Iterator working-set lifecycle
 
 Fixed the fused Project/Filter iterator's ignored working-set cleanup error. The iterator now owns the reservation across calls and retries cleanup before consuming another source row. This improves resource-lifecycle reliability, not broad language feature coverage. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)** until feature conformance is measured systematically.
+
+
+## P10-1951 — Iterator resource lifecycle
+
+Extended the working-set ownership fix to Filter → Project and generic transform iterators. This closes two more ignored-cleanup paths and improves retry safety; it does not materially change language feature coverage. Keep the overall estimate at **43–53% (central estimate 48%, low confidence)** until conformance is measured systematically.
