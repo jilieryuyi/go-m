@@ -205,3 +205,86 @@ func TestTransformColumnsNestedCloseRetriesEveryCleanupOwner(t *testing.T) {
 		t.Fatalf("inner context bytes after retry=%d, want 0", got)
 	}
 }
+
+type p102013TransformCloseChild struct {
+	calls int
+	pending bool
+	failuresRemaining int
+	failure error
+}
+
+func (it *p102013TransformCloseChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p102013TransformCloseChild) Close() error {
+	it.calls++
+	if it.failuresRemaining > 0 {
+		it.failuresRemaining--
+		return it.failure
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *p102013TransformCloseChild) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+// P10-2013 verifies TransformRows' shared transform iterator retains its
+// working-set and child owners independently across phased Close retries.
+func TestTransformTableIteratorRecoversWorkingSetAndChildInPhases(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	workingSet := injectWorkingSetReleaseFailure(t, ctx)
+	childFailure := errors.New("P10-2013 child cleanup pending")
+	child := &p102013TransformCloseChild{
+		pending: true,
+		failuresRemaining: 2,
+		failure: childFailure,
+	}
+	iterator := &transformTableIterator{
+		inner: child,
+		label: "P10-2013 transform",
+		workingSet: workingSet,
+	}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !errors.Is(firstErr, childFailure) ||
+		!strings.Contains(firstErr.Error(), "working set close cleanup") {
+		t.Fatalf("first Close=%v, want both owner failures", firstErr)
+	}
+	if iterator.workingSet != workingSet || iterator.inner != child ||
+		!iterator.tableIteratorCleanupPending() || child.calls != 1 {
+		t.Fatal("first Close lost independent working-set or child ownership")
+	}
+
+	repairWorkingSetReleaseFailure(t, ctx)
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, childFailure) {
+		t.Fatalf("second Close=%v, want remaining child failure", secondErr)
+	}
+	if strings.Contains(secondErr.Error(), "working set close cleanup") {
+		t.Fatalf("repaired working-set diagnostic remains stale: %v", secondErr)
+	}
+	if iterator.workingSet != nil || iterator.inner != child ||
+		!iterator.tableIteratorCleanupPending() || child.calls != 2 || !child.pending {
+		t.Fatal("second Close did not release only the completed owner")
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close after child recovery=%v, want nil", err)
+	}
+	if iterator.inner != nil || iterator.workingSet != nil ||
+		iterator.tableIteratorCleanupPending() || child.calls != 3 || child.pending {
+		t.Fatal("third Close did not finish all cleanup owners")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v, want nil", err)
+	}
+	if child.calls != 3 {
+		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after phased cleanup=%d, want 0", got)
+	}
+}
