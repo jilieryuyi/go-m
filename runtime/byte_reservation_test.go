@@ -460,3 +460,26 @@ func TestReleaseReservationAndJoinPreservesTokenForRetry(t *testing.T) {
 		t.Fatalf("context usage after cleanup retry = %d, want 0", got)
 	}
 }
+
+
+func TestReleaseReservationErrorJoinsCauseAndCleanupFailure(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 64)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(16); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(16) {
+		t.Fatal("failed to arrange an inconsistent aggregate balance")
+	}
+	cause := errors.New("row conversion failed")
+	got := releaseReservationError(reservation, "row scratch release", cause)
+	if !errors.Is(got, cause) {
+		t.Fatalf("returned error %v does not preserve operation cause", got)
+	}
+	if !strings.Contains(got.Error(), "row scratch release") {
+		t.Fatalf("returned error %v does not expose cleanup failure", got)
+	}
+	if reservation.Bytes() != 16 || reservation.Context() != ctx {
+		t.Fatal("failed scratch cleanup discarded reservation ownership")
+	}
+}
