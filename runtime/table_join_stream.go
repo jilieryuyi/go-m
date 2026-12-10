@@ -1041,8 +1041,11 @@ func (it *streamJoinIterator) Close() error {
 	// permanent upstream Close error so a successful refund retry clears only
 	// the cleanup failure, never the source error.
 	it.closeCleanupErr = nil
-	cleanupErr := it.resourceCleanupErr
+	// resourceCleanupErr records an earlier failed release attempt; the live
+	// reservation owners below are authoritative. Retry them now and report
+	// only failures that remain after this attempt, not the stale cached error.
 	it.resourceCleanupErr = nil
+	var cleanupErr error
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.materializedRightReservation, "join build snapshot reservation release"))
 	cleanupErr = errors.Join(cleanupErr, it.clearFallbackLeftKeyValues())
 	cleanupErr = errors.Join(cleanupErr, it.releaseOutputReservation())
