@@ -1,3 +1,7 @@
+## P10-2174 — Deterministic parallel lineage failure selection
+
+Added a regression that deliberately reverses evaluator completion order within a parallel stage and verifies error selection remains deterministic in schedule order. It also asserts failed-stage atomicity and execution statistics. This strengthens runtime reliability evidence but does not increase M-language feature coverage. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**. The test is committed but unexecuted; exact-HEAD CI validation remains open.
+
 ## P10-1944 — DuplicateColumn staging reservation rollback
 
 Hardened Table.DuplicateColumn's temporary schema-snapshot reservation cleanup: deferred refund failures now join the operation error and preserve the reservation token. Added failure-path rollback and successful-path retained-byte accounting tests. This closes one concrete cleanup gap but does not materially change broad language/API conformance. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**; the estimate is not increased because validation remains unavailable and this is a narrow lifecycle correction. Details: docs/P10-1944.md.
