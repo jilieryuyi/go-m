@@ -6,12 +6,13 @@ A filter predicate can finish successfully and cancel the caller's host context 
 
 ## Regression coverage
 
-`TestFilterIteratorRetainsCompletedPredicateAcrossCancellation` exercises both the ordinary `filterTableIterator` and the fused `fusedFilterTableIterator`:
+`TestFilterIteratorRetainsCompletedPredicateAcrossCancellation` exercises both the ordinary `filterTableIterator` and the fused `fusedFilterTableIterator`. `TestFusedFilterIteratorResumesAtNextPredicateAfterCancellation` additionally verifies cursor advancement when a fused chain contains multiple predicates:
 
 - The predicate returns logical true and cancels the active host context.
 - The canceled call returns `context.Canceled` without publishing the row.
 - A later call with a fresh EvaluationContext publishes the retained row.
 - The predicate and upstream source are each invoked exactly once.
+- In a multi-predicate fused chain, a completed predicate is not repeated and the next predicate is not run until a fresh evaluation retries.
 
 ## Invariants
 
