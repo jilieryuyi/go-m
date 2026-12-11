@@ -4785,13 +4785,6 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				valueFrequency: nextValueFrequency,
 				history: appendJoinOrderDPHistoryWithCoverage(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence, stepCoverage),
 			}
-			if diagnostics != nil {
-				next.lineage = &joinOrderDPLineage{
-					relationIndex: candidate,
-					predicateIndexes: append([]int(nil), connecting...),
-					rows: nextRows, work: nextWork, parent: state.lineage,
-				}
-			}
 			nextMask := mask | bit
 			nextStates := states[nextMask]
 			if nextStates == nil {
@@ -4802,11 +4795,21 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				states[nextMask] = nextStates
 			}
 			nextSignature := signatureWorkspace.signature(next)
-			if diagnostics != nil && next.lineage != nil { next.lineage.signature = nextSignature }
 			current, hasCurrent := nextStates[nextSignature]
 			if !hasCurrent || next.work < current.work ||
 				(next.work == current.work && compareJoinOrderByStableRank(next.order, current.order, stableRank) < 0) {
 				if hasCurrent { next.heuristic = next.heuristic || current.heuristic }
+				// Diagnostics lineage is only needed for the representative
+				// that survives same-signature deduplication. Delay both the
+				// node and predicate-index copy until this candidate wins.
+				if diagnostics != nil {
+					next.lineage = &joinOrderDPLineage{
+						signature: nextSignature,
+						relationIndex: candidate,
+						predicateIndexes: append([]int(nil), connecting...),
+						rows: nextRows, work: nextWork, parent: state.lineage,
+					}
+				}
 				nextStates[nextSignature] = next
 			} else if hasCurrent && current.work == next.work && next.heuristic && !current.heuristic {
 				current.heuristic = true
