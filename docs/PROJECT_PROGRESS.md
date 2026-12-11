@@ -1,3 +1,7 @@
+P10-2196 — Remove whole-table clones from schema metadata helpers
+
+`Table.ColumnNames`, `Table.HasColumns`, and `Table.ColumnsOfType` now read the immutable schema on the table payload held by the input Value rather than calling `Value.Table()`. That accessor intentionally returns a detached deep clone, including materialized rows, which was wasteful and occurred before these operations could enforce their output budgets. The helpers validate a missing table payload defensively. Added coverage for ColumnNames not opening a lazy source and for malformed table Values across schema-only entry points. Source review only; automated Go validation is still unconfirmed.
+
 P10-2195 — Eliminate unbudgeted Table.Schema source/result clones
 
 The schema-only path now reads the immutable source table held by the input Value directly instead of calling `Value.Table()`, which deep-cloned the entire source table (including row storage) before any schema budget admission. The newly constructed result is transferred with `tableValueOwned` rather than cloned again through `TableValue`. Together with P10-2194's pre-allocation staging reservation, this removes two avoidable whole-table copies from `Table.Schema`. Existing end-to-end schema tests cover result shape and ensure the lazy source iterator is not opened. Source review only; Go test, race, vet, fuzz, and Unicode validation are not confirmed.
