@@ -1,3 +1,8 @@
+P10-2179 — Release lineage test barriers on every exit path
+
+- [x] Ensure both barrier-based concurrency regressions release waiting evaluators on every test exit path.
+- [ ] Run gofmt, focused tests, full tests, race, vet, fuzz, and Unicode validation on the exact commit.
+
 P10-2178 — Deterministic lineage concurrency-bound regression
 
 - [x] Replace timing-based concurrency observation with an explicit two-evaluator start barrier.
