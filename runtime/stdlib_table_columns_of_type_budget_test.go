@@ -28,7 +28,7 @@ func tableColumnsOfTypeBudgetFixture(t *testing.T) []Value {
 func TestTableColumnsOfTypeReservesExactOutputBeforeAllocation(t *testing.T) {
 	args := tableColumnsOfTypeBudgetFixture(t)
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 47)
+	limited := NewEvaluationContextWithLimits(nil, 10, 95)
 	if _, err := tableColumnsOfType(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("ColumnsOfType with one-byte-short budget error = %v, want byte limit", err)
 	}
@@ -36,7 +36,7 @@ func TestTableColumnsOfTypeReservesExactOutputBeforeAllocation(t *testing.T) {
 		t.Fatalf("bytes consumed after rejected ColumnsOfType = %d, want 0", got)
 	}
 
-	admitted := NewEvaluationContextWithLimits(nil, 10, 48)
+	admitted := NewEvaluationContextWithLimits(nil, 10, 96)
 	result, err := tableColumnsOfType(args, admitted)
 	if err != nil {
 		t.Fatalf("ColumnsOfType with exact output budget: %v", err)
@@ -45,8 +45,8 @@ func TestTableColumnsOfTypeReservesExactOutputBeforeAllocation(t *testing.T) {
 	if !ok || len(items) != 2 || items[0].String() != `"id"` || items[1].String() != `"name"` {
 		t.Fatalf("ColumnsOfType result = %v, want [id name]", result)
 	}
-	if got := admitted.BytesConsumed(); got != 48 {
-		t.Fatalf("bytes consumed = %d, want 48", got)
+	if got := admitted.BytesConsumed(); got != 96 {
+		t.Fatalf("bytes consumed = %d, want 96 (48-byte requested-type snapshot plus 48-byte output slice)", got)
 	}
 }
 
