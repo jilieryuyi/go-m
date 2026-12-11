@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -91,5 +92,43 @@ func TestJoinOrderFrontierSourceSignatureCacheIsLazyPerCandidate(t *testing.T) {
 	again := source.at(1)
 	if again.signature != first.signature {
 		t.Fatalf("cached signature changed: %q != %q", again.signature, first.signature)
+	}
+}
+
+
+// TestJoinOrderFrontierSignatureCacheRetainsBoundedBytes verifies that the
+// multi-pass candidate cache does not retain arbitrarily large encoded states.
+func TestJoinOrderFrontierSignatureCacheRetainsBoundedBytes(t *testing.T) {
+	large := joinOrderDPState{
+		rows: 1,
+		coverageLineage: strings.Repeat("x", joinOrderFrontierSignatureCacheMaxBytes),
+	}
+	small := joinOrderDPState{rows: 2, coverageLineage: "small"}
+	source := joinOrderFrontierCandidateSource{
+		states: []joinOrderDPState{large, small},
+		workspace: new(joinOrderSignatureWorkspace),
+	}
+	source.prepareSignatureCache()
+
+	first := source.at(0)
+	if first.signature == "" {
+		t.Fatal("large candidate signature is empty")
+	}
+	if source.signatureCache[0] != "" || source.signatureCacheBytes != 0 {
+		t.Fatalf("oversized signature was retained: bytes=%d", source.signatureCacheBytes)
+	}
+
+	second := source.at(1)
+	if second.signature == "" {
+		t.Fatal("small candidate signature is empty")
+	}
+	if source.signatureCache[1] != second.signature {
+		t.Fatal("small signature was not retained after oversized candidate")
+	}
+	if source.signatureCacheBytes != len(second.signature) {
+		t.Fatalf("retained bytes=%d, want %d", source.signatureCacheBytes, len(second.signature))
+	}
+	if source.signatureCacheBytes > joinOrderFrontierSignatureCacheMaxBytes {
+		t.Fatalf("cache exceeded byte budget: %d", source.signatureCacheBytes)
 	}
 }
