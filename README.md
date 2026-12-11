@@ -1,3 +1,4 @@
+- [P10-2162 — structural validation resource regressions](docs/P10-2162.md)
 - [P10-2161 — budgeted structural validation work stack](docs/P10-2161.md)
 - [P10-2160 — lower-allocation Record validation](docs/P10-2160.md)
 - [P10-2159 — explicit-stack structural validation](docs/P10-2159.md)
