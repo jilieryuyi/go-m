@@ -1081,9 +1081,16 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 		if inner == nil { return nil, fmt.Errorf("table iterator factory returned nil") }
 	}
 	// Materialized rows have already crossed a validating constructor
-	// boundary. Keep the common validating wrapper for row-budget accounting,
-	// but skip the duplicate Record normalization for immutable stored rows.
-	return &validatingTableIterator{inner: inner, columns: t.columns, normalizeRows: t.iteratorFactory != nil}, nil
+	// boundary. Some lazy sources also publish fully normalized immutable
+	// records themselves. Keep the common validating wrapper for row-budget
+	// accounting, but do not rebuild records those sources have already
+	// validated and normalized.
+	_, rowsAlreadyNormalized := inner.(interface{ tableRowsAlreadyNormalized() })
+	return &validatingTableIterator{
+		inner: inner,
+		columns: t.columns,
+		normalizeRows: t.iteratorFactory != nil && !rowsAlreadyNormalized,
+	}, nil
 }
 
 // Materialize consumes the table into a finite snapshot. maxRows <= 0 means
