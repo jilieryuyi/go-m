@@ -517,12 +517,12 @@ func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
 	return NumberFromInt64(int64(count)), nil
 }
 
-func recordFieldNames(args []Value, context *EvaluationContext) (Value, error) {
-	if len(args) < 1 { return Value{}, fmt.Errorf("Record.FieldNames requires record") }
+func recordFieldNames(args []Value, context *EvaluationContext) ([]Value, error) {
+	if len(args) < 1 { return nil, fmt.Errorf("Record.FieldNames requires record") }
 	backing, ok := args[0].recordBackingValue()
-	if !ok { return Value{}, ErrTypeMismatch }
+	if !ok { return nil, ErrTypeMismatch }
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
 
 	count := len(backing.record)
 	if backing.lazyFields != nil { count = len(backing.lazyFields) }
@@ -540,7 +540,7 @@ func recordFieldNames(args []Value, context *EvaluationContext) (Value, error) {
 			names[i] = TextValue(backing.record[i].Name)
 		}
 	}
-	return listValueOwned(names), nil
+	return names, nil
 }
 
 // recordHasFields checks field existence without allocating replacement
