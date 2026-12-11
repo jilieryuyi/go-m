@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync/atomic"
+	"strings"
 	"testing"
 	"time"
 )
@@ -389,5 +390,28 @@ func TestExecuteTableLineageGraphRevisionSelectsFailureInScheduleOrder(t *testin
 	if got.result.Stats.EvaluatedNodeCount != 2 || got.result.Stats.FailedEvaluationCount != 2 ||
 		got.result.Stats.CommittedNodeCount != 0 || got.result.Stats.CompletedStageCount != 0 {
 		t.Fatalf("failed-stage stats = %#v", got.result.Stats)
+	}
+}
+
+
+func TestExecuteTableLineageGraphRevisionContainsEvaluatorPanic(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 1,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			if node.ID == "left" {
+				panic("broken host callback")
+			}
+			return node.ID, nil
+		})
+	if err == nil || !strings.Contains(err.Error(), "evaluator panic: broken host callback") {
+		t.Fatalf("error = %v, want contained evaluator panic", err)
+	}
+	if result.Stats.EvaluatedNodeCount != 1 || result.Stats.FailedEvaluationCount != 1 ||
+		result.Stats.SuccessfulEvaluationCount != 0 || result.Stats.CommittedNodeCount != 0 ||
+		result.Stats.CompletedStageCount != 0 {
+		t.Fatalf("panic-stage stats = %#v", result.Stats)
+	}
+	if len(result.Values) != 0 {
+		t.Fatalf("panicking stage published values: %#v", result.Values)
 	}
 }
