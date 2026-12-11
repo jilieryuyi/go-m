@@ -262,3 +262,46 @@ func TestTableSchemaBudgetsIntermediateRowsBeforeAllocation(t *testing.T) {
 		t.Fatalf("Table.Schema retained %d bytes after staging rejection, want 0", got)
 	}
 }
+
+func TestTableColumnNamesDoesNotOpenLazySource(t *testing.T) {
+	opened := 0
+	table, err := NewLazyTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "label", TypeName: "text"},
+	}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{rows: nil}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tableColumnNames([]Value{TableValue(table)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := result.List()
+	if !ok || len(got) != 2 || got[0].String() != `"id"` || got[1].String() != `"label"` {
+		t.Fatalf("ColumnNames = %v, want [id label]", result)
+	}
+	if opened != 0 {
+		t.Fatalf("ColumnNames opened lazy source %d times", opened)
+	}
+}
+
+func TestSchemaMetadataHelpersRejectMissingTablePayload(t *testing.T) {
+	malformed := Value{kind: KindTable}
+	for name, operation := range map[string]func([]Value, *EvaluationContext) (Value, error){
+		"ColumnNames": tableColumnNames,
+		"HasColumns": func(args []Value, ctx *EvaluationContext) (Value, error) {
+			return tableHasColumns([]Value{args[0], TextValue("id")}, ctx)
+		},
+		"ColumnsOfType": func(args []Value, ctx *EvaluationContext) (Value, error) {
+			return tableColumnsOfType([]Value{args[0], ListValue()}, ctx)
+		},
+		"Schema": tableSchema,
+	} {
+		if _, err := operation([]Value{malformed}, NewEvaluationContext()); err == nil {
+			t.Errorf("%s accepted a table Value with no payload", name)
+		}
+	}
+}
