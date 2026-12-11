@@ -263,3 +263,60 @@ func TestTemporalConversionContextDoesNotMutateDateTimeZoneSource(t *testing.T) 
 		})
 	}
 }
+
+func TestTableTransformColumnTypesConvertsNumericTemporalSerials(t *testing.T) {
+	tests := []struct {
+		name, target, want string
+		serial *big.Rat
+	}{
+		{name: "date integer serial", target: "date", serial: big.NewRat(2, 1), want: "1900-01-01"},
+		{name: "date negative fractional serial floors day", target: "date", serial: big.NewRat(-1, 4), want: "1899-12-29"},
+		{name: "time fractional serial", target: "time", serial: big.NewRat(1, 2), want: "12:00:00"},
+		{name: "time negative serial wraps clock", target: "time", serial: big.NewRat(-1, 4), want: "18:00:00"},
+		{name: "datetime fractional serial", target: "datetime", serial: big.NewRat(3, 2), want: "1899-12-31T12:00:00"},
+		{name: "datetime negative serial", target: "datetime", serial: big.NewRat(-1, 4), want: "1899-12-29T18:00:00"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := transformOneTemporalValue(t, NumberValue(test.serial), test.target, DefaultTemporalConversionContext())
+			if got.String() != test.want {
+				t.Fatalf("numeric serial to %s = %s, want %s", test.target, got, test.want)
+			}
+		})
+	}
+}
+
+func TestTableTransformColumnTypesConvertsNumericSerialToDateTimeZoneInContext(t *testing.T) {
+	context := NewTemporalConversionContext(time.FixedZone("UTC+05:30", 5*60*60+30*60))
+	got := transformOneTemporalValue(t, NumberValue(big.NewRat(1, 2)), "datetimezone", context)
+	if want := "1899-12-30T12:00:00+05:30"; got.String() != want {
+		t.Fatalf("numeric serial to datetimezone = %s, want %s", got, want)
+	}
+}
+
+func TestTableTransformColumnTypesRejectsInvalidNumericTemporalSerials(t *testing.T) {
+	tests := []struct {
+		name, target string
+		serial *big.Rat
+	}{
+		{name: "date out of range", target: "date", serial: big.NewRat(3_000_000, 1)},
+		{name: "datetime subnanosecond", target: "datetime", serial: big.NewRat(1, temporalNanosecondsPerDay*2)},
+		{name: "time subnanosecond", target: "time", serial: big.NewRat(1, temporalNanosecondsPerDay*2)},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			table, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
+				mustRecord(t, RecordField{Name: "value", Value: NumberValue(test.serial)}),
+			})
+			if err != nil { t.Fatal(err) }
+			converted, err := table.TransformColumnTypesWithCultureAndTemporalContextLazy(
+				[]TableColumnTypeTransform{{Column: "value", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: test.target}}},
+				"", DefaultTemporalConversionContext(),
+			)
+			if err != nil { t.Fatal(err) }
+			if _, err := converted.Materialize(NewEvaluationContext(), 0); err == nil {
+				t.Fatalf("invalid numeric serial %s converted to %s", test.serial, test.target)
+			}
+		})
+	}
+}
