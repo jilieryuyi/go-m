@@ -803,6 +803,19 @@ func cloneJoinDistinctCapacity(src map[string]uint64, extraCapacity int) map[str
 	return dst
 }
 
+// cloneJoinOrderStatsCapped creates a branch-owned statistics map while
+// enforcing the output-row bound in the same pass. This is used when a
+// transition must revisit every inherited entry anyway, avoiding a separate
+// full-map clone followed by a second full-map cap pass.
+func cloneJoinOrderStatsCapped(src map[string]uint64, maxRows uint64, extraCapacity int) map[string]uint64 {
+	if extraCapacity < 0 { extraCapacity = 0 }
+	dst := make(map[string]uint64, len(src)+extraCapacity)
+	for key, value := range src {
+		dst[key] = minUint64(value, maxRows)
+	}
+	return dst
+}
+
 
 // joinOrderSkewRatio compares one key's largest bucket with its own average
 // bucket size. A zero NDV or row count has no measurable skew.
@@ -4679,8 +4692,11 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				setJoinOrderStatsValue(&nextDistinct, state.distinct, key, value, len(relations[candidate].DistinctKeys))
 			}
 			needsRowCap := joinOrderStatsNeedRowCap(state, nextRows)
-			if needsRowCap {
-				for key, ndv := range state.distinct { setDistinct(key, minUint64(ndv, nextRows)) }
+			if needsRowCap && len(state.distinct) > 0 {
+				// Row-cap enforcement already requires visiting every inherited
+				// entry. Build the branch-owned map in that pass instead of first
+				// cloning the parent and then traversing it again to apply the cap.
+				nextDistinct = cloneJoinOrderStatsCapped(state.distinct, nextRows, len(relations[candidate].DistinctKeys))
 			}
 			for key, ndv := range relations[candidate].DistinctKeys {
 				setDistinct(joinKeyID(candidate, key), minUint64(ndv, nextRows))
@@ -4715,10 +4731,10 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			// Filtering can only reduce a propagated bucket-count upper bound.
 			// Once all entries are bounded by the current row count, a
 			// non-selective transition cannot require another full-map pass.
-			if needsRowCap {
-				for key, frequency := range state.maxFrequency {
-					setMaxFrequency(key, minUint64(frequency, nextRows))
-				}
+			if needsRowCap && len(state.maxFrequency) > 0 {
+				// As with NDV statistics, combine copy-on-write and row-cap
+				// enforcement into one traversal of the inherited map.
+				nextMaxFrequency = cloneJoinOrderStatsCapped(state.maxFrequency, nextRows, maxFrequencyCapacity)
 			}
 			for key := range relations[candidate].MaxKeyFrequency {
 				id := joinKeyID(candidate, key)
