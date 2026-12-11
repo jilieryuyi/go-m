@@ -1,3 +1,7 @@
+P10-2176 — Harden deterministic lineage failure-order regression
+
+Hardened the parallel lineage failure-order regression with a bounded sibling-start wait and a settling interval before the schedule-first evaluator returns. Test-only; capability coverage and the whole-project estimate remain unchanged at 43–53% (central estimate 48%, low confidence). Validation is pending because GitHub Actions jobs have runner_id=0, no runner name, and no steps.
+
 ## P10-2175 — Exact-HEAD CI artifact diagnosis
 
 Inspected the second attempt for P10-2174. All five jobs failed without step records; individual step/log retrieval returned `BlobNotFound`. No test-stage result is available, so no validation pass or failure is inferred. This is validation-infrastructure investigation only and does not change capability coverage. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**.
