@@ -1042,3 +1042,47 @@ func TestJoinOrderFrontierExplainReportJSONRejectsTamperedLineage(t *testing.T) 
 		t.Fatal("expected JSON-tampered selected lineage to be rejected")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsAggregateCounterOverflow(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("X%d", i),
+			Rows:         uint64(100 + i*17),
+			DistinctKeys: map[string]uint64{"k": uint64(10 + i)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Decisions) < 2 {
+		t.Fatalf("fixture needs at least two retention decisions, got %d", len(report.Decisions))
+	}
+	mutated := report
+	mutated.Decisions = append([]JoinOrderFrontierDecision(nil), report.Decisions...)
+	maxInt := int(^uint(0) >> 1)
+	for index := 0; index < 2; index++ {
+		decision := &mutated.Decisions[index]
+		decision.CandidateCount = maxInt
+		decision.ParetoPrunedCandidates = maxInt
+		decision.BaselineBudget = 1
+		decision.FinalBudget = 1
+		decision.CapacityTruncatedCandidates = maxInt - 1
+		decision.WorkSpread = 0
+		decision.BaselineBoundaryGap = 0
+		decision.FinalBoundaryGap = 0
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected aggregate counter overflow to be rejected")
+	}
+}
