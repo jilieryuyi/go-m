@@ -33,14 +33,35 @@ func transformOneTemporalValue(t *testing.T, input Value, target string, context
 func TestTemporalConversionContextControlsDateTimeZoneOffset(t *testing.T) {
 	location := time.FixedZone("UTC+08", 8*60*60)
 	context := NewTemporalConversionContext(location)
-	input, err := NewDateTime(time.Date(2024, time.January, 2, 3, 4, 5, 123000000, time.UTC))
-	if err != nil { t.Fatal(err) }
-	got := transformOneTemporalValue(t, TemporalValue(input), "datetimezone", context)
-	actual, _ := got.Time()
-	_, offset := actual.Zone()
-	if offset != 8*60*60 { t.Fatalf("offset = %d, want +08:00", offset) }
-	if actual.Format("2006-01-02T15:04:05-07:00") != "2024-01-02T03:04:05+08:00" {
-		t.Fatalf("datetimezone = %s", actual.Format(time.RFC3339))
+	cases := []struct {
+		name string
+		input Temporal
+		want string
+	}{
+		{
+			name: "date",
+			input: mustTemporal(t, NewDate(2024, time.January, 2)),
+			want: "2024-01-02T00:00:00+08:00",
+		},
+		{
+			name: "time uses M epoch date",
+			input: mustTemporal(t, NewTime(3, 4, 5, 123000000)),
+			want: "1899-12-30T03:04:05.123+08:00",
+		},
+		{
+			name: "datetime",
+			input: mustTemporal(t, NewDateTime(time.Date(2024, time.January, 2, 3, 4, 5, 123000000, time.UTC))),
+			want: "2024-01-02T03:04:05.123+08:00",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			got := transformOneTemporalValue(t, TemporalValue(test.input), "datetimezone", context)
+			if got.String() != test.want { t.Fatalf("datetimezone = %s, want %s", got, test.want) }
+			actual, _ := got.Time()
+			_, offset := actual.Zone()
+			if offset != 8*60*60 { t.Fatalf("offset = %d, want +08:00", offset) }
+		})
 	}
 }
 
