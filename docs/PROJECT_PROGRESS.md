@@ -6145,3 +6145,8 @@ P10-1952 follow-up extended coverage to right-tail snapshot/match-bitmap release
 ## P10-1953 — Group streaming lifecycle coverage
 
 Added a targeted regression test for local Group's retained active-row/key-vector refund failure and explicit cleanup retry. This increases resource-lifecycle test coverage, not M-language feature coverage; overall estimate remains **43–53% (central estimate 48%, low confidence)**.
+
+
+P10-2202 — Validation gate status (2026-12-11)
+
+The latest source commit remains `fe7b2d85060bdd2115c265dfefff56178daa258d`. GitHub Actions run `48729688123` was retried through attempt 3; all five jobs again failed before reporting any steps (no step records or logs). This does not establish a source-level test failure, and it does not establish a pass. The available environment has Go 1.23.2 but no repository checkout, while remote GitHub access from the shell is unavailable. Consequently no formatting, build, unit, race, vet, fuzz, or Unicode check was executed locally against this commit. Whole-project completion estimate is unchanged; current implementation breadth must not be confused with verified compatibility. Further source changes are paused until an executable validation path is restored.
