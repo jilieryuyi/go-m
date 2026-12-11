@@ -235,7 +235,8 @@ func (it *expandListColumnIterator) Close() error {
 
 func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) != 2 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ExpandListColumn: %w", ErrTypeMismatch) }
-	table, _ := args[0].Table()
+	table := args[0].table
+	if table == nil { return Value{}, fmt.Errorf("Table.ExpandListColumn: %w", ErrTypeMismatch) }
 	column, ok := args[1].Text()
 	if !ok || column == "" { return Value{}, fmt.Errorf("Table.ExpandListColumn column must be non-empty text") }
 	if tableColumnIndex(table.columns, column) < 0 { return Value{}, fmt.Errorf("Table.ExpandListColumn: column %q not found", column) }
