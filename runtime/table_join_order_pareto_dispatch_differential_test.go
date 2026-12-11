@@ -10,9 +10,87 @@ import (
 func cloneJoinOrderParetoTestStates(source map[string]joinOrderDPState) map[string]joinOrderDPState {
 	clone := make(map[string]joinOrderDPState, len(source))
 	for key, state := range source {
+		if state.distinct != nil {
+			state.distinct = cloneJoinOrderParetoUint64Map(state.distinct)
+		}
+		if state.maxFrequency != nil {
+			state.maxFrequency = cloneJoinOrderParetoUint64Map(state.maxFrequency)
+		}
+		if state.valueFrequency != nil {
+			histogram := make(map[string]map[string]uint64, len(state.valueFrequency))
+			for field, buckets := range state.valueFrequency {
+				if buckets == nil {
+					histogram[field] = nil
+					continue
+				}
+				histogram[field] = cloneJoinOrderParetoUint64Map(buckets)
+			}
+			state.valueFrequency = histogram
+		}
 		clone[key] = state
 	}
 	return clone
+}
+
+func cloneJoinOrderParetoUint64Map(source map[string]uint64) map[string]uint64 {
+	clone := make(map[string]uint64, len(source))
+	for key, value := range source {
+		clone[key] = value
+	}
+	return clone
+}
+
+func TestJoinOrderParetoTestStateCloneIsolatesNestedStatistics(t *testing.T) {
+	source := map[string]joinOrderDPState{
+		"nil_histogram": {},
+		"empty_histogram": {
+			distinct: map[string]uint64{"customer": 4},
+			maxFrequency: map[string]uint64{"customer": 2},
+			valueFrequency: map[string]map[string]uint64{},
+		},
+		"nil_nested": {
+			valueFrequency: map[string]map[string]uint64{"customer": nil},
+		},
+		"populated": {
+			distinct: map[string]uint64{"customer": 4},
+			maxFrequency: map[string]uint64{"customer": 2},
+			valueFrequency: map[string]map[string]uint64{
+				"customer": {"north": 7, "south": 3},
+			},
+		},
+	}
+
+	clone := cloneJoinOrderParetoTestStates(source)
+	clone["empty_histogram"].distinct["customer"] = 99
+	clone["empty_histogram"].maxFrequency["customer"] = 99
+	clone["populated"].valueFrequency["customer"]["north"] = 99
+	clone["populated"].valueFrequency["customer"]["west"] = 1
+	clone["populated"].valueFrequency["new_field"] = map[string]uint64{"east": 1}
+
+	if source["empty_histogram"].distinct["customer"] != 4 {
+		t.Fatal("clone shares the distinct map with its source")
+	}
+	if source["empty_histogram"].maxFrequency["customer"] != 2 {
+		t.Fatal("clone shares the maxFrequency map with its source")
+	}
+	if source["populated"].valueFrequency["customer"]["north"] != 7 {
+		t.Fatal("clone shares a nested histogram bucket map with its source")
+	}
+	if _, ok := source["populated"].valueFrequency["customer"]["west"]; ok {
+		t.Fatal("adding a cloned bucket changed the source histogram")
+	}
+	if _, ok := source["populated"].valueFrequency["new_field"]; ok {
+		t.Fatal("adding a cloned histogram field changed the source")
+	}
+	if source["nil_histogram"].valueFrequency != nil {
+		t.Fatal("cloning changed a nil outer histogram")
+	}
+	if source["empty_histogram"].valueFrequency == nil || len(source["empty_histogram"].valueFrequency) != 0 {
+		t.Fatal("cloning changed an empty outer histogram")
+	}
+	if source["nil_nested"].valueFrequency["customer"] != nil {
+		t.Fatal("cloning changed a nil nested histogram")
+	}
 }
 
 func joinOrderParetoTestSignatures(states map[string]joinOrderDPState) []string {
