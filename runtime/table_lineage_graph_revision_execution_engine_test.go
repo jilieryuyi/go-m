@@ -290,9 +290,16 @@ func TestExecuteTableLineageGraphRevisionSelectsFailureInScheduleOrder(t *testin
 		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
 			switch node.ID {
 			case "left":
-				// Force the right evaluator to finish first. Error selection
-				// must still follow the deterministic schedule order.
-				<-rightFailed
+				// Let the right evaluator report its failure first, then give
+				// its worker time to publish the result before this evaluator
+				// returns. Error selection must follow schedule order, not
+				// worker completion order.
+				select {
+				case <-rightFailed:
+				case <-time.After(2 * time.Second):
+					return nil, errors.New("right evaluator did not start")
+				}
+				time.Sleep(10 * time.Millisecond)
 				return nil, leftErr
 			case "right":
 				close(rightFailed)
