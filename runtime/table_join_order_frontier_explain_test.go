@@ -1176,3 +1176,67 @@ func TestJoinOrderFrontierExplainReportBoundsDeepCandidateAncestry(t *testing.T)
 		t.Fatal("fixture did not produce a dominator ancestry deeper than the retention limit")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsCrossRecordSignatureCollision(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("C%d", i),
+			Rows:         uint64(95 + i*23),
+			DistinctKeys: map[string]uint64{"k": uint64(8 + i*3)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate before mutation: %v", err)
+	}
+
+	mutated := report
+	mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+	mutatedCandidate := false
+	for i := range mutated.CandidateDecisions {
+		decision := &mutated.CandidateDecisions[i]
+		if len(decision.ParentAncestry) == 0 {
+			continue
+		}
+		for j := range mutated.CandidateDecisions {
+			if i == j {
+				continue
+			}
+			other := &mutated.CandidateDecisions[j]
+			if decision.ParentSignature == other.Signature ||
+				(decision.ParentEstimatedRows == other.EstimatedRows &&
+					decision.ParentEstimatedWork == other.EstimatedWork &&
+					equalJoinOrderRelationIndexes(decision.ParentRelationOrder, other.RelationOrder)) {
+				continue
+			}
+			decision.ParentSignature = other.Signature
+			decision.ParentAncestry = append([]JoinOrderFrontierCandidateAncestryStep(nil), decision.ParentAncestry...)
+			last := len(decision.ParentAncestry) - 1
+			decision.ParentAncestry[last].Signature = other.Signature
+			mutatedCandidate = true
+			break
+		}
+		if mutatedCandidate {
+			break
+		}
+	}
+	if !mutatedCandidate {
+		t.Fatal("fixture did not provide distinct parent and candidate identities")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected cross-record signature collision with conflicting state identity to be rejected")
+	}
+}
