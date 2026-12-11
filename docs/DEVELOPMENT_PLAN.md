@@ -1,3 +1,10 @@
+# P10-2169 — Verify signature workspace releases backing references
+
+- [x] Audit the signature workspace's key/value scratch clearing and oversized-capacity release paths.
+- [x] Add regression coverage that inspects retained backing-array slots after a signature is encoded.
+- [x] Verify canonical signature equivalence against a fresh workspace in the same test.
+- [ ] Run focused signature workspace tests, full suite, race detector, vet, gofmt, and relevant fuzz campaigns on a functioning runner.
+
 # P10-2168 — Release retired Join state-key scratch references
 
 - [x] Confirm processed DP subset buckets are already deleted after their final expansion.
