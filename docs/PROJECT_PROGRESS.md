@@ -1,3 +1,7 @@
+P10-2199 — Transfer ownership of newly built Expand plans
+
+The three Expand adapters now return freshly constructed lazy result tables through `tableValueOwned` rather than `TableValue`. The latter creates a detached table clone, redundantly cloning the just-created output schema and lazy-plan metadata (including lineage and plan source slices). These result tables are local to the adapter and have no other owner, so ownership transfer is safe. Combined with P10-2197, Expand plan construction no longer clones either the full input rows or its own newly built output plan. Source review only; automated tests have not been confirmed as executed.
+
 P10-2198 — Harden malformed nested-table expansion
 
 Added a regression for a nested value tagged as Table but missing its underlying payload. `Table.ExpandTableColumn` must now return a descriptive iterator error rather than dereferencing a nil table or panicking. The check exercises deferred lazy execution (planning succeeds; materialization rejects the malformed nested value). Source review only; Go test execution remains unconfirmed because Actions runner jobs have no step/log records.
