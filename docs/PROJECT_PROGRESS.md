@@ -1,3 +1,7 @@
+P10-2181 — Account for distinct scalar key payloads
+
+Corrected CountDistinct accumulator retained-byte accounting so long scalar text keys contribute their encoded payload length to the working-set estimate. Added regression coverage. This improves resource-budget correctness but does not change the overall compatibility estimate: 43–53% (central 48%, low confidence) pending broad validation.
+
 P10-2180 — Exact numeric equality in incremental distinct aggregation
 
 Added exact-rational distinct-key conformance coverage across equivalent numeric spellings, a distinct rational, text-vs-number, and duplicate null. No runtime feature completion is claimed; overall estimate remains 43–53% (central 48%, low confidence) until broader M compatibility and real test execution are established.
