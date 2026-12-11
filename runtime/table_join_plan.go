@@ -1474,6 +1474,7 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 func compactJoinOrderDiscardedSignatureItem(item joinOrderDPRankedState) joinOrderDPRankedState {
 	return joinOrderDPRankedState{
 		state: joinOrderDPState{
+			rows: item.state.rows,
 			work: item.state.work,
 			order: append([]int(nil), item.state.order...),
 		},
