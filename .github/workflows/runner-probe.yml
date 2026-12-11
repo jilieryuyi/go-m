@@ -1,0 +1,21 @@
+name: Hosted runner allocation probe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/runner-probe.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe-ubuntu-24:
+    name: Minimal ubuntu-24.04 runner probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Confirm hosted runner assignment
+        run: |
+          echo "runner-assigned"
+          uname -a
