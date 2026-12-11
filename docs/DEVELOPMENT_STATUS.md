@@ -1,3 +1,7 @@
+P10-2179 — Release lineage test barriers on every exit path
+
+Both deterministic lineage concurrency tests now defer release of their shared start barrier. If a bounded wait fails before all workers enter, test unwinding releases workers instead of leaving goroutines blocked. The deferred close is safe after the normal release. Test-only lifecycle hardening; no runtime/API/dependency changes. Formatting and Go validation remain pending.
+
 P10-2178 — Deterministic lineage concurrency-bound regression
 
 Removed the 10 ms timing window from the execution-engine concurrency test. The first two independent evaluators are now held behind a start barrier; the test releases them only after both have entered, then checks the exact maximum concurrency and all execution counters. Bounded waits guard against hangs. Test-only change; no runtime/API/dependency changes. Validation remains pending.
