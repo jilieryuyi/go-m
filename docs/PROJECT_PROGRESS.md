@@ -1,3 +1,7 @@
+P10-2183 — Reconfirmed runner allocation failure after checkpoint commit
+
+The push-triggered run for checkpoint commit `c12e2cf5194877e8260b9a5a272e53418632a842` (run 48724646057) reproduced the same failure: all five jobs completed as failures in approximately two seconds, each with `runner_id=0`, empty `runner_name`, and `steps=[]`. This confirms that the workflow did not reach any declared step; it does not identify the underlying GitHub-hosted runner service cause. Unit tests, race detector, vet, fuzz campaigns, and Unicode validation remain **not executed**, not passed. No runtime code change is accepted on the basis of this run.
+
 P10-2182 — Exact-HEAD runner allocation failure checkpoint
 
 Inspected the exact HEAD `30ae7a609ddce7016abbf0ec640e74f4aa8353e2` Actions run (run 48724432240). All five jobs (unit tests, runner/artifact smoke, fuzz, Unicode validation, and static analysis/race) ended in failure with empty job-step lists. Job-log retrieval returned Azure `BlobNotFound`; there is no step output or test report. This is consistent with failure before runner steps, but the precise platform cause is not proven. Therefore no Go test, race, vet, fuzz, or Unicode check is counted as executed or passed. The latest changes remain unvalidated. No compatibility percentage increase is claimed; whole-project estimate remains **43–53% (central estimate 48%, low confidence)**. Next gate: obtain a workflow run that allocates a runner and exposes steps/logs, then execute the complete validation matrix before accepting further runtime changes.
