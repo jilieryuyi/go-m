@@ -51,7 +51,7 @@ func TestTableColumnsOfTypeReservesExactOutputBeforeAllocation(t *testing.T) {
 }
 
 func TestTableColumnsOfTypeObservesCancellationBeforeSchemaScan(t *testing.T) {
-	args, _ := tableColumnsOfTypeBudgetFixture(t)
+	args := tableColumnsOfTypeBudgetFixture(t)
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
 	ctx := NewEvaluationContextWithLimits(host, 10, 1<<20)
