@@ -388,7 +388,8 @@ func TestTableColumnConversionValidatesTableRowSchema(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if _, err := convertColumnValue(TableValue(source), target); err != nil { t.Fatalf("matching table schema rejected: %v", err) }
 
-	bad, err := NewTable([]TableColumn{{Name: "id", TypeName: "text"}}, nil)
+	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	bad, err := NewTable([]TableColumn{{Name: "id", Type: &text}}, nil)
 	if err != nil { t.Fatal(err) }
 	if _, err := convertColumnValue(TableValue(bad), target); err == nil {
 		t.Fatal("table with unknown/non-assignable row type should be rejected")
