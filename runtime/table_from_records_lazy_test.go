@@ -736,3 +736,31 @@ func TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows(t *testing.T) {
 		t.Fatalf("bytes after EOF = %d, want retained rows only %d", got, want)
 	}
 }
+
+
+func TestRecordsTableIteratorRejectsExplicitNullForNonNullableField(t *testing.T) {
+	nullRow, err := RecordValue(RecordField{Name: "value", Value: NullValue()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	table, err := TableFromRecordsValueWithSchema(
+		ListValue(nullRow),
+		[]TableColumn{{Name: "value", TypeName: "text", Type: &textType, Optional: true}},
+		true,
+		missingFieldUseNull,
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("construct lazy table: %v", err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, more, err := iterator.Next(NewEvaluationContext()); more || !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("Next = (more=%t, err=%v), want explicit-null type mismatch", more, err)
+	}
+}
