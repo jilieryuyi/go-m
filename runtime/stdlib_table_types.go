@@ -117,7 +117,7 @@ func supportedColumnConversionType(target semantic.Type) bool {
 	if target.Kind == semantic.TypeNullable {
 		return target.Item != nil && supportedColumnConversionType(*target.Item)
 	}
-	return target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone" || target.Name == "duration")
+	return target.Kind == semantic.TypeAny || target.Kind == semantic.TypeUnknown || target.Kind == semantic.TypeNull || (target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone" || target.Name == "duration"))
 }
 
 func convertColumnValue(value Value, target semantic.Type) (Value, error) {
@@ -135,6 +135,16 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 // convertColumnValueWithTemporalContext applies the caller's explicit time-zone
 // policy. A nil context intentionally means the deterministic UTC default.
 func convertColumnValueWithTemporalContext(value Value, target semantic.Type, culture string, decimalSeparator, groupingSeparator rune, temporalContext TemporalConversionContext) (Value, error) {
+	// any and unknown are non-restrictive domains; null is a singleton type.
+	// Handle these before the generic null rejection so their semantics remain
+	// distinct from non-nullable primitive targets.
+	switch target.Kind {
+	case semantic.TypeAny, semantic.TypeUnknown:
+		return value, nil
+	case semantic.TypeNull:
+		if value.Kind() == KindNull { return value, nil }
+		return Value{}, fmt.Errorf("cannot convert non-null value to null: %w", ErrTypeMismatch)
+	}
 	if target.Kind == semantic.TypeNullable {
 		if target.Item == nil {
 			return Value{}, fmt.Errorf("invalid nullable target type: missing underlying type")
