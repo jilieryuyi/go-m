@@ -35,6 +35,23 @@ type TableLineageGraphExecutionStats struct {
 	MaxConcurrentEvaluations  int
 }
 
+// evaluateTableLineageNode contains panics from host-supplied evaluators so a
+// faulty callback fails the current stage instead of crashing the process.
+func evaluateTableLineageNode(
+	ctx context.Context,
+	node ColumnLineageGraphNode,
+	inputs map[string]any,
+	evaluate TableLineageNodeEvaluator,
+) (value any, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			value = nil
+			err = fmt.Errorf("evaluator panic: %v", recovered)
+		}
+	}()
+	return evaluate(ctx, node, inputs)
+}
+
 // ExecuteTableLineageGraphRevision evaluates a cache-aware revision plan in
 // topological stages. Nodes within a stage execute with bounded concurrency;
 // stages are barriers, so consumers never observe incomplete dependencies.
