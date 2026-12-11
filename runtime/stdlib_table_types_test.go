@@ -455,3 +455,25 @@ func TestStructuralValidationAcceptsDeepButBoundedNesting(t *testing.T) {
 		t.Fatalf("valid nested structure rejected: %v", err)
 	}
 }
+
+func TestOpenRecordStructuralValidationDoesNotForceUnrequestedLazyFields(t *testing.T) {
+	var unrequested int
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(9), nil
+		})},
+		{Name: "unused", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			unrequested++
+			return TextValue("must stay lazy"), nil
+		})},
+	})
+	target := semantic.Type{Kind: semantic.TypeRecord, Open: true, Fields: []semantic.TypeField{
+		{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}},
+	}}
+	if err := validateColumnValueStructure(record, target, NewEvaluationContext()); err != nil {
+		t.Fatalf("open record validation failed: %v", err)
+	}
+	if unrequested != 0 {
+		t.Fatalf("unrequested lazy fields evaluated %d times, want 0", unrequested)
+	}
+}
