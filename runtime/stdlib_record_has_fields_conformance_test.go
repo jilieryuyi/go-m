@@ -140,13 +140,12 @@ func TestRecordFieldNamesReservesOutputBeforeAllocation(t *testing.T) {
 	}
 
 	admitted := NewEvaluationContextWithLimits(nil, 10, wantBytes)
-	result, err := recordFieldNames([]Value{record}, admitted)
+	names, err := recordFieldNames([]Value{record}, admitted)
 	if err != nil {
 		t.Fatalf("exact-budget FieldNames: %v", err)
 	}
-	names, ok := result.List()
-	if !ok || len(names) != 2 {
-		t.Fatalf("FieldNames result = %v, want two names", result)
+	if len(names) != 2 {
+		t.Fatalf("FieldNames result has %d values, want two", len(names))
 	}
 	first, firstOK := names[0].Text()
 	second, secondOK := names[1].Text()
