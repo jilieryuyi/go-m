@@ -88,7 +88,7 @@ func (t *Table) TransformColumnTypesWithCultureAndTemporalContextLazyWithContext
 				}
 				target, selected := targets[fields[i].Name]
 				if !selected { continue }
-				converted, convertErr := convertColumnValueWithTemporalContext(fields[i].Value, target, culture, decimalSeparator, groupingSeparator, temporalContext)
+				converted, convertErr := convertColumnValueWithContext(fields[i].Value, target, culture, decimalSeparator, groupingSeparator, temporalContext, context)
 				if convertErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, convertErr) }
 				fields[i].Value = converted
 			}
@@ -117,7 +117,7 @@ func supportedColumnConversionType(target semantic.Type) bool {
 	if target.Kind == semantic.TypeNullable {
 		return target.Item != nil && supportedColumnConversionType(*target.Item)
 	}
-	return target.Kind == semantic.TypeAny || target.Kind == semantic.TypeUnknown || target.Kind == semantic.TypeNull || (target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone" || target.Name == "duration"))
+	return target.Kind == semantic.TypeAny || target.Kind == semantic.TypeUnknown || target.Kind == semantic.TypeNull || (target.Kind == semantic.TypeList && target.Item != nil) || (target.Kind == semantic.TypeRecord) || (target.Kind == semantic.TypeTable && target.Row != nil && target.Row.Kind == semantic.TypeRecord) || (target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone" || target.Name == "duration"))
 }
 
 func convertColumnValue(value Value, target semantic.Type) (Value, error) {
@@ -135,6 +135,11 @@ func convertColumnValueWithCultureAndLocale(value Value, target semantic.Type, c
 // convertColumnValueWithTemporalContext applies the caller's explicit time-zone
 // policy. A nil context intentionally means the deterministic UTC default.
 func convertColumnValueWithTemporalContext(value Value, target semantic.Type, culture string, decimalSeparator, groupingSeparator rune, temporalContext TemporalConversionContext) (Value, error) {
+	return convertColumnValueWithContext(value, target, culture, decimalSeparator, groupingSeparator, temporalContext, NewEvaluationContext())
+}
+
+func convertColumnValueWithContext(value Value, target semantic.Type, culture string, decimalSeparator, groupingSeparator rune, temporalContext TemporalConversionContext, context *EvaluationContext) (Value, error) {
+	if context == nil { context = NewEvaluationContext() }
 	// any and unknown are non-restrictive domains; null is a singleton type.
 	// Handle these before the generic null rejection so their semantics remain
 	// distinct from non-nullable primitive targets.
@@ -152,8 +157,12 @@ func convertColumnValueWithTemporalContext(value Value, target semantic.Type, cu
 		if value.Kind() == KindNull { return value, nil }
 		return convertColumnValueWithTemporalContext(value, *target.Item, culture, decimalSeparator, groupingSeparator, temporalContext)
 	}
-	if value.Kind() == KindNull {
+ 	if value.Kind() == KindNull {
 		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
+	}
+	if target.Kind == semantic.TypeList || target.Kind == semantic.TypeRecord || target.Kind == semantic.TypeTable {
+		if err := validateColumnValueStructure(value, target, context); err != nil { return Value{}, err }
+		return value, nil
 	}
 	switch target.Name {
 	case "date", "time", "datetime", "datetimezone", "duration":
@@ -332,4 +341,71 @@ func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) 
 	parsed, ok := new(big.Rat).SetString(normalized)
 	if !ok { return nil, fmt.Errorf("cannot parse %q as number", input) }
 	return parsed, nil
+}
+
+
+// validateColumnValueStructure checks structural M types without coercing the
+// contained values. It uses the active evaluation context for cancellation,
+// lazy list/record forcing, and resource accounting.
+func validateColumnValueStructure(value Value, target semantic.Type, context *EvaluationContext) error {
+	if context == nil { context = NewEvaluationContext() }
+	switch target.Kind {
+	case semantic.TypeList:
+		if value.Kind() != KindList || target.Item == nil { return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch) }
+		items, err := value.ListWithContext(context)
+		if err != nil { return err }
+		for index, item := range items {
+			if err := context.HostContext().Err(); err != nil { return err }
+			if err := context.consumeBytes(16); err != nil { return err }
+			if err := validateColumnValueStructure(item, *target.Item, context); err != nil {
+				return fmt.Errorf("list item %d: %w", index, err)
+			}
+		}
+		return nil
+	case semantic.TypeRecord:
+		if !value.IsRecordLike() { return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch) }
+		fields, err := value.FieldsWithContext(context)
+		if err != nil { return err }
+		actual := make(map[string]Value, len(fields))
+		for _, field := range fields { actual[field.Name] = field.Value }
+		expected := make(map[string]struct{}, len(target.Fields))
+		for _, field := range target.Fields {
+			expected[field.Name] = struct{}{}
+			item, exists := actual[field.Name]
+			if !exists {
+				if field.Optional { continue }
+				return fmt.Errorf("record is missing required field %q: %w", field.Name, ErrTypeMismatch)
+			}
+			if err := validateColumnValueStructure(item, field.Type, context); err != nil {
+				return fmt.Errorf("record field %q: %w", field.Name, err)
+			}
+		}
+		if !target.Open {
+			for name := range actual {
+				if _, exists := expected[name]; !exists {
+					return fmt.Errorf("record contains unexpected field %q: %w", name, ErrTypeMismatch)
+				}
+			}
+		}
+		return nil
+	case semantic.TypeTable:
+		table, ok := value.Table()
+		if !ok || table == nil || target.Row == nil || target.Row.Kind != semantic.TypeRecord {
+			return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch)
+		}
+		columns := table.Columns()
+		sourceFields := make([]semantic.TypeField, 0, len(columns))
+		for _, column := range columns {
+			fieldType := semantic.UnknownType()
+			if column.Type != nil { fieldType = cloneType(*column.Type) }
+			sourceFields = append(sourceFields, semantic.TypeField{Name: column.Name, Type: fieldType, Optional: column.Optional})
+		}
+		sourceRow := semantic.Type{Kind: semantic.TypeRecord, Fields: sourceFields, Open: false}
+		if !semantic.IsAssignable(sourceRow, *target.Row) {
+			return fmt.Errorf("table row schema %s does not conform to %s: %w", sourceRow.String(), target.Row.String(), ErrTypeMismatch)
+		}
+		return nil
+	default:
+		return nil
+	}
 }
