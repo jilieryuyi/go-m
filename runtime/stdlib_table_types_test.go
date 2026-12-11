@@ -558,3 +558,63 @@ func BenchmarkStructuralValidation(b *testing.B) {
 		}
 	})
 }
+
+
+type structuralValidationCloseErrorIterator struct {
+	rows []Value
+	index int
+	closeErr error
+}
+
+func (it *structuralValidationCloseErrorIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context != nil {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	}
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *structuralValidationCloseErrorIterator) Close() error {
+	return it.closeErr
+}
+
+func TestStructuralValidationPreservesTableIteratorCloseErrors(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: number}}}
+	target := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	closeFailure := errors.New("source iterator close failed")
+
+	tests := []struct {
+		name string
+		row Value
+		wantOperationError bool
+	}{
+		{
+			name: "normal exhaustion",
+			row: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		},
+		{
+			name: "validation failure",
+			row: mustRecord(t, RecordField{Name: "id", Value: TextValue("bad")}),
+			wantOperationError: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			table, err := NewLazyTable([]TableColumn{{Name: "id", Type: &number}}, func() (TableRowIterator, error) {
+				return &structuralValidationCloseErrorIterator{rows: []Value{test.row}, closeErr: closeFailure}, nil
+			})
+			if err != nil { t.Fatal(err) }
+
+			err = validateColumnValueStructure(TableValue(table), target, NewEvaluationContext())
+			if !errors.Is(err, closeFailure) {
+				t.Fatalf("validation error = %v, want iterator close failure", err)
+			}
+			if test.wantOperationError && !errors.Is(err, ErrTypeMismatch) {
+				t.Fatalf("validation error = %v, want both type mismatch and close failure", err)
+			}
+		})
+	}
+}
