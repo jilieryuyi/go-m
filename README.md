@@ -1,3 +1,4 @@
+- [Project-filter rejection across cancellation](docs/runtime-project-filter-rejected-cancellation.md)
 - [P10-2173 — Separate source-level test failures from runner startup failures](docs/P10-2173.md)
 - [Project quality gates — mandatory test and code-quality policy](docs/QUALITY_GATES.md)\n- [P10-2164 — bound retained Join frontier signature bytes](docs/P10-2164.md)
 - [P10-2163 — preserve structural validation iterator cleanup failures](docs/P10-2163.md)
