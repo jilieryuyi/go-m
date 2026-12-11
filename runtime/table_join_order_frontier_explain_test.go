@@ -1120,3 +1120,61 @@ func BenchmarkOptimizeInnerJoinOrderWithFrontierExplain(b *testing.B) {
 		}
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsNegativeAncestryOmissionCounts(t *testing.T) {
+	relations := make([]JoinOrderRelation, 5)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name: fmt.Sprintf("A%d", i),
+			Rows: uint64(100 + i*23),
+			DistinctKeys: map[string]uint64{"k": uint64(8 + i*2)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 10)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.CandidateDecisions) == 0 {
+		t.Fatal("fixture must produce at least one candidate decision")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate before mutation: %v", err)
+	}
+
+	tests := []struct {
+		name string
+		mutate func(*JoinOrderFrontierCandidateDecision)
+	}{
+		{
+			name: "parent ancestry",
+			mutate: func(decision *JoinOrderFrontierCandidateDecision) {
+				decision.OmittedParentAncestrySteps = -1
+			},
+		},
+		{
+			name: "dominator ancestry",
+			mutate: func(decision *JoinOrderFrontierCandidateDecision) {
+				decision.OmittedDominatorAncestrySteps = -1
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			mutated := report
+			mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+			test.mutate(&mutated.CandidateDecisions[0])
+			if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+				t.Fatal("expected negative omitted-ancestry count to be rejected")
+			}
+		})
+	}
+}
