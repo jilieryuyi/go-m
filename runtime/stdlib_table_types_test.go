@@ -416,11 +416,11 @@ func TestTableColumnConversionStreamsNestedListValues(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	listType := semantic.Type{Kind: semantic.TypeList, Item: &number}
 	opened := 0
-	list := newGeneratedListValue(func(index int64, context *EvaluationContext) (Value, bool, error) {
+	list := Value{kind: KindList, listGenerator: &listGeneratorData{next: func(context *EvaluationContext, index int64) (Value, bool, error) {
 		opened++
 		if index >= 3 { return Value{}, false, nil }
 		return NumberFromInt64(index + 1), true, nil
-	})
+	}}}
 	got, err := convertColumnValue(list, listType)
 	if err != nil { t.Fatal(err) }
 	if got.Kind() != KindList { t.Fatalf("kind = %v, want list", got.Kind()) }
