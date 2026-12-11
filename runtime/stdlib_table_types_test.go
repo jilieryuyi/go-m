@@ -547,7 +547,7 @@ func BenchmarkStructuralValidation(b *testing.B) {
 			fields[i] = RecordField{Name: name, Value: NumberFromInt64(int64(i))}
 			typeFields[i] = semantic.TypeField{Name: name, Type: number}
 		}
-		value := mustRecord(b, fields...)
+		value := RecordValue(fields...)
 		target := semantic.Type{Kind: semantic.TypeRecord, Fields: typeFields, Open: false}
 		b.ReportAllocs()
 		b.ResetTimer()
