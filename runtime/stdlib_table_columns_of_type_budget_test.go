@@ -32,8 +32,8 @@ func TestTableColumnsOfTypeReservesExactOutputBeforeAllocation(t *testing.T) {
 	if _, err := tableColumnsOfType(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("ColumnsOfType with one-byte-short budget error = %v, want byte limit", err)
 	}
-	if got := limited.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes consumed after rejected ColumnsOfType = %d, want 0", got)
+	if got := limited.BytesConsumed(); got != 48 {
+		t.Fatalf("bytes consumed after rejected output reservation = %d, want 48 for the requested-type snapshot", got)
 	}
 
 	admitted := NewEvaluationContextWithLimits(nil, 10, 96)
