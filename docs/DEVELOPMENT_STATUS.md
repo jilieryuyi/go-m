@@ -1,3 +1,7 @@
+P10-2181 — Account for distinct scalar key payloads
+
+Fixed an undercount in CountDistinctColumnAccumulator retained-memory estimates: scalarKeys retained complete canonical key strings while RetainedBytes charged only a fixed per-entry allowance. The accumulator now tracks canonical key payload lengths, includes them in RetainedBytes, and rejects counter overflow before index mutation. Added a 4 KiB text-key accounting regression. Runtime accounting remains an estimate, not process heap measurement. Validation is pending.
+
 P10-2180 — Exact numeric equality in incremental distinct aggregation
 
 Added a CountDistinctColumnAccumulator regression proving that 1, 1.0, and 2/2 collapse to one exact numeric key, while 3/2, text "1", and null remain distinct. Locks down canonical rational key semantics shared with table key encoding. Test-only; no runtime/API/dependency changes. gofmt and Go test/race/vet execution remain pending.
