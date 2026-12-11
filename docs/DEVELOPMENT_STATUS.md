@@ -1748,3 +1748,10 @@ Validation is **unverified**. This was identified by source inspection only; no 
 Static cross-file review found a contradictory test: `TestTableTransformColumnTypesRejectsUnsupportedAndUnknown` expected the valid primitive `duration` target to be rejected, while `supportedColumnConversionType` and `convertColumnValueWithContext` explicitly support duration. The dedicated `runtime/table_transform_duration_test.go` also covers numeric day counts, negative fractional day counts, duration text, and lazy materialization errors. Updated the unsupported-type assertion to use `binary`, which is not in the supported target set. Code commit: `55bd93ef936e698bfb7fba54dd56549ad53f5dab`.
 
 Validation status: **not executed**. This change resolves a statically proven test/implementation contradiction, but it is not a test pass. Run `gofmt` and the full `docs/QUALITY_GATES.md` suite on the exact commit when a GitHub runner or accessible local checkout is available.
+
+
+## P10-2202 — Stop source changes pending executable validation (2026-12-11)
+
+The latest main-branch candidate is `fe7b2d85060bdd2115c265dfefff56178daa258d`. Workflow run `48729688123` was retried (attempt 3); all five required jobs again concluded failure with no step records and no downloadable logs. The jobs did not provide evidence that formatting, unit tests, race detection, vet, fuzz campaigns, or pinned Unicode validation started. This is an Actions/runner infrastructure failure, not an observed Go test failure and not a pass.
+
+The repository's documented local fallback was rechecked: the available execution environment has Go 1.23.2 but no checkout, and the prior `git ls-remote` attempt could not resolve github.com. Therefore no local test command can be run against the exact HEAD in this session. In accordance with `docs/QUALITY_GATES.md`, pause further source changes rather than stacking more unverified runtime changes. Resume with a functioning GitHub runner or an accessible exact-HEAD checkout, then run every required gate and inspect the actual reports. No implementation completion or validation progress is claimed in this entry.
