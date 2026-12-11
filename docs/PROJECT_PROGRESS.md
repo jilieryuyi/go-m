@@ -1,3 +1,7 @@
+P10-2192 — Preserve primitive schema kind through nested nullable wrappers
+
+Hardened `schemaKind` for public host-supplied semantic types. The canonical nullable constructor flattens wrappers, but callers can construct nested `semantic.Type` values directly; the previous one-level unwrap reported such a nullable primitive as `Any`. The implementation now unwraps nullable layers iteratively, preserves the underlying primitive kind, and treats a malformed nullable node with a missing item as nullable Any. Added focused regressions for both cases. Source-reviewed only; no Go compiler or test execution is claimed while Actions runner allocation remains unavailable.
+
 P10-2191 — Cover Table.ColumnsOfType request edge semantics
 
 Added focused regression cases for repeated requested types, an empty requested-type list, and rejection of non-type request values. Repeated requested types must not duplicate matching schema columns; an empty request returns an empty list; invalid request members remain errors. This complements the recent exact-output-budget and cancellation tests. Source and test changes are committed, but they are **not verified**: the latest push workflow has five jobs failing before runner execution (runner_id=0, no steps), so no Go tests, race detector, vet, fuzz, or Unicode validation have run.
