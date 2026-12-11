@@ -6,6 +6,7 @@ import (
 )
 
 var joinOrderSignatureCacheBenchmarkSink string
+var joinOrderSignatureCacheEntryBenchmarkSink int
 
 // BenchmarkJoinOrderFrontierSignatureCacheAccessPatterns separates the cost of
 // repeated source-index lookups from signature generation. Candidate fixtures
@@ -62,7 +63,7 @@ func BenchmarkJoinOrderFrontierSignatureCacheEntryLimit(b *testing.B) {
 			for iteration := 0; iteration < b.N; iteration++ {
 				source := joinOrderFrontierCandidateSource{states: states}
 				source.prepareSignatureCache()
-				joinOrderSignatureCacheBenchmarkSink = fmt.Sprintf("%d", len(source.signatureCache))
+				joinOrderSignatureCacheEntryBenchmarkSink = len(source.signatureCache)
 			}
 		})
 	}
