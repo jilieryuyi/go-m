@@ -1,3 +1,7 @@
+P10-2195 — Eliminate unbudgeted Table.Schema source/result clones
+
+The schema-only path now reads the immutable source table held by the input Value directly instead of calling `Value.Table()`, which deep-cloned the entire source table (including row storage) before any schema budget admission. The newly constructed result is transferred with `tableValueOwned` rather than cloned again through `TableValue`. Together with P10-2194's pre-allocation staging reservation, this removes two avoidable whole-table copies from `Table.Schema`. Existing end-to-end schema tests cover result shape and ensure the lazy source iterator is not opened. Source review only; Go test, race, vet, fuzz, and Unicode validation are not confirmed.
+
 P10-2194 — Budget Table.Schema intermediate row construction
 
 `Table.Schema` now reserves its eager row slots and per-row record working set before allocating them. This closes a gap where the detached input-schema snapshot was budgeted, but the temporary `[]Value` and per-column `RecordField` staging could be allocated before the result table constructor charged retained output. The implementation also transfers freshly built field slices through `recordValueOwned` instead of making an unnecessary second field-slice copy, and now propagates record construction errors rather than discarding them. Added a constrained-budget rollback regression. Source-reviewed only; Go tests, race, vet, fuzz, and Unicode checks remain unverified.
