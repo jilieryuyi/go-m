@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -101,4 +102,47 @@ func TestTableTransformColumnTypesUsesCultureAndTemporalContextForTextZone(t *te
 	if want := "2024-02-29T12:34:56+05:30"; got.String() != want {
 		t.Fatalf("localized table datetimezone = %s, want %s", got, want)
 	}
+}
+
+
+// DateTimeZone conversion must not inherit time.Date's implicit choice for
+// nonexistent or repeated wall-clock times around daylight-saving changes.
+func TestTableTransformColumnTypesRejectsDSTGapAndOverlap(t *testing.T) {
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("IANA timezone database unavailable: %v", err)
+	}
+	cases := []struct {
+		name, wallClock, diagnostic string
+	}{
+		{name: "spring forward gap", wallClock: "2024-03-10T02:30:00", diagnostic: "DST gap"},
+		{name: "fall back overlap", wallClock: "2024-11-03T01:30:00", diagnostic: "DST overlap"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			input, err := ParseDateTimeText(test.wallClock, "invariant")
+			if err != nil { t.Fatal(err) }
+			table, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
+				mustRecord(t, RecordField{Name: "value", Value: mustTemporalValueForConversionTest(t, input)}),
+			})
+			if err != nil { t.Fatal(err) }
+			converted, err := table.TransformColumnTypesWithCultureAndTemporalContextLazy(
+				[]TableColumnTypeTransform{{Column: "value", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "datetimezone"}}},
+				"",
+				NewTemporalConversionContext(location),
+			)
+			if err != nil { t.Fatal(err) }
+			_, err = converted.Materialize(NewEvaluationContext(), 0)
+			if err == nil || !strings.Contains(err.Error(), test.diagnostic) {
+				t.Fatalf("conversion error = %v, want diagnostic containing %q", err, test.diagnostic)
+			}
+		})
+	}
+}
+
+func mustTemporalValueForConversionTest(t *testing.T, value Temporal) Value {
+	t.Helper()
+	result, err := TemporalValue(value)
+	if err != nil { t.Fatal(err) }
+	return result
 }
