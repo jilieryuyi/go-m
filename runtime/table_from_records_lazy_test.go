@@ -614,3 +614,64 @@ func TestRecordsTableIteratorPreCanceledReadDoesNotPoisonRetry(t *testing.T) {
 	if generated != 1 { t.Fatalf("source generated %d records after retry, want 1", generated) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestRecordsTableIteratorSkipsDuplicateRowNormalization(t *testing.T) {
+	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(41)})
+	table, err := TableFromRecordsValueWithOptions(
+		ListValue(sourceRow), []string{"id"}, true, missingFieldError, NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	validating, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("iterator type = %T, want *validatingTableIterator", iterator)
+	}
+	if validating.normalizeRows {
+		t.Fatal("Table.FromRecords source should not be normalized a second time")
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 202)
+	row, more, err := iterator.Next(ctx)
+	if err != nil || !more {
+		t.Fatalf("Next = (more=%t, err=%v), want one normalized row", more, err)
+	}
+	if got := ctx.BytesConsumed(); got != 202 {
+		t.Fatalf("row bytes consumed = %d, want source row reservation only (202)", got)
+	}
+	value, found := row.Field("id")
+	if !found || value.String() != "41" {
+		t.Fatalf("row id = %v, found=%t, want 41", value, found)
+	}
+}
+
+func TestRecordsTableIteratorValidatesExplicitSemanticTypes(t *testing.T) {
+	textRow := mustRecord(t, RecordField{Name: "id", Value: TextValue("not a number")})
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	table, err := TableFromRecordsValueWithSchema(
+		ListValue(textRow),
+		[]TableColumn{{Name: "id", TypeName: "number", Type: &numberType}},
+		true,
+		missingFieldError,
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("construct lazy table: %v", err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, more, err := iterator.Next(NewEvaluationContext()); more || !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("Next = (more=%t, err=%v), want semantic type mismatch", more, err)
+	}
+}
