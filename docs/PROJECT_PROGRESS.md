@@ -1,3 +1,7 @@
+P10-2194 — Budget Table.Schema intermediate row construction
+
+`Table.Schema` now reserves its eager row slots and per-row record working set before allocating them. This closes a gap where the detached input-schema snapshot was budgeted, but the temporary `[]Value` and per-column `RecordField` staging could be allocated before the result table constructor charged retained output. The implementation also transfers freshly built field slices through `recordValueOwned` instead of making an unnecessary second field-slice copy, and now propagates record construction errors rather than discarding them. Added a constrained-budget rollback regression. Source-reviewed only; Go tests, race, vet, fuzz, and Unicode checks remain unverified.
+
 P10-2193 — Make nullable column conversion depth-independent
 
 Changed `supportedColumnConversionType` and `convertColumnValueWithContext` to unwrap nullable type wrappers iteratively instead of recursively. This protects host-supplied semantic types with unusually deep nullable nesting from consuming the Go call stack, while preserving null acceptance and rejecting malformed nullable nodes without an underlying item. Added a 20,000-layer regression covering support detection, numeric conversion, null passthrough, and malformed input. Source-reviewed only; Go tests, race, vet, fuzz, and Unicode validation remain unverified until a runner actually executes them.
