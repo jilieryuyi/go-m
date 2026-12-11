@@ -1,3 +1,12 @@
+P10-2176 — Harden deterministic lineage failure-order regression
+
+- [x] Bound the wait for the sibling evaluator's failure signal.
+- [x] Add a settling interval so the test exercises differing worker completion and schedule order more reliably.
+- [x] Record runner-allocation failure evidence (runner_id=0, no steps).
+- [ ] Run gofmt, focused regression, full tests, race, vet, fuzz, and pinned Unicode validation on a working runner.
+
+
+
 # P10-2175 — Exact-HEAD CI artifact diagnosis
 
 - [x] Inspect the second attempt for the exact P10-2174 HEAD.
