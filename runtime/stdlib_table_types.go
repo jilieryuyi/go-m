@@ -347,107 +347,146 @@ func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) 
 // validateColumnValueStructure checks structural M types without coercing the
 // contained values. It uses the active evaluation context for cancellation,
 // lazy list/record forcing, and resource accounting.
+type structuralValidationFrame struct {
+	value Value
+	target semantic.Type
+	path string
+	depth int
+	list *ListIterator
+	table TableRowIterator
+	index int64
+	children []structuralValidationChild
+	childIndex int
+}
+
+type structuralValidationChild struct {
+	value Value
+	target semantic.Type
+	path string
+}
+
+// validateColumnValueStructure uses an explicit depth-first work stack. Nested
+// Lists and Tables retain live iterators in their frames, so validation never
+// materializes their complete contents and Go call-stack depth is bounded.
 func validateColumnValueStructure(value Value, target semantic.Type, context *EvaluationContext) error {
 	if context == nil { context = NewEvaluationContext() }
-	if target.Kind == semantic.TypeNullable {
-		if target.Item == nil { return fmt.Errorf("invalid nullable type: %w", ErrTypeMismatch) }
-		if value.Kind() == KindNull { return nil }
-		return validateColumnValueStructure(value, *target.Item, context)
+	const maxStructuralDepth = 4096
+	stack := []structuralValidationFrame{{value: value, target: target}}
+	defer func() {
+		for i := range stack {
+			if stack[i].list != nil { _ = stack[i].list.Close() }
+			if stack[i].table != nil { _ = stack[i].table.Close() }
+		}
+	}()
+	for len(stack) > 0 {
+		if err := context.HostContext().Err(); err != nil { return err }
+		top := &stack[len(stack)-1]
+		if top.depth > maxStructuralDepth {
+			return fmt.Errorf("structural type nesting exceeds maximum depth %d at %s: %w", maxStructuralDepth, top.path, ErrTypeMismatch)
+		}
+		if err := context.consumeBytes(32); err != nil { return fmt.Errorf("structural validation at %s: %w", top.path, err) }
+
+		// Iterator frames are resumed one item at a time. Their parent stays on
+		// the stack while the child is checked, preserving depth-first order.
+		if top.list != nil {
+			item, ok, err := top.list.NextWithContext(context)
+			if err != nil { return fmt.Errorf("%s list item %d: %w", top.path, top.index, err) }
+			if !ok {
+				_ = top.list.Close()
+				stack = stack[:len(stack)-1]
+				continue
+			}
+			index := top.index
+			top.index++
+			childType := *top.target.Item
+			stack = append(stack, structuralValidationFrame{value:item, target:childType, path:fmt.Sprintf("%s[%d]", top.path, index), depth:top.depth+1})
+			continue
+		}
+		if top.table != nil {
+			row, ok, err := top.table.Next(context)
+			if err != nil { return fmt.Errorf("%s table row %d: %w", top.path, top.index, err) }
+			if !ok {
+				_ = top.table.Close()
+				stack = stack[:len(stack)-1]
+				continue
+			}
+			index := top.index
+			top.index++
+			stack = append(stack, structuralValidationFrame{value:row, target:*top.target.Row, path:fmt.Sprintf("%s row %d", top.path, index), depth:top.depth+1})
+			continue
+		}
+		if top.childIndex < len(top.children) {
+			child := top.children[top.childIndex]
+			top.childIndex++
+			stack = append(stack, structuralValidationFrame{value:child.value, target:child.target, path:child.path, depth:top.depth+1})
+			continue
+		}
+		if top.children != nil {
+			stack = stack[:len(stack)-1]
+			continue
+		}
+
+		if top.target.Kind == semantic.TypeNullable {
+			if top.target.Item == nil { return fmt.Errorf("invalid nullable type at %s: %w", top.path, ErrTypeMismatch) }
+			if top.value.Kind() == KindNull { stack=stack[:len(stack)-1]; continue }
+			top.target = *top.target.Item
+			continue
+		}
+		if top.target.Kind == semantic.TypeAny || top.target.Kind == semantic.TypeUnknown {
+			stack=stack[:len(stack)-1]; continue
+		}
+		if top.target.Kind == semantic.TypeNull {
+			if top.value.Kind() != KindNull { return fmt.Errorf("expected null at %s: %w", top.path, ErrTypeMismatch) }
+			stack=stack[:len(stack)-1]; continue
+		}
+		if top.value.Kind() == KindNull { return fmt.Errorf("null does not conform to %s at %s: %w", top.target.String(), top.path, ErrTypeMismatch) }
+
+		switch top.target.Kind {
+		case semantic.TypeList:
+			if top.value.Kind()!=KindList || top.target.Item==nil { return fmt.Errorf("value at %s does not conform to %s: %w",top.path,top.target.String(),ErrTypeMismatch) }
+			it,err:=NewListIterator(top.value,context); if err!=nil{return fmt.Errorf("%s: %w",top.path,err)}
+			top.list=it
+		case semantic.TypeRecord:
+			if !top.value.IsRecordLike(){return fmt.Errorf("value at %s does not conform to %s: %w",top.path,top.target.String(),ErrTypeMismatch)}
+			fields,err:=top.value.FieldsWithContext(context); if err!=nil{return fmt.Errorf("%s: %w",top.path,err)}
+			actual:=make(map[string]Value,len(fields))
+			for _,field:=range fields { actual[field.Name]=field.Value }
+			expected:=make(map[string]struct{},len(top.target.Fields))
+			children:=make([]structuralValidationChild,0,len(top.target.Fields))
+			for _,field:=range top.target.Fields {
+				expected[field.Name]=struct{}{}
+				item,exists:=actual[field.Name]
+				if !exists { if field.Optional {continue}; return fmt.Errorf("%s missing required field %q: %w",top.path,field.Name,ErrTypeMismatch) }
+				children=append(children,structuralValidationChild{value:item,target:field.Type,path:top.path+"."+field.Name})
+			}
+			if !top.target.Open {
+				for name:=range actual { if _,exists:=expected[name];!exists{return fmt.Errorf("%s contains unexpected field %q: %w",top.path,name,ErrTypeMismatch)} }
+			}
+			top.children=children
+		case semantic.TypeTable:
+			table,ok:=top.value.Table()
+			if !ok || table==nil || top.target.Row==nil || top.target.Row.Kind!=semantic.TypeRecord{return fmt.Errorf("value at %s does not conform to %s: %w",top.path,top.target.String(),ErrTypeMismatch)}
+			columns:=table.Columns()
+			sourceFields:=make([]semantic.TypeField,0,len(columns))
+			for _,column:=range columns { fieldType:=semantic.UnknownType(); if column.Type!=nil {fieldType=cloneType(*column.Type)}; sourceFields=append(sourceFields,semantic.TypeField{Name:column.Name,Type:fieldType,Optional:column.Optional}) }
+			sourceRow:=semantic.Type{Kind:semantic.TypeRecord,Fields:sourceFields,Open:false}
+			if !semantic.IsAssignable(sourceRow,*top.target.Row){return fmt.Errorf("table row schema %s at %s does not conform to %s: %w",sourceRow.String(),top.path,top.target.Row.String(),ErrTypeMismatch)}
+			it,err:=table.Iterate();if err!=nil{return fmt.Errorf("%s: %w",top.path,err)}
+			top.table=it
+		case semantic.TypePrimitive:
+			valid:=false
+			switch top.target.Name {
+			case "any":valid=true
+			case "number":valid=top.value.Kind()==KindNumber
+			case "text":valid=top.value.Kind()==KindText
+			case "logical":valid=top.value.Kind()==KindLogical
+			case "date","time","datetime","datetimezone":valid=top.value.Kind()==KindTemporal
+			case "duration":valid=top.value.Kind()==KindDuration
+			}
+			if !valid{return fmt.Errorf("value kind %d at %s does not conform to %s: %w",top.value.Kind(),top.path,top.target.String(),ErrTypeMismatch)}
+		default:return fmt.Errorf("unsupported structural type %s at %s: %w",top.target.String(),top.path,ErrTypeMismatch)
+		}
+		if top.list==nil && top.table==nil && top.children==nil { stack=stack[:len(stack)-1] }
 	}
-	if target.Kind == semantic.TypeAny || target.Kind == semantic.TypeUnknown { return nil }
-	if target.Kind == semantic.TypeNull {
-		if value.Kind() == KindNull { return nil }
-		return fmt.Errorf("expected null: %w", ErrTypeMismatch)
-	}
-	if value.Kind() == KindNull { return fmt.Errorf("null does not conform to %s: %w", target.String(), ErrTypeMismatch) }
-	switch target.Kind {
-	case semantic.TypeList:
-		if value.Kind() != KindList || target.Item == nil { return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch) }
-		iterator, err := NewListIterator(value, context)
-		if err != nil { return err }
-		defer iterator.Close()
-		for index := int64(0); ; index++ {
-			if err := context.HostContext().Err(); err != nil { return err }
-			item, ok, nextErr := iterator.NextWithContext(context)
-			if nextErr != nil { return nextErr }
-			if !ok { break }
-			if err := context.consumeBytes(16); err != nil { return fmt.Errorf("list item %d: %w", index, err) }
-			if err := validateColumnValueStructure(item, *target.Item, context); err != nil {
-				return fmt.Errorf("list item %d: %w", index, err)
-			}
-		}
-		return nil
-	case semantic.TypeRecord:
-		if !value.IsRecordLike() { return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch) }
-		fields, err := value.FieldsWithContext(context)
-		if err != nil { return err }
-		actual := make(map[string]Value, len(fields))
-		for _, field := range fields { actual[field.Name] = field.Value }
-		expected := make(map[string]struct{}, len(target.Fields))
-		for _, field := range target.Fields {
-			expected[field.Name] = struct{}{}
-			item, exists := actual[field.Name]
-			if !exists {
-				if field.Optional { continue }
-				return fmt.Errorf("record is missing required field %q: %w", field.Name, ErrTypeMismatch)
-			}
-			if err := validateColumnValueStructure(item, field.Type, context); err != nil {
-				return fmt.Errorf("record field %q: %w", field.Name, err)
-			}
-		}
-		if !target.Open {
-			for name := range actual {
-				if _, exists := expected[name]; !exists {
-					return fmt.Errorf("record contains unexpected field %q: %w", name, ErrTypeMismatch)
-				}
-			}
-		}
-		return nil
-	case semantic.TypeTable:
-		table, ok := value.Table()
-		if !ok || table == nil || target.Row == nil || target.Row.Kind != semantic.TypeRecord {
-			return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch)
-		}
-		columns := table.Columns()
-		sourceFields := make([]semantic.TypeField, 0, len(columns))
-		for _, column := range columns {
-			fieldType := semantic.UnknownType()
-			if column.Type != nil { fieldType = cloneType(*column.Type) }
-			sourceFields = append(sourceFields, semantic.TypeField{Name: column.Name, Type: fieldType, Optional: column.Optional})
-		}
-		sourceRow := semantic.Type{Kind: semantic.TypeRecord, Fields: sourceFields, Open: false}
-		if !semantic.IsAssignable(sourceRow, *target.Row) {
-			return fmt.Errorf("table row schema %s does not conform to %s: %w", sourceRow.String(), target.Row.String(), ErrTypeMismatch)
-		}
-		// A declared schema is not proof that every row actually conforms.
-		// Validate rows as they are consumed, using the caller's cancellation
-		// and resource budget rather than trusting column annotations alone.
-		iterator, err := table.Iterate()
-		if err != nil { return err }
-		defer iterator.Close()
-		for rowIndex := int64(0); ; rowIndex++ {
-			if err := context.HostContext().Err(); err != nil { return err }
-			row, ok, nextErr := iterator.Next(context)
-			if nextErr != nil { return fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
-			if !ok { break }
-			if err := validateColumnValueStructure(row, *target.Row, context); err != nil {
-				return fmt.Errorf("table row %d: %w", rowIndex, err)
-			}
-		}
-		return nil
-	case semantic.TypePrimitive:
-		valid := false
-		switch target.Name {
-		case "any": valid = true
-		case "number": valid = value.Kind() == KindNumber
-		case "text": valid = value.Kind() == KindText
-		case "logical": valid = value.Kind() == KindLogical
-		case "date", "time", "datetime", "datetimezone": valid = value.Kind() == KindTemporal
-		case "duration": valid = value.Kind() == KindDuration
-		}
-		if !valid { return fmt.Errorf("value kind %d does not conform to %s: %w", value.Kind(), target.String(), ErrTypeMismatch) }
-		return nil
-	default:
-		return fmt.Errorf("unsupported structural type %s: %w", target.String(), ErrTypeMismatch)
-	}
+	return nil
 }
