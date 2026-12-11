@@ -51,15 +51,12 @@ func compareSortableValues(left, right Value) (int, error) {
 		r, _ := right.Text()
 		return strings.Compare(l, r), nil
 	case KindTemporal:
-		l, _ := left.Temporal()
-		r, _ := right.Temporal()
-		if l.Kind() != r.Kind() { return 0, fmt.Errorf("%w: temporal domains %d and %d are not comparable", ErrTypeMismatch, l.Kind(), r.Kind()) }
-		lt, _ := l.Time()
-		rt, _ := r.Time()
-		if l.Kind() == TemporalDateTimeZone { return lt.UTC().Compare(rt.UTC()), nil }
-		if lt.Before(rt) { return -1, nil }
-		if lt.After(rt) { return 1, nil }
-		return 0, nil
+		l, lok := left.Temporal()
+		r, rok := right.Temporal()
+		if !lok || !rok {
+			return 0, fmt.Errorf("%w: temporal values are invalid", ErrTypeMismatch)
+		}
+		return compareTemporalScalars(l, r)
 	case KindDuration:
 		l, _ := left.Duration(); r, _ := right.Duration(); ls, _ := l.Seconds(); rs, _ := r.Seconds(); return ls.Cmp(rs), nil
 
