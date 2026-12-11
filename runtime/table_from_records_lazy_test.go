@@ -789,18 +789,18 @@ func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) 
 	}
 	defer iterator.Close()
 
-	// Nested list validation consumes one row per item. The first context
-	// admits only one of the two items, so validation must fail transiently
-	// without publishing the table row or retaining its row-storage charge.
-	short := NewEvaluationContextWithLimits(nil, 1, 10_000)
-	if _, more, err := iterator.Next(short); more || !errors.Is(err, ErrEvaluationRowLimit) {
-		t.Fatalf("short-budget Next = (more=%t, err=%v), want transient nested row-budget error", more, err)
+	// Force normalization to fail on its byte budget. The outer row must
+	// not be charged merely because the source has yielded it: publication has
+	// not happened yet, and the pending row must remain retryable.
+	short := NewEvaluationContextWithLimits(nil, 10, 1)
+	if _, more, err := iterator.Next(short); more || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("short-budget Next = (more=%t, err=%v), want transient normalization byte-budget error", more, err)
 	}
 	if got := short.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes retained after nested validation failure = %d, want 0", got)
+		t.Fatalf("bytes retained after failed normalization = %d, want 0", got)
 	}
-	if got := short.RowsConsumed(); got != 1 {
-		t.Fatalf("nested rows consumed before budget failure = %d, want 1", got)
+	if got := short.RowsConsumed(); got != 0 {
+		t.Fatalf("rows consumed before publication = %d, want 0", got)
 	}
 
 	// Retry with enough budget for both nested items and the outer table row.
@@ -808,6 +808,9 @@ func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) 
 	row, more, err := iterator.Next(retry)
 	if err != nil || !more {
 		t.Fatalf("retry Next = (more=%t, err=%v), want validated row", more, err)
+	}
+	if got := retry.RowsConsumed(); got != 3 {
+		t.Fatalf("retry rows consumed = %d, want two nested items plus one published table row (3)", got)
 	}
 	if got, want := retry.BytesConsumed(), int64(64+24+112+len("items")); got != want {
 		t.Fatalf("retry retained bytes = %d, want exactly one published row (%d)", got, want)
@@ -866,8 +869,8 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 	if got := cancelled.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes retained after cancelled nested validation = %d, want 0", got)
 	}
-	if got := cancelled.RowsConsumed(); got != 1 {
-		t.Fatalf("nested rows consumed before cancellation = %d, want 1", got)
+	if got := cancelled.RowsConsumed(); got != 0 {
+		t.Fatalf("rows consumed before validated row publication = %d, want 0", got)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 64, 10_000)

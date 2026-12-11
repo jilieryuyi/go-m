@@ -808,6 +808,53 @@ func TestValidatingIteratorCancellationDuringNormalizationDoesNotChargeRow(t *te
 	}
 }
 
+func TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(91)})
+	upstream := &validatingRetryIterator{row: row}
+	iterator := &validatingTableIterator{
+		inner: upstream,
+		columns: []TableColumn{{Name: "id"}},
+		normalizeRows: true,
+	}
+
+	// Let normalization allocate its output, but deny admission of the outer
+	// published row. The normalized row must stay pending without row charge.
+	short := NewEvaluationContextWithLimits(nil, 0, 10_000)
+	if _, ok, err := iterator.Next(short); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("short-budget Next = (ok=%t, err=%v), want row-budget failure", ok, err)
+	}
+	if got := short.BytesConsumed(); got == 0 {
+		t.Fatal("normalization did not run before publication admission")
+	}
+	if got := short.RowsConsumed(); got != 0 {
+		t.Fatalf("failed publication consumed %d rows, want 0", got)
+	}
+
+	// A new context admits the pending row. No source read or normalization
+	// should be repeated, and exactly one outer row is charged.
+	retry := NewEvaluationContextWithLimits(nil, 1, 10_000)
+	published, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want published row", ok, err)
+	}
+	if got := retry.BytesConsumed(); got != 0 {
+		t.Fatalf("retry re-normalized pending row and charged %d bytes, want 0", got)
+	}
+	if got := retry.RowsConsumed(); got != 1 {
+		t.Fatalf("retry consumed %d rows, want exactly one", got)
+	}
+	if upstream.nextCalls != 1 {
+		t.Fatalf("source Next calls = %d, want 1", upstream.nextCalls)
+	}
+	id, found := published.Field("id")
+	if !found || id.String() != "91" {
+		t.Fatalf("published id = %v found=%t, want 91", id, found)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 	closeErr := errors.New("ToRecords source close failed")
 

@@ -213,6 +213,9 @@ type validatingTableIterator struct {
 	// value would silently skip a row when the caller retries.
 	pendingRow Value
 	hasPendingRow bool
+	// pendingRowNormalized keeps a successfully normalized row across a
+	// transient publication-budget failure, avoiding repeated nested work.
+	pendingRowNormalized bool
 }
 
 func (it *validatingTableIterator) finish(err error) error {
@@ -267,11 +270,12 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		return Value{}, false, err
 	}
 
-	// Normalize before charging the row budget. Normalization can fail
-	// transiently, in which case the pending row remains available for retry.
-	// Charging first would account a row that has not yet been published.
+	// Normalize before charging the outer table row. Normalization can fail
+	// transiently (for example, when its byte budget is exhausted) or observe
+	// cancellation. In either case the pending row remains available for retry,
+	// and this evaluation has not published or charged that outer row.
 	publishedRow := row
-	if it.normalizeRows {
+	if it.normalizeRows && !it.pendingRowNormalized {
 		normalized, err := newTableWithContext(it.columns, []Value{row}, context)
 		if err != nil {
 			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
@@ -281,10 +285,17 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			return Value{}, false, it.finish(wrapped)
 		}
 		publishedRow = normalized.rows[0]
+		// Retain the normalized value until row-budget admission succeeds.
+		// Retrying only publication avoids duplicate nested validation work.
+		it.pendingRow = publishedRow
+		it.pendingRowNormalized = true
+	} else if it.pendingRowNormalized {
+		publishedRow = row
 	}
 
-	// Normalization may itself perform budgeted work or observe cancellation.
-	// Recheck immediately before the row's publication charge.
+	// Cancellation may race with the final normalization step. The row-budget
+	// charge is the publication boundary, so check the caller context again
+	// immediately before committing it.
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
@@ -307,6 +318,7 @@ func (it *validatingTableIterator) Close() error {
 	if !it.closed {
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingRowNormalized = false
 		it.columns = nil
 	}
 	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
