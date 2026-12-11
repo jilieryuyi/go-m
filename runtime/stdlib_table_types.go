@@ -349,6 +349,17 @@ func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) 
 // lazy list/record forcing, and resource accounting.
 func validateColumnValueStructure(value Value, target semantic.Type, context *EvaluationContext) error {
 	if context == nil { context = NewEvaluationContext() }
+	if target.Kind == semantic.TypeNullable {
+		if target.Item == nil { return fmt.Errorf("invalid nullable type: %w", ErrTypeMismatch) }
+		if value.Kind() == KindNull { return nil }
+		return validateColumnValueStructure(value, *target.Item, context)
+	}
+	if target.Kind == semantic.TypeAny || target.Kind == semantic.TypeUnknown { return nil }
+	if target.Kind == semantic.TypeNull {
+		if value.Kind() == KindNull { return nil }
+		return fmt.Errorf("expected null: %w", ErrTypeMismatch)
+	}
+	if value.Kind() == KindNull { return fmt.Errorf("null does not conform to %s: %w", target.String(), ErrTypeMismatch) }
 	switch target.Kind {
 	case semantic.TypeList:
 		if value.Kind() != KindList || target.Item == nil { return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch) }
@@ -405,7 +416,19 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 			return fmt.Errorf("table row schema %s does not conform to %s: %w", sourceRow.String(), target.Row.String(), ErrTypeMismatch)
 		}
 		return nil
-	default:
+	case semantic.TypePrimitive:
+		valid := false
+		switch target.Name {
+		case "any": valid = true
+		case "number": valid = value.Kind() == KindNumber
+		case "text": valid = value.Kind() == KindText
+		case "logical": valid = value.Kind() == KindLogical
+		case "date", "time", "datetime", "datetimezone": valid = value.Kind() == KindTemporal
+		case "duration": valid = value.Kind() == KindDuration
+		}
+		if !valid { return fmt.Errorf("value kind %d does not conform to %s: %w", value.Kind(), target.String(), ErrTypeMismatch) }
 		return nil
+	default:
+		return fmt.Errorf("unsupported structural type %s: %w", target.String(), ErrTypeMismatch)
 	}
 }
