@@ -1,3 +1,7 @@
+P10-2177 — Deterministic concurrent lineage failure selection
+
+The lineage concurrent-failure regression now uses explicit synchronization rather than a sleep to establish that both evaluators have started before release. This improves test determinism but does not add runtime capability. Whole-project estimate remains 43–53% (central estimate 48%, low confidence). All validation remains pending until a runner executes the checks.
+
 P10-2176 — Harden deterministic lineage failure-order regression
 
 Hardened the parallel lineage failure-order regression with a bounded sibling-start wait and a settling interval before the schedule-first evaluator returns. Test-only; capability coverage and the whole-project estimate remain unchanged at 43–53% (central estimate 48%, low confidence). Validation is pending because GitHub Actions jobs have runner_id=0, no runner name, and no steps.
