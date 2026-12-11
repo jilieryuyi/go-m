@@ -148,6 +148,13 @@ func TestThunkRetriesContextScopedFailures(t *testing.T) {
 			charge: func(ctx *EvaluationContext) error { return ctx.consumeRows(2) },
 		},
 		{
+			name: "work budget",
+			firstContext: func() *EvaluationContext {
+				return NewEvaluationContextWithExecutionLimitsAndWork(nil, 10, 128, 10, 1)
+			},
+			charge: func(ctx *EvaluationContext) error { return ctx.consumeWorkAndBytes(2, 0) },
+		},
+		{
 			name: "depth budget",
 			firstContext: func() *EvaluationContext {
 				ctx := NewEvaluationContext()
@@ -185,6 +192,8 @@ func TestThunkRetriesContextScopedFailures(t *testing.T) {
 				t.Fatalf("first error = %v, want byte budget", err)
 			} else if test.name == "row budget" && !errors.Is(err, ErrEvaluationRowLimit) {
 				t.Fatalf("first error = %v, want row budget", err)
+			} else if test.name == "work budget" && !errors.Is(err, ErrEvaluationWorkLimit) {
+				t.Fatalf("first error = %v, want work budget", err)
 			} else if test.name == "depth budget" && !errors.Is(err, ErrEvaluationDepthLimit) {
 				t.Fatalf("first error = %v, want depth budget", err)
 			} else if test.name == "cancellation" && !errors.Is(err, context.Canceled) {
