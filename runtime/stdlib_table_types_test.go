@@ -426,3 +426,32 @@ func TestTableColumnConversionStreamsNestedListValues(t *testing.T) {
 	if got.Kind() != KindList { t.Fatalf("kind = %v, want list", got.Kind()) }
 	if opened != 4 { t.Fatalf("generated items requested = %d, want 3 values plus EOF", opened) }
 }
+
+func TestStructuralValidationUsesBoundedExplicitDepth(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	value := NumberFromInt64(1)
+	target := number
+	for i := 0; i < 4200; i++ {
+		item := target
+		target = semantic.Type{Kind: semantic.TypeList, Item: &item}
+		value = ListValue(value)
+	}
+	err := validateColumnValueStructure(value, target, NewEvaluationContext())
+	if err == nil || !strings.Contains(err.Error(), "maximum depth") {
+		t.Fatalf("deep structural validation error = %v, want bounded-depth diagnostic", err)
+	}
+}
+
+func TestStructuralValidationAcceptsDeepButBoundedNesting(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	value := NumberFromInt64(7)
+	target := number
+	for i := 0; i < 512; i++ {
+		item := target
+		target = semantic.Type{Kind: semantic.TypeList, Item: &item}
+		value = ListValue(value)
+	}
+	if err := validateColumnValueStructure(value, target, NewEvaluationContext()); err != nil {
+		t.Fatalf("valid nested structure rejected: %v", err)
+	}
+}
