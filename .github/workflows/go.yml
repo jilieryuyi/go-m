@@ -51,7 +51,7 @@ jobs:
           files="$(gofmt -l $(git ls-files '*.go'))"
           if [ -n "$files" ]; then
             echo "The following Go files are not gofmt-clean:"
-            printf '%s\\n' "$files"
+            printf '%s\n' "$files"
             exit 1
           fi
       - name: Run unit tests
