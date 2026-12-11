@@ -7,6 +7,36 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+// tableColumnNames snapshots the declared schema names without opening rows.
+// Reserve the retained Value slice before allocation and transfer its ownership
+// directly to the result list.
+func tableColumnNames(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) == 0 {
+		return Value{}, fmt.Errorf("%w: Table.ColumnNames requires a table", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.ColumnNames: %w", ErrTypeMismatch)
+	}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	table, _ := args[0].Table()
+	if err := reserveListOutputBytes(ctx, int64(len(table.columns)), "Table.ColumnNames"); err != nil {
+		return Value{}, err
+	}
+	names := make([]Value, len(table.columns))
+	for i, column := range table.columns {
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, fmt.Errorf("Table.ColumnNames column %d: %w", i, err)
+		}
+		names[i] = TextValue(column.Name)
+	}
+	return listValueOwned(names), nil
+}
+
 // tableHasColumns implements the schema-only Table.HasColumns operation.
 // It never opens or consumes the table's row iterator.
 func tableHasColumns(args []Value, ctx *EvaluationContext) (Value, error) {
