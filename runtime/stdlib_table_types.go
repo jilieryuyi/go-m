@@ -155,7 +155,7 @@ func convertColumnValueWithContext(value Value, target semantic.Type, culture st
 			return Value{}, fmt.Errorf("invalid nullable target type: missing underlying type")
 		}
 		if value.Kind() == KindNull { return value, nil }
-		return convertColumnValueWithTemporalContext(value, *target.Item, culture, decimalSeparator, groupingSeparator, temporalContext)
+		return convertColumnValueWithContext(value, *target.Item, culture, decimalSeparator, groupingSeparator, temporalContext, context)
 	}
  	if value.Kind() == KindNull {
 		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
