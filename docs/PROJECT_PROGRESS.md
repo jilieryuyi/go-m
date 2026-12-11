@@ -1,3 +1,7 @@
+P10-2188 — Budget Table.ColumnNames result storage
+
+Moved the `Table.ColumnNames` standard-library adapter into a context-aware helper. It now checks cancellation, reserves the retained `Value` slice before allocation, reads only declared schema metadata (without opening table rows), and transfers the completed slice directly into the result list instead of routing through `ListValue` and an extra copy. Added exact-budget and one-byte-short regression coverage. This is a source-level implementation and test addition; **the tests have not been executed**. The current Actions environment still fails before runner allocation, so no compile, unit, race, vet, fuzz, or Unicode pass is claimed.
+
 P10-2187 — Repair Record.FieldNames standard-library argument forwarding
 
 A focused call-site audit found that the helper signature had been changed to accept the full `[]Value` argument list, but the standard-library adapter still passed only `a[0]`. Corrected the adapter to pass `a`, matching the helper contract and preserving the adapter's ownership transfer into `listValueOwned`. This was a statically identified compile-time/API mismatch. It has **not** been confirmed by a Go compiler or test run: GitHub Actions continues to fail before runner allocation, and no local checkout is available. The full test and static-analysis gate remains mandatory.
