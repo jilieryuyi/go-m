@@ -554,3 +554,41 @@ func TestRenameColumnsKeepsLazyTableLazy(t *testing.T) {
 		}
 	}
 }
+
+// TestNewTableNormalizesEveryInputRowInOrder guards the constructor boundary:
+// all supplied rows must be copied and normalized, in input order.
+func TestNewTableNormalizesEveryInputRowInOrder(t *testing.T) {
+	rows := []Value{
+		mustRecord(t,
+			RecordField{Name: "name", Value: TextValue("first")},
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "name", Value: TextValue("second")},
+		),
+	}
+	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "name"}}, rows)
+	if err != nil {
+		t.Fatalf("NewTable: %v", err)
+	}
+	if got := table.RowCount(); got != len(rows) {
+		t.Fatalf("row count = %d, want %d", got, len(rows))
+	}
+	for i, want := range []struct {
+		id   string
+		name string
+	}{
+		{id: "1", name: "first"},
+		{id: "2", name: "second"},
+	} {
+		id, foundID, err := table.rows[i].FieldWithContext("id", NewEvaluationContext())
+		if err != nil || !foundID || id.String() != want.id {
+			t.Fatalf("row %d id = %v, found=%t, err=%v; want %s", i, id, foundID, err, want.id)
+		}
+		name, foundName, err := table.rows[i].FieldWithContext("name", NewEvaluationContext())
+		if err != nil || !foundName || name.String() != want.name {
+			t.Fatalf("row %d name = %v, found=%t, err=%v; want %q", i, name, foundName, err, want.name)
+		}
+	}
+}
