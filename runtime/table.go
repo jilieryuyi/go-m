@@ -626,7 +626,7 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 	}
 
 	rowCopy := make([]Value, len(rows))
-	for rowIndex, row := range t.rows {
+	for rowIndex, row := range rows {
 		if err := context.HostContext().Err(); err != nil {
 			return nil, fmt.Errorf("table row %d: %w", rowIndex, err)
 		}
