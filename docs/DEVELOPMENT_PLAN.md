@@ -3,11 +3,12 @@
 - [x] Inspect the P10-2164 implementation and its cache lifecycle tests.
 - [x] Identify that the 1 MiB signature-byte ceiling does not bound the `[]string` index allocation: `prepareSignatureCache` still allocates one string slot per candidate.
 - [x] Confirm that this is an optimization-only retention issue; candidates can safely bypass memoization without changing signatures, ranking, or Top-K results.
-- [ ] Add a fixed upper bound for cache entry count (or decline to allocate the index when candidate count exceeds the bound).
-- [ ] Add boundary tests for candidate counts immediately below, at, and above the entry limit; verify uncached fallback preserves canonical signatures and selected results.
-- [ ] Add a memory-focused benchmark for large candidate counts with cache admission enabled and declined.
+- [x] Add a fixed 4096-entry upper bound; above-limit sources decline the optional index.
+- [x] Add boundary tests below, at, and above the entry limit; verify uncached fallback preserves canonical signatures.
+- [x] Add allocation benchmarks around the entry boundary and at twice the limit.
 - [ ] Run focused Join tests, `go test -count=1 ./...`, `go test -race -count=1 ./...`, `go vet ./...`, gofmt, and relevant fuzz campaigns on a runner that actually executes steps.
 - [x] Re-trigger the latest failed Actions run; all five jobs again terminated before runner assignment/step creation, so no test pass is claimed.
+- [x] Implement the independent 4096-entry ceiling, boundary regression, and allocation benchmark; execution remains pending.
 
 # P10-2137 — Explicit temporal conversion environment
 
