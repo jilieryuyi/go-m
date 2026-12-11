@@ -90,7 +90,7 @@ func TestJoinOrderDiscardedSignatureCacheBoundsRetainedBytes(t *testing.T) {
 		return compareJoinOrderDPStateRank(left.state, right.state, nil) < 0
 	}
 	cache := joinOrderDiscardedSignatureCache{
-		limit: 8,
+		limit: 2,
 		maxBytes: 12,
 	}
 	oversized := strings.Repeat("x", 13)
