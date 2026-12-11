@@ -23,7 +23,10 @@ func tableColumnNames(args []Value, ctx *EvaluationContext) (Value, error) {
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	table, _ := args[0].Table()
+	table := args[0].table
+	if table == nil {
+		return Value{}, fmt.Errorf("table schema metadata: %w", ErrTypeMismatch)
+	}
 	if err := reserveListOutputBytes(ctx, int64(len(table.columns)), "Table.ColumnNames"); err != nil {
 		return Value{}, err
 	}
@@ -52,7 +55,10 @@ func tableHasColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	table, _ := args[0].Table()
+	table := args[0].table
+	if table == nil {
+		return Value{}, fmt.Errorf("table schema metadata: %w", ErrTypeMismatch)
+	}
 	names, err := textListOrSingle(args[1], ctx)
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.HasColumns columns: %w", err)
@@ -106,7 +112,10 @@ func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
 			return Value{}, fmt.Errorf("Table.ColumnsOfType type %d must be a type value", i)
 		}
 	}
-	table, _ := args[0].Table()
+	table := args[0].table
+	if table == nil {
+		return Value{}, fmt.Errorf("table schema metadata: %w", ErrTypeMismatch)
+	}
 	matches := func(column TableColumn) (bool, error) {
 		columnType := semanticTypeFromName(column.TypeName)
 		if column.Type != nil {
