@@ -530,7 +530,7 @@ func recordFieldNames(args []Value, context *EvaluationContext) ([]Value, error)
 	// complete result before allocating so a rejected operation has no
 	// partially charged prefix or partially built output.
 	if err := reserveRecordOperationStorage(context, "Record.FieldNames", int64(count), int64(unsafe.Sizeof(Value{}))); err != nil {
-		return Value{}, err
+		return nil, err
 	}
 	names := make([]Value, count)
 	for i := 0; i < count; i++ {
