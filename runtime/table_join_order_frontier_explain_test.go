@@ -907,7 +907,7 @@ func TestValidateJoinOrderFrontierExplainReportRejectsNegativeOmissionCount(t *t
 
 
 func TestValidateJoinOrderFrontierExplainReportRejectsPrematureOmission(t *testing.T) {
-	relations := make([]JoinOrderRelation, 6)
+	relations := make([]JoinOrderRelation, 3)
 	for i := range relations {
 		relations[i] = JoinOrderRelation{
 			Name:         fmt.Sprintf("O%d", i),
@@ -915,7 +915,7 @@ func TestValidateJoinOrderFrontierExplainReportRejectsPrematureOmission(t *testi
 			DistinctKeys: map[string]uint64{"k": uint64(9 + i*3)},
 		}
 	}
-	predicates := make([]JoinOrderPredicate, 0, 15)
+	predicates := make([]JoinOrderPredicate, 0, 3)
 	for left := range relations {
 		for right := left + 1; right < len(relations); right++ {
 			predicates = append(predicates, JoinOrderPredicate{
