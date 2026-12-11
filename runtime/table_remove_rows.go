@@ -184,8 +184,8 @@ func (t *Table) RemoveRowsLazyWithContext(context *EvaluationContext, offset, co
 
 func tableRemoveRows(args []Value, context *EvaluationContext) (Value, error) {
 	if len(args) != 2 && len(args) != 3 { return Value{}, fmt.Errorf("Table.RemoveRows expects 2 or 3 arguments") }
-	table, ok := args[0].Table()
-	if !ok || table == nil { return Value{}, ErrTypeMismatch }
+	if args[0].Kind() != KindTable || args[0].table == nil { return Value{}, ErrTypeMismatch }
+	table := args[0].table
 	offset, err := tableWindowCount(args[1], "Table.RemoveRows offset")
 	if err != nil { return Value{}, err }
 	count := 1
@@ -195,5 +195,5 @@ func tableRemoveRows(args []Value, context *EvaluationContext) (Value, error) {
 	}
 	result, err := table.RemoveRowsLazyWithContext(context, offset, count)
 	if err != nil { return Value{}, err }
-	return TableValue(result), nil
+	return tableValueOwned(result), nil
 }
