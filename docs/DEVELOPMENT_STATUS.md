@@ -1,3 +1,10 @@
+## P10-2188 — Verify follow-up push run and preserve runner allocation evidence (2026-12-11)
+
+- The documentation-only follow-up commit bbc2c26e67090f0ccaf8326ea241dda590adcca4 triggered workflow run #24010 (48719431382) on the exact HEAD. The workflow is enabled and the run was created by the normal push trigger.
+- Queried the raw Actions jobs endpoint: all five jobs started/completed within roughly two seconds, each has runner_id=0, runner_name empty, and steps=[]. The run produced zero artifacts.
+- This independently confirms the failure occurs before any job step starts, including the runner-smoke job; it is not evidence of a Go compile/test failure. The workflow definition remains active, and all jobs target ubuntu-latest.
+- No source/runtime changes are justified by this evidence. Do not alter test expectations or weaken quality gates to mask this infrastructure failure. The current main remains unverified.
+- Next: repository owner should inspect GitHub Actions usage/billing/runner availability and repository/org policy in GitHub Settings. Once runners are available, rerun the exact-HEAD mandatory gates: gofmt, go test -count=1 ./..., go test -race -count=1 ./..., go vet ./..., all configured fuzz campaigns, and pinned Unicode regeneration/comparison. Resume runtime implementation only after these commands produce inspectable results.
 ## P10-2187 — Recheck latest exact-HEAD workflow retry (2026-12-11)
 
 - Rechecked push workflow run #24009 (48717967911) for exact HEAD 8cf49a4e9915dd8fef833d9be0c4632af73bc820. The failed-job retry (attempt 2) completed with all five jobs failed: unit tests, static analysis/race, lexer/parser fuzz, pinned Unicode validation, and runner/artifact smoke.
