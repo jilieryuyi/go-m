@@ -275,3 +275,38 @@ func TestCanonicalTemporalComparisonRejectsCrossDomainValues(t *testing.T) {
 		t.Fatalf("invalid temporal comparison error = %v, want ErrTypeMismatch", err)
 	}
 }
+
+
+func TestTemporalArithmeticRejectsInvalidDurationAndNumberPayloads(t *testing.T) {
+	validDuration, err := DurationFromSeconds(big.NewRat(2, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	validDurationValue, err := DurationValue(validDuration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validNumber := NumberFromInt64(2)
+	invalidDuration := Value{kind: KindDuration}
+	invalidNumber := Value{kind: KindNumber}
+
+	cases := []struct {
+		name string
+		operator token.Kind
+		left, right Value
+	}{
+		{name: "add invalid left duration", operator: token.Plus, left: invalidDuration, right: validDurationValue},
+		{name: "subtract invalid right duration", operator: token.Minus, left: validDurationValue, right: invalidDuration},
+		{name: "multiply invalid duration", operator: token.Star, left: invalidDuration, right: validNumber},
+		{name: "multiply by invalid number", operator: token.Star, left: validDurationValue, right: invalidNumber},
+		{name: "divide by invalid number", operator: token.Slash, left: validDurationValue, right: invalidNumber},
+		{name: "divide by invalid duration", operator: token.Slash, left: validDurationValue, right: invalidDuration},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := evaluateTemporalArithmetic(test.operator, test.left, test.right); !errors.Is(err, ErrTypeMismatch) {
+				t.Fatalf("evaluateTemporalArithmetic error = %v, want ErrTypeMismatch", err)
+			}
+		})
+	}
+}
