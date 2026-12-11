@@ -1185,3 +1185,28 @@ func TestExpandTableColumnRetriesNestedCloseAtEOF(t *testing.T) {
 		t.Fatalf("terminal Next replayed nested Close: calls=%d", nested.calls)
 	}
 }
+
+func TestTableExpandTableColumnRejectsNestedTableWithoutPayload(t *testing.T) {
+	invalidNested := Value{kind: KindTable}
+	row := mustRecord(t, RecordField{Name: "nested", Value: invalidNested})
+	source, err := NewTable([]TableColumn{{Name: "nested"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+
+	result, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			t.Fatalf("expansion panicked on malformed nested table payload: %v", recovered)
+		}
+	}()
+	materialized, err := result.table.Materialize(NewEvaluationContext(), 0)
+	if err == nil {
+		t.Fatalf("expected malformed nested table payload to fail, got %d rows", materialized.RowCount())
+	}
+	if !strings.Contains(err.Error(), "invalid table value") {
+		t.Fatalf("error = %v, want invalid nested table diagnostic", err)
+	}
+}
