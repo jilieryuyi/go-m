@@ -448,19 +448,30 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 			top.list=it
 		case semantic.TypeRecord:
 			if !top.value.IsRecordLike(){return fmt.Errorf("value at %s does not conform to %s: %w",top.path,top.target.String(),ErrTypeMismatch)}
-			fields,err:=top.value.FieldsWithContext(context); if err!=nil{return fmt.Errorf("%s: %w",top.path,err)}
-			actual:=make(map[string]Value,len(fields))
-			for _,field:=range fields { actual[field.Name]=field.Value }
-			expected:=make(map[string]struct{},len(top.target.Fields))
+			// Open records need only the declared fields: request them individually
+			// so unrelated lazy fields are neither forced nor copied into a map.
+			var actualFields []RecordField
+			if !top.target.Open {
+				if fields,ok:=top.value.recordFieldsView(); ok {
+					actualFields=fields
+				} else {
+					fields,err:=top.value.FieldsWithContext(context); if err!=nil{return fmt.Errorf("%s: %w",top.path,err)}
+					actualFields=fields
+				}
+				if err:=context.consumeBytes(int64(len(actualFields))*int64(unsafe.Sizeof(RecordField{})));err!=nil{return fmt.Errorf("%s record fields: %w",top.path,err)}
+				for _,actual:=range actualFields {
+					found:=false
+					for _,expected:=range top.target.Fields { if actual.Name==expected.Name {found=true;break} }
+					if !found{return fmt.Errorf("%s contains unexpected field %q: %w",top.path,actual.Name,ErrTypeMismatch)}
+				}
+			}
+			if err:=context.consumeBytes(int64(len(top.target.Fields))*int64(unsafe.Sizeof(structuralValidationChild{})));err!=nil{return fmt.Errorf("%s expected fields: %w",top.path,err)}
 			children:=make([]structuralValidationChild,0,len(top.target.Fields))
 			for _,field:=range top.target.Fields {
-				expected[field.Name]=struct{}{}
-				item,exists:=actual[field.Name]
+				item,exists,err:=top.value.FieldWithContext(field.Name,context)
+				if err!=nil{return fmt.Errorf("%s.%s: %w",top.path,field.Name,err)}
 				if !exists { if field.Optional {continue}; return fmt.Errorf("%s missing required field %q: %w",top.path,field.Name,ErrTypeMismatch) }
 				children=append(children,structuralValidationChild{value:item,target:field.Type,path:top.path+"."+field.Name})
-			}
-			if !top.target.Open {
-				for name:=range actual { if _,exists:=expected[name];!exists{return fmt.Errorf("%s contains unexpected field %q: %w",top.path,name,ErrTypeMismatch)} }
 			}
 			top.children=children
 		case semantic.TypeTable:
