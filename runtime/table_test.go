@@ -582,6 +582,10 @@ func TestNewTableNormalizesEveryInputRowInOrder(t *testing.T) {
 		{id: "1", name: "first"},
 		{id: "2", name: "second"},
 	} {
+		fields, materialized := table.rows[i].recordFieldsView()
+		if !materialized || len(fields) != 2 || fields[0].Name != "id" || fields[1].Name != "name" {
+			t.Fatalf("row %d normalized fields = %#v, materialized=%t; want schema order [id name]", i, fields, materialized)
+		}
 		id, foundID, err := table.rows[i].FieldWithContext("id", NewEvaluationContext())
 		if err != nil || !foundID || id.String() != want.id {
 			t.Fatalf("row %d id = %v, found=%t, err=%v; want %s", i, id, foundID, err, want.id)
