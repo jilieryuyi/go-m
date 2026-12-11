@@ -284,41 +284,61 @@ func TestExecuteTableLineageGraphRevisionSelectsFailureInScheduleOrder(t *testin
 	graph, plan := executionEngineFixture()
 	leftErr := errors.New("left source failed")
 	rightErr := errors.New("right source failed")
-	rightFailed := make(chan struct{})
+	started := make(chan struct{}, 2)
+	release := make(chan struct{})
+	type outcome struct {
+		result TableLineageGraphExecutionResult
+		err    error
+	}
+	done := make(chan outcome, 1)
 
-	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
-		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
-			switch node.ID {
-			case "left":
-				// Let the right evaluator report its failure first, then give
-				// its worker time to publish the result before this evaluator
-				// returns. Error selection must follow schedule order, not
-				// worker completion order.
-				select {
-				case <-rightFailed:
-				case <-time.After(2 * time.Second):
-					return nil, errors.New("right evaluator did not start")
+	go func() {
+		result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
+			func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+				started <- struct{}{}
+				<-release
+				switch node.ID {
+				case "left":
+					return nil, leftErr
+				case "right":
+					return nil, rightErr
+				default:
+					return nil, errors.New("later stage must not execute")
 				}
-				time.Sleep(10 * time.Millisecond)
-				return nil, leftErr
-			case "right":
-				close(rightFailed)
-				return nil, rightErr
-			default:
-				return nil, errors.New("later stage must not execute")
-			}
-		})
-	if !errors.Is(err, leftErr) {
-		t.Fatalf("error = %v, want schedule-first error %v", err, leftErr)
+			})
+		done <- outcome{result: result, err: err}
+	}()
+
+	// Both evaluators must be in flight before either error is released. This
+	// tests deterministic schedule-order selection without relying on sleeps
+	// or assuming which worker the scheduler happens to run first.
+	for i := 0; i < 2; i++ {
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("both concurrent evaluators did not start")
+		}
 	}
-	if errors.Is(err, rightErr) {
-		t.Fatalf("error = %v unexpectedly selected the faster sibling failure", err)
+	close(release)
+
+	var got outcome
+	select {
+	case got = <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("lineage execution did not finish after releasing both evaluators")
 	}
-	if len(result.Values) != 0 {
-		t.Fatalf("failed stage committed values: %#v", result.Values)
+
+	if !errors.Is(got.err, leftErr) {
+		t.Fatalf("error = %v, want schedule-first error %v", got.err, leftErr)
 	}
-	if result.Stats.EvaluatedNodeCount != 2 || result.Stats.FailedEvaluationCount != 2 ||
-		result.Stats.CommittedNodeCount != 0 || result.Stats.CompletedStageCount != 0 {
-		t.Fatalf("failed-stage stats = %#v", result.Stats)
+	if errors.Is(got.err, rightErr) {
+		t.Fatalf("error = %v unexpectedly selected the other concurrent failure", got.err)
+	}
+	if len(got.result.Values) != 0 {
+		t.Fatalf("failed stage committed values: %#v", got.result.Values)
+	}
+	if got.result.Stats.EvaluatedNodeCount != 2 || got.result.Stats.FailedEvaluationCount != 2 ||
+		got.result.Stats.CommittedNodeCount != 0 || got.result.Stats.CompletedStageCount != 0 {
+		t.Fatalf("failed-stage stats = %#v", got.result.Stats)
 	}
 }
