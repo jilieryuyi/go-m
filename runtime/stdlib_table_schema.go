@@ -46,17 +46,35 @@ func tableHasColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.HasColumns: %w", ErrTypeMismatch)
 	}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	table, _ := args[0].Table()
 	names, err := textListOrSingle(args[1], ctx)
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.HasColumns columns: %w", err)
 	}
-	available := make(map[string]struct{}, len(table.columns))
-	for _, column := range table.columns {
-		available[column.Name] = struct{}{}
-	}
-	for _, name := range names {
-		if _, ok := available[name]; !ok {
+	// Avoid constructing an unbudgeted lookup map: the schema is already
+	// resident, so compare names directly and keep this metadata-only operation
+	// allocation-free after the requested-name snapshot.
+	for nameIndex, name := range names {
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, fmt.Errorf("Table.HasColumns name %d: %w", nameIndex, err)
+		}
+		found := false
+		for columnIndex, column := range table.columns {
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, fmt.Errorf("Table.HasColumns column %d: %w", columnIndex, err)
+			}
+			if column.Name == name {
+				found = true
+				break
+			}
+		}
+		if !found {
 			return LogicalValue(false), nil
 		}
 	}
