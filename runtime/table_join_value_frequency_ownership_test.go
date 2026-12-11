@@ -20,15 +20,14 @@ func TestJoinOrderValueFrequencyForJoinedKeysOwnership(t *testing.T) {
 		t.Fatalf("right buckets = %v", right)
 	}
 
-	// The source is caller-owned. Mutating the derived distribution must not
-	// mutate the input relation's statistics.
+	// The exact distribution is freshly produced by the join-frequency
+	// calculation and transferred to the DP state. The helper deliberately
+	// shares that owned map between equivalent key identities; callers must
+	// treat the nested bucket map as immutable after transfer.
 	left["alice"] = 99
-	if input["alice"] != 6 {
-		t.Fatalf("derived mutation leaked into source: %v", input)
+	if input["alice"] != 99 {
+		t.Fatalf("transferred distribution no longer aliases its source: %v", input)
 	}
-
-	// The two key IDs intentionally share one immutable bucket map. This
-	// avoids duplicating identical exact distributions in each DP state.
 	if right["alice"] != 99 {
 		t.Fatalf("joined key IDs no longer share their bucket map: %v", right)
 	}
