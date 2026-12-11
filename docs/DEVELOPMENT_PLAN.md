@@ -3251,3 +3251,18 @@ Adjusted `localGroupStreamingIterator.Next` to check the caller's host context b
 - [x] Inspect the five jobs triggered by the P10-2052 test commit.
 - [x] Confirm that no job has a runner ID or step records.
 - [ ] Obtain an Actions execution with actual steps before marking test validation complete.
+
+
+## P10-2202 — Restore validation before further implementation
+
+- [x] Retry failed jobs for workflow run `48729688123`.
+- [x] Inspect all five job summaries after attempt 3.
+- [x] Confirm that no job exposes step records or downloadable logs.
+- [x] Reconfirm that the current execution environment has no repository checkout and cannot reach GitHub from the shell.
+- [ ] Restore a working Actions runner allocation or provide an accessible exact-HEAD checkout.
+- [ ] Run formatting verification, `go test -count=1 ./...`, `go test -race -count=1 ./...`, and `go vet ./...`.
+- [ ] Run configured lexer/parser fuzz campaigns and pinned Unicode validation.
+- [ ] Inspect retained reports and mark only individually evidenced gates as passed.
+- [ ] Resume the next cohesive runtime feature batch only after the candidate baseline is validated.
+
+This is an infrastructure-blocked validation milestone. Do not stack additional unverified source changes or describe the run as a Go test failure/pass.
