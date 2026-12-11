@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestJoinOrderDiscardedSignatureCacheFIFOUpdatesAndWraparound(t *testing.T) {
 	less := func(left, right joinOrderDPRankedState) bool {
@@ -77,5 +81,84 @@ func TestJoinOrderDiscardedSignatureCacheLazilyAllocatesAndHonorsZeroLimit(t *te
 	cache.remember(joinOrderDPRankedState{signature: "one"}, less)
 	if len(cache.entries) != 1 || len(cache.order) != 1 || cap(cache.order) > 8 {
 		t.Fatalf("unexpected lazy allocation: entries=%d order=%d cap=%d", len(cache.entries), len(cache.order), cap(cache.order))
+	}
+}
+
+
+func TestJoinOrderDiscardedSignatureCacheBoundsRetainedBytes(t *testing.T) {
+	less := func(left, right joinOrderDPRankedState) bool {
+		return compareJoinOrderDPStateRank(left.state, right.state, nil) < 0
+	}
+	cache := joinOrderDiscardedSignatureCache{
+		limit: 8,
+		maxBytes: 10,
+	}
+	oversized := strings.Repeat("x", 11)
+	cache.remember(joinOrderDPRankedState{signature: oversized}, less)
+	if cache.entries != nil || cache.order != nil || cache.retainedBytes != 0 {
+		t.Fatalf("oversized signature allocated cache: entries=%d order=%d bytes=%d",
+			len(cache.entries), len(cache.order), cache.retainedBytes)
+	}
+
+	cache.remember(joinOrderDPRankedState{signature: "123456"}, less)
+	cache.remember(joinOrderDPRankedState{signature: "abcd"}, less)
+	if cache.retainedBytes != 10 || len(cache.entries) != 2 {
+		t.Fatalf("retained bytes=%d entries=%d, want 10 bytes and 2 entries",
+			cache.retainedBytes, len(cache.entries))
+	}
+
+	// Replacing a representative must not double-count its key bytes.
+	cache.remember(joinOrderDPRankedState{
+		signature: "123456",
+		state: joinOrderDPState{work: 1},
+	}, less)
+	if cache.retainedBytes != 10 {
+		t.Fatalf("duplicate update changed retained bytes to %d, want 10", cache.retainedBytes)
+	}
+
+	// A new key cannot fit until FIFO eviction releases enough bytes.
+	cache.remember(joinOrderDPRankedState{signature: "wxyz"}, less)
+	if cache.retainedBytes != 8 || len(cache.entries) != 2 {
+		t.Fatalf("post-eviction bytes=%d entries=%d, want 8 bytes and 2 entries",
+			cache.retainedBytes, len(cache.entries))
+	}
+	if _, exists := cache.get("123456"); exists {
+		t.Fatal("oldest key was not evicted")
+	}
+	if _, exists := cache.get("wxyz"); !exists {
+		t.Fatal("new key was not retained after byte-budget eviction")
+	}
+}
+
+func TestJoinOrderDiscardedSignatureCacheStoresOnlyRankingFields(t *testing.T) {
+	less := func(left, right joinOrderDPRankedState) bool {
+		return compareJoinOrderDPStateRank(left.state, right.state, nil) < 0
+	}
+	cache := joinOrderDiscardedSignatureCache{limit: 4}
+	item := joinOrderDPRankedState{
+		signature: "same",
+		state: joinOrderDPState{
+			work: 42,
+			order: []int{2, 1, 0},
+			distinct: map[string]uint64{"large-statistics": 100},
+			maxFrequency: map[string]uint64{"skew": 50},
+			valueFrequency: map[string]map[string]uint64{"histogram": {"x": 50}},
+			coverageLineage: strings.Repeat("lineage", 100),
+			history: &joinOrderDPHistory{rows: 99},
+			lineage: &joinOrderDPLineage{},
+		},
+	}
+	cache.remember(item, less)
+	got, exists := cache.get("same")
+	if !exists {
+		t.Fatal("remembered entry not found")
+	}
+	if got.state.work != item.state.work || !slices.Equal(got.state.order, item.state.order) {
+		t.Fatalf("ranking fields changed: got work=%d order=%v", got.state.work, got.state.order)
+	}
+	if got.state.distinct != nil || got.state.maxFrequency != nil ||
+		got.state.valueFrequency != nil || got.state.coverageLineage != "" ||
+		got.state.history != nil || got.state.lineage != nil {
+		t.Fatal("discarded cache retained non-ranking DP state")
 	}
 }
