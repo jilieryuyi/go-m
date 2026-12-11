@@ -817,3 +817,63 @@ func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) 
 		}
 	}
 }
+
+
+func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &numberType}
+	items := make([]Value, 32)
+	for index := range items {
+		items[index] = NumberFromInt64(int64(index))
+	}
+	sourceRow := mustRecord(t, RecordField{Name: "items", Value: ListValue(items...)})
+	table, err := TableFromRecordsValueWithSchema(
+		ListValue(sourceRow),
+		[]TableColumn{{Name: "items", TypeName: "list", Type: &listType}},
+		true,
+		missingFieldError,
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("construct lazy table: %v", err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	host := &p10485CancelAfterChecksContext{
+		Context: base,
+		cancel: cancel,
+		cancelAt: 8,
+	}
+	cancelled := NewEvaluationContextWithContext(host)
+	if _, more, err := iterator.Next(cancelled); more || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next = (more=%t, err=%v), want context cancellation", more, err)
+	}
+	if host.checks != host.cancelAt {
+		t.Fatalf("context checks = %d, want cancellation at check %d", host.checks, host.cancelAt)
+	}
+	if got := cancelled.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes retained after cancelled nested validation = %d, want 0", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 64, 10_000)
+	row, more, err := iterator.Next(retry)
+	if err != nil || !more {
+		t.Fatalf("retry after cancellation = (more=%t, err=%v), want row", more, err)
+	}
+	value, found, err := row.FieldWithContext("items", NewEvaluationContext())
+	if err != nil || !found || value.Kind() != KindList {
+		t.Fatalf("retried items = %v found=%t err=%v, want list", value, found, err)
+	}
+	for index := range items {
+		got, itemErr := value.ListItem(NewEvaluationContext(), int64(index))
+		if itemErr != nil || got.String() != fmt.Sprint(index) {
+			t.Fatalf("retried items[%d] = %v err=%v, want %d", index, got, itemErr, index)
+		}
+	}
+}
