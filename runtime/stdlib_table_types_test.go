@@ -395,3 +395,34 @@ func TestTableColumnConversionValidatesTableRowSchema(t *testing.T) {
 		t.Fatal("table with unknown/non-assignable row type should be rejected")
 	}
 }
+
+func TestTableColumnConversionValidatesActualNestedTableRows(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: number}}}
+	target := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+
+	// The declared schema is compatible, but the physical row contains text.
+	// Schema-only validation would incorrectly accept this table.
+	source, err := NewTable([]TableColumn{{Name: "id", Type: &number}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("not a number")}),
+	})
+	if err != nil { t.Fatal(err) }
+	if _, err := convertColumnValue(TableValue(source), target); err == nil || !strings.Contains(err.Error(), "table row 0") {
+		t.Fatalf("actual row mismatch error = %v, want row-indexed type mismatch", err)
+	}
+}
+
+func TestTableColumnConversionStreamsNestedListValues(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &number}
+	opened := 0
+	list := newGeneratedListValue(func(index int64, context *EvaluationContext) (Value, bool, error) {
+		opened++
+		if index >= 3 { return Value{}, false, nil }
+		return NumberFromInt64(index + 1), true, nil
+	})
+	got, err := convertColumnValue(list, listType)
+	if err != nil { t.Fatal(err) }
+	if got.Kind() != KindList { t.Fatalf("kind = %v, want list", got.Kind()) }
+	if opened != 4 { t.Fatalf("generated items requested = %d, want 3 values plus EOF", opened) }
+}
