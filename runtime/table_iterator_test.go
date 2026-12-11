@@ -211,6 +211,55 @@ func TestFilterIteratorRetainsCompletedPredicateAcrossCancellation(t *testing.T)
 	}
 }
 
+func TestFusedFilterIteratorResumesAtNextPredicateAfterCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	inner := &lifecycleTestIterator{rows: []Value{row}}
+	host, cancel := context.WithCancel(context.Background())
+	firstCalls, secondCalls := 0, 0
+	first := FunctionValue(&NativeFunction{
+		Name: "CancelFirstPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			firstCalls++
+			cancel()
+			return LogicalValue(true), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name: "SecondPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			secondCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &fusedFilterTableIterator{
+		inner: inner, predicates: []Value{first, second}, indexes: []int{0, 0},
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled fused filter Next = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if firstCalls != 1 || secondCalls != 0 {
+		t.Fatalf("predicate calls after cancellation = (%d, %d), want (1, 0)", firstCalls, secondCalls)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry fused filter Next = (ok=%t, err=%v), want retained row", ok, err)
+	}
+	if id, _ := result.Field("id"); id.String() != "1" {
+		t.Fatalf("retry row id = %s, want 1", id)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("predicate calls after retry = (%d, %d), want (1, 1)", firstCalls, secondCalls)
+	}
+	if inner.nextCalls != 1 {
+		t.Fatalf("source Next calls = %d, want 1", inner.nextCalls)
+	}
+}
+
 func TestLazyTableAddAndTransformColumns(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "label", Value: TextValue("a")})
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "label"}}, func() (TableRowIterator, error) {
