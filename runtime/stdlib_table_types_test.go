@@ -1,6 +1,9 @@
 package runtime
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -493,4 +496,65 @@ func TestStructuralValidationMixedListRecordNesting(t *testing.T) {
 	if err := validateColumnValueStructure(value, outerRecordType, NewEvaluationContext()); err != nil {
 		t.Fatalf("mixed List/Record validation failed: %v", err)
 	}
+}
+
+func TestStructuralValidationAccountsInitialStackCapacity(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 0)
+	err := validateColumnValueStructure(NumberFromInt64(1), number, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("validation error = %v, want byte-budget exhaustion", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after rejected stack reservation", got)
+	}
+}
+
+func TestStructuralValidationHonorsHostCancellationBeforeTraversal(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithLimits(host, 100, 1<<20)
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	err := validateColumnValueStructure(NumberFromInt64(1), number, ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("validation error = %v, want context cancellation", err)
+	}
+}
+
+func BenchmarkStructuralValidation(b *testing.B) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	b.Run("nested_list_64", func(b *testing.B) {
+		target := number
+		value := NumberFromInt64(1)
+		for i := 0; i < 64; i++ {
+			item := target
+			target = semantic.Type{Kind: semantic.TypeList, Item: &item}
+			value = ListValue(value)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			if err := validateColumnValueStructure(value, target, NewEvaluationContext()); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("record_16_fields", func(b *testing.B) {
+		fields := make([]RecordField, 16)
+		typeFields := make([]semantic.TypeField, 16)
+		for i := range fields {
+			name := fmt.Sprintf("field_%02d", i)
+			fields[i] = RecordField{Name: name, Value: NumberFromInt64(int64(i))}
+			typeFields[i] = semantic.TypeField{Name: name, Type: number}
+		}
+		value := mustRecord(b, fields...)
+		target := semantic.Type{Kind: semantic.TypeRecord, Fields: typeFields, Open: false}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			if err := validateColumnValueStructure(value, target, NewEvaluationContext()); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
