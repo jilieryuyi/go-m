@@ -1,3 +1,7 @@
+P10-2201 — Remove redundant SelectColumns and RemoveRows snapshots
+
+`Table.SelectColumns` and the M `Table.RemoveRows` adapter now validate and retain the immutable table payload directly rather than calling `Value.Table()` and deep-copying all source rows before creating lazy plans. Their locally created lazy results are transferred with `tableValueOwned`. Added pointer-identity regression tests for both operators. Connector-provided SelectColumns results continue to use the defensive `TableValue` path because their ownership contract is distinct. Source review only; automated tests have not been confirmed as executed.
+
 P10-2200 — Remove redundant Table.Combine snapshots
 
 `Table.Combine` now reads each validated immutable Table payload directly instead of calling `Value.Table()`, which deep-copied every input table before the lazy operator consumed it. Malformed KindTable values with nil payloads are rejected explicitly. Both the empty eager result and the newly constructed lazy result are returned with `tableValueOwned`, avoiding an unnecessary clone of locally created results. Added ownership regression coverage asserting that Combine plan sources retain the exact Value payload pointers, plus malformed-payload rejection. Source review only; automated tests have not been confirmed as executed.
