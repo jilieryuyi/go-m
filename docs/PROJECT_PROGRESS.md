@@ -1,3 +1,7 @@
+P10-2189 — Remove unbudgeted lookup allocation from Table.HasColumns
+
+Reworked `Table.HasColumns` to avoid building a temporary Go map over the resident table schema. It now performs direct name comparisons, checks host cancellation before scanning and during both loops, and preserves empty-request/repeated-name/missing-name semantics. Added regression coverage for already-canceled contexts and those request edge cases. This trades a temporary map allocation for O(requested names × schema columns) comparisons; it is appropriate for this metadata-only check but may be slower for very wide schemas. No test execution is claimed: GitHub Actions has continued to fail before allocating runners.
+
 P10-2188 — Budget Table.ColumnNames result storage
 
 Moved the `Table.ColumnNames` standard-library adapter into a context-aware helper. It now checks cancellation, reserves the retained `Value` slice before allocation, reads only declared schema metadata (without opening table rows), and transfers the completed slice directly into the result list instead of routing through `ListValue` and an extra copy. Added exact-budget and one-byte-short regression coverage. This is a source-level implementation and test addition; **the tests have not been executed**. The current Actions environment still fails before runner allocation, so no compile, unit, race, vet, fuzz, or Unicode pass is claimed.
