@@ -10,7 +10,32 @@ import (
 func cloneJoinOrderParetoTestStates(source map[string]joinOrderDPState) map[string]joinOrderDPState {
 	clone := make(map[string]joinOrderDPState, len(source))
 	for key, state := range source {
+		if state.distinct != nil {
+			state.distinct = cloneJoinOrderParetoUint64Map(state.distinct)
+		}
+		if state.maxFrequency != nil {
+			state.maxFrequency = cloneJoinOrderParetoUint64Map(state.maxFrequency)
+		}
+		if state.valueFrequency != nil {
+			histogram := make(map[string]map[string]uint64, len(state.valueFrequency))
+			for field, buckets := range state.valueFrequency {
+				if buckets == nil {
+					histogram[field] = nil
+					continue
+				}
+				histogram[field] = cloneJoinOrderParetoUint64Map(buckets)
+			}
+			state.valueFrequency = histogram
+		}
 		clone[key] = state
+	}
+	return clone
+}
+
+func cloneJoinOrderParetoUint64Map(source map[string]uint64) map[string]uint64 {
+	clone := make(map[string]uint64, len(source))
+	for key, value := range source {
+		clone[key] = value
 	}
 	return clone
 }
