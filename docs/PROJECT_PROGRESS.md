@@ -1,3 +1,7 @@
+P10-2197 — Eliminate whole-table clones in Expand operators
+
+The standard-library adapters for `Table.ExpandTableColumn`, `Table.ExpandListColumn`, and `Table.ExpandRecordColumn` now retain the immutable table payload already held by the input Value instead of calling `Value.Table()` and cloning all materialized source rows during lazy-plan construction. The nested-table expansion iterator likewise reads the nested table payload directly before opening its iterator, with a defensive nil-payload check. Added a regression asserting all three expansion plans retain the exact input payload. This is an ownership/performance correction; no test execution is claimed.
+
 P10-2196 — Remove whole-table clones from schema metadata helpers
 
 `Table.ColumnNames`, `Table.HasColumns`, and `Table.ColumnsOfType` now read the immutable schema on the table payload held by the input Value rather than calling `Value.Table()`. That accessor intentionally returns a detached deep clone, including materialized rows, which was wasteful and occurred before these operations could enforce their output budgets. The helpers validate a missing table payload defensively. Added coverage for ColumnNames not opening a lazy source and for malformed table Values across schema-only entry points. Source review only; automated Go validation is still unconfirmed.
