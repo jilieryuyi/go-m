@@ -70,10 +70,26 @@ func compareTemporalValues(left, right Value) (int, error) {
 func evaluateTemporalArithmetic(operator token.Kind, left, right Value) (Value, error) {
 	if operator == token.Plus || operator == token.Minus {
 		if left.Kind() == KindDuration && right.Kind() == KindDuration {
-			l, _ := left.Duration(); r, _ := right.Duration()
-			ls, _ := l.Seconds(); rs, _ := r.Seconds()
-			if operator == token.Plus { ls.Add(ls, rs) } else { ls.Sub(ls, rs) }
-			result, _ := DurationFromSeconds(ls); return DurationValue(result)
+			l, lok := left.Duration()
+			r, rok := right.Duration()
+			if !lok || !rok {
+				return Value{}, fmt.Errorf("%w: duration arithmetic requires valid duration operands", ErrTypeMismatch)
+			}
+			ls, lsok := l.Seconds()
+			rs, rsok := r.Seconds()
+			if !lsok || !rsok {
+				return Value{}, fmt.Errorf("%w: duration arithmetic requires valid duration values", ErrTypeMismatch)
+			}
+			if operator == token.Plus {
+				ls.Add(ls, rs)
+			} else {
+				ls.Sub(ls, rs)
+			}
+			result, err := DurationFromSeconds(ls)
+			if err != nil {
+				return Value{}, err
+			}
+			return DurationValue(result)
 		}
 		if left.Kind() == KindTemporal && right.Kind() == KindDuration {
 			temporal, _ := left.Temporal()
@@ -106,16 +122,43 @@ func evaluateTemporalArithmetic(operator token.Kind, left, right Value) (Value, 
 	}
 	if operator == token.Star || operator == token.Slash {
 		if left.Kind() == KindDuration && right.Kind() == KindNumber {
-			duration, _ := left.Duration(); seconds, _ := duration.Seconds(); number, _ := right.Number()
-			if operator == token.Slash { if number.Sign() == 0 { return Value{}, ErrDivisionByZero }; seconds.Quo(seconds, number) } else { seconds.Mul(seconds, number) }
-			result, _ := DurationFromSeconds(seconds); return DurationValue(result)
+			duration, durationOK := left.Duration()
+			seconds, secondsOK := duration.Seconds()
+			number, numberOK := right.Number()
+			if !durationOK || !secondsOK || !numberOK {
+				return Value{}, fmt.Errorf("%w: duration scaling requires a valid duration and number", ErrTypeMismatch)
+			}
+			if operator == token.Slash {
+				if number.Sign() == 0 {
+					return Value{}, ErrDivisionByZero
+				}
+				seconds.Quo(seconds, number)
+			} else {
+				seconds.Mul(seconds, number)
+			}
+			result, err := DurationFromSeconds(seconds)
+			if err != nil {
+				return Value{}, err
+			}
+			return DurationValue(result)
 		}
 		if operator == token.Star && left.Kind() == KindNumber && right.Kind() == KindDuration {
 			return evaluateTemporalArithmetic(operator, right, left)
 		}
 		if operator == token.Slash && left.Kind() == KindDuration && right.Kind() == KindDuration {
-			l, _ := left.Duration(); r, _ := right.Duration(); ls, _ := l.Seconds(); rs, _ := r.Seconds()
-			if rs.Sign() == 0 { return Value{}, ErrDivisionByZero }
+			l, lok := left.Duration()
+			r, rok := right.Duration()
+			if !lok || !rok {
+				return Value{}, fmt.Errorf("%w: duration division requires valid duration operands", ErrTypeMismatch)
+			}
+			ls, lsok := l.Seconds()
+			rs, rsok := r.Seconds()
+			if !lsok || !rsok {
+				return Value{}, fmt.Errorf("%w: duration division requires valid duration values", ErrTypeMismatch)
+			}
+			if rs.Sign() == 0 {
+				return Value{}, ErrDivisionByZero
+			}
 			return NumberValue(new(big.Rat).Quo(ls, rs)), nil
 		}
 	}
