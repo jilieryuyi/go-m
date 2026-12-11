@@ -800,6 +800,12 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 				return nil, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
 			}
 		}
+		// The presence bitmap is temporary validation storage, not part of the
+		// adopted table. Release its budget before validating the next row so
+		// memory accounting reflects peak live storage rather than total rows.
+		if err := reservation.ReleaseBytes(int64(len(columnCopy))); err != nil {
+			return nil, fmt.Errorf("table row %d validation bitmap release: %w", rowIndex, err)
+		}
 	}
 	reservation.Detach()
 	published = true
