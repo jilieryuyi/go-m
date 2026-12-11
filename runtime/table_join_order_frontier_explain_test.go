@@ -1003,3 +1003,176 @@ func TestJoinOrderFrontierExplainReportJSONRejectsTamperedLineage(t *testing.T) 
 		t.Fatal("expected JSON-tampered selected lineage to be rejected")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsNegativeOmissionCount(t *testing.T) {
+	relations := make([]JoinOrderRelation, 5)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("N%d", i),
+			Rows:         uint64(80 + i*19),
+			DistinctKeys: map[string]uint64{"k": uint64(6 + i*2)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 10)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate before mutation: %v", err)
+	}
+
+	mutated := report
+	mutated.OmittedCandidateDecisions = -1
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected negative omitted-candidate count to be rejected")
+	}
+}
+
+func TestValidateJoinOrderFrontierExplainReportRejectsAggregateCounterOverflow(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("X%d", i),
+			Rows:         uint64(100 + i*17),
+			DistinctKeys: map[string]uint64{"k": uint64(10 + i)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Decisions) < 2 {
+		t.Fatalf("fixture needs at least two retention decisions, got %d", len(report.Decisions))
+	}
+	mutated := report
+	mutated.Decisions = append([]JoinOrderFrontierDecision(nil), report.Decisions...)
+	maxInt := int(^uint(0) >> 1)
+	for index := 0; index < 2; index++ {
+		decision := &mutated.Decisions[index]
+		decision.CandidateCount = maxInt
+		decision.ParetoPrunedCandidates = maxInt
+		decision.BaselineBudget = 1
+		decision.FinalBudget = 1
+		decision.CapacityTruncatedCandidates = maxInt - 1
+		decision.WorkSpread = 0
+		decision.BaselineBoundaryGap = 0
+		decision.FinalBoundaryGap = 0
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected aggregate counter overflow to be rejected")
+	}
+}
+
+func TestValidateJoinOrderFrontierExplainReportRejectsNegativeAncestryOmissionCounts(t *testing.T) {
+	relations := make([]JoinOrderRelation, 5)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("N%d", i),
+			Rows:         uint64(100 + i*31),
+			DistinctKeys: map[string]uint64{"k": uint64(10 + i*2)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 10)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.CandidateDecisions) == 0 {
+		t.Fatal("fixture produced no candidate decisions")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report is invalid: %v", err)
+	}
+	for _, field := range []string{"parent", "dominator"} {
+		t.Run(field, func(t *testing.T) {
+			mutated := report
+			mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
+			decision := &mutated.CandidateDecisions[0]
+			if field == "parent" {
+				decision.OmittedParentAncestrySteps = -1
+			} else {
+				decision.OmittedDominatorAncestrySteps = -1
+			}
+			if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+				t.Fatalf("expected negative %s ancestry omission count to be rejected", field)
+			}
+		})
+	}
+}
+
+func TestJoinOrderFrontierExplainReportBoundsDeepCandidateAncestry(t *testing.T) {
+	const relationCount = 10
+	relations := make([]JoinOrderRelation, relationCount)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("D%d", i),
+			Rows:         uint64(90 + i*29),
+			DistinctKeys: map[string]uint64{"k": uint64(9 + i*3)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("deep optimizer report is invalid: %v", err)
+	}
+	parentTruncated, dominatorTruncated := false, false
+	for _, decision := range report.CandidateDecisions {
+		if len(decision.ParentRelationOrder) > joinOrderFrontierExplainAncestryDepthLimit {
+			parentTruncated = true
+			want := len(decision.ParentRelationOrder) - joinOrderFrontierExplainAncestryDepthLimit
+			if decision.OmittedParentAncestrySteps != want || len(decision.ParentAncestry) != joinOrderFrontierExplainAncestryDepthLimit {
+				t.Fatalf("parent ancestry truncation mismatch: omitted=%d retained=%d want omitted=%d retained=%d",
+					decision.OmittedParentAncestrySteps, len(decision.ParentAncestry), want, joinOrderFrontierExplainAncestryDepthLimit)
+			}
+		}
+		if len(decision.RelationOrder) > joinOrderFrontierExplainAncestryDepthLimit && len(decision.DominatorAncestry) > 0 {
+			dominatorTruncated = true
+			want := len(decision.RelationOrder) - joinOrderFrontierExplainAncestryDepthLimit
+			if decision.OmittedDominatorAncestrySteps != want || len(decision.DominatorAncestry) != joinOrderFrontierExplainAncestryDepthLimit {
+				t.Fatalf("dominator ancestry truncation mismatch: omitted=%d retained=%d want omitted=%d retained=%d",
+					decision.OmittedDominatorAncestrySteps, len(decision.DominatorAncestry), want, joinOrderFrontierExplainAncestryDepthLimit)
+			}
+		}
+	}
+	if !parentTruncated {
+		t.Fatal("fixture did not produce a parent ancestry deeper than the retention limit")
+	}
+	if !dominatorTruncated {
+		t.Fatal("fixture did not produce a dominator ancestry deeper than the retention limit")
+	}
+}
