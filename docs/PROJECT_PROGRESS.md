@@ -1,3 +1,7 @@
+P10-2200 — Remove redundant Table.Combine snapshots
+
+`Table.Combine` now reads each validated immutable Table payload directly instead of calling `Value.Table()`, which deep-copied every input table before the lazy operator consumed it. Malformed KindTable values with nil payloads are rejected explicitly. Both the empty eager result and the newly constructed lazy result are returned with `tableValueOwned`, avoiding an unnecessary clone of locally created results. Added ownership regression coverage asserting that Combine plan sources retain the exact Value payload pointers, plus malformed-payload rejection. Source review only; automated tests have not been confirmed as executed.
+
 P10-2199 — Transfer ownership of newly built Expand plans
 
 The three Expand adapters now return freshly constructed lazy result tables through `tableValueOwned` rather than `TableValue`. The latter creates a detached table clone, redundantly cloning the just-created output schema and lazy-plan metadata (including lineage and plan source slices). These result tables are local to the adapter and have no other owner, so ownership transfer is safe. Combined with P10-2197, Expand plan construction no longer clones either the full input rows or its own newly built output plan. Source review only; automated tests have not been confirmed as executed.
