@@ -210,7 +210,8 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		if nestedValue.Kind() != KindTable {
 			return Value{}, false, it.finish(fmt.Errorf("column %q must contain tables or null", it.column))
 		}
-		nestedTable, _ := nestedValue.Table()
+		nestedTable := nestedValue.table
+		if nestedTable == nil { return Value{}, false, it.finish(fmt.Errorf("column %q contains an invalid table value", it.column)) }
 		nestedIterator, err := nestedTable.Iterate()
 		if err != nil {
 			if isTransientEvaluationError(err) { return Value{}, false, err }
@@ -349,7 +350,8 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	if len(args) < 3 || len(args) > 4 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ExpandTableColumn: %w", ErrTypeMismatch)
 	}
-	table, _ := args[0].Table()
+	table := args[0].table
+	if table == nil { return Value{}, fmt.Errorf("Table.ExpandTableColumn: %w", ErrTypeMismatch) }
 	columnName, ok := args[1].Text()
 	if !ok || columnName == "" { return Value{}, fmt.Errorf("Table.ExpandTableColumn column must be non-empty text") }
 	fields, err := textListOrSingle(args[2], ctx)
