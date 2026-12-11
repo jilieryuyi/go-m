@@ -4295,3 +4295,49 @@ func TestTableIteratePreservesFactoryAndPartialClosePanics(t *testing.T) {
 		t.Fatalf("partial iterator Close calls = %d, want exactly once", source.closeCalls)
 	}
 }
+
+
+func TestValidatingIteratorCloseDiscardsCancelledPendingRowAndPreservesCleanupError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(73)})
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cleanupErr := errors.New("pending-row source cleanup failed")
+	upstream := &validatingRetryIterator{
+		row: row,
+		onFirst: cancel,
+		closeErr: cleanupErr,
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return upstream, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled Next = (ok=%t, err=%v), want cancellation after source acquired a row", ok, nextErr)
+	}
+	if upstream.nextCalls != 1 || upstream.closeCalls != 0 {
+		t.Fatalf("before Close source Next/Close = %d/%d, want 1/0", upstream.nextCalls, upstream.closeCalls)
+	}
+
+	if closeErr := iterator.Close(); !errors.Is(closeErr, cleanupErr) {
+		t.Fatalf("Close error = %v, want source cleanup failure", closeErr)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", upstream.closeCalls)
+	}
+	if _, more, nextErr := iterator.Next(NewEvaluationContext()); more || !errors.Is(nextErr, cleanupErr) {
+		t.Fatalf("Next after failed Close = (more=%t, err=%v), want cached cleanup failure and no pending row", more, nextErr)
+	}
+	if closeErr := iterator.Close(); !errors.Is(closeErr, cleanupErr) {
+		t.Fatalf("repeated Close error = %v, want cached cleanup failure", closeErr)
+	}
+	if upstream.nextCalls != 1 || upstream.closeCalls != 1 {
+		t.Fatalf("after repeated Close source Next/Close = %d/%d, want 1/1", upstream.nextCalls, upstream.closeCalls)
+	}
+}
