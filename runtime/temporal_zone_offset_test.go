@@ -12,7 +12,9 @@ func TestTemporalZoneOffsetRequiresConsistentComponentSigns(t *testing.T) {
 		wantErr bool
 	}{
 		{8, 30, 8*3600 + 30*60, false},
+		{5, 45, 5*3600 + 45*60, false},
 		{-3, -30, -(3*3600 + 30*60), false},
+		{-3, -45, -(3*3600 + 45*60), false},
 		{0, -30, -30*60, false},
 		{14, 0, 14*3600, false},
 		{-14, 0, -14*3600, false},
@@ -82,4 +84,77 @@ func TestDateTimeZoneFromRecordRejectsOpposingOffsetSigns(t *testing.T) {
 	result=callTemporalModuleFunction(t,"DateTimeZone","FromRecord",record)
 	got,ok:=result.Temporal()
 	if !ok || got.String()!="2024-03-01T12:30:00-00:30" { t.Fatalf("FromRecord zero-hour negative offset = %s",result) }
+}
+
+
+// Switching a DateTimeZone changes its wall-clock representation and offset,
+// but must preserve the represented instant exactly, including across dates.
+func TestDateTimeZoneSwitchZonePreservesInstantAndCalendarRollover(t *testing.T) {
+	cases := []struct {
+		name string
+		input string
+		hours int64
+		minutes int64
+		want string
+	}{
+		{
+			name: "quarter-hour positive offset",
+			input: "2024-03-01T12:30:00+08:00",
+			hours: 5, minutes: 45,
+			want: "2024-03-01T10:15:00+05:45",
+		},
+		{
+			name: "half-hour negative offset",
+			input: "2024-03-01T12:30:00+08:00",
+			hours: -3, minutes: -30,
+			want: "2024-03-01T01:00:00-03:30",
+		},
+		{
+			name: "crosses to previous calendar date",
+			input: "2024-01-01T00:15:00+14:00",
+			hours: -12, minutes: 0,
+			want: "2023-12-30T22:15:00-12:00",
+		},
+		{
+			name: "maximum positive offset",
+			input: "2023-12-30T22:15:00-12:00",
+			hours: 14, minutes: 0,
+			want: "2024-01-01T00:15:00+14:00",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			original, err := ParseDateTimeZoneText(test.input)
+			if err != nil { t.Fatal(err) }
+			originalTime, ok := original.Time()
+			if !ok { t.Fatal("parsed DateTimeZone has no time value") }
+			value, err := TemporalValue(original)
+			if err != nil { t.Fatal(err) }
+
+			result := callTemporalModuleFunction(t, "DateTimeZone", "SwitchZone",
+				value, NumberFromInt64(test.hours), NumberFromInt64(test.minutes))
+			got, ok := result.Temporal()
+			if !ok || got.Kind() != TemporalDateTimeZone {
+				t.Fatalf("SwitchZone returned %s, want DateTimeZone", result)
+			}
+			if got.String() != test.want {
+				t.Fatalf("SwitchZone = %s, want %s", got.String(), test.want)
+			}
+			gotTime, _ := got.Time()
+			if !originalTime.Equal(gotTime) {
+				t.Fatalf("SwitchZone changed instant: before %s (%s), after %s (%s)",
+					originalTime.UTC(), originalTime, gotTime.UTC(), gotTime)
+			}
+		})
+	}
+}
+
+func TestTemporalZoneOffsetRejectsOutOfRangeMinuteComponents(t *testing.T) {
+	for _, test := range []struct{ hours, minutes int64 }{
+		{0, 60}, {0, -60}, {14, 1}, {-14, -1}, {15, 0}, {-15, 0},
+	} {
+		if _, err := temporalZoneOffset(test.hours, test.minutes); err == nil {
+			t.Errorf("temporalZoneOffset(%d, %d) unexpectedly succeeded", test.hours, test.minutes)
+		}
+	}
 }
