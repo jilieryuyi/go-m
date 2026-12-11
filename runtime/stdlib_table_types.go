@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"strconv"
@@ -369,7 +370,7 @@ type structuralValidationChild struct {
 // validateColumnValueStructure uses an explicit depth-first work stack. Nested
 // Lists and Tables retain live iterators in their frames, so validation never
 // materializes their complete contents and Go call-stack depth is bounded.
-func validateColumnValueStructure(value Value, target semantic.Type, context *EvaluationContext) error {
+func validateColumnValueStructure(value Value, target semantic.Type, context *EvaluationContext) (resultErr error) {
 	if context == nil { context = NewEvaluationContext() }
 	const maxStructuralDepth = 4096
 	const initialStructuralStackCapacity = 16
@@ -392,10 +393,22 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 	}
 	if err := pushFrame(structuralValidationFrame{value:value, target:target}); err != nil { return err }
 	defer func() {
+		var cleanupErr error
 		for i := range stack {
-			if stack[i].list != nil { _ = stack[i].list.Close() }
-			if stack[i].table != nil { _ = stack[i].table.Close() }
+			if stack[i].list != nil {
+				if err := stack[i].list.Close(); err != nil {
+					cleanupErr = errors.Join(cleanupErr, fmt.Errorf("%s list iterator close: %w", stack[i].path, err))
+				}
+				stack[i].list = nil
+			}
+			if stack[i].table != nil {
+				if err := stack[i].table.Close(); err != nil {
+					cleanupErr = errors.Join(cleanupErr, fmt.Errorf("%s table iterator close: %w", stack[i].path, err))
+				}
+				stack[i].table = nil
+			}
 		}
+		resultErr = errors.Join(resultErr, cleanupErr)
 	}()
 	for len(stack) > 0 {
 		if err := context.HostContext().Err(); err != nil { return err }
@@ -411,7 +424,9 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 			item, ok, err := top.list.NextWithContext(context)
 			if err != nil { return fmt.Errorf("%s list item %d: %w", top.path, top.index, err) }
 			if !ok {
-				_ = top.list.Close()
+				closeErr := top.list.Close()
+				top.list = nil
+				if closeErr != nil { return fmt.Errorf("%s list iterator close: %w", top.path, closeErr) }
 				stack = stack[:len(stack)-1]
 				continue
 			}
@@ -425,7 +440,9 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 			row, ok, err := top.table.Next(context)
 			if err != nil { return fmt.Errorf("%s table row %d: %w", top.path, top.index, err) }
 			if !ok {
-				_ = top.table.Close()
+				closeErr := top.table.Close()
+				top.table = nil
+				if closeErr != nil { return fmt.Errorf("%s table iterator close: %w", top.path, closeErr) }
 				stack = stack[:len(stack)-1]
 				continue
 			}
