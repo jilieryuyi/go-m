@@ -1,3 +1,9 @@
+P10-2178 — Deterministic lineage concurrency-bound regression
+
+- [x] Replace timing-based concurrency observation with an explicit two-evaluator start barrier.
+- [x] Assert exact concurrency and retain stage/evaluation/commit counters.
+- [ ] Run gofmt, focused tests, full tests, race, vet, fuzz, and Unicode validation on the exact commit.
+
 P10-2177 — Deterministic concurrent lineage failure selection
 
 - [x] Remove timing-based sleep from concurrent lineage failure-order test.
