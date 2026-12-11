@@ -99,34 +99,69 @@ func TestExecuteTableLineageGraphRevisionReusesCachedValues(t *testing.T) {
 func TestExecuteTableLineageGraphRevisionBoundsConcurrency(t *testing.T) {
 	graph, plan := executionEngineFixture()
 	var active, maximum atomic.Int32
-	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
-		func(ctx context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
-			current := active.Add(1)
-			for {
-				old := maximum.Load()
-				if current <= old || maximum.CompareAndSwap(old, current) {
-					break
+	started := make(chan struct{}, 5)
+	release := make(chan struct{})
+	done := make(chan struct {
+		result TableLineageGraphExecutionResult
+		err    error
+	}, 1)
+	go func() {
+		result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
+			func(ctx context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+				current := active.Add(1)
+				for {
+					old := maximum.Load()
+					if current <= old || maximum.CompareAndSwap(old, current) {
+						break
+					}
 				}
-			}
-			select {
-			case <-time.After(10 * time.Millisecond):
-			case <-ctx.Done():
+				started <- struct{}{}
+				select {
+				case <-release:
+				case <-ctx.Done():
+					active.Add(-1)
+					return nil, ctx.Err()
+				}
 				active.Add(-1)
-				return nil, ctx.Err()
-			}
-			active.Add(-1)
-			return node.ID, nil
-		})
-	if err != nil {
-		t.Fatal(err)
+				return node.ID, nil
+			})
+		done <- struct {
+			result TableLineageGraphExecutionResult
+			err    error
+		}{result: result, err: err}
+	}()
+
+	// The first scheduled stage contains two independent nodes. Hold both
+	// evaluators until both have entered, making the concurrency assertion
+	// independent of goroutine scheduling speed.
+	for i := 0; i < 2; i++ {
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("two same-stage evaluators did not start")
+		}
 	}
-	if maximum.Load() > 2 || maximum.Load() < 2 {
-		t.Fatalf("maximum concurrency = %d, want 2", maximum.Load())
+	close(release)
+
+	var outcome struct {
+		result TableLineageGraphExecutionResult
+		err    error
 	}
-	if result.Stats.PlannedRecomputeNodeCount != 5 || result.Stats.EvaluatedNodeCount != 5 ||
-		result.Stats.SuccessfulEvaluationCount != 5 || result.Stats.CommittedNodeCount != 5 ||
-		result.Stats.CompletedStageCount != 3 || result.Stats.MaxConcurrentEvaluations != 2 {
-		t.Fatalf("execution stats = %#v", result.Stats)
+	select {
+	case outcome = <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("lineage execution did not finish after releasing evaluators")
+	}
+	if outcome.err != nil {
+		t.Fatal(outcome.err)
+	}
+	if maximum.Load() != 2 {
+		t.Fatalf("maximum concurrency = %d, want exactly 2", maximum.Load())
+	}
+	if outcome.result.Stats.PlannedRecomputeNodeCount != 5 || outcome.result.Stats.EvaluatedNodeCount != 5 ||
+		outcome.result.Stats.SuccessfulEvaluationCount != 5 || outcome.result.Stats.CommittedNodeCount != 5 ||
+		outcome.result.Stats.CompletedStageCount != 3 || outcome.result.Stats.MaxConcurrentEvaluations != 2 {
+		t.Fatalf("execution stats = %#v", outcome.result.Stats)
 	}
 }
 
