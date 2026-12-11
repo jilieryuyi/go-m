@@ -372,7 +372,25 @@ type structuralValidationChild struct {
 func validateColumnValueStructure(value Value, target semantic.Type, context *EvaluationContext) error {
 	if context == nil { context = NewEvaluationContext() }
 	const maxStructuralDepth = 4096
-	stack := []structuralValidationFrame{{value: value, target: target}}
+	const initialStructuralStackCapacity = 16
+	stack := make([]structuralValidationFrame, 0, initialStructuralStackCapacity)
+	if err := context.consumeBytes(int64(cap(stack))*int64(unsafe.Sizeof(structuralValidationFrame{}))); err != nil {
+		return fmt.Errorf("structural validation stack: %w", err)
+	}
+	pushFrame := func(frame structuralValidationFrame) error {
+		if len(stack) == cap(stack) {
+			newCapacity := cap(stack) * 2
+			if newCapacity == 0 { newCapacity = initialStructuralStackCapacity }
+			delta := int64(newCapacity-cap(stack)) * int64(unsafe.Sizeof(structuralValidationFrame{}))
+			if err := context.consumeBytes(delta); err != nil { return fmt.Errorf("structural validation stack: %w", err) }
+			grown := make([]structuralValidationFrame, len(stack), newCapacity)
+			copy(grown, stack)
+			stack = grown
+		}
+		stack = append(stack, frame)
+		return nil
+	}
+	if err := pushFrame(structuralValidationFrame{value:value, target:target}); err != nil { return err }
 	defer func() {
 		for i := range stack {
 			if stack[i].list != nil { _ = stack[i].list.Close() }
@@ -400,7 +418,7 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 			index := top.index
 			top.index++
 			childType := *top.target.Item
-			stack = append(stack, structuralValidationFrame{value:item, target:childType, path:fmt.Sprintf("%s[%d]", top.path, index), depth:top.depth+1})
+			if err := pushFrame(structuralValidationFrame{value:item, target:childType, path:fmt.Sprintf("%s[%d]", top.path, index), depth:top.depth+1}); err != nil { return err }
 			continue
 		}
 		if top.table != nil {
@@ -413,13 +431,13 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 			}
 			index := top.index
 			top.index++
-			stack = append(stack, structuralValidationFrame{value:row, target:*top.target.Row, path:fmt.Sprintf("%s row %d", top.path, index), depth:top.depth+1})
+			if err := pushFrame(structuralValidationFrame{value:row, target:*top.target.Row, path:fmt.Sprintf("%s row %d", top.path, index), depth:top.depth+1}); err != nil { return err }
 			continue
 		}
 		if top.childIndex < len(top.children) {
 			child := top.children[top.childIndex]
 			top.childIndex++
-			stack = append(stack, structuralValidationFrame{value:child.value, target:child.target, path:child.path, depth:top.depth+1})
+			if err := pushFrame(structuralValidationFrame{value:child.value, target:child.target, path:child.path, depth:top.depth+1}); err != nil { return err }
 			continue
 		}
 		if top.children != nil {
