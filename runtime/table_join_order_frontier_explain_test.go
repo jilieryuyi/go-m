@@ -1086,3 +1086,37 @@ func TestValidateJoinOrderFrontierExplainReportRejectsAggregateCounterOverflow(t
 		t.Fatal("expected aggregate counter overflow to be rejected")
 	}
 }
+
+
+// BenchmarkOptimizeInnerJoinOrderWithFrontierExplain measures the complete
+// optimizer plus bounded Explain-report construction, including allocations.
+func BenchmarkOptimizeInnerJoinOrderWithFrontierExplain(b *testing.B) {
+	relations := make([]JoinOrderRelation, 8)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("O%d", i),
+			Rows:         uint64(150 + i*37),
+			DistinctKeys: map[string]uint64{"k": uint64(11 + i*3)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 28)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+	// Validate the fixture once outside the timed region. The benchmark then
+	// measures only the public Explain optimization path.
+	if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
