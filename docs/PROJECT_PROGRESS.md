@@ -1,3 +1,7 @@
+## P10-2175 — Exact-HEAD CI artifact diagnosis
+
+Inspected the second attempt for P10-2174. All five jobs failed without step records; individual step/log retrieval returned `BlobNotFound`. No test-stage result is available, so no validation pass or failure is inferred. This is validation-infrastructure investigation only and does not change capability coverage. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**.
+
 ## P10-2174 — Deterministic parallel lineage failure selection
 
 Added a regression that deliberately reverses evaluator completion order within a parallel stage and verifies error selection remains deterministic in schedule order. It also asserts failed-stage atomicity and execution statistics. This strengthens runtime reliability evidence but does not increase M-language feature coverage. Whole-project estimate remains **43–53% (central estimate 48%, low confidence)**. The test is committed but unexecuted; exact-HEAD CI validation remains open.
