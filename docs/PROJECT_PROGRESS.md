@@ -1,3 +1,7 @@
+P10-2193 — Make nullable column conversion depth-independent
+
+Changed `supportedColumnConversionType` and `convertColumnValueWithContext` to unwrap nullable type wrappers iteratively instead of recursively. This protects host-supplied semantic types with unusually deep nullable nesting from consuming the Go call stack, while preserving null acceptance and rejecting malformed nullable nodes without an underlying item. Added a 20,000-layer regression covering support detection, numeric conversion, null passthrough, and malformed input. Source-reviewed only; Go tests, race, vet, fuzz, and Unicode validation remain unverified until a runner actually executes them.
+
 P10-2192 — Preserve primitive schema kind through nested nullable wrappers
 
 Hardened `schemaKind` for public host-supplied semantic types. The canonical nullable constructor flattens wrappers, but callers can construct nested `semantic.Type` values directly; the previous one-level unwrap reported such a nullable primitive as `Any`. The implementation now unwraps nullable layers iteratively, preserves the underlying primitive kind, and treats a malformed nullable node with a missing item as nullable Any. Added focused regressions for both cases. Source-reviewed only; no Go compiler or test execution is claimed while Actions runner allocation remains unavailable.
