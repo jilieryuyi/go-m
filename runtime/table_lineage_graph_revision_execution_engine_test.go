@@ -278,3 +278,40 @@ func TestExecuteTableLineageGraphRevisionCancellationAtSuccessfulStageReturnDoes
 		t.Fatalf("cancellation boundary stats = %#v", result.Stats)
 	}
 }
+
+
+func TestExecuteTableLineageGraphRevisionSelectsFailureInScheduleOrder(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	leftErr := errors.New("left source failed")
+	rightErr := errors.New("right source failed")
+	rightFailed := make(chan struct{})
+
+	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			switch node.ID {
+			case "left":
+				// Force the right evaluator to finish first. Error selection
+				// must still follow the deterministic schedule order.
+				<-rightFailed
+				return nil, leftErr
+			case "right":
+				close(rightFailed)
+				return nil, rightErr
+			default:
+				return nil, errors.New("later stage must not execute")
+			}
+		})
+	if !errors.Is(err, leftErr) {
+		t.Fatalf("error = %v, want schedule-first error %v", err, leftErr)
+	}
+	if errors.Is(err, rightErr) {
+		t.Fatalf("error = %v unexpectedly selected the faster sibling failure", err)
+	}
+	if len(result.Values) != 0 {
+		t.Fatalf("failed stage committed values: %#v", result.Values)
+	}
+	if result.Stats.EvaluatedNodeCount != 2 || result.Stats.FailedEvaluationCount != 2 ||
+		result.Stats.CommittedNodeCount != 0 || result.Stats.CompletedStageCount != 0 {
+		t.Fatalf("failed-stage stats = %#v", result.Stats)
+	}
+}
