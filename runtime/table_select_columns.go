@@ -12,7 +12,8 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) < 2 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.SelectColumns: %w", ErrTypeMismatch)
 	}
-	table, _ := args[0].Table()
+	table := args[0].table
+	if table == nil { return Value{}, fmt.Errorf("Table.SelectColumns: %w", ErrTypeMismatch) }
 	if ctx == nil { ctx = NewEvaluationContext() }
 	requested, err := tableColumnNamesArgument(args[1], ctx, "Table.SelectColumns")
 	if err != nil {
@@ -105,5 +106,5 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			return TableValue(handled), nil
 		}
 	}
-	return TableValue(result), nil
+	return tableValueOwned(result), nil
 }
