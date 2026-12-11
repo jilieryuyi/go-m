@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -47,3 +48,38 @@ func BenchmarkJoinOrderDiscardedSignatureCache(b *testing.B) {
 }
 
 var joinOrderDiscardedCacheBenchmarkSink joinOrderDiscardedSignatureCache
+
+
+// BenchmarkJoinOrderDiscardedSignatureCacheByteBudget measures how the
+// discarded-signature cache behaves as encoded signature width grows. The
+// cache must stop retaining keys at its byte budget even when entry capacity
+// remains available.
+func BenchmarkJoinOrderDiscardedSignatureCacheByteBudget(b *testing.B) {
+	for _, width := range []int{16, 1024, 64 << 10} {
+		signatures := make([]string, 256)
+		for index := range signatures {
+			signatures[index] = fmt.Sprintf("%08d", index) + strings.Repeat("x", width)
+		}
+		b.Run(fmt.Sprintf("signature_bytes_%d", width+8), func(b *testing.B) {
+			less := func(left, right joinOrderDPRankedState) bool {
+				return left.state.work < right.state.work
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				cache := joinOrderDiscardedSignatureCache{limit: 4096}
+				for index, signature := range signatures {
+					cache.remember(joinOrderDPRankedState{
+						signature: signature,
+						state: joinOrderDPState{
+							work: uint64(index),
+							order: []int{index % 16},
+							distinct: map[string]uint64{"retained": uint64(index)},
+						},
+					}, less)
+				}
+				joinOrderDiscardedCacheBenchmarkSink = cache
+			}
+		})
+	}
+}
