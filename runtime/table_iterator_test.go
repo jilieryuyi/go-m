@@ -594,18 +594,22 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 	if ctx.BytesConsumed() != 0 {
 		t.Fatalf("failed nested validation consumed %d bytes, want atomic failure", ctx.BytesConsumed())
 	}
+	if ctx.RowsConsumed() != 0 {
+		t.Fatalf("failed row normalization consumed %d rows, want 0 before publication", ctx.RowsConsumed())
+	}
 
-	// A failed per-evaluation budget must not poison the shared dynamic-list
-	// cache; a later traversal with a sufficient budget can complete it.
-	retry, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
-	defer retry.Close()
+	// The source has already yielded this row. Retrying the same iterator with
+	// a larger per-evaluation budget must normalize and publish the retained
+	// row exactly once, charging only the successful evaluation.
 	rowContext := NewEvaluationContextWithLimits(nil, 10, 128)
-	if _, ok, err := retry.Next(rowContext); err != nil || !ok {
+	if _, ok, err := iterator.Next(rowContext); err != nil || !ok {
 		t.Fatalf("retry with sufficient budget: ok=%t err=%v", ok, err)
 	}
 	if rowContext.BytesConsumed() != 64 {
 		t.Fatalf("retry consumed %d bytes, want 64", rowContext.BytesConsumed())
+	}
+	if rowContext.RowsConsumed() != 1 {
+		t.Fatalf("successful retry consumed %d rows, want 1", rowContext.RowsConsumed())
 	}
 }
 
