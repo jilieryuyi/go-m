@@ -170,7 +170,13 @@ func tableSchema(args []Value, ctx *EvaluationContext) (resultValue Value, resul
 	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.Schema: %w", ErrTypeMismatch)
 	}
-	table, _ := args[0].Table()
+	// This operation reads immutable schema metadata only. Table() would
+	// deep-clone every row as well as the schema before any resource budget is
+	// reserved, defeating the purpose of a schema-only query.
+	table := args[0].table
+	if table == nil {
+		return Value{}, fmt.Errorf("Table.Schema: %w", ErrTypeMismatch)
+	}
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
