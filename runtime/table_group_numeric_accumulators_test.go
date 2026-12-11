@@ -73,3 +73,47 @@ func BenchmarkCountDistinctAccumulatorScalarHighCardinality(b *testing.B) {
 		}
 	}
 }
+
+
+func TestCountDistinctAccumulatorUsesCanonicalExactNumericKeys(t *testing.T) {
+	accumulator := NewCountDistinctColumnAccumulator("value")
+	values := []Value{
+		NumberFromInt64(1),
+		mustNumberFromString(t, "1.0"),
+		mustNumberFromString(t, "2/2"),
+		mustNumberFromString(t, "3/2"),
+		TextValue("1"),
+		NullValue(),
+		NullValue(),
+	}
+	for i, value := range values {
+		row := mustRecord(t, RecordField{Name: "value", Value: value})
+		if err := accumulator.Add(row, NewEvaluationContext()); err != nil {
+			t.Fatalf("Add value %d (%v): %v", i, value, err)
+		}
+	}
+	result, err := accumulator.Result(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 1, 1.0, and 2/2 are the same exact M number. 3/2, text "1",
+	// and null are three additional distinct values.
+	if got := result.String(); got != "4" {
+		t.Fatalf("distinct count = %s, want 4", got)
+	}
+	if got := len(accumulator.scalarKeys); got != 4 {
+		t.Fatalf("scalar key count = %d, want 4 (1, 3/2, text, null)", got)
+	}
+	if len(accumulator.fallback) != 0 {
+		t.Fatalf("numeric/text/null scalar values unexpectedly used fallback: %d", len(accumulator.fallback))
+	}
+}
+
+func mustNumberFromString(t *testing.T, input string) Value {
+	t.Helper()
+	value, err := NumberFromString(input)
+	if err != nil {
+		t.Fatalf("NumberFromString(%q): %v", input, err)
+	}
+	return value
+}
