@@ -155,6 +155,111 @@ func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
 	}
 }
 
+func TestFilterIteratorRetainsCompletedPredicateAcrossCancellation(t *testing.T) {
+	for _, fused := range []bool{false, true} {
+		name := "filter"
+		if fused {
+			name = "fused filter"
+		}
+		t.Run(name, func(t *testing.T) {
+			row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+			inner := &lifecycleTestIterator{rows: []Value{row}}
+			host, cancel := context.WithCancel(context.Background())
+			calls := 0
+			predicate := FunctionValue(&NativeFunction{
+				Name: "CancelAfterKeep",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Implementation: func([]Value) (Value, error) {
+					calls++
+					cancel()
+					return LogicalValue(true), nil
+				},
+			})
+
+			var iterator TableRowIterator
+			if fused {
+				iterator = &fusedFilterTableIterator{
+					inner: inner, predicates: []Value{predicate}, indexes: []int{0},
+				}
+			} else {
+				iterator = &filterTableIterator{inner: inner, predicate: predicate}
+			}
+			defer iterator.Close()
+
+			cancelled := NewEvaluationContextWithContext(host)
+			if _, ok, err := iterator.Next(cancelled); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancelled filter Next = (ok=%t, err=%v), want cancellation", ok, err)
+			}
+			if calls != 1 {
+				t.Fatalf("predicate calls after cancellation = %d, want 1", calls)
+			}
+
+			result, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !ok {
+				t.Fatalf("retry filter Next = (ok=%t, err=%v), want retained row", ok, err)
+			}
+			if id, _ := result.Field("id"); id.String() != "1" {
+				t.Fatalf("retry row id = %s, want 1", id)
+			}
+			if calls != 1 {
+				t.Fatalf("predicate calls after retry = %d, want no re-execution", calls)
+			}
+			if inner.nextCalls != 1 {
+				t.Fatalf("source Next calls = %d, want 1", inner.nextCalls)
+			}
+		})
+	}
+}
+
+func TestFusedFilterIteratorResumesAtNextPredicateAfterCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	inner := &lifecycleTestIterator{rows: []Value{row}}
+	host, cancel := context.WithCancel(context.Background())
+	firstCalls, secondCalls := 0, 0
+	first := FunctionValue(&NativeFunction{
+		Name: "CancelFirstPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			firstCalls++
+			cancel()
+			return LogicalValue(true), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name: "SecondPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			secondCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &fusedFilterTableIterator{
+		inner: inner, predicates: []Value{first, second}, indexes: []int{0, 0},
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled fused filter Next = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if firstCalls != 1 || secondCalls != 0 {
+		t.Fatalf("predicate calls after cancellation = (%d, %d), want (1, 0)", firstCalls, secondCalls)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry fused filter Next = (ok=%t, err=%v), want retained row", ok, err)
+	}
+	if id, _ := result.Field("id"); id.String() != "1" {
+		t.Fatalf("retry row id = %s, want 1", id)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("predicate calls after retry = (%d, %d), want (1, 1)", firstCalls, secondCalls)
+	}
+	if inner.nextCalls != 1 {
+		t.Fatalf("source Next calls = %d, want 1", inner.nextCalls)
+	}
+}
+
 func TestLazyTableAddAndTransformColumns(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "label", Value: TextValue("a")})
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "label"}}, func() (TableRowIterator, error) {
