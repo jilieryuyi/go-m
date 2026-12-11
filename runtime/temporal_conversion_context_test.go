@@ -41,23 +41,23 @@ func TestTemporalConversionContextControlsDateTimeZoneOffset(t *testing.T) {
 	}{
 		{
 			name: "date",
-			input: mustTemporal(t, NewDate(2024, time.January, 2)),
+			input: mustTemporal(t)(NewDate(2024, time.January, 2)),
 			want: "2024-01-02T00:00:00+08:00",
 		},
 		{
 			name: "time uses M epoch date",
-			input: mustTemporal(t, NewTime(3, 4, 5, 123000000)),
+			input: mustTemporal(t)(NewTime(3, 4, 5, 123000000)),
 			want: "1899-12-30T03:04:05.123+08:00",
 		},
 		{
 			name: "datetime",
-			input: mustTemporal(t, NewDateTime(time.Date(2024, time.January, 2, 3, 4, 5, 123000000, time.UTC))),
+			input: mustTemporal(t)(NewDateTime(time.Date(2024, time.January, 2, 3, 4, 5, 123000000, time.UTC))),
 			want: "2024-01-02T03:04:05.123+08:00",
 		},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			got := transformOneTemporalValue(t, TemporalValue(test.input), "datetimezone", context)
+			got := transformOneTemporalValue(t, mustTemporalValue(t, test.input), "datetimezone", context)
 			if got.String() != test.want { t.Fatalf("datetimezone = %s, want %s", got, test.want) }
 			actual, _ := got.Time()
 			_, offset := actual.Zone()
@@ -69,13 +69,13 @@ func TestTemporalConversionContextControlsDateTimeZoneOffset(t *testing.T) {
 func TestTemporalConversionContextConvertsDateTimeZoneToLocalWallClock(t *testing.T) {
 	input, err := ParseDateTimeZoneText("2024-01-01T00:30:00+08:00")
 	if err != nil { t.Fatal(err) }
-	utc := transformOneTemporalValue(t, TemporalValue(input), "datetime", DefaultTemporalConversionContext())
+	utc := transformOneTemporalValue(t, mustTemporalValue(t, input), "datetime", DefaultTemporalConversionContext())
 	utcTime, _ := utc.Time()
 	if got := utcTime.Format("2006-01-02T15:04:05"); got != "2023-12-31T16:30:00" {
 		t.Fatalf("UTC wall clock = %s", got)
 	}
 	location := time.FixedZone("UTC-08", -8*60*60)
-	local := transformOneTemporalValue(t, TemporalValue(input), "datetime", NewTemporalConversionContext(location))
+	local := transformOneTemporalValue(t, mustTemporalValue(t, input), "datetime", NewTemporalConversionContext(location))
 	localTime, _ := local.Time()
 	if got := localTime.Format("2006-01-02T15:04:05"); got != "2023-12-31T08:30:00" {
 		t.Fatalf("local wall clock = %s", got)
@@ -85,7 +85,7 @@ func TestTemporalConversionContextConvertsDateTimeZoneToLocalWallClock(t *testin
 func TestTemporalConversionContextDefaultsToUTC(t *testing.T) {
 	input, err := NewDate(2024, time.January, 2)
 	if err != nil { t.Fatal(err) }
-	got := transformOneTemporalValue(t, TemporalValue(input), "datetimezone", TemporalConversionContext{})
+	got := transformOneTemporalValue(t, mustTemporalValue(t, input), "datetimezone", TemporalConversionContext{})
 	value, _ := got.Time()
 	_, offset := value.Zone()
 	if offset != 0 { t.Fatalf("zero-value context offset = %d, want UTC", offset) }
@@ -189,7 +189,7 @@ func TestTableTransformColumnTypesPreservesExistingDateTimeZone(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			input, err := ParseDateTimeZoneText(test.input)
 			if err != nil { t.Fatal(err) }
-			got := transformOneTemporalValue(t, TemporalValue(input), "datetimezone", NewTemporalConversionContext(hostLocation))
+			got := transformOneTemporalValue(t, mustTemporalValue(t, input), "datetimezone", NewTemporalConversionContext(hostLocation))
 			if got.String() != test.want {
 				t.Fatalf("DateTimeZone conversion = %s, want unchanged explicit-offset value %s", got, test.want)
 			}
@@ -223,12 +223,12 @@ func TestTemporalConversionContextDropsDateTimeZoneUsingLocalCalendar(t *testing
 	if err != nil { t.Fatal(err) }
 	context := NewTemporalConversionContext(time.FixedZone("UTC-08", -8*60*60))
 
-	date := transformOneTemporalValue(t, TemporalValue(input), "date", context)
+	date := transformOneTemporalValue(t, mustTemporalValue(t, input), "date", context)
 	if date.Kind() != TemporalDate || date.String() != "2023-12-31" {
 		t.Fatalf("DateTimeZone to date = %s (kind %v), want local date 2023-12-31", date, date.Kind())
 	}
 
-	clock := transformOneTemporalValue(t, TemporalValue(input), "time", context)
+	clock := transformOneTemporalValue(t, mustTemporalValue(t, input), "time", context)
 	if clock.Kind() != TemporalTime || clock.String() != "08:30:00" {
 		t.Fatalf("DateTimeZone to time = %s (kind %v), want local time 08:30:00", clock, clock.Kind())
 	}
@@ -253,7 +253,7 @@ func TestTemporalConversionContextDoesNotMutateDateTimeZoneSource(t *testing.T) 
 	}
 	for _, test := range locations {
 		t.Run(test.name, func(t *testing.T) {
-			got := transformOneTemporalValue(t, TemporalValue(input), "datetime", NewTemporalConversionContext(test.zone))
+			got := transformOneTemporalValue(t, mustTemporalValue(t, input), "datetime", NewTemporalConversionContext(test.zone))
 			value, _ := got.Time()
 			if actual := value.Format("2006-01-02T15:04:05"); actual != test.want {
 				t.Fatalf("local datetime = %s, want %s", actual, test.want)

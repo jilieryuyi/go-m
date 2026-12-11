@@ -93,16 +93,16 @@ func TestCacheTableLineageGraphExecutionResultChecksReusableCacheIdentity(t *tes
 	}
 }
 
-type failingBatchLineageCache struct {
+type failingPublishBatchLineageCache struct {
 	*MemoryTableLineageResultCache
 	err error
 }
 
-func (c *failingBatchLineageCache) SetMany([]TableLineageCacheEntry) error { return c.err }
+func (c *failingPublishBatchLineageCache) SetMany([]TableLineageCacheEntry) error { return c.err }
 
 func TestCacheTableLineageGraphExecutionResultPropagatesBatchFailure(t *testing.T) {
 	wantErr := errors.New("storage unavailable")
-	cache := &failingBatchLineageCache{MemoryTableLineageResultCache: NewMemoryTableLineageResultCache(), err: wantErr}
+	cache := &failingPublishBatchLineageCache{MemoryTableLineageResultCache: NewMemoryTableLineageResultCache(), err: wantErr}
 	plan := TableLineageGraphRevisionExecutionPlan{ExecutionContext: "ctx", Recompute: []TableLineageNodeExecutionDecision{{NodeID: "root", Fingerprint: "fp"}}}
 	err := CacheTableLineageGraphExecutionResult(cache, plan, TableLineageGraphExecutionResult{Values: map[string]any{"root": 1}})
 	if !errors.Is(err, wantErr) {
@@ -158,7 +158,6 @@ func TestLineageRevisionExecutionCacheRoundTripReusesPublishedValues(t *testing.
 
 
 func TestCacheTableLineageGraphExecutionResultRequiresExactResultNodeSet(t *testing.T) {
-	cache := NewMemoryTableLineageResultCache()
 	key, err := TableLineageResultCacheKey("cached-fp", "ctx")
 	if err != nil { t.Fatal(err) }
 	plan := TableLineageGraphRevisionExecutionPlan{

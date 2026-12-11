@@ -73,8 +73,8 @@ func TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer(t *testing.T) {
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if outer.closeCalls != 1 {
-		t.Fatalf("outer close calls=%d, want 1", outer.closeCalls)
+	if outer.closed != 1 {
+		t.Fatalf("outer close calls=%d, want 1", outer.closed)
 	}
 }
 

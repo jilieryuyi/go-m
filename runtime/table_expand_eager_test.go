@@ -13,7 +13,7 @@ func TestEagerExpandRecordColumnMatchesLazyOperator(t *testing.T) {
 	}}
 	source, err := NewTable([]TableColumn{
 		{Name: "id", TypeName: "number"},
-		{Name: "payload", Type: typeNameForTest(recordType), Type: &recordType},
+		{Name: "payload", TypeName: typeNameForTest(recordType), Type: &recordType},
 	}, []Value{
 		mustRecord(t,
 			RecordField{Name: "id", Value: NumberFromInt64(1)},

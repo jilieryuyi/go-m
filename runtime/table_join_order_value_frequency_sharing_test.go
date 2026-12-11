@@ -45,7 +45,7 @@ func TestJoinOrderValueFrequencyForJoinedKeysEmptyDistribution(t *testing.T) {
 	}
 }
 
-func BenchmarkJoinOrderValueFrequencyForJoinedKeys(b *testing.B) {
+func BenchmarkJoinOrderValueFrequencyJoinedKeysSharing(b *testing.B) {
 	for _, bucketCount := range []int{8, 128, 1024, 4096} {
 		b.Run(strconv.Itoa(bucketCount)+"_buckets", func(b *testing.B) {
 			distribution := make(map[string]uint64, bucketCount)

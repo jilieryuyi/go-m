@@ -334,11 +334,12 @@ func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
 		source string
 		want   string
 	}{
-		{`List.Single({7}, error "unused single default")`, "7"},
+		{`List.SingleOrDefault({7}, error "unused single default")`, "7"},
 
-		{`List.Single({}, 42)`, "42"},
-		{`List.Single({})`, "null"},
-		{`List.Single(list = {9}, defaultValue = error "unused named default")`, "9"},
+		{`List.SingleOrDefault({}, 42)`, "42"},
+		{`List.SingleOrDefault({})`, "null"},
+		{`List.Single(list = {9})`, "9"},
+		{`List.SingleOrDefault(list = {9}, defaultValue = error "unused named default")`, "9"},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
@@ -349,10 +350,11 @@ func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
 
 func TestStandardLibraryListSingleRejectsMultipleItemsAndPropagatesErrors(t *testing.T) {
 	for _, source := range []string{
-		`List.Single({1, 2}, 3)`,
+		`List.Single({1, 2})`,
+		`List.SingleOrDefault({1, 2}, 3)`,
 		`List.Single({error "single element is demanded"})`,
-		`List.Single(error "single list", 1)`,
-		`List.Single({}, error "single default")`,
+		`List.Single(error "single list")`,
+		`List.SingleOrDefault({}, error "single default")`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 {
@@ -444,8 +446,7 @@ func TestStandardLibraryListSlicesRejectInvalidArguments(t *testing.T) {
 		`List.FirstN({1, 2}, -1)`,
 		`List.LastN({1, 2}, 1.5)`,
 		`List.Skip({1, 2}, "1")`,
-		`List.Range({1, 2}, 3)`,
-		`List.Range({1, 2}, -1)`,
+		`List.Range({1, 2}, 0, -1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
@@ -1619,7 +1620,7 @@ func TestListRemovalAndPredicateSkipRejectInvalidPredicateResults(t *testing.T) 
 func TestStandardLibraryDateTimeZoneToLocalUsesDeterministicUTCDefault(t *testing.T) {
 	value := evalWithStandardLibrary(t, `DateTimeZone.ToLocal(DateTimeZone.FromText("2024-06-01T12:00:00+08:00"))`)
 	temporal, ok := value.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %s, want temporal", value.Kind()) }
+	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %d, want temporal", value.Kind()) }
 	if got, want := temporal.String(), "2024-06-01T04:00:00Z"; got != want {
 		t.Fatalf("DateTimeZone.ToLocal = %s, want %s", got, want)
 	}
@@ -1634,7 +1635,7 @@ func TestStandardLibraryDateTimeZoneFromUsesDeterministicDefaultContext(t *testi
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
 		temporal, ok := value.Temporal()
-		if !ok { t.Fatalf("%s returned %s, want temporal", test.source, value.Kind()) }
+		if !ok { t.Fatalf("%s returned %d, want temporal", test.source, value.Kind()) }
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
@@ -1659,7 +1660,7 @@ func TestTemporalIntrinsicsUseEvaluationConversionContext(t *testing.T) {
 	fromDateTime := evalWithStandardLibraryContext(t,
 		`DateTimeZone.From(DateTime.FromText("2024-06-01 12:34:56"))`, context)
 	zoned, ok := fromDateTime.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From returned %s", fromDateTime.Kind()) }
+	if !ok { t.Fatalf("DateTimeZone.From returned %d", fromDateTime.Kind()) }
 	if got, want := zoned.String(), "2024-06-01T12:34:56+05:30"; got != want {
 		t.Fatalf("DateTimeZone.From with evaluation context = %s, want %s", got, want)
 	}
@@ -1669,7 +1670,7 @@ func TestTemporalIntrinsicsUseEvaluationConversionContext(t *testing.T) {
 	toLocal := evalWithStandardLibraryContext(t,
 		`DateTimeZone.ToLocal(DateTimeZone.FromText("2024-06-01T12:00:00Z"))`, context)
 	local, ok := toLocal.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %s", toLocal.Kind()) }
+	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %d", toLocal.Kind()) }
 	if got, want := local.String(), "2024-06-01T09:00:00-03:00"; got != want {
 		t.Fatalf("DateTimeZone.ToLocal with evaluation context = %s, want %s", got, want)
 	}
@@ -1689,7 +1690,7 @@ func TestDateTimeZoneFromSupportsNumericSerialAndCultureText(t *testing.T) {
 
 	numeric := evalWithStandardLibraryContext(t, `DateTimeZone.From(1.5)`, context)
 	numericTemporal, ok := numeric.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From(number) returned %s", numeric.Kind()) }
+	if !ok { t.Fatalf("DateTimeZone.From(number) returned %d", numeric.Kind()) }
 	if got, want := numericTemporal.String(), "1899-12-31T12:00:00+05:30"; got != want {
 		t.Fatalf("DateTimeZone.From(1.5) = %s, want %s", got, want)
 	}
@@ -1697,7 +1698,7 @@ func TestDateTimeZoneFromSupportsNumericSerialAndCultureText(t *testing.T) {
 	localized := evalWithStandardLibraryContext(t,
 		`DateTimeZone.From("29.02.2024 12:34:56", "de-DE")`, context)
 	localizedTemporal, ok := localized.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From(text, culture) returned %s", localized.Kind()) }
+	if !ok { t.Fatalf("DateTimeZone.From(text, culture) returned %d", localized.Kind()) }
 	if got, want := localizedTemporal.String(), "2024-02-29T12:34:56+05:30"; got != want {
 		t.Fatalf("DateTimeZone.From localized text = %s, want %s", got, want)
 	}
@@ -1705,7 +1706,7 @@ func TestDateTimeZoneFromSupportsNumericSerialAndCultureText(t *testing.T) {
 	explicit := evalWithStandardLibraryContext(t,
 		`DateTimeZone.From("2024-02-29T12:34:56-04:00", "de-DE")`, context)
 	explicitTemporal, ok := explicit.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From(explicit offset) returned %s", explicit.Kind()) }
+	if !ok { t.Fatalf("DateTimeZone.From(explicit offset) returned %d", explicit.Kind()) }
 	if got, want := explicitTemporal.String(), "2024-02-29T12:34:56-04:00"; got != want {
 		t.Fatalf("DateTimeZone.From explicit offset = %s, want %s", got, want)
 	}
@@ -1718,7 +1719,7 @@ func TestDateTimeFromDateTimeZoneUsesEvaluationLocalZone(t *testing.T) {
 		`DateTime.From(DateTimeZone.FromText("2024-06-01T12:00:00+08:00"))`, context)
 	temporal, ok := value.Temporal()
 	if !ok || temporal.Kind() != TemporalDateTime {
-		t.Fatalf("DateTime.From(DateTimeZone) returned %s", value.Kind())
+		t.Fatalf("DateTime.From(DateTimeZone) returned %d", value.Kind())
 	}
 	if got, want := temporal.String(), "2024-06-01T01:00:00"; got != want {
 		t.Fatalf("DateTime.From(DateTimeZone) = %s, want %s", got, want)
@@ -1780,7 +1781,7 @@ func TestDateAddCalendarArithmeticPreservesDateTimeZoneOffset(t *testing.T) {
 			value := evalWithStandardLibrary(t, test.source)
 			temporal, ok := value.Temporal()
 			if !ok || temporal.Kind() != TemporalDateTimeZone {
-				t.Fatalf("%s returned %s, want DateTimeZone", test.source, value.Kind())
+				t.Fatalf("%s returned %d, want DateTimeZone", test.source, value.Kind())
 			}
 			if got := temporal.String(); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
@@ -1807,7 +1808,7 @@ func TestDateAddCalendarArithmeticPreservesDateTimeWallClockAndPrecision(t *test
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
 		temporal, ok := value.Temporal()
-		if !ok { t.Fatalf("%s returned %s, want temporal", test.source, value.Kind()) }
+		if !ok { t.Fatalf("%s returned %d, want temporal", test.source, value.Kind()) }
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
@@ -1846,7 +1847,7 @@ func TestDateTimeAddZoneAndRemoveZoneMSourceRoundTrip(t *testing.T) {
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
 		temporal, ok := value.Temporal()
-		if !ok { t.Fatalf("%s returned %s, want temporal", test.source, value.Kind()) }
+		if !ok { t.Fatalf("%s returned %d, want temporal", test.source, value.Kind()) }
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
@@ -1868,7 +1869,7 @@ func TestDateTimeZoneDurationArithmeticMSourcePreservesOffset(t *testing.T) {
 		value := evalWithStandardLibrary(t, test.source)
 		temporal, ok := value.Temporal()
 		if !ok || temporal.Kind() != TemporalDateTimeZone {
-			t.Fatalf("%s returned %s, want DateTimeZone", test.source, value.Kind())
+			t.Fatalf("%s returned %d, want DateTimeZone", test.source, value.Kind())
 		}
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)

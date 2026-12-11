@@ -81,7 +81,7 @@ func exhaustiveJoinOrderOracle(relations []JoinOrderRelation, predicates []JoinO
 				existing, existingKeys, candidateKeys = first.RightRelation, rightKeys, leftKeys
 			}
 			existingID := oracleJoinKeyID(existing, joinOrderKeyName(existingKeys))
-			candidateID := oracleJoinKeyID(candidate, joinOrderKeyName(candidateKeys))
+			_ = oracleJoinKeyID(candidate, joinOrderKeyName(candidateKeys))
 			existingNDV := state.distinct[existingID]
 			newNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
 			estimate, err := EstimateJoinCardinality(JoinCardinalityInput{

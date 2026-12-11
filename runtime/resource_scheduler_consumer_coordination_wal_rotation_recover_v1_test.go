@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestWALRotationRecoveryV1LeavesPreCommitEvidenceUntouched(t *testing.T) {

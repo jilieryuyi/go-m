@@ -12,21 +12,21 @@ import (
 // It lets tests exercise narrow cancellation windows without sleeps or races.
 type cancelAfterErrContext struct {
 	context.Context
-	cancel context.CancelFunc
-	limit  int32
-	calls  atomic.Int32
+	cancel   context.CancelFunc
+	cancelAt int32
+	checks   int32
 }
 
 func newCancelAfterErrContext(limit int32) *cancelAfterErrContext {
 	base, cancel := context.WithCancel(context.Background())
-	return &cancelAfterErrContext{Context: base, cancel: cancel, limit: limit}
+	return &cancelAfterErrContext{Context: base, cancel: cancel, cancelAt: limit}
 }
 
-func (ctx *cancelAfterErrContext) Err() error {
-	if ctx.calls.Add(1) >= ctx.limit {
-		ctx.cancel()
+func (c *cancelAfterErrContext) Err() error {
+	if atomic.AddInt32(&c.checks, 1) >= c.cancelAt {
+		c.cancel()
 	}
-	return ctx.Context.Err()
+	return c.Context.Err()
 }
 
 func TestListSetOperationsPublishIndexedOutputAfterCancellation(t *testing.T) {

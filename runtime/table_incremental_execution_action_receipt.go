@@ -150,8 +150,7 @@ func (s *FileTableIncrementalExecutionActionReceiptStore) SaveActionReceipt(r Ta
 	}
 	dir, err := os.Open(filepath.Dir(path))
 	if err != nil { return err }
-	defer dir.Close()
-	return dir.Sync()
+	return syncOpenedDirectory(dir)
 }
 
 func (s *FileTableIncrementalExecutionActionReceiptStore) LoadActionReceipt(runID, planID, key string) (TableIncrementalExecutionActionReceipt, error) {

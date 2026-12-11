@@ -107,9 +107,8 @@ func TestTableJoinMatchesDuplicateKeyFrequencyOracle(t *testing.T) {
 				if !found { t.Fatal("joined row lost its left join key") }
 				number, ok := value.Number()
 				if !ok { t.Fatalf("joined key has non-number type: %v", value) }
-				floating, err := number.Float64()
-				if err != nil { t.Fatal(err) }
-				gotFrequencies[int64(floating)]++
+				if !number.IsInt() { t.Fatalf("joined key is not an integer: %v", value) }
+				gotFrequencies[number.Num().Int64()]++
 			}
 			for key, leftFrequency := range leftFrequencies {
 				wantForKey := leftFrequency * rightFrequencies[key]
@@ -214,11 +213,7 @@ func joinOracleKeysFromTable(t *testing.T, table *Table, column string) []int64 
 		if !ok {
 			t.Fatalf("join key %q is not numeric: %v", column, value)
 		}
-		floating, err := number.Float64()
-		if err != nil {
-			t.Fatal(err)
-		}
-		keys = append(keys, int64(floating))
+		keys = append(keys, number.Num().Int64())
 	}
 	return keys
 }

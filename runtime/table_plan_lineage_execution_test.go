@@ -37,8 +37,10 @@ func TestBuildTablePlanLineageExecutionIndexMapsNodesAndDetachesSnapshots(t *tes
 	if got := index.NodeIDsByPlanNodeID["n0"]; len(got) != 1 || got[0] != "n0::out" {
 		t.Fatalf("root lineage IDs = %v", got)
 	}
-	index.PlanNodesByID["n0"].OutputColumns[0] = "mutated"
-	index.LineageNodesByID["n0::out"].Column = "mutated"
+	mutatedPlanNode := index.PlanNodesByID["n0"]
+	mutatedPlanNode.OutputColumns[0] = "mutated"
+	mutatedLineageNode := index.LineageNodesByID["n0::out"]
+	mutatedLineageNode.Column = "mutated"
 	if root.OutputColumns[0] != "out" || graph.Nodes[0].Column != "out" {
 		t.Fatal("index mutation escaped into source snapshots")
 	}

@@ -99,7 +99,7 @@ func TestFileResourceRecoveryTaskConsumerWALV1CreatesPrivateFile(t *testing.T) {
 	if err := wal.Close(); err != nil { t.Fatal(err) }
 	info, err := os.Stat(path)
 	if err != nil { t.Fatal(err) }
-	if got := info.Mode().Perm(); got != 0600 {
+	if got := info.Mode().Perm(); hostEnforcesPosixFileModes() && got != 0600 {
 		t.Fatalf("WAL file permissions=%#o want 0600", got)
 	}
 	if err := syncResourceRecoveryTaskConsumerWALDirectoryV1(filepath.Dir(path)); err != nil {
@@ -219,6 +219,7 @@ func TestFileResourceRecoveryTaskConsumerWALV1SymlinkedParentSharesWriterLock(t 
 }
 
 func TestFileResourceRecoveryTaskConsumerWALV1RejectsReplacedWriterLock(t *testing.T) {
+	requireUnlinkWithOpenHandle(t)
 	path := filepath.Join(t.TempDir(), "events.wal")
 	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
 	if err != nil { t.Fatal(err) }
@@ -305,6 +306,7 @@ func TestFileResourceRecoveryTaskConsumerWALV1CrossProcessWriterLock(t *testing.
 }
 
 func TestFileResourceRecoveryTaskConsumerWALV1CloseReportsMissingWriterLock(t *testing.T) {
+	requireUnlinkWithOpenHandle(t)
 	path := filepath.Join(t.TempDir(), "events.wal")
 	wal, err := OpenFileResourceRecoveryTaskConsumerWALV1(path)
 	if err != nil { t.Fatal(err) }

@@ -27,6 +27,31 @@ func (it *p8196TransientNextIterator) Close() error {
 	return nil
 }
 
+type p8196RetryIterator struct {
+	rows       []Value
+	index      int
+	nextCalls  int
+	closeCalls int
+}
+
+func (it *p8196RetryIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	it.rows[it.index-1] = Value{}
+	return row, true, nil
+}
+
+func (it *p8196RetryIterator) Close() error {
+	it.closeCalls++
+	it.rows = nil
+	it.index = 0
+	return nil
+}
+
 func TestExpandTableColumnRetainsNestedCursorAfterTransientNextError(t *testing.T) {
 	nestedIterator := &p8196TransientNextIterator{
 		row: mustRecord(t, RecordField{Name: "payload", Value: TextValue("resumed")}),

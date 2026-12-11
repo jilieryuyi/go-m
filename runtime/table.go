@@ -1615,7 +1615,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		if err := context.consumeRows(1); err != nil { return nil, err }
 		rows = append(rows, record)
 	}
-	result, resultErr := newTableWithContext(columns, rows, context)
+	result, resultErr = newTableWithContext(columns, rows, context)
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "Group"
 	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
@@ -1978,7 +1978,7 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 					if replacement, exists := renameMap[fields[i].Name]; exists { fields[i].Name = replacement }
 				}
 				return fields, nil
-			})
+			}), nil
 		})
 		if err != nil { return nil, err }
 		result.planOperation = "RenameColumns"
@@ -2008,7 +2008,14 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		result.columnLineage = cloneColumnLineage(result.columnLineage)
 		return result, nil
 	}
-	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "RenameColumns"); err != nil { return nil, err }
+	workingSet := newTableWorkingSet(context)
+	defer func() {
+		if cleanupErr := workingSet.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.RenameColumns working-set release: %w", cleanupErr))
+			result = nil
+		}
+	}()
+	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "RenameColumns"); err != nil { return nil, err }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -2088,7 +2095,14 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 	}
 	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot remove every column from a non-empty table") }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "RemoveColumns"); err != nil { return nil, err }
+	workingSet := newTableWorkingSet(context)
+	defer func() {
+		if cleanupErr := workingSet.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.RemoveColumns working-set release: %w", cleanupErr))
+			result = nil
+		}
+	}()
+	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "RemoveColumns"); err != nil { return nil, err }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }

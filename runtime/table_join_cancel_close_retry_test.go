@@ -60,15 +60,19 @@ func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iterator, err := joined.Iterate()
+	joinedIterator, err := joined.Iterate()
 	if err != nil {
 		t.Fatal(err)
 	}
+	iterator, ok := joinedIterator.(*streamJoinIterator)
+	if !ok {
+		t.Fatalf("joined iterator type = %T, want *streamJoinIterator", joinedIterator)
+	}
 
 	firstCtx := NewEvaluationContextWithContext(host)
-	_, ok, firstErr := iterator.Next(firstCtx)
-	if ok || !errors.Is(firstErr, context.Canceled) || !errors.Is(firstErr, closeFailure) {
-		t.Fatalf("canceled build Next = (ok=%t, err=%v), want cancellation and source Close failure", ok, firstErr)
+	_, firstOK, firstErr := joinedIterator.Next(firstCtx)
+	if firstOK || !errors.Is(firstErr, context.Canceled) || !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("canceled build Next = (ok=%t, err=%v), want cancellation and source Close failure", firstOK, firstErr)
 	}
 	if iterator.closed {
 		t.Fatal("Join became terminal after transient cancellation plus cleanup failure")
@@ -81,9 +85,9 @@ func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 	}
 
 	retryCtx := NewEvaluationContext()
-	row, ok, retryErr := iterator.Next(retryCtx)
-	if retryErr != nil || !ok {
-		t.Fatalf("healthy retry = (ok=%t, err=%v), want joined row", ok, retryErr)
+	row, retryOK, retryErr := joinedIterator.Next(retryCtx)
+	if retryErr != nil || !retryOK {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want joined row", retryOK, retryErr)
 	}
 	id, found, err := row.FieldWithContext("id", retryCtx)
 	if err != nil || !found || id.String() != "7" {
@@ -92,7 +96,7 @@ func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 	if factoryCalls != 2 {
 		t.Fatalf("build iterator factory calls = %d, want retry to reopen source exactly once", factoryCalls)
 	}
-	if err := iterator.Close(); err != nil {
+	if err := joinedIterator.Close(); err != nil {
 		t.Fatalf("Close after successful retry: %v", err)
 	}
 	if retryCtx.BytesConsumed() != 0 {
@@ -144,15 +148,19 @@ func TestStreamJoinRetriesProbeRowAfterCancellationWithoutRefetch(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	iterator, err := joined.Iterate()
+	joinedIterator, err := joined.Iterate()
 	if err != nil {
 		t.Fatal(err)
 	}
+	iterator, ok := joinedIterator.(*streamJoinIterator)
+	if !ok {
+		t.Fatalf("joined iterator type = %T, want *streamJoinIterator", joinedIterator)
+	}
 
 	firstCtx := NewEvaluationContextWithContext(host)
-	_, ok, firstErr := iterator.Next(firstCtx)
-	if ok || !errors.Is(firstErr, context.Canceled) {
-		t.Fatalf("first probe Next = (ok=%t, err=%v), want cancellation", ok, firstErr)
+	_, firstOK, firstErr := joinedIterator.Next(firstCtx)
+	if firstOK || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first probe Next = (ok=%t, err=%v), want cancellation", firstOK, firstErr)
 	}
 	if iterator.closed {
 		t.Fatal("Join became terminal after transient probe cancellation")
@@ -163,9 +171,9 @@ func TestStreamJoinRetriesProbeRowAfterCancellationWithoutRefetch(t *testing.T) 
 	}
 
 	retryCtx := NewEvaluationContext()
-	row, ok, retryErr := iterator.Next(retryCtx)
-	if retryErr != nil || !ok {
-		t.Fatalf("probe retry = (ok=%t, err=%v), want joined row", ok, retryErr)
+	row, retryOK, retryErr := joinedIterator.Next(retryCtx)
+	if retryErr != nil || !retryOK {
+		t.Fatalf("probe retry = (ok=%t, err=%v), want joined row", retryOK, retryErr)
 	}
 	id, found, err := row.FieldWithContext("id", retryCtx)
 	if err != nil || !found || id.String() != "11" {
@@ -176,9 +184,9 @@ func TestStreamJoinRetriesProbeRowAfterCancellationWithoutRefetch(t *testing.T) 
 			probeSource.nextCalls, probeSource.closeCalls, probeFactoryCalls)
 	}
 
-	_, ok, eofErr := iterator.Next(retryCtx)
-	if ok || eofErr != nil {
-		t.Fatalf("terminal probe Next = (ok=%t, err=%v), want clean EOF", ok, eofErr)
+	_, eofOK, eofErr := joinedIterator.Next(retryCtx)
+	if eofOK || eofErr != nil {
+		t.Fatalf("terminal probe Next = (ok=%t, err=%v), want clean EOF", eofOK, eofErr)
 	}
 	if probeSource.nextCalls != 2 || probeSource.closeCalls != 1 {
 		t.Fatalf("probe source terminal calls: Next=%d Close=%d, want 2/1",
@@ -314,7 +322,7 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 		t.Fatalf("left payload=(%v, found=%t, err=%v), want left-only", payload, found, err)
 	}
 	rightKey, found, err := row.FieldWithContext("key", NewEvaluationContext())
-	if err != nil || !found || !rightKey.IsNull() {
+	if err != nil || !found || rightKey.Kind() != KindNull {
 		t.Fatalf("right key=(%v, found=%t, err=%v), want null", rightKey, found, err)
 	}
 	if payloadCalls != 1 || iterator.haveLeft || iterator.hasPendingOutput {

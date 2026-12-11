@@ -324,9 +324,10 @@ func TestJoinOrderParetoNestedFingerprintKeepsEquivalentKeySetsTogether(t *testi
 			left.valueFrequency[outer] = leftBuckets
 			right.valueFrequency[outer] = rightBuckets
 		}
-		leftKey, rightKey := map[string]joinOrderDPState{"left": left, "right": right}
+		leftKey := map[string]joinOrderDPState{"left": left}
 		groups := buildJoinOrderParetoCompatibilityGroups(leftKey)
 		leftGroup := groups.ordered[0]
+		rightKey := map[string]joinOrderDPState{"right": right}
 		rightGroups := buildJoinOrderParetoCompatibilityGroups(rightKey)
 		rightGroup := rightGroups.ordered[0]
 		if leftGroup != rightGroup {

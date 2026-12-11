@@ -1,6 +1,6 @@
 package runtime
 
-import ("testing"; "strings")
+import ("testing"; "strings"; "reflect")
 
 func TestProjectionPushesThroughRenameAndSkipsUnselectedLazyFields(t *testing.T) {
 	calls := map[string]int{}
@@ -201,7 +201,7 @@ func TestProjectionPlanExposesStructuredColumnLineage(t *testing.T) {
 	}
 	cloned := projected.clone()
 	clonedPlan := cloned.Plan()
-	if len(clonedPlan.ColumnLineage)!=1 || clonedPlan.ColumnLineage[0]!=got {
+	if len(clonedPlan.ColumnLineage)!=1 || !reflect.DeepEqual(clonedPlan.ColumnLineage[0], got) {
 		t.Fatalf("clone lost column lineage: %#v",clonedPlan.ColumnLineage)
 	}
 }
@@ -222,8 +222,8 @@ func TestRenamePlanExposesIdentityAndRenamedColumnLineage(t *testing.T) {
 	if len(lineage)!=2 {
 		t.Fatalf("rename lineage count=%d, want 2: %#v",len(lineage),lineage)
 	}
-	if lineage[0]!=(ColumnLineage{OutputName:"id",SourceName:"id",SourceOperation:"LazySource"}) ||
-		lineage[1]!=(ColumnLineage{OutputName:"body",SourceName:"payload",SourceOperation:"LazySource"}) {
+	if !reflect.DeepEqual(lineage[0], ColumnLineage{OutputName:"id",SourceName:"id",SourceOperation:"LazySource"}) ||
+		!reflect.DeepEqual(lineage[1], ColumnLineage{OutputName:"body",SourceName:"payload",SourceOperation:"LazySource"}) {
 		t.Fatalf("rename lineage=%#v",lineage)
 	}
 }

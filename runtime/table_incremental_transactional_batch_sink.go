@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -129,8 +130,8 @@ func (s *FileTableIncrementalTransactionalBatchSink) writeRecord(record tableInc
 	if err:=file.Sync();err!=nil{file.Close();return err}
 	if err:=file.Close();err!=nil{return err}
 	if err:=os.Rename(temp,path);err!=nil{return err}
-	dir,err:=os.Open(filepath.Dir(path));if err!=nil{return err};defer dir.Close()
-	return dir.Sync()
+	dir,err:=os.Open(filepath.Dir(path));if err!=nil{return err}
+	return syncOpenedDirectory(dir)
 }
 
 func validateAndHashSinkBatch(key string,token uint64,writes []TableIncrementalSinkWrite)(string,[]TableIncrementalSinkWrite,error){

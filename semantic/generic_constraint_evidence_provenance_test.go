@@ -49,7 +49,8 @@ func TestGenericConstraintEvidenceBuildsTypedPropagationEdges(t *testing.T) {
 		t.Fatalf("propagation edges = %#v, want %#v", evidence.PropagationEdges, want)
 	}
 	upper := genericConstraintEvidence(primitive("number"), "result.value", "V -> U", "upper")
-	if len(upper.PropagationEdges) != 1 || upper.PropagationEdges[0] != (GenericConstraintPropagationStep{From: "V", To: "U", RelationSub: "U", RelationSuper: "V", BoundKind: "upper"}) {
+	if len(upper.PropagationEdges) != 1 ||
+		!reflect.DeepEqual(upper.PropagationEdges[0], GenericConstraintPropagationStep{From: "V", To: "U", RelationSub: "U", RelationSuper: "V", BoundKind: "upper"}) {
 		t.Fatalf("upper propagation edge = %#v", upper.PropagationEdges)
 	}
 }

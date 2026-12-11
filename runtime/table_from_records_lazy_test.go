@@ -697,7 +697,7 @@ func TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows(t *testing.T) {
 	}
 
 	table, err := TableFromRecordsValueWithOptions(
-		ListValue(records), columnNames, true, missingFieldError, NewEvaluationContext(),
+		listValueOwned(records), columnNames, true, missingFieldError, NewEvaluationContext(),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -909,7 +909,7 @@ func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testin
 
 	// The lazy source publishes normalized row records as it is consumed.
 	lazyTable, err := TableFromRecordsValueWithOptions(
-		ListValue(records), []string{"id", "label"}, true, missingFieldError, NewEvaluationContext(),
+		listValueOwned(records), []string{"id", "label"}, true, missingFieldError, NewEvaluationContext(),
 	)
 	if err != nil {
 		t.Fatalf("construct lazy table: %v", err)
@@ -963,7 +963,7 @@ func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testin
 		}
 	}
 
-	if got, want := lazyContext.BytesConsumed(), int64(len(records))*(64+2*24+2*112+len("id")+len("label")); got != want {
+	if got, want := lazyContext.BytesConsumed(), int64(len(records)*(64+2*24+2*112+len("id")+len("label"))); got != want {
 		t.Fatalf("lazy iterator bytes = %d, want retained normalized rows %d", got, want)
 	}
 	if got := materializedContext.BytesConsumed(); got != 0 {

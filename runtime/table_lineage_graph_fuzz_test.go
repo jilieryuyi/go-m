@@ -27,7 +27,7 @@ func FuzzColumnLineageGraphDAGInvariants(f *testing.F) {
 		}
 		for i := 1; i < len(data); i++ {
 			from := int(data[i]) % count
-			to := (from + 1 + int(data[i]/count)) % count
+			to := (from + 1 + int(data[i])/count) % count
 			if to <= from {
 				continue
 			}

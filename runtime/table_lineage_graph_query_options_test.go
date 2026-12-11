@@ -288,22 +288,6 @@ func BenchmarkSourcesDependingOnOutputsWithOptionsManyRoots(b *testing.B) {
 	}
 }
 
-
-type cancelAfterErrContext struct {
-	context.Context
-	cancel   context.CancelFunc
-	checks   int
-	cancelAt int
-}
-
-func (c *cancelAfterErrContext) Err() error {
-	c.checks++
-	if c.checks >= c.cancelAt {
-		c.cancel()
-	}
-	return c.Context.Err()
-}
-
 func TestSourcesDependingOnOutputsWithContextHonorsCancellation(t *testing.T) {
 	graph := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},

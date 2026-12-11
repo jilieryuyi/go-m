@@ -230,7 +230,7 @@ func TestEstimateJoinCostFromObservedAllFallbackBuild(t *testing.T) {
 	got := EstimateJoinCostFromOperatorStats(TableOperatorStats{
 		BuildRows: 5, ProbeRows: 3, CandidatePairs: 7,
 		CandidatePairsObserved: true,
-		JoinFallbackIndexBytes: 5 * tableHashIndexRowSlotBytes,
+		JoinFallbackIndexBytes: uint64(5 * tableHashIndexRowSlotBytes),
 	})
 	if got.FallbackCost != 0 || got.CandidateCost != 28 || !got.HasObservedCandidates {
 		t.Fatalf("observed all-fallback execution was not accounted from actual candidates: %+v", got)

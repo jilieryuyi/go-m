@@ -575,7 +575,7 @@ func TestValidateIncrementalExecutionPlanBetweenSessionsBindsPreviousRevisionAnd
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := NewIncrementalEvaluationSession(previous, currentProgram, NewEnvironment(nil), 902)
+	current, _, err := NewIncrementalEvaluationSession(previous, currentProgram, NewEnvironment(nil), 902)
 	if err != nil {
 		t.Fatal(err)
 	}

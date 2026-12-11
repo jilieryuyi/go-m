@@ -131,6 +131,12 @@ type FileResourceRecoveryTaskConsumerWALManifestStoreV1 struct {
 	createTemp func(string, string) (resourceRecoveryTaskConsumerWALManifestTempFileV1, error)
 	renameFile func(string, string) error
 	removeFile func(string) error
+	// pendingDurability holds the canonical encoding of a manifest this instance
+	// already renamed into place while its directory flush failed. Only that
+	// exact value on this exact instance may retry the durability barrier; a
+	// fresh store must treat the same bytes as a stale-generation conflict,
+	// because it cannot tell a replay apart from a genuine stale writer.
+	pendingDurability []byte
 }
 
 func OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(path string) (*FileResourceRecoveryTaskConsumerWALManifestStoreV1, error) {
@@ -216,19 +222,20 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) CompareAndSwap(
 	if next.Generation != expectedGeneration+1 { return fmt.Errorf("next WAL manifest generation must be %d", expectedGeneration+1) }
 	if err := ValidateResourceRecoveryTaskConsumerWALManifestV1(next); err != nil { return err }
 	if current.Generation != expectedGeneration {
-		// A previous attempt may have renamed next successfully but failed the
-		// directory sync. Recognize only the exact committed value and retry
-		// the durability barrier; never treat a merely newer generation as success.
-		if current.Generation == next.Generation {
+		// A previous attempt on this instance may have renamed next successfully
+		// but failed the directory sync. Recognize only the exact pending value
+		// and retry the durability barrier; never treat a merely newer
+		// generation, or a value installed by another instance, as success.
+		if current.Generation == next.Generation && s.pendingDurability != nil {
 			currentData, currentErr := json.Marshal(current)
-			nextData, nextErr := json.Marshal(next)
-			if currentErr == nil && nextErr == nil && bytes.Equal(currentData, nextData) {
+			if currentErr == nil && bytes.Equal(currentData, s.pendingDurability) {
 				if s.syncDirectory == nil {
 					return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
 				}
 				if syncErr := s.syncDirectory(filepath.Dir(s.path)); syncErr != nil {
 					return fmt.Errorf("%w: retry directory sync: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, syncErr)
 				}
+				s.pendingDurability = nil
 				return nil
 			}
 		}
@@ -313,12 +320,16 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) writeAtomic(manifes
 	if err := temp.Close(); err != nil { return fmt.Errorf("close WAL manifest temp file: %w", err) }
 	if err := s.renameFile(tempPath, s.path); err != nil { return fmt.Errorf("replace WAL manifest: %w", err) }
 	renamed = true
+	// The rename installed data. Record it so this instance alone may retry the
+	// durability barrier if the directory flush below fails.
+	s.pendingDurability = data
 	if s.syncDirectory == nil {
 		return fmt.Errorf("%w: directory sync operation is not configured", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain)
 	}
 	if err := s.syncDirectory(dir); err != nil {
 		return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALManifestDurabilityUncertain, err)
 	}
+	s.pendingDurability = nil
 	return nil
 }
 
@@ -329,7 +340,10 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) syncDirectoryDurabl
 	if s.openDirectory == nil { return fmt.Errorf("WAL manifest directory open operation is not configured") }
 	directory, err := s.openDirectory(dir)
 	if err != nil { return fmt.Errorf("open WAL manifest directory: %w", err) }
-	syncErr := directory.Sync()
+	syncErr := directorySyncError(directory.Sync())
+	if isDirectorySyncUnsupported(syncErr) {
+		syncErr = nil
+	}
 	closeErr := directory.Close()
 	if syncErr != nil { syncErr = fmt.Errorf("sync WAL manifest directory: %w", syncErr) }
 	if closeErr != nil { closeErr = fmt.Errorf("close WAL manifest directory: %w", closeErr) }
@@ -418,7 +432,7 @@ func WALManifestDigestV1(manifest ResourceRecoveryTaskConsumerWALManifestV1) ([3
 // before a Manifest is decoded and hashed as canonical recovery evidence.
 func rejectDuplicateWALManifestJSONKeysV1(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := consumeWALManifestJSONValueV1(decoder); err != nil {
+	if err := consumeWALManifestJSONValueV1(decoder, data); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -430,7 +444,7 @@ func rejectDuplicateWALManifestJSONKeysV1(data []byte) error {
 	return nil
 }
 
-func consumeWALManifestJSONValueV1(decoder *json.Decoder) error {
+func consumeWALManifestJSONValueV1(decoder *json.Decoder, data []byte) error {
 	token, err := decoder.Token()
 	if err != nil {
 		return err
@@ -443,6 +457,7 @@ func consumeWALManifestJSONValueV1(decoder *json.Decoder) error {
 	case '{':
 		seen := make(map[string]struct{})
 		for decoder.More() {
+			keyStart := decoder.InputOffset()
 			keyToken, err := decoder.Token()
 			if err != nil {
 				return err
@@ -451,11 +466,21 @@ func consumeWALManifestJSONValueV1(decoder *json.Decoder) error {
 			if !ok {
 				return fmt.Errorf("manifest JSON object key is not a string")
 			}
+			// A key spelled with JSON escapes decodes to the same string as its
+			// plain form, so it can alias another member. Only the canonical
+			// spelling emitted by the encoder is accepted as recovery evidence.
+			// InputOffset points just past the previous member, so the slice
+			// still carries the separating comma.
+			raw := bytes.TrimSpace(data[keyStart:decoder.InputOffset()])
+			raw = bytes.TrimSpace(bytes.TrimPrefix(raw, []byte(",")))
+			if !bytes.Equal(raw, canonicalWALManifestJSONKeyV1(key)) {
+				return fmt.Errorf("duplicate object key %q: key spelling %s is not canonical", key, raw)
+			}
 			if _, exists := seen[key]; exists {
 				return fmt.Errorf("duplicate object key %q", key)
 			}
 			seen[key] = struct{}{}
-			if err := consumeWALManifestJSONValueV1(decoder); err != nil {
+			if err := consumeWALManifestJSONValueV1(decoder, data); err != nil {
 				return err
 			}
 		}
@@ -468,7 +493,7 @@ func consumeWALManifestJSONValueV1(decoder *json.Decoder) error {
 		}
 	case '[':
 		for decoder.More() {
-			if err := consumeWALManifestJSONValueV1(decoder); err != nil {
+			if err := consumeWALManifestJSONValueV1(decoder, data); err != nil {
 				return err
 			}
 		}
@@ -483,4 +508,13 @@ func consumeWALManifestJSONValueV1(decoder *json.Decoder) error {
 		return fmt.Errorf("unexpected manifest JSON delimiter %q", delim)
 	}
 	return nil
+}
+
+func canonicalWALManifestJSONKeyV1(key string) []byte {
+	var buf bytes.Buffer
+	// Match json.Marshal's default encoder, which is what produced the file.
+	if err := json.NewEncoder(&buf).Encode(key); err != nil {
+		return nil
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n")
 }

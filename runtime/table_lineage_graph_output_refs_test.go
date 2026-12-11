@@ -41,7 +41,7 @@ func TestTableLineageGraphIndexAffectedOutputsForSharedNode(t *testing.T) {
 	if got, want := updated.AffectedOutputsForNode("shared"), []string{"outA", "outB"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("metadata-updated shared node outputs = %#v, want %#v", got, want)
 	}
-	if got, want := updated.DependencyMatrix(), updated.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
+	if got, want := updated.dependencyMatrix, updated.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("metadata patch matrix differs from full recomputation: %#v != %#v", got, want)
 	}
 	if got := index.AffectedOutputsForNode("missing"); len(got) != 0 { t.Fatalf("unknown node outputs = %#v", got) }

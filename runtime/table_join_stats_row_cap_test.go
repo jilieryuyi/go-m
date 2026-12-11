@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestJoinOrderStatsNeedRowCap(t *testing.T) {
+func TestJoinOrderStatsNeedRowCapForUnboundedStatistics(t *testing.T) {
 	tests := []struct {
 		name  string
 		state joinOrderDPState

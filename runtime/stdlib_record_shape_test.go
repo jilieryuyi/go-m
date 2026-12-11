@@ -639,23 +639,6 @@ func TestRecordRemoveAndSelectFieldsRandomizedDifferential(t *testing.T) {
 	}
 }
 
-
-// cancelAfterErrContext makes cancellation deterministic at an Err checkpoint,
-// including checkpoints inside large Record shape-operation loops.
-type cancelAfterErrContext struct {
-	stdcontext.Context
-	cancel stdcontext.CancelFunc
-	checks int32
-	after int32
-}
-
-func (c *cancelAfterErrContext) Err() error {
-	if atomic.AddInt32(&c.checks, 1) >= c.after {
-		c.cancel()
-	}
-	return c.Context.Err()
-}
-
 func TestRecordShapeOperationsPropagateMidOperationCancellation(t *testing.T) {
 	const fieldCount = 256
 	fields := make([]LazyRecordField, fieldCount)
@@ -688,13 +671,13 @@ func TestRecordShapeOperationsPropagateMidOperationCancellation(t *testing.T) {
 		t.Run(operation.name, func(t *testing.T) {
 			host, cancel := stdcontext.WithCancel(stdcontext.Background())
 			defer cancel()
-			checkpoint := &cancelAfterErrContext{Context: host, cancel: cancel, after: 24}
+			checkpoint := &cancelAfterErrContext{Context: host, cancel: cancel, cancelAt: 24}
 			ctx := NewEvaluationContextWithContext(checkpoint)
 			if _, err := operation.run(ctx); !errors.Is(err, stdcontext.Canceled) {
 				t.Fatalf("operation error = %v, want context.Canceled", err)
 			}
-			if got := atomic.LoadInt32(&checkpoint.checks); got < checkpoint.after {
-				t.Fatalf("observed %d cancellation checkpoints, want at least %d", got, checkpoint.after)
+			if got := atomic.LoadInt32(&checkpoint.checks); got < checkpoint.cancelAt {
+				t.Fatalf("observed %d cancellation checkpoints, want at least %d", got, checkpoint.cancelAt)
 			}
 		})
 	}

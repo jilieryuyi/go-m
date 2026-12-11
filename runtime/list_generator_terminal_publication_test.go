@@ -145,14 +145,14 @@ func TestListGeneratorPermanentErrorPublicationWakesAllWaiters(t *testing.T) {
 		t.Fatal("error producer did not start")
 	}
 
-	hosts := make([]*observedAfterFuncContext, waiterCount)
+	hosts := make([]*terminalObservedAfterFuncContext, waiterCount)
 	results := make(chan error, waiterCount)
 	var started sync.WaitGroup
 	started.Add(waiterCount)
 	for i := range hosts {
-		host := &observedAfterFuncContext{Context: context.Background()}
+		host := &terminalObservedAfterFuncContext{Context: context.Background()}
 		hosts[i] = host
-		go func(ctx *observedAfterFuncContext) {
+		go func(ctx *terminalObservedAfterFuncContext) {
 			started.Done()
 			_, err := list.ListItem(NewEvaluationContextWithContext(ctx), 0)
 			results <- err

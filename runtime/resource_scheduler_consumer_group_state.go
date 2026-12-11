@@ -178,12 +178,8 @@ func syncConsumerGroupStateDirectory(dir string) error {
 	if err != nil {
 		return fmt.Errorf("open consumer group state directory: %w", err)
 	}
-	if err := directory.Sync(); err != nil {
-		_ = directory.Close()
+	if err := syncOpenedDirectory(directory); err != nil {
 		return fmt.Errorf("sync consumer group state directory: %w", err)
-	}
-	if err := directory.Close(); err != nil {
-		return fmt.Errorf("close consumer group state directory: %w", err)
 	}
 	return nil
 }

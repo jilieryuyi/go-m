@@ -190,10 +190,11 @@ func (state *distinctSnapshotState) snapshotAt(context *EvaluationContext) (Valu
 		if state.recordChild == nil {
 			fieldValue := state.recordPending.Value
 			if state.lazyFields != nil {
-				fieldValue, forceErr := state.lazyFields[state.recordIndex].Thunk.Force(context)
+				forced, forceErr := state.lazyFields[state.recordIndex].Thunk.Force(context)
 				if forceErr != nil {
 					return Value{}, fmt.Errorf("record field %q: %w", state.recordPending.Name, forceErr)
 				}
+				fieldValue = forced
 			}
 			state.recordChild = &distinctSnapshotState{value: fieldValue, depth: state.depth + 1}
 		}

@@ -13,7 +13,7 @@ func TestHostFunctionDispatcherAccountsLegacyExtensionDepth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("invokeHostFunction: %v", err)
 	}
-	if number, ok := result.Number(); !ok || number.Int64() != 99 {
+	if number, ok := result.Number(); !ok || number.Num().Int64() != 99 {
 		t.Fatalf("result = %v, want 99", result)
 	}
 	if extension.calls != 1 {

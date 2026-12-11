@@ -143,8 +143,8 @@ func (s *FileTableIncrementalTransactionalSink) writeRecord(record tableIncremen
 	if err:=file.Sync();err!=nil{file.Close();return err}
 	if err:=file.Close();err!=nil{return err}
 	if err:=os.Rename(temp,path);err!=nil{return err}
-	dir,err:=os.Open(filepath.Dir(path));if err!=nil{return err};defer dir.Close()
-	return dir.Sync()
+	dir,err:=os.Open(filepath.Dir(path));if err!=nil{return err}
+	return syncOpenedDirectory(dir)
 }
 
 func decodeTableIncrementalSinkRecord(data []byte,key string)(tableIncrementalSinkRecord,error){

@@ -600,10 +600,14 @@ func (it *closeErrorRowsIterator) Close() error {
 
 type cancelOnAddAccumulator struct {
 	cancel context.CancelFunc
+	added  bool
 }
 
 func (a *cancelOnAddAccumulator) Add(Value, *EvaluationContext) error {
-	a.cancel()
+	if !a.added {
+		a.added = true
+		a.cancel()
+	}
 	return nil
 }
 
@@ -671,23 +675,6 @@ func TestGroupIncrementalRejectsResultWhenSourceCloseFailsAfterExhaustion(t *tes
 }
 
 
-type cancelOnAddAccumulator struct {
-	cancel context.CancelFunc
-	added bool
-}
-
-func (a *cancelOnAddAccumulator) Add(Value, *EvaluationContext) error {
-	if !a.added {
-		a.added = true
-		a.cancel()
-	}
-	return nil
-}
-
-func (a *cancelOnAddAccumulator) Result(*EvaluationContext) (Value, error) {
-	return NumberFromInt64(1), nil
-}
-
 func TestGroupIncrementalCancellationReleasesJoinDistinctPipeline(t *testing.T) {
 	leftCloses, rightCloses := 0, 0
 	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
@@ -729,19 +716,20 @@ func TestGroupIncrementalCancellationReleasesJoinDistinctPipeline(t *testing.T) 
 }
 
 
-type cancelOnGroupEOFIterator struct {
-	cancel context.CancelFunc
+type cancelOnEmptyEOFGroupsIterator struct {
+	cancel     context.CancelFunc
 	closeCalls int
 }
-func (it *cancelOnGroupEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+
+func (it *cancelOnEmptyEOFGroupsIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.cancel()
 	return Value{}, false, nil
 }
-func (it *cancelOnGroupEOFIterator) Close() error { it.closeCalls++; return nil }
+func (it *cancelOnEmptyEOFGroupsIterator) Close() error { it.closeCalls++; return nil }
 
 func TestGroupIncrementalRejectsSourceEOFThatCancelsContext(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
-	iterator := &cancelOnGroupEOFIterator{cancel: cancel}
+	iterator := &cancelOnEmptyEOFGroupsIterator{cancel: cancel}
 	source, err := NewLazyTable([]TableColumn{{Name:"key", TypeName:"text"}}, func() (TableRowIterator, error) {
 		return iterator, nil
 	})

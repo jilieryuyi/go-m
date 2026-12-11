@@ -568,7 +568,8 @@ func TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace(t *testing.T)
 	for _, candidateCount := range []int{128, 256, 512, 1024} {
 		t.Run(fmt.Sprintf("candidates_%04d", candidateCount), func(t *testing.T) {
 			states := make([]joinOrderDPState, candidateCount)
-					for i := range states {
+			ranked := make([]joinOrderDPRankedState, candidateCount)
+			for i := range states {
 				rows := uint64(10000 + i*13)
 				state := joinOrderDPState{
 					work: uint64(1 + (i*37)%candidateCount),
@@ -626,7 +627,8 @@ func TestJoinOrderReservationHighKeyCardinalityMatchesReference(t *testing.T) {
 		for _, keyCount := range []int{32, 128, 256} {
 			t.Run(fmt.Sprintf("candidates_%d/keys_%d", candidateCount, keyCount), func(t *testing.T) {
 				states := make([]joinOrderDPState, candidateCount)
-							for candidateIndex := range states {
+				ranked := make([]joinOrderDPRankedState, candidateCount)
+				for candidateIndex := range states {
 					rows := uint64(100000 + candidateIndex*17)
 					state := joinOrderDPState{
 						work: uint64(1 + (candidateIndex*37)%candidateCount),

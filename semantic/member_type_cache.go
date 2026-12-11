@@ -319,6 +319,7 @@ func (c *MemberTypeCache) ApplyPlan(plan KindAwareIncrementalAnalysisPlan) int {
 // CacheMaintenanceResult reports the work performed by a runtime option update.
 type CacheMaintenanceResult struct {
 	ExpiredEntries    int
+	ExpiredPartitions int
 	EvictedEntries    int
 	EvictedPartitions int
 }
@@ -347,6 +348,7 @@ func (c *MemberTypeCache) SetOptions(options MemberTypeCacheOptions) CacheMainte
 	defer c.mu.Unlock()
 	c.options = options
 	beforeExpired := c.expiredEntries.Load()
+	beforeExpiredPartitions := c.expiredPartitions.Load()
 	beforeEvicted := c.evictedEntries.Load()
 	beforeEvictedPartitions := c.evictedPartitions.Load()
 
@@ -360,6 +362,7 @@ func (c *MemberTypeCache) SetOptions(options MemberTypeCacheOptions) CacheMainte
 
 	return CacheMaintenanceResult{
 		ExpiredEntries: int(c.expiredEntries.Load() - beforeExpired),
+		ExpiredPartitions: int(c.expiredPartitions.Load() - beforeExpiredPartitions),
 		EvictedEntries: int(c.evictedEntries.Load() - beforeEvicted),
 		EvictedPartitions: int(c.evictedPartitions.Load() - beforeEvictedPartitions),
 	}

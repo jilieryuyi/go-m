@@ -431,3 +431,24 @@ func blendJoinCardinalityRows(estimated, observed, weightPercent uint64) uint64 
 	if !numerator.IsUint64() { return ^uint64(0) }
 	return numerator.Uint64()
 }
+
+// cloneJoinDistinct copies a join frequency map so stage fingerprints and
+// callers cannot observe later mutations of the optimizer's cached maps.
+func cloneJoinDistinct(src map[string]uint64) map[string]uint64 {
+	if src == nil { return nil }
+	dst := make(map[string]uint64, len(src))
+	for key, value := range src { dst[key] = value }
+	return dst
+}
+
+// cloneJoinValueFrequencies copies the nested per-key value distributions.
+func cloneJoinValueFrequencies(src map[string]map[string]uint64) map[string]map[string]uint64 {
+	if src == nil { return nil }
+	dst := make(map[string]map[string]uint64, len(src))
+	for key, buckets := range src {
+		copied := make(map[string]uint64, len(buckets))
+		for value, count := range buckets { copied[value] = count }
+		dst[key] = copied
+	}
+	return dst
+}

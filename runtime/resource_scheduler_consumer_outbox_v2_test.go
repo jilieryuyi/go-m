@@ -43,7 +43,7 @@ func TestOutboxClaimAckAndIdempotentTerminalState(t *testing.T) {
 	if record.Attempts != 1 || record.State != ResourceRecoveryTaskConsumerOutboxDelivering { t.Fatalf("claim state = %+v", record) }
 	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-b", record.DeliveryGeneration); err == nil { t.Fatal("non-owner acknowledged delivery") }
 	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-a", record.DeliveryGeneration); err != nil { t.Fatal(err) }
-	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-a"); err == nil { t.Fatal("duplicate ack unexpectedly changed terminal state") }
+	if err := adapter.AckOutbox(ctx, record.ID, "dispatcher-a", record.DeliveryGeneration); err == nil { t.Fatal("duplicate ack unexpectedly changed terminal state") }
 	list, err := adapter.ListOutbox(ctx)
 	if err != nil || len(list) != 1 || list[0].State != ResourceRecoveryTaskConsumerOutboxDelivered { t.Fatalf("list = %+v, %v", list, err) }
 }

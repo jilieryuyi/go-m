@@ -74,8 +74,7 @@ func TestStandardLibraryTableCombineAcceptsExplicitTableType(t *testing.T) {
 	if columns[0].TypeName != "text" || columns[1].TypeName != "number" {
 		t.Fatalf("declared types were not preserved: %#v", columns)
 	}
-	rows, err := table.ToRows().ListWithContext(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	rows := table.Rows()
 	if got, want := ListValue(rows...).String(), `{{"a", 1}, {"b", 2}}`; got != want {
 		t.Fatalf("rows = %s, want %s", got, want)
 	}
@@ -693,7 +692,7 @@ type combineCloseFailureIterator struct {
 func (it *combineCloseFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
 	if it.returned { return Value{}, false, nil }
 	it.returned = true
-	row, err := RecordValue(RecordField{Name: "id", Value: NumberValue(1)})
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
 	return row, err == nil, err
 }
 
@@ -708,7 +707,7 @@ func TestTableCombineNextPreservesExplicitCloseFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewLazyTable: %v", err)
 	}
-	value, err := tableCombine([]Value{ListValue([]Value{TableValue(source)})}, NewEvaluationContext())
+	value, err := tableCombine([]Value{ListValue(TableValue(source))}, NewEvaluationContext())
 	if err != nil {
 		t.Fatalf("Table.Combine: %v", err)
 	}

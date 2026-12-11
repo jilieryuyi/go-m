@@ -12,7 +12,7 @@ func TestTemporalTimeAddWrapsWithinDay(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	got, err := temporalTimeAdd(clock, delta)
 	if err != nil { t.Fatal(err) }
-	if want := "00:00:01.250"; got.String() != want {
+	if want := "00:00:01.25"; got.String() != want {
 		t.Fatalf("positive wrap = %s, want %s", got, want)
 	}
 
@@ -20,7 +20,7 @@ func TestTemporalTimeAddWrapsWithinDay(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	got, err = temporalTimeAdd(clock, negative)
 	if err != nil { t.Fatal(err) }
-	if want := "23:59:57.250"; got.String() != want {
+	if want := "23:59:57.25"; got.String() != want {
 		t.Fatalf("negative wrap = %s, want %s", got, want)
 	}
 }

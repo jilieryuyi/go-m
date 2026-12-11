@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNewBuiltinRegistryValidatesVersionAndNames(t *testing.T) {
 	if _, err := NewBuiltinRegistry("", nil); err == nil { t.Fatal("empty registry version must fail") }

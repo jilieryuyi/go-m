@@ -83,7 +83,7 @@ func TestNestedIteratorWrappersRetainThreeLevelCleanupChain(t *testing.T) {
 	if root.inner != outer || outer.inner != middle || middle.inner != child {
 		t.Fatal("first Close broke the three-level ownership chain")
 	}
-	state, ok := root.(tableIteratorCleanupState)
+	state, ok := any(root).(tableIteratorCleanupState)
 	if !ok || !state.tableIteratorCleanupPending() {
 		t.Fatal("root did not expose nested pending cleanup")
 	}
@@ -169,7 +169,7 @@ func TestFourLevelIteratorCleanupDetachesCompletedHistoricalDiagnostic(t *testin
 	if root.inner != nil || level2.inner != nil || level3.inner != nil || level4.inner != nil {
 		t.Fatal("completed historical diagnostic retained a child in the four-level chain")
 	}
-	state, ok := root.(tableIteratorCleanupState)
+	state, ok := any(root).(tableIteratorCleanupState)
 	if !ok || state.tableIteratorCleanupPending() {
 		t.Fatal("root reports pending cleanup after completed historical diagnostic")
 	}

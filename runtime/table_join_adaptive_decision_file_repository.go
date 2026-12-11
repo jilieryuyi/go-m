@@ -830,7 +830,7 @@ func replaceJoinAdaptiveDecisionFileWithWriter(path string, writeContents func(i
 			return true, fmt.Errorf("sync Join adaptive decision directory after compaction: %w", err)
 		}
 	}
-	if err := directory.Sync(); err != nil {
+	if err := syncDirectoryHandle(directory); err != nil && !isDirectorySyncUnsupported(err) {
 		return true, fmt.Errorf("sync Join adaptive decision directory after compaction: %w", err)
 	}
 	return true, nil

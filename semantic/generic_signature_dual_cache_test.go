@@ -40,7 +40,9 @@ func TestGenericSignatureInstantiateWithIndependentCaches(t *testing.T) {
 	// Mutating a returned type must not poison either cache.
 	first.Parameters[0].Type.Name = "text"
 	first.Return.Name = "text"
-	firstSubstitution["T"].Name = "logical"
+	mutated := firstSubstitution["T"]
+	mutated.Name = "logical"
+	firstSubstitution["T"] = mutated
 
 	second, secondSubstitution, err := signature.InstantiateWithCaches(actual, inferenceCache, instantiationCache)
 	if err != nil {

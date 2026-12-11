@@ -266,7 +266,7 @@ func TestClosureDoesNotPublishResultAfterCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = closure.InvokeWithContext(nil, NewEvaluationContext(hostContext))
+	_, err = closure.InvokeWithContext(nil, NewEvaluationContextWithContext(hostContext))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("closure invocation error = %v, want context.Canceled", err)
 	}

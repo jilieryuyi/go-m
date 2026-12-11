@@ -160,10 +160,18 @@ func (l *fileResourceRecoveryTaskConsumerWALLockV1) release() error {
 		l.file = nil
 		return errors.Join(ErrResourceRecoveryTaskConsumerWALLockLost, closeErr, gateRelease())
 	}
-	removeErr := ops.remove(l.path)
-	if removeErr == nil { removeErr = ops.syncDirectory(filepath.Dir(l.path)) }
-	closeErr := l.file.Close()
-	l.file = nil
+	// Close the descriptor before unlinking: Windows refuses to remove a file
+	// that still has an open handle, and the identity check above already
+	// proved the path still names this lock.
+	var removeErr, closeErr error
+	if l.file != nil {
+		closeErr = l.file.Close()
+		l.file = nil
+	}
+	if closeErr == nil {
+		removeErr = ops.remove(l.path)
+		if removeErr == nil { removeErr = ops.syncDirectory(filepath.Dir(l.path)) }
+	}
 	gateReleaseErr := gateRelease()
 	if removeErr != nil { removeErr = fmt.Errorf("remove and persist WAL coordination lock: %w", removeErr) }
 	if closeErr != nil { closeErr = fmt.Errorf("close WAL coordination lock: %w", closeErr) }

@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // Pivot rotates attribute/value pairs into columns. The implementation is
@@ -123,7 +125,7 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 		candidates := unhashableGroups
 		if hashable { candidates = groupBuckets[encoded] }
 		for _, candidate := range candidates {
-			equal, compareErr := tableGroupKeysEqual(keys, groups[candidate].keys, context)
+			equal, compareErr := tableGroupKeysEqual(keys, groups[candidate].keys, Value{}, context)
 			if compareErr != nil { return nil, compareErr }
 			if equal { groupIndex = candidate; break }
 		}

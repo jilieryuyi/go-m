@@ -83,21 +83,25 @@ func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)Release()error{
 	if l==nil{return nil}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.file==nil{return nil}
+	if l.released(){return nil}
 	if !l.removed {
-		cur,err:=os.Lstat(l.path)
-		if errors.Is(err,os.ErrNotExist) {
-			f:=l.file; l.file=nil
-			return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,f.Close())
+		if l.file!=nil {
+			cur,err:=os.Lstat(l.path)
+			if errors.Is(err,os.ErrNotExist) {
+				return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,l.closeHandle())
+			}
+			if err!=nil{return err}
+			if !os.SameFile(l.info,cur) {
+				return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,l.closeHandle())
+			}
 		}
-		if err!=nil{return err}
-		if !os.SameFile(l.info,cur) {
-			f:=l.file; l.file=nil
-			return errors.Join(ErrResourceRecoveryTaskConsumerWALReaderLeaseLostV1,f.Close())
-		}
+		// Hosts that refuse to unlink a path with an open descriptor close the
+		// handle first; the path alone is enough to retry a failed removal.
+		var closeErr error
+		if l.file!=nil && !hostsUnlinkOpenFiles() { closeErr=l.closeHandle() }
 		remove:=l.removeFile
 		if remove==nil { remove=os.Remove }
-		if err:=remove(l.path);err!=nil{return err}
+		if err:=remove(l.path);err!=nil{return errors.Join(err,closeErr)}
 		l.removed=true
 	}
 	if !l.directorySynced {
@@ -106,6 +110,15 @@ func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)Release()error{
 		if err:=syncDirectory(filepath.Dir(l.path));err!=nil{return err}
 		l.directorySynced=true
 	}
+	return l.closeHandle()
+}
+
+func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)released()bool{
+	return l.file==nil&&l.removed&&l.directorySynced
+}
+
+func(l *FileResourceRecoveryTaskConsumerWALReaderLeaseV1)closeHandle()error{
+	if l.file==nil{return nil}
 	f:=l.file
 	l.file=nil
 	return f.Close()

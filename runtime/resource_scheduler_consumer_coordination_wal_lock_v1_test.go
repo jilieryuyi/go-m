@@ -14,7 +14,7 @@ func TestWALCoordinationLockV1ExclusiveAndDurableLifecycle(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	info, err := os.Stat(path)
 	if err != nil { t.Fatal(err) }
-	if info.Mode().Perm() != 0600 { t.Fatalf("lock permissions = %o, want 600", info.Mode().Perm()) }
+	if hostEnforcesPosixFileModes() && info.Mode().Perm() != 0600 { t.Fatalf("lock permissions = %o, want 600", info.Mode().Perm()) }
 	if _, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(path); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("second acquisition did not fail exclusively: %v", err)
 	}
@@ -218,6 +218,7 @@ func (f *injectedWALLockFileV1) Close() error {
 }
 
 func TestWALCoordinationLockV1InjectedFileOperationFailuresCleanOwnedPath(t *testing.T) {
+	var wantCloseErr error
 	tests := []struct {
 		name string
 		configure func(*injectedWALLockFileV1, error)
@@ -231,7 +232,7 @@ func TestWALCoordinationLockV1InjectedFileOperationFailuresCleanOwnedPath(t *tes
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			wantErr := errors.New("injected " + tt.name + " failure")
-			var wantCloseErr error
+			wantCloseErr = nil
 			ops := defaultFileResourceRecoveryTaskConsumerWALLockOpsV1()
 			var wrapped *injectedWALLockFileV1
 			ops.openFile = func(path string, flag int, mode os.FileMode) (fileResourceRecoveryTaskConsumerWALLockFileV1, error) {

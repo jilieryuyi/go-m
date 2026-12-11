@@ -177,8 +177,7 @@ func (s *TableIncrementalExecutionFileStore) snapshotPath(runID string) string {
 func syncDirectory(directory string) error {
 	dir, err := os.Open(directory)
 	if err != nil { return fmt.Errorf("open execution snapshot directory for sync: %w", err) }
-	defer dir.Close()
-	if err := dir.Sync(); err != nil { return fmt.Errorf("sync execution snapshot directory: %w", err) }
+	if err := syncOpenedDirectory(dir); err != nil { return fmt.Errorf("sync execution snapshot directory: %w", err) }
 	return nil
 }
 

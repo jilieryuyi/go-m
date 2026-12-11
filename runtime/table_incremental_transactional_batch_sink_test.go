@@ -5,6 +5,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 )
 
 func batchWrites()[]TableIncrementalSinkWrite{return []TableIncrementalSinkWrite{

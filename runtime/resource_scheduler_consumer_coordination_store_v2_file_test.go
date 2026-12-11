@@ -52,7 +52,7 @@ func TestFileCoordinationStoreV2MigratesV1OnReadAndWritesV2(t *testing.T) {
 	if envelope.Version != 2 { t.Fatalf("persisted version = %d, want 2", envelope.Version) }
 	info, err := os.Stat(path)
 	if err != nil { t.Fatal(err) }
-	if info.Mode().Perm() != 0600 { t.Fatalf("file permissions = %o, want 600", info.Mode().Perm()) }
+	if hostEnforcesPosixFileModes() && info.Mode().Perm() != 0600 { t.Fatalf("file permissions = %o, want 600", info.Mode().Perm()) }
 }
 
 func TestFileCoordinationStoreV2RoundTripsMultipleConsumerLeases(t *testing.T) {

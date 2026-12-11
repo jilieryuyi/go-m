@@ -32,7 +32,7 @@ func TestTableSortUsesCallerRowBudgetForOutput(t *testing.T) {
 	table := newSortTestTable(t)
 
 	ctx := NewEvaluationContextWithLimits(nil, 1, 1<<20)
-	_, err = table.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	_, err := table.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
 	if !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("SortBy error = %v, want row budget limit", err)
 	}

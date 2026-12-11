@@ -104,8 +104,6 @@ func TestStreamJoinFallbackEntryAndGrowthReservationRollsBackAtomically(t *testi
 
 
 func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *testing.T) {
-	left := joinTestTable(t, []TableColumn{{Name: "id"}},
-		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}))
 	right := joinTestTable(t, []TableColumn{{Name: "key"}},
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(8)}))
@@ -117,8 +115,8 @@ func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *te
 	}
 	owner := NewEvaluationContext()
 	if err := iterator.initialize(owner); err != nil { t.Fatal(err) }
-	if iterator.indexReservationContext != owner || iterator.indexReservationBytes != estimate.BudgetBytes() {
-		t.Fatalf("index reservation ownership = (%p, %d); want (%p, %d)", iterator.indexReservationContext, iterator.indexReservationBytes, owner, estimate.BudgetBytes())
+	if iterator.indexReservation == nil || iterator.indexReservation.Context() != owner || iterator.indexReservation.Bytes() != estimate.BudgetBytes() {
+		t.Fatalf("index reservation ownership does not match owner=%p budget=%d", owner, estimate.BudgetBytes())
 	}
 	// Join owns both the detached build snapshot and its published index.
 	// The snapshot and index reservations must both be returned on Close.
@@ -130,8 +128,8 @@ func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *te
 	if got := owner.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after Close = %d; want snapshot and index reservations released (snapshot was %d)", got, snapshotBytes)
 	}
-	if iterator.indexReservationContext != nil || iterator.indexReservationBytes != 0 {
-		t.Fatalf("Close retained reservation ownership: context=%p bytes=%d", iterator.indexReservationContext, iterator.indexReservationBytes)
+	if iterator.indexReservation != nil {
+		t.Fatalf("Close retained reservation ownership: bytes=%d", iterator.indexReservation.Bytes())
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if got := owner.BytesConsumed(); got != 0 {
@@ -155,7 +153,9 @@ func (it *joinCloseErrorIterator) Close() error {
 func TestStreamJoinCloseReleasesOwnedResourcesWhenProbeCloseFails(t *testing.T) {
 	closeErr := errors.New("probe iterator close failed")
 	owner := NewEvaluationContext()
-	if err := owner.consumeBytes(96); err != nil { t.Fatal(err) }
+	if err := owner.consumeBytes(32); err != nil { t.Fatal(err) }
+	indexReservation := newRetainedByteReservation(owner)
+	if err := indexReservation.Reserve(64); err != nil { t.Fatal(err) }
 	left := &joinCloseErrorIterator{closeErr: closeErr}
 	rightSnapshot := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
@@ -169,8 +169,7 @@ func TestStreamJoinCloseReleasesOwnedResourcesWhenProbeCloseFails(t *testing.T) 
 		rightMatched: []bool{false},
 		candidates: []int{0},
 		currentLeft: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
-		indexReservationContext: owner,
-		indexReservationBytes: 64,
+		indexReservation: indexReservation,
 	}
 
 	firstErr := iterator.Close()

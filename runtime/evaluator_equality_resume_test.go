@@ -424,7 +424,6 @@ func TestValueEqualityStateDetectsDynamicListLengthMismatch(t *testing.T) {
 func TestValueEqualityStateResumesAfterOneSidedDynamicRead(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	leftCalls := 0
 	rightCalls := 0
 	left := equalityGenerator([]Value{NumberFromInt64(10), NumberFromInt64(20)}, nil)
 	right := equalityGenerator([]Value{NumberFromInt64(10), NumberFromInt64(20)}, func(index int64) error {
@@ -516,11 +515,11 @@ func TestDistinctFallbackStreamsDynamicListEqualityAcrossRetry(t *testing.T) {
 
 func TestValueEqualityStateClearsRetainedFramesOnCompletion(t *testing.T) {
 	state := newValueEqualityState(
-		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
-		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
 	)
 	state.pending = make([]valueEqualityPair, 1, 16)
-	state.pending[0] = valueEqualityPair{left: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}), right: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)})}
+	state.pending[0] = valueEqualityPair{left: ListValue(NumberFromInt64(1), NumberFromInt64(2)), right: ListValue(NumberFromInt64(1), NumberFromInt64(2))}
 	backing := state.pending[:cap(state.pending)]
 	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
 		t.Fatalf("Next = (%t, %v), want equal", equal, err)
@@ -537,11 +536,11 @@ func TestValueEqualityStateClearsRetainedFramesOnCompletion(t *testing.T) {
 
 func TestValueEqualityStateClearsRetainedFramesOnMismatch(t *testing.T) {
 	state := newValueEqualityState(
-		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
-		ListValue([]Value{NumberFromInt64(9), NumberFromInt64(2)}),
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+		ListValue(NumberFromInt64(9), NumberFromInt64(2)),
 	)
 	state.pending = make([]valueEqualityPair, 1, 16)
-	state.pending[0] = valueEqualityPair{left: ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}), right: ListValue([]Value{NumberFromInt64(9), NumberFromInt64(2)})}
+	state.pending[0] = valueEqualityPair{left: ListValue(NumberFromInt64(1), NumberFromInt64(2)), right: ListValue(NumberFromInt64(9), NumberFromInt64(2))}
 	backing := state.pending[:cap(state.pending)]
 	if equal, err := state.Next(NewEvaluationContext()); err != nil || equal {
 		t.Fatalf("Next = (%t, %v), want unequal", equal, err)

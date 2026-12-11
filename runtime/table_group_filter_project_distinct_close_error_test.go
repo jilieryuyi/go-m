@@ -122,8 +122,8 @@ func TestFusedDistinctWrappersRetainPendingChildCleanup(t *testing.T) {
 			if source.calls != 1 {
 				t.Fatalf("child Close calls=%d after first attempt, want 1", source.calls)
 			}
-			var state tableIteratorCleanupState
-			if !implementsCleanupState(iterator, &state) || !state.tableIteratorCleanupPending() {
+			state, ok := any(iterator).(tableIteratorCleanupState)
+			if !ok || !state.tableIteratorCleanupPending() {
 				t.Fatal("fused wrapper did not expose pending child cleanup")
 			}
 			if err := iterator.Close(); !errors.Is(err, closeFailure) {

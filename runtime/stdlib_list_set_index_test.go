@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
+	"math/big"
 	"testing"
 	"unsafe"
 )
@@ -148,7 +150,7 @@ func TestListValueSetAddWithContextDoesNotChargeDuplicateScalar(t *testing.T) {
 	if err := set.addWithContext(NumberFromInt64(1), ctx, "test duplicate"); err != nil {
 		t.Fatalf("first insertion failed: %v", err)
 	}
-	if err := set.addWithContext(mustNumberFromStringForTest(t, "1.0"), ctx, "test duplicate"); err != nil {
+	if err := set.addWithContext(NumberValue(big.NewRat(1, 1)), ctx, "test duplicate"); err != nil {
 		t.Fatalf("duplicate insertion failed: %v", err)
 	}
 	if got := ctx.BytesConsumed(); got != 65 {

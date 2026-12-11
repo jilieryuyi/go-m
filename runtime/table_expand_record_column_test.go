@@ -434,7 +434,7 @@ func TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure(t *testing
 	if err := ctx.consumeBytes(232); err != nil {
 		t.Fatalf("repair aggregate ledger: %v", err)
 	}
-	row, ok, err := iterator.Next(ctx)
+	row, ok, err = iterator.Next(ctx)
 	if err != nil || !ok {
 		t.Fatalf("retry Next=(%v,%t,%v), want retained expanded row", row, ok, err)
 	}

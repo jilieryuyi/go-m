@@ -40,7 +40,7 @@ func TestFileTaskResultRunIndexRebuildsWhenMissingOrCorrupt(t *testing.T) {
 	records,err:=store.ListByRun("run-index-rebuild")
 	if err!=nil{t.Fatal(err)}
 	if len(records)!=2{t.Fatalf("rebuilt records=%d, want 2",len(records))}
-	if _,err:=decodeTaskResultRunIndexFile(indexPath,"run-index-rebuild");err!=nil{t.Fatalf("rebuilt index is invalid: %v",err)}
+	if err:=decodeTaskResultRunIndexFile(indexPath,"run-index-rebuild");err!=nil{t.Fatalf("rebuilt index is invalid: %v",err)}
 }
 
 func decodeTaskResultRunIndexFile(path,runID string) error {

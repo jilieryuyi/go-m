@@ -40,6 +40,7 @@ func TestWALReaderLeaseV1RejectsRetentionInProgress(t *testing.T) {
 }
 
 func TestWALReaderLeaseV1ReleaseDoesNotRemoveReplacement(t *testing.T) {
+ requireUnlinkWithOpenHandle(t)
  dir:=t.TempDir()
  lease,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderLeaseV1(dir);if err!=nil{t.Fatal(err)}
  if err:=os.Remove(lease.path);err!=nil{t.Fatal(err)}
@@ -58,7 +59,9 @@ func TestWALReaderGateV1IsExclusive(t *testing.T) {
   t.Fatalf("second reader gate acquisition returned %v",err)
  }
  if err:=gate.Release();err!=nil{t.Fatal(err)}
- if _,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir);err!=nil{t.Fatalf("gate could not be reacquired: %v",err)}
+ reacquired,err:=AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
+ if err!=nil{t.Fatalf("gate could not be reacquired: %v",err)}
+ if err:=reacquired.Release();err!=nil{t.Fatal(err)}
 }
 
 
@@ -350,8 +353,11 @@ func TestWALReaderLeaseV1ReleaseRetriesFailedRemoval(t *testing.T) {
 	if err := lease.Release(); !errors.Is(err, injected) {
 		t.Fatalf("first release error = %v, want injected unlink failure", err)
 	}
-	if lease.file == nil || lease.removed {
-		t.Fatal("failed unlink discarded the lease handle or marked it removed")
+	if hostsUnlinkOpenFiles() && lease.file == nil {
+		t.Fatal("failed unlink discarded the lease handle")
+	}
+	if lease.removed {
+		t.Fatal("failed unlink marked the lease removed")
 	}
 	if _, err := os.Stat(lease.path); err != nil {
 		t.Fatalf("lease disappeared after injected unlink failure: %v", err)
@@ -406,8 +412,11 @@ func TestWALReaderLeaseV1ReleaseRetriesDirectorySync(t *testing.T) {
 	if err := lease.Release(); !errors.Is(err, injected) {
 		t.Fatalf("first release error = %v, want injected directory sync failure", err)
 	}
-	if lease.file == nil || !lease.removed || lease.directorySynced {
+	if !lease.removed || lease.directorySynced {
 		t.Fatalf("failed directory sync lost retry state: %+v", lease)
+	}
+	if hostsUnlinkOpenFiles() && lease.file == nil {
+		t.Fatalf("failed directory sync discarded the lease handle: %+v", lease)
 	}
 	if _, err := os.Lstat(lease.path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lease path after unlink = %v, want not-exist", err)

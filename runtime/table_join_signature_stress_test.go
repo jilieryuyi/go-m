@@ -234,7 +234,7 @@ func TestMultiplyJoinOrderSkewProductMatchesBigIntOracle(t *testing.T) {
 	values := []uint64{0, 1, 2, 1<<32 - 1, 1 << 32, 1<<63 - 1, 1 << 63, ^uint64(0)}
 	check := func(a, b, c uint64) {
 		t.Helper()
-		high, middle, low := multiplyJoinOrderSkewProduct(a, b, c)
+		high, middle, low := multiplyJoinOrderSkewProduct128(a, b, c)
 		got := new(big.Int).SetUint64(high)
 		got.Lsh(got, 64)
 		got.Or(got, new(big.Int).SetUint64(middle))
@@ -842,7 +842,7 @@ func TestJoinOrderSignatureWorkspaceClearsRetainedStringReferences(t *testing.T)
 		},
 	}
 	_ = workspace.signature(large)
-	if cap(workspace.keys) == 0 || cap(workspace.valueKeys) == 0 || cap(workspace.values) == 0 {
+	if cap(workspace.keys) == 0 || cap(workspace.values) == 0 {
 		t.Fatal("large signature did not populate all expected scratch buffers")
 	}
 
@@ -867,17 +867,14 @@ func TestJoinOrderSignatureWorkspaceClearsRetainedStringReferences(t *testing.T)
 		}
 	}
 	assertCleared("keys", workspace.keys)
-	assertCleared("valueKeys", workspace.valueKeys)
 	assertCleared("values", workspace.values)
 	assertBackingCleared("keys", workspace.keys[:cap(workspace.keys)])
-	assertBackingCleared("valueKeys", workspace.valueKeys[:cap(workspace.valueKeys)])
 	assertBackingCleared("values", workspace.values[:cap(workspace.values)])
 }
 
 func TestJoinOrderSignatureWorkspaceClearsOnlyUsedPrefixesAndPreservesTailInvariant(t *testing.T) {
 	workspace := &joinOrderSignatureWorkspace{
 		keys: make([]string, 0, 64),
-		valueKeys: make([]string, 0, 64),
 		values: make([]string, 0, 64),
 	}
 	state := joinOrderDPState{
@@ -894,7 +891,6 @@ func TestJoinOrderSignatureWorkspaceClearsOnlyUsedPrefixesAndPreservesTailInvari
 	}
 	for name, values := range map[string][]string{
 		"keys": workspace.keys[:cap(workspace.keys)],
-		"valueKeys": workspace.valueKeys[:cap(workspace.valueKeys)],
 		"values": workspace.values[:cap(workspace.values)],
 	} {
 		for index, value := range values {
@@ -903,9 +899,9 @@ func TestJoinOrderSignatureWorkspaceClearsOnlyUsedPrefixesAndPreservesTailInvari
 			}
 		}
 	}
-	if cap(workspace.keys) != 64 || cap(workspace.valueKeys) != 64 || cap(workspace.values) != 64 {
-		t.Fatalf("cleanup unexpectedly discarded reusable capacity: keys=%d valueKeys=%d values=%d",
-			cap(workspace.keys), cap(workspace.valueKeys), cap(workspace.values))
+	if cap(workspace.keys) != 64 || cap(workspace.values) != 64 {
+		t.Fatalf("cleanup unexpectedly discarded reusable capacity: keys=%d values=%d",
+			cap(workspace.keys), cap(workspace.values))
 	}
 }
 
@@ -1007,7 +1003,7 @@ func BenchmarkJoinOrderStatsMapCopyOnWrite(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			var current map[string]uint64
-			setJoinOrderStatsValue(&current, parent, "key-00", 1)
+			setJoinOrderStatsValue(&current, parent, "key-00", 1, 0)
 			benchmarkJoinOrderStatsMapSink = current
 		}
 	})
@@ -1015,7 +1011,7 @@ func BenchmarkJoinOrderStatsMapCopyOnWrite(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			var current map[string]uint64
-			setJoinOrderStatsValue(&current, parent, "key-00", 99)
+			setJoinOrderStatsValue(&current, parent, "key-00", 99, 0)
 			benchmarkJoinOrderStatsMapSink = current
 		}
 	})

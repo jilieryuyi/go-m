@@ -49,7 +49,7 @@ func TestFusedDistinctIteratorsCacheLaterPredicateAndCloseErrors(t *testing.T) {
 				return Value{}, predicateFailure
 			})
 			source := &scriptedFusionSource{rows: []Value{row}, closeErr: closeFailure}
-			iterator := builder.build(source)
+			iterator := builder.build(source, []Value{first, second})
 
 			for attempt := 1; attempt <= 2; attempt++ {
 				_, ok, err := iterator.Next(NewEvaluationContext())

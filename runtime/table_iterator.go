@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"io"
+	"reflect"
 	"time"
 	"unsafe"
 
@@ -125,6 +127,35 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	return false
 }
 
+// tableIteratorJoinedErrorType identifies the concrete value returned by
+// errors.Join. Only a genuine join is safe to flatten: contextual wrappers
+// built with fmt.Errorf("%w: …: %w", …) also expose Unwrap() []error, but their
+// message records which cleanup step failed and must survive aggregation.
+var tableIteratorJoinedErrorType = reflect.TypeOf(errors.Join(io.EOF, io.EOF))
+
+func isTableIteratorJoinedError(err error) bool {
+	return err != nil && reflect.TypeOf(err) == tableIteratorJoinedErrorType
+}
+
+// joinTableIteratorCloseErrors aggregates cleanup causes while returning a
+// sole surviving cause unchanged. Collapsing single-cause results lets callers
+// compare repeated Close/Next results by identity.
+func joinTableIteratorCloseErrors(errs ...error) error {
+	kept := make([]error, 0, len(errs))
+	for _, err := range errs {
+		if err != nil {
+			kept = append(kept, err)
+		}
+	}
+	switch len(kept) {
+	case 0:
+		return nil
+	case 1:
+		return kept[0]
+	}
+	return errors.Join(kept...)
+}
+
 // appendTableIteratorCloseError preserves independent cleanup causes while
 // deduplicating a cause even when one attempt adds contextual wrapping. Joined
 // errors are processed component-by-component so a new independent cause is
@@ -133,19 +164,29 @@ func appendTableIteratorCloseError(current, next error) error {
 	if next == nil {
 		return current
 	}
-	if many, ok := next.(interface{ Unwrap() []error }); ok {
-		for _, child := range many.Unwrap() {
+	if current == nil {
+		if !isTableIteratorJoinedError(next) {
+			return next
+		}
+		// A genuine join can itself repeat a cause that an earlier component
+		// already wraps. Normalize it so retries stay stable while every
+		// surviving component keeps its own contextual message.
+		var normalized error
+		for _, child := range next.(interface{ Unwrap() []error }).Unwrap() {
+			normalized = appendTableIteratorCloseError(normalized, child)
+		}
+		return normalized
+	}
+	if isTableIteratorJoinedError(next) {
+		for _, child := range next.(interface{ Unwrap() []error }).Unwrap() {
 			current = appendTableIteratorCloseError(current, child)
 		}
 		return current
 	}
-	if current == nil {
-		return next
-	}
 	if containsEquivalentIteratorCloseError(current, next) {
 		return current
 	}
-	return errors.Join(current, next)
+	return joinTableIteratorCloseErrors(current, next)
 }
 
 // tableIteratorCleanupPendingSafely contains panics from optional cleanup-state
@@ -154,7 +195,9 @@ func appendTableIteratorCloseError(current, next error) error {
 func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool, err error) {
 	cleanup, ok := iterator.(tableIteratorCleanupState)
 	if !ok || cleanup == nil {
-		return false, nil
+		// Absent an explicit completed-cleanup signal, the owner must be
+		// retained so a later Close can retry it.
+		return true, nil
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -1406,6 +1449,34 @@ type tableRecordsListState struct {
 	closed bool
 }
 
+// diagnosticSnapshot renders at most limit rows through an independent
+// traversal so that diagnostics never advance or disturb the adapter's
+// committed cursor. It reports false when the table cannot be bounded within
+// the limit or when the traversal fails.
+func (s *tableRecordsListState) diagnosticSnapshot(limit int) ([]Value, bool) {
+	if s == nil || s.table == nil || s.closed || limit <= 0 {
+		return nil, false
+	}
+	context := NewEvaluationContext()
+	iterator, err := s.table.Iterate()
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = invokeTableIteratorClose(iterator) }()
+	values := make([]Value, 0, limit)
+	for len(values) <= limit {
+		row, ok, nextErr := invokeTableIteratorNext(iterator, context)
+		if nextErr != nil {
+			return nil, false
+		}
+		if !ok {
+			return values, true
+		}
+		values = append(values, row)
+	}
+	return nil, false
+}
+
 func (s *tableRecordsListState) closeIterator() error {
 	if s.iterator == nil {
 		return nil
@@ -1484,7 +1555,7 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
 	if t == nil { return Value{}, fmt.Errorf("nil table") }
 	state := &tableRecordsListState{table:t}
-	generator := &listGeneratorData{next:state.next}
+	generator := &listGeneratorData{next:state.next, records:state}
 	return Value{kind:KindList, listGenerator:generator}, nil
 }
 
@@ -1507,7 +1578,7 @@ func (t *Table) DistinctLazyWithComparer(comparer Value) (*Table, error) {
 
 func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
-	keys := tableColumnNames(t.Columns())
+	keys := tableColumnNameList(t.Columns())
 	if comparer.Kind() == KindFunction { keys = nil }
 	if len(keyColumns) > 0 { keys = append([]string(nil), keyColumns...) }
 	available := make(map[string]struct{}, len(t.Columns()))
@@ -2039,7 +2110,7 @@ func (it *distinctTableIterator) Close() error {
 	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
 }
 
-func tableColumnNames(columns []TableColumn) []string {
+func tableColumnNameList(columns []TableColumn) []string {
 	names := make([]string, len(columns))
 	for i, column := range columns { names[i] = column.Name }
 	return names

@@ -10,7 +10,7 @@ func TestJoinOrderFrontierCostDiagnosticsDistributionAndBoundary(t *testing.T) {
 		{signature: "c", state: joinOrderDPState{work: 50}},
 	}
 	diagnostics := new(joinOrderFrontierDiagnostics)
-	recordJoinOrderFrontierCostDiagnostics(candidates, 2, diagnostics)
+	recordJoinOrderFrontierCostDiagnostics(candidates, 2, 2, 0, diagnostics)
 	if diagnostics.LargestCandidateWorkSpread != 90 {
 		t.Fatalf("work spread=%d, want 90", diagnostics.LargestCandidateWorkSpread)
 	}
@@ -22,7 +22,7 @@ func TestJoinOrderFrontierCostDiagnosticsDistributionAndBoundary(t *testing.T) {
 	}
 
 	// A second event with a smaller spread/gap must not erase the maxima.
-	recordJoinOrderFrontierCostDiagnostics(candidates[1:], 1, diagnostics)
+	recordJoinOrderFrontierCostDiagnostics(candidates[1:], 1, 1, 0, diagnostics)
 	if diagnostics.LargestCandidateWorkSpread != 40 ||
 		diagnostics.LargestRetentionBoundaryGap != 30 ||
 		diagnostics.RetentionBoundaryGapEvents != 2 {
@@ -37,9 +37,9 @@ func TestJoinOrderFrontierCostDiagnosticsBoundaryConditions(t *testing.T) {
 		{signature: "c", state: joinOrderDPState{work: 9}},
 	}
 	diagnostics := new(joinOrderFrontierDiagnostics)
-	recordJoinOrderFrontierCostDiagnostics(candidates, 0, diagnostics)
-	recordJoinOrderFrontierCostDiagnostics(candidates, len(candidates), diagnostics)
-	recordJoinOrderFrontierCostDiagnostics(candidates, len(candidates)+1, diagnostics)
+	recordJoinOrderFrontierCostDiagnostics(candidates, 0, 0, 0, diagnostics)
+	recordJoinOrderFrontierCostDiagnostics(candidates, len(candidates), len(candidates), 0, diagnostics)
+	recordJoinOrderFrontierCostDiagnostics(candidates, len(candidates)+1, len(candidates)+1, 0, diagnostics)
 	if diagnostics.RetentionBoundaryGapEvents != 0 ||
 		diagnostics.LargestRetentionBoundaryGap != 0 {
 		t.Fatalf("unexpected boundary gap for unbounded/empty retention boundary: %+v", diagnostics)
@@ -47,5 +47,5 @@ func TestJoinOrderFrontierCostDiagnosticsBoundaryConditions(t *testing.T) {
 	if diagnostics.LargestCandidateWorkSpread != 2 {
 		t.Fatalf("work spread=%d, want 2", diagnostics.LargestCandidateWorkSpread)
 	}
-	recordJoinOrderFrontierCostDiagnostics(candidates, 1, nil)
+	recordJoinOrderFrontierCostDiagnostics(candidates, 1, 1, 0, nil)
 }

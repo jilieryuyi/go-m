@@ -116,6 +116,11 @@ func joinOrderPredicateKeys(predicate JoinOrderPredicate) ([]string, []string, b
 
 func joinOrderKeyName(keys []string) string { return strings.Join(keys, "\x1f") }
 
+// joinKeyID formats the legacy relation-local join key identity. Callers inside
+// the optimizer use the precomputed identity cache; this helper covers
+// package-level analysis helpers that run without a cache.
+func joinKeyID(relation int, key string) string { return strconv.Itoa(relation) + ":" + key }
+
  
 // joinOrderEqualityNode identifies one relation-local join-key component.
 // Keeping relation and key separate avoids formatting composite string IDs
@@ -917,8 +922,9 @@ func joinOrderApplyExactResidualDistribution(raw, filtered map[string]uint64) (u
 }
 
 func joinOrderExactHistogramMatches(left, right JoinOrderRelation, leftKey, rightKey string) (uint64, bool) {
-	return joinOrderExactFrequencyJoin(left.KeyFrequencyByValue[leftKey], left.Rows,
+	rows, _, ok := joinOrderExactFrequencyJoin(left.KeyFrequencyByValue[leftKey], left.Rows,
 		right.KeyFrequencyByValue[rightKey], right.Rows)
+	return rows, ok
 }
 
 func joinOrderObservedMaxFrequency(relation JoinOrderRelation, key string) uint64 {
@@ -1021,12 +1027,12 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	writeJoinOrderSignatureUint(&encoded, state.rows)
 	_ = encoded.WriteByte('|')
 	_ = encoded.WriteByte('F')
-	if state.feedbackApplied { _ = encoded.WriteString("1|") } else { _ = encoded.WriteString("0|") }
+	if state.feedbackApplied { _, _ = encoded.WriteString("1|") } else { _, _ = encoded.WriteString("0|") }
 	// Accuracy lineage is part of state identity: otherwise an exact state
 	// and a heuristic state with identical estimates can collapse before
 	// Pareto pruning gets a chance to prefer the exact state.
 	_ = encoded.WriteByte('H')
-	if state.heuristic { _ = encoded.WriteString("1|") } else { _ = encoded.WriteString("0|") }
+	if state.heuristic { _, _ = encoded.WriteString("1|") } else { _, _ = encoded.WriteString("0|") }
 	_ = encoded.WriteByte('C')
 	writeJoinOrderSignatureUint(&encoded, uint64(state.confidenceLineage))
 	_ = encoded.WriteByte('|')
@@ -2655,7 +2661,7 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 	for _, state := range states {
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
-		vs, vx, histogramMaps, histogramBuckets, contentSum, contentXOR := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
+		vs, vx, histogramMaps, histogramBuckets, _, _ := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
 		group := groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
 		groups[group]++
 		estimate.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
@@ -4827,7 +4833,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				valueFrequency: nextValueFrequency,
 				history: appendJoinOrderDPHistoryWithCoverage(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence, stepCoverage),
 			}
-			nextMask := mask | bit
+			nextMask := mask | (uint64(1) << uint(candidate))
 			nextStates := states[nextMask]
 			if nextStates == nil {
 				// Most subsets retain only a handful of signatures; reserve a

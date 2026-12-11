@@ -17,7 +17,7 @@ func TestTableLineageGraphIndexCompactStableSlotsPreservesGraphAndAdjacency(t *t
 		},
 		Edges: []ColumnLineageGraphEdge{{From: "out", To: "source-a"}},
 	}
-	index, err = NewTableLineageGraphIndex(withTwoRoots)
+	index, err := NewTableLineageGraphIndex(withTwoRoots)
 	if err != nil { t.Fatal(err) }
 	oldOther, _ := index.StableSlot("other")
 	target := TableLineageGraph{

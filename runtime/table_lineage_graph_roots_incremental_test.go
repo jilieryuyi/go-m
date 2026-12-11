@@ -27,23 +27,23 @@ func TestTableLineageGraphIndexApplyChangesRefreshesOnlyRootRows(t *testing.T) {
 	}
 	withSecondRoot, err := index.ApplyChanges(TableLineageGraphChangeSet{Roots: &roots})
 	if err != nil { t.Fatal(err) }
-	if got, want := withSecondRoot.DependencyMatrix(), withSecondRoot.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
+	if got, want := withSecondRoot.dependencyMatrix, withSecondRoot.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("matrix after adding root differs from full rebuild: %#v != %#v", got, want)
 	}
-	if len(withSecondRoot.DependencyMatrix()) != 2 { t.Fatalf("matrix rows = %d, want 2", len(withSecondRoot.DependencyMatrix())) }
+	if len(withSecondRoot.dependencyMatrix) != 2 { t.Fatalf("matrix rows = %d, want 2", len(withSecondRoot.dependencyMatrix)) }
 	if !reflect.DeepEqual(index.Graph(), original) { t.Fatal("root update mutated original index") }
 	if err := withSecondRoot.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
 
 	remaining := []TableLineageRoot{{OutputName: "outA", NodeID: "outA"}}
 	withoutSecondRoot, err := withSecondRoot.ApplyChanges(TableLineageGraphChangeSet{Roots: &remaining})
 	if err != nil { t.Fatal(err) }
-	if got, want := withoutSecondRoot.DependencyMatrix(), withoutSecondRoot.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
+	if got, want := withoutSecondRoot.dependencyMatrix, withoutSecondRoot.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("matrix after removing root differs from full rebuild: %#v != %#v", got, want)
 	}
-	if len(withoutSecondRoot.DependencyMatrix()) != 1 || withoutSecondRoot.DependencyMatrix()[0].OutputName != "outA" {
-		t.Fatalf("unexpected rows after root removal: %#v", withoutSecondRoot.DependencyMatrix())
+	if len(withoutSecondRoot.dependencyMatrix) != 1 || withoutSecondRoot.dependencyMatrix[0].OutputName != "outA" {
+		t.Fatalf("unexpected rows after root removal: %#v", withoutSecondRoot.dependencyMatrix)
 	}
-	if len(withSecondRoot.DependencyMatrix()) != 2 { t.Fatal("root removal mutated prior index") }
+	if len(withSecondRoot.dependencyMatrix) != 2 { t.Fatal("root removal mutated prior index") }
 }
 
 func TestTableLineageGraphIndexApplyChangesRootRedirectRefreshesRow(t *testing.T) {
@@ -72,7 +72,7 @@ func TestTableLineageGraphIndexApplyChangesRootRedirectRefreshesRow(t *testing.T
 	}
 	updated, err := index.ApplyChanges(TableLineageGraphChangeSet{Roots: &roots})
 	if err != nil { t.Fatal(err) }
-	if got, want := updated.DependencyMatrix(), updated.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
+	if got, want := updated.dependencyMatrix, updated.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("redirected root matrix differs from full rebuild: %#v != %#v", got, want)
 	}
 	if got := index.Graph().Roots[0].NodeID; got != "out1" { t.Fatalf("original root was mutated: %q", got) }

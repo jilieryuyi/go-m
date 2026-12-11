@@ -9,7 +9,7 @@ import (
 // collection scales when many statistics keys resolve to the same few
 // candidates versus a broad set of distinct candidates. Fixture construction
 // is excluded from the timed region.
-var joinOrderFrontierReservationWinnerBenchmarkSink map[string]joinOrderDPState
+var joinOrderReservationWinnerOverlapBenchmarkSink map[string]joinOrderDPState
 
 func BenchmarkJoinOrderReservationWinnerOverlap(b *testing.B) {
 	const (
@@ -82,7 +82,7 @@ func BenchmarkJoinOrderReservationWinnerOverlap(b *testing.B) {
 					b.ReportAllocs()
 					b.ResetTimer()
 					for iteration := 0; iteration < b.N; iteration++ {
-						joinOrderFrontierReservationWinnerBenchmarkSink =
+						joinOrderReservationWinnerOverlapBenchmarkSink =
 							retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
 								source, frontierLimit, true, nil,
 							)

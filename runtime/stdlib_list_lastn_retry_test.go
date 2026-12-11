@@ -367,20 +367,21 @@ func TestListSkipConditionAcceptsNilGeneratorContext(t *testing.T) {
 
 func TestListStreamingSliceAdaptersRetryCancellation(t *testing.T) {
 	tests := []struct {
-		name string
-		args func(Value) []Value
-		want string
+		name     string
+		function string
+		args     func(Value) []Value
+		want     string
 	}{
-		{name: "FirstN", functionName: "List.FirstN", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
-		{name: "Take", functionName: "List.Take", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
-		{name: "RangeOffset", functionName: "List.Range", args: func(source Value) []Value { return []Value{source, NumberFromInt64(1), NumberFromInt64(2)} }, want: "2"},
+		{name: "FirstN", function: "List.FirstN", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
+		{name: "Take", function: "List.Take", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
+		{name: "RangeOffset", function: "List.Range", args: func(source Value) []Value { return []Value{source, NumberFromInt64(1), NumberFromInt64(2)} }, want: "2"},
 	}
 	functions := listSliceFunctions()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var implementation ContextualNativeImplementation
 			for _, function := range functions {
-				if function.Name == test.functionName {
+				if function.Name == test.function {
 					implementation = function.Contextual
 					break
 				}

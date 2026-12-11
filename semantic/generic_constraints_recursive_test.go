@@ -30,7 +30,9 @@ func TestCollectGenericBoundsAtPolarityClosesRecursiveListPair(t *testing.T) {
 	if !collectGenericBoundsAtPolarity(pattern, actual, genericCovariant, constraints, "list") {
 		t.Fatal("constraint collection rejected equivalent recursive lists")
 	}
-	if got := len(constraints.Constraints()); got != 0 { t.Fatalf("recursive list produced %d constraints, want none", got) }
+	if got := len(constraints.relations); got != 0 {
+		t.Fatalf("recursive list produced %d constraints, want none", got)
+	}
 }
 
 func TestCollectGenericBoundsAtPolarityHandlesRecursiveCallbackResult(t *testing.T) {

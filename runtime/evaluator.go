@@ -335,6 +335,9 @@ func (e *Evaluator) evaluateBinary(expression *ast.BinaryExpr, environment *Envi
 	case token.Plus, token.Minus, token.Star, token.Slash:
 		return evaluateArithmetic(expression.Operator, left, right)
 	case token.Ampersand:
+		if left.Kind() == KindList && right.Kind() == KindList {
+			return concatListValues(left, right, context)
+		}
 		l, lok := left.Text()
 		r, rok := right.Text()
 		if !lok || !rok {

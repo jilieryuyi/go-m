@@ -30,13 +30,17 @@ func TestStreamJoinDoesNotPublishBuildIndexWhenLazyKeyCancels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iterator, err := joined.Iterate()
+	joinedIterator, err := joined.Iterate()
 	if err != nil {
 		t.Fatal(err)
 	}
+	iterator, ok := joinedIterator.(*streamJoinIterator)
+	if !ok {
+		t.Fatalf("joined iterator type = %T, want *streamJoinIterator", joinedIterator)
+	}
 
 	first := NewEvaluationContextWithContext(host)
-	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, context.Canceled) {
+	if _, ok, err := joinedIterator.Next(first); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during build-key extraction", ok, err)
 	}
 	if iterator.initialized {
@@ -57,7 +61,7 @@ func TestStreamJoinDoesNotPublishBuildIndexWhenLazyKeyCancels(t *testing.T) {
 	}
 
 	retry := NewEvaluationContext()
-	row, ok, err := iterator.Next(retry)
+	row, ok, err := joinedIterator.Next(retry)
 	if err != nil || !ok {
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want joined row", ok, err)
 	}
@@ -71,7 +75,7 @@ func TestStreamJoinDoesNotPublishBuildIndexWhenLazyKeyCancels(t *testing.T) {
 	if keyCalls != 1 {
 		t.Fatalf("build key thunk calls after retry = %d, want exactly 1", keyCalls)
 	}
-	if err := iterator.Close(); err != nil {
+	if err := joinedIterator.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if got := first.BytesConsumed(); got != 0 {

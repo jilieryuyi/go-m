@@ -3,6 +3,7 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"reflect"
 	"strconv"
 	"strings"
@@ -458,7 +459,8 @@ func TestLazyOperatorKeepsExecutionSourceAliveAcrossDetachedBoundary(t *testing.
 	if err != nil || !found {
 		t.Fatalf("index field = %v, %v, %v", index, found, err)
 	}
-	if got, _ := index.Number(); got.Cmp(NumberFromInt64(10)) != 0 {
+	wantTen := big.NewRat(10, 1)
+	if got, _ := index.Number(); got.Cmp(wantTen) != 0 {
 		t.Fatalf("index = %v, want 10", index)
 	}
 	if err := iterator.Close(); err != nil {

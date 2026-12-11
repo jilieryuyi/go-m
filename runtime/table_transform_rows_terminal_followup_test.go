@@ -83,7 +83,7 @@ func TestTransformRowsReachingEOFDoesNotReopenSource(t *testing.T) {
 	result, err := tableTransformRows([]Value{TableValue(table),identity},NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	for i:=0;i<3;i++ {
-		if _, readErr := result.ListItem(NewEvaluationContext(),i); !errors.Is(readErr,ErrListIndexOutOfRange) {
+		if _, readErr := result.ListItem(NewEvaluationContext(),int64(i)); !errors.Is(readErr,ErrListIndexOutOfRange) {
 			t.Fatalf("ListItem(%d) error=%v, want out of range",i,readErr)
 		}
 	}

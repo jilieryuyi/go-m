@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"errors"
@@ -524,9 +524,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNative(stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				return listSelectValue(a[0], a[1], ctx)
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
-			typedNativeNames(stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				return listAccumulateValue(a[0], a[1], a[2], ctx)
-			}), []string{"list", "any", "function"}, "any"),
 		},
 
 		"Splitter": {
@@ -560,8 +557,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.ContainsAll", []string{"table", "rows", "equationCriteria"}, []int{2}, tableContainsAll),
 			stdlibFunctionWithOptional("Table.RemoveMatchingRows", []string{"table", "rows", "equationCriteria"}, []int{2}, tableRemoveMatchingRows),
 			stdlibFunctionWithOptional("Table.ReplaceMatchingRows", []string{"table", "replacements", "equationCriteria"}, []int{2}, tableReplaceMatchingRows),
-			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
-			stdlibFunction("Table.Sort", []string{"table", "comparisonCriteria"}, nil, tableSort),
 			stdlibFunction("Table.ColumnCount", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) { table, _ := a[0].Table(); return NumberFromInt64(int64(table.ColumnCount())), nil }),
 			stdlibFunction("Table.IsEmpty", []string{"table"}, tableUnary, tableIsEmpty),
 			stdlibFunctionWithOptional("Table.Transpose", []string{"table", "columns"}, []int{1}, tableTranspose),
@@ -571,6 +566,48 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.DemoteHeaders", []string{"table"}, tableUnary, tableDemoteHeaders),
 			stdlibFunction("Table.ToColumns", []string{"table"}, tableUnary, tableToColumns),
 			stdlibFunctionWithOptional("Table.FromRows", []string{"rows", "columns"}, []int{1}, tableFromRows),
+		stdlibFunctionWithOptional("Table.FromRecords", []string{"records", "columns", "missingField"}, []int{1, 2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if len(a) == 0 || a[0].Kind() != KindList { return Value{}, fmt.Errorf("Table.FromRecords records: %w", ErrTypeMismatch) }
+			var columns []string
+			explicitColumns := false
+			if len(a) > 1 && a[1].Kind() != KindNull {
+				var err error
+				columns, err = textList(a[1], ctx)
+				if err != nil { return Value{}, fmt.Errorf("Table.FromRecords columns: %w", err) }
+				explicitColumns = true
+			}
+			missingField := missingFieldError
+			if len(a) > 2 && a[2].Kind() != KindNull {
+				number, ok := a[2].Number()
+				if !ok || !number.IsInt() || !number.Num().IsInt64() { return Value{}, fmt.Errorf("Table.FromRecords missingField must be an integer") }
+				missingField = number.Num().Int64()
+			}
+			table, err := TableFromRecordsValueWithOptions(a[0], columns, explicitColumns, missingField, ctx)
+			if err != nil { return Value{}, err }
+			return TableValue(table), nil
+		}),
+		stdlibFunction("Table.FirstValue", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (result Value, resultErr error) {
+			table, ok := a[0].Table()
+			if !ok || table == nil { return Value{}, fmt.Errorf("Table.FirstValue: %w", ErrTypeMismatch) }
+			if ctx == nil { ctx = NewEvaluationContext() }
+			iterator, err := table.Iterate()
+			if err != nil { return Value{}, fmt.Errorf("Table.FirstValue: %w", err) }
+			defer func() {
+				if closeErr := iterator.Close(); closeErr != nil {
+					closeErr = fmt.Errorf("Table.FirstValue iterator close: %w", closeErr)
+					if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
+				}
+			}()
+			row, present, err := iterator.Next(ctx)
+			if err != nil { return Value{}, err }
+			if !present { return NullValue(), nil }
+			field, fieldErr := row.RecordFieldAtWithContext(0, ctx)
+			if fieldErr != nil {
+				if count, known := row.RecordFieldCount(); known && count == 0 { return NullValue(), nil }
+				return Value{}, fieldErr
+			}
+			return field.Value, nil
+		}),
 			stdlibFunctionWithOptional("Table.FromColumns", []string{"columns", "tableType"}, []int{1}, tableFromColumns),
 			stdlibFunctionWithOptional("Table.FromList", []string{"list", "splitter", "columns", "default", "extraValues"}, []int{1, 2, 3, 4}, tableFromList),
 			stdlibFunctionWithOptional("Table.SplitColumn", []string{"table", "sourceColumn", "splitter", "columnNames", "default", "extraValues"}, []int{3, 4, 5}, tableSplitColumn),
@@ -643,7 +680,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.FillUp", []string{"table", "columns"}, nil, tableFillUp),
 			stdlibFunctionWithOptional("Table.ExpandRecordColumn", []string{"table", "column", "fieldNames", "newColumnNames"}, []int{3}, tableExpandRecordColumn),
 			stdlibFunction("Table.ExpandListColumn", []string{"table", "column"}, nil, tableExpandListColumn),
-			stdlibFunctionWithOptional("Table.ExpandTableColumn", []string{"table", "column", "columnNames", "newColumnNames"}, []int{3}, tableExpandTableColumn),
 			stdlibFunction("Table.ReplaceValue", []string{"table", "oldValue", "newValue", "replacer", "columnsToSearch"}, nil, tableReplaceValue),
 			stdlibFunction("Table.AggregateTableColumn", []string{"table", "column", "aggregations"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
@@ -781,7 +817,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				result, err := left.NestedJoin(ctx, right, leftKeys, rightKeys, name, kind, comparers)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
-			}, true),
+			}),
 			stdlibFunction("Table.ExpandTableColumn", []string{"table", "column", "columnNames", "newColumnNames"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				column, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }
@@ -999,7 +1035,14 @@ func NewStandardLibrary() (map[string]Value, error) {
 
 	modules["Number"] = append(modules["Number"], numberIntegerFunctions()...)
 	modules["List"] = append(modules["List"], listAdditionalFunctions()...)
-	modules["List"] = append(modules["List"], listElementFunctions()...)
+	// List.First and List.Last are registered from listLazyFunctions so an
+	// unused optional default is never evaluated.
+	for _, function := range listElementFunctions() {
+		if function.Name == "List.First" || function.Name == "List.Last" {
+			continue
+		}
+		modules["List"] = append(modules["List"], function)
+	}
 	modules["List"] = append(modules["List"], listLazyFunctions()...)
 	modules["List"] = append(modules["List"], listSliceFunctions()...)
 	modules["List"] = append(modules["List"], listHigherOrderFunctions()...)
@@ -1203,6 +1246,10 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Table.DemoteHeaders": {[]string{"table"}, "table"},
 		"Table.ToColumns": {[]string{"table"}, "list"},
 		"Table.FromRows": {[]string{"list", "any"}, "table"},
+		"Table.FromRecords": {[]string{"list", "any", "any"}, "table"},
+		"Table.FirstValue": {[]string{"table"}, "any"},
+		"Table.First": {[]string{"table", "any"}, "any"},
+		"Table.Last": {[]string{"table", "any"}, "any"},
 		"Table.FromColumns": {[]string{"list", "any"}, "table"},
 		"Table.FromList": {[]string{"list", "any", "any", "any", "any"}, "table"},
 		"Table.SplitColumn": {[]string{"table", "text", "any", "list", "any", "any"}, "table"},
@@ -1328,22 +1375,6 @@ func textUnary(value Value) error { if value.Kind() != KindText { return ErrType
 func textBinary(value Value) error { if value.Kind() != KindText { return ErrTypeMismatch }; return nil }
 func listUnary(value Value) error { if value.Kind() != KindList { return ErrTypeMismatch }; return nil }
 func tableUnary(value Value) error { if value.Kind() != KindTable { return ErrTypeMismatch }; return nil }
-
-func recordFieldNames(value Value, _ *EvaluationContext) ([]string, error) {
-	backing, ok := value.recordBackingValue()
-	if !ok { return nil, ErrTypeMismatch }
-	count := len(backing.record)
-	if backing.lazyFields != nil { count = len(backing.lazyFields) }
-	names := make([]string, count)
-	for i := 0; i < count; i++ {
-		if backing.lazyFields != nil {
-			names[i] = backing.lazyFields[i].Name
-		} else {
-			names[i] = backing.record[i].Name
-		}
-	}
-	return names, nil
-}
 
 func textList(value Value, context *EvaluationContext) ([]string, error) {
 	values, err := value.ListWithContext(context)

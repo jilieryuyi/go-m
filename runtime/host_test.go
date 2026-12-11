@@ -919,6 +919,9 @@ func TestHostRegistryCloseContextWithoutTimeoutWaitsForDrain(t *testing.T) {
 func TestHostRegistryExecutorMetricsCountOutcomesAndDuration(t *testing.T) {
 	executor := &testHostExecutor{
 		execute: func(_ context.Context, call HostCall) (Value, error) {
+			// Take measurable time so the recorded wall-clock duration is not
+			// swallowed by the platform timer resolution.
+			time.Sleep(time.Millisecond)
 			if call.Function == "failRemote" {
 				return Value{}, errors.New("remote failure")
 			}

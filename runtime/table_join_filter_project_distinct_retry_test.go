@@ -725,7 +725,7 @@ func (it *p10801CloseErrorSource) Close() error {
 	return errP10801SourceClose
 }
 
-func p10801JoinFilterProjectDistinct(t *testing.T, left *Table) Table {
+func p10801JoinFilterProjectDistinct(t *testing.T, left *Table) *Table {
 	t.Helper()
 	right, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(801)}),

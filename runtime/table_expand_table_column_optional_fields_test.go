@@ -285,7 +285,7 @@ func TestExpandedFieldTypeSurvivesSelectAndTransformColumns(t *testing.T) {
 	)`)
 	table, ok := value.Table()
 	if !ok {
-		t.Fatalf("result kind=%s; want table", value.Kind())
+		t.Fatalf("result kind=%d; want table", value.Kind())
 	}
 	columns := table.Columns()
 	if len(columns) != 2 || columns[0].Name != "id" || columns[1].Name != "value" {

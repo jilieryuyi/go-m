@@ -18,7 +18,7 @@ func (a *ownershipTrackingAccumulator) Add(Value,*EvaluationContext) error {
 	return nil
 }
 func (a *ownershipTrackingAccumulator) Result(*EvaluationContext)(Value,error) {
-	return NumberFromInt64(a.addCalls),nil
+	return NumberFromInt64(int64(a.addCalls)),nil
 }
 func (a *ownershipTrackingAccumulator) Close() error {
 	a.closeCalls++
@@ -166,7 +166,7 @@ func (a *callbackPanicAccumulator) Add(Value, *EvaluationContext) error {
 }
 func (a *callbackPanicAccumulator) Result(*EvaluationContext) (Value, error) {
 	if a.panicResult { panic("result callback panic") }
-	return NumberFromInt64(a.addCalls), nil
+	return NumberFromInt64(int64(a.addCalls)), nil
 }
 func (a *callbackPanicAccumulator) RetainedBytes() int64 {
 	if a.panicRetained { panic("retained callback panic") }

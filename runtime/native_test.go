@@ -284,7 +284,7 @@ func TestLazyNativeFunctionValidatorRunsWhenArgumentIsForced(t *testing.T) {
 func TestNativeInvocationHonorsCanceledEvaluationContext(t *testing.T) {
     hostContext, cancel := context.WithCancel(context.Background())
     cancel()
-    evaluationContext := NewEvaluationContext(hostContext)
+    evaluationContext := NewEvaluationContextWithContext(hostContext)
     called := false
     legacy := &NativeFunction{Name: "legacy", Implementation: func([]Value) (Value, error) { called = true; return NumberFromInt64(1), nil }}
     if _, err := legacy.Invoke(nil, evaluationContext); !errors.Is(err, context.Canceled) { t.Fatalf("legacy invoke error = %v, want context.Canceled", err) }
@@ -825,7 +825,7 @@ func TestNativeInvocationDoesNotPublishResultAfterCancellation(t *testing.T) {
 	for _, mode := range []string{"eager", "lazy"} {
 		t.Run(mode, func(t *testing.T) {
 			hostContext, cancel := context.WithCancel(context.Background())
-			evaluationContext := NewEvaluationContext(hostContext)
+			evaluationContext := NewEvaluationContextWithContext(hostContext)
 			function := &NativeFunction{Name: "cancelDuringCall"}
 			if mode == "eager" {
 				function.Implementation = func([]Value) (Value, error) {
@@ -1194,8 +1194,8 @@ func TestThunkStaticTypeIsDetachedAndDoesNotForce(t *testing.T) {
 	if !ok || got.String() != "number" {
 		t.Fatalf("static type = %v, %v; want detached number type", got, ok)
 	}
-	if calls != 0 || thunk.State() != ThunkPending {
-		t.Fatalf("static type inspection forced thunk: calls=%d state=%v", calls, thunk.State())
+	if calls != 0 || thunk.Status() != ThunkPending {
+		t.Fatalf("static type inspection forced thunk: calls=%d state=%v", calls, thunk.Status())
 	}
 }
 

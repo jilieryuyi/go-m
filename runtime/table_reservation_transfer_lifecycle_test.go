@@ -9,7 +9,7 @@ import (
 
 // P10-1053: Transfer and Release must linearize on the reservation token.
 // Regardless of which operation wins, no context may retain the token's charge.
-func TestRetainedByteReservationConcurrentTransferAndRelease(t *testing.T) {
+func TestRetainedByteReservationConcurrentTransferAndReleaseUnrelatedCharges(t *testing.T) {
 	const rounds = 128
 	const owned = int64(96)
 	for round := 0; round < rounds; round++ {

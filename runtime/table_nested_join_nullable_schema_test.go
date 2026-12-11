@@ -84,10 +84,10 @@ func TestNestedJoinPreservesAlreadyNullableInputSchemaAcrossJoinKinds(t *testing
 			if len(fields) != 2 || fields[0].Name != "key" || fields[1].Name != "rightPayload" {
 				t.Fatalf("nested row fields = %#v; want key, rightPayload", fields)
 			}
-			if fields[0].Type == nil || fields[0].Type.String() != nullableNumber.String() || !fields[0].Optional {
+			if fields[0].Type.String() != nullableNumber.String() || !fields[0].Optional {
 				t.Fatalf("nested key metadata = %#v; want nullable + optional", fields[0])
 			}
-			if fields[1].Type == nil || fields[1].Type.String() != nullableText.String() || !fields[1].Optional {
+			if fields[1].Type.String() != nullableText.String() || !fields[1].Optional {
 				t.Fatalf("nested payload metadata = %#v; want nullable + optional", fields[1])
 			}
 		})

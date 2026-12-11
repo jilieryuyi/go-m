@@ -1192,13 +1192,6 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 	}
 }
 
-func closeCounts(iterators []*lifecycleTestIterator) []int {
-	counts := make([]int, len(iterators))
-	for i, iterator := range iterators { counts[i] = iterator.closeCalls }
-	return counts
-}
-
-
 func TestLazyOperatorPropagatesUpstreamCloseFailure(t *testing.T) {
 	closeErr := errors.New("upstream close failed")
 	row := mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})
@@ -2144,11 +2137,7 @@ func TestValidatingIteratorCloseDetachesSourceAndSchema(t *testing.T) {
 func TestTransformIteratorCloseDetachesSourceAndCallback(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	source := &countingTableIterator{rows: []Value{row}}
-	transform := FunctionValue(&NativeFunction{
-		Name: "RetainedTransform",
-		Parameters: []NativeParameter{{Name: "row"}},
-		Implementation: func([]Value) (Value, error) { return NullValue(), nil },
-	})
+	transform := func(Value, *EvaluationContext) (Value, error) { return NullValue(), nil }
 	iterator := &transformTableIterator{inner: source, transform: transform}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
@@ -3175,9 +3164,9 @@ func TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer(t *testi
 
 func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTransfer(t *testing.T) {
 	rows := []Value{
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "ignored", Value: StringValue("a")}),
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "ignored", Value: StringValue("b")}),
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "ignored", Value: StringValue("c")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "ignored", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "ignored", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "ignored", Value: TextValue("c")}),
 	}
 	source := &lifecycleTestIterator{rows: rows}
 	cancelContext, cancel := context.WithCancel(context.Background())
@@ -4119,7 +4108,7 @@ func TestTableToRecordsReleasesTableAfterEOF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := list.listGenerator
+	state := list.listGenerator.records
 	if state == nil {
 		t.Fatal("ToRecords did not create a lazy list generator")
 	}
@@ -4161,7 +4150,7 @@ func TestTableToRecordsRetainsTableAcrossTransientFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := list.listGenerator
+	state := list.listGenerator.records
 	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, transientErr) {
 		t.Fatalf("first item = (ok=%v, err=%v), want transient failure", ok, err)
 	}
@@ -4198,7 +4187,7 @@ func TestTableToRecordsReleasesTableAfterTerminalFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := list.listGenerator
+	state := list.listGenerator.records
 	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, terminalErr) {
 		t.Fatalf("item = (ok=%v, err=%v), want terminal failure", ok, err)
 	}
@@ -4225,7 +4214,7 @@ func TestTableToRecordsCloseFailureMakesAdapterTerminalAndReleasesTable(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := list.listGenerator
+	state := list.listGenerator.records
 	_, ok, gotErr := state.next(NewEvaluationContext(), 0)
 	if ok || !errors.Is(gotErr, terminalErr) || !errors.Is(gotErr, closeErr) {
 		t.Fatalf("item = (ok=%v, err=%v), want read and close errors", ok, gotErr)
@@ -4273,8 +4262,12 @@ func TestTableToRecordsRetriesTransientFailureWhileReplayingCachedPrefix(t *test
 		factoryCalls++
 		switch factoryCalls {
 		case 1:
-			return &toRecordsSequenceIterator{rows: []Value{first}}, nil
+			// Publish the first row, then fail transiently while acquiring the
+			// next one so the adapter drops the traversal but keeps the index.
+			return &toRecordsSequenceIterator{rows: []Value{first}, failAt: 2, failErr: transientErr}, nil
 		case 2:
+			// The reopened traversal fails transiently while replaying the
+			// already-published prefix.
 			replayFailure = &toRecordsSequenceIterator{failAt: 1, failErr: transientErr}
 			return replayFailure, nil
 		default:
@@ -4288,13 +4281,20 @@ func TestTableToRecordsRetriesTransientFailureWhileReplayingCachedPrefix(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := list.listGenerator
+	state := list.listGenerator.records
 	value, ok, err := state.next(NewEvaluationContext(), 0)
 	if err != nil || !ok {
 		t.Fatalf("first item = (ok=%v, err=%v)", ok, err)
 	}
 	if id, found := value.Field("id"); !found || id.String() != "1" {
 		t.Fatalf("first item id = %v, found=%v; want 1", id, found)
+	}
+
+	if _, ok, err := state.next(NewEvaluationContext(), 1); ok || !errors.Is(err, transientErr) {
+		t.Fatalf("next row attempt = (ok=%v, err=%v), want transient failure", ok, err)
+	}
+	if state.closed || state.table == nil || state.iterator != nil || state.index != 1 {
+		t.Fatal("transient failure must retain table and committed list index while dropping failed iterator")
 	}
 
 	if _, ok, err := state.next(NewEvaluationContext(), 1); ok || !errors.Is(err, transientErr) {
@@ -4337,7 +4337,7 @@ func TestTableToRecordsRetriesTransientIteratorFactoryFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := list.listGenerator
+	state := list.listGenerator.records
 	if _, ok, err := state.next(NewEvaluationContext(), 0); ok || !errors.Is(err, transientErr) {
 		t.Fatalf("first factory attempt = (ok=%v, err=%v), want transient factory failure", ok, err)
 	}

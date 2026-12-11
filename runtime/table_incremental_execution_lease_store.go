@@ -373,8 +373,7 @@ func (s *FileTableIncrementalTaskLeaseStore) writeRecord(record TableIncremental
 	if err := os.Rename(temp, path); err != nil { return fmt.Errorf("replace task lease record: %w", err) }
 	dir, err := os.Open(filepath.Dir(path))
 	if err != nil { return fmt.Errorf("open task lease directory: %w", err) }
-	defer dir.Close()
-	if err := dir.Sync(); err != nil { return fmt.Errorf("sync task lease directory: %w", err) }
+	if err := syncOpenedDirectory(dir); err != nil { return fmt.Errorf("sync task lease directory: %w", err) }
 	return nil
 }
 

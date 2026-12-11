@@ -25,12 +25,12 @@ func TestStandardLibraryRegistersSingleListRangeImplementation(t *testing.T) {
 	}
 
 	ctx := NewEvaluationContext()
-	result, err := function.Invoke([]Value{
+	result := function.Call([]Value{
 		ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
 		NumberFromInt64(-2),
-	}, ctx)
-	if err != nil {
-		t.Fatalf("invoke List.Range with negative offset: %v", err)
+	})
+	if callErr, isErr := result.Error(); isErr {
+		t.Fatalf("invoke List.Range with negative offset: %s", callErr.Message)
 	}
 	items, err := result.ListWithContext(ctx)
 	if err != nil {

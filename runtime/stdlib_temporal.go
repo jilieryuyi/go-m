@@ -7,34 +7,107 @@ import (
 	"time"
 )
 
-func temporalFormatLayout(format string, kind TemporalKind) (string, []string) {
+// Placeholder markers must survive time.Format unchanged. Go's layout engine
+// reacts to digits and to a few letter sequences ("Jan", "Mon", "PM", "-07"),
+// so markers are made of control bytes, which Format copies verbatim.
+const (
+	temporalMarkerStart byte = 0x01
+	temporalMarkerEnd   byte = 0x02
+)
+
+func temporalMarker(code byte) string {
+	return string([]byte{temporalMarkerStart, code, temporalMarkerEnd})
+}
+
+// temporalLiteralMarker encodes the literal index with a run of 0x21 bytes so
+// that no marker is a prefix of another, keeping the restoration order-free.
+func temporalLiteralMarker(index int) string {
+	return string(temporalMarkerStart) + strings.Repeat("\x21", index+1) + string(temporalMarkerEnd)
+}
+
+// temporalFractionMarkerAt is the index-encoded placeholder for a fractional
+// second directive. Its payload byte differs from the literal payload so the
+// two families never overlap.
+func temporalFractionMarkerAt(index int) string {
+	return string(temporalMarkerStart) + strings.Repeat("\x1a", index+1) + string(temporalMarkerEnd)
+}
+
+// temporalFraction describes a "F"/"FFFFFFF" (optional digits) or "f"/"fffffff"
+// (fixed digits) fractional second directive. Go's own 9/0 directives cannot
+// express it: Go always drops every digit of a zero "999" fraction and keeps
+// the separator of a "000" one, while these directives drop trailing zeros and
+// remove an unquoted separator only when nothing remains.
+type temporalFraction struct {
+	digits    int    // number of fractional digits requested
+	optional  bool   // F drops trailing zeros, f keeps them
+	separator string // separator emitted in front of non-empty digits
+}
+
+func (f temporalFraction) render(t time.Time) string {
+	digits := fmt.Sprintf("%09d", t.Nanosecond())
+	if f.digits <= len(digits) {
+		digits = digits[:f.digits]
+	} else {
+		digits += strings.Repeat("0", f.digits-len(digits))
+	}
+	if f.optional {
+		digits = strings.TrimRight(digits, "0")
+	}
+	if digits == "" {
+		return ""
+	}
+	return f.separator + digits
+}
+
+var (
+	temporalMarkerYear       = temporalMarker(0x10)
+	temporalMarkerHour24     = temporalMarker(0x11)
+	temporalMarkerHour12     = temporalMarker(0x12)
+	temporalMarkerZoneKind   = temporalMarker(0x13)
+	temporalMarkerAMPM       = temporalMarker(0x14)
+	temporalMarkerDesignator = temporalMarker(0x15)
+	temporalMarkerMonthFull  = temporalMarker(0x16)
+	temporalMarkerMonthShort = temporalMarker(0x17)
+	temporalMarkerDayFull    = temporalMarker(0x18)
+	temporalMarkerDayShort   = temporalMarker(0x19)
+)
+
+func temporalFormatLayout(format string, kind TemporalKind) (string, []string, []temporalFraction) {
+	// A doubled backslash is the escaped representation of the escape character
+	// itself, so it collapses to one before the single-character escapes are
+	// consumed; otherwise "\\M" would emit a stray backslash and re-tokenize the M.
+	format = strings.ReplaceAll(format, `\\`, `\`)
 	var b strings.Builder
 	literals := make([]string, 0)
+	fractions := make([]temporalFraction, 0)
+	pendingSeparator := ""
 	literal := func(value string) {
-		marker := fmt.Sprintf("\x01LITERAL%d\x02", len(literals))
+		b.WriteString(temporalLiteralMarker(len(literals)))
 		literals = append(literals, value)
-		b.WriteString(marker)
+		pendingSeparator = ""
 	}
 	tokens := []struct{ token, layout string }{
-		{"yyyy", "2006"}, {"yyy", "2006"}, {"yy", "06"}, {"y", "\x01YEAR\x02"},
-		{"MMMM", "\x01MONTHFULL\x02"}, {"MMM", "\x01MONTHSHORT\x02"}, {"MM", "01"}, {"M", "1"},
-		{"dddd", "\x01DAYFULL\x02"}, {"ddd", "\x01DAYSHORT\x02"}, {"dd", "02"}, {"d", "2"},
-		{"HH", "15"}, {"H", "\x01HOUR24\x02"}, {"hh", "03"}, {"h", "\x01HOUR12\x02"},
-		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"}, {"tt", "\x01AMPM\x02"}, {"t", "\x01DESIGNATOR\x02"},
-		{"fffffff", "0000000"}, {"ffffff", "000000"}, {"fffff", "00000"}, {"ffff", "0000"}, {"fff", "000"}, {"ff", "00"}, {"f", "0"},
-		{"FFFFFFF", "9999999"}, {"FFFFFF", "999999"}, {"FFFFF", "99999"}, {"FFFF", "9999"}, {"FFF", "999"}, {"FF", "99"}, {"F", "9"},
-		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", "\x01ZONEKIND\x02"},
+		{"yyyy", "2006"}, {"yyy", "2006"}, {"yy", "06"}, {"y", temporalMarkerYear},
+		{"MMMM", temporalMarkerMonthFull}, {"MMM", temporalMarkerMonthShort}, {"MM", "01"}, {"M", "1"},
+		{"dddd", temporalMarkerDayFull}, {"ddd", temporalMarkerDayShort}, {"dd", "02"}, {"d", "2"},
+		{"HH", "15"}, {"H", temporalMarkerHour24}, {"hh", "03"}, {"h", temporalMarkerHour12},
+		{"mm", "04"}, {"m", "4"}, {"ss", "05"}, {"s", "5"}, {"tt", temporalMarkerAMPM}, {"t", temporalMarkerDesignator},
+		{"zzz", "-07:00"}, {"zz", "-07"}, {"z", "-7"}, {"K", temporalMarkerZoneKind},
+	}
+	fractionToken := func(rest string) (int, bool, bool) {
+		for size := 7; size >= 1; size-- {
+			if len(rest) < size {
+				continue
+			}
+			run := true
+			for k := 0; k < size; k++ {
+				if rest[k] != 'F' && rest[k] != 'f' { run = false; break }
+			}
+			if run { return size, rest[0] == 'F', true }
+		}
+		return 0, false, false
 	}
 	for i := 0; i < len(format); {
-		// A decimal point immediately followed by optional fractional-second
-		// digits belongs to Go's fractional layout directive. Keeping it in the
-		// layout lets time.Format omit the decimal point when every F digit is
-			// absent; treating it as an ordinary literal would leave a dangling dot.
-		if format[i] == '.' && i+1 < len(format) && format[i+1] == 'F' {
-			b.WriteByte('.')
-			i++
-			continue
-		}
 		if format[i] == '\\' {
 			i++
 			if i < len(format) { literal(format[i:i+1]); i++ } else { literal("\\") }
@@ -55,6 +128,19 @@ func temporalFormatLayout(format string, kind TemporalKind) (string, []string) {
 			literal(quoted.String())
 			continue
 		}
+		if size, optional, ok := fractionToken(format[i:]); ok {
+			b.WriteString(temporalFractionMarkerAt(len(fractions)))
+			fractions = append(fractions, temporalFraction{digits: size, optional: optional, separator: pendingSeparator})
+			pendingSeparator = ""
+			i += size
+			continue
+		}
+		if format[i] == '.' && i+1 < len(format) && (format[i+1] == 'F' || format[i+1] == 'f') {
+			pendingSeparator = "."
+			i++
+			continue
+		}
+		pendingSeparator = ""
 		matched := false
 		for _, item := range tokens {
 			if strings.HasPrefix(format[i:], item.token) {
@@ -67,7 +153,7 @@ func temporalFormatLayout(format string, kind TemporalKind) (string, []string) {
 		}
 		if !matched { literal(format[i:i+1]); i++ }
 	}
-	return b.String(), literals
+	return b.String(), literals, fractions
 }
 
 func temporalFormatNameTokens(t time.Time, culture string) (string, string, string, string) {
@@ -154,6 +240,12 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 		if standard, ok := temporalStandardFormat(t, value.Kind(), format, culture); ok {
 			return standard, nil
 		}
+		// A recognised standard specifier that cannot represent this kind is
+		// rejected instead of silently falling through to custom token parsing,
+		// which would append fields the value does not carry.
+		if strings.ContainsAny(format, "dDtTgGMmyY") {
+			return "", fmt.Errorf("%w: standard format %q is not valid for this temporal kind", ErrTypeMismatch, format)
+		}
 		switch format {
 		case "O", "o":
 			switch value.Kind() {
@@ -189,19 +281,26 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 		}
 		return value.String(), nil
 	}
-	layout, literals := temporalFormatLayout(format, value.Kind())
+	layout, literals, fractions := temporalFormatLayout(format, value.Kind())
 	formatted := t.Format(layout)
-	formatted = strings.ReplaceAll(formatted, "\x01HOUR24\x02", fmt.Sprintf("%d", t.Hour()))
+	// Go drops the decimal point of a ".999"-style directive when every
+	// fractional digit is zero, and Power Query keeps the digits of an explicit
+	// fraction while only dropping an unquoted separator. Fractions are therefore
+	// rendered separately and substituted back after the layout is formatted.
+	for i, fraction := range fractions {
+		formatted = strings.ReplaceAll(formatted, temporalFractionMarkerAt(i), fraction.render(t))
+	}
+	formatted = strings.ReplaceAll(formatted, temporalMarkerHour24, fmt.Sprintf("%d", t.Hour()))
 	hour12 := t.Hour() % 12
 	if hour12 == 0 { hour12 = 12 }
-	formatted = strings.ReplaceAll(formatted, "\x01HOUR12\x02", fmt.Sprintf("%d", hour12))
-	formatted = strings.ReplaceAll(formatted, "\x01YEAR\x02", fmt.Sprintf("%d", t.Year()))
+	formatted = strings.ReplaceAll(formatted, temporalMarkerHour12, fmt.Sprintf("%d", hour12))
+	formatted = strings.ReplaceAll(formatted, temporalMarkerYear, fmt.Sprintf("%d", t.Year()))
 	zoneKind := ""
 	if value.Kind() == TemporalDateTimeZone {
 		_, offset := t.Zone()
 		if offset == 0 { zoneKind = "Z" } else { zoneKind = t.Format("-07:00") }
 	}
-	formatted = strings.ReplaceAll(formatted, "\x01ZONEKIND\x02", zoneKind)
+	formatted = strings.ReplaceAll(formatted, temporalMarkerZoneKind, zoneKind)
 	am, pm := "AM", "PM"
 	normalizedCulture := strings.ToLower(strings.ReplaceAll(culture, "_", "-"))
 	switch normalizedCulture {
@@ -210,15 +309,15 @@ func formatTemporal(value Temporal, format, culture string) (string, error) {
 	}
 	designator := pm
 	if t.Hour() < 12 { designator = am }
-	formatted = strings.ReplaceAll(formatted, "\x01AMPM\x02", designator)
-	formatted = strings.ReplaceAll(formatted, "\x01DESIGNATOR\x02", string([]rune(designator)[0]))
+	formatted = strings.ReplaceAll(formatted, temporalMarkerAMPM, designator)
+	formatted = strings.ReplaceAll(formatted, temporalMarkerDesignator, string([]rune(designator)[0]))
 	monthFull, monthShort, dayFull, dayShort := temporalFormatNameTokens(t, culture)
-	formatted = strings.ReplaceAll(formatted, "\x01MONTHFULL\x02", monthFull)
-	formatted = strings.ReplaceAll(formatted, "\x01MONTHSHORT\x02", monthShort)
-	formatted = strings.ReplaceAll(formatted, "\x01DAYFULL\x02", dayFull)
-	formatted = strings.ReplaceAll(formatted, "\x01DAYSHORT\x02", dayShort)
+	formatted = strings.ReplaceAll(formatted, temporalMarkerMonthFull, monthFull)
+	formatted = strings.ReplaceAll(formatted, temporalMarkerMonthShort, monthShort)
+	formatted = strings.ReplaceAll(formatted, temporalMarkerDayFull, dayFull)
+	formatted = strings.ReplaceAll(formatted, temporalMarkerDayShort, dayShort)
 	for i, literal := range literals {
-		formatted = strings.ReplaceAll(formatted, fmt.Sprintf("\x01LITERAL%d\x02", i), literal)
+		formatted = strings.ReplaceAll(formatted, temporalLiteralMarker(i), literal)
 	}
 	return formatted, nil
 }

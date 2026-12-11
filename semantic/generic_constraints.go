@@ -491,6 +491,13 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 	delete(s.componentGraphEdgeRefCount, edge)
 	delete(s.componentGraphEdgeSet, edge)
 
+	if !s.relationTouchesVariable(sub) || !s.relationTouchesVariable(super) {
+		// A vertex that no longer participates in any relation disappears from
+		// the graph, which changes the component set.
+		s.invalidateComponentGraphCache()
+		return
+	}
+
 	graph := &s.componentGraphCache
 	filtered := graph.Edges[:0]
 	for _, existing := range graph.Edges {
@@ -499,17 +506,13 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 		}
 	}
 	graph.Edges = filtered
+	s.componentGraphAdjacency = genericComponentAdjacency(len(graph.Components), graph.Edges)
 
-	// Removing a DAG edge cannot invalidate an existing topological order.
-	// Update only the source adjacency list; positions remain valid.
-	neighbors := s.componentGraphAdjacency[from]
-	for index, neighbor := range neighbors {
-		if neighbor == to {
-			neighbors = append(neighbors[:index], neighbors[index+1:]...)
-			break
-		}
-	}
-	s.componentGraphAdjacency[from] = neighbors
+	// Removing a DAG edge cannot create a cycle, but the canonical min-index
+	// order of the remaining graph may differ, so refresh it to keep the
+	// incremental cache identical to a full rebuild.
+	graph.TopologicalOrder = genericComponentTopologicalOrder(len(graph.Components), graph.Edges)
+	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
 }
 

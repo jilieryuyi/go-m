@@ -1301,7 +1301,7 @@ func TestMSourceSelectRowsGroupPipelineResumesCanceledPredicate(t *testing.T) {
 			if predicateCalls == 1 {
 				cancel()
 			}
-			department, found := args[0].Field("department")
+			_, found := args[0].Field("department")
 			if !found {
 				return Value{}, errors.New("source row is missing department")
 			}

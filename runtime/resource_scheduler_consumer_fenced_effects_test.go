@@ -14,10 +14,10 @@ func TestFencedEffectStoreRejectsStaleOwnerAfterHandoff(t *testing.T) {
 	old:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"old",TaskID:"t",AssignmentEpoch:1,MemberGeneration:1,LeaseGeneration:1}
 	current:=ResourceRecoveryTaskConsumerOwnershipToken{GroupID:"g",ConsumerID:"new",TaskID:"t",AssignmentEpoch:2,MemberGeneration:1,LeaseGeneration:1}
 	if err:=store.ActivateOwnership(ctx,old); err!=nil { t.Fatal(err) }
-	if err:=store.CommitFenced(ctx,old,"before","old-result"); err!=nil { t.Fatal(err) }
+	if err:=store.CommitFenced(ctx,old,"before",[]byte("old-result")); err!=nil { t.Fatal(err) }
 	if err:=store.ActivateOwnership(ctx,current); err!=nil { t.Fatal(err) }
-	if err:=store.CommitFenced(ctx,old,"late","stale-result"); err==nil { t.Fatal("old owner committed after handoff") }
-	if err:=store.CommitFenced(ctx,current,"after","new-result"); err!=nil { t.Fatal(err) }
+	if err:=store.CommitFenced(ctx,old,"late",[]byte("stale-result")); err==nil { t.Fatal("old owner committed after handoff") }
+	if err:=store.CommitFenced(ctx,current,"after",[]byte("new-result")); err!=nil { t.Fatal(err) }
 	if _,ok:=store.GetEffect("g","t","late"); ok { t.Fatal("stale result was persisted") }
 	got,ok:=store.GetEffect("g","t","after")
 	if !ok || string(got.Payload)!="new-result" || got.ConsumerID!="new" { t.Fatalf("unexpected current result: %+v, exists=%v",got,ok) }
@@ -50,7 +50,7 @@ func TestFencedEffectStoreOwnershipActivationIsMonotonic(t *testing.T) {
 	if err:=store.ActivateOwnership(ctx,differentOwner); err==nil { t.Fatal("different owner activated in same epoch") }
 	newLease:=base; newLease.LeaseGeneration=8
 	if err:=store.ActivateOwnership(ctx,newLease); err!=nil { t.Fatalf("newer lease generation rejected: %v",err) }
-	if err:=store.CommitFenced(ctx,base,"stale","old"); err==nil { t.Fatal("old lease token committed after lease generation advanced") }
+	if err:=store.CommitFenced(ctx,base,"stale",[]byte("old")); err==nil { t.Fatal("old lease token committed after lease generation advanced") }
 }
 
 func TestFencedEffectStoreConcurrentOldAndNewConsumer(t *testing.T) {

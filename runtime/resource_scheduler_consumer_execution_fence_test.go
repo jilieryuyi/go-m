@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,17 @@ func (s fencedExecutionGroupSnapshotStore) Load(ctx context.Context, groupID str
 		return ResourceRecoveryTaskConsumerGroupState{}, false, nil
 	}
 	return cloneResourceRecoveryTaskConsumerGroupState(s.state), true, nil
+}
+
+func (s fencedExecutionGroupSnapshotStore) CompareAndSwap(ctx context.Context, expectedRevision uint64, next ResourceRecoveryTaskConsumerGroupState) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if expectedRevision != s.state.Revision {
+		return fmt.Errorf("consumer group revision conflict: expected %d, actual %d", expectedRevision, s.state.Revision)
+	}
+	s.state = cloneResourceRecoveryTaskConsumerGroupState(next)
+	return nil
 }
 
 type expireV2LeaseAtCommitBoundary struct {

@@ -803,7 +803,7 @@ func TestTableViewAndCombineContainUpstreamClosePanics(t *testing.T) {
 }
 
 
-func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures(t *testing.T) {
+func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay(t *testing.T) {
 	nestedFailure := errors.New("nested EOF close failed")
 	outerFailure := errors.New("outer cleanup close failed")
 	nested := &p8130CloseErrorIterator{closeErr: nestedFailure}
@@ -839,7 +839,7 @@ func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures(t *testing.T)
 }
 
 
-func TestMaterializeCloseFailureRollsBackSnapshotReservation(t *testing.T) {
+func TestMaterializeCloseErrorIteratorRollsBackSnapshotReservation(t *testing.T) {
 	closeFailure := errors.New("materialize source close failed")
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &p8130CloseErrorIterator{closeErr: closeFailure}, nil
@@ -908,7 +908,7 @@ func TestClosedTableIteratorsReplayCloseErrorsBeforeCancellation(t *testing.T) {
 		{"transform", func(inner TableRowIterator) TableRowIterator { return &transformTableIterator{inner: inner} }},
 		{"distinct", func(inner TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: inner} }},
 		{"project distinct", func(inner TableRowIterator) TableRowIterator {
-			return &projectDistinctTableIterator{inner: inner, distinct: &distinctTableIterator{}}
+			return &projectDistinctTableIterator{inner: inner, distinct: distinctTableIterator{}}
 		}},
 	}
 

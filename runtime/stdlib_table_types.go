@@ -116,6 +116,78 @@ func (t *Table) TransformColumnTypesWithCultureAndTemporalContextLazyWithContext
 	return result, nil
 }
 
+func tableTransformColumnTypes(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) < 2 {
+		return Value{}, fmt.Errorf("%w: Table.TransformColumnTypes requires a table and operations", ErrInvalidArity)
+	}
+	if args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.TransformColumnTypes: %w", ErrTypeMismatch)
+	}
+	table, _ := args[0].Table()
+	culture := ""
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		var ok bool
+		culture, ok = args[2].Text()
+		if !ok {
+			return Value{}, fmt.Errorf("Table.TransformColumnTypes culture must be text or null")
+		}
+	}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	// Cancellation must be observed before inspecting or snapshotting the
+	// caller-owned operation list. Otherwise a cancelled evaluation can still
+	// force a large lazy argument graph and consume its byte budget.
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	operationCount, err := args[1].ListLengthWithContext(ctx)
+	if err != nil {
+		return Value{}, fmt.Errorf("Table.TransformColumnTypes operations: %w", err)
+	}
+	if operationCount > int64(int(^uint(0)>>1)) {
+		return Value{}, ErrListTooLarge
+	}
+	if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumnTypes operations", operationCount, 64, int64(len(table.columns)), 96); err != nil {
+		return Value{}, err
+	}
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	items, err := args[1].ListWithContext(ctx)
+	if err != nil {
+		return Value{}, err
+	}
+	operations := make([]TableColumnTypeTransform, len(items))
+	for i, item := range items {
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, err
+		}
+		pairLength, pairErr := item.ListLengthWithContext(ctx)
+		if pairErr != nil || pairLength != 2 {
+			return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d must contain a column name and type", i)
+		}
+		if err := reserveTableColumnWorkspace(ctx, "Table.TransformColumnTypes operation pair", 1, 48); err != nil {
+			return Value{}, err
+		}
+		pair, pairErr := item.ListWithContext(ctx)
+		if pairErr != nil || len(pair) != 2 {
+			return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d must contain a column name and type", i)
+		}
+		name, nameOK := pair[0].Text()
+		typeInfo, typeOK := pair[1].TypeInfo()
+		if !nameOK || !typeOK {
+			return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d requires a text column name and type value", i)
+		}
+		operations[i] = TableColumnTypeTransform{Column: name, Type: typeInfo}
+	}
+	result, err := table.TransformColumnTypesWithCultureLazy(operations, culture)
+	if err != nil {
+		return Value{}, err
+	}
+	return TableValue(result), nil
+}
+
 func supportedColumnConversionType(target semantic.Type) bool {
 	// NullableType canonicalizes wrappers, but host callers can construct
 	// semantic.Type values directly. Unwrap iteratively to avoid stack growth

@@ -45,10 +45,10 @@ func TestDateTimeZoneEqualityAndOrderingUseInstants(t *testing.T) {
 
 func TestTemporalValuesMatchTheirPrimitiveMTypes(t *testing.T) {
 	cases := []struct{ temporal Temporal; typeName string }{
-		{mustTemporal(t, ParseDateText("2024-02-29", "invariant")), "date"},
-		{mustTemporal(t, ParseTimeText("12:34:56")), "time"},
-		{mustTemporal(t, ParseDateTimeText("2024-02-29T12:34:56", "invariant")), "datetime"},
-		{mustTemporal(t, ParseDateTimeZoneText("2024-02-29T12:34:56Z")), "datetimezone"},
+		{mustTemporal(t)(ParseDateText("2024-02-29", "invariant")), "date"},
+		{mustTemporal(t)(ParseTimeText("12:34:56")), "time"},
+		{mustTemporal(t)(ParseDateTimeText("2024-02-29T12:34:56", "invariant")), "datetime"},
+		{mustTemporal(t)(ParseDateTimeZoneText("2024-02-29T12:34:56Z")), "datetimezone"},
 	}
 	for _, test := range cases {
 		value, err := TemporalValue(test.temporal); if err != nil { t.Fatal(err) }
@@ -64,10 +64,10 @@ func TestTemporalValuesMatchTheirPrimitiveMTypes(t *testing.T) {
 
 func TestTemporalValueCodecRoundTripAllDomains(t *testing.T) {
 	values := []Temporal{
-		mustTemporal(t, ParseDateText("2024-02-29", "invariant")),
-		mustTemporal(t, ParseTimeText("23:59:58.123456789")),
-		mustTemporal(t, ParseDateTimeText("2024-03-01T12:30:45.123", "invariant")),
-		mustTemporal(t, ParseDateTimeZoneText("2024-03-01T12:30:45+08:00")),
+		mustTemporal(t)(ParseDateText("2024-02-29", "invariant")),
+		mustTemporal(t)(ParseTimeText("23:59:58.123456789")),
+		mustTemporal(t)(ParseDateTimeText("2024-03-01T12:30:45.123", "invariant")),
+		mustTemporal(t)(ParseDateTimeZoneText("2024-03-01T12:30:45+08:00")),
 	}
 	codec := NewValueCodec()
 	for _, original := range values {
@@ -82,8 +82,14 @@ func TestTemporalValueCodecRoundTripAllDomains(t *testing.T) {
 	}
 }
 
-func mustTemporal(t *testing.T, value Temporal, err error) Temporal {
-	t.Helper(); if err != nil { t.Fatal(err) }; return value
+func mustTemporal(t *testing.T) func(Temporal, error) Temporal {
+	t.Helper()
+	return func(value Temporal, err error) Temporal {
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
 }
 
 func TestTemporalStandardLibraryModules(t *testing.T) {

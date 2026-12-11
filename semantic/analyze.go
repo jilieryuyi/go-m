@@ -304,7 +304,7 @@ func visitType(typ ast.TypeExpr, visit func(*ast.SectionAccessExpr)) {
 // field names, selector names, or the section/member names in Section!Member.
 // Let bindings and function parameters are treated as lexical shadowing names.
 func visitBareIdentifiers(expr ast.Expr, inherited map[string]struct{}, visit func(*ast.Identifier)) {
-	if expr == nil {
+	if isNilSemanticNode(expr) {
 		return
 	}
 	switch node := expr.(type) {

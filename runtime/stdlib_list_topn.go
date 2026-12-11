@@ -5,8 +5,6 @@ import (
 	"sort"
 )
 
-type listRankedValue struct { item, key Value; index int64 }
-
 // listTopNValue implements the numeric, predicate and null countOrCondition
 // overloads. Numeric mode retains only N candidates; predicate mode must sort
 // the complete candidate set before evaluating its leading condition run.
@@ -95,12 +93,6 @@ func listIncludeNulls(value Value) (bool, error) {
 	include, ok := value.Logical()
 	if !ok { return false, fmt.Errorf("%w: expected nullable logical", ErrTypeMismatch) }
 	return include, nil
-}
-
-func compareListRankedValues(left, right listRankedValue, functionName string) (int, error) {
-	comparison, err := compareSortableValues(left.key, right.key)
-	if err != nil { return 0, fmt.Errorf("%s cannot compare items %d and %d: %w", functionName, left.index, right.index, err) }
-	return comparison, nil
 }
 
 func sortListRanked(values []listRankedValue, context *EvaluationContext, functionName string, greatest bool) error {

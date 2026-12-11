@@ -80,8 +80,8 @@ func TestTableViewDefersHandlersUntilFirstRowAndUsesConsumerContext(t *testing.T
 	iterator, err := view.Iterate()
 	if err != nil { t.Fatal(err) }
 	if accesses != 0 || reads != 0 { t.Fatalf("handlers ran during iterator creation: access=%d rows=%d", accesses, reads) }
-	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("Next: row=%v ok=%v err=%v", row, ok, err) }
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next: ok=%v err=%v", ok, err) }
 	if accesses != 1 || reads != 1 { t.Fatalf("handler calls access=%d rows=%d, want one each", accesses, reads) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
@@ -198,9 +198,9 @@ func TestTableViewCommitsOnAccessBeforeCancellation(t *testing.T) {
 		t.Fatalf("after canceled OnAccess: access=%d GetRows=%d, want 1/0", accessCalls, rowCalls)
 	}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
 	}
 	if accessCalls != 1 || rowCalls != 1 {
 		t.Fatalf("after retry: access=%d GetRows=%d, want 1/1", accessCalls, rowCalls)
@@ -240,9 +240,9 @@ func TestTableViewRetainsGetRowsResultBeforeCancellation(t *testing.T) {
 		t.Fatalf("GetRows calls after cancellation=%d, want 1", rowCalls)
 	}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
 	}
 	if rowCalls != 1 {
 		t.Fatalf("GetRows calls after retry=%d, want exactly 1", rowCalls)
@@ -411,9 +411,9 @@ func TestTableViewTypedClosureGetRowsCommitsBeforeCancellation(t *testing.T) {
 		t.Fatalf("GetRows calls after cancellation=%d, want 1", rowCalls)
 	}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
 	}
 	if rowCalls != 1 {
 		t.Fatalf("GetRows calls after retry=%d, want exactly 1", rowCalls)
@@ -1197,7 +1197,7 @@ func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
 			_, err = tableViewApplyJoin(left, right, []string{leftKey}, []string{rightKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
 			if err != stdcontext.Canceled { t.Fatalf("first OnJoin attempt error=%v, want context.Canceled", err) }
 			if attempts != 1 { t.Fatalf("attempts after cancellation=%d, want 1", attempts) }
-			result, err := tableViewApplyJoin(left, right, []string{otherKey}, []string{viewKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), fallback)
+			result, err := tableViewApplyJoin(left, right, []string{leftKey}, []string{rightKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), fallback)
 			if err != nil { t.Fatalf("retry OnJoin: %v", err) }
 			if result != expected { t.Fatal("retry did not publish the handler result") }
 			if attempts != 2 { t.Fatalf("OnJoin attempts=%d, want 2", attempts) }
@@ -1434,9 +1434,9 @@ func TestTableViewCanceledHandlerPanicRemainsRetryable(t *testing.T) {
 		t.Fatalf("GetRows attempts after canceled panic=%d, want 1", attempts)
 	}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
 	}
 	if attempts != 2 {
 		t.Fatalf("GetRows attempts after retry=%d, want 2", attempts)
@@ -1472,9 +1472,9 @@ func TestTableViewCanceledClosurePanicRemainsRetryable(t *testing.T) {
 	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
 	}
 	if attempts != 2 {
 		t.Fatalf("GetRows attempts=%d, want 2", attempts)
@@ -1512,9 +1512,9 @@ func TestTableViewCanceledMErrorRemainsRetryable(t *testing.T) {
 	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("retry Next row=%v ok=%v err=%v", row, ok, err)
+		t.Fatalf("retry Next ok=%v err=%v", ok, err)
 	}
 	if attempts != 2 {
 		t.Fatalf("GetRows attempts=%d, want 2", attempts)
@@ -1790,7 +1790,7 @@ func TestTableViewCommitsCompletedOnAccessBeforeCancellation(t *testing.T) {
 	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want cancellation", err)
 	}
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("retry Next ok=%v err=%v, want row", ok, err) }
 	if calls != 1 { t.Fatalf("OnAccess calls=%d, want exactly once", calls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
@@ -1817,7 +1817,7 @@ func TestTableViewRetainsCompletedGetRowsBeforeCancellation(t *testing.T) {
 	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want cancellation", err)
 	}
-	row, ok, err := iterator.Next(NewEvaluationContext())
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("retry Next ok=%v err=%v, want row", ok, err) }
 	if calls != 1 { t.Fatalf("GetRows calls=%d, want exactly once", calls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }

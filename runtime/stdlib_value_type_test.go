@@ -140,7 +140,7 @@ func TestValueMatchesTableRowCountsTowardTypeCheckDepth(t *testing.T) {
 			Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
 		}},
 	}
-	_, err = valueMatchesTableTypeAtDepth(TableValue(table), expectedRow, NewEvaluationContext(), maxValueTypeCheckDepth)
+	_, err = valueMatchesTableTypeAtDepth(TableValue(table), expectedRow, NewEvaluationContext(), maxValueTypeCheckDepth, false)
 	if !errors.Is(err, ErrValueTypeCheckDepthLimit) {
 		t.Fatalf("table row depth error = %v, want ErrValueTypeCheckDepthLimit", err)
 	}

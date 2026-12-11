@@ -88,15 +88,16 @@ func (p *Parser) ParseProgram() *ast.Program {
 func (p *Parser) parseSectionDocument(start token.Position) *ast.Program {
 	program := &ast.Program{}
 	end := start
-	seenSections := make(map[string]struct{})
 	for p.current().Kind != token.EOF {
 		if p.current().Kind != token.Section && !p.literalAttributesFollowedBy(token.Section) {
 			p.report(p.current(), "expected section declaration")
 			p.synchronizeSection()
 			continue
 		}
+		// Duplicate section names are a semantic diagnostic: the parser keeps
+		// every declaration so the semantic model can report the collision and
+		// still resolve references against the first declaration.
 		section := p.parseSection()
-		p.reportDuplicateIdentifier(section.Name, seenSections, "section")
 		program.Sections = append(program.Sections, section)
 		end = section.GetSpan().End
 	}
@@ -115,14 +116,14 @@ func (p *Parser) parseSection() *ast.Section {
 	semicolon := p.expect(token.Semicolon, "expected ';' after section name")
 	end := semicolon.End
 	section := &ast.Section{Attributes: attributes, Name: name}
-	seenMembers := make(map[string]struct{})
 
 	for p.current().Kind != token.EOF && p.current().Kind != token.Section &&
 		!p.literalAttributesFollowedBy(token.Section) {
 		before := p.index
 		member := p.parseSectionMember()
 		if member != nil {
-			p.reportDuplicateIdentifier(member.Name, seenMembers, "section member")
+			// Duplicate member names inside one section are a semantic
+			// diagnostic, matching duplicate section names.
 			section.Members = append(section.Members, member)
 			end = member.GetSpan().End
 		}

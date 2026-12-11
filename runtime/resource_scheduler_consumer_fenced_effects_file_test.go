@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,7 +59,7 @@ func TestFileFencedEffectStoreUsesPrivateFilePermissions(t *testing.T) {
 	if err:=store.ActivateOwnership(ctx,token); err!=nil { t.Fatal(err) }
 	info,err:=os.Stat(path)
 	if err!=nil { t.Fatal(err) }
-	if info.Mode().Perm()!=0600 { t.Fatalf("file permissions=%o, want 600",info.Mode().Perm()) }
+	if hostEnforcesPosixFileModes() && info.Mode().Perm()!=0600 { t.Fatalf("file permissions=%o, want 600",info.Mode().Perm()) }
 }
 
 

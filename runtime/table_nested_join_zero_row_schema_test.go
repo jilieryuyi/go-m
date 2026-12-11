@@ -218,7 +218,7 @@ func TestNestedJoinPreservesDuplicateMatchOrderAndIndependentNestedTables(t *tes
 		nestedValue, found, fieldErr := outer.FieldWithContext("matches", NewEvaluationContext())
 		if fieldErr != nil || !found { t.Fatalf("outer row %d matches found=%v err=%v", outerIndex, found, fieldErr) }
 		nested, ok := nestedValue.Table()
-		if !ok { t.Fatalf("outer row %d matches kind=%s, want table", outerIndex, nestedValue.Kind()) }
+		if !ok { t.Fatalf("outer row %d matches kind=%d, want table", outerIndex, nestedValue.Kind()) }
 		if nested.RowCount() != 3 { t.Fatalf("outer row %d nested rows=%d, want 3", outerIndex, nested.RowCount()) }
 		want := []string{"first", "second", "third"}
 		for i, row := range nested.Rows() {

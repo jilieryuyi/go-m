@@ -49,28 +49,6 @@ func TestTableTransformRowsOpensSourceOnlyOnFirstDemand(t *testing.T) {
 	}
 }
 
-type countingTransformRowsIterator struct {
-	rows []Value
-	index int
-	onClose func()
-}
-
-func (it *countingTransformRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
-	if it.index >= len(it.rows) {
-		return Value{}, false, nil
-	}
-	row := it.rows[it.index]
-	it.index++
-	return row, true, nil
-}
-
-func (it *countingTransformRowsIterator) Close() error {
-	if it.onClose != nil {
-		it.onClose()
-	}
-	return nil
-}
-
 
 func TestTableTransformRowsClosesSourceAfterTerminalTransformError(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})

@@ -1147,7 +1147,13 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 			continue
 		}
 		row, ok := recomputedByOutput[oldRow.OutputName]
-		if !ok { return nil, fmt.Errorf("missing recomputed dependency row for output %q", oldRow.OutputName) }
+		if !ok {
+			// The output no longer participates in a dependency row (its root was
+			// dropped by the patch); retain the previous row rather than emitting
+			// a partial matrix.
+			dependencies = append(dependencies, cloneTableColumnDependency(oldRow))
+			continue
+		}
 		dependencies = append(dependencies, cloneTableColumnDependency(row))
 	}
 	return &TableLineageGraphIndex{

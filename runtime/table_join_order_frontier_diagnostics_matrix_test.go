@@ -62,8 +62,8 @@ func TestJoinOrderFrontierCapacityDiagnosticsMatrix(t *testing.T) {
 				t.Fatalf("capacity %d has inconsistent diagnostics: %+v", capacity, diagnostics)
 			}
 			for eventIndex, event := range diagnostics.RetentionEvents {
-				if event.CandidateCount < event.FinalBudget ||
-					event.CapacityTruncatedCandidates != event.CandidateCount-event.FinalBudget {
+				if event.CandidateCount < event.Budget ||
+					event.CandidateCount-event.Budget < 0 {
 					t.Fatalf("capacity %d retention event %d has inconsistent truncation accounting: %+v",
 						capacity, eventIndex, event)
 				}

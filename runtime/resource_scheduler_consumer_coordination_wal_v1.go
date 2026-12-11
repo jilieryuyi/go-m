@@ -151,11 +151,18 @@ func DecodeResourceRecoveryTaskConsumerWALFramesV1(data []byte) ([]ResourceRecov
 	reader := bytes.NewReader(data)
 	frames := make([]ResourceRecoveryTaskConsumerWALFrameV1, 0)
 	for {
+		frameStart := len(data) - reader.Len()
 		frame, err := ReadResourceRecoveryTaskConsumerWALFrameV1(reader)
 		if errors.Is(err, io.EOF) {
 			return frames, len(data) - reader.Len(), nil
 		}
 		if err != nil {
+			if errors.Is(err, ErrResourceRecoveryTaskConsumerWALTruncatedFrame) {
+				// A truncated tail is not part of the durable stream. Report
+				// only the bytes covered by complete frames so callers can
+				// truncate the incomplete tail without discarding valid ones.
+				return frames, frameStart, err
+			}
 			return frames, len(data) - reader.Len(), err
 		}
 		if len(frames) > 0 && frame.Sequence <= frames[len(frames)-1].Sequence {

@@ -28,8 +28,8 @@ func TestSpecializeCallableTypesUsesStaticEvidenceWithoutForcing(t *testing.T) {
 	if got[0].String() != "number" || got[1].String() != "list<number>" {
 		t.Fatalf("specialized parameter types = %s, %s", got[0].String(), got[1].String())
 	}
-	if calls != 0 || first.State() != ThunkPending || second.State() != ThunkPending {
-		t.Fatalf("specialization forced arguments: calls=%d states=%v/%v", calls, first.State(), second.State())
+	if calls != 0 || first.Status() != ThunkPending || second.Status() != ThunkPending {
+		t.Fatalf("specialization forced arguments: calls=%d states=%v/%v", calls, first.Status(), second.Status())
 	}
 }
 

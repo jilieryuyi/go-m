@@ -1503,7 +1503,7 @@ func TestGenericSignaturePropagatesDeclaredUpperRelationSourceLocations(t *testi
 
 func TestGenericSignatureStructuralConflictReportsOriginatingBoundLocation(t *testing.T) {
 	u := Type{Kind: TypeVariable, Name: "U"}
-	t := Type{Kind: TypeVariable, Name: "T"}
+	tVar := Type{Kind: TypeVariable, Name: "T"}
 	list := func(item Type) Type {
 		return Type{Kind: TypeList, Item: typePointer(item)}
 	}
@@ -1518,7 +1518,7 @@ func TestGenericSignatureStructuralConflictReportsOriginatingBoundLocation(t *te
 			{Name: "U"},
 		},
 		Function: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
-			{Name: "items", Type: t},
+			{Name: "items", Type: tVar},
 			{Name: "value", Type: u},
 		}, Return: typePointer(primitive("boolean"))},
 	}

@@ -159,7 +159,7 @@ func TestRetainedByteReservationReserveAndTransferShareOneOwner(t *testing.T) {
 }
 
 
-func TestRetainedByteReservationConcurrentTransfersKeepSingleOwner(t *testing.T) {
+func TestRetainedByteReservationConcurrentTransfersSingleOwnerRounds(t *testing.T) {
 	const rounds = 128
 	for round := 0; round < rounds; round++ {
 		origin := NewEvaluationContextWithLimits(nil, 10, 512)

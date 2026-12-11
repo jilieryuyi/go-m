@@ -596,7 +596,7 @@ func BenchmarkJoinOrderPredicatePairIndexAmortized(b *testing.B) {
 								result[:0], expansion.candidate, expansion.prefix, adjacent, predicates)
 						}
 					}
-					joinOrderPredicateCollectionBenchmarkSink = result
+					joinOrderPredicateCollectionRawBenchmarkSink = result
 				})
 				b.Run(name+"/csr_build_once", func(b *testing.B) {
 					result := make([]int, 0, len(predicates))
@@ -610,14 +610,14 @@ func BenchmarkJoinOrderPredicatePairIndexAmortized(b *testing.B) {
 						}
 						joinOrderPredicatePairIndexBenchmarkSink = index
 					}
-					joinOrderPredicateCollectionBenchmarkSink = result
+					joinOrderPredicateCollectionRawBenchmarkSink = result
 				})
 			}
 		}
 	}
 }
 
-var joinOrderPredicateCollectionBenchmarkSink []int
+var joinOrderPredicateCollectionRawBenchmarkSink []int
 
 
 func TestJoinOrderPredicatePairIndexStorageAccounting(t *testing.T) {
@@ -712,7 +712,7 @@ func BenchmarkJoinOrderPredicateIndexBuildAndCollect(b *testing.B) {
 							result[:0], candidate, prefix, adjacent, predicates,
 						)
 					}
-					joinOrderPredicateCollectionBenchmarkSink = result
+					joinOrderPredicateBuildAndCollectBenchmarkSink = result
 				})
 
 				b.Run(name+"/csr_build_and_collect", func(b *testing.B) {
@@ -723,7 +723,7 @@ func BenchmarkJoinOrderPredicateIndexBuildAndCollect(b *testing.B) {
 						index := buildJoinOrderPredicatePairIndex(relationCount, predicates)
 						result = appendJoinOrderConnectingPredicates(result[:0], candidate, prefix, index)
 					}
-					joinOrderPredicateCollectionBenchmarkSink = result
+					joinOrderPredicateBuildAndCollectBenchmarkSink = result
 				})
 
 				b.Run(name+"/hybrid_build_and_collect", func(b *testing.B) {
@@ -745,14 +745,14 @@ func BenchmarkJoinOrderPredicateIndexBuildAndCollect(b *testing.B) {
 							)
 						}
 					}
-					joinOrderPredicateCollectionBenchmarkSink = result
+					joinOrderPredicateBuildAndCollectBenchmarkSink = result
 				})
 			}
 		}
 	}
 }
 
-var joinOrderPredicateCollectionBenchmarkSink []int
+var joinOrderPredicateBuildAndCollectBenchmarkSink []int
 
 
 func TestJoinOrderPredicatePairIndexCollectionReusesPreallocatedScratch(t *testing.T) {

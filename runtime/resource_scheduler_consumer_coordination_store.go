@@ -163,12 +163,12 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStore) Load(ctx context.Con
 
 func syncResourceRecoveryTaskConsumerCoordinationDirectory(dir string) error {
 	directory, err := os.Open(dir)
-	if err != nil { return fmt.Errorf("open coordination snapshot directory: %w", err) }
-	if err := directory.Sync(); err != nil {
-		_ = directory.Close()
+	if err != nil {
+		return fmt.Errorf("open coordination snapshot directory: %w", err)
+	}
+	if err := syncOpenedDirectory(directory); err != nil {
 		return fmt.Errorf("sync coordination snapshot directory: %w", err)
 	}
-	if err := directory.Close(); err != nil { return fmt.Errorf("close coordination snapshot directory: %w", err) }
 	return nil
 }
 

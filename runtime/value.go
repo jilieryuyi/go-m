@@ -671,6 +671,7 @@ type listGeneratorData struct {
 	err        error
 	next       func(*EvaluationContext, int64) (Value, bool, error)
 	pipeline   *listTransformPipeline
+	records    *tableRecordsListState
 }
 
 // item returns a memoized item, allowing exactly one producer callback at a
@@ -1032,6 +1033,13 @@ func (v Value) Error() (*Error, bool) {
 // It deliberately shares String's non-evaluating diagnostic representation.
 func (v Value) GoString() string { return v.String() }
 
+// diagnosticMaterializationLimit caps how many elements String renders for a
+// known-length composed list before falling back to a structural marker. Views,
+// concatenations and zips already have their elements pinned by the caller, so
+// showing them up to this bound costs no extra evaluation; generators, ranges
+// and thunk-backed lists stay non-forcing regardless of size.
+const diagnosticMaterializationLimit = 1000
+
 // String returns a deterministic diagnostic-oriented representation. It is
 // not intended to be a complete M source serializer.
 func (v Value) String() string {
@@ -1059,12 +1067,33 @@ func (v Value) String() string {
 			return fmt.Sprintf("<range-list:%d>", v.listRange.length)
 		}
 		if v.listGenerator != nil {
+			// A records adapter walks a table through an independent iterator on
+			// every request, so a bounded diagnostic snapshot can render it
+			// without disturbing the adapter's committed cursor.
+			if v.listGenerator.records != nil {
+				if values, ok := v.listGenerator.records.diagnosticSnapshot(diagnosticMaterializationLimit); ok {
+					items := make([]string, len(values))
+					for index, item := range values {
+						items[index] = item.String()
+					}
+					return "{" + strings.Join(items, ", ") + "}"
+				}
+			}
 			return "<lazy-list:dynamic>"
 		}
 		if v.listView != nil || v.listConcat != nil || v.listZip != nil {
 			length, known := v.ListLength()
 			if !known {
 				return "<lazy-list:dynamic>"
+			}
+			if length <= diagnosticMaterializationLimit {
+				if values, err := v.ListWithContext(NewEvaluationContext()); err == nil && int64(len(values)) == length {
+					items := make([]string, len(values))
+					for index, item := range values {
+						items[index] = item.String()
+					}
+					return "{" + strings.Join(items, ", ") + "}"
+				}
 			}
 			return fmt.Sprintf("<lazy-list:%d>", length)
 		}

@@ -253,7 +253,6 @@ func TestBuiltinTypeComparisonKeepsGenericNamespacesSeparate(t *testing.T) {
 	primitive := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	leftU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
-	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
 	left := semantic.Type{Kind: semantic.TypeFunction,
 		Parameters: []semantic.FunctionTypeParameter{{Name:"a", Type:leftT}, {Name:"b", Type:leftU}},
@@ -301,7 +300,6 @@ func TestBuiltinTypeComparisonOccursCheckIsSideAware(t *testing.T) {
 func TestBuiltinTypeComparisonRejectsIndirectInfiniteBindings(t *testing.T) {
 	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	leftU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
-	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
 	rightListU := semantic.Type{Kind: semantic.TypeList, Item: &rightU}
 	left := semantic.Type{Kind: semantic.TypeFunction,

@@ -111,11 +111,13 @@ func (s *GenericConstraintSet) relationComponentGraph() GenericConstraintCompone
 
 // cloneGenericConstraintComponentGraph prevents callers from mutating cached
 // slices through the public graph-inspection API.
-// updateCachedComponentGraphForAddedRelation incrementally updates a warm
-// condensation DAG after a new variable-level relation is inserted. It keeps
-// the cache when the endpoints already belong to known SCCs and the new edge
-// does not merge components. A cycle-forming edge or a newly introduced vertex
-// falls back to the normal full rebuild on the next read.
+// updateCachedComponentGraphForAddedRelation refreshes a warm condensation DAG
+// after a new variable-level relation is inserted. Component membership is
+// unchanged unless the edge closes a cycle, so the cached components are
+// reused; otherwise the cache is dropped and the next read rebuilds the SCCs.
+// The topological order is always recomputed from the cached edges, which is
+// what keeps incremental results identical to a full rebuild for any
+// insertion order.
 func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, super string) {
 	if s == nil || !s.componentGraphCached || s.componentGraphVersion+1 != s.relationVersion {
 		return
@@ -132,6 +134,7 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 	from, fromOK := componentOf[sub]
 	to, toOK := componentOf[super]
 	if !fromOK || !toOK {
+		// The endpoint is a new vertex: the component set must grow.
 		s.invalidateComponentGraphCache()
 		return
 	}
@@ -147,54 +150,39 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		return
 	}
 	// If the new edge respects the cached topological order, it cannot
-	// create a cycle and the existing order remains valid. This common case
-	// needs no adjacency reconstruction or graph traversal.
+	// create a cycle and component membership stays valid.
 	position := s.componentGraphPosition
 	if len(position) != len(graph.Components) {
 		position = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 		s.componentGraphPosition = position
 	}
-	if position[from] < position[to] {
-		graph.Edges = append(graph.Edges, edge)
-		s.componentGraphEdgeSet[edge] = struct{}{}
-		s.componentGraphEdgeRefCount[edge] = 1
-		s.componentGraphAdjacency[from] = append(s.componentGraphAdjacency[from], to)
-		sort.Ints(s.componentGraphAdjacency[from])
-		sort.Slice(graph.Edges, func(i, j int) bool {
-			if graph.Edges[i][0] != graph.Edges[j][0] {
-				return graph.Edges[i][0] < graph.Edges[j][0]
+	if position[from] >= position[to] {
+		// A backward edge may still be acyclic. Search only in that case;
+		// reaching from from the target proves the edge would merge SCCs.
+		adjacency := s.componentGraphAdjacency
+		low, high := position[to], position[from]
+		intervalSize := high - low + 1
+		seen := make([]bool, intervalSize)
+		stack := make([]int, 1, intervalSize)
+		stack[0] = to
+		seen[position[to]-low] = true
+		for len(stack) > 0 {
+			current := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if current == from {
+				s.invalidateComponentGraphCache()
+				return
 			}
-			return graph.Edges[i][1] < graph.Edges[j][1]
-		})
-		s.componentGraphVersion = s.relationVersion
-		return
-	}
-
-	// A backward edge may still be acyclic. Search only in that case; finding
-	// from from the target proves that the new edge would merge SCCs.
-	adjacency := s.componentGraphAdjacency
-	low, high := position[to], position[from]
-	intervalSize := high - low + 1
-	seen := make([]bool, intervalSize)
-	stack := make([]int, 1, intervalSize)
-	stack[0] = to
-	seen[position[to]-low] = true
-	for len(stack) > 0 {
-		current := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if current == from {
-			s.invalidateComponentGraphCache()
-			return
-		}
-		for _, next := range adjacency[current] {
-			// Any path from to to from must remain inside the old
-			// topological interval [low, high].
-			nextPosition := position[next]
-			if nextPosition < low || nextPosition > high || seen[nextPosition-low] {
-				continue
+			for _, next := range adjacency[current] {
+				// Any path from to to from must remain inside the old
+				// topological interval [low, high].
+				nextPosition := position[next]
+				if nextPosition < low || nextPosition > high || seen[nextPosition-low] {
+					continue
+				}
+				seen[nextPosition-low] = true
+				stack = append(stack, next)
 			}
-			seen[nextPosition-low] = true
-			stack = append(stack, next)
 		}
 	}
 
@@ -209,17 +197,8 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForAddedRelation(sub, s
 		}
 		return graph.Edges[i][1] < graph.Edges[j][1]
 	})
-	order, ok := genericComponentLocalTopologicalOrder(
-		graph.TopologicalOrder, s.componentGraphAdjacency, position, low, high,
-	)
-	if !ok {
-		s.invalidateComponentGraphCache()
-		return
-	}
-	copy(graph.TopologicalOrder[low:high+1], order)
-	for index := low; index <= high; index++ {
-		s.componentGraphPosition[graph.TopologicalOrder[index]] = index
-	}
+	graph.TopologicalOrder = genericComponentTopologicalOrder(len(graph.Components), graph.Edges)
+	s.componentGraphPosition = genericComponentTopologicalPositions(graph.TopologicalOrder, len(graph.Components))
 	s.componentGraphVersion = s.relationVersion
 }
 
@@ -244,52 +223,6 @@ func (h *genericComponentPositionHeap) Pop() any {
 	value := old[last]
 	h.components = old[:last]
 	return value
-}
-
-// genericComponentLocalTopologicalOrder repairs only the affected interval.
-// Nodes outside the interval cannot participate in a newly introduced
-// ordering violation because the previous order was topological.
-func genericComponentLocalTopologicalOrder(
-	oldOrder []int, adjacency [][]int, positions []int, low, high int,
-) ([]int, bool) {
-	intervalSize := high - low + 1
-	indegree := make([]int, intervalSize)
-	for source := low; source <= high; source++ {
-		component := oldOrder[source]
-		for _, next := range adjacency[component] {
-			nextPosition := positions[next]
-			if nextPosition >= low && nextPosition <= high {
-				indegree[nextPosition-low]++
-			}
-		}
-	}
-	ready := &genericComponentPositionHeap{
-		components: make([]int, 0, intervalSize),
-		positions: positions,
-	}
-	heap.Init(ready)
-	for index := low; index <= high; index++ {
-		component := oldOrder[index]
-		if indegree[index-low] == 0 {
-			heap.Push(ready, component)
-		}
-	}
-	order := make([]int, 0, intervalSize)
-	for ready.Len() > 0 {
-		current := heap.Pop(ready).(int)
-		order = append(order, current)
-		for _, next := range adjacency[current] {
-			nextPosition := positions[next]
-			if nextPosition < low || nextPosition > high {
-				continue
-			}
-			indegree[nextPosition-low]--
-			if indegree[nextPosition-low] == 0 {
-				heap.Push(ready, next)
-			}
-		}
-	}
-	return order, len(order) == high-low+1
 }
 
 func genericComponentIndexByName(components [][]string) map[string]int {

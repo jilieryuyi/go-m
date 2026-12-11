@@ -10,12 +10,8 @@ func evaluateSourceWithStandardLibrary(t *testing.T, source string) (Value, erro
 	t.Helper()
 	program, diagnostics := parser.Parse(source)
 	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
-	library, err := NewStandardLibrary()
-	if err != nil { t.Fatal(err) }
 	environment := NewEnvironment(nil)
-	for name, module := range library {
-		if err := environment.Define(name, module); err != nil { t.Fatalf("install module %s: %v", name, err) }
-	}
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
 	return NewEvaluator().Evaluate(program.Expression, environment)
 }
 

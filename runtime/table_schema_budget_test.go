@@ -104,7 +104,7 @@ func TestTableFromRecordsNestedSchemaBudgetFailureRollsBack(t *testing.T) {
 		},
 	}
 	record := mustRecord(t, RecordField{Name: "payload", Value: NullValue()})
-	fieldType := semantic.CloneType(*typ.Row.Fields[0].Type)
+	fieldType := semantic.CloneType(typ.Row.Fields[0].Type)
 	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
 	_, err := TableFromRecordsValueWithSchema(ListValue(record), []TableColumn{{
 		Name: "payload",

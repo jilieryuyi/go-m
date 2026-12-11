@@ -18,7 +18,7 @@ func TestOutboxIDIndexLookupResolvesAndRejectsAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	positions, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(snapshot, map[string]uint64{
+	positions, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(&snapshot, map[string]uint64{
 		"lookup-z": 1, "lookup-a": 2,
 	})
 	if err != nil {
@@ -28,7 +28,7 @@ func TestOutboxIDIndexLookupResolvesAndRejectsAtomically(t *testing.T) {
 		snapshot.Outbox[positions["lookup-a"]].ID != "lookup-a" {
 		t.Fatalf("resolved wrong positions: %+v", positions)
 	}
-	if _, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(snapshot, map[string]uint64{
+	if _, err := findResourceRecoveryTaskConsumerOutboxPositionsV1(&snapshot, map[string]uint64{
 		"lookup-a": 1, "missing-id": 1,
 	}); err == nil {
 		t.Fatal("missing ID unexpectedly resolved")

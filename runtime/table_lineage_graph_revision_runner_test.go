@@ -40,7 +40,7 @@ func TestRunTableLineageGraphRevisionExecutesAndCachesCompleteRevision(t *testin
 	if calls.Load() != 2 || len(first.Plan.Recompute) != 2 || len(first.Plan.Reusable) != 0 {
 		t.Fatalf("unexpected initial run: calls=%d plan=%#v", calls.Load(), first.Plan)
 	}
-	if stats := cache.base.Stats(); stats.Entries != 2 || stats.Writes != 2 {
+	if stats := cache.Stats(); stats.Entries != 2 || stats.Writes != 2 {
 		t.Fatalf("initial cache stats = %#v", stats)
 	}
 
@@ -240,6 +240,8 @@ func (c *batchOnlyRevisionCache) Delete(key string) bool { return c.base.Delete(
 func (c *batchOnlyRevisionCache) SetMany(entries []TableLineageCacheEntry) error {
 	return c.base.SetMany(entries)
 }
+
+func (c *batchOnlyRevisionCache) Stats() TableLineageResultCacheStats { return c.base.Stats() }
 
 func TestRunTableLineageGraphRevisionRequiresGenerationFencedCache(t *testing.T) {
 	cache := &batchOnlyRevisionCache{base: NewMemoryTableLineageResultCache()}

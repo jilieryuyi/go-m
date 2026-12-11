@@ -3,6 +3,7 @@ package semantic
 import (
 	"bytes"
 	"errors"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -130,7 +131,7 @@ func TestGenericConstraintFingerprintDoesNotReorderRelations(t *testing.T) {
 		t.Fatalf("Fingerprint changed relation count: %d != %d", len(before), len(constraints.relations))
 	}
 	for index := range before {
-		if before[index] != constraints.relations[index] {
+		if !reflect.DeepEqual(before[index], constraints.relations[index]) {
 			t.Fatalf("Fingerprint reordered relation %d: got %+v, want %+v", index, constraints.relations[index], before[index])
 		}
 	}

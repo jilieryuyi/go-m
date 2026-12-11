@@ -523,11 +523,10 @@ func TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle(t *testing.T) 
 		if !ok {
 			t.Fatalf("%q has kind %v, want number/null", field, value.Kind())
 		}
-		f, err := number.Float64()
-		if err != nil {
-			t.Fatalf("convert %q: %v", field, err)
+		if !number.IsInt() {
+			t.Fatalf("convert %q: %v is not an integer", field, value)
 		}
-		return int(f)
+		return int(number.Num().Int64())
 	}
 
 	for trial := 0; trial < 80; trial++ {

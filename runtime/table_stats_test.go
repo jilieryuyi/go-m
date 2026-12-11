@@ -403,7 +403,7 @@ func TestTablePhysicalIteratorMapsFusedLogicalOperations(t *testing.T) {
 		},
 	}
 	iterator := &projectFilterTableIterator{inner: &sliceTableIterator{}}
-	nodes := describePhysicalTableIterators(iterator, plan)
+	nodes := describePhysicalTableIterators(iterator, plan, nil)
 	if len(nodes) != 1 {
 		t.Fatalf("physical nodes = %#v", nodes)
 	}
@@ -424,7 +424,7 @@ func TestTablePhysicalIteratorMarksRepeatedLogicalCandidatesAmbiguous(t *testing
 		ID: "n0", Operation: "Filter",
 		Children: []TablePlanNode{{ID: "n0.0", Operation: "Filter"}},
 	}
-	nodes := describePhysicalTableIterators(&fusedFilterTableIterator{inner: &sliceTableIterator{}}, plan)
+	nodes := describePhysicalTableIterators(&fusedFilterTableIterator{inner: &sliceTableIterator{}}, plan, nil)
 	if len(nodes) != 1 || nodes[0].MappingStatus != "ambiguous" {
 		t.Fatalf("physical mapping = %#v", nodes)
 	}
@@ -503,7 +503,7 @@ func TestFusedProjectFilterAttributesCountersToEachLogicalNode(t *testing.T) {
 
 func TestTablePhysicalIteratorUsesExactOnlyForOneToOneMapping(t *testing.T) {
 	plan := TablePlanNode{ID: "n0", Operation: "Filter"}
-	nodes := describePhysicalTableIterators(&filterTableIterator{inner: &sliceTableIterator{}}, plan)
+	nodes := describePhysicalTableIterators(&filterTableIterator{inner: &sliceTableIterator{}}, plan, nil)
 	if len(nodes) != 1 {
 		t.Fatalf("physical nodes = %#v", nodes)
 	}

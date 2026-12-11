@@ -870,7 +870,7 @@ func TestGroupCloseRetriesPendingCandidateEqualityCleanup(t *testing.T) {
 	closeFailure := errors.New("group nested equality cleanup failed")
 	cursor := &retryableGroupEqualityCursor{closeErr: closeFailure}
 	state := &valueEqualityState{pending: []valueEqualityPair{{leftTableIterator: cursor}}}
-	iterator := &groupLazyIterator{candidateEquality: state}
+	iterator := &localGroupStreamingIterator{closed: true, candidateEquality: state}
 
 	firstErr := iterator.Close()
 	if !errors.Is(firstErr, closeFailure) {

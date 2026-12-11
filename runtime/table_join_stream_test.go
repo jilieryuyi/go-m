@@ -659,31 +659,6 @@ func TestStreamJoinContainsProbeSourceNextPanic(t *testing.T) {
 	}
 }
 
-
-type retryableEqualityCloseIterator struct {
-	calls int
-	pending bool
-	closeErr error
-}
-
-func (it *retryableEqualityCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
-	return Value{}, false, nil
-}
-
-func (it *retryableEqualityCloseIterator) Close() error {
-	it.calls++
-	if it.calls == 1 {
-		it.pending = true
-		return it.closeErr
-	}
-	it.pending = false
-	return nil
-}
-
-func (it *retryableEqualityCloseIterator) tableIteratorCleanupPending() bool {
-	return it.pending
-}
-
 func TestStreamJoinCloseRetriesPendingNestedEqualityCursor(t *testing.T) {
 	closeFailure := errors.New("nested table cursor cleanup failed")
 	source := &retryableEqualityCloseIterator{closeErr: closeFailure}

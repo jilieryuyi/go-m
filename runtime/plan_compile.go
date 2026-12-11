@@ -513,6 +513,9 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			case token.Plus, token.Minus, token.Star, token.Slash:
 				return evaluateArithmetic(operator, lvalue, rvalue)
 			case token.Ampersand:
+				if lvalue.Kind() == KindList && rvalue.Kind() == KindList {
+					return concatListValues(lvalue, rvalue, context)
+				}
 				l, lok := lvalue.Text(); r, rok := rvalue.Text()
 				if !lok || !rok { return Value{}, fmt.Errorf("%w: '&' requires text operands", ErrTypeMismatch) }
 				return TextValue(l + r), nil

@@ -16,7 +16,6 @@ var (
 	ErrDuplicateBinding     = errors.New("duplicate binding")
 	ErrUninitializedBinding = errors.New("uninitialized binding")
 	ErrAlreadyInitialized  = errors.New("binding already initialized")
-	ErrInvalidThunk        = errors.New("invalid thunk")
 	ErrStaleNativeBindingRevision = errors.New("stale native binding revision")
 )
 

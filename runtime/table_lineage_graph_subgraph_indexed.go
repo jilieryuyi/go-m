@@ -86,7 +86,7 @@ func (i *TableLineageGraphIndex) subgraphForOutputsIndexed(outputNames []string)
 		fromSlot, fromExists := i.stableSlots[edge.From]
 		toSlot, toExists := i.stableSlots[edge.To]
 		if fromExists && toExists && reachable[fromSlot] && reachable[toSlot] {
-			result.Edges = append(result.Edges, cloneLineageGraphEdge(edge))
+			result.Edges = append(result.Edges, cloneColumnLineageGraphEdge(edge))
 		}
 	}
 	if err := result.Validate(); err != nil {

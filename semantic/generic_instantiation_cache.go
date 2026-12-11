@@ -79,6 +79,9 @@ func (c *GenericInstantiationCache) Store(signature Type, substitution map[strin
 	value := cloneTypeGraph(instantiated)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]Type)
+	}
 	if _, exists := c.entries[key]; exists {
 		c.entries[key] = value
 		return
@@ -128,6 +131,16 @@ func (c *GenericInstantiationCache) Clear() {
 	c.orderTombstones = 0
 	c.orderIndex = make(map[string]int)
 	c.mu.Unlock()
+}
+
+// Len reports the number of cached instantiations.
+func (c *GenericInstantiationCache) Len() int {
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.entries)
 }
 
 // Stats returns a point-in-time activity and occupancy snapshot.

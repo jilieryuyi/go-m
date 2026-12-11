@@ -86,7 +86,7 @@ func TestLazyTableRepeatedCloseAndEOFReleaseIteratorState(t *testing.T) {
 			t.Fatalf("iteration %d first Next=(%v,%v)", i, hasRow, nextErr)
 		}
 		if err := cursor.Close(); err != nil { t.Fatalf("iteration %d Close=%v", i, err) }
-		if wrapper.inner != nil || wrapper.columns != nil || wrapper.pendingRow.IsValid() || wrapper.hasPendingRow || wrapper.chargedContext != nil {
+		if wrapper.inner != nil || wrapper.columns != nil || wrapper.pendingRow.IsValid() || wrapper.hasPendingRow {
 			t.Fatalf("iteration %d Close retained wrapper state: %+v", i, wrapper)
 		}
 		if sources[i].closeCalls != 1 || sources[i].rows != nil {

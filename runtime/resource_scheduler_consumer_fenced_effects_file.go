@@ -57,12 +57,6 @@ func NewFileResourceRecoveryTaskConsumerFencedEffectStore(path string) (*FileRes
 	return s, nil
 }
 
-func cloneResourceRecoveryTaskConsumerFencedEffect(in ResourceRecoveryTaskConsumerFencedEffect) ResourceRecoveryTaskConsumerFencedEffect {
-	out := in
-	out.Payload = append([]byte(nil), in.Payload...)
-	return out
-}
-
 func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) ActivateOwnership(ctx context.Context, token ResourceRecoveryTaskConsumerOwnershipToken) error {
 	if s == nil { return fmt.Errorf("nil fenced effect store") }
 	if ctx == nil { return fmt.Errorf("nil fenced effect context") }
@@ -200,12 +194,7 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) persist(
 	if err:=tmp.Close(); err!=nil { return fmt.Errorf("close fenced effect store: %w",err) }
 	if err:=ctx.Err(); err!=nil { return err }
 	if err:=replaceRecoveryTaskStoreFile(tmpName,s.path); err!=nil { return fmt.Errorf("install fenced effect store: %w",err) }
-	directory,err:=os.Open(dir)
-	if err!=nil { return fmt.Errorf("open fenced effect directory for sync: %w",err) }
-	syncErr:=directory.Sync()
-	closeErr:=directory.Close()
-	if syncErr!=nil { return fmt.Errorf("sync fenced effect directory: %w",syncErr) }
-	if closeErr!=nil { return fmt.Errorf("close fenced effect directory: %w",closeErr) }
+	if err:=syncDirectoryPath(dir);err!=nil { return fmt.Errorf("sync fenced effect directory: %w",err) }
 	return nil
 }
 

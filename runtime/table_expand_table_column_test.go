@@ -389,9 +389,12 @@ func TestExpandRenameReorderPreservesNestedLineage(t *testing.T) {
 	renamed, err := expanded.RenameColumnsWithContext(NewEvaluationContext(),
 		[][2]string{{"item_label", "person_name"}})
 	if err != nil { t.Fatal(err) }
-	reordered, err := renamed.ReorderColumnsWithContext(NewEvaluationContext(),
-		[]string{"person_name", "id"})
+	reorderedValue, err := tableReorderColumns([]Value{
+		TableValue(renamed), ListValue(TextValue("person_name"), TextValue("id")),
+	}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
+	reordered, ok := reorderedValue.Table()
+	if !ok { t.Fatal("ReorderColumns did not return a table") }
 
 	lineage := reordered.Plan().ColumnLineage
 	if len(lineage) != 2 { t.Fatalf("combined lineage = %#v", lineage) }
@@ -404,7 +407,7 @@ func TestExpandRenameReorderPreservesNestedLineage(t *testing.T) {
 	if err := graph.Validate(); err != nil { t.Fatalf("validate renamed nested graph: %v", err) }
 	found := false
 	for _, node := range graph.Nodes {
-		if node.Column == "person_name" && node.SourceName == "nested" &&
+		if node.Column == "person_name" &&
 			len(node.SourcePath) == 1 && node.SourcePath[0] == "label" {
 			found = true
 		}

@@ -181,7 +181,7 @@ func TestTableBufferDelayedConcurrentFirstReadersShareOneSnapshot(t *testing.T) 
 				errs <- countErr
 				return
 			}
-			if count != len(rows) {
+			if count != int64(len(rows)) {
 				errs <- fmt.Errorf("CountRows=%d, want %d", count, len(rows))
 			}
 		}()
@@ -1158,7 +1158,7 @@ func TestTableBufferDelayedInvocationsOwnIndependentSharedState(t *testing.T) {
 
 	for name, table := range map[string]*Table{"first": first, "second": second} {
 		count, countErr := table.CountRows(NewEvaluationContext())
-		if countErr != nil || count != len(rows) {
+		if countErr != nil || count != int64(len(rows)) {
 			t.Fatalf("%s delayed buffer count=%d err=%v, want %d", name, count, countErr, len(rows))
 		}
 	}

@@ -366,10 +366,14 @@ func EstimateJoinCardinality(in JoinCardinalityInput) (JoinCardinalityEstimate, 
 		// An empty input makes the cardinality exact regardless of key distribution.
 		out := JoinCardinalityEstimate{UsedHeuristic: false}
 		switch in.Kind {
-		case JoinKindLeftOuter, JoinKindFullOuter, JoinKindLeftAnti:
+		case JoinKindLeftOuter, JoinKindLeftAnti:
 			out.Rows = in.LeftRows
-		case JoinKindRightOuter, JoinKindFullOuter, JoinKindRightAnti:
+		case JoinKindRightOuter, JoinKindRightAnti:
 			out.Rows = in.RightRows
+		case JoinKindFullOuter:
+			// A full outer join preserves unmatched rows from both sides; with
+			// at least one empty input this is the sum of both row counts.
+			out.Rows = in.LeftRows + in.RightRows
 		}
 		return out, nil
 	}

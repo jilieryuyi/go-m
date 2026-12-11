@@ -312,7 +312,7 @@ func TestTableColumnConversionSupportsAnyUnknownAndNullTypes(t *testing.T) {
 		name string
 		target semantic.Type
 		input Value
-		wantKind ValueKind
+		wantKind Kind
 		wantErr bool
 	}{
 		{name: "any preserves text", target: semantic.Type{Kind: semantic.TypeAny}, input: TextValue("kept"), wantKind: KindText},
@@ -547,7 +547,10 @@ func BenchmarkStructuralValidation(b *testing.B) {
 			fields[i] = RecordField{Name: name, Value: NumberFromInt64(int64(i))}
 			typeFields[i] = semantic.TypeField{Name: name, Type: number}
 		}
-		value := RecordValue(fields...)
+		value, valueErr := RecordValue(fields...)
+		if valueErr != nil {
+			b.Fatal(valueErr)
+		}
 		target := semantic.Type{Kind: semantic.TypeRecord, Fields: typeFields, Open: false}
 		b.ReportAllocs()
 		b.ResetTimer()

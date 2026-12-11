@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-var joinOrderSignatureWorkspaceBenchmarkSink string
+var joinOrderSignatureWorkspaceCardinalityBenchmarkSink string
 
 // BenchmarkJoinOrderSignatureWorkspaceRetention measures the trade-off
 // between retaining common-case scratch buffers and releasing oversized
 // buffers after a wide statistics state. State construction is excluded.
-func BenchmarkJoinOrderSignatureWorkspaceRetention(b *testing.B) {
+func BenchmarkJoinOrderSignatureWorkspaceRetentionByCardinality(b *testing.B) {
 	for _, cardinality := range []int{128, 1024, 4096, 8192} {
 		state := joinOrderDPState{
 			rows: uint64(cardinality * 4),
@@ -30,14 +30,14 @@ func BenchmarkJoinOrderSignatureWorkspaceRetention(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				joinOrderSignatureWorkspaceBenchmarkSink = workspace.signature(state)
+				joinOrderSignatureWorkspaceCardinalityBenchmarkSink = workspace.signature(state)
 			}
 		})
 		b.Run(fmt.Sprintf("entries_%05d/fresh_workspace", cardinality), func(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				joinOrderSignatureWorkspaceBenchmarkSink = joinOrderStateSignature(state)
+				joinOrderSignatureWorkspaceCardinalityBenchmarkSink = joinOrderStateSignature(state)
 			}
 		})
 	}

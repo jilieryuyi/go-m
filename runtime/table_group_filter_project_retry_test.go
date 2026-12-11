@@ -33,7 +33,7 @@ func TestGroupFilterProjectResumesCanceledPredicateDecision(t *testing.T) {
 			if predicateCalls == 1 {
 				cancel()
 			}
-			value, found := args[0].Field("department")
+			_, found := args[0].Field("department")
 			if !found {
 				return Value{}, errors.New("group row is missing department")
 			}

@@ -105,11 +105,18 @@ func TestJoinStatisticsCatalogConcurrentCASAllowsExactlyOnePublisher(t *testing.
 	}
 }
 
+func benchmarkRecord(b *testing.B, fields ...RecordField) Value {
+	b.Helper()
+	value, err := RecordValue(fields...)
+	if err != nil { b.Fatal(err) }
+	return value
+}
+
 func BenchmarkJoinStatisticsFullRecompute(b *testing.B) {
 	columns := []TableColumn{{Name: "key"}, {Name: "tenant"}, {Name: "account"}}
 	rows := make([]Value, 10000)
 	for i := range rows {
-		rows[i] = mustRecord(b,
+		rows[i] = benchmarkRecord(b,
 			RecordField{Name: "key", Value: TextValue([]string{"A", "B", "C", "D"}[i%4])},
 			RecordField{Name: "tenant", Value: TextValue([]string{"north", "south"}[(i/4)%2])},
 			RecordField{Name: "account", Value: TextValue(string(rune('0' + i%10)))},
@@ -135,7 +142,7 @@ func BenchmarkJoinStatisticsIncrementalDelta(b *testing.B) {
 		rows := make([]Value, count)
 		for i := range rows {
 			n := i + offset
-			rows[i] = mustRecord(b,
+			rows[i] = benchmarkRecord(b,
 				RecordField{Name: "key", Value: TextValue([]string{"A", "B", "C", "D"}[n%4])},
 				RecordField{Name: "tenant", Value: TextValue([]string{"north", "south"}[(n/4)%2])},
 				RecordField{Name: "account", Value: TextValue(string(rune('0'+n%10)))},

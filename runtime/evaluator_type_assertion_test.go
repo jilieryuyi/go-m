@@ -75,7 +75,7 @@ func TestEvaluatorAsPreservesValueMetadata(t *testing.T) {
 		t.Fatal("as discarded metadata")
 	}
 	tag, found, err := metadata.FieldWithContext("Tag", NewEvaluationContext())
-	if err != nil || !found || tag.String() != "kept" {
+	if text, ok := tag.Text(); err != nil || !found || !ok || text != "kept" {
 		t.Fatalf("metadata Tag = %v, found=%v, err=%v", tag, found, err)
 	}
 }

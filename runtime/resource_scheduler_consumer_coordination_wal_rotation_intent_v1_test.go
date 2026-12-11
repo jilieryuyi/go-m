@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,11 +56,14 @@ func TestWALRotationIntentV1RejectsRegressionAndIdentityMutation(t *testing.T) {
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
 
 	regressed := intent
-	regressed.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	regressed.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
 	regressed.UpdatedAt = intent.CreatedAt.Add(time.Second)
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, regressed); err != nil { t.Fatal(err) }
+	regressed.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
+	regressed.UpdatedAt = intent.CreatedAt.Add(2 * time.Second)
+	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, regressed); err != nil { t.Fatal(err) }
 	regressed.Phase = ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1
-	regressed.UpdatedAt = intent.CreatedAt.Add(2*time.Second)
+	regressed.UpdatedAt = intent.CreatedAt.Add(3 * time.Second)
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, regressed); err == nil { t.Fatal("phase regression was accepted") }
 
 	mutated := regressed
@@ -192,7 +196,11 @@ func TestWALRotationIntentV1AtomicPersistenceFaultMatrix(t *testing.T) {
 			if stage=="rename" { ops.rename=func(string,string)error{return failure} }
 						next:=intent; next.Phase=ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1; next.UpdatedAt=next.CreatedAt.Add(time.Second)
 			got:=saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx,dir,next,ops)
-			if !errors.Is(got,failure) { t.Fatalf("injected cause not preserved: %v",got) }
+			// A silent short write produces io.ErrShortWrite rather than the
+			// injected value: production detects the truncated write itself.
+			if stage=="short-write" {
+				if !errors.Is(got,io.ErrShortWrite) { t.Fatalf("short write not reported: %v",got) }
+			} else if !errors.Is(got,failure) { t.Fatalf("injected cause not preserved: %v",got) }
 			after,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }; if !bytes.Equal(before,after) { t.Fatal("pre-rename failure changed committed intent") }
 		})
 	}

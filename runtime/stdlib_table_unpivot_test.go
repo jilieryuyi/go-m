@@ -64,7 +64,7 @@ func TestTableUnpivotIsLazyAndRepeatable(t *testing.T) {
 	source, err := NewTable(
 		[]TableColumn{{Name: "key"}, {Name: "a"}, {Name: "b"}},
 		[]Value{
-			mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberValueFromInt64(2)}),
+			mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberFromInt64(2)}),
 		},
 	)
 	if err != nil {

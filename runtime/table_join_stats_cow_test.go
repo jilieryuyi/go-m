@@ -79,7 +79,7 @@ func TestJoinOrderStatsCopyOnWriteCapacityHint(t *testing.T) {
 	}
 }
 
-func BenchmarkJoinOrderStatsCopyOnWrite(b *testing.B) {
+func BenchmarkJoinOrderStatsCopyOnWriteBranchCapacity(b *testing.B) {
 	parent := map[string]uint64{
 		"customer": 1200,
 		"region": 40,

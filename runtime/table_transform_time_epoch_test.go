@@ -22,7 +22,7 @@ func TestTableTransformColumnTypesTimeUsesOLEpochForDateTargets(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			source, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
-				mustRecord(t, RecordField{Name: "value", Value: TemporalValue(clock)}),
+				mustRecord(t, RecordField{Name: "value", Value: mustTemporalValue(t, clock)}),
 			})
 			if err != nil { t.Fatal(err) }
 			targetType := semantic.Type{Kind: semantic.TypePrimitive, Name: test.target}
@@ -44,7 +44,7 @@ func TestTableTransformColumnTypesTimeToTimePreservesClock(t *testing.T) {
 	clock, err := NewTime(23, 59, 58, 987654321)
 	if err != nil { t.Fatal(err) }
 	source, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
-		mustRecord(t, RecordField{Name: "value", Value: TemporalValue(clock)}),
+		mustRecord(t, RecordField{Name: "value", Value: mustTemporalValue(t, clock)}),
 	})
 	if err != nil { t.Fatal(err) }
 	converted, err := source.TransformColumnTypesLazy([]TableColumnTypeTransform{{

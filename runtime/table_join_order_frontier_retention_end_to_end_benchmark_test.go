@@ -12,7 +12,7 @@ func joinOrderFrontierRetentionBenchmarkStates(limit, multiplier int) []joinOrde
 		key := fmt.Sprintf("join-key-%03d", index%max(1, limit/4))
 		ndv := uint64((index*37)%count + 1)
 		rows := uint64(count*10 + index + 1)
-		frequency := uint64((index*19)%rows + 1)
+		frequency := uint64((index*19)%int(rows) + 1)
 		states[index] = joinOrderDPState{
 			work: uint64((index * 7919) % (count*3 + 1)),
 			rows: rows,

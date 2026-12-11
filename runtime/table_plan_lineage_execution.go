@@ -76,22 +76,6 @@ func BuildTablePlanLineageExecutionIndex(root TablePlanNode, graph TableLineageG
 	return index, nil
 }
 
-func cloneTablePlanNode(node TablePlanNode) TablePlanNode {
-	result := node
-	result.OutputColumns = append([]string(nil), node.OutputColumns...)
-	result.ColumnLineage = cloneColumnLineage(node.ColumnLineage)
-	result.Children = make([]TablePlanNode, len(node.Children))
-	for i := range node.Children {
-		result.Children[i] = cloneTablePlanNode(node.Children[i])
-	}
-	return result
-}
-
-func cloneColumnLineageGraphNode(node ColumnLineageGraphNode) ColumnLineageGraphNode {
-	node.SourcePath = append([]string(nil), node.SourcePath...)
-	return node
-}
-
 // TablePlanLineageNodeEvaluator evaluates one output column using its owning
 // plan operator and the already evaluated direct lineage dependencies.
 type TablePlanLineageNodeEvaluator func(

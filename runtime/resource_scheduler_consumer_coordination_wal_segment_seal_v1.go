@@ -29,8 +29,7 @@ func CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, id, fileNam
 	if err := file.Close(); err != nil { return fmt.Errorf("close active WAL segment: %w", err) }
 	dir, err := os.Open(directory)
 	if err != nil { return fmt.Errorf("open active WAL segment directory: %w", err) }
-	if err := dir.Sync(); err != nil { _ = dir.Close(); return fmt.Errorf("sync active WAL segment directory: %w", err) }
-	if err := dir.Close(); err != nil { return fmt.Errorf("close active WAL segment directory: %w", err) }
+	if err := syncOpenedDirectory(dir); err != nil { return fmt.Errorf("sync active WAL segment directory: %w", err) }
 	return nil
 }
 
@@ -68,8 +67,7 @@ func WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(
 			dir, openErr := os.Open(directory)
 			if openErr != nil { syncErr = openErr
 			} else {
-				syncErr = dir.Sync()
-				if closeErr := dir.Close(); syncErr == nil { syncErr = closeErr }
+				syncErr = syncOpenedDirectory(dir)
 			}
 		}
 		return ResourceRecoveryTaskConsumerWALSegmentV1{}, errors.Join(cause, removeErr, syncErr)
@@ -89,8 +87,7 @@ func WriteSealedResourceRecoveryTaskConsumerWALSegmentV1(
 	if err := file.Close(); err != nil { return cleanup(fmt.Errorf("close sealed WAL segment: %w", err)) }
 	dir, err := os.Open(directory)
 	if err != nil { return cleanup(fmt.Errorf("open sealed WAL segment directory: %w", err)) }
-	if err := dir.Sync(); err != nil { _ = dir.Close(); return cleanup(fmt.Errorf("sync sealed WAL segment directory: %w", err)) }
-	if err := dir.Close(); err != nil { return cleanup(fmt.Errorf("close sealed WAL segment directory: %w", err)) }
+	if err := syncOpenedDirectory(dir); err != nil { return cleanup(fmt.Errorf("sync sealed WAL segment directory: %w", err)) }
 
 	segment = ResourceRecoveryTaskConsumerWALSegmentV1{
 		ID:id, FileName:fileName, FirstSequence:frames[0].Sequence,

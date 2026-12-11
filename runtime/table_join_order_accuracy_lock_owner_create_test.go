@@ -44,7 +44,7 @@ func TestCreateJoinAccuracyLockOwnerCreatesPrivateRegularFile(t *testing.T) {
 	if !info.Mode().IsRegular() {
 		t.Fatalf("owner marker must be a regular file, got %v", info.Mode())
 	}
-	if info.Mode().Perm()&0077 != 0 {
+	if hostEnforcesPosixFileModes() && info.Mode().Perm()&0077 != 0 {
 		t.Fatalf("owner marker permissions must not be group/world accessible, got %v", info.Mode().Perm())
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != "owner-token" {

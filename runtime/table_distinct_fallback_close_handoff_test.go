@@ -69,7 +69,7 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 
 			original := NewEvaluationContextWithLimits(nil, 100, totalBudget-1)
 			for wantID := 1; wantID <= 2; wantID++ {
-				row, ok, err := iterator.Next(original)
+				_, ok, err := iterator.Next(original)
 				if err != nil || !ok {
 					t.Fatalf("Next row %d: ok=%t err=%v", wantID, ok, err)
 				}

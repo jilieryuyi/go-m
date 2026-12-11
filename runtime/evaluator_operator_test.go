@@ -59,25 +59,23 @@ func TestEvaluatorMetaOperatorMergesExistingMetadata(t *testing.T) {
 	if !ok {
 		t.Fatal("metadata missing")
 	}
-	rating, found, err := metadata.FieldWithContext("Rating", NewEvaluationContext())
+	context := NewEvaluationContext()
+	rating, found, err := metadata.FieldWithContext("Rating", context)
 	if err != nil || !found || rating.String() != "6" {
 		t.Fatalf("Rating = %v, %v, %v; want 6", rating, found, err)
 	}
-	tags, found, err := metadata.FieldWithContext("Tags", NewEvaluationContext())
+	tags, found, err := metadata.FieldWithContext("Tags", context)
 	if err != nil || !found {
 		t.Fatalf("Tags = %v, %v, %v", tags, found, err)
 	}
-	items, ok := tags.List()
-	if !ok || len(items) != 1 || items[0].String() != `"Classical"` {
-		t.Fatalf("Tags items = %v, %v; want [Classical]", items, ok)
+	items, err := tags.ListWithContext(context)
+	if err != nil || len(items) != 1 || items[0].String() != `"Classical"` {
+		t.Fatalf("Tags items = %v, %v; want [Classical]", items, err)
 	}
 }
 
 func TestValueReplaceMetadataDoesNotMerge(t *testing.T) {
-	value, err := evaluateSource(t, `Value.ReplaceMetadata("Mozart" meta [Rating = 5], [Tags = {"Classical"}])`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	value := evalWithStandardLibrary(t, `Value.ReplaceMetadata("Mozart" meta [Rating = 5], [Tags = {"Classical"}])`)
 	metadata, ok := value.Metadata()
 	if !ok {
 		t.Fatal("replacement metadata missing")

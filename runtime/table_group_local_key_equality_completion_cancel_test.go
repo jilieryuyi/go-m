@@ -93,11 +93,13 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 	if err != nil { t.Fatal(err) }
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
 	if err != nil { t.Fatal(err) }
-	iterator, err := grouped.Iterate()
+	groupIterator, err := grouped.Iterate()
 	if err != nil { t.Fatal(err) }
-	defer iterator.Close()
+	defer groupIterator.Close()
+	iterator, ok := groupIterator.(*localGroupStreamingIterator)
+	if !ok { t.Fatalf("GroupLocalStreaming iterator = %T", groupIterator) }
 
-	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	_, ok, err = iterator.Next(NewEvaluationContextWithContext(host))
 	if ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next=(ok=%t, err=%v), want cancellation after completed equality", ok, err)
 	}

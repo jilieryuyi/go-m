@@ -141,7 +141,13 @@ func TestRecordOperationsRejectMissingArgumentsWithoutPanic(t *testing.T) {
 		{"TransformFields", func(args []Value) (Value, error) { return transformRecordFields(args, NewEvaluationContext()) }},
 		{"FromList", func(args []Value) (Value, error) { return recordFromList(args, NewEvaluationContext()) }},
 		{"FieldCount", func(args []Value) (Value, error) { return recordFieldCount(args, NewEvaluationContext()) }},
-		{"FieldNames", func(args []Value) (Value, error) { return recordFieldNames(args, NewEvaluationContext()) }},
+		{"FieldNames", func(args []Value) (Value, error) {
+			names, err := recordFieldNames(args, NewEvaluationContext())
+			if err != nil {
+				return Value{}, err
+			}
+			return listValueOwned(names), nil
+		}},
 		{"HasFields", func(args []Value) (Value, error) { return recordHasFieldsValue(args, NewEvaluationContext()) }},
 		{"FieldValues", func(args []Value) (Value, error) { return recordFieldValues(args, NewEvaluationContext()) }},
 	}

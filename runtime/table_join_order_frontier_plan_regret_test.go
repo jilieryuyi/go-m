@@ -97,7 +97,7 @@ func TestJoinOrderFrontierCapacityEndToEndRegret(t *testing.T) {
 						fixture.name, capacity, len(diagnostics.RetentionEvents),
 						diagnostics.RetentionBoundaryGapEvents)
 				}
-				t.Logf("topology_summary shape=%s edges=%d capacity=%d work=%d oracle=%d regret=%d regret_permille=%d heuristic=%t peak_candidates=%d prune_events=%d capacity_limited=%d retention_events=%d stage_events=%v order=%v",
+				t.Logf("topology_summary shape=%s edges=%d capacity=%d work=%d oracle=%d regret=%d regret_permille=%.3f heuristic=%t peak_candidates=%d prune_events=%d capacity_limited=%d retention_events=%d stage_events=%v order=%v",
 					fixture.name, len(fixture.edges), capacity, plan.EstimatedWork, oracle.work,
 					regret, regretPermille, plan.UsedHeuristic, diagnostics.PeakCandidates,
 					diagnostics.PruneEvents, diagnostics.CapacityLimitedEvents,

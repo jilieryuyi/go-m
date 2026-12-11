@@ -13,11 +13,14 @@ func TestDependencyGraphSnapshotDetachesNestedIndexesAndEdges(t *testing.T) {
 		t.Fatalf("dependency graph nodes = %d, want 3", len(graph.Nodes))
 	}
 	var a, b, cMember *ast.SectionMember
-	for _, member := range graph.Nodes {
-		switch member.Name.Name {
-		case "A": a = member
-		case "B": b = member
-		case "C": cMember = member
+	for _, node := range graph.Nodes {
+		switch node.Member.Name.Name {
+		case "A":
+			a = node.Member
+		case "B":
+			b = node.Member
+		case "C":
+			cMember = node.Member
 		}
 	}
 	if a == nil || b == nil || cMember == nil {

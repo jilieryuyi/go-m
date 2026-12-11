@@ -40,14 +40,14 @@ func BenchmarkJoinOrderDiscardedSignatureCache(b *testing.B) {
 						}
 						cache.remember(candidate, less)
 					}
-					joinOrderDiscardedCacheBenchmarkSink = cache
+					joinOrderFrontierDiscardedCacheBenchmarkSink = cache
 				}
 			})
 		}
 	}
 }
 
-var joinOrderDiscardedCacheBenchmarkSink joinOrderDiscardedSignatureCache
+var joinOrderFrontierDiscardedCacheBenchmarkSink joinOrderDiscardedSignatureCache
 
 
 // BenchmarkJoinOrderDiscardedSignatureCacheByteBudget measures how the
@@ -78,7 +78,7 @@ func BenchmarkJoinOrderDiscardedSignatureCacheByteBudget(b *testing.B) {
 						},
 					}, less)
 				}
-				joinOrderDiscardedCacheBenchmarkSink = cache
+				joinOrderFrontierDiscardedCacheBenchmarkSink = cache
 			}
 		})
 	}

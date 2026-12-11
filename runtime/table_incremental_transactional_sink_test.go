@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestMemoryTransactionalSinkAppliesOnceAndReplays(t *testing.T){

@@ -350,7 +350,7 @@ func TestStreamJoinCloseRetriesMultipleReservationRefundsIndependently(t *testin
 		indexReservation: reservations[3],
 		matchTrackingReservation: reservations[4],
 	}
-	const total = each * int64(len(reservations))
+	total := each * int64(len(reservations))
 	if !ctx.releaseBytes(total) {
 		t.Fatal("failed to arrange aggregate-ledger mismatch")
 	}
@@ -683,7 +683,7 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 					func() int64 { return workingSet.reservation.Bytes() }
 			},
 			repair: func(ctx *EvaluationContext) error {
-				if !ctx.consumeBytes(1) { return errors.New("failed to repair working-set aggregate ledger") }
+				if err := ctx.consumeBytes(1); err != nil { return errors.New("failed to repair working-set aggregate ledger") }
 				return nil
 			},
 			resourceErr: ErrTableWorkingSetCleanup,
@@ -698,7 +698,7 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 					func() int64 { return reservation.Bytes() }
 			},
 			repair: func(ctx *EvaluationContext) error {
-				if !ctx.consumeBytes(64) { return errors.New("failed to repair distinct aggregate ledger") }
+				if err := ctx.consumeBytes(64); err != nil { return errors.New("failed to repair distinct aggregate ledger") }
 				return nil
 			},
 			resourceErr: ErrTableRetainedResourceCleanup,

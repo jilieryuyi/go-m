@@ -94,7 +94,7 @@ func TestFileJoinOrderAccuracyStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm()&0077 != 0 {
+	if hostEnforcesPosixFileModes() && info.Mode().Perm()&0077 != 0 {
 		t.Fatalf("snapshot permissions are too broad: %v", info.Mode().Perm())
 	}
 }

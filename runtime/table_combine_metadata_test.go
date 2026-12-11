@@ -80,12 +80,13 @@ func TestTableCombineComposesSameOutputColumnAcrossRenamedInputs(t *testing.T) {
 		t.Fatalf("Combine did not retain both explicit input indexes: %#v", graph.Edges)
 	}
 	if err := graph.Validate(); err != nil { t.Fatalf("combined lineage graph invalid: %v", err) }
-	matrix := graph.DependencyMatrix()
+	asTableGraph := TableLineageGraph{Roots: []TableLineageRoot{{OutputName: graph.OutputName, NodeID: rootID}}, Nodes: graph.Nodes, Edges: graph.Edges}
+	matrix := asTableGraph.DependencyMatrix()
 	if len(matrix) != 1 || len(matrix[0].SourceReferences) != 2 {
 		t.Fatalf("combined dependency matrix = %#v", matrix)
 	}
 	gotSources := map[string]bool{}
-	for _, reference := range matrix[0].SourceReferences { gotSources[reference.Column] = true }
+	for _, reference := range matrix[0].SourceReferences { gotSources[reference.ColumnName] = true }
 	if !gotSources["left_id"] || !gotSources["right_id"] {
 		t.Fatalf("combined source references = %#v", matrix[0].SourceReferences)
 	}

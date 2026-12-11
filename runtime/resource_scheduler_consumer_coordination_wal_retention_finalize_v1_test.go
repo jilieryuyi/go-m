@@ -22,9 +22,9 @@ func TestWALRetentionFinalizeV1RemovesOnlyUnreferencedVerifiedPrefix(t *testing.
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
 	if err != nil { t.Fatal(err) }
 	now := time.Now().UTC()
-	data1, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("one")})
+	data1, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1, Payload:[]byte("one")})
 	if err != nil { t.Fatal(err) }
-	data2, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("two")})
+	data2, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:2, Payload:[]byte("two")})
 	if err != nil { t.Fatal(err) }
 	segments := []ResourceRecoveryTaskConsumerWALSegmentV1{
 		{ID:"old-1",FileName:"old-1.wal",FirstSequence:1,LastSequence:1,FrameCount:1,ByteSize:uint64(len(data1)),SHA256:sha256.Sum256(data1),SealedAt:now},
@@ -65,7 +65,7 @@ func TestWALRetentionFinalizeV1RefusesReferencedOrCorruptFiles(t *testing.T) {
 			store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir,"manifest.json"))
 			if err != nil { t.Fatal(err) }
 			now := time.Now().UTC()
-			data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1,Payload:[]byte("data")})
+			data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence:1,Payload:[]byte("data")})
 			if err != nil { t.Fatal(err) }
 			segment := ResourceRecoveryTaskConsumerWALSegmentV1{ID:"old",FileName:"old.wal",FirstSequence:1,LastSequence:1,FrameCount:1,ByteSize:uint64(len(data)),SHA256:sha256.Sum256(data),SealedAt:now}
 			writeRetentionSegmentForFinalizeTestV1(t,dir,segment,data)
@@ -120,7 +120,7 @@ func TestWALRetentionFinalizeV1RecoversAfterUnlinkBeforeFilesRemovedPhase(t *tes
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
 	if err != nil { t.Fatal(err) }
 	now := time.Now().UTC()
-	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("already removed")})
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 1, Payload: []byte("already removed")})
 	if err != nil { t.Fatal(err) }
 	segment := ResourceRecoveryTaskConsumerWALSegmentV1{
 		ID: "crash-prefix", FileName: "crash-prefix.wal", FirstSequence: 1, LastSequence: 1,
@@ -166,7 +166,7 @@ func TestWALRetentionFinalizeV1RejectsTargetManifestDigestMismatch(t *testing.T)
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
 		Sequence: 1, Payload: []byte("must remain on digest mismatch"),
 	})
 	if err != nil {
@@ -229,7 +229,7 @@ func TestWALRetentionFinalizeV1PersistsIntentAnchorBeforeUnlink(t *testing.T) {
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
 	if err != nil { t.Fatal(err) }
 	now := time.Now().UTC()
-	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
 		Sequence: 1, Payload: []byte("anchored prefix"),
 	})
 	if err != nil { t.Fatal(err) }
@@ -283,7 +283,7 @@ func TestWALRetentionFinalizeV1RestartsAfterAnchorDurableBeforeUnlink(t *testing
 	store, err := OpenFileResourceRecoveryTaskConsumerWALManifestStoreV1(filepath.Join(dir, "manifest.json"))
 	if err != nil { t.Fatal(err) }
 	now := time.Now().UTC()
-	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
 		Sequence: 1, Payload: []byte("durable prefix before unlink"),
 	})
 	if err != nil { t.Fatal(err) }
@@ -459,7 +459,7 @@ func TestWALRetentionFinalizeV1RestartsAfterPartialSegmentUnlink(t *testing.T) {
 
 func mustEncodeRetentionFrameForFinalizeTestV1(t *testing.T, sequence uint64, payload string) []byte {
 	t.Helper()
-	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
 		Sequence: sequence, Payload: []byte(payload),
 	})
 	if err != nil { t.Fatal(err) }
@@ -478,7 +478,7 @@ func TestWALRetentionFinalizeV1RecoversInjectedUnlinkAndDirectorySyncFailures(t 
 			now := time.Now().UTC()
 			segments := make([]ResourceRecoveryTaskConsumerWALSegmentV1, 2)
 			for i, payload := range []string{"first", "second"} {
-				data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+				data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
 					Sequence: uint64(i+1), Payload: []byte(payload),
 				})
 				if err != nil { t.Fatal(err) }

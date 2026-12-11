@@ -99,7 +99,7 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 				fields = append(fields, RecordField{Name: name, Value: value})
 			}
 			return fields, nil
-		})
+		}), nil
 	})
 	if err != nil {
 		return Value{}, err

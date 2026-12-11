@@ -25,7 +25,7 @@ func TestAddedAcyclicRelationIncrementallyUpdatesCondensationGraph(t *testing.T)
 	got := constraints.RelationComponentGraph()
 	want := GenericConstraintComponentGraph{
 		Components: before.Components,
-		Edges: [][2]int{{0, 1}, {1, 2}},
+		Edges: [][2]int{{0, 1}, {1, 2}, {2, 3}},
 		TopologicalOrder: []int{0, 1, 2, 3},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -180,12 +180,15 @@ func TestCachedComponentAdjacencyTracksIncrementalMutations(t *testing.T) {
 	_ = constraints.RelationComponentGraph()
 	assertAdjacency("initial build")
 
-	if err := constraints.AddSubtypeRelation("B", "C"); err != nil {
+	// A forward edge keeps the cached order: A precedes C already.
+	if err := constraints.AddSubtypeRelation("A", "C"); err != nil {
 		t.Fatal(err)
 	}
 	assertAdjacency("forward insertion")
 
-	if err := constraints.AddSubtypeRelation("D", "A"); err != nil {
+	// D sits after B, yet B cannot reach D, so this backward edge stays
+	// acyclic and must be absorbed incrementally.
+	if err := constraints.AddSubtypeRelation("D", "B"); err != nil {
 		t.Fatal(err)
 	}
 	if !constraints.componentGraphCached {
@@ -193,8 +196,8 @@ func TestCachedComponentAdjacencyTracksIncrementalMutations(t *testing.T) {
 	}
 	assertAdjacency("backward insertion")
 
-	if !constraints.RemoveSubtypeRelation("D", "A") {
-		t.Fatal("expected to remove D <: A")
+	if !constraints.RemoveSubtypeRelation("D", "B") {
+		t.Fatal("expected to remove D <: B")
 	}
 	if !constraints.componentGraphCached {
 		t.Fatal("removing the inter-component edge should retain the cache")

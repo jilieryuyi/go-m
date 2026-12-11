@@ -20,10 +20,14 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.First list: %w", err)
 				}
-				if list.Kind() != KindList { return Value{}, fmt.Errorf("%w: List.First expects a list", ErrTypeMismatch) }
-				value, itemErr := list.ListItem(context, 0)
-				if errors.Is(itemErr, ErrListIndexOutOfRange) { return arguments[1].Force(context) }
-				return value, itemErr
+				if list.Kind() != KindList {
+					return Value{}, fmt.Errorf("%w: List.First expects a list", ErrTypeMismatch)
+				}
+				item, itemErr := list.ListItem(context, 0)
+				if errors.Is(itemErr, ErrListIndexOutOfRange) {
+					return arguments[1].Force(context)
+				}
+				return item, itemErr
 			},
 		},
 		{
@@ -41,8 +45,12 @@ func listLazyFunctions() []*NativeFunction {
 					return Value{}, fmt.Errorf("%w: List.Last expects a list", ErrTypeMismatch)
 				}
 				length, lengthErr := list.ListLengthWithContext(context)
-				if lengthErr != nil { return Value{}, fmt.Errorf("List.Last: %w", lengthErr) }
-				if length == 0 { return arguments[1].Force(context) }
+				if lengthErr != nil {
+					return Value{}, fmt.Errorf("List.Last: %w", lengthErr)
+				}
+				if length == 0 {
+					return arguments[1].Force(context)
+				}
 				return list.ListItem(context, length-1)
 			},
 		},
@@ -68,7 +76,7 @@ func listLazyFunctions() []*NativeFunction {
 		},
 		{
 			Name: "List.SingleOrDefault",
-			Parameters: []NativeParameter{{Name: "list"}, {Name: "default", Optional: true}},
+			Parameters: []NativeParameter{{Name: "list"}, {Name: "defaultValue", Optional: true}},
 			Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
 				list, err := arguments[0].Force(context)
 				if err != nil { return Value{}, fmt.Errorf("List.SingleOrDefault list: %w", err) }

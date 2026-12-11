@@ -6,6 +6,11 @@ import "sort"
 // generic-variable subtype graph. Components and their members are sorted by
 // variable name, and the returned slices do not alias constraint-set storage.
 // A component with multiple members represents mutually recursive bounds.
+//
+// Vertices come from two sources: variables that carry evidence, including
+// isolated ones with only bounds, and every relation endpoint. A variable that
+// appears only as a supertype is a sink in the directed graph and must still be
+// reported, which is why endpoints are registered from both sides.
 func (s *GenericConstraintSet) RelationComponents() [][]string {
 	if s == nil {
 		return nil
@@ -21,9 +26,8 @@ func (s *GenericConstraintSet) RelationComponents() [][]string {
 		reverseSets[name] = make(map[string]struct{})
 	}
 	for _, relation := range s.relations {
-		// Relation-only variables must be vertices too. In particular, a
-		// variable that appears only as a supertype is a sink in the directed
-		// graph and would otherwise be omitted from the first-pass roots.
+		// A relation-only variable must be a vertex too; registering both
+		// endpoints keeps supertype-only variables from being dropped.
 		if _, exists := adjacency[relation.Sub]; !exists {
 			adjacency[relation.Sub] = nil
 			adjacencySets[relation.Sub] = make(map[string]struct{})
@@ -133,6 +137,20 @@ func (s *GenericConstraintSet) CyclicRelationComponents() [][]string {
 		}
 	}
 	return cycles
+}
+
+// relationTouchesVariable reports whether the variable is still an endpoint of
+// at least one declared relation, i.e. whether it remains a graph vertex.
+func (s *GenericConstraintSet) relationTouchesVariable(name string) bool {
+	if s == nil {
+		return false
+	}
+	for _, relation := range s.relations {
+		if relation.Sub == name || relation.Super == name {
+			return true
+		}
+	}
+	return false
 }
 
 func appendUniqueString(values []string, candidate string) []string {

@@ -289,7 +289,5 @@ func (w *FileResourceRecoveryTaskConsumerWALV1) Close() error {
 func syncResourceRecoveryTaskConsumerWALDirectoryV1(path string) error {
 	dir, err := os.Open(path)
 	if err != nil { return err }
-	if err := dir.Sync(); err != nil { _ = dir.Close(); return err }
-	if err := dir.Close(); err != nil { return err }
-	return nil
+	return syncOpenedDirectory(dir)
 }

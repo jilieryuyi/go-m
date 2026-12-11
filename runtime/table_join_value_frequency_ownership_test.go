@@ -135,7 +135,7 @@ func TestOptimizeInnerJoinOrderDoesNotMutateExactInputHistogramsAcrossBranches(t
 	for i := range relations {
 		before[i] = make(map[string]map[string]uint64, len(relations[i].KeyFrequencyByValue))
 		for key, buckets := range relations[i].KeyFrequencyByValue {
-			before[i][key] = cloneJoinValueFrequencyBuckets(buckets)
+			before[i][key] = cloneJoinDistinct(buckets)
 		}
 	}
 	predicates := []JoinOrderPredicate{

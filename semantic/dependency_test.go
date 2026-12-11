@@ -666,7 +666,7 @@ func TestDependencyGraphDependencyOrderRepairsStaleCachedMembership(t *testing.T
 
 	order := graph.DependencyOrder()
 	seen := make(map[*ast.SectionMember]int)
-	for componentIndex, component := range order {
+	for _, component := range order {
 		for _, member := range component {
 			if member == nil {
 				t.Fatal("schedule contains nil member")
@@ -764,6 +764,7 @@ func TestDependencyGraphValidateDetectsDependencyScheduleOrderViolation(t *testi
 func TestDependencyGraphCloneSnapshotPreservesNilAndEmptyCollections(t *testing.T) {
 	program := parseDependencyProgram(t, "section Main; A = 1;")
 	a := memberByName(t, program, "A")
+	b := &ast.SectionMember{Name: &ast.Identifier{Name: "Missing"}}
 	graph := &DependencyGraph{
 		Nodes: map[*ast.SectionMember]*DependencyNode{
 			a: {Member: a, Dependencies: nil, Edges: []DependencyEdge{}},
@@ -1253,7 +1254,7 @@ func TestDependencyGraphSnapshotVersionsAndCloneIdentity(t *testing.T) {
 	if independent.SnapshotVersion() == graph.SnapshotVersion() {
 		t.Fatal("independent build must receive a distinct snapshot version")
 	}
-	if (DependencyGraph{}).SnapshotVersion() != 0 {
+	if (&DependencyGraph{}).SnapshotVersion() != 0 {
 		t.Fatal("manually assembled graph must remain unversioned")
 	}
 }

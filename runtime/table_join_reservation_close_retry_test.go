@@ -59,15 +59,15 @@ func TestStreamJoinCloseRetriesFailedReservationRefund(t *testing.T) {
 
 // A retryable local refund must not hide or overwrite an independent source
 // Close error. Once the reservation is refunded, only the source error remains.
-type joinCloseErrorIterator struct {
+type joinRetryableCloseErrorIterator struct {
 	err error
 	calls int
 }
-func (it *joinCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
-func (it *joinCloseErrorIterator) Close() error { it.calls++; return it.err }
+func (it *joinRetryableCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
+func (it *joinRetryableCloseErrorIterator) Close() error { it.calls++; return it.err }
 // The callback reports a historical diagnostic after completing cleanup.
 // The outer Join must retain the error but must not invoke this one-shot Close again.
-func (it *joinCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
+func (it *joinRetryableCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestStreamJoinCleanupRetryPreservesUpstreamCloseError(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
@@ -75,7 +75,7 @@ func TestStreamJoinCleanupRetryPreservesUpstreamCloseError(t *testing.T) {
 	if err := reservation.Reserve(64); err != nil { t.Fatal(err) }
 	if !ctx.releaseBytes(64) { t.Fatal("failed to inject byte-accounting inconsistency") }
 	sourceErr := errors.New("join source close failed")
-	source := &joinCloseErrorIterator{err: sourceErr}
+	source := &joinRetryableCloseErrorIterator{err: sourceErr}
 	iterator := &streamJoinIterator{left: source, outputReservation: reservation}
 	firstErr := iterator.Close()
 	if !errors.Is(firstErr, sourceErr) || !strings.Contains(firstErr.Error(), "pending output reservation release") {
@@ -181,7 +181,7 @@ func TestStreamJoinCloseAttemptsEveryReservationAndRetriesOnlyFailures(t *testin
 			t.Fatalf("failed to inject accounting inconsistency for owner %d", i)
 		}
 	}
-	left := &joinCloseErrorIterator{}
+	left := &joinRetryableCloseErrorIterator{}
 	iterator := &streamJoinIterator{
 		left: left,
 		materializedRightReservation: reservations[0],

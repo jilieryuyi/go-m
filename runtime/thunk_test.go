@@ -549,7 +549,7 @@ func TestThunkMultipleWaitersShareRecoveredPanic(t *testing.T) {
 			if got.err != ownerErr {
 				t.Fatalf("waiter %d error = %v (%p), want shared memoized error %v (%p)", i, got.err, got.err, ownerErr, ownerErr)
 			}
-			if got.value != (Value{}) {
+			if got.value.IsValid() {
 				t.Fatalf("waiter %d value = %v, want zero value on failure", i, got.value)
 			}
 		case <-time.After(time.Second):
@@ -816,7 +816,7 @@ func TestThunkCanceledCallerDoesNotReadMemoizedValue(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Force() with canceled caller = %v, %v; want context.Canceled", value, err)
 	}
-	if value != (Value{}) {
+	if value.IsValid() {
 		t.Fatalf("canceled caller received cached value %v, want zero value", value)
 	}
 	if got := atomic.LoadInt32(&calls); got != 1 {
@@ -861,7 +861,7 @@ func TestThunkCancellationOverridesEvaluatorErrorBeforePublication(t *testing.T)
 		t.Fatalf("state after canceled evaluator error = %v, want pending", state)
 	}
 	value, err := thunk.Force(NewEvaluationContext())
-	if !errors.Is(err, permanentErr) || value != (Value{}) {
+	if !errors.Is(err, permanentErr) || value.IsValid() {
 		t.Fatalf("healthy retry = %v, %v; want original evaluator error", value, err)
 	}
 }
@@ -884,7 +884,7 @@ func TestThunkCanceledCallerDoesNotReadMemoizedFailure(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Force() with canceled caller = %v, %v; want context.Canceled", value, err)
 	}
-	if value != (Value{}) {
+	if value.IsValid() {
 		t.Fatalf("canceled caller received value %v, want zero value", value)
 	}
 	if got := atomic.LoadInt32(&calls); got != 1 {

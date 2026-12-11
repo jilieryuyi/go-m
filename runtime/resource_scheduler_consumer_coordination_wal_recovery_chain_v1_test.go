@@ -63,7 +63,7 @@ func TestRecoverAndCheckpointFromAnchorRejectsSubstitutedAnchorBeforeReplay(t *t
 			return ResourceRecoveryTaskConsumerWALReplayTargetV1{}, nil
 		},
 	}
-	frame, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
+	frame, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{
 		Sequence: 11, Payload: []byte("next"),
 	})
 	if err != nil { t.Fatal(err) }

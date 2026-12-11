@@ -22,7 +22,7 @@ func TestIncrementalExecutionPlanFromExpandsAffectedSCCAndPreservesOrder(t *test
 		E = D + 1;`)
 	previous, err := NewEvaluationSession(nil, oldProgram, NewEnvironment(nil), 1)
 	if err != nil { t.Fatal(err) }
-	current, err := NewIncrementalEvaluationSession(previous, newProgram, NewEnvironment(nil), 2)
+	current, _, err := NewIncrementalEvaluationSession(previous, newProgram, NewEnvironment(nil), 2)
 	if err != nil { t.Fatal(err) }
 
 	before := current.Stats()

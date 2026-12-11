@@ -137,7 +137,11 @@ func TestTableTransformColumnTypesNumericSerialEndToEnd(t *testing.T) {
 		if !ok { t.Fatalf("row %d kind = %v, want temporal", i, got.Kind()) }
 		if temporal.String() != want[i] { t.Fatalf("row %d = %s, want %s", i, temporal, want[i]) }
 	}
-	column, found := table.Column("serial")
+	columnIndex := tableColumnIndex(table.Columns(), "serial")
+	column, found := TableColumn{}, columnIndex >= 0
+	if found {
+		column = table.Columns()[columnIndex]
+	}
 	if !found || column.Type == nil || column.Type.Kind != semantic.TypeNullable || column.Type.Item == nil || column.Type.Item.Name != "date" {
 		t.Fatalf("transformed schema type = %#v, want nullable date", column.Type)
 	}

@@ -48,7 +48,7 @@ func TestWALCheckpointChainV1BuildAndVerifyAnchoredSuffix(t *testing.T) {
 		{Sequence: 13, Payload: []byte("thirteen")},
 	}
 	for _, frame := range frames {
-		encoded, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(frame)
+		encoded, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(frame)
 		if err != nil { t.Fatal(err) }
 		data = append(data, encoded...)
 	}
@@ -81,12 +81,12 @@ func TestWALCheckpointChainV1RejectsGapAndWrongAnchor(t *testing.T) {
 		CreatedAt: now,
 	}
 	anchor.AnchorHash = canonicalWALRetentionAnchorHashV1(anchor)
-	first, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 22, Payload: []byte("gap")})
+	first, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 22, Payload: []byte("gap")})
 	if err != nil { t.Fatal(err) }
 	if _, _, _, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(anchor.ThroughSequence, anchor.AnchorHash, first); err == nil {
 		t.Fatal("suffix with first-frame sequence gap accepted")
 	}
-	data, err := EncodeResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 21, Payload: []byte("next")})
+	data, err := MarshalResourceRecoveryTaskConsumerWALFrameV1(ResourceRecoveryTaskConsumerWALFrameV1{Sequence: 21, Payload: []byte("next")})
 	if err != nil { t.Fatal(err) }
 	through, _, digest, err := BuildResourceRecoveryTaskConsumerWALCheckpointChainDigestV1(anchor.ThroughSequence, anchor.AnchorHash, data)
 	if err != nil { t.Fatal(err) }

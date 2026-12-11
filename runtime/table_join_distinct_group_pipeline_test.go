@@ -95,7 +95,7 @@ func TestJoinDistinctGroupFilterPipelineRetriesCanceledPredicateDecision(t *test
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
 			predicateCalls++
-			region, found, err := args[0].FieldWithContext("region", ctx)
+			_, found, err := args[0].FieldWithContext("region", ctx)
 			if err != nil { return Value{}, err }
 			if !found { return Value{}, errors.New("group row is missing region") }
 			if predicateCalls == 1 { cancel() }

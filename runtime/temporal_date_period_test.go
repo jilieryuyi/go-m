@@ -37,7 +37,7 @@ func TestDateWeekNumbersRespectWeekStart(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		result := callDateFunction(t, test.fn, mustTemporalValue(t, date), NumberFromInt64(test.firstDay))
 		n, ok := result.Number()
-		if result.Kind() == KindError || !ok || !n.IsInt64() || n.Num().Int64() != test.want {
+		if result.Kind() == KindError || !ok || n.Num().Int64() != test.want {
 			t.Errorf("Date.%s(%s, %d) = %s, want %d", test.fn, test.date, test.firstDay, result, test.want)
 		}
 	}

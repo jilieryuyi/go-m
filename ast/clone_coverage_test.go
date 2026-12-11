@@ -116,7 +116,7 @@ func TestClonePreservesNilAndEmptySlices(t *testing.T) {
 
 	functionType := CloneTypeExpr(&FunctionType{Parameters: emptyFunctionParameters}).(*FunctionType)
 	if functionType.Parameters == nil { t.Fatal("empty function type parameters became nil") }
-	functionType = CloneTypeExpr(&FunctionType{})
+	functionType = CloneTypeExpr(&FunctionType{}).(*FunctionType)
 	if functionType.Parameters != nil { t.Fatal("nil function type parameters became non-nil") }
 
 }

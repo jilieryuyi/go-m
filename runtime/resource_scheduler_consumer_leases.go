@@ -235,12 +235,12 @@ func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) refreshLocked() error 
 
 func syncResourceRecoveryConsumerLeaseDirectory(dir string) error {
 	directory, err := os.Open(dir)
-	if err != nil { return fmt.Errorf("open consumer lease directory: %w", err) }
-	if err := directory.Sync(); err != nil {
-		_ = directory.Close()
+	if err != nil {
+		return fmt.Errorf("open consumer lease directory: %w", err)
+	}
+	if err := syncOpenedDirectory(directory); err != nil {
 		return fmt.Errorf("sync consumer lease directory: %w", err)
 	}
-	if err := directory.Close(); err != nil { return fmt.Errorf("close consumer lease directory: %w", err) }
 	return nil
 }
 

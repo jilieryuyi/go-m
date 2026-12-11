@@ -217,30 +217,23 @@ func TestTableLineageGraphIndexPositionBackedQueriesMatchReference(t *testing.T)
 	if err != nil {
 		t.Fatalf("create index: %v", err)
 	}
+	reference := ColumnLineageGraph{OutputName: "result", Nodes: graph.Nodes, Edges: graph.Edges}
 	for _, start := range []string{"out", "left", "right", "shared", "isolated", "missing"} {
-		if got, want := nodeIDs(index.Upstream(start)), nodeIDs(graph.Upstream(start)); !reflect.DeepEqual(got, want) {
+		if got, want := nodeIDs(index.Upstream(start)), nodeIDs(reference.Upstream(start)); !reflect.DeepEqual(got, want) {
 			t.Fatalf("index upstream(%q) = %v, want %v", start, got, want)
 		}
-		if got, want := nodeIDs(index.Downstream(start)), nodeIDs(graph.Downstream(start)); !reflect.DeepEqual(got, want) {
+		if got, want := nodeIDs(index.Downstream(start)), nodeIDs(reference.Downstream(start)); !reflect.DeepEqual(got, want) {
 			t.Fatalf("index downstream(%q) = %v, want %v", start, got, want)
 		}
 	}
 	for _, pair := range [][2]string{{"out", "shared"}, {"out", "right"}, {"left", "right"}, {"shared", "out"}, {"isolated", "isolated"}} {
 		got, gotOK := index.FindPath(pair[0], pair[1])
-		want, wantOK := graph.FindPath(pair[0], pair[1])
+		want, wantOK := reference.FindPath(pair[0], pair[1])
 		if gotOK != wantOK || !reflect.DeepEqual(nodeIDs(got), nodeIDs(want)) {
 			t.Fatalf("index path %q -> %q = %v, %v; want %v, %v",
 				pair[0], pair[1], nodeIDs(got), gotOK, nodeIDs(want), wantOK)
 		}
 	}
-}
-
-func nodeIDs(nodes []ColumnLineageGraphNode) []string {
-	ids := make([]string, len(nodes))
-	for n, node := range nodes {
-		ids[n] = node.ID
-	}
-	return ids
 }
 
 func BenchmarkTableLineageGraphIndexQueries(b *testing.B) {

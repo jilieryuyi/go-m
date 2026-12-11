@@ -67,7 +67,7 @@ func TestReplaceJoinAdaptiveDecisionFileSuccessfulReplacement(t *testing.T) {
 	if string(got) != "new-journal\n" { t.Fatalf("journal=%q", got) }
 	info, err := os.Stat(path)
 	if err != nil { t.Fatal(err) }
-	if info.Mode().Perm() != 0600 { t.Fatalf("permissions=%o, want 0600", info.Mode().Perm()) }
+	if hostEnforcesPosixFileModes() && info.Mode().Perm() != 0600 { t.Fatalf("permissions=%o, want 0600", info.Mode().Perm()) }
 }
 
 

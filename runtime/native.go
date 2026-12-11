@@ -622,14 +622,6 @@ func sortNativeFunctions(functions []*NativeFunction) {
 	}
 }
 
-func sortStrings(values []string) {
-	for i := 1; i < len(values); i++ {
-		for j := i; j > 0 && values[j] < values[j-1]; j-- {
-			values[j], values[j-1] = values[j-1], values[j]
-		}
-	}
-}
-
 // cloneNativeFunction detaches all mutable declarative metadata while keeping
 // the host implementation callbacks and validators as function values.
 func cloneNativeFunction(function *NativeFunction) *NativeFunction {

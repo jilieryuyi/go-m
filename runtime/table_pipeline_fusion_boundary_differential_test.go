@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+type closeCountingTableIterator struct {
+	inner      TableRowIterator
+	closeCalls int
+}
+
+func (it *closeCountingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	return it.inner.Next(context)
+}
+
+func (it *closeCountingTableIterator) Close() error {
+	it.closeCalls++
+	return it.inner.Close()
+}
+
 func TestFusedDistinctBoundaryCardinalityMatchesComposedExecution(t *testing.T) {
 	cases := []struct {
 		name string
@@ -46,8 +60,8 @@ func TestFusedDistinctBoundaryCardinalityMatchesComposedExecution(t *testing.T) 
 							return keep, nil
 						})
 					}
-					fusedSource := &sliceTableIterator{rows: append([]Value(nil), test.rows...)}
-					composedSource := &sliceTableIterator{rows: append([]Value(nil), test.rows...)}
+					fusedSource := &closeCountingTableIterator{inner: &sliceTableIterator{rows: append([]Value(nil), test.rows...)}}
+					composedSource := &closeCountingTableIterator{inner: &sliceTableIterator{rows: append([]Value(nil), test.rows...)}}
 					predicateCalls := 0
 					fusedPredicate := retryTestFunction("boundary-fused", func(args []Value) (Value, error) {
 						predicateCalls++

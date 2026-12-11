@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 	"github.com/jilieryuyi/go-m/semantic"
@@ -211,7 +212,7 @@ func TestExecuteIncrementalPlanBetweenSessionsValidatesBeforeStartingWorkers(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 502)
+	current, _, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 502)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +234,7 @@ func TestExecuteIncrementalPlanBetweenSessionsValidatesBeforeStartingWorkers(t *
 	})
 
 	t.Run("forged previous diff is rejected before execution", func(t *testing.T) {
-		fresh, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 503)
+		fresh, _, err := NewIncrementalEvaluationSession(previous, currentProgram, environment, 503)
 		if err != nil {
 			t.Fatal(err)
 		}

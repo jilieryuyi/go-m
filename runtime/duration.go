@@ -48,7 +48,9 @@ func ParseDurationText(input string) (Duration, error) {
 		input = input[1:]
 	}
 	dot := strings.IndexByte(input, '.')
-	if dot < 1 || strings.IndexByte(input[dot+1:], '.') >= 0 {
+	// The day component is everything before the first dot, so it can never
+	// contain a second dot; fractional seconds after "ss" legitimately do.
+	if dot < 1 {
 		return Duration{}, fmt.Errorf("duration must use d.hh:mm:ss[.fraction] format")
 	}
 	days, err := strconv.ParseUint(input[:dot], 10, 64)

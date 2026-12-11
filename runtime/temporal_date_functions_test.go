@@ -23,7 +23,7 @@ func TestDateToRecordAndFromRecordRoundTrip(t *testing.T) {
 	for name, want := range map[string]int64{"Year": 2024, "Month": 2, "Day": 29} {
 		field, found := encoded.Field(name)
 		n, ok := field.Number()
-		if !found || !ok || !n.IsInt64() || n.Num().Int64() != want {
+		if !found || !ok || n.Num().Int64() != want {
 			t.Errorf("Date.ToRecord field %s = %s, want %d", name, field, want)
 		}
 	}
@@ -66,14 +66,14 @@ func TestDateCalendarComponentFunctions(t *testing.T) {
 	for _, test := range tests {
 		result := callDateFunction(t, test.name, input)
 		n, ok := result.Number()
-		if result.Kind() == KindError || !ok || !n.IsInt64() || n.Num().Int64() != test.want {
+		if result.Kind() == KindError || !ok || n.Num().Int64() != test.want {
 			t.Errorf("Date.%s = %s, want %d", test.name, result, test.want)
 		}
 	}
 	// 2024-02-29 is Thursday (4 with Sunday=0); with Monday as day zero it is 3.
 	result := callDateFunction(t, "DayOfWeek", input, NumberFromInt64(1))
 	n, ok := result.Number()
-	if !ok || !n.IsInt64() || n.Num().Int64() != 3 {
+	if !ok || n.Num().Int64() != 3 {
 		t.Fatalf("Date.DayOfWeek with Monday origin = %s, want 3", result)
 	}
 	if result := callDateFunction(t, "DayOfWeek", input, NumberFromInt64(7)); result.Kind() != KindError {

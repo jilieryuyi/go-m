@@ -60,7 +60,7 @@ func TestFileConsumerCoordinationStoreCASAcrossInstances(t *testing.T) {
 	if (a==nil)==(b==nil) { t.Fatalf("expected exactly one CAS winner, got %v / %v",a,b) }
 	latest,err:=second.Load(ctx); if err!=nil { t.Fatal(err) }
 	if latest.Revision!=1 || len(latest.Groups)!=1 || len(latest.Owners)!=1 || len(latest.Effects)!=1 { t.Fatalf("partial or stale commit: %+v",latest) }
-	info,err:=os.Stat(path); if err!=nil { t.Fatal(err) }; if info.Mode().Perm()!=0600 { t.Fatalf("snapshot mode=%o",info.Mode().Perm()) }
+	info,err:=os.Stat(path); if err!=nil { t.Fatal(err) }; if hostEnforcesPosixFileModes() && info.Mode().Perm()!=0600 { t.Fatalf("snapshot mode=%o",info.Mode().Perm()) }
 }
 
 func TestConsumerCoordinationStoreRejectsInvalidCrossDomainEffect(t *testing.T) {

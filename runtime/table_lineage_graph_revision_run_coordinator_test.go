@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -131,8 +132,7 @@ func TestRevisionRunCoordinatorWaitCanBeCancelled(t *testing.T) {
 	go func() {
 		_, err := coordinator.Run(waitCtx, graph, graph, "same-context", cache, 1,
 			func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
-				t.Fatal("cancelled waiter must not evaluate")
-				return nil, nil
+				return nil, errors.New("cancelled waiter must not evaluate")
 			})
 		waitDone <- err
 	}()

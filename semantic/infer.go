@@ -666,6 +666,20 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			in.requireOperand(right, "number", n.Right.GetSpan())
 			typ = primitive("number")
 		case token.Ampersand:
+			// '&' concatenates text and lists. A list result keeps the joined
+			// item type so downstream inference still sees a list, not text.
+			if left.Kind == TypeList && right.Kind == TypeList {
+				item := UnknownType()
+				if left.Item != nil && right.Item != nil {
+					item = in.commonType(*left.Item, *right.Item, n.GetSpan())
+				} else if left.Item != nil {
+					item = cloneType(*left.Item)
+				} else if right.Item != nil {
+					item = cloneType(*right.Item)
+				}
+				typ = Type{Kind: TypeList, Item: typePointer(item)}
+				break
+			}
 			in.requireOperand(left, "text", n.Left.GetSpan())
 			in.requireOperand(right, "text", n.Right.GetSpan())
 			typ = primitive("text")

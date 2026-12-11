@@ -304,7 +304,7 @@ func TestInferTypesGenericInvocationRejectsExtraFieldsForClosedRecord(t *testing
 		t.Fatalf("parse diagnostics = %v", diagnostics)
 	}
 	signature := genericOpenRecordSignature()
-	record := *signature.Parameters[0].Type
+	record := signature.Parameters[0].Type
 	record.Open = false
 	signature.Parameters[0].Type = record
 	registry, err := NewBuiltinRegistry("generic-closed-record-v1", []BuiltinDescriptor{{Name: "ReadValue", Signature: &signature}})

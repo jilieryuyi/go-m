@@ -204,7 +204,7 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 		if nextRank == currentRank && !next.UpdatedAt.Equal(current.UpdatedAt) {
 			return fmt.Errorf("WAL rotation intent timestamp may change only when advancing phase")
 		}
-	} else if os.IsNotExist(err) {
+	} else if errors.Is(err, os.ErrNotExist) {
 		// A newly published intent is the durable start of the protocol.
 		// Later phases are only valid after their preceding stage has been
 		// recorded; otherwise recovery could mistake an unproven replacement
@@ -238,8 +238,9 @@ func saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(ctx context.
 	renamed = true
 	dir, err := ops.openDir(directory)
 	if err != nil { return fmt.Errorf("%w: open WAL rotation intent directory: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1, err) }
-	syncErr := dir.Sync()
+	syncErr := directorySyncError(dir.Sync())
 	closeErr := dir.Close()
+	if isDirectorySyncUnsupported(syncErr) { syncErr = nil }
 	if syncErr != nil { syncErr = fmt.Errorf("sync WAL rotation intent directory: %w", syncErr) }
 	if closeErr != nil { closeErr = fmt.Errorf("close WAL rotation intent directory: %w", closeErr) }
 	if err := errors.Join(syncErr, closeErr); err != nil { return fmt.Errorf("%w: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentDurabilityUncertainV1, err) }
@@ -266,7 +267,7 @@ func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
 	if err := ctx.Err(); err != nil { return err }
 	if store == nil { return fmt.Errorf("nil WAL manifest store") }
 	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
-	if os.IsNotExist(err) { return nil }
+	if errors.Is(err, os.ErrNotExist) { return nil }
 	if err != nil { return err }
 	if intent.Phase != ResourceRecoveryTaskConsumerWALRotationCommittedV1 { return fmt.Errorf("cannot clear an uncommitted WAL rotation intent") }
 	manifest, err := store.Load(ctx)
@@ -302,8 +303,9 @@ func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
 	if err != nil {
 		return fmt.Errorf("%w: open WAL rotation intent directory after unlink: %w", ErrResourceRecoveryTaskConsumerWALRotationIntentClearDurabilityUncertainV1, err)
 	}
-	syncErr := dir.Sync()
+	syncErr := directorySyncError(dir.Sync())
 	closeErr := dir.Close()
+	if isDirectorySyncUnsupported(syncErr) { syncErr = nil }
 	if syncErr != nil { syncErr = fmt.Errorf("sync WAL rotation intent directory after clear: %w", syncErr) }
 	if closeErr != nil { closeErr = fmt.Errorf("close WAL rotation intent directory after clear: %w", closeErr) }
 	if err := errors.Join(syncErr, closeErr); err != nil {

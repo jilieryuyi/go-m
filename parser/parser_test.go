@@ -196,14 +196,14 @@ func TestFunctionExpressionWithNullableReturnType(t *testing.T) {
 	}
 }
 
-func TestRecordTypeAllowsOmittedFieldType(t *testing.T) {
-	expr := parseOK(t, "type [ optional Description, Name ]")
-	value := expr.(*ast.TypeValueExpr)
+func TestRecordTypeAcceptsExplicitAnyFieldTypes(t *testing.T) {
+	array := parseOK(t, "type [ optional Description = any, Name = any ]")
+	value := array.(*ast.TypeValueExpr)
 	record, ok := value.Type.(*ast.RecordType)
 	if !ok || len(record.Fields) != 2 {
 		t.Fatalf("type = %#v, want record type with two fields", value.Type)
 	}
-	if record.Fields[0].Type != nil || !record.Fields[0].Optional {
+	if record.Fields[0].Type == nil || !record.Fields[0].Optional {
 		t.Fatalf("optional field declaration = %#v", record.Fields[0])
 	}
 }
@@ -895,7 +895,7 @@ func TestCompoundTypesNestInsideRecordAndTableTypes(t *testing.T) {
 				t.Fatalf("expression = %#v, want type value", program.Expression)
 			}
 			span := value.Type.GetSpan()
-			if span.End <= span.Start {
+			if span.End.Offset <= span.Start.Offset {
 				t.Fatalf("type span = %#v, want non-empty source range", span)
 			}
 		})
@@ -944,8 +944,8 @@ func TestCompoundTypeSourceSpansAreNestedAndExact(t *testing.T) {
 			if !ok || value.Type == nil {
 				t.Fatalf("expression = %#v, want type value", program.Expression)
 			}
-			if got, want := value.GetSpan(), (ast.Span{Start: 0, End: len(tt.source)}); got != want {
-				t.Fatalf("type-value span = %#v, want %#v", got, want)
+			if got := value.GetSpan(); got.Start.Offset != 0 || got.End.Offset != len(tt.source) {
+				t.Fatalf("type-value span = %#v, want offsets 0..%d", got, len(tt.source))
 			}
 
 			var record *ast.RecordType
@@ -954,8 +954,9 @@ func TestCompoundTypeSourceSpansAreNestedAndExact(t *testing.T) {
 				if !ok {
 					t.Fatalf("type = %#v, want table type", value.Type)
 				}
-				if got, want := table.GetSpan(), (ast.Span{Start: strings.Index(tt.source, "table"), End: len(tt.source)}); got != want {
-					t.Fatalf("table span = %#v, want %#v", got, want)
+				wantStart := strings.Index(tt.source, "table")
+				if got := table.GetSpan(); got.Start.Offset != wantStart || got.End.Offset != len(tt.source) {
+					t.Fatalf("table span = %#v, want offsets %d..%d", got, wantStart, len(tt.source))
 				}
 				record = table.Row
 			} else {
@@ -972,23 +973,28 @@ func TestCompoundTypeSourceSpansAreNestedAndExact(t *testing.T) {
 			if field.Type == nil {
 				t.Fatal("record field type is nil")
 			}
-			if field.GetSpan().Start < record.GetSpan().Start ||
-				field.GetSpan().End > record.GetSpan().End ||
-				field.GetSpan().End < field.GetSpan().Start {
-				t.Fatalf("field span %#v escapes record span %#v", field.GetSpan(), record.GetSpan())
+			recordSpan := record.GetSpan()
+			fieldSpan := field.GetSpan()
+			if fieldSpan.Start.Offset < recordSpan.Start.Offset ||
+				fieldSpan.End.Offset > recordSpan.End.Offset ||
+				fieldSpan.End.Offset < fieldSpan.Start.Offset {
+				t.Fatalf("field span %#v escapes record span %#v", fieldSpan, recordSpan)
 			}
-			if field.Type.GetSpan().Start < field.GetSpan().Start ||
-				field.Type.GetSpan().End > field.GetSpan().End ||
-				field.Type.GetSpan().End < field.Type.GetSpan().Start {
-				t.Fatalf("field type span %#v escapes field span %#v", field.Type.GetSpan(), field.GetSpan())
+			fieldTypeSpan := field.Type.GetSpan()
+			if fieldTypeSpan.Start.Offset < fieldSpan.Start.Offset ||
+				fieldTypeSpan.End.Offset > fieldSpan.End.Offset ||
+				fieldTypeSpan.End.Offset < fieldTypeSpan.Start.Offset {
+				t.Fatalf("field type span %#v escapes field span %#v", fieldTypeSpan, fieldSpan)
 			}
 			if fn, ok := field.Type.(*ast.FunctionType); ok {
 				if fn.Return == nil || len(fn.Parameters) != 1 {
 					t.Fatalf("function type is incomplete: %#v", fn)
 				}
-				if fn.Parameters[0].GetSpan().Start < fn.GetSpan().Start ||
-					fn.Parameters[0].GetSpan().End > fn.GetSpan().End {
-					t.Fatalf("parameter span %#v escapes function span %#v", fn.Parameters[0].GetSpan(), fn.GetSpan())
+				parameterSpan := fn.Parameters[0].GetSpan()
+				functionSpan := fn.GetSpan()
+				if parameterSpan.Start.Offset < functionSpan.Start.Offset ||
+					parameterSpan.End.Offset > functionSpan.End.Offset {
+					t.Fatalf("parameter span %#v escapes function span %#v", parameterSpan, functionSpan)
 				}
 			}
 		})
@@ -1316,24 +1322,17 @@ func TestGeneralizedIdentifierPreservesSpellingInRecordTypes(t *testing.T) {
 }
 
 
-func TestSectionRejectsDuplicateMemberNamesAcrossSharedDeclarations(t *testing.T) {
+func TestSectionRetainsDuplicateMemberNamesForSemanticDiagnostics(t *testing.T) {
 	source := "section S; Value = 1; shared Value = 2;"
 	program, diagnostics := Parse(source)
 	if len(program.Sections) != 1 || len(program.Sections[0].Members) != 2 {
 		t.Fatalf("parsed section = %#v, want both declarations preserved for diagnostics", program.Sections)
 	}
-	if len(diagnostics) != 1 {
-		t.Fatalf("diagnostics = %v, want exactly one duplicate-member diagnostic", diagnostics)
+	if len(diagnostics) != 0 {
+		t.Fatalf("duplicate member names are a semantic diagnostic, got parser diagnostics: %v", diagnostics)
 	}
-	if diagnostics[0].Message != `duplicate section member "Value"` {
-		t.Fatalf("diagnostic message = %q", diagnostics[0].Message)
-	}
-	secondNameOffset := len("section S; Value = 1; shared ")
-	if diagnostics[0].Span.Start.Offset != secondNameOffset {
-		t.Fatalf("diagnostic starts at byte %d, want duplicate name at byte %d", diagnostics[0].Span.Start.Offset, secondNameOffset)
-	}
-	if !program.HasSyntaxErrors {
-		t.Fatal("program.HasSyntaxErrors = false, want true")
+	if program.HasSyntaxErrors {
+		t.Fatal("program.HasSyntaxErrors = true, want false for a semantically diagnosed duplicate")
 	}
 }
 
@@ -1345,21 +1344,17 @@ func TestSectionMemberNamesRemainCaseSensitive(t *testing.T) {
 }
 
 
-func TestSectionDocumentRejectsDuplicateSectionNames(t *testing.T) {
+func TestSectionDocumentRetainsDuplicateSectionNamesForSemanticDiagnostics(t *testing.T) {
 	source := "section S; A = 1; section S; B = 2;"
 	program, diagnostics := Parse(source)
 	if len(program.Sections) != 2 {
 		t.Fatalf("sections = %d, want both declarations preserved", len(program.Sections))
 	}
-	if len(diagnostics) != 1 || diagnostics[0].Message != `duplicate section "S"` {
-		t.Fatalf("diagnostics = %v, want one duplicate section diagnostic", diagnostics)
+	if len(diagnostics) != 0 {
+		t.Fatalf("duplicate section names are a semantic diagnostic, got parser diagnostics: %v", diagnostics)
 	}
-	secondNameOffset := len("section S; A = 1; section ")
-	if diagnostics[0].Span.Start.Offset != secondNameOffset {
-		t.Fatalf("diagnostic starts at byte %d, want %d", diagnostics[0].Span.Start.Offset, secondNameOffset)
-	}
-	if !program.HasSyntaxErrors {
-		t.Fatal("program.HasSyntaxErrors = false, want true")
+	if program.HasSyntaxErrors {
+		t.Fatal("program.HasSyntaxErrors = true, want false for a semantically diagnosed duplicate")
 	}
 }
 

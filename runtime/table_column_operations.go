@@ -254,7 +254,7 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 				if renamed, found := active[fields[i].Name]; found { fields[i].Name = renamed }
 			}
 			return fields, nil
-		})
+		}), nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "RenameColumns"; result.planDetails = fmt.Sprint(active); result.planSources = []*Table{table}
@@ -289,7 +289,7 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (result Value, r
 	copy(outputColumns, columns)
 	outputColumns[len(columns)] = sourceColumn
 	columns = outputColumns
-	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+	lazy, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
 		return &transformTableIterator{inner:inner, label:"Table.DuplicateColumn", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
 			fields, fieldErr := row.FieldsWithContext(rowContext); if fieldErr != nil { return Value{}, fieldErr }
@@ -303,7 +303,7 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (result Value, r
 		}}, nil
 	})
 	if err != nil { return Value{}, err }
-	result.planOperation = "DuplicateColumn"; result.planDetails = sourceName+" -> "+newName; result.planSources = []*Table{table}
-	result.columnLineage = tableIdentityColumnLineage(table, columns, map[string]string{newName: sourceName})
-	return TableValue(result), nil
+	lazy.planOperation = "DuplicateColumn"; lazy.planDetails = sourceName+" -> "+newName; lazy.planSources = []*Table{table}
+	lazy.columnLineage = tableIdentityColumnLineage(table, columns, map[string]string{newName: sourceName})
+	return TableValue(lazy), nil
 }

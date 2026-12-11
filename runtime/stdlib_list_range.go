@@ -51,6 +51,23 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 		return Value{kind: KindList, list: out}, nil
 	}
 
+	// A known-length source can be windowed without iterating: jumping to the
+	// offset must not evaluate the skipped prefix.
+	if length, known := list.ListLength(); known {
+		start := offset
+		if start > length {
+			start = length
+		}
+		remaining := length - start
+		if count >= 0 && count < remaining {
+			remaining = count
+		}
+		if err := reserveListOutputBytes(context, remaining, "List.Range"); err != nil {
+			return Value{}, err
+		}
+		return listSliceView(list, start, remaining), nil
+	}
+
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.Range: %w", err)

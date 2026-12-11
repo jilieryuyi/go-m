@@ -96,7 +96,24 @@ func TestGenericConstraintRelationComponentsMatchTransitiveClosureOracle(t *test
 			return constraints
 		}
 
-		want := referenceStronglyConnectedComponents(names, edges)
+		// The vertex set is the union of relation endpoints and variables that
+		// carry evidence, so the oracle is seeded the same way.
+		present := make(map[string]bool, vertexCount)
+		for index := 0; index < vertexCount; index++ {
+			if index%9 == 0 {
+				present[names[index]] = true
+			}
+		}
+		for _, edge := range edges {
+			present[edge[0]] = true
+			present[edge[1]] = true
+		}
+		vertices := make([]string, 0, len(present))
+		for name := range present {
+			vertices = append(vertices, name)
+		}
+		sort.Strings(vertices)
+		want := referenceStronglyConnectedComponents(vertices, edges)
 		forward := build(edges)
 		if got := forward.RelationComponents(); !reflect.DeepEqual(got, want) {
 			t.Fatalf("seed %d: SCCs differ from transitive-closure oracle\ngot:  %#v\nwant: %#v", seed, got, want)

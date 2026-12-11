@@ -123,7 +123,7 @@ func TestStreamRightOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *test
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched right row", ok, got)
 	}
 	id, found, fieldErr := row.FieldWithContext("id", retry)
-	if fieldErr != nil || !found || !id.IsNull() {
+	if fieldErr != nil || !found || id.Kind() != KindNull {
 		t.Fatalf("right-outer left id = (%v, found=%t, err=%v), want null", id, found, fieldErr)
 	}
 	payload, found, fieldErr := row.FieldWithContext("payload", retry)
@@ -290,7 +290,7 @@ func TestStreamFullOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched full-outer tail row", ok, err)
 	}
 	id, found, err := row.FieldWithContext("id", retry)
-	if err != nil || !found || !id.IsNull() {
+	if err != nil || !found || id.Kind() != KindNull {
 		t.Fatalf("left id = (%v, found=%t, err=%v), want null", id, found, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", retry)

@@ -295,14 +295,14 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			candidates := unhashableGroups
 			if canHash { candidates = buckets[encoded] }
 			for _, candidate := range candidates {
-				equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, context)
+				equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, Value{}, context)
 				if compareErr != nil { return nil, compareErr }
 				if equal { match = candidate; break }
 			}
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
 			last := len(groups)-1
-			equal, compareErr := tableGroupKeysEqual(values, groups[last].keys, context)
+			equal, compareErr := tableGroupKeysEqual(values, groups[last].keys, Value{}, context)
 			if compareErr != nil { return nil, compareErr }
 			if equal { match = last }
 		}
@@ -330,18 +330,19 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			// budget transaction before either retained structure is mutated.
 			var hashChargeBytes int64
 			var nextBucketCapacity int
+			var slack int64
 			var bucket []int
 			if kind == GroupKindGlobal {
 				if canHash {
 					bucket = buckets[encoded]
 					if _, exists := buckets[encoded]; !exists { hashChargeBytes, chargeErr = addIncrementalGroupReservationBytes(hashChargeBytes, tableHashIndexKeyEntryBytes(encoded)); if chargeErr != nil { return nil, chargeErr } }
-					nextBucketCapacity, slack := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
+					nextBucketCapacity, slack = tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
 					slotCharge, slotErr := addIncrementalGroupReservationBytes(tableHashIndexRowSlotBytes, slack)
 					if slotErr != nil { return nil, slotErr }
 					hashChargeBytes, chargeErr = addIncrementalGroupReservationBytes(hashChargeBytes, slotCharge)
 					if chargeErr != nil { return nil, chargeErr }
 				} else {
-					nextBucketCapacity, slack := tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
+					nextBucketCapacity, slack = tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
 					hashChargeBytes, chargeErr = addIncrementalGroupReservationBytes(tableHashIndexRowSlotBytes, slack)
 					if chargeErr != nil { return nil, chargeErr }
 				}
@@ -531,7 +532,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		rows = append(rows, record)
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
-	result, resultErr := newTableWithContext(columns, rows, context)
+	result, resultErr = newTableWithContext(columns, rows, context)
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "GroupIncremental"
 	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
@@ -613,14 +614,6 @@ func reserveIncrementalGroupWorkingSet(workingSet *tableWorkingSet, stats *Table
 	return nil
 }
 
-func tableGroupKeysEqual(left, right []Value, context *EvaluationContext) (bool, error) {
-	if len(left) != len(right) { return false, nil }
-	for i := range left {
-		equal, err := valuesEqualWithContext(left[i], right[i], context)
-		if err != nil || !equal { return equal, err }
-	}
-	return true, nil
-}
 
  
 // invokeTableAccumulatorFactory converts a factory panic into an ordinary

@@ -74,7 +74,7 @@ func TestTableTransformRowsLegacyCallbackSharesEvaluationDepthBudget(t *testing.
 	if err != nil {
 		t.Fatalf("first transformed row: %v", err)
 	}
-	if number, ok := result.Number(); !ok || number.Int64() != 99 {
+	if number, ok := result.Number(); !ok || number.Num().Int64() != 99 {
 		t.Fatalf("transformed value = %v, want 99", result)
 	}
 	if extension.calls != 1 {
@@ -116,7 +116,7 @@ func TestRecordTransformFieldsLegacyCallbackSharesEvaluationDepthBudget(t *testi
 	if !found {
 		t.Fatal("transformed field A not found")
 	}
-	if number, ok := result.Number(); !ok || number.Int64() != 99 {
+	if number, ok := result.Number(); !ok || number.Num().Int64() != 99 {
 		t.Fatalf("transformed field = %v, want 99", result)
 	}
 	if extension.calls != 1 {
@@ -240,7 +240,7 @@ func TestRecordTransformFieldsUseNullLegacyCallbackSharesEvaluationDepthBudget(t
 	if !found {
 		t.Fatal("transformed missing field not found")
 	}
-	if number, ok := result.Number(); !ok || number.Int64() != 99 {
+	if number, ok := result.Number(); !ok || number.Num().Int64() != 99 {
 		t.Fatalf("transformed missing field = %v, want 99", result)
 	}
 	if extension.calls != 1 {

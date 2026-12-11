@@ -167,8 +167,7 @@ func (s *FileTableIncrementalTaskCompletionManifestStore) writeManifest(path str
 	if err != nil {
 		return err
 	}
-	defer dir.Close()
-	return dir.Sync()
+	return syncOpenedDirectory(dir)
 }
 
 func decodeTaskCompletionManifest(data []byte, runID, planNodeID string) (TableIncrementalTaskCompletionManifest, error) {

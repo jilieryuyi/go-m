@@ -50,10 +50,10 @@ func TestDateTimeComparisonUsesWallClockFields(t *testing.T) {
 
 func TestTemporalDifferenceIsAntisymmetricAcrossDomains(t *testing.T) {
 	cases := []struct { name string; left, right Temporal }{
-		{"date", mustTemporal(t,NewDate(2024,time.March,2)), mustTemporal(t,NewDate(2024,time.March,1))},
-		{"datetime", mustTemporal(t,NewDateTime(time.Date(2024,3,2,1,2,3,4,time.UTC))), mustTemporal(t,NewDateTime(time.Date(2024,3,1,1,2,3,4,time.UTC)))},
-		{"datetimezone", mustTemporal(t,ParseDateTimeZoneText("2024-03-02T01:02:03.000000004+08:00")), mustTemporal(t,ParseDateTimeZoneText("2024-03-01T01:02:03.000000004-05:00"))},
-		{"time", mustTemporal(t,NewTime(1,0,0,0)), mustTemporal(t,NewTime(0,0,0,0))},
+		{"date", mustTemporal(t)(NewDate(2024,time.March,2)), mustTemporal(t)(NewDate(2024,time.March,1))},
+		{"datetime", mustTemporal(t)(NewDateTime(time.Date(2024,3,2,1,2,3,4,time.UTC))), mustTemporal(t)(NewDateTime(time.Date(2024,3,1,1,2,3,4,time.UTC)))},
+		{"datetimezone", mustTemporal(t)(ParseDateTimeZoneText("2024-03-02T01:02:03.000000004+08:00")), mustTemporal(t)(ParseDateTimeZoneText("2024-03-01T01:02:03.000000004-05:00"))},
+		{"time", mustTemporal(t)(NewTime(1,0,0,0)), mustTemporal(t)(NewTime(0,0,0,0))},
 	}
 	for _, test := range cases {
 		forward, err := temporalDifference(test.left,test.right); if err != nil { t.Fatalf("%s forward: %v",test.name,err) }
@@ -71,7 +71,7 @@ func TestTemporalDifferenceRejectsDifferentDomains(t *testing.T) {
 }
 
 func TestTemporalDifferenceRejectsInvalidOperands(t *testing.T) {
-	valid := mustTemporal(t, NewDate(2024, time.January, 1))
+	valid := mustTemporal(t)(NewDate(2024, time.January, 1))
 	invalid := Temporal{}
 
 	for _, pair := range [][2]Temporal{
@@ -140,7 +140,7 @@ func TestDurationArithmeticRejectsDivisionByZero(t *testing.T) {
 }
 
 func TestTemporalArithmeticPreservesDateTimeZoneOffsetAcrossDateBoundary(t *testing.T) {
-	base := mustTemporal(t, ParseDateTimeZoneText("2024-03-10T23:59:59.999999999-05:00"))
+	base := mustTemporal(t)(ParseDateTimeZoneText("2024-03-10T23:59:59.999999999-05:00"))
 	value := temporalValueForArithmeticTest(t, base)
 	delta := durationValueForArithmeticTest(t, big.NewRat(1, 1_000_000_000))
 
@@ -264,38 +264,38 @@ func TestTemporalEqualityAndOrderingShareCanonicalComparison(t *testing.T) {
 	}{
 		{
 			name: "date identity",
-			left: mustTemporal(t, NewDate(2024, time.February, 29)),
-			right: mustTemporal(t, NewDate(2024, time.February, 29)),
+			left: mustTemporal(t)(NewDate(2024, time.February, 29)),
+			right: mustTemporal(t)(NewDate(2024, time.February, 29)),
 			want: 0,
 		},
 		{
 			name: "time nanosecond ordering",
-			left: mustTemporal(t, NewTime(12, 0, 0, 1)),
-			right: mustTemporal(t, NewTime(12, 0, 0, 2)),
+			left: mustTemporal(t)(NewTime(12, 0, 0, 1)),
+			right: mustTemporal(t)(NewTime(12, 0, 0, 2)),
 			want: -1,
 		},
 		{
 			name: "datetime uses wall clock rather than source location",
-			left: mustTemporal(t, NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 123, time.FixedZone("west", -5*3600)))),
-			right: mustTemporal(t, NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 123, time.FixedZone("east", 8*3600)))),
+			left: mustTemporal(t)(NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 123, time.FixedZone("west", -5*3600)))),
+			right: mustTemporal(t)(NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 123, time.FixedZone("east", 8*3600)))),
 			want: 0,
 		},
 		{
 			name: "datetimezone same instant across offsets",
-			left: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T12:00:00.000000123+08:00")),
-			right: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T04:00:00.000000123Z")),
+			left: mustTemporal(t)(ParseDateTimeZoneText("2024-01-01T12:00:00.000000123+08:00")),
+			right: mustTemporal(t)(ParseDateTimeZoneText("2024-01-01T04:00:00.000000123Z")),
 			want: 0,
 		},
 		{
 			name: "datetimezone one nanosecond difference",
-			left: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T12:00:00.000000123+08:00")),
-			right: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T04:00:00.000000124Z")),
+			left: mustTemporal(t)(ParseDateTimeZoneText("2024-01-01T12:00:00.000000123+08:00")),
+			right: mustTemporal(t)(ParseDateTimeZoneText("2024-01-01T04:00:00.000000124Z")),
 			want: -1,
 		},
 		{
 			name: "datetimezone opposite offset ordering",
-			left: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T00:00:00-14:00")),
-			right: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T00:00:00+14:00")),
+			left: mustTemporal(t)(ParseDateTimeZoneText("2024-01-01T00:00:00-14:00")),
+			right: mustTemporal(t)(ParseDateTimeZoneText("2024-01-01T00:00:00+14:00")),
 			want: 1,
 		},
 	}
@@ -322,9 +322,9 @@ func TestTemporalEqualityAndOrderingShareCanonicalComparison(t *testing.T) {
 }
 
 func TestCanonicalTemporalComparisonRejectsCrossDomainValues(t *testing.T) {
-	date := mustTemporal(t, NewDate(2024, time.January, 1))
-	dateTime := mustTemporal(t, NewDateTime(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)))
-	dateTimeZone := mustTemporal(t, ParseDateTimeZoneText("2024-01-01T00:00:00Z"))
+	date := mustTemporal(t)(NewDate(2024, time.January, 1))
+	dateTime := mustTemporal(t)(NewDateTime(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)))
+	dateTimeZone := mustTemporal(t)(ParseDateTimeZoneText("2024-01-01T00:00:00Z"))
 	for _, pair := range [][2]Temporal{{date, dateTime}, {dateTime, dateTimeZone}, {date, dateTimeZone}} {
 		if _, err := compareTemporalScalars(pair[0], pair[1]); !errors.Is(err, ErrTypeMismatch) {
 			t.Errorf("cross-domain comparison error = %v, want ErrTypeMismatch", err)

@@ -23,7 +23,7 @@ func TestValueEqualityComparesTypeValuesStructurally(t *testing.T) {
 			{Name: "name", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
 		},
 	})
-	right := semantic.TypeValue(semantic.Type{
+	right := TypeValue(semantic.Type{
 		Kind: semantic.TypeRecord,
 		Fields: []semantic.TypeField{
 			{Name: "name", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},

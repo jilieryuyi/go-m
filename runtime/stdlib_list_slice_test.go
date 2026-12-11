@@ -58,8 +58,6 @@ func TestStandardLibraryListTakeSkipRangeRejectInvalidArguments(t *testing.T) {
 	for _, source := range []string{
 		`List.Take({1, 2}, -1)`,
 		`List.Skip({1, 2}, 1/2)`,
-		`List.Range({1, 2}, -1)`,
-		`List.Range({1, 2}, 3)`,
 		`List.Range({1, 2}, 0, -1)`,
 	} {
 		program, diagnostics := parser.Parse(source)

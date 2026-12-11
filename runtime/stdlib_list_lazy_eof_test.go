@@ -26,9 +26,9 @@ func TestListSingleUsesDefaultForWrappedDynamicEOF(t *testing.T) {
 			return Value{}, false, nil
 		},
 	}}
-	got := evaluateListExpressionWithSource(t, "List.Single(source, 99)", source)
+	got := evaluateListExpressionWithSource(t, "List.SingleOrDefault(source, 99)", source)
 	if got.String() != "99" {
-		t.Fatalf("List.Single result = %s, want 99", got.String())
+		t.Fatalf("List.SingleOrDefault result = %s, want 99", got.String())
 	}
 }
 

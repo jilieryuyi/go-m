@@ -232,7 +232,7 @@ func TestEvaluatorMetadataExpressionAttachesRecordWithoutChangingValue(t *testin
 	metadata, ok := got.Metadata()
 	if !ok { t.Fatal("metadata was not attached") }
 	source, found, err := metadata.FieldWithContext("Source", NewEvaluationContext())
-	if err != nil || !found || source.String() != "unit" {
+	if text, ok := source.Text(); err != nil || !found || !ok || text != "unit" {
 		t.Fatalf("Source metadata = %v, %v, %v", source, found, err)
 	}
 	rank, found, err := metadata.FieldWithContext("Rank", NewEvaluationContext())

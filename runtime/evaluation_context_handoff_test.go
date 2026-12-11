@@ -161,14 +161,17 @@ func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) 
 
 	total := canceledWaiters + liveWaiters
 	contexts := make([]*observedAfterFuncContext, total)
-	cancels := make([]context.CancelFunc, canceledWaiters)
+	cancels := make([]context.CancelFunc, total)
+	defer func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+	}()
 	results := make(chan error, total)
 	for i := 0; i < total; i++ {
 		base, cancel := context.WithCancel(context.Background())
 		contexts[i] = &observedAfterFuncContext{Context: base}
-		if i < canceledWaiters {
-			cancels[i] = cancel
-		}
+		cancels[i] = cancel
 		go func(ctx context.Context) {
 			_, err := thunk.Force(NewEvaluationContextWithContext(ctx))
 			results <- err
@@ -188,7 +191,7 @@ func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) 
 		}
 		if time.Now().After(registrationDeadline) {
 			close(releaseOwner)
-			for _, cancel := range cancels {
+			for _, cancel := range cancels[:canceledWaiters] {
 				cancel()
 			}
 			t.Fatalf("only %d/%d cancelable waiters registered", registered, canceledWaiters)
@@ -196,7 +199,7 @@ func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) 
 		time.Sleep(time.Millisecond)
 	}
 
-	for _, cancel := range cancels {
+	for _, cancel := range cancels[:canceledWaiters] {
 		cancel()
 	}
 	for i := 0; i < canceledWaiters; i++ {

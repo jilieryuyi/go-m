@@ -80,7 +80,7 @@ func TestExecuteRevisionWithCacheCleanupPreservesOldEntriesOnFailure(t *testing.
 			t.Fatalf("old snapshot cache not preserved: %v, %v", value, ok)
 		}
 	}
-	if stats := cache.Stats(); stats.Entries != len(oldKeys) { t.Fatalf("failed execution changed cache size: %#v", stats) }
+	if stats := cache.Stats(); stats.Entries != uint64(len(oldKeys)) { t.Fatalf("failed execution changed cache size: %#v", stats) }
 }
 
 func TestExecuteRevisionWithCacheCleanupValidatesSnapshotsBeforeEvaluation(t *testing.T) {
@@ -137,7 +137,7 @@ func TestExecuteRevisionWithCacheCleanupPreservesOldEntriesOnBatchPublishFailure
 			t.Fatalf("old cache entry lost after publication failure: %v, %v", value, ok)
 		}
 	}
-	if stats := cache.Stats(); stats.Entries != len(oldKeys) { t.Fatalf("failed batch changed cache entries: %#v", stats) }
+	if stats := cache.Stats(); stats.Entries != uint64(len(oldKeys)) { t.Fatalf("failed batch changed cache entries: %#v", stats) }
 }
 
 func TestExecuteRevisionWithCacheCleanupCancellationPreservesOldEntries(t *testing.T) {
@@ -226,7 +226,7 @@ func TestExecuteRevisionWithCacheCleanupCancellationDuringEvaluationPreservesSna
 			t.Fatalf("old snapshot changed after cancellation: %v, %v", value, ok)
 		}
 	}
-	if stats := cache.Stats(); stats.Entries != len(oldKeys) {
+	if stats := cache.Stats(); stats.Entries != uint64(len(oldKeys)) {
 		t.Fatalf("cancelled execution published new entries: %#v", stats)
 	}
 }

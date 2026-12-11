@@ -191,7 +191,7 @@ func BenchmarkJoinOrderStateSignature(b *testing.B) {
 
 func TestCloneJoinValueFrequencyBucketsIsIndependent(t *testing.T) {
 	source := map[string]uint64{"alpha": 2, "beta": 3}
-	cloned := cloneJoinValueFrequencyBuckets(source)
+	cloned := cloneJoinDistinct(source)
 	cloned["alpha"] = 99
 	cloned["gamma"] = 1
 	if source["alpha"] != 2 {
@@ -210,7 +210,7 @@ func BenchmarkCloneJoinValueFrequencyBuckets(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = cloneJoinValueFrequencyBuckets(source)
+		_ = cloneJoinDistinct(source)
 	}
 }
 
@@ -733,9 +733,9 @@ func BenchmarkRetainJoinOrderDPFrontierAllFit(b *testing.B) {
 // value toward the confidence-derived global budget.
 func TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage(t *testing.T) {
 	const candidateCount = 40
-	for confidence := 0; confidence <= 100; confidence += 5 {
+	for confidence := uint64(0); confidence <= 100; confidence += 5 {
 		feedback := map[string]JoinOrderStageFeedback{
-			"stage": {WeightPercent: uint8(confidence)},
+			"stage": {WeightPercent: uint64(confidence)},
 		}
 		globalBudget := joinOrderDPFrontierBudget(feedback)
 		previousCoverageBudget := 128
@@ -765,9 +765,9 @@ func TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage(t *testin
 
 	for matched := 1; matched <= candidateCount; matched++ {
 		previous := 0
-		for confidence := 0; confidence <= 100; confidence += 5 {
+		for confidence := uint64(0); confidence <= 100; confidence += 5 {
 			feedback := map[string]JoinOrderStageFeedback{
-				"stage": {WeightPercent: uint8(confidence)},
+				"stage": {WeightPercent: uint64(confidence)},
 			}
 			budget := joinOrderDPFrontierBudgetForSubsetCounts(
 				feedback, candidateCount, matched,
@@ -785,7 +785,7 @@ func TestJoinOrderDPFrontierBudgetMonotonicAcrossConfidenceAndCoverage(t *testin
 // is normalized by each subset's own candidate count and reaches the global
 // confidence target only when every candidate path is feedback-matched.
 func TestJoinOrderDPFrontierBudgetCoverageEndpoints(t *testing.T) {
-	for _, confidence := range []uint8{0, 1, 25, 50, 75, 99, 100} {
+	for _, confidence := range []uint64{0, 1, 25, 50, 75, 99, 100} {
 		feedback := map[string]JoinOrderStageFeedback{
 			"stage": {WeightPercent: confidence},
 		}
