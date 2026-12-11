@@ -1038,6 +1038,43 @@ func TestValidateJoinOrderFrontierExplainReportRejectsNegativeOmissionCount(t *t
 	}
 }
 
+// BenchmarkOptimizeInnerJoinOrderWithFrontierExplain measures the complete
+// optimizer plus bounded Explain-report construction at increasing problem
+// sizes, including allocation counts.
+func BenchmarkOptimizeInnerJoinOrderWithFrontierExplain(b *testing.B) {
+	for _, relationCount := range []int{6, 8, 10} {
+		b.Run(fmt.Sprintf("relations_%d", relationCount), func(b *testing.B) {
+			relations := make([]JoinOrderRelation, relationCount)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name:         fmt.Sprintf("O%d", i),
+					Rows:         uint64(150 + i*37),
+					DistinctKeys: map[string]uint64{"k": uint64(11 + i*3)},
+				}
+			}
+			predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+			for left := range relations {
+				for right := left + 1; right < len(relations); right++ {
+					predicates = append(predicates, JoinOrderPredicate{
+						LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+					})
+				}
+			}
+			// Validate each fixture before timing the complete public API call.
+			if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func TestValidateJoinOrderFrontierExplainReportRejectsAggregateCounterOverflow(t *testing.T) {
 	relations := make([]JoinOrderRelation, 6)
 	for i := range relations {
