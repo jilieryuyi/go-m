@@ -1,3 +1,7 @@
+P10-2185 — Repair Record.FieldNames result contract and ownership
+
+Corrected an internal API mismatch: `recordFieldNames` now returns the `[]Value` slice expected by its direct conformance tests and callers, rather than wrapping it as a `Value` prematurely. The standard-library registration now transfers that already-budgeted slice directly into the returned list, removing an unnecessary second allocation/copy. Existing coverage checks declaration order, lazy-field non-forcing, byte-budget rejection without partial charge, and the M-source `Record.FieldNames` surface. The change is committed, but its tests are **not executed**: the exact-HEAD Actions run still failed before runner allocation (`runner_id=0`, no steps), and local GitHub DNS remains unavailable. No test pass is claimed; overall capability estimate remains **43–53% (central 48%, low confidence)**.
+
 P10-2184 — Independent validation attempt and rerun outcome
 
 Retried all failed jobs from run 48724646057 (attempt 2). All five jobs failed again in about three seconds with `runner_id=0`, blank runner names, and empty step arrays. The workflow YAML was inspected: jobs use the standard `ubuntu-latest` hosted runner and have ordinary steps; there is no repository-level custom runner label in this workflow. This still does not prove the cause (account billing/Actions policy/service allocation must be checked in repository settings by an authorized owner).
