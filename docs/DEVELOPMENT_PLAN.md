@@ -2,7 +2,7 @@
 
 - [x] Inspect the bounded FIFO and identify that it still retained full rejected DP states and unbounded aggregate signature bytes.
 - [x] Add a 1 MiB aggregate signature-key budget with oversized-key rejection and FIFO byte accounting.
-- [x] Compact retained cache values to ranking fields only, copying relation order and dropping statistics/history/lineage references.
+- [x] Compact retained cache values to work, row estimate, and copied relation order; drop statistics/history/lineage references.
 - [x] Add regressions for byte admission, accounting, duplicate updates, FIFO eviction, and compact values.
 - [x] Add benchmarks for narrow, medium, and wide signature keys.
 - [ ] Run gofmt, focused differential tests, full suite, race detector, vet, and relevant fuzz campaigns on a functioning runner.
