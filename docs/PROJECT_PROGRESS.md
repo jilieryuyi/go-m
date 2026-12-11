@@ -1,3 +1,7 @@
+P10-2180 — Exact numeric equality in incremental distinct aggregation
+
+Added exact-rational distinct-key conformance coverage across equivalent numeric spellings, a distinct rational, text-vs-number, and duplicate null. No runtime feature completion is claimed; overall estimate remains 43–53% (central 48%, low confidence) until broader M compatibility and real test execution are established.
+
 P10-2179 — Release lineage test barriers on every exit path
 
 Hardened both barrier-based lineage concurrency tests so early timeout/failure paths release waiting workers and do not leak goroutines. This is test reliability work only; overall estimate remains 43–53% (central 48%, low confidence).
