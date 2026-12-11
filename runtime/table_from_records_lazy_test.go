@@ -806,6 +806,9 @@ func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) 
 	if err != nil || !more {
 		t.Fatalf("retry Next = (more=%t, err=%v), want validated row", more, err)
 	}
+	if got, want := retry.BytesConsumed(), int64(64+24+112+len("items")); got != want {
+		t.Fatalf("retry retained bytes = %d, want exactly one published row (%d)", got, want)
+	}
 	items, found, err := row.FieldWithContext("items", NewEvaluationContext())
 	if err != nil || !found || items.Kind() != KindList {
 		t.Fatalf("retried items = %v found=%t err=%v, want list", items, found, err)
@@ -865,6 +868,9 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 	row, more, err := iterator.Next(retry)
 	if err != nil || !more {
 		t.Fatalf("retry after cancellation = (more=%t, err=%v), want row", more, err)
+	}
+	if got, want := retry.BytesConsumed(), int64(64+24+112+len("items")); got != want {
+		t.Fatalf("retry retained bytes = %d, want exactly one published row (%d)", got, want)
 	}
 	value, found, err := row.FieldWithContext("items", NewEvaluationContext())
 	if err != nil || !found || value.Kind() != KindList {
