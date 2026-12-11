@@ -201,6 +201,16 @@ func tableSchema(args []Value, ctx *EvaluationContext) (resultValue Value, resul
 		{Name: "IsVariableLength", TypeName: "logical", Optional: true},
 		{Name: "NativeTypeName", TypeName: "text", Optional: true},
 	}
+	// The schema rows are built eagerly before the table constructor can
+	// take ownership. Admit both the outer row slots and per-row record
+	// working set first, so a large input schema cannot trigger unbudgeted
+	// intermediate allocations.
+	if err := reserveTableResultSlotsWithReservation(staging, int64(len(columns)), "Table.Schema row staging"); err != nil {
+		return Value{}, err
+	}
+	if err := reserveTableConversionBytesWithReservation(staging, int64(len(columns)), int64(len(schemaColumns)), "Table.Schema"); err != nil {
+		return Value{}, err
+	}
 	rows := make([]Value, len(columns))
 	for i, column := range columns {
 		if err := ctx.HostContext().Err(); err != nil {
@@ -229,7 +239,11 @@ func tableSchema(args []Value, ctx *EvaluationContext) (resultValue Value, resul
 			{Name: "IsVariableLength", Value: NullValue()},
 			{Name: "NativeTypeName", Value: NullValue()},
 		}
-		rows[i], _ = RecordValue(fields...)
+		row, recordErr := recordValueOwned(fields)
+		if recordErr != nil {
+			return Value{}, fmt.Errorf("Table.Schema row %d: %w", i, recordErr)
+		}
+		rows[i] = row
 	}
 	result, err := newTableWithContext(schemaColumns, rows, ctx)
 	if err != nil {
