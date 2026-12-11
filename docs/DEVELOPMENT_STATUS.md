@@ -1,3 +1,7 @@
+P10-2176 — Harden deterministic lineage failure-order regression
+
+The P10-2174 regression now bounds the sibling-start wait and adds a short settling interval so it better distinguishes completion order from schedule order; a missing sibling signal produces a diagnostic failure instead of an indefinite hang. Test-only change, no runtime/API/dependency changes. Validation remains pending. Latest CI job metadata confirms all five jobs ended within seconds with empty steps, runner_id=0, and no runner name; this is runner allocation failure, not a Go test verdict.
+
 ## P10-2175 — Exact-HEAD CI artifact diagnosis
 
 Inspected the second attempt of the P10-2174 push workflow on exact HEAD `e932db68f68d0c71b150053689ef30a297a0ee5b`. All five jobs again concluded failure without step records. Fetching each job's step summary and decoded logs returned GitHub's `BlobNotFound` response, so there is no actionable compiler, test, vet, race, fuzz, or Unicode-validation output to diagnose. This is an infrastructure/evidence gap, not evidence that the Go tests passed or failed. No runtime code was changed in this follow-up; further unverified patches are intentionally paused until a runner produces logs or local execution becomes available.
