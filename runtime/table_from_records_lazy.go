@@ -25,6 +25,12 @@ type recordsTableIterator struct {
 	terminalErr error
 }
 
+// tableRowsAlreadyNormalized marks the internal source as responsible for
+// publishing schema-ordered, type-checked immutable records. The outer
+// validating iterator still accounts for rows and owns lifecycle semantics,
+// but can avoid rebuilding each row through a one-row Table constructor.
+func (*recordsTableIterator) tableRowsAlreadyNormalized() {}
+
 func (it *recordsTableIterator) fail(err error) (Value, bool, error) {
 	if isTransientEvaluationError(err) {
 		return Value{}, false, err
@@ -100,6 +106,15 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 			// MissingField.UseNull synthesizes an explicit null regardless
 			// of whether the declared field is optional.
 			value = NullValue()
+		}
+		if column.Type != nil {
+			matches, typeErr := valueMatchesType(value, *column.Type, context)
+			if typeErr != nil {
+				return it.fail(fmt.Errorf("Table.FromRecords item %d field %q: %w", it.index, column.Name, typeErr))
+			}
+			if !matches {
+				return it.fail(fmt.Errorf("Table.FromRecords item %d field %q: value does not conform to %s: %w", it.index, column.Name, column.Type.String(), ErrTypeMismatch))
+			}
 		}
 		fields[columnIndex] = RecordField{Name: column.Name, Value: value}
 	}
