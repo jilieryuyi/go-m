@@ -1,3 +1,13 @@
+# Development Status
+
+## P10-2184 — Fix table constructor row source and add regression coverage
+
+- Fixed `newTableWithContext` to iterate the supplied `rows` parameter instead of the undefined receiver expression `t.rows`. This removes a confirmed source-level compile blocker on `main`.
+- Added `runtime/table_constructor_regression_test.go` with coverage for preserving every input row and its order, schema-order field normalization, omitted optional columns becoming null, caller record immutability, and missing required-column rejection.
+- Commits: `54c7aab8e2ce369527418b781f7092204e04455d` (runtime fix), `d12c82b8fe18d99fed1fbe65382a3a30bdce0979` (regression tests).
+- Validation: **pending**. GitHub Actions run `48715429883` failed before starting any job step; all five jobs report `runner_id=0`, empty runner names, and empty step arrays. No Go test, race, vet, fuzz, or Unicode command has been shown to execute.
+- The fix and tests are committed to `main`, but must not be described as verified until the full workflow runs successfully on the exact commit.
+
 P10-2181 — Account for distinct scalar key payloads
 
 Fixed an undercount in CountDistinctColumnAccumulator retained-memory estimates: scalarKeys retained complete canonical key strings while RetainedBytes charged only a fixed per-entry allowance. The accumulator now tracks canonical key payload lengths, includes them in RetainedBytes, and rejects counter overflow before index mutation. Added a 4 KiB text-key accounting regression. Runtime accounting remains an estimate, not process heap measurement. Validation is pending.
