@@ -348,3 +348,49 @@ func TestTableColumnConversionNullableNullType(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if got.Kind() != KindNull { t.Fatalf("nullable null conversion kind = %v", got.Kind()) }
 }
+
+func TestTableColumnConversionValidatesStructuralTypes(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	recordType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "id", Type: number},
+		{Name: "label", Type: text, Optional: true},
+	}}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &number}
+	cases := []struct {
+		name string
+		value Value
+		target semantic.Type
+		wantErr bool
+	}{
+		{name: "list elements valid", value: ListValue(NumberFromInt64(1), NumberFromInt64(2)), target: listType},
+		{name: "list element mismatch", value: ListValue(NumberFromInt64(1), TextValue("bad")), target: listType, wantErr: true},
+		{name: "record optional omitted", value: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}), target: recordType},
+		{name: "record field mismatch", value: mustRecord(t, RecordField{Name: "id", Value: TextValue("bad")}), target: recordType, wantErr: true},
+		{name: "record required omitted", value: mustRecord(t), target: recordType, wantErr: true},
+		{name: "closed record extra field", value: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "extra", Value: NullValue()}), target: recordType, wantErr: true},
+		{name: "open record extra field", value: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "extra", Value: NullValue()}), target: semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: number}}, Open: true}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if !supportedColumnConversionType(test.target) { t.Fatalf("unsupported target %s", test.target) }
+			_, err := convertColumnValue(test.value, test.target)
+			if (err != nil) != test.wantErr { t.Fatalf("error = %v, wantErr=%t", err, test.wantErr) }
+		})
+	}
+}
+
+func TestTableColumnConversionValidatesTableRowSchema(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: number}}}
+	target := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	source, err := NewTable([]TableColumn{{Name: "id", Type: &number}}, nil)
+	if err != nil { t.Fatal(err) }
+	if _, err := convertColumnValue(TableValue(source), target); err != nil { t.Fatalf("matching table schema rejected: %v", err) }
+
+	bad, err := NewTable([]TableColumn{{Name: "id", TypeName: "text"}}, nil)
+	if err != nil { t.Fatal(err) }
+	if _, err := convertColumnValue(TableValue(bad), target); err == nil {
+		t.Fatal("table with unknown/non-assignable row type should be rejected")
+	}
+}
