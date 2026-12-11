@@ -587,7 +587,8 @@ func TestNewTableNormalizesEveryInputRowInOrder(t *testing.T) {
 			t.Fatalf("row %d id = %v, found=%t, err=%v; want %s", i, id, foundID, err, want.id)
 		}
 		name, foundName, err := table.rows[i].FieldWithContext("name", NewEvaluationContext())
-		if err != nil || !foundName || name.String() != want.name {
+		gotName, isText := name.Text()
+		if err != nil || !foundName || !isText || gotName != want.name {
 			t.Fatalf("row %d name = %v, found=%t, err=%v; want %q", i, name, foundName, err, want.name)
 		}
 	}
