@@ -867,3 +867,40 @@ func BenchmarkValidateJoinOrderFrontierExplainReport(b *testing.B) {
 		}
 	}
 }
+
+
+// TestValidateJoinOrderFrontierExplainReportRejectsNegativeOmissionCount
+// protects the bounded-report contract: omitted decisions are an aggregate
+// counter and must never become negative in a transported or edited report.
+func TestValidateJoinOrderFrontierExplainReportRejectsNegativeOmissionCount(t *testing.T) {
+	relations := make([]JoinOrderRelation, 5)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:        fmt.Sprintf("N%d", i),
+			Rows:        uint64(80 + i*19),
+			DistinctKeys: map[string]uint64{"k": uint64(6 + i*2)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 10)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate before mutation: %v", err)
+	}
+
+	mutated := report
+	mutated.OmittedCandidateDecisions = -1
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected negative omitted-candidate count to be rejected")
+	}
+}
