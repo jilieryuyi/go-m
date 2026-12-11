@@ -73,6 +73,28 @@ func (t Temporal) Time() (time.Time, bool) {
 	return t.value, true
 }
 
+// compareTemporalScalars is the canonical ordering primitive for temporal
+// values. DateTimeZone compares absolute instants; the other temporal domains
+// compare their normalized wall-clock representation. Domains are never mixed.
+func compareTemporalScalars(left, right Temporal) (int, error) {
+	if !left.IsValid() || !right.IsValid() || left.Kind() != right.Kind() {
+		return 0, fmt.Errorf("%w: temporal comparison requires matching temporal domains", ErrTypeMismatch)
+	}
+	lt, _ := left.Time()
+	rt, _ := right.Time()
+	if left.Kind() == TemporalDateTimeZone {
+		lt = lt.UTC()
+		rt = rt.UTC()
+	}
+	if lt.Before(rt) {
+		return -1, nil
+	}
+	if lt.After(rt) {
+		return 1, nil
+	}
+	return 0, nil
+}
+
 // ParseDateText accepts unambiguous ISO dates by default. A named culture
 // enables a deliberately small, deterministic set of localized date layouts.
 func ParseDateText(input, culture string) (Temporal, error) {
