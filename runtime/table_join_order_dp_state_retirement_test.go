@@ -33,3 +33,27 @@ func TestOptimizeInnerJoinOrderRetiresProcessedSubsetsWithoutChangingPlan(t *tes
 		t.Fatalf("state retirement made plan nondeterministic:\nfirst:  %+v\nsecond: %+v", first, second)
 	}
 }
+
+func TestResetJoinOrderStateKeysScratchClearsLiveReferencesAndReusesCapacity(t *testing.T) {
+	backing := make([]string, 4, 8)
+	copy(backing, []string{"old-a", "old-b", "old-c", "old-d"})
+	capacity := cap(backing)
+
+	reset := resetJoinOrderStateKeysScratch(backing)
+	if len(reset) != 0 || cap(reset) != capacity {
+		t.Fatalf("reset scratch len/cap=%d/%d, want 0/%d", len(reset), cap(reset), capacity)
+	}
+	for index, value := range reset[:4] {
+		if value != "" {
+			t.Fatalf("scratch slot %d retained %q after reset", index, value)
+		}
+	}
+
+	// A shorter subsequent subset must not expose references left in the
+	// tail of a previously larger logical slice.
+	reset = append(reset, "new-a", "new-b")
+	reset = resetJoinOrderStateKeysScratch(reset)
+	if len(reset) != 0 || reset[:4][2] != "" || reset[:4][3] != "" {
+		t.Fatalf("short reset retained stale tail references: %#v", reset[:4])
+	}
+}
