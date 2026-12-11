@@ -1,3 +1,11 @@
+# P10-2170 — Fuse Join DP statistics copy with row-cap enforcement
+
+- [x] Audit the copy-on-write transition path and identify the duplicate full-map traversal when row-cap enforcement is required.
+- [x] Build branch-owned NDV and max-frequency maps while applying the row cap in a single pass.
+- [x] Add equivalence, parent-isolation, nil/empty-map, and zero-row regression tests.
+- [x] Add fused-versus-two-pass allocation/time benchmarks for multiple map sizes.
+- [ ] Run gofmt, focused tests, full tests, race detector, vet, and relevant fuzz campaigns on a functioning runner.
+
 # P10-2169 — Verify signature workspace releases backing references
 
 - [x] Audit the signature workspace's key/value scratch clearing and oversized-capacity release paths.
