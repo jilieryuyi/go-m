@@ -4,6 +4,7 @@
 - [P10-2146 — DateTimeZone equality and ordering identity](docs/P10-2146.md)
 - [P10-2147 — DateTimeZone ordering across List operations](docs/P10-2147.md)
 - [P10-2148 — Canonical temporal comparison](docs/P10-2148.md)
+- [P10-2149 — Reject invalid temporal arithmetic operands](docs/P10-2149.md)
 - [P10-2142 — Evaluation-scoped temporal conversion policy](docs/P10-2142.md)
 - [P10-2141 — Context-aware DateTimeZone.From](docs/P10-2141.md)
 - [P10-2140 — Deterministic local DateTimeZone resolution](docs/P10-2140.md)
