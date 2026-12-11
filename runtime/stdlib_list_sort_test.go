@@ -165,3 +165,67 @@ func TestListSortBudgetsComparerArgumentsBeforeInvocation(t *testing.T) {
 		t.Fatalf("comparer calls = %d, want 0", calls)
 	}
 }
+
+
+// P10-2147: List.Sort, Min/Max, and TopN use DateTimeZone instant ordering.
+// Equivalent instants retain their original stable order when a list is sorted.
+func TestDateTimeZoneListOrderingFunctionsShareInstantSemantics(t *testing.T) {
+	tests := []struct {
+		name, source, want string
+	}{
+		{
+			name: "sort compares instants and preserves equivalent input order",
+			source: `List.Sort({DateTimeZone.FromText("2024-01-01T05:00:00Z"), DateTimeZone.FromText("2024-01-01T12:00:00+08:00"), DateTimeZone.FromText("2024-01-01T09:00:00+05:00")})`,
+			want: `{2024-01-01T12:00:00+08:00, 2024-01-01T09:00:00+05:00, 2024-01-01T05:00:00Z}`,
+		},
+		{
+			name: "descending sort orders by instant",
+			source: `List.Sort({DateTimeZone.FromText("2024-01-01T05:00:00Z"), DateTimeZone.FromText("2024-01-01T12:00:00+08:00")}, Order.Descending)`,
+			want: `{2024-01-01T05:00:00Z, 2024-01-01T12:00:00+08:00}`,
+		},
+		{
+			name: "minimum returns first representation of earliest instant",
+			source: `List.Min({DateTimeZone.FromText("2024-01-01T05:00:00Z"), DateTimeZone.FromText("2024-01-01T12:00:00+08:00"), DateTimeZone.FromText("2024-01-01T09:00:00+05:00")})`,
+			want: `2024-01-01T12:00:00+08:00`,
+		},
+		{
+			name: "maximum returns latest instant",
+			source: `List.Max({DateTimeZone.FromText("2024-01-01T05:00:00Z"), DateTimeZone.FromText("2024-01-01T12:00:00+08:00"), DateTimeZone.FromText("2024-01-01T09:00:00+05:00")})`,
+			want: `2024-01-01T05:00:00Z`,
+		},
+		{
+			name: "MinN retains equivalent instants stably",
+			source: `List.MinN({DateTimeZone.FromText("2024-01-01T05:00:00Z"), DateTimeZone.FromText("2024-01-01T12:00:00+08:00"), DateTimeZone.FromText("2024-01-01T09:00:00+05:00")}, 2)`,
+			want: `{2024-01-01T12:00:00+08:00, 2024-01-01T09:00:00+05:00}`,
+		},
+		{
+			name: "MaxN chooses latest instants",
+			source: `List.MaxN({DateTimeZone.FromText("2024-01-01T05:00:00Z"), DateTimeZone.FromText("2024-01-01T12:00:00+08:00"), DateTimeZone.FromText("2024-01-01T09:00:00+05:00")}, 2)`,
+			want: `{2024-01-01T05:00:00Z, 2024-01-01T12:00:00+08:00}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestDateTimeZoneListOrderingRejectsMixedTemporalDomains(t *testing.T) {
+	for _, source := range []string{
+		`List.Sort({DateTime.FromText("2024-01-01 12:00:00"), DateTimeZone.FromText("2024-01-01T12:00:00Z")})`,
+		`List.Min({Date.FromText("2024-01-01"), DateTimeZone.FromText("2024-01-01T00:00:00Z")})`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+				t.Fatalf("%s unexpectedly accepted mixed temporal domains", source)
+			}
+		})
+	}
+}
