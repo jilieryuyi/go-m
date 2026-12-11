@@ -58,3 +58,46 @@ func TestJoinOrderSignatureWorkspaceReleasesOversizedScratch(t *testing.T) {
 			cap(workspace.keys), cap(workspace.values))
 	}
 }
+
+func TestJoinOrderSignatureWorkspaceClearsRetainedBackingArrays(t *testing.T) {
+	workspace := new(joinOrderSignatureWorkspace)
+	state := joinOrderDPState{
+		rows: 1000,
+		distinct: map[string]uint64{
+			"customer-key": 500,
+			"region-key": 20,
+		},
+		maxFrequency: map[string]uint64{
+			"customer-key": 10,
+			"region-key": 4,
+			"max-only-key": 3,
+		},
+		valueFrequency: map[string]map[string]uint64{
+			"customer-key": {
+				"customer-value-a": 7,
+				"customer-value-b": 3,
+				"customer-value-c": 1,
+			},
+			"region-key": {
+				"region-value-a": 15,
+				"region-value-b": 5,
+			},
+		},
+	}
+	if got, want := workspace.signature(state), joinOrderStateSignature(state); got != want {
+		t.Fatal("reused workspace changed canonical signature")
+	}
+	if len(workspace.keys) != 0 || len(workspace.values) != 0 {
+		t.Fatalf("workspace slices must be reset: keys=%d values=%d", len(workspace.keys), len(workspace.values))
+	}
+	for index, key := range workspace.keys[:cap(workspace.keys)] {
+		if key != "" {
+			t.Fatalf("retained key backing slot %d still references %q", index, key)
+		}
+	}
+	for index, value := range workspace.values[:cap(workspace.values)] {
+		if value != "" {
+			t.Fatalf("retained value backing slot %d still references %q", index, value)
+		}
+	}
+}
