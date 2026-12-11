@@ -117,8 +117,14 @@ func (t *Table) TransformColumnTypesWithCultureAndTemporalContextLazyWithContext
 }
 
 func supportedColumnConversionType(target semantic.Type) bool {
-	if target.Kind == semantic.TypeNullable {
-		return target.Item != nil && supportedColumnConversionType(*target.Item)
+	// NullableType canonicalizes wrappers, but host callers can construct
+	// semantic.Type values directly. Unwrap iteratively to avoid stack growth
+	// on adversarially deep type metadata.
+	for target.Kind == semantic.TypeNullable {
+		if target.Item == nil {
+			return false
+		}
+		target = *target.Item
 	}
 	return target.Kind == semantic.TypeAny || target.Kind == semantic.TypeUnknown || target.Kind == semantic.TypeNull || (target.Kind == semantic.TypeList && target.Item != nil) || (target.Kind == semantic.TypeRecord) || (target.Kind == semantic.TypeTable && target.Row != nil && target.Row.Kind == semantic.TypeRecord) || (target.Kind == semantic.TypePrimitive && (target.Name == "number" || target.Name == "text" || target.Name == "logical" || target.Name == "date" || target.Name == "time" || target.Name == "datetime" || target.Name == "datetimezone" || target.Name == "duration"))
 }
@@ -153,12 +159,18 @@ func convertColumnValueWithContext(value Value, target semantic.Type, culture st
 		if value.Kind() == KindNull { return value, nil }
 		return Value{}, fmt.Errorf("cannot convert non-null value to null: %w", ErrTypeMismatch)
 	}
-	if target.Kind == semantic.TypeNullable {
+	// Flatten nullable wrappers without recursive calls. Public callers may
+	// supply nested semantic.Type values rather than using NullableType.
+	nullable := false
+	for target.Kind == semantic.TypeNullable {
+		nullable = true
 		if target.Item == nil {
 			return Value{}, fmt.Errorf("invalid nullable target type: missing underlying type")
 		}
-		if value.Kind() == KindNull { return value, nil }
-		return convertColumnValueWithContext(value, *target.Item, culture, decimalSeparator, groupingSeparator, temporalContext, context)
+		target = *target.Item
+	}
+	if nullable && value.Kind() == KindNull {
+		return value, nil
 	}
  	if value.Kind() == KindNull {
 		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
