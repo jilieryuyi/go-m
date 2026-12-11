@@ -101,6 +101,13 @@ func TestExecuteTableLineageGraphRevisionBoundsConcurrency(t *testing.T) {
 	var active, maximum atomic.Int32
 	started := make(chan struct{}, 5)
 	release := make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
 	done := make(chan struct {
 		result TableLineageGraphExecutionResult
 		err    error
@@ -321,6 +328,13 @@ func TestExecuteTableLineageGraphRevisionSelectsFailureInScheduleOrder(t *testin
 	rightErr := errors.New("right source failed")
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
 	type outcome struct {
 		result TableLineageGraphExecutionResult
 		err    error
