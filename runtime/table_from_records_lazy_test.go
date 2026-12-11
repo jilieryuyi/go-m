@@ -764,3 +764,56 @@ func TestRecordsTableIteratorRejectsExplicitNullForNonNullableField(t *testing.T
 		t.Fatalf("Next = (more=%t, err=%v), want explicit-null type mismatch", more, err)
 	}
 }
+
+
+func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &numberType}
+	sourceRow := mustRecord(t, RecordField{
+		Name: "items",
+		Value: ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+	})
+	table, err := TableFromRecordsValueWithSchema(
+		ListValue(sourceRow),
+		[]TableColumn{{Name: "items", TypeName: "list", Type: &listType}},
+		true,
+		missingFieldError,
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("construct lazy table: %v", err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	// Nested list validation consumes one row per item. The first context
+	// admits only one of the two items, so validation must fail transiently
+	// without publishing the table row or retaining its row-storage charge.
+	short := NewEvaluationContextWithLimits(nil, 1, 10_000)
+	if _, more, err := iterator.Next(short); more || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("short-budget Next = (more=%t, err=%v), want transient nested row-budget error", more, err)
+	}
+	if got := short.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes retained after nested validation failure = %d, want 0", got)
+	}
+
+	// Retry with enough budget for both nested items and the outer table row.
+	retry := NewEvaluationContextWithLimits(nil, 3, 10_000)
+	row, more, err := iterator.Next(retry)
+	if err != nil || !more {
+		t.Fatalf("retry Next = (more=%t, err=%v), want validated row", more, err)
+	}
+	items, found, err := row.FieldWithContext("items", NewEvaluationContext())
+	if err != nil || !found || items.Kind() != KindList {
+		t.Fatalf("retried items = %v found=%t err=%v, want list", items, found, err)
+	}
+	for index, want := range []string{"1", "2"} {
+		value, itemErr := items.ListItem(NewEvaluationContext(), int64(index))
+		if itemErr != nil || value.String() != want {
+			t.Fatalf("retried items[%d] = %v err=%v, want %s", index, value, itemErr, want)
+		}
+	}
+}
