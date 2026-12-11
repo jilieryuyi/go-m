@@ -879,7 +879,7 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 				work: 1 + next(&rng)%500,
 				feedbackApplied: next(&rng)%3 == 0,
 				heuristic: next(&rng)%4 == 0,
-				confidenceLineage: uint32(lineage),
+				confidenceLineage: uint16(lineage),
 				evidenceLineage: next(&rng) % 7,
 				coverageLineage: fmt.Sprintf("coverage-%d", coverage),
 				distinct: map[string]uint64{
