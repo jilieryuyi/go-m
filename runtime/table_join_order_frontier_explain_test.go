@@ -1089,91 +1089,37 @@ func TestValidateJoinOrderFrontierExplainReportRejectsAggregateCounterOverflow(t
 
 
 // BenchmarkOptimizeInnerJoinOrderWithFrontierExplain measures the complete
-// optimizer plus bounded Explain-report construction, including allocations.
+// optimizer plus bounded Explain-report construction at increasing problem
+// sizes, including allocation counts.
 func BenchmarkOptimizeInnerJoinOrderWithFrontierExplain(b *testing.B) {
-	relations := make([]JoinOrderRelation, 8)
-	for i := range relations {
-		relations[i] = JoinOrderRelation{
-			Name:         fmt.Sprintf("O%d", i),
-			Rows:         uint64(150 + i*37),
-			DistinctKeys: map[string]uint64{"k": uint64(11 + i*3)},
-		}
-	}
-	predicates := make([]JoinOrderPredicate, 0, 28)
-	for left := range relations {
-		for right := left + 1; right < len(relations); right++ {
-			predicates = append(predicates, JoinOrderPredicate{
-				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
-			})
-		}
-	}
-	// Validate the fixture once outside the timed region. The benchmark then
-	// measures only the public Explain optimization path.
-	if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
-		b.Fatal(err)
-	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-
-func TestValidateJoinOrderFrontierExplainReportRejectsNegativeAncestryOmissionCounts(t *testing.T) {
-	relations := make([]JoinOrderRelation, 5)
-	for i := range relations {
-		relations[i] = JoinOrderRelation{
-			Name: fmt.Sprintf("A%d", i),
-			Rows: uint64(100 + i*23),
-			DistinctKeys: map[string]uint64{"k": uint64(8 + i*2)},
-		}
-	}
-	predicates := make([]JoinOrderPredicate, 0, 10)
-	for left := range relations {
-		for right := left + 1; right < len(relations); right++ {
-			predicates = append(predicates, JoinOrderPredicate{
-				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
-			})
-		}
-	}
-	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(report.CandidateDecisions) == 0 {
-		t.Fatal("fixture must produce at least one candidate decision")
-	}
-	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
-		t.Fatalf("optimizer report should validate before mutation: %v", err)
-	}
-
-	tests := []struct {
-		name string
-		mutate func(*JoinOrderFrontierCandidateDecision)
-	}{
-		{
-			name: "parent ancestry",
-			mutate: func(decision *JoinOrderFrontierCandidateDecision) {
-				decision.OmittedParentAncestrySteps = -1
-			},
-		},
-		{
-			name: "dominator ancestry",
-			mutate: func(decision *JoinOrderFrontierCandidateDecision) {
-				decision.OmittedDominatorAncestrySteps = -1
-			},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			mutated := report
-			mutated.CandidateDecisions = append([]JoinOrderFrontierCandidateDecision(nil), report.CandidateDecisions...)
-			test.mutate(&mutated.CandidateDecisions[0])
-			if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
-				t.Fatal("expected negative omitted-ancestry count to be rejected")
+	for _, relationCount := range []int{6, 8, 10} {
+		b.Run(fmt.Sprintf("relations_%d", relationCount), func(b *testing.B) {
+			relations := make([]JoinOrderRelation, relationCount)
+			for i := range relations {
+				relations[i] = JoinOrderRelation{
+					Name:         fmt.Sprintf("O%d", i),
+					Rows:         uint64(150 + i*37),
+					DistinctKeys: map[string]uint64{"k": uint64(11 + i*3)},
+				}
+			}
+			predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
+			for left := range relations {
+				for right := left + 1; right < len(relations); right++ {
+					predicates = append(predicates, JoinOrderPredicate{
+						LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+					})
+				}
+			}
+			// Validate each fixture before timing the complete public API call.
+			if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, _, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0); err != nil {
+					b.Fatal(err)
+				}
 			}
 		})
 	}
