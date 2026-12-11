@@ -153,15 +153,21 @@ func convertColumnValueWithTemporalContext(value Value, target semantic.Type, cu
 			return DurationValue(duration)
 		}
 		if temporal, ok := value.Temporal(); ok {
+			// DateTimeZone attachment is not equivalent to constructing a Go
+			// time.Time in a Location: the latter silently chooses one side of
+			// a DST overlap and normalizes nonexistent wall-clock times. Reuse
+			// the explicit conversion policy, which rejects both cases.
+			if target.Name == "datetimezone" {
+				converted, err := DateTimeZoneFromTemporal(temporal, temporalContext)
+				if err != nil { return Value{}, err }
+				return TemporalValue(converted)
+			}
 			source, _ := temporal.Time()
-			if temporal.Kind() == TemporalDateTimeZone && target.Name != "datetimezone" {
+			if temporal.Kind() == TemporalDateTimeZone {
 				source = source.In(temporalContext.location())
 			}
 			if temporal.Kind() == TemporalTime && target.Name != "time" {
 				source = time.Date(1899, time.December, 30, source.Hour(), source.Minute(), source.Second(), source.Nanosecond(), temporalContext.location())
-			}
-			if target.Name == "datetimezone" && temporal.Kind() != TemporalDateTimeZone {
-				source = time.Date(source.Year(), source.Month(), source.Day(), source.Hour(), source.Minute(), source.Second(), source.Nanosecond(), temporalContext.location())
 			}
 			switch target.Name {
 			case "date":
