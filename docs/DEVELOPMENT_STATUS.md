@@ -1,3 +1,7 @@
+P10-2177 — Deterministic concurrent lineage failure selection
+
+Replaced the timing-based sleep in the lineage failure-order regression with a two-evaluator start barrier and shared release barrier. Both same-stage evaluators are confirmed in flight before returning their distinct errors; the test asserts deterministic schedule-first error selection, failed-stage atomicity, and execution counters. Bounded waits prevent hangs. Test-only change; no runtime/API/dependency changes. Formatting and Go test execution remain unverified pending a working Actions runner.
+
 P10-2176 — Harden deterministic lineage failure-order regression
 
 The P10-2174 regression now bounds the sibling-start wait and adds a short settling interval so it better distinguishes completion order from schedule order; a missing sibling signal produces a diagnostic failure instead of an indefinite hang. Test-only change, no runtime/API/dependency changes. Validation remains pending. Latest CI job metadata confirms all five jobs ended within seconds with empty steps, runner_id=0, and no runner name; this is runner allocation failure, not a Go test verdict.
