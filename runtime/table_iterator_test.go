@@ -614,6 +614,55 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 }
 
 
+func TestValidatingIteratorCancellationDuringNormalizationDoesNotChargeRow(t *testing.T) {
+	itemType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &itemType}
+	host, cancel := context.WithCancel(context.Background())
+	cancelOnFirstValue := true
+
+	nested := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	nested.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		if cancelOnFirstValue {
+			cancelOnFirstValue = false
+			cancel()
+		}
+		return NumberFromInt64(9), true, nil
+	}
+	row := mustRecord(t, RecordField{Name: "items", Value: nested})
+	table, err := NewLazyTable([]TableColumn{{
+		Name: "items", TypeName: "list", Type: &listType,
+	}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	cancelled := NewEvaluationContextWithContext(host)
+	if _, ok, nextErr := iterator.Next(cancelled); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled normalization Next = (ok=%t, err=%v), want cancellation", ok, nextErr)
+	}
+	if got := cancelled.RowsConsumed(); got != 0 {
+		t.Fatalf("cancelled normalization consumed %d rows, want 0", got)
+	}
+
+	retry := NewEvaluationContext()
+	if _, ok, nextErr := iterator.Next(retry); nextErr != nil || !ok {
+		t.Fatalf("retry after cancelled normalization = (ok=%t, err=%v), want retained row", ok, nextErr)
+	}
+	if got := retry.RowsConsumed(); got != 1 {
+		t.Fatalf("successful retry consumed %d rows, want 1", got)
+	}
+}
+
 func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 	closeErr := errors.New("ToRecords source close failed")
 
