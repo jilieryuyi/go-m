@@ -1,3 +1,10 @@
+# P10-2172 — Expand Pareto pruning lineage differential coverage
+
+- [x] Audit same-subset dominance dimensions and confirm exact histogram equality plus confidence/evidence/coverage compatibility are required.
+- [x] Add deterministic generated differential coverage for all six Pareto pruning strategies, varying confidence, evidence, coverage, feedback, and heuristic lineages.
+- [x] Compare every strategy against the pairwise reference frontier across 240 seeded batches.
+- [ ] Run focused tests, full suite, race detector, vet, and fuzz campaigns on a functioning runner.
+
 # P10-2171 — Reconcile exact value-frequency ownership tests
 
 - [x] Audit all production writes to nested `valueFrequency` bucket maps; the optimizer only reads shared distributions after ownership transfer.
