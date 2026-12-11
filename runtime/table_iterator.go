@@ -213,7 +213,10 @@ type validatingTableIterator struct {
 	// value would silently skip a row when the caller retries.
 	pendingRow Value
 	hasPendingRow bool
-	chargedContext *EvaluationContext
+	// pendingRowNormalized keeps a successfully normalized row across a
+	// transient publication-budget failure. Re-normalizing it would repeat
+	// nested validation work and could consume the next caller's budget twice.
+	pendingRowNormalized bool
 }
 
 func (it *validatingTableIterator) finish(err error) error {
@@ -261,35 +264,38 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.chargedContext != context {
-		if err := context.consumeRows(1); err != nil {
+	if it.normalizeRows && !it.pendingRowNormalized {
+		normalized, err := newTableWithContext(it.columns, []Value{row}, context)
+		if err != nil {
+			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
-				return Value{}, false, err
+				return Value{}, false, wrapped
 			}
-			return Value{}, false, it.finish(err)
+			return Value{}, false, it.finish(wrapped)
 		}
-		it.chargedContext = context
+		// Keep ownership of the normalized allocation while publication is
+		// pending. A later caller retries only the row-budget admission.
+		row = normalized.rows[0]
+		it.pendingRow = row
+		it.pendingRowNormalized = true
 	}
-	if !it.normalizeRows {
-		it.index++
-		it.pendingRow = Value{}
-		it.hasPendingRow = false
-		it.chargedContext = nil
-		return row, true, nil
+	// The row is charged only after all fallible normalization has completed.
+	// Recheck cancellation at the publication boundary so a cancelled turn
+	// cannot consume the outer table-row budget.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
 	}
-	normalized, err := newTableWithContext(it.columns, []Value{row}, context)
-	if err != nil {
-		wrapped := fmt.Errorf("table row %d: %w", it.index, err)
+	if err := context.consumeRows(1); err != nil {
 		if isTransientEvaluationError(err) {
-			return Value{}, false, wrapped
+			return Value{}, false, err
 		}
-		return Value{}, false, it.finish(wrapped)
+		return Value{}, false, it.finish(err)
 	}
 	it.index++
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	it.chargedContext = nil
-	return normalized.rows[0], true, nil
+	it.pendingRowNormalized = false
+	return row, true, nil
 }
 
 func (it *validatingTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
@@ -298,7 +304,7 @@ func (it *validatingTableIterator) Close() error {
 	if !it.closed {
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
-		it.chargedContext = nil
+		it.pendingRowNormalized = false
 		it.columns = nil
 	}
 	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
