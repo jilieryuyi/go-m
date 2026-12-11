@@ -949,12 +949,14 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 		rng := seed * 0x9e3779b97f4a7c15
 		count := 18 + int(next(&rng)%47)
 		input := make(map[string]joinOrderDPState, count)
+		histogramShapeCounts := [8]int{}
 		for i := 0; i < count; i++ {
 			lineage := next(&rng) % 5
 			coverage := next(&rng) % 4
 			// Cycle through every histogram shape in each batch so coverage is
 			// deterministic rather than depending on the PRNG visiting all cases.
 			histogramShape := uint64(i % 8)
+			histogramShapeCounts[histogramShape]++
 			var valueFrequency map[string]map[string]uint64
 			switch histogramShape {
 			case 0:
@@ -1005,6 +1007,12 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 				valueFrequency: valueFrequency,
 			}
 			input[fmt.Sprintf("lineage_%03d_state_%03d", seed, i)] = state
+		}
+		for shape, occurrences := range histogramShapeCounts {
+			if occurrences < 2 {
+				t.Fatalf("seed=%d histogram shape %d appeared %d times; want at least 2",
+					seed, shape, occurrences)
+			}
 		}
 
 		want := cloneJoinOrderParetoTestStates(input)
