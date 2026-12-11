@@ -1,3 +1,11 @@
+## P10-2186 — Confirm workflow configuration and latest runner allocation failure
+
+- Inspected the active workflow definition `.github/workflows/go.yml`. It has five jobs, each configured with `runs-on: ubuntu-latest`; the workflow is enabled and supports push, pull request, and manual dispatch.
+- The workflow was triggered normally by the P10-2185 documentation commit. Run `48717003996` (#24000) completed in approximately three seconds, but every job has `runner_id=0`, an empty runner name, and `steps=[]`. The runner-smoke job fails identically to the Go test, race/vet, fuzz, and Unicode jobs.
+- This confirms the YAML is being discovered and the push event is triggering the workflow. It does **not** prove hosted runner allocation is healthy; no job reached its first shell/action step.
+- The GitHub connection can read workflow definitions and job metadata but cannot read the account-level Actions settings/usage controls needed to distinguish repository policy, account limits, or GitHub-hosted runner service conditions. No speculative YAML change is justified by the available evidence.
+- Current candidate remains unverified. Runtime work remains paused until a runner or local Go environment can execute the full quality gates.
+
 ## P10-2185 — Recheck runner startup and preserve exact validation evidence
 
 - Rechecked exact HEAD `8c8a4469e0c9d8a88a4757a8599b4c32f152555f` and its push workflow run `48715514569` (run #23998).
