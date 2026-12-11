@@ -988,7 +988,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return recordHasFieldsValue(a, ctx)
 			}),
 			stdlibFunction("Record.FieldNames", []string{"record"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				names, err := recordFieldNames(a[0], ctx); if err != nil { return Value{}, err }; out := make([]Value, len(names)); for i, name := range names { out[i] = TextValue(name) }; return ListValue(out...), nil
+				names, err := recordFieldNames(a[0], ctx); if err != nil { return Value{}, err }; return listValueOwned(names), nil
 			}),
 		},
 	}
