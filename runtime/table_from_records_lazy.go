@@ -103,11 +103,12 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 			if it.missingField != missingFieldUseNull {
 				return it.fail(fmt.Errorf("Table.FromRecords item %d: missing required field %q", it.index, column.Name))
 			}
-			// MissingField.UseNull synthesizes an explicit null regardless
-			// of whether the declared field is optional.
+			// MissingField.UseNull synthesizes null for an absent field. It
+			// must not be confused with an explicitly supplied null when
+			// validating a non-nullable declared field type.
 			value = NullValue()
 		}
-		if column.Type != nil {
+		if found && column.Type != nil {
 			matches, typeErr := valueMatchesType(value, *column.Type, context)
 			if typeErr != nil {
 				return it.fail(fmt.Errorf("Table.FromRecords item %d field %q: %w", it.index, column.Name, typeErr))
