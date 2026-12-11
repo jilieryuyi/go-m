@@ -17,6 +17,9 @@ func durationNanoseconds(value Duration) (*big.Int, error) {
 }
 
 func temporalFromShift(value Temporal, delta Duration, sign int64) (Temporal, error) {
+	if !value.IsValid() {
+		return Temporal{}, fmt.Errorf("%w: temporal arithmetic requires a valid temporal value", ErrTypeMismatch)
+	}
 	nanos, err := durationNanoseconds(delta); if err != nil { return Temporal{}, err }
 	if sign < 0 { nanos.Neg(nanos) }
 	base, _ := value.Time()
@@ -43,6 +46,9 @@ func temporalFromShift(value Temporal, delta Duration, sign int64) (Temporal, er
 }
 
 func temporalDifference(left, right Temporal) (Duration, error) {
+	if !left.IsValid() || !right.IsValid() {
+		return Duration{}, fmt.Errorf("%w: temporal subtraction requires valid temporal operands", ErrTypeMismatch)
+	}
 	if left.Kind() != right.Kind() { return Duration{}, fmt.Errorf("%w: cannot subtract temporal domains %d and %d", ErrTypeMismatch, left.Kind(), right.Kind()) }
 	l, _ := left.Time(); r, _ := right.Time()
 	if left.Kind() == TemporalDateTimeZone { l = l.UTC(); r = r.UTC() }
