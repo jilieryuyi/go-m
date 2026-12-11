@@ -1,3 +1,13 @@
+# P10-2174 — Deterministic parallel lineage failure selection
+
+- [x] Add two independent failures in one parallel lineage execution stage.
+- [x] Force completion order to differ from deterministic schedule order.
+- [x] Assert the schedule-first originating error is returned.
+- [x] Assert failed-stage values are not committed and later stages do not run.
+- [ ] Run gofmt and the focused regression on the exact committed source.
+- [ ] Run the full test suite, race detector, vet, configured fuzz campaigns, and pinned-data validation on a functioning runner.
+- [ ] Record exact-HEAD CI results; runner startup failures are not test results.
+
 # P10-2172 — Expand Pareto pruning lineage differential coverage
 
 - [x] Audit same-subset dominance dimensions and confirm exact histogram equality plus confidence/evidence/coverage compatibility are required.
