@@ -1,3 +1,7 @@
+P10-2178 — Deterministic lineage concurrency-bound regression
+
+The execution-engine concurrency-bound regression now synchronizes the first two concurrent evaluator starts rather than relying on a 10 ms scheduling window. This strengthens regression reliability but adds no runtime capability; overall estimate remains 43–53% (central 48%, low confidence).
+
 P10-2177 — Deterministic concurrent lineage failure selection
 
 The lineage concurrent-failure regression now uses explicit synchronization rather than a sleep to establish that both evaluators have started before release. This improves test determinism but does not add runtime capability. Whole-project estimate remains 43–53% (central estimate 48%, low confidence). All validation remains pending until a runner executes the checks.
