@@ -1,3 +1,12 @@
+# P10-2168 — Release retired Join state-key scratch references
+
+- [x] Confirm processed DP subset buckets are already deleted after their final expansion.
+- [x] Identify that the reusable sorted-signature slice can retain map-key string references after a bucket is retired.
+- [x] Clear the prior live scratch range before reuse, including when the next mask has no state bucket.
+- [x] Preserve the backing-array capacity for reuse and avoid clearing unused capacity on every mask.
+- [x] Add a regression test for live-range clearing, capacity reuse, and shorter-slice tail safety.
+- [ ] Run gofmt, focused Join optimizer/retirement tests, full suite, race detector, vet, and relevant fuzz campaigns on a functioning runner.
+
 # P10-2167 — Defer diagnostic Join lineage allocation
 
 - [x] Identify eager diagnostic lineage creation before same-signature deduplication.
