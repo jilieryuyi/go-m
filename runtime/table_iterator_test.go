@@ -4318,8 +4318,12 @@ func TestValidatingIteratorCloseDiscardsCancelledPendingRowAndPreservesCleanupEr
 		t.Fatal(err)
 	}
 
-	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(nextErr, context.Canceled) {
+	cancelledContext := NewEvaluationContextWithContext(host)
+	if _, ok, nextErr := iterator.Next(cancelledContext); ok || !errors.Is(nextErr, context.Canceled) {
 		t.Fatalf("cancelled Next = (ok=%t, err=%v), want cancellation after source acquired a row", ok, nextErr)
+	}
+	if got := cancelledContext.RowsConsumed(); got != 0 {
+		t.Fatalf("cancelled pending row consumed %d rows, want 0 before publication", got)
 	}
 	if upstream.nextCalls != 1 || upstream.closeCalls != 0 {
 		t.Fatalf("before Close source Next/Close = %d/%d, want 1/0", upstream.nextCalls, upstream.closeCalls)
