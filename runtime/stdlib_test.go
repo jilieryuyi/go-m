@@ -1740,3 +1740,93 @@ func TestDateTimeZoneFromRejectsInvalidNumericSerialAndCulture(t *testing.T) {
 		}
 	}
 }
+
+
+// P10-2145: calendar arithmetic on DateTimeZone is wall-calendar arithmetic.
+// It preserves the stored fixed offset (unlike SwitchZone, which preserves
+// the instant and changes the wall-clock representation).
+func TestDateAddCalendarArithmeticPreservesDateTimeZoneOffset(t *testing.T) {
+	tests := []struct {
+		name, source, want string
+	}{
+		{
+			name: "AddDays across DST boundary keeps frozen offset",
+			source: `Date.AddDays(DateTimeZone.FromText("2024-03-09T12:00:00-05:00"), 1)`,
+			want: `2024-03-10T12:00:00-05:00`,
+		},
+		{
+			name: "AddMonths clamps leap-year month end",
+			source: `Date.AddMonths(DateTimeZone.FromText("2024-01-31T12:34:56.123456789+05:45"), 1)`,
+			want: `2024-02-29T12:34:56.123456789+05:45`,
+		},
+		{
+			name: "AddMonths clamps non-leap February",
+			source: `Date.AddMonths(DateTimeZone.FromText("2023-01-31T12:34:56-03:30"), 1)`,
+			want: `2023-02-28T12:34:56-03:30`,
+		},
+		{
+			name: "AddYears clamps leap day",
+			source: `Date.AddYears(DateTimeZone.FromText("2024-02-29T08:09:10+05:30"), 1)`,
+			want: `2025-02-28T08:09:10+05:30`,
+		},
+		{
+			name: "negative month addition clamps to previous month",
+			source: `Date.AddMonths(DateTimeZone.FromText("2024-03-31T00:00:00Z"), -1)`,
+			want: `2024-02-29T00:00:00Z`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			value := evalWithStandardLibrary(t, test.source)
+			temporal, ok := value.Temporal()
+			if !ok || temporal.Kind() != TemporalDateTimeZone {
+				t.Fatalf("%s returned %s, want DateTimeZone", test.source, value.Kind())
+			}
+			if got := temporal.String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestDateAddCalendarArithmeticPreservesDateTimeWallClockAndPrecision(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{
+			source: `Date.AddMonths(DateTime.FromText("2024-01-31 23:59:58.123456789"), 1)`,
+			want: `2024-02-29T23:59:58.123456789`,
+		},
+		{
+			source: `Date.AddYears(DateTime.FromText("2024-02-29 23:59:58.000000001"), 1)`,
+			want: `2025-02-28T23:59:58.000000001`,
+		},
+		{
+			source: `Date.AddDays(Date.FromText("2024-02-28"), 1)`,
+			want: `2024-02-29`,
+		},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		temporal, ok := value.Temporal()
+		if !ok { t.Fatalf("%s returned %s, want temporal", test.source, value.Kind()) }
+		if got := temporal.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestDateAddCalendarArithmeticRejectsOutOfRangeResults(t *testing.T) {
+	for _, source := range []string{
+		`Date.AddDays(Date.FromText("9999-12-31"), 1)`,
+		`Date.AddDays(Date.FromText("0001-01-01"), -1)`,
+		`Date.AddYears(Date.FromText("9999-02-28"), 1)`,
+		`Date.AddYears(Date.FromText("0001-02-28"), -1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s unexpectedly succeeded", source)
+		}
+	}
+}
