@@ -1,3 +1,9 @@
+P10-2181 — Account for distinct scalar key payloads
+
+- [x] Include canonical scalar key payload lengths in CountDistinctColumnAccumulator retained-byte estimates and guard counter overflow.
+- [x] Add a long-text regression for retained-byte growth.
+- [ ] Run gofmt, focused tests, full suite, race detector, and vet on the exact commit.
+
 P10-2180 — Exact numeric equality in incremental distinct aggregation
 
 - [x] Add exact-rational CountDistinct regression for equivalent numeric representations and type-distinct scalar values.
