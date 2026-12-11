@@ -993,3 +993,52 @@ func TestJoinOrderFrontierExplainReportJSONRoundTrip(t *testing.T) {
 		t.Fatalf("Explain instrumentation changed selected plan: got %+v want %+v", plan, baseline)
 	}
 }
+
+
+func TestJoinOrderFrontierExplainReportJSONRejectsTamperedLineage(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "A", Rows: 100, DistinctKeys: map[string]uint64{"k": 10}},
+		{Name: "B", Rows: 200, DistinctKeys: map[string]uint64{"k": 20}},
+		{Name: "C", Rows: 300, DistinctKeys: map[string]uint64{"k": 30}},
+	}
+	predicates := []JoinOrderPredicate{
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 0, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+	}
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatal(err)
+	}
+	var lineage []map[string]json.RawMessage
+	if err := json.Unmarshal(payload["selectedLineage"], &lineage); err != nil {
+		t.Fatal(err)
+	}
+	if len(lineage) == 0 {
+		t.Fatal("optimizer returned an empty selected lineage")
+	}
+	lineage[0]["relationName"] = json.RawMessage(`"tampered"`)
+	payload["selectedLineage"], err = json.Marshal(lineage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err = json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mutated JoinOrderFrontierExplainReport
+	if err := json.Unmarshal(encoded, &mutated); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected JSON-tampered selected lineage to be rejected")
+	}
+}
