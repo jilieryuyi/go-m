@@ -213,7 +213,6 @@ type validatingTableIterator struct {
 	// value would silently skip a row when the caller retries.
 	pendingRow Value
 	hasPendingRow bool
-	chargedContext *EvaluationContext
 }
 
 func (it *validatingTableIterator) finish(err error) error {
@@ -261,35 +260,41 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.chargedContext != context {
-		if err := context.consumeRows(1); err != nil {
+
+	// Normalize before charging the outer table row. Normalization can fail
+	// transiently (for example, when its byte budget is exhausted) or observe
+	// cancellation. In either case the pending row remains available for retry,
+	// and this evaluation has not published or charged that outer row.
+	publishedRow := row
+	if it.normalizeRows {
+		normalized, err := newTableWithContext(it.columns, []Value{row}, context)
+		if err != nil {
+			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
-				return Value{}, false, err
+				return Value{}, false, wrapped
 			}
-			return Value{}, false, it.finish(err)
+			return Value{}, false, it.finish(wrapped)
 		}
-		it.chargedContext = context
+		publishedRow = normalized.rows[0]
 	}
-	if !it.normalizeRows {
-		it.index++
-		it.pendingRow = Value{}
-		it.hasPendingRow = false
-		it.chargedContext = nil
-		return row, true, nil
+
+	// Cancellation may race with the final normalization step. The row-budget
+	// charge is the publication boundary, so check the caller context again
+	// immediately before committing it.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
 	}
-	normalized, err := newTableWithContext(it.columns, []Value{row}, context)
-	if err != nil {
-		wrapped := fmt.Errorf("table row %d: %w", it.index, err)
+	if err := context.consumeRows(1); err != nil {
 		if isTransientEvaluationError(err) {
-			return Value{}, false, wrapped
+			return Value{}, false, err
 		}
-		return Value{}, false, it.finish(wrapped)
+		return Value{}, false, it.finish(err)
 	}
+
 	it.index++
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	it.chargedContext = nil
-	return normalized.rows[0], true, nil
+	return publishedRow, true, nil
 }
 
 func (it *validatingTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
@@ -298,7 +303,6 @@ func (it *validatingTableIterator) Close() error {
 	if !it.closed {
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
-		it.chargedContext = nil
 		it.columns = nil
 	}
 	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
