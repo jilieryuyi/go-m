@@ -167,3 +167,85 @@ func TestDateTimeAndDateTimeZoneRemainDifferentEqualityDomains(t *testing.T) {
 		t.Fatal("DateTime and DateTimeZone must not be ordered across temporal domains")
 	}
 }
+
+
+// P10-2148: structural equality, relational comparison, and collection
+// ordering must share exactly one temporal identity relation.
+func TestTemporalEqualityAndOrderingShareCanonicalComparison(t *testing.T) {
+	cases := []struct {
+		name string
+		left, right Temporal
+		want int
+	}{
+		{
+			name: "date identity",
+			left: mustTemporal(t, NewDate(2024, time.February, 29)),
+			right: mustTemporal(t, NewDate(2024, time.February, 29)),
+			want: 0,
+		},
+		{
+			name: "time nanosecond ordering",
+			left: mustTemporal(t, NewTime(12, 0, 0, 1)),
+			right: mustTemporal(t, NewTime(12, 0, 0, 2)),
+			want: -1,
+		},
+		{
+			name: "datetime uses wall clock rather than source location",
+			left: mustTemporal(t, NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 123, time.FixedZone("west", -5*3600)))),
+			right: mustTemporal(t, NewDateTime(time.Date(2024, 3, 1, 12, 0, 0, 123, time.FixedZone("east", 8*3600)))),
+			want: 0,
+		},
+		{
+			name: "datetimezone same instant across offsets",
+			left: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T12:00:00.000000123+08:00")),
+			right: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T04:00:00.000000123Z")),
+			want: 0,
+		},
+		{
+			name: "datetimezone one nanosecond difference",
+			left: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T12:00:00.000000123+08:00")),
+			right: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T04:00:00.000000124Z")),
+			want: -1,
+		},
+		{
+			name: "datetimezone opposite offset ordering",
+			left: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T00:00:00-14:00")),
+			right: mustTemporal(t, ParseDateTimeZoneText("2024-01-01T00:00:00+14:00")),
+			want: 1,
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			left := temporalValueForArithmeticTest(t, test.left)
+			right := temporalValueForArithmeticTest(t, test.right)
+			canonical, err := compareTemporalScalars(test.left, test.right)
+			if err != nil { t.Fatal(err) }
+			relational, err := compareTemporalValues(left, right)
+			if err != nil { t.Fatal(err) }
+			sortable, err := compareSortableValues(left, right)
+			if err != nil { t.Fatal(err) }
+			equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			if canonical != test.want || relational != test.want || sortable != test.want {
+				t.Fatalf("canonical/relational/sortable = %d/%d/%d, want %d", canonical, relational, sortable, test.want)
+			}
+			if equal != (test.want == 0) {
+				t.Fatalf("structural equality = %t, comparison = %d", equal, test.want)
+			}
+		})
+	}
+}
+
+func TestCanonicalTemporalComparisonRejectsCrossDomainValues(t *testing.T) {
+	date := mustTemporal(t, NewDate(2024, time.January, 1))
+	dateTime := mustTemporal(t, NewDateTime(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)))
+	dateTimeZone := mustTemporal(t, ParseDateTimeZoneText("2024-01-01T00:00:00Z"))
+	for _, pair := range [][2]Temporal{{date, dateTime}, {dateTime, dateTimeZone}, {date, dateTimeZone}} {
+		if _, err := compareTemporalScalars(pair[0], pair[1]); !errors.Is(err, ErrTypeMismatch) {
+			t.Errorf("cross-domain comparison error = %v, want ErrTypeMismatch", err)
+		}
+	}
+	if _, err := compareTemporalScalars(Temporal{}, Temporal{}); !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("invalid temporal comparison error = %v, want ErrTypeMismatch", err)
+	}
+}
