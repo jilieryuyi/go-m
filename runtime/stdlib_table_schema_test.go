@@ -171,3 +171,52 @@ func TestTableColumnNamesReservesOutputBeforeAllocation(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 48", got)
 	}
 }
+
+func TestTableColumnsOfTypeDeduplicatesRequestedTypesWithoutDuplicatingColumns(t *testing.T) {
+	table, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "amount", TypeName: "number"},
+		{Name: "name", TypeName: "text"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	numberType := TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"})
+	result, err := tableColumnsOfType(
+		[]Value{TableValue(table), ListValue(numberType, numberType)},
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("ColumnsOfType with repeated requested type: %v", err)
+	}
+	got, ok := result.List()
+	if !ok || len(got) != 2 || got[0].String() != `"id"` || got[1].String() != `"amount"` {
+		t.Fatalf("ColumnsOfType with repeated requested type = %v, want [id amount]", result)
+	}
+}
+
+func TestTableColumnsOfTypeEmptyRequestReturnsEmptyList(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tableColumnsOfType([]Value{TableValue(table), ListValue()}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("ColumnsOfType with empty type list: %v", err)
+	}
+	got, ok := result.List()
+	if !ok || len(got) != 0 {
+		t.Fatalf("ColumnsOfType with empty type list = %v, want empty list", result)
+	}
+}
+
+func TestTableColumnsOfTypeRejectsNonTypeRequest(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tableColumnsOfType([]Value{TableValue(table), ListValue(TextValue("number"))}, NewEvaluationContext())
+	if err == nil {
+		t.Fatal("ColumnsOfType accepted a text value where a type value is required")
+	}
+}
