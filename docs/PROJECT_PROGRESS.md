@@ -1,3 +1,7 @@
+P10-2179 — Release lineage test barriers on every exit path
+
+Hardened both barrier-based lineage concurrency tests so early timeout/failure paths release waiting workers and do not leak goroutines. This is test reliability work only; overall estimate remains 43–53% (central 48%, low confidence).
+
 P10-2178 — Deterministic lineage concurrency-bound regression
 
 The execution-engine concurrency-bound regression now synchronizes the first two concurrent evaluator starts rather than relying on a 10 ms scheduling window. This strengthens regression reliability but adds no runtime capability; overall estimate remains 43–53% (central 48%, low confidence).
