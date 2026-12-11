@@ -10,9 +10,87 @@ import (
 func cloneJoinOrderParetoTestStates(source map[string]joinOrderDPState) map[string]joinOrderDPState {
 	clone := make(map[string]joinOrderDPState, len(source))
 	for key, state := range source {
+		if state.distinct != nil {
+			state.distinct = cloneJoinOrderParetoUint64Map(state.distinct)
+		}
+		if state.maxFrequency != nil {
+			state.maxFrequency = cloneJoinOrderParetoUint64Map(state.maxFrequency)
+		}
+		if state.valueFrequency != nil {
+			histogram := make(map[string]map[string]uint64, len(state.valueFrequency))
+			for field, buckets := range state.valueFrequency {
+				if buckets == nil {
+					histogram[field] = nil
+					continue
+				}
+				histogram[field] = cloneJoinOrderParetoUint64Map(buckets)
+			}
+			state.valueFrequency = histogram
+		}
 		clone[key] = state
 	}
 	return clone
+}
+
+func cloneJoinOrderParetoUint64Map(source map[string]uint64) map[string]uint64 {
+	clone := make(map[string]uint64, len(source))
+	for key, value := range source {
+		clone[key] = value
+	}
+	return clone
+}
+
+func TestJoinOrderParetoTestStateCloneIsolatesNestedStatistics(t *testing.T) {
+	source := map[string]joinOrderDPState{
+		"nil_histogram": {},
+		"empty_histogram": {
+			distinct: map[string]uint64{"customer": 4},
+			maxFrequency: map[string]uint64{"customer": 2},
+			valueFrequency: map[string]map[string]uint64{},
+		},
+		"nil_nested": {
+			valueFrequency: map[string]map[string]uint64{"customer": nil},
+		},
+		"populated": {
+			distinct: map[string]uint64{"customer": 4},
+			maxFrequency: map[string]uint64{"customer": 2},
+			valueFrequency: map[string]map[string]uint64{
+				"customer": {"north": 7, "south": 3},
+			},
+		},
+	}
+
+	clone := cloneJoinOrderParetoTestStates(source)
+	clone["empty_histogram"].distinct["customer"] = 99
+	clone["empty_histogram"].maxFrequency["customer"] = 99
+	clone["populated"].valueFrequency["customer"]["north"] = 99
+	clone["populated"].valueFrequency["customer"]["west"] = 1
+	clone["populated"].valueFrequency["new_field"] = map[string]uint64{"east": 1}
+
+	if source["empty_histogram"].distinct["customer"] != 4 {
+		t.Fatal("clone shares the distinct map with its source")
+	}
+	if source["empty_histogram"].maxFrequency["customer"] != 2 {
+		t.Fatal("clone shares the maxFrequency map with its source")
+	}
+	if source["populated"].valueFrequency["customer"]["north"] != 7 {
+		t.Fatal("clone shares a nested histogram bucket map with its source")
+	}
+	if _, ok := source["populated"].valueFrequency["customer"]["west"]; ok {
+		t.Fatal("adding a cloned bucket changed the source histogram")
+	}
+	if _, ok := source["populated"].valueFrequency["new_field"]; ok {
+		t.Fatal("adding a cloned histogram field changed the source")
+	}
+	if source["nil_histogram"].valueFrequency != nil {
+		t.Fatal("cloning changed a nil outer histogram")
+	}
+	if source["empty_histogram"].valueFrequency == nil || len(source["empty_histogram"].valueFrequency) != 0 {
+		t.Fatal("cloning changed an empty outer histogram")
+	}
+	if source["nil_nested"].valueFrequency["customer"] != nil {
+		t.Fatal("cloning changed a nil nested histogram")
+	}
 }
 
 func joinOrderParetoTestSignatures(states map[string]joinOrderDPState) []string {
@@ -871,9 +949,39 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 		rng := seed * 0x9e3779b97f4a7c15
 		count := 18 + int(next(&rng)%47)
 		input := make(map[string]joinOrderDPState, count)
+		histogramShapeCounts := [8]int{}
 		for i := 0; i < count; i++ {
 			lineage := next(&rng) % 5
 			coverage := next(&rng) % 4
+			// Cycle through all histogram shapes in every batch. This makes
+			// nil/empty and distribution-shape coverage deterministic.
+			histogramShape := i % len(histogramShapeCounts)
+			histogramShapeCounts[histogramShape]++
+			var valueFrequency map[string]map[string]uint64
+			switch histogramShape {
+			case 0:
+				valueFrequency = nil
+			case 1:
+				valueFrequency = map[string]map[string]uint64{}
+			case 2:
+				valueFrequency = map[string]map[string]uint64{"customer": {}}
+			case 3:
+				valueFrequency = map[string]map[string]uint64{"customer": {"north": 10}}
+			case 4:
+				// Same total as shape 5, but a different bucket distribution.
+				valueFrequency = map[string]map[string]uint64{"customer": {"north": 7, "south": 3}}
+			case 5:
+				valueFrequency = map[string]map[string]uint64{"customer": {"north": 3, "south": 7}}
+			case 6:
+				valueFrequency = map[string]map[string]uint64{
+					"customer": {"north": 2, "south": 3, "west": 5},
+				}
+			case 7:
+				valueFrequency = map[string]map[string]uint64{
+					"customer": {"north": 4, "south": 6},
+					"region":   {"east": 5},
+				}
+			}
 			state := joinOrderDPState{
 				rows: 1 + next(&rng)%100,
 				work: 1 + next(&rng)%500,
@@ -890,11 +998,15 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 					"customer": 1 + next(&rng)%9,
 					"region": 1 + next(&rng)%6,
 				},
-				valueFrequency: map[string]map[string]uint64{
-					"customer": {"north": 7, "south": 3},
-				},
+				valueFrequency: valueFrequency,
 			}
 			input[fmt.Sprintf("lineage_%03d_state_%03d", seed, i)] = state
+		}
+		for shape, occurrences := range histogramShapeCounts {
+			if occurrences < 2 {
+				t.Fatalf("seed=%d histogram shape %d appeared %d times; want at least 2",
+					seed, shape, occurrences)
+			}
 		}
 
 		want := cloneJoinOrderParetoTestStates(input)
