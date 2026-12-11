@@ -1,3 +1,7 @@
+P10-2187 — Repair Record.FieldNames standard-library argument forwarding
+
+A focused call-site audit found that the helper signature had been changed to accept the full `[]Value` argument list, but the standard-library adapter still passed only `a[0]`. Corrected the adapter to pass `a`, matching the helper contract and preserving the adapter's ownership transfer into `listValueOwned`. This was a statically identified compile-time/API mismatch. It has **not** been confirmed by a Go compiler or test run: GitHub Actions continues to fail before runner allocation, and no local checkout is available. The full test and static-analysis gate remains mandatory.
+
 P10-2186 — Synchronize FieldNames budget test with the corrected helper contract
 
 Follow-up review found one stale assertion in `TestRecordFieldNamesReservesOutputBeforeAllocation`: after `recordFieldNames` was changed to return `[]Value`, the test still treated its result as a `Value` and called `.List()`. Updated the test to inspect the returned slice directly while preserving the one-byte-short rejection, zero-partial-charge, exact-budget acceptance, field ordering, and non-forcing assertions. This is a test-source consistency repair, **not a test pass**. The push-triggered run for this exact commit again failed all five jobs before runner allocation (`runner_id=0`, empty step arrays). Neither unit tests nor race/vet/fuzz/Unicode checks ran. The validation gate remains open.
