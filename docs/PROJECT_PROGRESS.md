@@ -1,3 +1,7 @@
+P10-2191 — Cover Table.ColumnsOfType request edge semantics
+
+Added focused regression cases for repeated requested types, an empty requested-type list, and rejection of non-type request values. Repeated requested types must not duplicate matching schema columns; an empty request returns an empty list; invalid request members remain errors. This complements the recent exact-output-budget and cancellation tests. Source and test changes are committed, but they are **not verified**: the latest push workflow has five jobs failing before runner execution (runner_id=0, no steps), so no Go tests, race detector, vet, fuzz, or Unicode validation have run.
+
 P10-2190 — Budget Table.ColumnsOfType output and remove lookup-map growth
 
 Reworked `Table.ColumnsOfType` to validate requested type values, count matching schema columns, reserve the exact retained result-slice budget, and then fill a fixed-size owned output slice. It no longer builds an unbudgeted target map or grows an unbudgeted result slice. Cancellation is checked before materializing requested types and during both schema passes. Added exact/one-byte-short budget and pre-canceled-context tests. The budget assertions account for the requested-type list snapshot separately from the returned name list. The changes are source-reviewed only; they have not been compiled or executed because the current Actions run is queued and previous runs failed before runner allocation.
