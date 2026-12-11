@@ -1,3 +1,4 @@
+- [P10-2159 — explicit-stack structural validation](docs/P10-2159.md)
 - [P10-2158 — streaming structural validation](docs/P10-2158.md)
 - [P10-2157 — structural column type validation](docs/P10-2157.md)
 - [P10-2156 — any, unknown and null column type semantics](docs/P10-2156.md)
