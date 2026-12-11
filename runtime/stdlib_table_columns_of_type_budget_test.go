@@ -3,10 +3,12 @@ package runtime
 import (
 	"context"
 	"errors"
-	"testing"\n\n\t"github.com/jilieryuyi/go-m/semantic"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
-func tableColumnsOfTypeBudgetFixture(t *testing.T) ([]Value, []Value) {
+func tableColumnsOfTypeBudgetFixture(t *testing.T) []Value {
 	t.Helper()
 	table, err := NewTable([]TableColumn{
 		{Name: "id", TypeName: "number"},
@@ -20,11 +22,11 @@ func tableColumnsOfTypeBudgetFixture(t *testing.T) ([]Value, []Value) {
 		TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}),
 		TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}),
 	)
-	return []Value{TableValue(table), requested}, nil
+	return []Value{TableValue(table), requested}
 }
 
 func TestTableColumnsOfTypeReservesExactOutputBeforeAllocation(t *testing.T) {
-	args, _ := tableColumnsOfTypeBudgetFixture(t)
+	args := tableColumnsOfTypeBudgetFixture(t)
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 47)
 	if _, err := tableColumnsOfType(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
