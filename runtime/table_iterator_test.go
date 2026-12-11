@@ -489,6 +489,46 @@ func (it *lifecycleTestIterator) Close() error {
 	return it.closeErr
 }
 
+func TestTransformIteratorRetainsCompletedResultAcrossCancellation(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	inner := &lifecycleTestIterator{rows: []Value{row}}
+	host, cancel := context.WithCancel(context.Background())
+	calls := 0
+	iterator := &transformTableIterator{
+		inner: inner,
+		label: "TestTransform",
+		transform: func(value Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			cancel()
+			return TextValue("transformed"), nil
+		},
+	}
+	defer iterator.Close()
+
+	cancelled := NewEvaluationContextWithContext(host)
+	if _, ok, err := iterator.Next(cancelled); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled transform Next = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("transform calls after cancellation = %d, want 1", calls)
+	}
+
+	retry := NewEvaluationContext()
+	result, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want retained result", ok, err)
+	}
+	if result.String() != "transformed" {
+		t.Fatalf("retry result = %s, want transformed", result)
+	}
+	if calls != 1 {
+		t.Fatalf("transform calls after retry = %d, want no re-execution", calls)
+	}
+	if inner.nextCalls != 1 {
+		t.Fatalf("source Next calls = %d, want 1", inner.nextCalls)
+	}
+}
+
 func TestLazyIteratorWrappersCloseExactlyOnceAndReplayError(t *testing.T) {
 	closeErr := errors.New("upstream close failed")
 	factories := []struct {
