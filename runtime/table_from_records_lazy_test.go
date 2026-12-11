@@ -921,15 +921,12 @@ func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testin
 	// time. Its consumer iterator must not charge those already-owned bytes
 	// again; it only accounts for rows consumed in the new evaluation scope.
 	constructionContext := NewEvaluationContext()
-	materialized, err := NewTable(columns, records)
+	materialized, err := newTableWithContext(columns, records, constructionContext)
 	if err != nil {
 		t.Fatalf("construct materialized table: %v", err)
 	}
-	if got := constructionContext.BytesConsumed(); got != 0 {
-		// NewTable deliberately owns an independent default context. This
-		// assertion documents that the consumer accounting below is isolated
-		// from construction-time accounting.
-		t.Fatalf("unexpected caller construction-context charge = %d", got)
+	if got := constructionContext.BytesConsumed(); got == 0 {
+		t.Fatal("materialized table construction did not account for owned storage")
 	}
 	materializedIterator, err := materialized.Iterate()
 	if err != nil {
