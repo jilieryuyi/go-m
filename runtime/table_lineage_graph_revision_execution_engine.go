@@ -167,7 +167,7 @@ func ExecuteTableLineageGraphRevision(
 						}
 					}
 					evaluated.Add(1)
-					value, evalErr := evaluate(stageCtx, nodeByID[scheduled.NodeID], inputs)
+					value, evalErr := evaluateTableLineageNode(stageCtx, nodeByID[scheduled.NodeID], inputs, evaluate)
 					active.Add(-1)
 					if evalErr != nil {
 						failed.Add(1)
