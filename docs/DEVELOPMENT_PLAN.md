@@ -1,3 +1,12 @@
+P10-2177 — Deterministic concurrent lineage failure selection
+
+- [x] Remove timing-based sleep from concurrent lineage failure-order test.
+- [x] Synchronize both evaluator starts and release both failures through a barrier.
+- [x] Assert schedule-first error selection and failed-stage atomicity/counters.
+- [ ] Run gofmt, focused regression, full tests, race, vet, fuzz, and pinned Unicode validation on the exact commit.
+
+
+
 P10-2176 — Harden deterministic lineage failure-order regression
 
 - [x] Bound the wait for the sibling evaluator's failure signal.
