@@ -1720,3 +1720,10 @@ Added a scalar-descriptor fast path to `semantic.MergeTypes`, bypassing graph eq
 - Re-ran all failed jobs for workflow run `48717163558` (attempt 2) on exact HEAD `d92c5c068e8f40134ac7384eb1429c7b4c761f1e`. All five jobs again ended with `runner_id=0`, empty runner names, and empty step arrays; no workflow step ran.
 - Confirmed this container has Go `go1.23.2 linux/amd64`, but no repository checkout. `git ls-remote https://github.com/jilieryuyi/go-m.git HEAD` fails because this environment cannot resolve `github.com`, so local source tests cannot be run either.
 - No Go test/race/vet/fuzz/Unicode result is claimed. Runtime implementation remains paused rather than adding unverified changes. Resume only after GitHub-hosted runner allocation or a working source checkout is available, and execute all gates in `QUALITY_GATES.md` on the exact candidate commit.
+
+
+## P10-2188 — Repair missing time import in temporal table conversion
+
+Static inspection of `runtime/stdlib_table_types.go` found references to `time.Time`, `time.Date`, and `time.December` without importing the standard-library `time` package; no package-level `time` declaration exists in that file. Added the missing import. Commit: `22e26b35f0da62f4b996efd9f72c076ec26c1dd2`.
+
+Validation is **unverified**. This was identified by source inspection only; no Go build/test command ran. The complete quality gates in `docs/QUALITY_GATES.md` must pass on the exact resulting commit before this repair is considered verified. Do not infer a test pass from the static diagnosis.
