@@ -12,7 +12,8 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 	if len(args) < 3 || len(args) > 4 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ExpandRecordColumn: %w", ErrTypeMismatch)
 	}
-	table, _ := args[0].Table()
+	table := args[0].table
+	if table == nil { return Value{}, fmt.Errorf("Table.ExpandRecordColumn: %w", ErrTypeMismatch) }
 	columnName, ok := args[1].Text()
 	if !ok || columnName == "" {
 		return Value{}, fmt.Errorf("Table.ExpandRecordColumn column must be non-empty text")
