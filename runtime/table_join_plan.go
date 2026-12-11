@@ -1296,15 +1296,18 @@ type joinOrderDPRankedState struct {
 	signature string
 }
 
+const joinOrderFrontierSignatureCacheMaxBytes = 1 << 20
+
 type joinOrderFrontierCandidateSource struct {
 	states []joinOrderDPState
 	ranked []joinOrderDPRankedState
 	workspace *joinOrderSignatureWorkspace
 	// signatureCache is populated lazily for multi-pass Top-K selection.
-	// A generated candidate's signature is invariant across every retention
-	// pass, so rebuilding it on each source.at call only repeats map scans and
-	// sorting without changing the selected representative.
+	// Both entry count and retained encoded bytes are bounded: a small number
+	// of unusually wide statistics states must not pin an unbounded amount of
+	// signature text for the rest of the planning call.
 	signatureCache []string
+	signatureCacheBytes int
 }
 
 func (source joinOrderFrontierCandidateSource) len() int {
@@ -1344,7 +1347,13 @@ func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedS
 			return joinOrderDPRankedState{state: state, signature: signature}
 		}
 		signature := source.signature(state)
-		source.signatureCache[index] = signature
+		// The cache is an optimization only. If the next encoded signature
+		// would exceed the per-source byte budget, return it to this caller
+		// without retaining it; later candidates may still fit.
+		if len(signature) <= joinOrderFrontierSignatureCacheMaxBytes-source.signatureCacheBytes {
+			source.signatureCache[index] = signature
+			source.signatureCacheBytes += len(signature)
+		}
 		return joinOrderDPRankedState{state: state, signature: signature}
 	}
 	return joinOrderDPRankedState{state: state, signature: source.signature(state)}
