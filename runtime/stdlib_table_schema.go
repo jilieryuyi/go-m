@@ -91,30 +91,74 @@ func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
 	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ColumnsOfType: %w", ErrTypeMismatch)
 	}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	requested, err := args[1].ListWithContext(ctx)
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.ColumnsOfType types: %w", err)
 	}
-	targets := make(map[string]struct{}, len(requested))
 	for i, value := range requested {
-		typeInfo, ok := value.TypeInfo()
-		if !ok {
+		if _, ok := value.TypeInfo(); !ok {
 			return Value{}, fmt.Errorf("Table.ColumnsOfType type %d must be a type value", i)
 		}
-		targets[typeInfo.String()] = struct{}{}
 	}
 	table, _ := args[0].Table()
-	result := make([]Value, 0)
-	for _, column := range table.columns {
+	matches := func(column TableColumn) (bool, error) {
 		columnType := semanticTypeFromName(column.TypeName)
 		if column.Type != nil {
 			columnType = *column.Type
 		}
-		if _, ok := targets[columnType.String()]; ok {
-			result = append(result, TextValue(column.Name))
+		columnTypeName := columnType.String()
+		for _, requestedType := range requested {
+			if err := ctx.HostContext().Err(); err != nil {
+				return false, err
+			}
+			typeInfo, _ := requestedType.TypeInfo()
+			if typeInfo.String() == columnTypeName {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	// Count first so the retained result slice can be admitted before allocation.
+	// This avoids an unbudgeted target map and avoids growing an output slice
+	// whose final cardinality is not yet known.
+	count := 0
+	for i, column := range table.columns {
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, fmt.Errorf("Table.ColumnsOfType column %d: %w", i, err)
+		}
+		matched, err := matches(column)
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.ColumnsOfType column %d: %w", i, err)
+		}
+		if matched {
+			count++
 		}
 	}
-	return ListValue(result...), nil
+	if err := reserveListOutputBytes(ctx, int64(count), "Table.ColumnsOfType"); err != nil {
+		return Value{}, err
+	}
+	result := make([]Value, count)
+	outputIndex := 0
+	for i, column := range table.columns {
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, fmt.Errorf("Table.ColumnsOfType column %d: %w", i, err)
+		}
+		matched, err := matches(column)
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.ColumnsOfType column %d: %w", i, err)
+		}
+		if matched {
+			result[outputIndex] = TextValue(column.Name)
+			outputIndex++
+		}
+	}
+	return listValueOwned(result), nil
 }
 
 // tableSchema exposes stable schema metadata. All values are derived from the
