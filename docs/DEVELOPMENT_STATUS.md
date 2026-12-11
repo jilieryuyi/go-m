@@ -1,3 +1,10 @@
+## P10-2187 — Recheck latest exact-HEAD workflow retry (2026-12-11)
+
+- Rechecked push workflow run #24009 (48717967911) for exact HEAD 8cf49a4e9915dd8fef833d9be0c4632af73bc820. The failed-job retry (attempt 2) completed with all five jobs failed: unit tests, static analysis/race, lexer/parser fuzz, pinned Unicode validation, and runner/artifact smoke.
+- All five jobs have no recorded steps. Fetching decoded logs for representative unit-test, Unicode, and runner-smoke jobs returned GitHub BlobNotFound; there is no compiler output, test report, or first-step evidence to diagnose.
+- Re-inspected .github/workflows/go.yml: all jobs use ubuntu-latest; the runner-smoke job's first shell command is the earliest observable runner check. The workflow syntax and push trigger are present, but the available connection cannot inspect account billing/Actions policy or hosted-runner service allocation.
+- This retry therefore remains an infrastructure/evidence failure, not a source-level test verdict and not a pass. No further runtime patch is stacked on the unverified candidate. Keep the required gates in docs/QUALITY_GATES.md mandatory.
+- Next action: restore a real execution path (GitHub-hosted runner allocation or a local Go 1.22 checkout), then run formatting, go test -count=1 ./..., go test -race -count=1 ./..., go vet ./..., configured fuzz campaigns, and pinned Unicode regeneration on the exact HEAD. Only resume feature work after this evidence is available.
 ## P10-2186 — Confirm workflow configuration and latest runner allocation failure
 
 - Inspected the active workflow definition `.github/workflows/go.yml`. It has five jobs, each configured with `runs-on: ubuntu-latest`; the workflow is enabled and supports push, pull request, and manual dispatch.
