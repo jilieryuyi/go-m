@@ -167,3 +167,49 @@ func mustTemporalValueForConversionTest(t *testing.T, value Temporal) Value {
 	if err != nil { t.Fatal(err) }
 	return result
 }
+
+
+// Converting an already-zoned value to DateTimeZone is an identity operation:
+// the host's local-zone policy must not reinterpret its wall clock or replace
+// its explicit offset.
+func TestTableTransformColumnTypesPreservesExistingDateTimeZone(t *testing.T) {
+	cases := []struct {
+		name, input, want string
+	}{
+		{name: "positive offset crossing UTC date", input: "2024-01-01T00:30:00+14:00", want: "2024-01-01T00:30:00+14:00"},
+		{name: "negative offset crossing UTC date", input: "2024-01-01T23:30:00-12:00", want: "2024-01-01T23:30:00-12:00"},
+		{name: "fractional seconds and half-hour offset", input: "2024-06-01T12:34:56.123456789+05:30", want: "2024-06-01T12:34:56.123456789+05:30"},
+	}
+	hostLocation, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skipf("IANA timezone database unavailable: %v", err)
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			input, err := ParseDateTimeZoneText(test.input)
+			if err != nil { t.Fatal(err) }
+			got := transformOneTemporalValue(t, TemporalValue(input), "datetimezone", NewTemporalConversionContext(hostLocation))
+			if got.String() != test.want {
+				t.Fatalf("DateTimeZone conversion = %s, want unchanged explicit-offset value %s", got, test.want)
+			}
+			before, _ := input.Time()
+			after, _ := got.Time()
+			if !before.Equal(after) {
+				t.Fatalf("instant changed: before=%s after=%s", before.UTC(), after.UTC())
+			}
+		})
+	}
+}
+
+func TestDateTimeZoneToLocalFreezesContextOffset(t *testing.T) {
+	input, err := ParseDateTimeZoneText("2024-07-01T12:00:00+00:00")
+	if err != nil { t.Fatal(err) }
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil { t.Skipf("IANA timezone database unavailable: %v", err) }
+	got, err := DateTimeZoneToLocal(input, NewTemporalConversionContext(location))
+	if err != nil { t.Fatal(err) }
+	if want := "2024-07-01T08:00:00-04:00"; got.String() != want {
+		t.Fatalf("DateTimeZone.ToLocal = %s, want %s", got, want)
+	}
+	if got.Kind() != TemporalDateTimeZone { t.Fatalf("kind = %v, want DateTimeZone", got.Kind()) }
+}
