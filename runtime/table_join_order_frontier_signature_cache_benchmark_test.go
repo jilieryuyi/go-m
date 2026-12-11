@@ -40,3 +40,30 @@ func BenchmarkJoinOrderFrontierSignatureCacheAccessPatterns(b *testing.B) {
 		}
 	}
 }
+
+
+// BenchmarkJoinOrderFrontierSignatureCacheEntryLimit measures the allocation
+// cost at and beyond the cache-index entry ceiling. The above-limit cases must
+// take the uncached path and avoid allocating a per-candidate []string index.
+func BenchmarkJoinOrderFrontierSignatureCacheEntryLimit(b *testing.B) {
+	for _, count := range []int{
+		joinOrderFrontierSignatureCacheMaxEntries - 1,
+		joinOrderFrontierSignatureCacheMaxEntries,
+		joinOrderFrontierSignatureCacheMaxEntries + 1,
+		joinOrderFrontierSignatureCacheMaxEntries * 2,
+	} {
+		states := make([]joinOrderDPState, count)
+		for index := range states {
+			states[index] = joinOrderDPState{rows: uint64(index + 1), order: []int{index % 31}}
+		}
+		b.Run(fmt.Sprintf("candidates_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				source := joinOrderFrontierCandidateSource{states: states}
+				source.prepareSignatureCache()
+				joinOrderSignatureCacheBenchmarkSink = fmt.Sprintf("%d", len(source.signatureCache))
+			}
+		})
+	}
+}
