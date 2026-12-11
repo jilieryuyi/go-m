@@ -1298,6 +1298,11 @@ type joinOrderDPRankedState struct {
 
 const joinOrderFrontierSignatureCacheMaxBytes = 1 << 20
 
+// The signature index is optional memoization. Bound its pointer-bearing
+// slots independently from retained signature bytes so candidate count alone
+// cannot make cache metadata grow without limit.
+const joinOrderFrontierSignatureCacheMaxEntries = 4096
+
 type joinOrderFrontierCandidateSource struct {
 	states []joinOrderDPState
 	ranked []joinOrderDPRankedState
@@ -1318,7 +1323,8 @@ func (source joinOrderFrontierCandidateSource) len() int {
 }
 
 func (source *joinOrderFrontierCandidateSource) prepareSignatureCache() {
-	if source.ranked == nil && source.signatureCache == nil && len(source.states) > 0 {
+	if source.ranked == nil && source.signatureCache == nil && len(source.states) > 0 &&
+		len(source.states) <= joinOrderFrontierSignatureCacheMaxEntries {
 		source.signatureCache = make([]string, len(source.states))
 	}
 }
