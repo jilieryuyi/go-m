@@ -369,3 +369,52 @@ func TestTemporalArithmeticRejectsInvalidDurationAndNumberPayloads(t *testing.T)
 		})
 	}
 }
+
+
+// P10-2150: keep Duration operator behavior covered through parsed M source,
+// not only through the evaluator's internal Value entry point.
+func TestDurationArithmeticFromMSource(t *testing.T) {
+	tests := []struct {
+		name string
+		source string
+		want string
+	}{
+		{
+			name: "addition",
+			source: `Duration.FromText("0.00:00:01.5") + Duration.FromText("0.00:00:00.5")`,
+			want: "0.00:00:02",
+		},
+		{
+			name: "subtraction",
+			source: `Duration.FromText("0.00:00:01.5") - Duration.FromText("0.00:00:00.5")`,
+			want: "0.00:00:01",
+		},
+		{
+			name: "duration multiplied by number",
+			source: `Duration.FromText("0.00:00:01.5") * 2`,
+			want: "0.00:00:03",
+		},
+		{
+			name: "number multiplied by duration",
+			source: `2 * Duration.FromText("0.00:00:01.5")`,
+			want: "0.00:00:03",
+		},
+		{
+			name: "duration divided by number",
+			source: `Duration.FromText("0.00:00:01.5") / 2`,
+			want: "0.00:00:00.75",
+		},
+		{
+			name: "duration divided by duration",
+			source: `Duration.FromText("0.00:00:01.5") / Duration.FromText("0.00:00:00.5")`,
+			want: "3",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
