@@ -904,3 +904,40 @@ func TestValidateJoinOrderFrontierExplainReportRejectsNegativeOmissionCount(t *t
 		t.Fatal("expected negative omitted-candidate count to be rejected")
 	}
 }
+
+
+func TestValidateJoinOrderFrontierExplainReportRejectsPrematureOmission(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("O%d", i),
+			Rows:         uint64(90 + i*31),
+			DistinctKeys: map[string]uint64{"k": uint64(9 + i*3)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.CandidateDecisions) >= report.CandidateDecisionLimit {
+		t.Fatalf("fixture unexpectedly reached candidate decision limit: %d", len(report.CandidateDecisions))
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(report, relations, predicates); err != nil {
+		t.Fatalf("optimizer report should validate before mutation: %v", err)
+	}
+
+	mutated := report
+	mutated.OmittedCandidateDecisions = 1
+	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
+		t.Fatal("expected premature candidate-decision omission to be rejected")
+	}
+}
