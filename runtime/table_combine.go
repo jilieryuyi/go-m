@@ -16,9 +16,12 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	if err != nil { return Value{}, fmt.Errorf("Table.Combine tables: %w", err) }
 	tables := make([]*Table, len(values))
 	for i, value := range values {
-		table, ok := value.Table()
-		if !ok || table == nil { return Value{}, fmt.Errorf("Table.Combine item %d: expected table", i) }
-		tables[i] = table
+		if value.Kind() != KindTable || value.table == nil {
+			return Value{}, fmt.Errorf("Table.Combine item %d: expected a valid table", i)
+		}
+		// Table payloads are immutable. Retain the existing table directly;
+		// Value.Table() would deep-clone every input row before a lazy combine.
+		tables[i] = value.table
 	}
 
 	var names []string
@@ -89,7 +92,7 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	if len(tables) == 0 {
 		empty, err := NewTable(columns, nil)
 		if err != nil { return Value{}, err }
-		return TableValue(empty), nil
+		return tableValueOwned(empty), nil
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &tableCombineIterator{tables:tables, columns:columns}, nil
@@ -153,7 +156,7 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 		}
 		result.columnLineage[columnIndex] = mapping
 	}
-	return TableValue(result), nil
+	return tableValueOwned(result), nil
 }
 
 func sameSemanticType(left, right *semantic.Type) bool {
