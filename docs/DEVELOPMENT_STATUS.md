@@ -1,3 +1,13 @@
+## P10-2185 — Recheck runner startup and preserve exact validation evidence
+
+- Rechecked exact HEAD `8c8a4469e0c9d8a88a4757a8599b4c32f152555f` and its push workflow run `48715514569` (run #23998).
+- The run contains five expected jobs: runner/artifact smoke, unit tests, static analysis/race, lexer/parser fuzz, and pinned Unicode validation. All five concluded failure.
+- Retried the failed jobs. The retry again produced five failed jobs with empty step arrays; fetching decoded job logs returned `BlobNotFound` for every job. There is no executable step or test output to classify.
+- This is consistent with the existing P10-2173 runner-allocation diagnosis. It does not establish a source-code failure and does not establish a passing test result.
+- Inspected the Table constructor fix and its regression tests. The new tests cover row count/order, schema-order normalization, optional-column null normalization, caller-record immutability, and missing-required-column rejection. Static inspection is not execution evidence.
+- **No further runtime patch is being stacked on this unverified HEAD.** Per `docs/QUALITY_GATES.md`, resume implementation only when an actual Go execution path is available and run the complete required gates against the exact candidate commit.
+- Required local commands remain: `gofmt -l $(git ls-files '*.go')`, `go test -count=1 ./...`, `go test -race -count=1 ./...`, and `go vet ./...`, plus configured fuzz and pinned-data validation.
+
 # Development Status
 
 ## P10-2184 — Fix table constructor row source and add regression coverage
@@ -5,7 +15,7 @@
 - Fixed `newTableWithContext` to iterate the supplied `rows` parameter instead of the undefined receiver expression `t.rows`. This removes a confirmed source-level compile blocker on `main`.
 - Added `runtime/table_constructor_regression_test.go` with coverage for preserving every input row and its order, schema-order field normalization, omitted optional columns becoming null, caller record immutability, and missing required-column rejection.
 - Commits: `54c7aab8e2ce369527418b781f7092204e04455d` (runtime fix), `d12c82b8fe18d99fed1fbe65382a3a30bdce0979` (regression tests).
-- Validation: **pending**. GitHub Actions run `48715429883` failed before starting any job step; all five jobs report `runner_id=0`, empty runner names, and empty step arrays. No Go test, race, vet, fuzz, or Unicode command has been shown to execute.
+- Validation: **pending / unverified**. Exact-HEAD push run `48715514569` and its failed-job retry both ended with all five jobs failed and empty step arrays. Fetching each job log returned `BlobNotFound`; no Go test, race, vet, fuzz, or Unicode command has been shown to execute. See P10-2185.
 - The fix and tests are committed to `main`, but must not be described as verified until the full workflow runs successfully on the exact commit.
 
 P10-2181 — Account for distinct scalar key payloads
