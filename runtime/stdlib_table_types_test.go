@@ -618,3 +618,41 @@ func TestStructuralValidationPreservesTableIteratorCloseErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestTableColumnConversionDeepNullableTypeIsIterative(t *testing.T) {
+	target := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	for i := 0; i < 20000; i++ {
+		item := target
+		target = semantic.Type{Kind: semantic.TypeNullable, Item: &item}
+	}
+	if !supportedColumnConversionType(target) {
+		t.Fatal("deeply nested nullable number was rejected")
+	}
+	converted, err := convertColumnValueWithContext(
+		TextValue("12.5"), target, "", '.', ',',
+		DefaultTemporalConversionContext(), NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("convert deeply nested nullable number: %v", err)
+	}
+	if got := converted.String(); got != "25/2" {
+		t.Fatalf("converted value = %s, want 25/2", got)
+	}
+	nullValue, err := convertColumnValueWithContext(
+		NullValue(), target, "", '.', ',',
+		DefaultTemporalConversionContext(), NewEvaluationContext(),
+	)
+	if err != nil || nullValue.Kind() != KindNull {
+		t.Fatalf("deep nullable null conversion = %v, err=%v", nullValue, err)
+	}
+}
+
+func TestTableColumnConversionRejectsMalformedNullableType(t *testing.T) {
+	target := semantic.Type{Kind: semantic.TypeNullable}
+	if supportedColumnConversionType(target) {
+		t.Fatal("nullable type without an item was accepted")
+	}
+	if _, err := convertColumnValue(NullValue(), target); err == nil {
+		t.Fatal("malformed nullable type unexpectedly accepted null")
+	}
+}
