@@ -799,6 +799,9 @@ func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) 
 	if got := short.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes retained after nested validation failure = %d, want 0", got)
 	}
+	if got := short.RowsConsumed(); got != 1 {
+		t.Fatalf("nested rows consumed before budget failure = %d, want 1", got)
+	}
 
 	// Retry with enough budget for both nested items and the outer table row.
 	retry := NewEvaluationContextWithLimits(nil, 3, 10_000)
@@ -862,6 +865,9 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 	}
 	if got := cancelled.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes retained after cancelled nested validation = %d, want 0", got)
+	}
+	if got := cancelled.RowsConsumed(); got != 1 {
+		t.Fatalf("nested rows consumed before cancellation = %d, want 1", got)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 64, 10_000)
