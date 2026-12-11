@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
@@ -939,5 +940,56 @@ func TestValidateJoinOrderFrontierExplainReportRejectsPrematureOmission(t *testi
 	mutated.OmittedCandidateDecisions = 1
 	if err := ValidateJoinOrderFrontierExplainReport(mutated, relations, predicates); err == nil {
 		t.Fatal("expected premature candidate-decision omission to be rejected")
+	}
+}
+
+
+func TestJoinOrderFrontierExplainReportJSONRoundTrip(t *testing.T) {
+	relations := make([]JoinOrderRelation, 6)
+	for i := range relations {
+		relations[i] = JoinOrderRelation{
+			Name:         fmt.Sprintf("J%d", i),
+			Rows:         uint64(120 + i*23),
+			DistinctKeys: map[string]uint64{"k": uint64(12 + i*2)},
+		}
+	}
+	predicates := make([]JoinOrderPredicate, 0, 15)
+	for left := range relations {
+		for right := left + 1; right < len(relations); right++ {
+			predicates = append(predicates, JoinOrderPredicate{
+				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
+			})
+		}
+	}
+
+	plan, original, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(original, relations, predicates); err != nil {
+		t.Fatalf("optimizer report is invalid before serialization: %v", err)
+	}
+
+	encoded, err := json.Marshal(original)
+	if err != nil {
+		t.Fatalf("marshal Explain report: %v", err)
+	}
+	var decoded JoinOrderFrontierExplainReport
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("unmarshal Explain report: %v", err)
+	}
+	if !reflect.DeepEqual(original, decoded) {
+		t.Fatalf("Explain report changed across JSON round trip")
+	}
+	if err := ValidateJoinOrderFrontierExplainReport(decoded, relations, predicates); err != nil {
+		t.Fatalf("JSON round-tripped Explain report is invalid: %v", err)
+	}
+
+	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(plan, baseline) {
+		t.Fatalf("Explain instrumentation changed selected plan: got %+v want %+v", plan, baseline)
 	}
 }
