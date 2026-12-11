@@ -95,6 +95,65 @@ func TestTemporalShiftRejectsInvalidOperand(t *testing.T) {
 	}
 }
 
+func TestDurationArithmeticExactScalingAndRatio(t *testing.T) {
+	oneAndHalf := durationValueForArithmeticTest(t, big.NewRat(3, 2))
+	two := NumberValue(big.NewRat(2, 1))
+
+	doubled, err := evaluateArithmetic(token.Star, oneAndHalf, two)
+	if err != nil { t.Fatal(err) }
+	got, ok := doubled.Duration()
+	if !ok { t.Fatalf("scaled result is not a duration: %s", doubled) }
+	seconds, _ := got.Seconds()
+	if seconds.Cmp(big.NewRat(3, 1)) != 0 { t.Fatalf("1.5s * 2 = %s, want 3", seconds) }
+
+	scaled, err := evaluateArithmetic(token.Star, two, oneAndHalf)
+	if err != nil { t.Fatal(err) }
+	got, ok = scaled.Duration()
+	if !ok { t.Fatalf("commuted scaled result is not a duration: %s", scaled) }
+	seconds, _ = got.Seconds()
+	if seconds.Cmp(big.NewRat(3, 1)) != 0 { t.Fatalf("2 * 1.5s = %s, want 3", seconds) }
+
+	quotient, err := evaluateArithmetic(token.Slash, oneAndHalf, two)
+	if err != nil { t.Fatal(err) }
+	gotDuration, ok := quotient.Duration()
+	if !ok { t.Fatalf("duration / number result is not a duration: %s", quotient) }
+	seconds, _ = gotDuration.Seconds()
+	if seconds.Cmp(big.NewRat(3, 4)) != 0 { t.Fatalf("1.5s / 2 = %s, want 3/4", seconds) }
+
+	ratio, err := evaluateArithmetic(token.Slash, oneAndHalf, durationValueForArithmeticTest(t, big.NewRat(1, 2)))
+	if err != nil { t.Fatal(err) }
+	number, ok := ratio.Number()
+	if !ok || number.Cmp(big.NewRat(3, 1)) != 0 { t.Fatalf("1.5s / 0.5s = %s, want 3", ratio) }
+}
+
+func TestDurationArithmeticRejectsDivisionByZero(t *testing.T) {
+	duration := durationValueForArithmeticTest(t, big.NewRat(1, 1))
+	zeroNumber := NumberValue(new(big.Rat))
+	zeroDuration := durationValueForArithmeticTest(t, new(big.Rat))
+
+	if _, err := evaluateArithmetic(token.Slash, duration, zeroNumber); !errors.Is(err, ErrDivisionByZero) {
+		t.Fatalf("duration / zero number error = %v, want ErrDivisionByZero", err)
+	}
+	if _, err := evaluateArithmetic(token.Slash, duration, zeroDuration); !errors.Is(err, ErrDivisionByZero) {
+		t.Fatalf("duration / zero duration error = %v, want ErrDivisionByZero", err)
+	}
+}
+
+func TestTemporalArithmeticPreservesDateTimeZoneOffsetAcrossDateBoundary(t *testing.T) {
+	base := mustTemporal(t, ParseDateTimeZoneText("2024-03-10T23:59:59.999999999-05:00"))
+	value := temporalValueForArithmeticTest(t, base)
+	delta := durationValueForArithmeticTest(t, big.NewRat(1, 1_000_000_000))
+
+	result, err := evaluateArithmetic(token.Plus, value, delta)
+	if err != nil { t.Fatal(err) }
+	got, ok := result.Temporal()
+	if !ok { t.Fatalf("result is not temporal: %s", result) }
+	if want := "2024-03-11T00:00:00-05:00"; got.String() != want {
+		t.Fatalf("offset-preserving boundary shift = %s, want %s", got, want)
+	}
+	if got.Kind() != TemporalDateTimeZone { t.Fatalf("result kind = %v, want DateTimeZone", got.Kind()) }
+}
+
 func TestDateTimeZoneDurationArithmeticPreservesOffsetAndNanoseconds(t *testing.T) {
 	base,err:=ParseDateTimeZoneText("2024-01-01T00:00:00.000000001-03:30");if err!=nil{t.Fatal(err)}
 	value:=temporalValueForArithmeticTest(t,base)
