@@ -1,3 +1,12 @@
+# P10-2175 — Exact-HEAD CI artifact diagnosis
+
+- [x] Inspect the second attempt for the exact P10-2174 HEAD.
+- [x] Inspect all five job summaries; confirm no step records were created.
+- [x] Attempt to retrieve step summaries and decoded job logs for every job.
+- [x] Record that GitHub returned `BlobNotFound`; no test verdict can be inferred.
+- [ ] Restore an executable validation path (working Actions runner or local Go checkout).
+- [ ] Run gofmt, focused regression, full tests, race, vet, fuzz, and pinned Unicode validation on the exact HEAD.
+
 # P10-2174 — Deterministic parallel lineage failure selection
 
 - [x] Add two independent failures in one parallel lineage execution stage.
