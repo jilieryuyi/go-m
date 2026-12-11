@@ -176,8 +176,6 @@ func convertColumnValueWithTemporalContext(value Value, target semantic.Type, cu
 				converted, err := NewTime(source.Hour(), source.Minute(), source.Second(), source.Nanosecond()); if err != nil { return Value{}, err }; return TemporalValue(converted)
 			case "datetime":
 				converted, err := NewDateTime(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
-			case "datetimezone":
-				converted, err := NewDateTimeZone(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
 			}
 		}
 		text, ok := value.Text()
