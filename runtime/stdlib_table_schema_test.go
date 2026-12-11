@@ -141,3 +141,33 @@ func TestTableSchemaIsNullableTracksTypeNullabilityOnly(t *testing.T) {
 		t.Fatal("nullable number was not reported nullable")
 	}
 }
+
+
+func TestTableColumnNamesReservesOutputBeforeAllocation(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "name"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := TableValue(table)
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 47)
+	if _, err := tableColumnNames([]Value{value}, limited); err == nil {
+		t.Fatal("ColumnNames succeeded with a one-byte-short output budget")
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected ColumnNames = %d, want 0", got)
+	}
+
+	admitted := NewEvaluationContextWithLimits(nil, 10, 48)
+	result, err := tableColumnNames([]Value{value}, admitted)
+	if err != nil {
+		t.Fatalf("ColumnNames with exact output budget: %v", err)
+	}
+	names, ok := result.List()
+	if !ok || len(names) != 2 || names[0].String() != `"id"` || names[1].String() != `"name"` {
+		t.Fatalf("ColumnNames result = %v, want [id name]", result)
+	}
+	if got := admitted.BytesConsumed(); got != 48 {
+		t.Fatalf("bytes consumed = %d, want 48", got)
+	}
+}
