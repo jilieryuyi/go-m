@@ -1400,9 +1400,13 @@ func retainJoinOrderDPFrontierGenerated(
 // joinOrderDiscardedSignatureCacheLimit bounds the FIFO of signatures
 // rejected from the Top-K heap. Keep a small minimum for useful short-range
 // duplicate suppression while preventing the cache from scaling without bound.
+const joinOrderDiscardedSignatureCacheMaxBytes = 1 << 20
+
 type joinOrderDiscardedSignatureCache struct {
 	limit int
 	initialCapacity int
+	maxBytes int
+	retainedBytes int
 	entries map[string]joinOrderDPRankedState
 	order []string
 	next int
@@ -1420,6 +1424,19 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 	if cache.limit <= 0 {
 		return
 	}
+	if current, exists := cache.entries[item.signature]; exists {
+		if less(item, current) {
+			cache.entries[item.signature] = compactJoinOrderDiscardedSignatureItem(item)
+		}
+		return
+	}
+	maxBytes := cache.maxBytes
+	if maxBytes <= 0 {
+		maxBytes = joinOrderDiscardedSignatureCacheMaxBytes
+	}
+	if cache.retainedBytes > maxBytes || len(item.signature) > maxBytes-cache.retainedBytes {
+		return
+	}
 	if cache.entries == nil {
 		initialCapacity := cache.initialCapacity
 		if initialCapacity <= 0 {
@@ -1434,23 +1451,34 @@ func (cache *joinOrderDiscardedSignatureCache) remember(item joinOrderDPRankedSt
 		cache.entries = make(map[string]joinOrderDPRankedState, initialCapacity)
 		cache.order = make([]string, 0, initialCapacity)
 	}
-	if current, exists := cache.entries[item.signature]; exists {
-		if less(item, current) {
-			cache.entries[item.signature] = item
-		}
-		return
-	}
 	if len(cache.order) < cache.limit {
 		cache.order = append(cache.order, item.signature)
 	} else {
-		delete(cache.entries, cache.order[cache.next])
+		evictedSignature := cache.order[cache.next]
+		delete(cache.entries, evictedSignature)
+		cache.retainedBytes -= len(evictedSignature)
 		cache.order[cache.next] = item.signature
 		cache.next++
 		if cache.next == cache.limit {
 			cache.next = 0
 		}
 	}
-	cache.entries[item.signature] = item
+	cache.entries[item.signature] = compactJoinOrderDiscardedSignatureItem(item)
+	cache.retainedBytes += len(item.signature)
+}
+
+// The discarded cache only needs the ranking fields to decide whether a
+// repeated signature improves its previous representative. Retaining the
+// original DP state would also pin statistics maps, histograms, and lineage
+// chains after the candidate had already been rejected by Top-K.
+func compactJoinOrderDiscardedSignatureItem(item joinOrderDPRankedState) joinOrderDPRankedState {
+	return joinOrderDPRankedState{
+		state: joinOrderDPState{
+			work: item.state.work,
+			order: append([]int(nil), item.state.order...),
+		},
+		signature: item.signature,
+	}
 }
 
 // joinOrderDiscardedSignatureCacheInitialCapacity estimates a safe upper
