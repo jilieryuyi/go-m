@@ -1,7 +1,8 @@
 package runtime
 
 import (
-	"errors"\n\t"fmt"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )

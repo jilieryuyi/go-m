@@ -7,7 +7,7 @@ import (
 
 // P10-1910 verifies that Distinct admits comparer argument storage before
 // invoking user code, and that a failed callback-budget admission is retryable
-after the retained index is transferred to a larger evaluation context.
+// after the retained index is transferred to a larger evaluation context.
 func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),

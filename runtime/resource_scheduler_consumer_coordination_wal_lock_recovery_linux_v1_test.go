@@ -246,7 +246,7 @@ func TestWALRecoveryJournalRejectsSymlinkAndMalformedContent(t *testing.T) {
 	if err:=os.WriteFile(bad,[]byte("{\"version\":1,\"unexpected\":true}"),0600);err!=nil{t.Fatal(err)}
 	if _,_,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(bad);err==nil{t.Fatal("journal with unknown fields was accepted")}
 	unsafe:=filepath.Join(dir,"unsafe-prepared-journal")
-	payload:=` + "`" + `{"version":1,"metadata_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":4242,"recorded_start_ticks":100,"recorded_boot_id":"01234567-89ab-cdef-0123-456789abcdef","phase":"prepared","quarantine_name":"../outside"}` + "`" + `
+	payload:=`{"version":1,"metadata_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":4242,"recorded_start_ticks":100,"recorded_boot_id":"01234567-89ab-cdef-0123-456789abcdef","phase":"prepared","quarantine_name":"../outside"}`
 	if err:=os.WriteFile(unsafe,[]byte(payload),0600);err!=nil{t.Fatal(err)}
 	if _,_,err:=readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(unsafe);err==nil{t.Fatal("prepared journal with path traversal name was accepted")}
 }

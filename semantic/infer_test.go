@@ -1376,7 +1376,7 @@ func TestJoinNestedBranchTypesMatrixInvariants(t *testing.T) {
 		{name:"nullable primitive", left:number, right:Type{Kind:TypeNull}, wantJoin:true},
 		{name:"list element widening", left:Type{Kind:TypeList, Item:typePointer(number)}, right:Type{Kind:TypeList, Item:typePointer(nullableNumber)}, wantJoin:true},
 		{name:"record field union", left:Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"A", Type:number}}}, right:Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"B", Type:textType}}}, wantJoin:true},
-		{name:"function variance", left:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:number}}, Return:typePointer(number)}}, right:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeAny}}}, Return:typePointer(nullableNumber)}, wantJoin:true},
+		{name:"function variance", left:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:number}}, Return:typePointer(number)}, right:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeAny}}}, Return:typePointer(nullableNumber)}, wantJoin:true},
 		{name:"incompatible primitives", left:number, right:textType, wantJoin:false},
 	}
 	for _, test := range cases {

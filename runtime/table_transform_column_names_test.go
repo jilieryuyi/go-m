@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 	"errors"
-	"github.com/jilieryuyi/go-m/parser
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestStandardLibraryTableTransformColumnNames(t *testing.T) {

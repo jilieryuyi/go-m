@@ -174,7 +174,7 @@ func (c *MemberTypeCache) removePartitionLocked(version uint64, evicted bool) in
 func (c *MemberTypeCache) evictOldestPartitionLocked(protected uint64) bool {
 	var oldestVersion uint64
 	var oldest *memberTypeCachePartition
-	var oldestTick uint64
+	var oldestTick int64
 	for version, partition := range c.entries {
 		if version == protected {
 			continue

@@ -98,9 +98,7 @@ func TestBuildInnerJoinPipelineGeneratedPermutationEquivalence(t *testing.T) {
 			if permutations == 1 {
 				expected = actual
 			} else if !reflect.DeepEqual(expected, actual) {
-				t.Fatalf("order %v changed Join bag result:
-want %v
-got  %v", selectedOrder, expected, actual)
+				t.Fatalf("order %v changed Join bag result:\nwant %v\ngot  %v", selectedOrder, expected, actual)
 			}
 			return
 		}

@@ -616,6 +616,30 @@ func collectDependencyEdges(expr ast.Expr, resolution *Resolution) []DependencyE
 	return edges
 }
 
+// visitTypeEdges dispatches type-expression leaves that may reference section
+// members through first-class type values.
+func visitTypeEdges(typ ast.TypeExpr, visit func(ast.Expr)) {
+	switch node := typ.(type) {
+	case *ast.TypeFromExpression:
+		visit(node.Expression)
+	case *ast.NullableType:
+		visitTypeEdges(node.Inner, visit)
+	case *ast.ListType:
+		visitTypeEdges(node.Item, visit)
+	case *ast.RecordType:
+		for _, field := range node.Fields {
+			if field != nil { visitTypeEdges(field.Type, visit) }
+		}
+	case *ast.FunctionType:
+		for _, parameter := range node.Parameters {
+			if parameter != nil { visitTypeEdges(parameter.Type, visit) }
+		}
+		visitTypeEdges(node.Return, visit)
+	case *ast.TableType:
+		visitTypeEdges(node.Row, visit)
+	}
+}
+
 // buildReverseDependencyIndex constructs the reverse adjacency lists in one
 // pass over the deduplicated forward edges.
 func buildReverseDependencyIndex(graph *DependencyGraph) map[*ast.SectionMember][]*ast.SectionMember {

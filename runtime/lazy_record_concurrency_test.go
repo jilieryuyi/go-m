@@ -103,7 +103,7 @@ func TestLazyRecordFieldAccessDoesNotForceUnrequestedFields(t *testing.T) {
 		})},
 	})
 	value, found, err := record.FieldWithContext("Requested", NewEvaluationContext())
-	if err != nil || !found || value.String() != ""ready"" {
+	if err != nil || !found || value.String() != "ready" {
 		t.Fatalf("requested field = %v, %v, %v", value, found, err)
 	}
 	if atomic.LoadInt32(&requested) != 1 || atomic.LoadInt32(&unrequested) != 0 {

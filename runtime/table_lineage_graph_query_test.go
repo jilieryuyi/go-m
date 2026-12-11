@@ -1600,9 +1600,7 @@ func TestDiffTableLineageGraphsIsDeterministicAcrossRepeatedRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 		if string(got) != string(want) {
-			t.Fatalf("diff JSON changed on iteration %d:
- got %s
-want %s", i, got, want)
+			t.Fatalf("diff JSON changed on iteration %d:\n got %s\nwant %s", i, got, want)
 		}
 	}
 }

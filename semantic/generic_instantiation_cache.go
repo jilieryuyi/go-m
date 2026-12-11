@@ -276,7 +276,7 @@ func writeOptionalTypeKeyWithActive(builder *strings.Builder, typ *Type, active 
 	active[typ] = true
 	defer delete(active, typ)
 	builder.WriteByte('1')
-	writeTypeKeyWithActive(builder, *typ, active)
+	writeTypeKey(builder, *typ)
 }
 
 // InstantiateGenericTypeCachedChecked validates the signature and substitution

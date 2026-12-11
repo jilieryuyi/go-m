@@ -113,21 +113,12 @@ type Binding struct {
 	Scope *Scope
 }
 
-// Resolution contains the scope graph, compatibility identifier bindings,
-// node-level binding records and resolver diagnostics.
+// SectionDependency records one section's dependency on another section.
 type SectionDependency struct {
 	Source *ast.Section
 	Target *ast.Section
 	References []ast.Node
 }
-
-// MemberDependencyKind identifies why one member references another.
-type MemberDependencyKind uint8
-
-const (
-	MemberDependencyValue MemberDependencyKind = 1 << iota
-	MemberDependencyType
-)
 
 // MemberDependencyReference preserves the exact AST reference and its semantic role.
 type MemberDependencyReference struct {

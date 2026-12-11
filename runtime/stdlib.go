@@ -520,7 +520,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch)
 				}
 				return listViewValue(a[0], 0, 1, length, &a[1]), nil
-			}), []string{"list", "function", "function"}, "list"), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
+			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
 			typedNative(stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				return listSelectValue(a[0], a[1], ctx)
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),

@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 )
@@ -52,7 +53,7 @@ func NewBuiltinRegistry(version string, descriptors []BuiltinDescriptor) (*Built
             if err := descriptor.GenericSignature.Validate(); err != nil {
                 return nil, fmt.Errorf("builtin descriptor %q has invalid generic signature: %w", descriptor.Name, err)
             }
-            if descriptor.Signature != nil && encodeTypeFingerprint(*descriptor.Signature) != encodeTypeFingerprint(descriptor.GenericSignature.Function) {
+            if descriptor.Signature != nil && !bytes.Equal(encodeTypeFingerprint(*descriptor.Signature), encodeTypeFingerprint(descriptor.GenericSignature.Function)) {
                 return nil, fmt.Errorf("builtin descriptor %q signature differs from its generic function type", descriptor.Name)
             }
         }

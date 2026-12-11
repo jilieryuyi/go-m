@@ -185,6 +185,13 @@ func TypeFromAST(source ast.TypeExpr) Type {
 
 func typePointer(value Type) *Type { return &value }
 
+// typeOrUnknown dereferences an optional child type, treating a missing child
+// as the unknown type.
+func typeOrUnknown(value *Type) Type {
+	if value == nil { return UnknownType() }
+	return *value
+}
+
 // effectiveFunctionParameterType returns the complete argument domain of a
 // function parameter. M optional parameters implicitly include null even when
 // the underlying declared type is non-nullable.

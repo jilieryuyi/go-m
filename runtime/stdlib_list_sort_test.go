@@ -92,7 +92,7 @@ func TestStandardLibraryListSortDefaultScalarOrdering(t *testing.T) {
 	}{
 		{name: "null sorts first", source: `List.Sort({2, null, 1, null})`, want: "{null, null, 1, 2}"},
 		{name: "logical false before true", source: `List.Sort({true, false, true})`, want: "{false, true, true}"},
-		{name: "text ordinal order", source: `List.Sort({"pear", "Apple", "apple"})`, want: "{\\"Apple\\", \\"apple\\", \\"pear\\"}"},
+		{name: "text ordinal order", source: `List.Sort({"pear", "Apple", "apple"})`, want: `{"Apple", "apple", "pear"}`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

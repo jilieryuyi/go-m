@@ -100,7 +100,7 @@ func genericConstraintEvidenceWithIndex(typ Type, sourcePath, propagationPath, b
 			step.RelationID = relation.ID
 			step.RelationLocation = cloneSourceSpan(relation.Location)
 			step.RelationLocations = cloneSourceSpans(relation.Locations)
-			step.RelationOrigins = canonicalGenericRelationOrigins(relation)
+			step.RelationOrigins = canonicalGenericRelationOrigins(*relation)
 		}
 		edges = append(edges, step)
 	}
@@ -655,7 +655,6 @@ func (s *GenericConstraintSet) RemoveSubtypeRelationOrigin(originID string) bool
 				return true
 			}
 		}
-	}
 	return false
 }
 

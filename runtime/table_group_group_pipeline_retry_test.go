@@ -51,8 +51,7 @@ func TestNestedGroupPipelineRetainsInnerAndOuterAggregationCheckpoints(t *testin
 				}
 				return NumberFromInt64(99), nil
 			},
-			}),
-		},
+		}),
 	}})
 	if err != nil {
 		t.Fatal(err)

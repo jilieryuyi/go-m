@@ -69,5 +69,5 @@ func BenchmarkJoinOrderKeyIdentityCache(b *testing.B) {
 				joinOrderKeyIdentityBenchmarkSink = fmt.Sprintf("%d:%s", relation, key)
 			}
 		})
-	})
+	}
 }

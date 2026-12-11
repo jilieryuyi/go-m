@@ -228,7 +228,6 @@ func prepareMatchingRowRulesFromList(columns []TableColumn, entries Value, crite
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		rules = appendMatchingRowRule(rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
 	}
-	}
 	return rules, nil
 }
 
