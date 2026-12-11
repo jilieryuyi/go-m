@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCountDistinctAccumulatorIndexesScalarsAndComparesCompositeValues(t *testing.T) {
 	accumulator := NewCountDistinctColumnAccumulator("value")
@@ -116,4 +119,27 @@ func mustNumberFromString(t *testing.T, input string) Value {
 		t.Fatalf("NumberFromString(%q): %v", input, err)
 	}
 	return value
+}
+
+
+func TestCountDistinctAccumulatorAccountsForScalarKeyPayloadBytes(t *testing.T) {
+	short := NewCountDistinctColumnAccumulator("value")
+	long := NewCountDistinctColumnAccumulator("value")
+	add := func(accumulator *CountDistinctColumnAccumulator, value string) {
+		t.Helper()
+		row := mustRecord(t, RecordField{Name: "value", Value: TextValue(value)})
+		if err := accumulator.Add(row, NewEvaluationContext()); err != nil {
+			t.Fatalf("Add text of length %d: %v", len(value), err)
+		}
+	}
+	add(short, "x")
+	add(long, strings.Repeat("x", 4096))
+	shortBytes := short.RetainedBytes()
+	longBytes := long.RetainedBytes()
+	if longBytes-shortBytes < 4095 {
+		t.Fatalf("retained bytes short=%d long=%d, want long payload reflected in estimate", shortBytes, longBytes)
+	}
+	if long.scalarKeyBytes <= short.scalarKeyBytes {
+		t.Fatalf("scalar key payload bytes short=%d long=%d, want growth", short.scalarKeyBytes, long.scalarKeyBytes)
+	}
 }
