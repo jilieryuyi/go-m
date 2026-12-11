@@ -249,7 +249,11 @@ func tableSchema(args []Value, ctx *EvaluationContext) (resultValue Value, resul
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.Schema: %w", err)
 	}
-	return TableValue(result), nil
+	// The constructor returned a fresh table whose rows and schema are owned
+	// exclusively by this function. Transfer it directly instead of cloning
+	// the complete table through TableValue (which would duplicate the just-
+	// budgeted schema and row storage outside this operation's reservation).
+	return tableValueOwned(result), nil
 }
 
 func schemaKind(valueType semantic.Type) (string, bool) {
