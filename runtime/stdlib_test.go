@@ -1830,3 +1830,48 @@ func TestDateAddCalendarArithmeticRejectsOutOfRangeResults(t *testing.T) {
 		}
 	}
 }
+
+
+func TestDateTimeAddZoneAndRemoveZoneMSourceRoundTrip(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{
+			source: `DateTime.AddZone(DateTime.FromText("2024-06-01 12:34:56.123456789"), 5, 45)`,
+			want: `2024-06-01T12:34:56.123456789+05:45`,
+		},
+		{
+			source: `DateTimeZone.RemoveZone(DateTime.AddZone(DateTime.FromText("2024-06-01 12:34:56.123456789"), -3, -30))`,
+			want: `2024-06-01T12:34:56.123456789`,
+		},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		temporal, ok := value.Temporal()
+		if !ok { t.Fatalf("%s returned %s, want temporal", test.source, value.Kind()) }
+		if got := temporal.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestDateTimeZoneDurationArithmeticMSourcePreservesOffset(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{
+			source: `DateTimeZone.FromText("2024-01-01T00:00:00.000000001-03:30") + Duration.From(1)`,
+			want: `2024-01-02T00:00:00.000000001-03:30`,
+		},
+		{
+			source: `DateTimeZone.FromText("2024-01-01T00:00:00.000000002+05:45") - Duration.From(1)`,
+			want: `2023-12-31T00:00:00.000000002+05:45`,
+		},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		temporal, ok := value.Temporal()
+		if !ok || temporal.Kind() != TemporalDateTimeZone {
+			t.Fatalf("%s returned %s, want DateTimeZone", test.source, value.Kind())
+		}
+		if got := temporal.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
