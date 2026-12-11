@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -130,5 +131,52 @@ func TestJoinOrderFrontierSignatureCacheRetainsBoundedBytes(t *testing.T) {
 	}
 	if source.signatureCacheBytes > joinOrderFrontierSignatureCacheMaxBytes {
 		t.Fatalf("cache exceeded byte budget: %d", source.signatureCacheBytes)
+	}
+}
+
+
+// TestJoinOrderFrontierSignatureCacheBoundsIndexEntries verifies that the
+// optional per-candidate index is never allocated above its independent
+// entry ceiling, and that declining the cache preserves canonical signatures.
+func TestJoinOrderFrontierSignatureCacheBoundsIndexEntries(t *testing.T) {
+	for _, count := range []int{
+		joinOrderFrontierSignatureCacheMaxEntries - 1,
+		joinOrderFrontierSignatureCacheMaxEntries,
+		joinOrderFrontierSignatureCacheMaxEntries + 1,
+	} {
+		t.Run(fmt.Sprintf("candidates_%d", count), func(t *testing.T) {
+			states := make([]joinOrderDPState, count)
+			for index := range states {
+				states[index] = joinOrderDPState{
+					rows: uint64(index + 1),
+					work: uint64(index*3 + 7),
+					order: []int{index % 19, index % 7},
+				}
+			}
+			source := joinOrderFrontierCandidateSource{
+				states: states,
+				workspace: new(joinOrderSignatureWorkspace),
+			}
+			source.prepareSignatureCache()
+
+			wantCache := count <= joinOrderFrontierSignatureCacheMaxEntries
+			if gotCache := source.signatureCache != nil; gotCache != wantCache {
+				t.Fatalf("cache allocated=%v, want %v", gotCache, wantCache)
+			}
+			if wantCache && len(source.signatureCache) != count {
+				t.Fatalf("cache entries=%d, want %d", len(source.signatureCache), count)
+			}
+			if !wantCache && source.signatureCache != nil {
+				t.Fatal("oversized source retained a per-candidate cache index")
+			}
+
+			for _, index := range []int{0, count / 2, count - 1} {
+				got := source.at(index).signature
+				want := joinOrderStateSignature(states[index])
+				if got != want {
+					t.Fatalf("candidate %d signature differs: got %q, want %q", index, got, want)
+				}
+			}
+		})
 	}
 }
