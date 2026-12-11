@@ -202,6 +202,7 @@ type CountDistinctColumnAccumulator struct {
 	// Scalar M values have stable, equality-safe encodings and use an index.
 	// Composite values remain on the context-aware structural comparison path.
 	scalarKeys map[string]struct{}
+	scalarKeyBytes int64
 	fallback   []Value
 	count      int64
 }
@@ -230,10 +231,16 @@ func (a *CountDistinctColumnAccumulator) Add(row Value, context *EvaluationConte
 		if a.count == int64(^uint64(0)>>1) {
 			return fmt.Errorf("distinct count cardinality overflow")
 		}
+		keyBytes := int64(len(encoded))
+		maxInt64 := int64(^uint64(0) >> 1)
+		if keyBytes < 0 || a.scalarKeyBytes > maxInt64-keyBytes {
+			return fmt.Errorf("distinct scalar key storage overflow")
+		}
 		if a.scalarKeys == nil {
 			a.scalarKeys = make(map[string]struct{})
 		}
 		a.scalarKeys[encoded] = struct{}{}
+		a.scalarKeyBytes += keyBytes
 		a.count++
 		return nil
 	}
@@ -259,7 +266,7 @@ func (a *CountDistinctColumnAccumulator) RetainedBytes() int64 {
 	// composite-value descriptors, not Go allocator or map bucket overhead.
 	var bytes int64
 	if len(a.scalarKeys) > 0 {
-		bytes += 64 + int64(len(a.scalarKeys))*48
+		bytes += 64 + int64(len(a.scalarKeys))*48 + a.scalarKeyBytes
 	}
 	if len(a.fallback) > 0 {
 		bytes += 24 + int64(len(a.fallback))*24
