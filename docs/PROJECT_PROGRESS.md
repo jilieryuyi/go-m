@@ -1,3 +1,9 @@
+P10-2184 — Independent validation attempt and rerun outcome
+
+Retried all failed jobs from run 48724646057 (attempt 2). All five jobs failed again in about three seconds with `runner_id=0`, blank runner names, and empty step arrays. The workflow YAML was inspected: jobs use the standard `ubuntu-latest` hosted runner and have ordinary steps; there is no repository-level custom runner label in this workflow. This still does not prove the cause (account billing/Actions policy/service allocation must be checked in repository settings by an authorized owner).
+
+An independent local validation attempt was also made. The execution environment has Go 1.23.2 and Git 2.47.3, but `git clone https://github.com/jilieryuyi/go-m.git` failed before checkout because DNS resolution for `github.com` is unavailable (`Could not resolve host`). Consequently the local environment did not obtain the source tree and did not execute any Go tests. No test, race, vet, fuzz, or Unicode result is claimed. The mandatory quality gate remains: run the full validation matrix against the exact candidate commit and fix every failure before marking it complete.
+
 P10-2183 — Reconfirmed runner allocation failure after checkpoint commit
 
 The push-triggered run for checkpoint commit `c12e2cf5194877e8260b9a5a272e53418632a842` (run 48724646057) reproduced the same failure: all five jobs completed as failures in approximately two seconds, each with `runner_id=0`, empty `runner_name`, and `steps=[]`. This confirms that the workflow did not reach any declared step; it does not identify the underlying GitHub-hosted runner service cause. Unit tests, race detector, vet, fuzz campaigns, and Unicode validation remain **not executed**, not passed. No runtime code change is accepted on the basis of this run.
