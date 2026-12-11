@@ -1,3 +1,4 @@
+- [P10-2150 — Validate duration arithmetic operands](docs/P10-2150.md)
 - [P10-2143 — Complete DateTime and DateTimeZone.From conversion paths](docs/P10-2143.md)
 - [P10-2144 — DateTimeZone.SwitchZone instant and offset conformance](docs/P10-2144.md)
 - [P10-2145 — Calendar arithmetic and fixed-offset DateTimeZone semantics](docs/P10-2145.md)
