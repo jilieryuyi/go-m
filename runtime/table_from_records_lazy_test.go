@@ -872,7 +872,7 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 	}
 	for index := range items {
 		got, itemErr := value.ListItem(NewEvaluationContext(), int64(index))
-		if itemErr != nil || got.String() != fmt.Sprint(index) {
+		if itemErr != nil || got.String() != NumberFromInt64(int64(index)).String() {
 			t.Fatalf("retried items[%d] = %v err=%v, want %d", index, got, itemErr, index)
 		}
 	}
