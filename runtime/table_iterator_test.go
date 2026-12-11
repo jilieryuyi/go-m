@@ -2359,6 +2359,81 @@ func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *test
 }
 
 
+func TestProjectFilterCancellationAfterRejectedPredicateDoesNotRepeatDecision(t *testing.T) {
+	rows := []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("skip")},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "label", Value: TextValue("keep")},
+		),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var calls []string
+	predicate := FunctionValue(&NativeFunction{
+		Name: "CancelAfterProjectedReject",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			id, found := args[0].Field("id")
+			if !found {
+				return Value{}, errors.New("projected predicate did not receive id")
+			}
+			calls = append(calls, id.String())
+			if id.String() == "1" {
+				cancel()
+				return LogicalValue(false), nil
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &projectFilterTableIterator{
+		inner: source,
+		names: []string{"id", "label"},
+		predicates: []Value{predicate},
+		indexes: []int{0},
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Project→Filter Next = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	if got := strings.Join(calls, ","); got != "1" {
+		t.Fatalf("predicate calls after cancellation = %q, want 1", got)
+	}
+	if source.index != 1 {
+		t.Fatalf("source index after cancellation = %d, want 1", source.index)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Project→Filter Next = (ok=%t, err=%v), want second row", ok, err)
+	}
+	id, found := result.Field("id")
+	label, labelFound := result.Field("label")
+	if !found || id.String() != "2" || !labelFound || label.String() != "keep" {
+		t.Fatalf("retry result = %v, want projected second row", result)
+	}
+	if got := strings.Join(calls, ","); got != "1,2" {
+		t.Fatalf("predicate calls after retry = %q, want 1,2 (no replay of rejected row)", got)
+	}
+	if source.index != 2 {
+		t.Fatalf("source index after retry = %d, want 2", source.index)
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("source Close calls before explicit close = %d, want 0", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close = %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", source.closeCalls)
+	}
+}
+
 func TestDistinctComparerCancellationAfterDecisionDoesNotRepeatComparison(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
