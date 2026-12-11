@@ -1713,3 +1713,10 @@ Reduced per-node allocations in the type graph estimator, moved cancellation che
 ## P10-2084 — Atomic type merge fast paths
 
 Added a scalar-descriptor fast path to `semantic.MergeTypes`, bypassing graph equality/fingerprint/cycle worklists when both inputs have no structural edges. Added precedence and compatibility tests plus allocation-reporting benchmarks for primitive, unknown/never, and nullable merges. Execution validation remains pending.
+
+
+## P10-2187 — Recheck runner retry and local execution availability
+
+- Re-ran all failed jobs for workflow run `48717163558` (attempt 2) on exact HEAD `d92c5c068e8f40134ac7384eb1429c7b4c761f1e`. All five jobs again ended with `runner_id=0`, empty runner names, and empty step arrays; no workflow step ran.
+- Confirmed this container has Go `go1.23.2 linux/amd64`, but no repository checkout. `git ls-remote https://github.com/jilieryuyi/go-m.git HEAD` fails because this environment cannot resolve `github.com`, so local source tests cannot be run either.
+- No Go test/race/vet/fuzz/Unicode result is claimed. Runtime implementation remains paused rather than adding unverified changes. Resume only after GitHub-hosted runner allocation or a working source checkout is available, and execute all gates in `QUALITY_GATES.md` on the exact candidate commit.
