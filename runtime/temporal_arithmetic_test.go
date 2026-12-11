@@ -88,3 +88,82 @@ func TestTemporalArithmeticRejectsSubNanosecondShift(t *testing.T) {
 	third:=durationValueForArithmeticTest(t,big.NewRat(1,3_000_000_000))
 	if _,err:=evaluateArithmetic(token.Plus,value,third);err==nil { t.Fatal("accepted duration below nanosecond precision") }
 }
+
+
+// P10-2146: equality and ordering for DateTimeZone share instant semantics.
+func TestDateTimeZoneEqualityAndOrderingUseAbsoluteInstant(t *testing.T) {
+	tests := []struct {
+		name, source, want string
+	}{
+		{
+			name: "same instant with different offsets is equal",
+			source: `DateTimeZone.FromText("2024-01-01T12:00:00+08:00") = DateTimeZone.FromText("2024-01-01T04:00:00Z")`,
+			want: "true",
+		},
+		{
+			name: "same instant is not unequal",
+			source: `DateTimeZone.FromText("2024-01-01T12:00:00+08:00") <> DateTimeZone.FromText("2024-01-01T04:00:00Z")`,
+			want: "false",
+		},
+		{
+			name: "earlier instant sorts before later instant",
+			source: `DateTimeZone.FromText("2024-01-01T12:00:00+08:00") < DateTimeZone.FromText("2024-01-01T05:00:00Z")`,
+			want: "true",
+		},
+		{
+			name: "same instant is not greater",
+			source: `DateTimeZone.FromText("2024-01-01T12:00:00+08:00") > DateTimeZone.FromText("2024-01-01T04:00:00Z")`,
+			want: "false",
+		},
+		{
+			name: "List.Distinct deduplicates equal instants",
+			source: `List.Count(List.Distinct({DateTimeZone.FromText("2024-01-01T12:00:00+08:00"), DateTimeZone.FromText("2024-01-01T04:00:00Z"), DateTimeZone.FromText("2024-01-01T05:00:00Z")}))`,
+			want: "2",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestDateTimeZoneEqualityAndOrderingAgreeOnInstantIdentity(t *testing.T) {
+	pairs := [][2]string{
+		{"2024-01-01T12:00:00+08:00", "2024-01-01T04:00:00Z"},
+		{"2024-01-01T00:00:00-05:00", "2024-01-01T05:00:00Z"},
+		{"2024-06-30T23:59:59.999999999+14:00", "2024-06-30T09:59:59.999999999Z"},
+	}
+	for _, pair := range pairs {
+		left, err := ParseDateTimeZoneText(pair[0])
+		if err != nil { t.Fatal(err) }
+		right, err := ParseDateTimeZoneText(pair[1])
+		if err != nil { t.Fatal(err) }
+		leftValue := temporalValueForArithmeticTest(t, left)
+		rightValue := temporalValueForArithmeticTest(t, right)
+		equal, err := valuesEqualWithContext(leftValue, rightValue, NewEvaluationContext())
+		if err != nil { t.Fatal(err) }
+		comparison, err := compareTemporalValues(leftValue, rightValue)
+		if err != nil { t.Fatal(err) }
+		if !equal || comparison != 0 {
+			t.Errorf("%s and %s: equality=%t comparison=%d; want equal and comparison zero", pair[0], pair[1], equal, comparison)
+		}
+	}
+}
+
+func TestDateTimeAndDateTimeZoneRemainDifferentEqualityDomains(t *testing.T) {
+	wallClock, err := NewDateTime(time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC))
+	if err != nil { t.Fatal(err) }
+	zoned, err := ParseDateTimeZoneText("2024-01-01T12:00:00Z")
+	if err != nil { t.Fatal(err) }
+	left := temporalValueForArithmeticTest(t, wallClock)
+	right := temporalValueForArithmeticTest(t, zoned)
+	equal, err := valuesEqualWithContext(left, right, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if equal { t.Fatal("DateTime and DateTimeZone must not compare equal across temporal domains") }
+	if _, err := compareTemporalValues(left, right); err == nil {
+		t.Fatal("DateTime and DateTimeZone must not be ordered across temporal domains")
+	}
+}
