@@ -220,3 +220,22 @@ func TestTableColumnsOfTypeRejectsNonTypeRequest(t *testing.T) {
 		t.Fatal("ColumnsOfType accepted a text value where a type value is required")
 	}
 }
+
+func TestTableSchemaKindFlattensNestedNullableTypes(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	nullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: &number}
+	nestedNullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: &nullableNumber}
+
+	kind, nullable := schemaKind(nestedNullableNumber)
+	if kind != "Number" || !nullable {
+		t.Fatalf("nested nullable schema kind = (%q, %t), want (Number, true)", kind, nullable)
+	}
+}
+
+func TestTableSchemaKindTreatsMalformedNullableTypeAsAny(t *testing.T) {
+	malformed := semantic.Type{Kind: semantic.TypeNullable}
+	kind, nullable := schemaKind(malformed)
+	if kind != "Any" || !nullable {
+		t.Fatalf("malformed nullable schema kind = (%q, %t), want (Any, true)", kind, nullable)
+	}
+}
