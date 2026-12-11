@@ -1,3 +1,10 @@
+# P10-2171 — Reconcile exact value-frequency ownership tests
+
+- [x] Audit all production writes to nested `valueFrequency` bucket maps; the optimizer only reads shared distributions after ownership transfer.
+- [x] Correct a contradictory ownership assertion: transferred exact distributions intentionally alias their source map and all equivalent key identities.
+- [x] Retain regression coverage that repeated optimization does not mutate caller-owned relation histograms and sibling outer-map replacement remains isolated.
+- [ ] Run focused value-frequency ownership/sharing tests, full suite, race detector, vet, and relevant fuzz campaigns on a functioning runner.
+
 # P10-2170 — Fuse Join DP statistics copy with row-cap enforcement
 
 - [x] Audit the copy-on-write transition path and identify the duplicate full-map traversal when row-cap enforcement is required.
