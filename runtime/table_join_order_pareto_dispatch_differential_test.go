@@ -833,3 +833,80 @@ func TestJoinOrderFlatPartitionedRandomizedLargeFrontiersMatchPairwiseOracle(t *
 		}
 	}
 }
+
+
+// TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages extends
+// the strategy differential oracle to every lineage dimension used by the
+// production dominance predicate. Earlier generated batches varied feedback
+// and heuristic state, but left confidence/evidence/coverage at zero values.
+func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing.T) {
+	strategies := []struct {
+		name string
+		prune func(map[string]joinOrderDPState)
+	}{
+		{name: "incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncremental(states, nil)
+		}},
+		{name: "partitioned_incremental", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesIncrementalPartitioned(states, nil)
+		}},
+		{name: "measured_batch", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesMeasured(states, nil)
+		}},
+		{name: "summarized_batch", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesSummarizedBatch(states, nil)
+		}},
+		{name: "flat_partitioned", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesFlatPartitioned(states, nil)
+		}},
+		{name: "adaptive", prune: func(states map[string]joinOrderDPState) {
+			pruneJoinOrderDominatedStatesAdaptive(states, nil)
+		}},
+	}
+	next := func(seed *uint64) uint64 {
+		*seed = *seed*6364136223846793005 + 1442695040888963407
+		return *seed
+	}
+	for seed := uint64(1); seed <= 240; seed++ {
+		rng := seed * 0x9e3779b97f4a7c15
+		count := 18 + int(next(&rng)%47)
+		input := make(map[string]joinOrderDPState, count)
+		for i := 0; i < count; i++ {
+			lineage := next(&rng) % 5
+			coverage := next(&rng) % 4
+			state := joinOrderDPState{
+				rows: 1 + next(&rng)%100,
+				work: 1 + next(&rng)%500,
+				feedbackApplied: next(&rng)%3 == 0,
+				heuristic: next(&rng)%4 == 0,
+				confidenceLineage: uint32(lineage),
+				evidenceLineage: next(&rng) % 7,
+				coverageLineage: fmt.Sprintf("coverage-%d", coverage),
+				distinct: map[string]uint64{
+					"customer": 1 + next(&rng)%30,
+					"region": 1 + next(&rng)%12,
+				},
+				maxFrequency: map[string]uint64{
+					"customer": 1 + next(&rng)%9,
+					"region": 1 + next(&rng)%6,
+				},
+				valueFrequency: map[string]map[string]uint64{
+					"customer": {"north": 7, "south": 3},
+				},
+			}
+			input[fmt.Sprintf("lineage_%03d_state_%03d", seed, i)] = state
+		}
+
+		want := cloneJoinOrderParetoTestStates(input)
+		pruneJoinOrderDominatedStatesPairwise(want, nil)
+		expected := joinOrderParetoTestSignatures(want)
+		for _, strategy := range strategies {
+			got := cloneJoinOrderParetoTestStates(input)
+			strategy.prune(got)
+			if actual := joinOrderParetoTestSignatures(got); !reflect.DeepEqual(actual, expected) {
+				t.Fatalf("seed=%d strategy=%s: lineage-aware frontier mismatch: got=%v want=%v",
+					seed, strategy.name, actual, expected)
+			}
+		}
+	}
+}
