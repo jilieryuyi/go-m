@@ -1,3 +1,4 @@
+- [P10-2155 — End-to-end numeric temporal column conversion](docs/P10-2155.md)
 - [P10-2154 — Numeric serials in Table.TransformColumnTypes](docs/P10-2154.md)
 - [P10-2153 — Verify local calendar semantics when removing DateTimeZone offsets](docs/P10-2153.md)
 - [P10-2150 — Validate duration arithmetic operands](docs/P10-2150.md)
