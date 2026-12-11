@@ -1,3 +1,7 @@
+P10-2178 — Deterministic lineage concurrency-bound regression
+
+Removed the 10 ms timing window from the execution-engine concurrency test. The first two independent evaluators are now held behind a start barrier; the test releases them only after both have entered, then checks the exact maximum concurrency and all execution counters. Bounded waits guard against hangs. Test-only change; no runtime/API/dependency changes. Validation remains pending.
+
 P10-2177 — Deterministic concurrent lineage failure selection
 
 Replaced the timing-based sleep in the lineage failure-order regression with a two-evaluator start barrier and shared release barrier. Both same-stage evaluators are confirmed in flight before returning their distinct errors; the test asserts deterministic schedule-first error selection, failed-stage atomicity, and execution counters. Bounded waits prevent hangs. Test-only change; no runtime/API/dependency changes. Formatting and Go test execution remain unverified pending a working Actions runner.
