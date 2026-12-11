@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"math/big"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
