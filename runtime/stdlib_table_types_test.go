@@ -303,3 +303,48 @@ func TestTableTransformColumnTypesZeroRowsStillExposesSchemaPlan(t *testing.T) {
 		t.Fatalf("zero-row output schema = %#v", column)
 	}
 }
+
+func TestTableColumnConversionSupportsAnyUnknownAndNullTypes(t *testing.T) {
+	cases := []struct {
+		name string
+		target semantic.Type
+		input Value
+		wantKind ValueKind
+		wantErr bool
+	}{
+		{name: "any preserves text", target: semantic.Type{Kind: semantic.TypeAny}, input: TextValue("kept"), wantKind: KindText},
+		{name: "unknown preserves number", target: semantic.Type{Kind: semantic.TypeUnknown}, input: NumberFromInt64(42), wantKind: KindNumber},
+		{name: "any preserves null", target: semantic.Type{Kind: semantic.TypeAny}, input: NullValue(), wantKind: KindNull},
+		{name: "null accepts null", target: semantic.Type{Kind: semantic.TypeNull}, input: NullValue(), wantKind: KindNull},
+		{name: "null rejects text", target: semantic.Type{Kind: semantic.TypeNull}, input: TextValue("not null"), wantErr: true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if !supportedColumnConversionType(test.target) {
+				t.Fatalf("target %s is not recognized as a supported column type", test.target)
+			}
+			got, err := convertColumnValue(test.input, test.target)
+			if test.wantErr {
+				if err == nil { t.Fatal("expected type mismatch") }
+				return
+			}
+			if err != nil { t.Fatal(err) }
+			if got.Kind() != test.wantKind {
+				t.Fatalf("kind = %v, want %v", got.Kind(), test.wantKind)
+			}
+			if test.input.Kind() == got.Kind() && test.input.String() != got.String() {
+				t.Fatalf("value changed from %s to %s", test.input, got)
+			}
+		})
+	}
+}
+
+func TestTableColumnConversionNullableNullType(t *testing.T) {
+	target := semantic.NullableType(semantic.Type{Kind: semantic.TypeNull})
+	if !supportedColumnConversionType(target) {
+		t.Fatalf("nullable null target %s is not supported", target)
+	}
+	got, err := convertColumnValue(NullValue(), target)
+	if err != nil { t.Fatal(err) }
+	if got.Kind() != KindNull { t.Fatalf("nullable null conversion kind = %v", got.Kind()) }
+}
