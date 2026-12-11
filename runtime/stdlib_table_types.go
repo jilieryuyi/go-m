@@ -178,6 +178,27 @@ func convertColumnValueWithTemporalContext(value Value, target semantic.Type, cu
 				converted, err := NewDateTime(source); if err != nil { return Value{}, err }; return TemporalValue(converted)
 			}
 		}
+		// M date/time values accept numeric serials measured in days from
+		// 1899-12-30. Keep the rational representation exact until the
+		// temporal helpers validate nanosecond precision and calendar range.
+		if number, ok := value.Number(); ok {
+			var converted Temporal
+			var err error
+			switch target.Name {
+			case "date":
+				converted, err = temporalDateFromNumber(number)
+			case "time":
+				converted, err = temporalTimeFromNumberDays(number)
+			case "datetime":
+				converted, err = temporalDateTimeFromNumber(number)
+			case "datetimezone":
+				var local Temporal
+				local, err = temporalDateTimeFromNumber(number)
+				if err == nil { converted, err = DateTimeZoneFromTemporal(local, temporalContext) }
+			}
+			if err != nil { return Value{}, err }
+			return TemporalValue(converted)
+		}
 		text, ok := value.Text()
 		if !ok { return Value{}, fmt.Errorf("cannot convert %v to %s: %w", value.Kind(), target.Name, ErrTypeMismatch) }
 		var converted Temporal
