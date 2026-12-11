@@ -3719,6 +3719,15 @@ func OptimizeInnerJoinOrderWithExecutionFeedback(relations []JoinOrderRelation, 
 	return optimizeInnerJoinOrder(relations, predicates, byStage)
 }
 
+// resetJoinOrderStateKeysScratch releases map-key string references from the
+// previous subset while preserving the reusable backing array. Clearing only
+// the previous logical length is sufficient: each reuse clears its entire
+// prior live range before a shorter slice can leave stale tail references.
+func resetJoinOrderStateKeysScratch(keys []string) []string {
+	clear(keys)
+	return keys[:0]
+}
+
 func optimizeInnerJoinOrder(relations []JoinOrderRelation, predicates []JoinOrderPredicate, feedbackByStage map[string]JoinOrderStageFeedback) (JoinOrderPlan, error) {
 	return optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, feedbackByStage, 0)
 }
@@ -4372,9 +4381,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		states[mask] = map[string]joinOrderDPState{rootSignature: state}
 	}
 	for mask := uint64(1); mask <= fullMask; mask++ {
+		// The prior subset's sorted map keys are no longer needed. Clear
+		// their references before reusing the slice, including on empty masks.
+		stateKeysScratch = resetJoinOrderStateKeysScratch(stateKeysScratch)
 		subsetStates := states[mask]
 		if len(subsetStates) == 0 { continue }
-		signatures := stateKeysScratch[:0]
+		signatures := stateKeysScratch
 		if cap(signatures) < len(subsetStates) { signatures = make([]string, 0, len(subsetStates)) }
 		for signature := range subsetStates { signatures = append(signatures, signature) }
 		sort.Strings(signatures)
