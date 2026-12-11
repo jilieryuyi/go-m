@@ -1,3 +1,7 @@
+P10-2198 — Harden malformed nested-table expansion
+
+Added a regression for a nested value tagged as Table but missing its underlying payload. `Table.ExpandTableColumn` must now return a descriptive iterator error rather than dereferencing a nil table or panicking. The check exercises deferred lazy execution (planning succeeds; materialization rejects the malformed nested value). Source review only; Go test execution remains unconfirmed because Actions runner jobs have no step/log records.
+
 P10-2197 — Eliminate whole-table clones in Expand operators
 
 The standard-library adapters for `Table.ExpandTableColumn`, `Table.ExpandListColumn`, and `Table.ExpandRecordColumn` now retain the immutable table payload already held by the input Value instead of calling `Value.Table()` and cloning all materialized source rows during lazy-plan construction. The nested-table expansion iterator likewise reads the nested table payload directly before opening its iterator, with a defensive nil-payload check. Added a regression asserting all three expansion plans retain the exact input payload. This is an ownership/performance correction; no test execution is claimed.
