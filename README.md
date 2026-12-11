@@ -1,3 +1,4 @@
+- [P10-2164 — bound retained Join frontier signature bytes](docs/P10-2164.md)
 - [P10-2163 — preserve structural validation iterator cleanup failures](docs/P10-2163.md)
 - [P10-2162 — structural validation resource regressions](docs/P10-2162.md)
 - [P10-2161 — budgeted structural validation work stack](docs/P10-2161.md)
