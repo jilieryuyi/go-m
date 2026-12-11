@@ -477,3 +477,20 @@ func TestOpenRecordStructuralValidationDoesNotForceUnrequestedLazyFields(t *test
 		t.Fatalf("unrequested lazy fields evaluated %d times, want 0", unrequested)
 	}
 }
+
+func TestStructuralValidationMixedListRecordNesting(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	innerListType := semantic.Type{Kind: semantic.TypeList, Item: &number}
+	recordType := semantic.Type{Kind: semantic.TypeRecord, Open: false, Fields: []semantic.TypeField{
+		{Name: "values", Type: innerListType},
+	}}
+	recordValue := mustRecord(t, RecordField{Name: "values", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))})
+	recordListType := semantic.Type{Kind: semantic.TypeList, Item: &recordType}
+	outerRecordType := semantic.Type{Kind: semantic.TypeRecord, Open: true, Fields: []semantic.TypeField{
+		{Name: "records", Type: recordListType},
+	}}
+	value := mustRecord(t, RecordField{Name: "records", Value: ListValue(recordValue)})
+	if err := validateColumnValueStructure(value, outerRecordType, NewEvaluationContext()); err != nil {
+		t.Fatalf("mixed List/Record validation failed: %v", err)
+	}
+}
