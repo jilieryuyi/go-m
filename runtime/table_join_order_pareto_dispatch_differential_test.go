@@ -874,6 +874,38 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 		for i := 0; i < count; i++ {
 			lineage := next(&rng) % 5
 			coverage := next(&rng) % 4
+			histogramShape := next(&rng) % 8
+			var valueFrequency map[string]map[string]uint64
+			switch histogramShape {
+			case 0:
+				// Nil outer histogram.
+				valueFrequency = nil
+			case 1:
+				// Present but empty outer histogram.
+				valueFrequency = map[string]map[string]uint64{}
+			case 2:
+				// Empty nested histogram.
+				valueFrequency = map[string]map[string]uint64{"customer": {}}
+			case 3:
+				// Single bucket.
+				valueFrequency = map[string]map[string]uint64{"customer": {"north": 10}}
+			case 4:
+				// Two distributions with the same total frequency are deliberately
+				// represented separately (7/3 versus 3/7) across generated states.
+				valueFrequency = map[string]map[string]uint64{"customer": {"north": 7, "south": 3}}
+			case 5:
+				valueFrequency = map[string]map[string]uint64{"customer": {"north": 3, "south": 7}}
+			case 6:
+				valueFrequency = map[string]map[string]uint64{
+					"customer": {"north": 2, "south": 3, "west": 5},
+				}
+			case 7:
+				// Multiple histogram fields with different bucket counts.
+				valueFrequency = map[string]map[string]uint64{
+					"customer": {"north": 4, "south": 6},
+					"region": {"east": 5},
+				}
+			}
 			state := joinOrderDPState{
 				rows: 1 + next(&rng)%100,
 				work: 1 + next(&rng)%500,
@@ -890,9 +922,7 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 					"customer": 1 + next(&rng)%9,
 					"region": 1 + next(&rng)%6,
 				},
-				valueFrequency: map[string]map[string]uint64{
-					"customer": {"north": 7, "south": 3},
-				},
+				valueFrequency: valueFrequency,
 			}
 			input[fmt.Sprintf("lineage_%03d_state_%03d", seed, i)] = state
 		}
