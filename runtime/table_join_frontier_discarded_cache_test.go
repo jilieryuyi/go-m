@@ -91,29 +91,29 @@ func TestJoinOrderDiscardedSignatureCacheBoundsRetainedBytes(t *testing.T) {
 	}
 	cache := joinOrderDiscardedSignatureCache{
 		limit: 8,
-		maxBytes: 10,
+		maxBytes: 12,
 	}
-	oversized := strings.Repeat("x", 11)
+	oversized := strings.Repeat("x", 13)
 	cache.remember(joinOrderDPRankedState{signature: oversized}, less)
 	if cache.entries != nil || cache.order != nil || cache.retainedBytes != 0 {
 		t.Fatalf("oversized signature allocated cache: entries=%d order=%d bytes=%d",
 			len(cache.entries), len(cache.order), cache.retainedBytes)
 	}
 
-	cache.remember(joinOrderDPRankedState{signature: "123456"}, less)
+	cache.remember(joinOrderDPRankedState{signature: "1234"}, less)
 	cache.remember(joinOrderDPRankedState{signature: "abcd"}, less)
-	if cache.retainedBytes != 10 || len(cache.entries) != 2 {
-		t.Fatalf("retained bytes=%d entries=%d, want 10 bytes and 2 entries",
+	if cache.retainedBytes != 8 || len(cache.entries) != 2 {
+		t.Fatalf("retained bytes=%d entries=%d, want 8 bytes and 2 entries",
 			cache.retainedBytes, len(cache.entries))
 	}
 
 	// Replacing a representative must not double-count its key bytes.
 	cache.remember(joinOrderDPRankedState{
-		signature: "123456",
+		signature: "1234",
 		state: joinOrderDPState{work: 1},
 	}, less)
-	if cache.retainedBytes != 10 {
-		t.Fatalf("duplicate update changed retained bytes to %d, want 10", cache.retainedBytes)
+	if cache.retainedBytes != 8 {
+		t.Fatalf("duplicate update changed retained bytes to %d, want 8", cache.retainedBytes)
 	}
 
 	// A new key cannot fit until FIFO eviction releases enough bytes.
@@ -122,7 +122,7 @@ func TestJoinOrderDiscardedSignatureCacheBoundsRetainedBytes(t *testing.T) {
 		t.Fatalf("post-eviction bytes=%d entries=%d, want 8 bytes and 2 entries",
 			cache.retainedBytes, len(cache.entries))
 	}
-	if _, exists := cache.get("123456"); exists {
+	if _, exists := cache.get("1234"); exists {
 		t.Fatal("oldest key was not evicted")
 	}
 	if _, exists := cache.get("wxyz"); !exists {
