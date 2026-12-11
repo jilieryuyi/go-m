@@ -652,6 +652,20 @@ type joinOrderDPLineage struct {
 	parent *joinOrderDPLineage
 }
 
+// newJoinOrderDPLineage snapshots the predicate indexes for a retained
+// diagnostic candidate. Callers should invoke it only after same-signature
+// deduplication has selected the candidate as the representative.
+func newJoinOrderDPLineage(signature string, relationIndex int, predicateIndexes []int, rows, work uint64, parent *joinOrderDPLineage) *joinOrderDPLineage {
+	return &joinOrderDPLineage{
+		signature: signature,
+		relationIndex: relationIndex,
+		predicateIndexes: append([]int(nil), predicateIndexes...),
+		rows: rows,
+		work: work,
+		parent: parent,
+	}
+}
+
 type joinOrderDPState struct {
 	rows uint64
 	work uint64
@@ -4803,12 +4817,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				// that survives same-signature deduplication. Delay both the
 				// node and predicate-index copy until this candidate wins.
 				if diagnostics != nil {
-					next.lineage = &joinOrderDPLineage{
-						signature: nextSignature,
-						relationIndex: candidate,
-						predicateIndexes: append([]int(nil), connecting...),
-						rows: nextRows, work: nextWork, parent: state.lineage,
-					}
+					next.lineage = newJoinOrderDPLineage(
+						nextSignature, candidate, connecting, nextRows, nextWork, state.lineage,
+					)
 				}
 				nextStates[nextSignature] = next
 			} else if hasCurrent && current.work == next.work && next.heuristic && !current.heuristic {
