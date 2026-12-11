@@ -851,7 +851,7 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 	host := &p10485CancelAfterChecksContext{
 		Context: base,
 		cancel: cancel,
-		cancelAt: 9,
+		cancelAt: 10,
 	}
 	cancelled := NewEvaluationContextWithContext(host)
 	if _, more, err := iterator.Next(cancelled); more || !errors.Is(err, context.Canceled) {
