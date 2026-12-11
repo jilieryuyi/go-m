@@ -239,3 +239,26 @@ func TestTableSchemaKindTreatsMalformedNullableTypeAsAny(t *testing.T) {
 		t.Fatalf("malformed nullable schema kind = (%q, %t), want (Any, true)", kind, nullable)
 	}
 }
+
+func TestTableSchemaBudgetsIntermediateRowsBeforeAllocation(t *testing.T) {
+	table, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "amount", TypeName: "number"},
+		{Name: "count", TypeName: "number"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The declared input schema fits, but the eager row/record staging working
+	// set does not. The operation must reject before allocating that staging
+	// storage and release the input schema snapshot reservation.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 450)
+	_, err = tableSchema([]Value{TableValue(table)}, ctx)
+	if err == nil {
+		t.Fatal("Table.Schema succeeded without budget for intermediate rows")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("Table.Schema retained %d bytes after staging rejection, want 0", got)
+	}
+}
