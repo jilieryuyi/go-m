@@ -601,13 +601,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.HasColumns", []string{"table", "columns"}, nil, tableHasColumns),
 			stdlibFunction("Table.ColumnsOfType", []string{"table", "listOfTypes"}, nil, tableColumnsOfType),
 			stdlibFunction("Table.Schema", []string{"table"}, tableUnary, tableSchema),
-			stdlibFunction("Table.ColumnNames", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				names := table.ColumnNames()
-				values := make([]Value, len(names))
-				for i, name := range names { values[i] = TextValue(name) }
-				return ListValue(values...), nil
-			}),
+			stdlibFunction("Table.ColumnNames", []string{"table"}, tableUnary, tableColumnNames),
 			stdlibFunction("Table.ToRecords", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				return table.ToRecordsWithContext(ctx)
