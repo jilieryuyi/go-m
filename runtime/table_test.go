@@ -597,3 +597,45 @@ func TestNewTableNormalizesEveryInputRowInOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestNewTableNormalizesOmittedOptionalColumnsToNull(t *testing.T) {
+	input := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	table, err := NewTable([]TableColumn{
+		{Name: "id"},
+		{Name: "label", Optional: true},
+	}, []Value{input})
+	if err != nil {
+		t.Fatalf("NewTable: %v", err)
+	}
+	if table.RowCount() != 1 {
+		t.Fatalf("row count = %d, want 1", table.RowCount())
+	}
+	fields, materialized := table.rows[0].recordFieldsView()
+	if !materialized || len(fields) != 2 {
+		t.Fatalf("normalized row fields = %#v, materialized=%t; want two materialized fields", fields, materialized)
+	}
+	if fields[0].Name != "id" || fields[1].Name != "label" {
+		t.Fatalf("normalized field order = [%q %q], want [id label]", fields[0].Name, fields[1].Name)
+	}
+	if fields[1].Value.Kind() != KindNull {
+		t.Fatalf("omitted optional field kind = %v, want null", fields[1].Value.Kind())
+	}
+	if originalFields, ok := input.recordFieldsView(); !ok || len(originalFields) != 1 || originalFields[0].Name != "id" {
+		t.Fatalf("constructor mutated caller-owned input record: %#v", originalFields)
+	}
+}
+
+func TestNewTableRejectsMissingRequiredColumn(t *testing.T) {
+	input := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	_, err := NewTable([]TableColumn{
+		{Name: "id"},
+		{Name: "label"},
+	}, []Value{input})
+	if err == nil {
+		t.Fatal("NewTable unexpectedly accepted a row missing required column label")
+	}
+	if !strings.Contains(err.Error(), "missing required column") || !strings.Contains(err.Error(), "label") {
+		t.Fatalf("NewTable error = %v, want missing required column label", err)
+	}
+}
+
