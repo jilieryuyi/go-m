@@ -363,11 +363,15 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 	switch target.Kind {
 	case semantic.TypeList:
 		if value.Kind() != KindList || target.Item == nil { return fmt.Errorf("value does not conform to %s: %w", target.String(), ErrTypeMismatch) }
-		items, err := value.ListWithContext(context)
+		iterator, err := NewListIterator(value, context)
 		if err != nil { return err }
-		for index, item := range items {
+		defer iterator.Close()
+		for index := int64(0); ; index++ {
 			if err := context.HostContext().Err(); err != nil { return err }
-			if err := context.consumeBytes(16); err != nil { return err }
+			item, ok, nextErr := iterator.NextWithContext(context)
+			if nextErr != nil { return nextErr }
+			if !ok { break }
+			if err := context.consumeBytes(16); err != nil { return fmt.Errorf("list item %d: %w", index, err) }
 			if err := validateColumnValueStructure(item, *target.Item, context); err != nil {
 				return fmt.Errorf("list item %d: %w", index, err)
 			}
@@ -414,6 +418,21 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 		sourceRow := semantic.Type{Kind: semantic.TypeRecord, Fields: sourceFields, Open: false}
 		if !semantic.IsAssignable(sourceRow, *target.Row) {
 			return fmt.Errorf("table row schema %s does not conform to %s: %w", sourceRow.String(), target.Row.String(), ErrTypeMismatch)
+		}
+		// A declared schema is not proof that every row actually conforms.
+		// Validate rows as they are consumed, using the caller's cancellation
+		// and resource budget rather than trusting column annotations alone.
+		iterator, err := table.Iterate()
+		if err != nil { return err }
+		defer iterator.Close()
+		for rowIndex := int64(0); ; rowIndex++ {
+			if err := context.HostContext().Err(); err != nil { return err }
+			row, ok, nextErr := iterator.Next(context)
+			if nextErr != nil { return fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
+			if !ok { break }
+			if err := validateColumnValueStructure(row, *target.Row, context); err != nil {
+				return fmt.Errorf("table row %d: %w", rowIndex, err)
+			}
 		}
 		return nil
 	case semantic.TypePrimitive:
