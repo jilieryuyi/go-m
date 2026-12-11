@@ -239,8 +239,16 @@ func tableSchema(args []Value, ctx *EvaluationContext) (resultValue Value, resul
 }
 
 func schemaKind(valueType semantic.Type) (string, bool) {
-	nullable := valueType.Kind == semantic.TypeNullable
-	if nullable && valueType.Item != nil {
+	// NullableType normally flattens wrappers, but TableColumn is a public
+	// host-facing structure and callers can construct semantic.Type directly.
+	// Unwrap iteratively so externally supplied nested nullable types retain
+	// their underlying primitive kind without risking recursive traversal.
+	nullable := false
+	for valueType.Kind == semantic.TypeNullable {
+		nullable = true
+		if valueType.Item == nil {
+			return "Any", true
+		}
 		valueType = *valueType.Item
 	}
 	if valueType.Kind == semantic.TypeAny || valueType.Kind == semantic.TypeUnknown || valueType.Kind == semantic.TypeNull {
