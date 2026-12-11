@@ -670,8 +670,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			case KindTemporal:
 				left, leftOK := pair.left.Temporal()
 				right, rightOK := pair.right.Temporal()
-				equal := leftOK && rightOK && left.Kind() == right.Kind()
-				if equal { lt, _ := left.Time(); rt, _ := right.Time(); equal = lt.Equal(rt) }
+				equal := false
+				if leftOK && rightOK {
+					comparison, compareErr := compareTemporalScalars(left, right)
+					equal = compareErr == nil && comparison == 0
+				}
 				if err := state.popPending(); err != nil { state.terminalErr = errors.Join(state.terminalErr, err); state.finish(false); return false, state.terminalErr }
 				if !equal { state.finish(false); if state.terminalErr != nil { return false, state.terminalErr }; return false, nil }
 				continue
