@@ -1,3 +1,7 @@
+P10-2182 — Exact-HEAD runner allocation failure checkpoint
+
+Inspected the exact HEAD `30ae7a609ddce7016abbf0ec640e74f4aa8353e2` Actions run (run 48724432240). All five jobs (unit tests, runner/artifact smoke, fuzz, Unicode validation, and static analysis/race) ended in failure with empty job-step lists. Job-log retrieval returned Azure `BlobNotFound`; there is no step output or test report. This is consistent with failure before runner steps, but the precise platform cause is not proven. Therefore no Go test, race, vet, fuzz, or Unicode check is counted as executed or passed. The latest changes remain unvalidated. No compatibility percentage increase is claimed; whole-project estimate remains **43–53% (central estimate 48%, low confidence)**. Next gate: obtain a workflow run that allocates a runner and exposes steps/logs, then execute the complete validation matrix before accepting further runtime changes.
+
 P10-2181 — Account for distinct scalar key payloads
 
 Corrected CountDistinct accumulator retained-byte accounting so long scalar text keys contribute their encoded payload length to the working-set estimate. Added regression coverage. This improves resource-budget correctness but does not change the overall compatibility estimate: 43–53% (central 48%, low confidence) pending broad validation.
