@@ -1727,3 +1727,10 @@ Added a scalar-descriptor fast path to `semantic.MergeTypes`, bypassing graph eq
 Static inspection of `runtime/stdlib_table_types.go` found references to `time.Time`, `time.Date`, and `time.December` without importing the standard-library `time` package; no package-level `time` declaration exists in that file. Added the missing import. Commit: `22e26b35f0da62f4b996efd9f72c076ec26c1dd2`.
 
 Validation is **unverified**. This was identified by source inspection only; no Go build/test command ran. The complete quality gates in `docs/QUALITY_GATES.md` must pass on the exact resulting commit before this repair is considered verified. Do not infer a test pass from the static diagnosis.
+
+
+## P10-2189 — Align unsupported-type regression with duration support (2026-12-11)
+
+Static cross-file review found a contradictory test: `TestTableTransformColumnTypesRejectsUnsupportedAndUnknown` expected the valid primitive `duration` target to be rejected, while `supportedColumnConversionType` and `convertColumnValueWithContext` explicitly support duration. The dedicated `runtime/table_transform_duration_test.go` also covers numeric day counts, negative fractional day counts, duration text, and lazy materialization errors. Updated the unsupported-type assertion to use `binary`, which is not in the supported target set. Code commit: `55bd93ef936e698bfb7fba54dd56549ad53f5dab`.
+
+Validation status: **not executed**. This change resolves a statically proven test/implementation contradiction, but it is not a test pass. Run `gofmt` and the full `docs/QUALITY_GATES.md` suite on the exact commit when a GitHub runner or accessible local checkout is available.
