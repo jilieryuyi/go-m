@@ -675,3 +675,64 @@ func TestRecordsTableIteratorValidatesExplicitSemanticTypes(t *testing.T) {
 		t.Fatalf("Next = (more=%t, err=%v), want semantic type mismatch", more, err)
 	}
 }
+
+
+func TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows(t *testing.T) {
+	const rowCount = 64
+	columnNames := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	records := make([]Value, rowCount)
+	for rowIndex := range records {
+		fields := make([]RecordField, len(columnNames))
+		for columnIndex, name := range columnNames {
+			fields[columnIndex] = RecordField{
+				Name: name,
+				Value: NumberFromInt64(int64(rowIndex*len(columnNames) + columnIndex)),
+			}
+		}
+		row, err := RecordValue(fields...)
+		if err != nil {
+			t.Fatalf("construct source row %d: %v", rowIndex, err)
+		}
+		records[rowIndex] = row
+	}
+
+	table, err := TableFromRecordsValueWithOptions(
+		ListValue(records), columnNames, true, missingFieldError, NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	// Retained row storage consists of its wrapper, field slots, record fields
+	// plus name index, and the copied one-byte column names. Schema lookup and
+	// snapshot storage belong to the iterator/table lifetime, not each row.
+	const rowBytes int64 = 64 + 8*24 + 8*112 + 8
+	ctx := NewEvaluationContextWithLimits(nil, rowCount+1, rowBytes*rowCount)
+	for rowIndex := 0; rowIndex < rowCount; rowIndex++ {
+		row, more, nextErr := iterator.Next(ctx)
+		if nextErr != nil || !more {
+			t.Fatalf("row %d Next = (more=%t, err=%v)", rowIndex, more, nextErr)
+		}
+		if got, want := ctx.BytesConsumed(), rowBytes*int64(rowIndex+1); got != want {
+			t.Fatalf("after row %d retained bytes = %d, want %d (row storage only)", rowIndex, got, want)
+		}
+		for columnIndex, name := range columnNames {
+			value, found := row.Field(name)
+			want := int64(rowIndex*len(columnNames) + columnIndex)
+			if !found || value.String() != NumberFromInt64(want).String() {
+				t.Fatalf("row %d column %q = %v found=%t, want %d", rowIndex, name, value, found, want)
+			}
+		}
+	}
+	if _, more, err := iterator.Next(ctx); err != nil || more {
+		t.Fatalf("EOF Next = (more=%t, err=%v), want clean EOF", more, err)
+	}
+	if got, want := ctx.BytesConsumed(), rowBytes*rowCount; got != want {
+		t.Fatalf("bytes after EOF = %d, want retained rows only %d", got, want)
+	}
+}
