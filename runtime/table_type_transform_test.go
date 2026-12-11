@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"math/big"
 	"errors"
 	"strings"
 	"testing"
@@ -99,5 +100,45 @@ func TestTransformColumnTypesReservesOperationWorkspaceBeforeSnapshot(t *testing
 	}
 	if got := context.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed = %d, want 0 before operation snapshot admission", got)
+	}
+}
+
+func TestTableTransformColumnTypesNumericSerialEndToEnd(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "serial", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "serial", Value: NumberValue(big.NewRat(3, 2))}),
+		mustRecord(t, RecordField{Name: "serial", Value: NullValue()}),
+	}
+	source, err := NewTable([]TableColumn{{Name: "serial"}}, rows)
+	if err != nil { t.Fatal(err) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`Table.TransformColumnTypes(source, {{"serial", type nullable date}})`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatalf("evaluate: %v", err) }
+	table, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+	records, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatalf("materialize transformed table: %v", err) }
+	values, err := records.ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if len(values) != 3 { t.Fatalf("row count = %d, want 3", len(values)) }
+	want := []string{"1900-01-01", "1899-12-31", "null"}
+	for i, row := range values {
+		got, found, err := row.FieldWithContext("serial", NewEvaluationContext())
+		if err != nil || !found { t.Fatalf("row %d field found=%t err=%v", i, found, err) }
+		if got.Kind() == KindNull {
+			if want[i] != "null" { t.Fatalf("row %d unexpectedly null", i) }
+			continue
+		}
+		temporal, ok := got.Temporal()
+		if !ok { t.Fatalf("row %d kind = %v, want temporal", i, got.Kind()) }
+		if temporal.String() != want[i] { t.Fatalf("row %d = %s, want %s", i, temporal, want[i]) }
+	}
+	column, found := table.Column("serial")
+	if !found || column.Type == nil || column.Type.Kind != semantic.TypeNullable || column.Type.Item == nil || column.Type.Item.Name != "date" {
+		t.Fatalf("transformed schema type = %#v, want nullable date", column.Type)
 	}
 }
