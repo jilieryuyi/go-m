@@ -279,5 +279,5 @@ func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) 
 	result.planDetails = fmt.Sprintf("column=%s", column)
 	result.planSources = []*Table{table}
 	result.columnLineage = tableIdentityColumnLineage(table, result.columns, nil)
-	return TableValue(result), nil
+	return tableValueOwned(result), nil
 }
