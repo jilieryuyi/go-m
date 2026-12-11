@@ -53,11 +53,12 @@ func temporalDifference(left, right Temporal) (Duration, error) {
 }
 
 func compareTemporalValues(left, right Value) (int, error) {
-	l, lok := left.Temporal(); r, rok := right.Temporal()
-	if !lok || !rok || l.Kind() != r.Kind() { return 0, fmt.Errorf("%w: temporal comparison requires matching temporal domains", ErrTypeMismatch) }
-	lt, _ := l.Time(); rt, _ := r.Time()
-	if l.Kind() == TemporalDateTimeZone { lt = lt.UTC(); rt = rt.UTC() }
-	if lt.Before(rt) { return -1, nil }; if lt.After(rt) { return 1, nil }; return 0, nil
+	l, lok := left.Temporal()
+	r, rok := right.Temporal()
+	if !lok || !rok {
+		return 0, fmt.Errorf("%w: temporal comparison requires temporal operands", ErrTypeMismatch)
+	}
+	return compareTemporalScalars(l, r)
 }
 
 func evaluateTemporalArithmetic(operator token.Kind, left, right Value) (Value, error) {
