@@ -44,6 +44,9 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	if len(report.CandidateDecisions) > report.CandidateDecisionLimit {
 		return fmt.Errorf("Join frontier Explain candidate decisions exceed their limit")
 	}
+	if report.OmittedCandidateDecisions > 0 && len(report.CandidateDecisions) != report.CandidateDecisionLimit {
+		return fmt.Errorf("Join frontier Explain reports omitted candidate decisions before reaching the decision limit")
+	}
 	if report.DominancePruningEnabled && len(reportDecisionsWithReason(report, "pareto-dominated")) > 0 && report.ParetoPrunedCandidates == 0 {
 		return fmt.Errorf("Join frontier Explain contains Pareto rejections but reports no Pareto pruning")
 	}
