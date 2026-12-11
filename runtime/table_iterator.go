@@ -214,7 +214,8 @@ type validatingTableIterator struct {
 	pendingRow Value
 	hasPendingRow bool
 	// pendingRowNormalized keeps a successfully normalized row across a
-	// transient publication-budget failure, avoiding repeated nested work.
+	// transient publication-budget failure. Re-normalizing it would repeat
+	// nested validation work and could consume the next caller's budget twice.
 	pendingRowNormalized bool
 }
 
@@ -309,6 +310,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	it.index++
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingRowNormalized = false
 	return publishedRow, true, nil
 }
 
