@@ -38,7 +38,7 @@ func TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots(t *testin
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
 	rows := []Value{row}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 128)
+	limited := NewEvaluationContextWithLimits(nil, 10, 127)
 	if _, err := newTableFromNormalizedRowsWithContext([]TableColumn{{Name: "id"}}, rows, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("normalized constructor error = %v, want bitmap byte limit", err)
 	}
@@ -46,7 +46,7 @@ func TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots(t *testin
 		t.Fatalf("normalized constructor retained %d bytes after bitmap rejection, want rollback", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 129)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 128)
 	table, err := newTableFromNormalizedRowsWithContext([]TableColumn{{Name: "id"}}, rows, allowed)
 	if err != nil {
 		t.Fatalf("normalized constructor exact budget: %v", err)
@@ -54,11 +54,32 @@ func TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots(t *testin
 	if len(table.rows) != 1 || table.rows[0].Kind() != KindRecord {
 		t.Fatalf("adopted rows = %#v", table.rows)
 	}
-	if got := allowed.BytesConsumed(); got != 129 {
-		t.Fatalf("normalized constructor consumed %d bytes, want 129", got)
+	if got := allowed.BytesConsumed(); got != 128 {
+		t.Fatalf("normalized constructor consumed %d bytes, want 128 after releasing the validation bitmap", got)
 	}
 }
 
+
+func TestNewTableFromNormalizedRowsReusesValidationBitmapBudgetAcrossRows(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	// The schema snapshot consumes 128 bytes and one temporary validation
+	// bitmap consumes one more. Both rows must validate under the same 129-byte
+	// ceiling because the bitmap is released between rows.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 129)
+	table, err := newTableFromNormalizedRowsWithContext([]TableColumn{{Name: "id"}}, rows, ctx)
+	if err != nil {
+		t.Fatalf("normalized constructor with reusable bitmap budget: %v", err)
+	}
+	if len(table.rows) != 2 {
+		t.Fatalf("adopted row count = %d, want 2", len(table.rows))
+	}
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("retained bytes = %d, want 128 after temporary bitmap release", got)
+	}
+}
 
 func TestNewTableFromNormalizedRowsRollsBackValidationReservations(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "unexpected", Value: NumberFromInt64(7)})
