@@ -1,3 +1,4 @@
+- [P10-2156 — any, unknown and null column type semantics](docs/P10-2156.md)
 - [P10-2155 — End-to-end numeric temporal column conversion](docs/P10-2155.md)
 - [P10-2154 — Numeric serials in Table.TransformColumnTypes](docs/P10-2154.md)
 - [P10-2153 — Verify local calendar semantics when removing DateTimeZone offsets](docs/P10-2153.md)
