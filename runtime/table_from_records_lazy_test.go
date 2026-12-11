@@ -889,3 +889,90 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 		}
 	}
 }
+
+
+func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testing.T) {
+	columns := []TableColumn{{Name: "id"}, {Name: "label"}}
+	records := []Value{
+		mustRecord(t,
+			RecordField{Name: "label", Value: TextValue("first")},
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "label", Value: TextValue("second")},
+		),
+	}
+
+	// The lazy source publishes normalized row records as it is consumed.
+	lazyTable, err := TableFromRecordsValueWithOptions(
+		ListValue(records), []string{"id", "label"}, true, missingFieldError, NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("construct lazy table: %v", err)
+	}
+	lazyIterator, err := lazyTable.Iterate()
+	if err != nil {
+		t.Fatalf("open lazy iterator: %v", err)
+	}
+	defer lazyIterator.Close()
+
+	// A materialized table owns its schema and row storage at construction
+	// time. Its consumer iterator must not charge those already-owned bytes
+	// again; it only accounts for rows consumed in the new evaluation scope.
+	constructionContext := NewEvaluationContext()
+	materialized, err := NewTable(columns, records)
+	if err != nil {
+		t.Fatalf("construct materialized table: %v", err)
+	}
+	if got := constructionContext.BytesConsumed(); got != 0 {
+		// NewTable deliberately owns an independent default context. This
+		// assertion documents that the consumer accounting below is isolated
+		// from construction-time accounting.
+		t.Fatalf("unexpected caller construction-context charge = %d", got)
+	}
+	materializedIterator, err := materialized.Iterate()
+	if err != nil {
+		t.Fatalf("open materialized iterator: %v", err)
+	}
+	defer materializedIterator.Close()
+
+	lazyContext := NewEvaluationContext()
+	materializedContext := NewEvaluationContext()
+	for index := 0; index < len(records); index++ {
+		lazyRow, lazyMore, lazyErr := lazyIterator.Next(lazyContext)
+		if lazyErr != nil || !lazyMore {
+			t.Fatalf("lazy row %d = (more=%t, err=%v)", index, lazyMore, lazyErr)
+		}
+		materializedRow, materializedMore, materializedErr := materializedIterator.Next(materializedContext)
+		if materializedErr != nil || !materializedMore {
+			t.Fatalf("materialized row %d = (more=%t, err=%v)", index, materializedMore, materializedErr)
+		}
+		for _, name := range []string{"id", "label"} {
+			lazyValue, lazyFound := lazyRow.Field(name)
+			materializedValue, materializedFound := materializedRow.Field(name)
+			if !lazyFound || !materializedFound || lazyValue.String() != materializedValue.String() {
+				t.Fatalf("row %d column %q differs: lazy=%v/%t materialized=%v/%t", index, name, lazyValue, lazyFound, materializedValue, materializedFound)
+			}
+		}
+		if got, want := lazyContext.RowsConsumed(), int64(index+1); got != want {
+			t.Fatalf("lazy rows consumed = %d, want %d", got, want)
+		}
+		if got, want := materializedContext.RowsConsumed(), int64(index+1); got != want {
+			t.Fatalf("materialized rows consumed = %d, want %d", got, want)
+		}
+	}
+
+	if got, want := lazyContext.BytesConsumed(), int64(len(records))*(64+2*24+2*112+len("id")+len("label")); got != want {
+		t.Fatalf("lazy iterator bytes = %d, want retained normalized rows %d", got, want)
+	}
+	if got := materializedContext.BytesConsumed(); got != 0 {
+		t.Fatalf("materialized iterator recharged table storage: %d bytes", got)
+	}
+	if _, more, err := lazyIterator.Next(lazyContext); err != nil || more {
+		t.Fatalf("lazy EOF = (more=%t, err=%v)", more, err)
+	}
+	if _, more, err := materializedIterator.Next(materializedContext); err != nil || more {
+		t.Fatalf("materialized EOF = (more=%t, err=%v)", more, err)
+	}
+}
