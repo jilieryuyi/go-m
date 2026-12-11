@@ -1,3 +1,8 @@
+P10-2180 — Exact numeric equality in incremental distinct aggregation
+
+- [x] Add exact-rational CountDistinct regression for equivalent numeric representations and type-distinct scalar values.
+- [ ] Run gofmt, focused tests, full suite, race detector, and vet on the exact commit.
+
 P10-2179 — Release lineage test barriers on every exit path
 
 - [x] Ensure both barrier-based concurrency regressions release waiting evaluators on every test exit path.
