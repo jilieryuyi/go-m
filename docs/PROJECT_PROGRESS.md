@@ -6150,3 +6150,14 @@ Added a targeted regression test for local Group's retained active-row/key-vecto
 P10-2202 — Validation gate status (2026-12-11)
 
 The latest source commit remains `fe7b2d85060bdd2115c265dfefff56178daa258d`. GitHub Actions run `48729688123` was retried through attempt 3; all five jobs again failed before reporting any steps (no step records or logs). This does not establish a source-level test failure, and it does not establish a pass. The available environment has Go 1.23.2 but no repository checkout, while remote GitHub access from the shell is unavailable. Consequently no formatting, build, unit, race, vet, fuzz, or Unicode check was executed locally against this commit. Whole-project completion estimate is unchanged; current implementation breadth must not be confused with verified compatibility. Further source changes are paused until an executable validation path is restored.
+
+
+## P10-2203 — Recheck failed-job retry and preserve exact-HEAD evidence (2026-12-11)
+
+- Retried all five failed jobs from workflow run 48731456742 for exact HEAD 6051f04dc613773ec3c6bc7154cfe3a73f191446; GitHub accepted the retry and created a new attempt with five newly queued job IDs.
+- The retry then completed with all five jobs failed. The job summaries still expose no step records (`steps: null`), so no checkout, Go setup, shell command, unit test, race detector, vet, fuzz campaign, or Unicode validation can be confirmed as executed.
+- Attempted to retrieve decoded logs for representative unit-test, runner-smoke, and static-analysis jobs; GitHub returned `BlobNotFound` (404). No test output or actionable runner diagnostic is available from this retry.
+- This remains a pre-step CI/runner evidence failure, not a source-level test failure and not a passing validation. Do not weaken workflow gates or stack runtime changes on the unverified candidate.
+- Workflow configuration was re-inspected: five jobs use `ubuntu-latest`; push, pull_request, and workflow_dispatch triggers are present. The workflow file alone cannot diagnose account-level Actions quota, billing, policy, or hosted-runner allocation.
+- Next: repository owner needs to inspect GitHub Actions usage/billing and repository/organization runner policy, or provide a local Go 1.22 checkout. Once an execution path exists, run gofmt, `go test -count=1 ./...`, `go test -race -count=1 ./...`, `go vet ./...`, configured fuzz campaigns, and pinned Unicode regeneration/comparison on the exact HEAD. Runtime feature work remains gated on inspectable validation evidence.
+
