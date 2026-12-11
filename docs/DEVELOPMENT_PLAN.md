@@ -1,3 +1,12 @@
+# P10-2167 — Defer diagnostic Join lineage allocation
+
+- [x] Identify eager diagnostic lineage creation before same-signature deduplication.
+- [x] Move lineage-node construction and predicate-index snapshotting into the winning representative branch.
+- [x] Preserve signature, relation index, row/work estimates, parent lineage, and immutable predicate snapshots.
+- [x] Add focused tests for copied predicate ownership and empty predicate sets.
+- [x] Add allocation benchmarks comparing eager duplicate-batch construction with winner-only construction.
+- [ ] Run focused Join diagnostics/frontier tests, full suite, race detector, vet, gofmt, and relevant fuzz campaigns on a functioning runner.
+
 # P10-2166 — Bound discarded Join signature-cache retention
 
 - [x] Inspect the bounded FIFO and identify that it still retained full rejected DP states and unbounded aggregate signature bytes.
