@@ -1,3 +1,7 @@
+P10-2180 — Exact numeric equality in incremental distinct aggregation
+
+Added a CountDistinctColumnAccumulator regression proving that 1, 1.0, and 2/2 collapse to one exact numeric key, while 3/2, text "1", and null remain distinct. Locks down canonical rational key semantics shared with table key encoding. Test-only; no runtime/API/dependency changes. gofmt and Go test/race/vet execution remain pending.
+
 P10-2179 — Release lineage test barriers on every exit path
 
 Both deterministic lineage concurrency tests now defer release of their shared start barrier. If a bounded wait fails before all workers enter, test unwinding releases workers instead of leaving goroutines blocked. The deferred close is safe after the normal release. Test-only lifecycle hardening; no runtime/API/dependency changes. Formatting and Go validation remain pending.
