@@ -2399,7 +2399,7 @@ func TestProjectFilterCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 	defer iterator.Close()
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled Project→Filter Next = (ok=%t, err=%v), want cancellation", ok, err)
+		t.Fatalf("cancelled Project-Filter Next = (ok=%t, err=%v), want cancellation", ok, err)
 	}
 	if got := strings.Join(calls, ","); got != "1" {
 		t.Fatalf("predicate calls after cancellation = %q, want 1", got)
@@ -2410,7 +2410,7 @@ func TestProjectFilterCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 
 	result, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
-		t.Fatalf("retry Project→Filter Next = (ok=%t, err=%v), want second row", ok, err)
+		t.Fatalf("retry Project-Filter Next = (ok=%t, err=%v), want second row", ok, err)
 	}
 	id, found := result.Field("id")
 	label, labelFound := result.Field("label")
