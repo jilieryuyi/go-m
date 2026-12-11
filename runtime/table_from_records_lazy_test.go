@@ -869,8 +869,8 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 	if got := cancelled.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes retained after cancelled nested validation = %d, want 0", got)
 	}
-	if got := cancelled.RowsConsumed(); got != 1 {
-		t.Fatalf("nested rows consumed before cancellation = %d, want 1", got)
+	if got := cancelled.RowsConsumed(); got != 0 {
+		t.Fatalf("rows consumed before validated row publication = %d, want 0", got)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 64, 10_000)
