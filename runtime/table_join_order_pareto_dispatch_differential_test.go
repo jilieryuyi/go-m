@@ -874,7 +874,9 @@ func TestJoinOrderParetoStrategiesPreserveAccuracyAndCoverageLineages(t *testing
 		for i := 0; i < count; i++ {
 			lineage := next(&rng) % 5
 			coverage := next(&rng) % 4
-			histogramShape := next(&rng) % 8
+			// Cycle through every histogram shape in each batch so coverage is
+			// deterministic rather than depending on the PRNG visiting all cases.
+			histogramShape := uint64(i % 8)
 			var valueFrequency map[string]map[string]uint64
 			switch histogramShape {
 			case 0:
