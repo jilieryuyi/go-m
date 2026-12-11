@@ -435,5 +435,5 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	result.planDetails = fmt.Sprintf("column=%s fields=%v", columnName, fields)
 	result.planSources = []*Table{table}
 	result.columnLineage = buildExpandColumnLineage(table.columns, columnName, newNames, fields, result.planOperation)
-	return TableValue(result), nil
+	return tableValueOwned(result), nil
 }
