@@ -70,6 +70,31 @@ func TestTemporalDifferenceRejectsDifferentDomains(t *testing.T) {
 	if _,err:=compareTemporalValues(temporalValueForArithmeticTest(t,date),temporalValueForArithmeticTest(t,datetime)); err==nil { t.Fatal("compared Date and DateTime") }
 }
 
+func TestTemporalDifferenceRejectsInvalidOperands(t *testing.T) {
+	valid := mustTemporal(t, NewDate(2024, time.January, 1))
+	invalid := Temporal{}
+
+	for _, pair := range [][2]Temporal{
+		{invalid, invalid},
+		{invalid, valid},
+		{valid, invalid},
+	} {
+		if _, err := temporalDifference(pair[0], pair[1]); !errors.Is(err, ErrTypeMismatch) {
+			t.Errorf("temporalDifference(%v, %v) error = %v, want ErrTypeMismatch", pair[0], pair[1], err)
+		}
+	}
+}
+
+func TestTemporalShiftRejectsInvalidOperand(t *testing.T) {
+	delta, err := DurationFromSeconds(big.NewRat(1, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := temporalFromShift(Temporal{}, delta, 1); !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("temporalFromShift error = %v, want ErrTypeMismatch", err)
+	}
+}
+
 func TestDateTimeZoneDurationArithmeticPreservesOffsetAndNanoseconds(t *testing.T) {
 	base,err:=ParseDateTimeZoneText("2024-01-01T00:00:00.000000001-03:30");if err!=nil{t.Fatal(err)}
 	value:=temporalValueForArithmeticTest(t,base)
