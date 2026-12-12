@@ -68,7 +68,14 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	switch node := expression.(type) {
 	case *ast.Literal:
 		if node.Kind == token.IntrinsicKeyword {
-			return environment.GetWithContext(node.Value, context)
+			value, err := environment.GetWithContext(node.Value, context)
+			if err == nil || !errors.Is(err, ErrUnknownBinding) {
+				return value, err
+			}
+			if intrinsic, ok := intrinsicLiteralValue(node.Value); ok {
+				return intrinsic, nil
+			}
+			return Value{}, err
 		}
 		return evaluateLiteral(node)
 	case *ast.MetadataExpr:
@@ -509,11 +516,17 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
 		iterator := *owner
 		err := invokeTableIteratorClose(iterator)
 		if err != nil {
-			closeErr = errors.Join(closeErr, err)
-			pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
-			closeErr = errors.Join(closeErr, stateErr)
-			if pending {
-				continue
+			closeErr = appendTableIteratorCloseError(closeErr, err)
+			// These nested comparison cursors are internal and never implement
+			// the cleanup-state contract, so retention requires an explicit
+			// pending signal rather than the wrapper-level absence rule. A
+			// third-party probe may also be broken, so the query is contained.
+			if _, ok := iterator.(tableIteratorCleanupState); ok {
+				pending, probeErr := tableIteratorCleanupPendingSafely(iterator)
+				closeErr = appendTableIteratorCloseError(closeErr, probeErr)
+				if pending {
+					continue
+				}
 			}
 		}
 		*owner = nil

@@ -107,7 +107,7 @@ func TestClonePreservesNilAndEmptySlices(t *testing.T) {
 	function := CloneFunctionExpr(&FunctionExpr{Parameters: emptyParameters})
 	if function.Parameters == nil { t.Fatal("empty function parameter slice became nil") }
 	function = CloneFunctionExpr(&FunctionExpr{})
-	if function.Parameters == nil { t.Fatal("nil function parameter slice did not retain nil") }
+	if function.Parameters != nil { t.Fatal("nil function parameter slice did not retain nil") }
 
 	typeClone := CloneTypeExpr(&RecordType{Fields: emptyTypeFields}).(*RecordType)
 	if typeClone.Fields == nil { t.Fatal("empty record type fields became nil") }

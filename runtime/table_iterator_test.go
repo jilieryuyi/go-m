@@ -28,6 +28,11 @@ func (it *countingTableIterator) Next(context *EvaluationContext) (Value, bool, 
 }
 func (it *countingTableIterator) Close() error { it.closeCalls++; it.closed = true; return it.closeErr }
 
+// Close always releases everything this double owns; closeErr is a historical
+// diagnostic, not pending work. Declaring that explicitly keeps wrappers from
+// retaining a child that has nothing left to retry.
+func (*countingTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableMaterializeLimitDoesNotReadPastLimit(t *testing.T) {
 	makeRow := func(id int64) Value {
 		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(id)})
@@ -488,6 +493,10 @@ func (it *lifecycleTestIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+// This double owns nothing beyond its row slice, so Close always completes the
+// cleanup it has to do; closeErr is a historical diagnostic, not pending work.
+func (*lifecycleTestIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTransformIteratorRetainsCompletedResultAcrossCancellation(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})

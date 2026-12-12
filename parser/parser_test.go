@@ -584,22 +584,16 @@ func TestSectionParserRecoversAtNextSection(t *testing.T) {
 	}
 }
 
-func TestTypeOperatorsRequirePrimitiveTypes(t *testing.T) {
+func TestTypeOperatorsAcceptPrimitiveAndCompositeOperands(t *testing.T) {
 	for _, source := range []string{
 		"x as number", "x as nullable text", "x is logical", "x is nullable datetime",
+		"x as {number}", "x as [A = number]", "x is table [A = number]",
+		"x is function (a as number) as number", "x is [A = number, optional B = text]",
+		"x is table [A = number, ...]",
 	} {
 		_, diagnostics := Parse(source)
 		if len(diagnostics) != 0 {
 			t.Errorf("Parse(%q) diagnostics: %v", source, diagnostics)
-		}
-	}
-	for _, source := range []string{
-		"x as {number}", "x as [A = number]", "x is table [A = number]",
-		"x is function (a as number) as number",
-	} {
-		_, diagnostics := Parse(source)
-		if len(diagnostics) == 0 {
-			t.Errorf("Parse(%q) should reject a non-primitive type operand", source)
 		}
 	}
 }

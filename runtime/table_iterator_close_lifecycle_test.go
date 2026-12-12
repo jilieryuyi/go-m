@@ -171,6 +171,10 @@ func (it *p8130CloseErrorIterator) Close() error {
 	return it.closeErr
 }
 
+// closeErr is a historical diagnostic: the double never retains anything to
+// retry, so wrappers may detach it while replaying the cause.
+func (*p8130CloseErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableIteratorWrappersPreserveCloseErrorsAndDoNotRetry(t *testing.T) {
 	closeFailure := errors.New("upstream close failed")
 	builders := []struct {

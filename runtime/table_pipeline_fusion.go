@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"errors"
@@ -135,15 +135,11 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-				// Pending child cleanup failures are attempt-local. Keep ownership
-				// without permanently caching a diagnostic that may later recover.
-				childCleanupErr = err
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
+			if !pending {
 				it.inner = nil
 			}
 		} else {
@@ -158,7 +154,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// operation/child diagnostics. A later successful refund must clear
 		// the cleanup error without rewriting terminalErr.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, childCleanupErr, resourceErr)
+		return errors.Join(baseErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		// Clear only the terminal marker created by a failed local refund.
@@ -166,7 +162,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -301,13 +297,11 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-				childCleanupErr = err
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
+			if !pending {
 				it.inner = nil
 			}
 		} else {
@@ -322,7 +316,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// operation/child diagnostics. A later successful refund must clear
 		// the cleanup error without rewriting terminalErr.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, childCleanupErr, resourceErr)
+		return errors.Join(baseErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		// Clear only the terminal marker created by a failed local refund.
@@ -330,5 +324,5 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.terminalErr = it.closeErr
 		it.cleanupTerminal = false
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }

@@ -1085,17 +1085,11 @@ func (it *streamJoinIterator) Close() error {
 	}
 	// Retry the left input independently of the one-time state reset. A failed
 	// child Close must retain its ownership handle for the next outer retry.
-	var leftCleanupErr error
 	if it.left != nil {
 		if err := invokeTableIteratorClose(it.left); err != nil {
-			if state, ok := it.left.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-				// This failure belongs to a live child cleanup attempt. Do not
-				// poison closeErr: a later successful retry must clear it.
-				leftCleanupErr = err
-			} else {
-				// The child reports that cleanup is complete despite its
-				// diagnostic. Preserve that historical source error permanently.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.left, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
+			if !pending {
 				it.left = nil
 			}
 		} else {
@@ -1130,7 +1124,7 @@ func (it *streamJoinIterator) Close() error {
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.indexReservation, "join hash index reservation release"))
 	cleanupErr = errors.Join(cleanupErr, releaseJoinReservation(&it.matchTrackingReservation, "join match tracking reservation release"))
 	it.closeCleanupErr = cleanupErr
-	return errors.Join(it.closeErr, leftCleanupErr, it.closeCleanupErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.closeCleanupErr)
 }
 
 

@@ -249,7 +249,7 @@ func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
 			continue
 		}
 		if op.Kind == token.As || op.Kind == token.Is {
-			typ := p.parsePrimitiveOrNullablePrimitiveType()
+			typ := p.parseTypeOperatorOperand()
 			span := ast.Span{Start: left.GetSpan().Start, End: typ.GetSpan().End}
 			if op.Kind == token.As {
 				left = &ast.AsExpr{Base: ast.Base{Range: span}, Expression: left, Type: typ}
@@ -732,30 +732,46 @@ func (p *Parser) parseIdentifier(message string) *ast.Identifier {
 
 // parseType parses a type-expression in an annotation context. A leading
 // 'type' enters the full custom-type grammar; otherwise the grammar accepts
-// a primitive or nullable primitive type.
-// parsePrimitiveOrNullablePrimitiveType parses the restricted right operand
-// accepted by M's as and is operators. General custom types are not legal here.
-func (p *Parser) parsePrimitiveOrNullablePrimitiveType() ast.TypeExpr {
-	start := p.current().Start
-	nullable := false
-	if p.isIdentifierWord(p.current(), "nullable") {
-		nullable = true
-		p.advance()
+// the same type-expression productions used by annotations.
+// parseTypeOperatorOperand parses the right operand of M's as and is operators.
+// A bare primitive or nullable primitive name is the common case, but the
+// operators also accept the composite productions: `table [...]`, `[...]`,
+// `{...}` and `function (...) as ...`. Treating those keywords as bare
+// primitive names would leave their payload behind and reparse it as a call or
+// an item selector.
+func (p *Parser) parseTypeOperatorOperand() ast.TypeExpr {
+	if p.depth >= MaxParseDepth {
+		t := p.current()
+		p.reportMaximumDepth(t)
+		if !isParserRecoveryBoundary(t.Kind) {
+			p.advance()
+		}
+		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
 	}
 	t := p.current()
+	next := p.peekToken(1)
+	switch {
+	case t.Kind == token.LeftBrace, t.Kind == token.LeftBracket:
+		return p.parseType()
+	case p.isIdentifierWord(t, "table") && next.Kind == token.LeftBracket:
+		return p.parseType()
+	case p.isIdentifierWord(t, "function") && next.Kind == token.LeftParen:
+		return p.parseType()
+	case p.isIdentifierWord(t, "nullable") && startsTypeExpression(next):
+		return p.parseType()
+	case t.Kind == token.Type && startsTypeExpression(next):
+		// `type` followed by a type body is the custom-type production; on
+		// its own it is the bare primitive named "type".
+		return p.parseType()
+	}
 	if !isPrimitiveTypeName(t) {
-		p.report(t, "expected primitive or nullable primitive type after type operator")
+		p.report(t, "expected a type after type operator")
 		if t.Kind != token.EOF {
 			p.advance()
 		}
-		return &ast.PrimitiveType{Base: ast.Base{Range: ast.Span{Start: start, End: t.End}}, Name: "any"}
+		return &ast.PrimitiveType{Base: ast.Base{Range: ast.Span{Start: t.Start, End: t.End}}, Name: "any"}
 	}
-	p.advance()
-	primitive := ast.TypeExpr(&ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal})
-	if nullable {
-		return &ast.NullableType{Base: ast.Base{Range: ast.Span{Start: start, End: t.End}}, Inner: primitive}
-	}
-	return primitive
+	return p.parsePrimitiveType()
 }
 
 func isPrimitiveTypeName(t token.Token) bool {
@@ -845,13 +861,27 @@ func (p *Parser) parsePrimaryType() ast.TypeExpr {
 
 func (p *Parser) parsePrimitiveType() ast.TypeExpr {
 	t := p.current()
-	if t.Kind == token.Identifier || t.Kind == token.IntrinsicKeyword {
+	if t.Kind == token.Identifier || t.Kind == token.IntrinsicKeyword ||
+		t.Kind == token.Type || t.Kind == token.Null {
 		p.advance()
 		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal}
 	}
 	p.report(t, "expected type expression")
 	if t.Kind != token.EOF { p.advance() }
 	return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
+}
+
+// startsTypeExpression reports whether a token can begin a type production,
+// which distinguishes `table` the primitive from `table [...]` the table type.
+func startsTypeExpression(t token.Token) bool {
+	switch t.Kind {
+	case token.LeftBrace, token.LeftBracket, token.LeftParen,
+		token.Identifier, token.QuotedIdentifier, token.IntrinsicKeyword,
+		token.Type, token.Null:
+		return true
+	default:
+		return false
+	}
 }
 
 func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
@@ -861,9 +891,6 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 	open := false
 	for p.current().Kind != token.RightBracket && p.current().Kind != token.EOF {
 		if p.current().Kind == token.Ellipsis {
-			if tableRow {
-				p.report(p.current(), "table row type cannot contain an open-record marker")
-			}
 			p.advance()
 			open = true
 			break
@@ -913,7 +940,7 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 		if !p.match(token.Comma) { break }
 	}
 	end := p.expect(token.RightBracket, "expected ']' after record type")
-	return &ast.RecordType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Fields: fields, Open: open && !tableRow}
+	return &ast.RecordType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Fields: fields, Open: open}
 }
 
 func (p *Parser) parseFunctionType() ast.TypeExpr {

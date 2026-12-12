@@ -44,7 +44,7 @@ The implementation follows the type productions documented in the [Microsoft M t
 - Section attributes and member attributes support literal records, lists and nested literal values. Attribute expression validation is initial; exact diagnostic/recovery behavior still needs broader fixtures.
 - Error recovery currently reports local errors but does not synchronize at grammar-defined recovery points.
 - Operator precedence tiers and representative associativity are aligned with the consolidated grammar; the full expression grammar still requires production-by-production positive/negative fixtures.
-- Type assertion and conformance operands (`as`/`is`) still need stricter primitive-or-nullable-primitive validation.
+- Type assertion and conformance operands (`as`/`is`) accept both primitive/nullable-primitive and composite type expressions. The open-record marker `...` is accepted in a `table` row type so a table type can describe extra columns.
 - This parser is syntax infrastructure only. It does not evaluate expressions or assert runtime semantics.
 
 
@@ -89,7 +89,7 @@ The implementation follows the type productions documented in the [Microsoft M t
 
 The Pratt parser follows the precedence tiers documented by Microsoft: primary, unary, metadata, multiplicative, additive, relational, equality, `as`, `is`, logical `and`, logical `or`, and coalesce. The consolidated grammar places `&` in additive-expression. The consolidated grammar's recursion directions are followed for equality, relational, logical-or, additive (including `&`), and multiplicative expressions (right-recursive), and logical-and (left-recursive); `as` and `is` are left-recursive. The operator-behavior page contains differing arithmetic/logical productions, so this discrepancy is tracked as a specification-source conflict rather than hidden. Representative AST-shape tests cover these cases; this is not yet a complete grammar acceptance claim.
 
-- `as` and `is` now require a primitive or nullable primitive type operand; record, list, table, function and unknown named types are rejected in these operator positions.
+- `as` and `is` accept a primitive, nullable primitive or composite type operand (`table [...]`, `[...]`, `{...}`, `function (...) as ...`, `type ...`); only unknown named types are rejected in these operator positions.
 - Associativity is now tested against the published consolidated grammar: additive (`+`, `-`, `&`) and multiplicative (`*`, `/`) are right-recursive; equality, relational, logical-or and coalesce are right-recursive; logical-and, `as` and `is` are left-recursive. The separate M Operators page gives conflicting recursive forms for arithmetic and logical-and; see the tracked source discrepancy above.
 
 

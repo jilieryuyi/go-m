@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -20,8 +21,14 @@ func (it *materializationRefundInterferenceIterator) Close() error {
 	// reservation. The iterator contract permits arbitrary cleanup behavior;
 	// this deliberately creates an aggregate/token mismatch for regression.
 	it.context.releaseBytes(64)
-	return nil
+	// The rollback under test only runs for a failed materialization, so the
+	// cleanup interference has to surface as a cleanup failure.
+	return errors.New("synthetic materialization source close failure")
 }
+
+// The interference already happened; this double has nothing left to retry, so
+// the diagnostic must not keep the wrapper holding ownership of it.
+func (*materializationRefundInterferenceIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestMaterializePreservesReservationWhenRollbackRefundFails(t *testing.T) {
 	context := NewEvaluationContextWithLimits(nil, 10, 256)

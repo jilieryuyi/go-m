@@ -346,7 +346,9 @@ func TestMaterializeDetachesSourceTableWhilePreservingPlan(t *testing.T) {
 	if got := materialized.Plan().Children[0].Operation; got != "Filter" {
 		t.Fatalf("plan snapshot was aliased through returned Plan or clone: %q", got)
 	}
-	if got := clone.Plan().Children[0].Operation; got != "Filter" {
+	// The clone owns its detached nodes, so mutating them is visible only
+	// through the clone's own plan; the original snapshot stays intact.
+	if got := clone.Plan().Children[0].Operation; got != "Mutated clone" {
 		t.Fatalf("clone plan metadata was not independently copied: %q", got)
 	}
 }

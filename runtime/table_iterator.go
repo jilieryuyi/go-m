@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"errors"
@@ -129,7 +129,7 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 
 // tableIteratorJoinedErrorType identifies the concrete value returned by
 // errors.Join. Only a genuine join is safe to flatten: contextual wrappers
-// built with fmt.Errorf("%w: …: %w", …) also expose Unwrap() []error, but their
+// built with fmt.Errorf("%w: 鈥? %w", 鈥? also expose Unwrap() []error, but their
 // message records which cleanup step failed and must survive aggregation.
 var tableIteratorJoinedErrorType = reflect.TypeOf(errors.Join(io.EOF, io.EOF))
 
@@ -208,29 +208,36 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 	return cleanup.tableIteratorCleanupPending(), nil
 }
 
+// retainTableIteratorAfterCloseFailure reports whether a child that just failed
+// Close must stay owned for a later retry. A panicking Close already aborted:
+// replaying it would only panic again, so the diagnostic is cached once and the
+// child detached.
+func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr error) (bool, error) {
+	if isTableIteratorClosePanic(closeErr) {
+		return false, nil
+	}
+	return tableIteratorCleanupPendingSafely(iterator)
+}
+
 // closeTableIteratorOnce makes child cleanup retryable while avoiding retention
 // when a child reports a historical error after cleanup has completed.
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	*closed = true
-	var attemptErr error
 	if inner != nil && *inner != nil {
 		if err := invokeTableIteratorClose(*inner); err != nil {
-			pending, stateErr := tableIteratorCleanupPendingSafely(*inner)
-			if pending {
-				// A live child cleanup failure is scoped to this attempt. Keep
-				// ownership for retry, but do not cache the transient diagnostic.
-				// A failed state probe is also attempt-local and remains visible.
-				attemptErr = errors.Join(err, stateErr)
-			} else {
-				// Preserve diagnostics from children whose cleanup is complete.
-				*closeErr = appendTableIteratorCloseError(*closeErr, errors.Join(err, stateErr))
+			// A child cleanup failure is always a historical diagnostic: it is
+			// cached once and replayed by every later Close. Ownership is only
+			// released once the child confirms that nothing is left to retry.
+			pending, stateErr := retainTableIteratorAfterCloseFailure(*inner, err)
+			*closeErr = appendTableIteratorCloseError(*closeErr, errors.Join(err, stateErr))
+			if !pending {
 				*inner = nil
 			}
 		} else {
 			*inner = nil
 		}
 	}
-	return errors.Join(*closeErr, attemptErr)
+	return joinTableIteratorCloseErrors(*closeErr)
 }
 
 // tableIteratorClosedError preserves an operation's terminal error while also
@@ -239,7 +246,7 @@ func tableIteratorClosedError(terminalErr, closeErr error) error {
 	// Operation failure and cleanup diagnostics are independent causes.
 	// Joining them here keeps closed-state Next consistent with Close and
 	// prevents a terminal operation error from hiding a child cleanup error.
-	return errors.Join(terminalErr, closeErr)
+	return joinTableIteratorCloseErrors(terminalErr, closeErr)
 }
 
 type validatingTableIterator struct {
@@ -1174,6 +1181,11 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, er
 			err = releaseReservationError(reservation, "Table.Materialize rollback", err)
 		}
 	}
+	if err != nil {
+		// Failed materialization must never publish a partially built snapshot,
+		// even if the internal rollback returned one alongside its error.
+		result = nil
+	}
 	return result, err
 }
 
@@ -1181,8 +1193,13 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, er
 // retained-byte reservation for its detached schema and row-slot storage.
 // The caller owns the reservation and must release it when the snapshot is
 // discarded. Failed materialization rolls back only bytes charged by this call.
-func (t *Table) materializeWithReservation(context *EvaluationContext, maxRows int) (*Table, *retainedByteReservation, error) {
-	result, reservation, _, err := t.materializeWithReservationAndStats(context, maxRows, false)
+func (t *Table) materializeWithReservation(context *EvaluationContext, maxRows int) (result *Table, reservation *retainedByteReservation, err error) {
+	result, reservation, _, err = t.materializeWithReservationAndStats(context, maxRows, false)
+	if err != nil {
+		// The deferred rollback may itself have failed and left a live token in
+		// the named result. The snapshot is never valid on an error path.
+		result = nil
+	}
 	return result, reservation, err
 }
 
@@ -1206,31 +1223,34 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
 		}
 		if stats != nil { statsSnapshot = stats.Snapshot() }
-		if resultErr != nil {
-			if releaseErr := reservation.Release(); releaseErr != nil {
-				// Keep the live token in the named return value so internal callers
-				// can repair the accounting and retry the refund. Never silently
-				// discard ownership when Release reports failure.
-				resultErr = errors.Join(resultErr, fmt.Errorf("table materialization reservation release: %w", releaseErr))
-			} else {
-				reservation = nil
-			}
-			result = nil
+		if resultErr == nil {
+			// Success publishes both the snapshot and its live reservation token.
+			return
 		}
+		// Failed publication must never surface a partially built snapshot.
+		result = nil
+		if releaseErr := reservation.Release(); releaseErr != nil {
+			// Keep the live token in the named return value so internal callers
+			// can repair the accounting and retry the refund. Never silently
+			// discard ownership when Release reports failure.
+			resultErr = errors.Join(resultErr, fmt.Errorf("table materialization reservation release: %w", releaseErr))
+			return
+		}
+		reservation = nil
 	}()
 	if err := reserveTableColumnsSchema(reservation, t.columns, "Table.Materialize schema"); err != nil {
-		return nil, nil, statsSnapshot, err
+		return nil, reservation, statsSnapshot, err
 	}
 	columns := cloneTableColumns(t.columns)
 	rows := make([]Value, 0)
 	for {
-		if err := context.HostContext().Err(); err != nil { return nil, nil, statsSnapshot, err }
-		if maxRows > 0 && len(rows) >= maxRows { return nil, nil, statsSnapshot, ErrTableMaterializationLimit }
+		if err := context.HostContext().Err(); err != nil { return nil, reservation, statsSnapshot, err }
+		if maxRows > 0 && len(rows) >= maxRows { return nil, reservation, statsSnapshot, ErrTableMaterializationLimit }
 		row, ok, err := invokeTableIteratorNext(iterator, context)
-		if err != nil { return nil, nil, statsSnapshot, err }
+		if err != nil { return nil, reservation, statsSnapshot, err }
 		if !ok { break }
 		if err := reservation.Reserve(24); err != nil {
-			return nil, nil, statsSnapshot, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
+			return nil, reservation, statsSnapshot, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
 		}
 		rows = append(rows, row)
 	}
@@ -1976,15 +1996,14 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.nodeID = ""
 		it.stats = nil
 	}
-	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-				// Keep a live child's cleanup failure local to this attempt.
-				// The next Close must be able to recover without stale errors.
-				childCleanupErr = err
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+			// A child cleanup failure is a historical diagnostic: cache it and
+			// replay it on every later Close. Ownership is released only once the
+			// child confirms that no cleanup remains.
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
+			if !pending {
 				it.inner = nil
 			}
 		} else {
@@ -2000,13 +2019,13 @@ func (it *projectDistinctTableIterator) Close() error {
 		// operation error. Keep it out of terminalErr so a successful retry
 		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, childCleanupErr, resourceErr)
+		return errors.Join(baseErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
@@ -2078,15 +2097,11 @@ func (it *distinctTableIterator) Close() error {
 		it.stats = nil
 		it.nodeID = ""
 	}
-	var childCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-				// Keep a live child's cleanup failure local to this attempt.
-				// The next Close must be able to recover without stale errors.
-				childCleanupErr = err
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
+			if !pending {
 				it.inner = nil
 			}
 		} else {
@@ -2101,13 +2116,13 @@ func (it *distinctTableIterator) Close() error {
 		// operation error. Keep it out of terminalErr so a successful retry
 		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, childCleanupErr, resourceErr)
+		return errors.Join(baseErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), childCleanupErr)
+	return tableIteratorClosedError(it.terminalErr, it.closeErr)
 }
 
 func tableColumnNameList(columns []TableColumn) []string {
@@ -2138,10 +2153,24 @@ func invokeTableIteratorClose(iterator TableRowIterator) (err error) {
 	if iterator == nil { return nil }
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("table iterator Close panicked: %v", recovered)
+			err = tableIteratorClosePanicError{recovered: recovered}
 		}
 	}()
 	return iterator.Close()
+}
+
+// tableIteratorClosePanicError marks a Close callback that panicked. The call
+// already aborted, so the failure is a historical diagnostic and must not be
+// replayed against the same child.
+type tableIteratorClosePanicError struct{ recovered any }
+
+func (e tableIteratorClosePanicError) Error() string {
+	return fmt.Sprintf("table iterator Close panicked: %v", e.recovered)
+}
+
+func isTableIteratorClosePanic(err error) bool {
+	var panicErr tableIteratorClosePanicError
+	return errors.As(err, &panicErr)
 }
 
 
