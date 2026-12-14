@@ -155,16 +155,38 @@ func TestJoinExecutionFeedbackReentersAdaptiveOptimizer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("adaptive re-optimization: %v", err)
 			}
-			if !nextPlan.UsedHeuristic {
+			if !nextPlan.FeedbackApplied {
 				t.Fatal("next optimizer pass did not disclose consumption of execution feedback")
 			}
 			if len(nextPlan.CardinalityEvidenceAfterStep) != relationCount-1 {
 				t.Fatalf("next plan evidence stages = %d, want %d", len(nextPlan.CardinalityEvidenceAfterStep), relationCount-1)
 			}
-			for stage, evidence := range nextPlan.CardinalityEvidenceAfterStep {
-				if evidence != JoinCardinalityEvidenceFeedbackAdjusted {
-					t.Fatalf("next plan stage %d evidence = %q, want feedback-adjusted", stage, evidence)
+			if len(nextPlan.FeedbackAppliedAfterStep) != relationCount-1 {
+				t.Fatalf("next plan feedback stages = %d, want %d", len(nextPlan.FeedbackAppliedAfterStep), relationCount-1)
+			}
+			for stage := range nextPlan.CardinalityEvidenceAfterStep {
+				// A compound transition keeps its compound evidence class even
+				// when feedback adjusted the estimate, so both classes prove
+				// consumption here.
+				evidence := nextPlan.CardinalityEvidenceAfterStep[stage]
+				adjusted := evidence == JoinCardinalityEvidenceFeedbackAdjusted ||
+					evidence == JoinCardinalityEvidenceCompoundFeedbackAdjusted
+				if adjusted != nextPlan.FeedbackAppliedAfterStep[stage] {
+					t.Fatalf("next plan stage %d evidence = %q disagrees with feedback consumption %v",
+						stage, evidence, nextPlan.FeedbackAppliedAfterStep[stage])
 				}
+				// The accuracy gate must explain every stage that did not
+				// consume feedback: this workload estimates late stages below
+				// the measured row count, so their historical error is high
+				// enough to fail the configured threshold.
+				if !nextPlan.FeedbackAppliedAfterStep[stage] &&
+					assessment.MedianRelativeErrorPercent[stage] < 100 {
+					t.Fatalf("next plan stage %d skipped accurate feedback: error=%d%%",
+						stage, assessment.MedianRelativeErrorPercent[stage])
+				}
+			}
+			if !nextPlan.FeedbackAppliedAfterStep[0] {
+				t.Fatal("next plan did not consume the accurate first stage feedback")
 			}
 
 			// Reapplying the same immutable evidence to the same statistics

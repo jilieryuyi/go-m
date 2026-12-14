@@ -12,12 +12,19 @@ func directColumnLineage(outputName, sourceName, sourceOperation string) ColumnL
 // tableIdentityColumnLineage records direct value provenance for output fields
 // that are copied from an input field. Overrides maps renamed/generated output
 // names to the input field whose value they are derived from.
+//
+// An upstream mapping is folded only when the source operator passed every
+// column through unchanged: then the copied column keeps its original
+// provenance instead of inheriting one hop per identity operator. An operator
+// that computed at least one column is not transparent, so its copied columns
+// keep naming it as the producer.
 func tableIdentityColumnLineage(source *Table, outputColumns []TableColumn, overrides map[string]string) []ColumnLineage {
 	if source == nil { return nil }
 	sourceNames := make(map[string]struct{}, len(source.columns))
 	for _, column := range source.columns { sourceNames[column.Name] = struct{}{} }
 	upstream := make(map[string]ColumnLineage, len(source.columnLineage))
 	for _, item := range source.columnLineage { upstream[item.OutputName] = item }
+	foldUpstream := columnLineageAllPassThrough(source.columnLineage)
 	sourceOperation := source.planNode().Operation
 	lineage := make([]ColumnLineage, 0, len(outputColumns))
 	for _, column := range outputColumns {
@@ -26,15 +33,30 @@ func tableIdentityColumnLineage(source *Table, outputColumns []TableColumn, over
 			sourceName = column.Name
 		}
 		if _, exists := sourceNames[sourceName]; !exists { continue }
-		if item, exists := upstream[sourceName]; exists {
-			item = cloneColumnLineage([]ColumnLineage{item})[0]
-			item.OutputName = column.Name
-			lineage = append(lineage, item)
-			continue
+		if foldUpstream {
+			if item, exists := upstream[sourceName]; exists {
+				item = cloneColumnLineage([]ColumnLineage{item})[0]
+				item.OutputName = column.Name
+				lineage = append(lineage, item)
+				continue
+			}
 		}
 		lineage = append(lineage, directColumnLineage(column.Name, sourceName, sourceOperation))
 	}
 	return lineage
+}
+
+// columnLineageAllPassThrough reports whether every recorded mapping only
+// renames or copies a single input column, which is what makes an operator
+// transparent for the columns it copies.
+func columnLineageAllPassThrough(lineage []ColumnLineage) bool {
+	if len(lineage) == 0 { return false }
+	for _, item := range lineage {
+		if item.SourceName == "" || len(item.SourceColumns) > 0 || len(item.Sources) > 0 || len(item.References) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 

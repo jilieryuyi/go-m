@@ -2,15 +2,89 @@ package runtime
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // ValidateJoinOrderFrontierExplainReport checks that a bounded Explain report
 // is internally consistent with the input relations and join predicates.
 // It does not rerun the optimizer or modify the report.
-type joinOrderFrontierStateIdentity struct {
-	order []int
-	rows  uint64
-	work  uint64
+
+// joinOrderFrontierStateRegistry collects every state identity the report
+// mentions so that one identity cannot be described with two different
+// estimates by different records.
+//
+// The DP signature encodes the estimated rows plus the statistics and lineage
+// fields, but deliberately neither the accumulated work nor the relation
+// order: two distinct paths through the same subset legitimately share a
+// signature while their work totals differ. Estimated rows are therefore a
+// function of the signature alone, while the work total is a function of the
+// signature and the path that produced it.
+type joinOrderFrontierStateRegistry struct {
+	rows map[string]uint64
+	work map[string]uint64
+}
+
+func newJoinOrderFrontierStateRegistry(capacity int) *joinOrderFrontierStateRegistry {
+	return &joinOrderFrontierStateRegistry{
+		rows: make(map[string]uint64, capacity),
+		work: make(map[string]uint64, capacity),
+	}
+}
+
+func (registry *joinOrderFrontierStateRegistry) register(signature string, rows, work uint64, order []int) error {
+	if signature == "" {
+		return fmt.Errorf("state identity has an empty signature")
+	}
+	if previous, exists := registry.rows[signature]; exists {
+		if previous != rows {
+			return fmt.Errorf("signature %q refers to conflicting estimated row counts", signature)
+		}
+	} else {
+		registry.rows[signature] = rows
+	}
+	key := joinOrderFrontierStateWorkKey(signature, order)
+	if previous, exists := registry.work[key]; exists {
+		if previous != work {
+			return fmt.Errorf("signature %q refers to conflicting estimated work totals on one path", signature)
+		}
+	} else {
+		registry.work[key] = work
+	}
+	return nil
+}
+
+// joinOrderFrontierStateWorkKey qualifies a signature by the path prefix that
+// reached it. The signature is length-prefixed so that no signature/order
+// combination can collide with a different one.
+func joinOrderFrontierStateWorkKey(signature string, order []int) string {
+	if len(order) == 0 {
+		return signature
+	}
+	var encoded strings.Builder
+	encoded.Grow(len(signature) + len(order)*4 + 4)
+	encoded.WriteString(strconv.Itoa(len(signature)))
+	encoded.WriteByte(':')
+	encoded.WriteString(signature)
+	encoded.WriteByte('#')
+	for index, relationIndex := range order {
+		if index > 0 {
+			encoded.WriteByte(',')
+		}
+		encoded.WriteString(strconv.Itoa(relationIndex))
+	}
+	return encoded.String()
+}
+
+// joinOrderFrontierAncestryStepOrder returns the path prefix that ends at one
+// retained ancestry step. Retained steps are the suffix of the recorded path,
+// so step j covers the first omitted+j+1 nodes of it.
+func joinOrderFrontierAncestryStepOrder(order []int, retained, index int) []int {
+	offset := len(order) - retained + index
+	if offset < 0 || offset >= len(order) {
+		return nil
+	}
+	return order[:offset+1]
 }
 
 func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainReport, relations []JoinOrderRelation, predicates []JoinOrderPredicate) error {
@@ -131,52 +205,44 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 	}
 
 	seenCandidateSignatures := make(map[string]struct{}, len(report.CandidateDecisions))
-	identityCapacity := len(report.CandidateDecisions) * (2 + 2*joinOrderFrontierExplainAncestryDepthLimit)
-	seenStateIdentities := make(map[string]joinOrderFrontierStateIdentity, identityCapacity)
+	// Nothing may describe one state identity with two different estimate
+	// pairs. Rows are fixed by the DP signature, work only by the signature and
+	// the path that reached it, so both are registered with their path.
+	registry := newJoinOrderFrontierStateRegistry(len(report.CandidateDecisions) * 4)
 	visibleParetoDecisions := 0
-	registerStateIdentity := func(signature string, order []int, rows, work uint64) error {
-		if signature == "" {
-			return fmt.Errorf("state identity has an empty signature")
-		}
-		if previous, exists := seenStateIdentities[signature]; exists {
-			if previous.rows != rows || previous.work != work || !equalJoinOrderRelationIndexes(previous.order, order) {
-				return fmt.Errorf("signature %q refers to conflicting state identities", signature)
-			}
-			return nil
-		}
-		seenStateIdentities[signature] = joinOrderFrontierStateIdentity{
-			order: append([]int(nil), order...),
-			rows: rows,
-			work: work,
-		}
-		return nil
-	}
 	for index, decision := range report.CandidateDecisions {
 		if err := validateJoinOrderFrontierCandidateDecision(decision, relations, predicates); err != nil {
 			return fmt.Errorf("Join frontier candidate decision %d: %w", index, err)
 		}
-		if _, exists := seenCandidateSignatures[decision.Signature]; exists {
-			return fmt.Errorf("Join frontier candidate decisions repeat signature %q", decision.Signature)
-		}
+		// A state survives Pareto pruning in one subset and can still be pruned
+		// at a deeper level, so the same signature may appear more than once in
+		// the bounded decision list. Re-descriptions are fine as long as they do
+		// not contradict the estimates already registered for that identity.
 		seenCandidateSignatures[decision.Signature] = struct{}{}
-		if err := registerStateIdentity(decision.Signature, decision.RelationOrder, decision.EstimatedRows, decision.EstimatedWork); err != nil {
+		if err := registry.register(
+			decision.Signature, decision.EstimatedRows, decision.EstimatedWork, decision.RelationOrder,
+		); err != nil {
 			return fmt.Errorf("Join frontier candidate decision %d: %w", index, err)
 		}
-		if err := registerStateIdentity(decision.ParentSignature, decision.ParentRelationOrder, decision.ParentEstimatedRows, decision.ParentEstimatedWork); err != nil {
+		if err := registry.register(
+			decision.ParentSignature, decision.ParentEstimatedRows, decision.ParentEstimatedWork, decision.ParentRelationOrder,
+		); err != nil {
 			return fmt.Errorf("Join frontier candidate decision %d parent: %w", index, err)
 		}
-		parentOffset := len(decision.ParentRelationOrder) - len(decision.ParentAncestry)
 		for stepIndex, step := range decision.ParentAncestry {
-			prefix := decision.ParentRelationOrder[:parentOffset+stepIndex+1]
-			if err := registerStateIdentity(step.Signature, prefix, step.EstimatedRows, step.EstimatedWork); err != nil {
+			if err := registry.register(
+				step.Signature, step.EstimatedRows, step.EstimatedWork,
+				joinOrderFrontierAncestryStepOrder(decision.ParentRelationOrder, len(decision.ParentAncestry), stepIndex),
+			); err != nil {
 				return fmt.Errorf("Join frontier candidate decision %d parent ancestry step %d: %w", index, stepIndex, err)
 			}
 		}
 		if decision.Reason == "pareto-dominated" {
-			dominatorOffset := len(decision.RelationOrder) - len(decision.DominatorAncestry)
 			for stepIndex, step := range decision.DominatorAncestry {
-				prefix := decision.RelationOrder[:dominatorOffset+stepIndex+1]
-				if err := registerStateIdentity(step.Signature, prefix, step.EstimatedRows, step.EstimatedWork); err != nil {
+				if err := registry.register(
+					step.Signature, step.EstimatedRows, step.EstimatedWork,
+					joinOrderFrontierAncestryStepOrder(decision.DominatorRelationOrder, len(decision.DominatorAncestry), stepIndex),
+				); err != nil {
 					return fmt.Errorf("Join frontier candidate decision %d dominator ancestry step %d: %w", index, stepIndex, err)
 				}
 			}
@@ -192,7 +258,9 @@ func ValidateJoinOrderFrontierExplainReport(report JoinOrderFrontierExplainRepor
 		return fmt.Errorf("Join frontier selected lineage: %w", err)
 	}
 	for index, step := range report.SelectedLineage {
-		if err := registerStateIdentity(step.Signature, step.RelationOrder, step.EstimatedRows, step.EstimatedWork); err != nil {
+		if err := registry.register(
+			step.Signature, step.EstimatedRows, step.EstimatedWork, step.RelationOrder,
+		); err != nil {
 			return fmt.Errorf("Join frontier selected lineage step %d: %w", index, err)
 		}
 	}
@@ -561,21 +629,44 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			(last.EstimatedRows == decision.EstimatedRows && last.EstimatedWork == decision.EstimatedWork) {
 			return fmt.Errorf("Pareto dominator estimates do not strictly dominate the candidate")
 		}
-		wantDominatorSteps := len(decision.RelationOrder)
+		// A dominator is a sibling state in the same subset bucket: both paths
+		// build the same relation set, in general through different orders. Its
+		// bounded ancestry is therefore ordered against its own path, and the
+		// path itself must stay consistent with the candidate's subset.
+		if len(decision.DominatorRelationOrder) != len(decision.RelationOrder) {
+			return fmt.Errorf("dominator path length does not match the candidate path length")
+		}
+		subset := make(map[int]struct{}, len(decision.RelationOrder))
+		for _, relationIndex := range decision.RelationOrder {
+			if relationIndex < 0 || relationIndex >= len(relations) {
+				return fmt.Errorf("candidate relation order contains out-of-range relation index %d", relationIndex)
+			}
+			subset[relationIndex] = struct{}{}
+		}
+		dominatorSubset := make(map[int]struct{}, len(decision.DominatorRelationOrder))
+		for _, relationIndex := range decision.DominatorRelationOrder {
+			if relationIndex < 0 || relationIndex >= len(relations) {
+				return fmt.Errorf("dominator relation order contains out-of-range relation index %d", relationIndex)
+			}
+			if _, exists := subset[relationIndex]; !exists {
+				return fmt.Errorf("dominator path adds relation index %d outside the candidate subset", relationIndex)
+			}
+			if _, exists := dominatorSubset[relationIndex]; exists {
+				return fmt.Errorf("dominator path repeats relation index %d", relationIndex)
+			}
+			dominatorSubset[relationIndex] = struct{}{}
+		}
+		wantDominatorSteps := len(decision.DominatorRelationOrder)
 		if wantDominatorSteps > joinOrderFrontierExplainAncestryDepthLimit {
 			wantDominatorSteps = joinOrderFrontierExplainAncestryDepthLimit
 		}
 		if len(decision.DominatorAncestry) != wantDominatorSteps ||
-			decision.OmittedDominatorAncestrySteps != len(decision.RelationOrder)-wantDominatorSteps {
+			decision.OmittedDominatorAncestrySteps != len(decision.DominatorRelationOrder)-wantDominatorSteps {
 			return fmt.Errorf("dominator ancestry does not match its depth limit")
-		}
-		subset := make(map[int]struct{}, len(decision.RelationOrder))
-		for _, relationIndex := range decision.RelationOrder {
-			subset[relationIndex] = struct{}{}
 		}
 		seenDominatorRelations := make(map[int]struct{}, len(decision.DominatorAncestry))
 		seenDominatorSignatures := make(map[string]struct{}, len(decision.DominatorAncestry))
-		dominatorOffset := len(decision.RelationOrder) - len(decision.DominatorAncestry)
+		dominatorOffset := len(decision.DominatorRelationOrder) - len(decision.DominatorAncestry)
 		for index, step := range decision.DominatorAncestry {
 			if err := validateJoinOrderAncestryStep(step, len(relations), len(predicates)); err != nil {
 				return fmt.Errorf("dominator ancestry step %d: %w", index, err)
@@ -586,8 +677,8 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			if _, exists := subset[step.RelationIndex]; !exists {
 				return fmt.Errorf("dominator ancestry step %d is outside the candidate relation subset", index)
 			}
-			if step.RelationIndex != decision.RelationOrder[dominatorOffset+index] {
-				return fmt.Errorf("dominator ancestry step %d is not in candidate path order", index)
+			if step.RelationIndex != decision.DominatorRelationOrder[dominatorOffset+index] {
+				return fmt.Errorf("dominator ancestry step %d is not in dominator path order", index)
 			}
 			if _, exists := seenDominatorRelations[step.RelationIndex]; exists {
 				return fmt.Errorf("dominator ancestry repeats relation index %d", step.RelationIndex)
@@ -602,7 +693,7 @@ func validateJoinOrderFrontierCandidateDecision(decision JoinOrderFrontierCandid
 			return fmt.Errorf("dominator ancestry work: %w", err)
 		}
 		if err := validateJoinOrderDominatorAncestryPredicateCoverage(
-			decision.DominatorAncestry, decision.RelationOrder, decision.OmittedDominatorAncestrySteps, predicates, len(relations),
+			decision.DominatorAncestry, decision.DominatorRelationOrder, decision.OmittedDominatorAncestrySteps, predicates, len(relations),
 		); err != nil {
 			return fmt.Errorf("dominator ancestry predicate coverage: %w", err)
 		}

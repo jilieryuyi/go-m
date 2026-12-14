@@ -28,6 +28,8 @@ func (it *p8210CancelBuildIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *p8210CancelBuildIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -64,7 +66,7 @@ func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iterator, ok := joinedIterator.(*streamJoinIterator)
+	iterator, ok := unwrapValidatingTableIterator(joinedIterator).(*streamJoinIterator)
 	if !ok {
 		t.Fatalf("joined iterator type = %T, want *streamJoinIterator", joinedIterator)
 	}
@@ -125,6 +127,8 @@ func (it *p8211CancelProbeIterator) Close() error {
 	return nil
 }
 
+func (it *p8211CancelProbeIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinRetriesProbeRowAfterCancellationWithoutRefetch(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -152,7 +156,7 @@ func TestStreamJoinRetriesProbeRowAfterCancellationWithoutRefetch(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	iterator, ok := joinedIterator.(*streamJoinIterator)
+	iterator, ok := unwrapValidatingTableIterator(joinedIterator).(*streamJoinIterator)
 	if !ok {
 		t.Fatalf("joined iterator type = %T, want *streamJoinIterator", joinedIterator)
 	}

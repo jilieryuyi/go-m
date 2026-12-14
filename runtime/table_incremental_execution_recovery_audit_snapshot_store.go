@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -46,7 +47,7 @@ func (s *TableIncrementalExecutionFileStore) SaveAuditSnapshot(report TableIncre
 	if existing, readErr := os.ReadFile(path); readErr == nil {
 		if !bytes.Equal(existing, data) { return fmt.Errorf("audit snapshot digest already exists with different content") }
 		return nil
-	} else if !os.IsNotExist(readErr) { return fmt.Errorf("read existing audit snapshot: %w", readErr) }
+	} else if !errors.Is(readErr, os.ErrNotExist) { return fmt.Errorf("read existing audit snapshot: %w", readErr) }
 	if err := os.MkdirAll(s.directory, 0o700); err != nil { return fmt.Errorf("create audit snapshot directory: %w", err) }
 	temp, err := os.CreateTemp(s.directory, ".audit-snapshot-*.tmp")
 	if err != nil { return fmt.Errorf("create audit snapshot temporary file: %w", err) }
@@ -141,7 +142,7 @@ func (s *TableIncrementalExecutionFileStore) ListAuditSnapshots(runID string) ([
 	prefix := hex.EncodeToString(runHash[:]) + ".audit."
 	entries, err := os.ReadDir(s.directory)
 	if err != nil {
-		if os.IsNotExist(err) { return []string{}, nil }
+		if errors.Is(err, os.ErrNotExist) { return []string{}, nil }
 		return nil, fmt.Errorf("list audit snapshots: %w", err)
 	}
 	digests := make([]string, 0)

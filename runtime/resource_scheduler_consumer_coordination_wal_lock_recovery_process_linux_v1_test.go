@@ -86,7 +86,7 @@ func TestWALRecoveryAcrossIndependentProcessesConvergesOnOneQuarantineV1(t *test
 	for _, got := range results[1:] {
 		if got != canonical { t.Errorf("processes returned different quarantine paths: %q and %q", canonical, got) }
 	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) { t.Fatalf("original lock remains: %v", err) }
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) { t.Fatalf("original lock remains: %v", err) }
 	if _, err := os.Lstat(canonical); err != nil { t.Fatalf("canonical quarantine missing: %v", err) }
 
 	owner, err := inspectResourceRecoveryTaskConsumerWALLockOwnerWithReaderV1(canonical, func(int) (resourceRecoveryTaskConsumerWALProcessIdentityV1, error) {
@@ -144,10 +144,10 @@ func TestWALRecoveryCleanupWaitsForLifecycleGateBeforeRemovingStaleTempsV1(t *te
 	if err := release(); err != nil { t.Fatalf("release parent lifecycle gate: %v", err) }
 	waitErr := cmd.Wait()
 	if waitErr != nil { t.Fatalf("recovery process failed after gate release: %v: %s", waitErr, output.String()) }
-	if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
+	if _, err := os.Lstat(tempPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("stale temp was not cleaned after recovery acquired gate: %v", err)
 	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("original lock remains after recovery: %v", err)
 	}
 }

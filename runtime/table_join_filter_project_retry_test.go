@@ -25,6 +25,8 @@ func (it *p8199JoinPipelineSource) Close() error {
 	return nil
 }
 
+func (it *p8199JoinPipelineSource) tableIteratorCleanupPending() bool { return false }
+
 func TestJoinFilterProjectPipelineResumesAfterProjectedFieldCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	idCalls, payloadCalls, predicateCalls := 0, 0, 0
@@ -225,6 +227,8 @@ func (it *p10789JoinPipelineRows) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *p10789JoinPipelineRows) tableIteratorCleanupPending() bool { return false }
 
 func TestJoinFilterProjectSkipsRejectedPayloadAcrossMultipleRows(t *testing.T) {
 	payloadCalls := []int{0, 0, 0}

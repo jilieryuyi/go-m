@@ -23,6 +23,8 @@ func (it *p1975ExpandEOFIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *p1975ExpandEOFIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandTableColumnEOFCloseFailureStaysOutOfTerminalState(t *testing.T) {
 	closeFailure := errors.New("ExpandTableColumn outer EOF close failure")
 	outer := &p1975ExpandEOFIterator{closeErr: closeFailure}

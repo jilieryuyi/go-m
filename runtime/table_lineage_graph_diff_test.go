@@ -51,14 +51,27 @@ func TestDiffTableLineageGraphsIncludesOutputDependencyChanges(t *testing.T) {
 
 func TestDiffTableLineageGraphsOutputChangesPreserveQualifiedIdentityAndPaths(t *testing.T) {
 	makeGraph := func(planNode, operation string, path []string, unresolved bool) TableLineageGraph {
-		return TableLineageGraph{
+		graph := TableLineageGraph{
 			Roots: []TableLineageRoot{{OutputName: "result", NodeID: "out"}},
 			Nodes: []ColumnLineageGraphNode{
-				{ID: "out", PlanNodeID: "p2", Operation: "Project", Column: "result", Unresolved: unresolved},
-				{ID: "source", PlanNodeID: planNode, Operation: operation, Column: "value", Terminal: true, SourcePath: path},
+				{ID: "out", PlanNodeID: "p2", Operation: "Project", Column: "result"},
+				{ID: "source-" + planNode, PlanNodeID: planNode, Operation: operation, Column: "value", Terminal: true, SourcePath: path},
 			},
-			Edges: []ColumnLineageGraphEdge{{From: "out", To: "source", SourceInputIndex: 0}},
+			Edges: []ColumnLineageGraphEdge{{From: "out", To: "source-" + planNode, SourceInputIndex: 0}},
 		}
+		if unresolved {
+			// A stopping node cannot carry outgoing dependencies, so an output
+			// that only partly resolves keeps its resolved branch and records
+			// the unresolved branch as its own leaf.
+			graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+				ID: "unresolved-" + planNode, PlanNodeID: planNode + "-unresolved",
+				Operation: operation, Column: "value", Unresolved: true,
+			})
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+				From: "out", To: "unresolved-" + planNode, SourceInputIndex: 1,
+			})
+		}
+		return graph
 	}
 	before := makeGraph("left", "LeftSource", []string{"record", "old"}, false)
 	after := makeGraph("right", "RightSource", []string{"record", "new"}, true)

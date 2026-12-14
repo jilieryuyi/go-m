@@ -14,21 +14,7 @@ func TestAdaptiveJoinFeedbackUsesConservativelyRoundedAccuracyGate(t *testing.T)
 	predicates := []JoinOrderPredicate{{
 		LeftRelation: 0, RightRelation: 1, LeftKey: "a", RightKey: "b",
 	}}
-	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fingerprint, err := joinOrderStageFingerprint(relations, predicates, baseline.RelationOrder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stageFeedback := []JoinOrderStageFeedback{{
-		StageFingerprint: fingerprint,
-		SampleCount:      4,
-		ObservedRows:     1000,
-		WeightPercent:    100,
-		ObservedAt:       now,
-	}}
+	stageFeedback := joinOrderFeedbackForAllOrders(t, relations, predicates, [][]int{{0, 1}, {1, 0}}, 1000, 100, 4, now)
 	freshness := JoinOrderStageFeedbackPolicy{Now: now, MaxAge: time.Hour}
 	policy := JoinOrderAdaptiveFeedbackPolicy{
 		MinAccuracySamples:                  3,
@@ -38,25 +24,25 @@ func TestAdaptiveJoinFeedbackUsesConservativelyRoundedAccuracyGate(t *testing.T)
 
 	accepted, err := OptimizeInnerJoinOrderWithAdaptiveFeedback(
 		relations, predicates, stageFeedback,
-		map[string]JoinOrderStageAccuracy{fingerprint: {SampleCount: 4, MeanAbsoluteErrorPercent: 58}},
+		joinOrderStageAccuracyForFeedback(stageFeedback, JoinOrderStageAccuracy{SampleCount: 4, MeanAbsoluteErrorPercent: 58}),
 		freshness, policy,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !accepted.UsedHeuristic {
+	if !accepted.FeedbackApplied {
 		t.Fatal("accuracy strictly below the threshold should permit feedback")
 	}
 
 	rejected, err := OptimizeInnerJoinOrderWithAdaptiveFeedback(
 		relations, predicates, stageFeedback,
-		map[string]JoinOrderStageAccuracy{fingerprint: {SampleCount: 4, MeanAbsoluteErrorPercent: 59}},
+		joinOrderStageAccuracyForFeedback(stageFeedback, JoinOrderStageAccuracy{SampleCount: 4, MeanAbsoluteErrorPercent: 59}),
 		freshness, policy,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rejected.UsedHeuristic {
+	if rejected.FeedbackApplied {
 		t.Fatal("accuracy equal to the threshold must fail closed")
 	}
 }

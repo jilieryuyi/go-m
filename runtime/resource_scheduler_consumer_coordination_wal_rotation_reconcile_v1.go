@@ -53,7 +53,7 @@ func ReconcileFileResourceRecoveryTaskConsumerWALRotationV1(
 	directory = absoluteDirectory
 
 	intent, intentErr := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
-	if os.IsNotExist(intentErr) {
+	if errors.Is(intentErr, os.ErrNotExist) {
 		result.State = ResourceRecoveryTaskConsumerWALRotationNoIntentV1
 		return result, nil
 	}

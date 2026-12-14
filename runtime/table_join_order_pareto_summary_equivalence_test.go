@@ -209,10 +209,13 @@ func TestJoinOrderStatisticKeyFingerprintsAreRejectFiltersOnly(t *testing.T) {
 		t.Fatal("matching key fingerprints must not bypass exact map checks")
 	}
 
+	// Dominance requires the same statistic domains, so the accepted candidate
+	// must expose exactly left's key sets with values that are no better than
+	// left's on every metric (smaller NDV, larger maximum frequency).
 	sameKeys := joinOrderDPState{
 		work: 2, rows: 2,
-		distinct: map[string]uint64{"a": 6, "b": 9},
-		maxFrequency: map[string]uint64{"x": 1, "y": 2},
+		distinct: map[string]uint64{"a": 4, "b": 7},
+		maxFrequency: map[string]uint64{"x": 2, "y": 4},
 	}
 	sameSummary := summarizeJoinOrderDPState(sameKeys)
 	if !joinOrderDPStateDominatesSummarized(left, sameKeys, leftSummary, sameSummary) {

@@ -22,7 +22,7 @@ func TestP10682RecordHasFieldsConformance(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})
@@ -30,11 +30,11 @@ func TestP10682RecordHasFieldsConformance(t *testing.T) {
 }
 
 func TestP10682RecordFieldNamesPreservesDeclarationOrder(t *testing.T) {
-	got := evalWithStandardLibrary(t, `Record.FieldNames([third = 3, first = 1, second = 2])`).String()
+	got := evalToString(t, `Record.FieldNames([third = 3, first = 1, second = 2])`)
 	if want := `{"third", "first", "second"}`; got != want {
 		t.Fatalf("Record.FieldNames = %s, want %s", got, want)
 	}
-	if got := evalWithStandardLibrary(t, `Record.FieldNames([])`).String(); got != `{}` {
+	if got := evalToString(t, `Record.FieldNames([])`); got != `{}` {
 		t.Fatalf("empty Record.FieldNames = %s, want {}", got)
 	}
 }

@@ -22,7 +22,7 @@ func TestStandardLibraryTableRemoveMatchingRows(t *testing.T) {
 		},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -37,7 +37,7 @@ func TestStandardLibraryTableReplaceMatchingRows(t *testing.T) {
 		}
 	))`
 	want := `{[a = -1, b = -2], [a = -2, b = -3], [a = -1, b = -2]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("replacement = %s, want %s", got, want)
 	}
 }
@@ -80,7 +80,7 @@ func TestStandardLibraryMatchingRowsWithComparer(t *testing.T) {
 		{[id = 2]},
 		(x, y) => x[id] = y[id]
 	))`
-	if got, want := evalWithStandardLibrary(t, remove).String(), `{[id = 1, label = "a"], [id = 3, label = "c"]}`; got != want {
+	if got, want := evalToString(t, remove), `{[id = 1, label = "a"], [id = 3, label = "c"]}`; got != want {
 		t.Fatalf("remove with comparer = %s, want %s", got, want)
 	}
 	replace := `Table.ToRecords(Table.ReplaceMatchingRows(
@@ -88,7 +88,7 @@ func TestStandardLibraryMatchingRowsWithComparer(t *testing.T) {
 		{{[id = 2], [id = 20, label = "changed"]}},
 		(x, y) => x[id] = y[id]
 	))`
-	if got, want := evalWithStandardLibrary(t, replace).String(), `{[id = 1, label = "a"], [id = 20, label = "changed"]}`; got != want {
+	if got, want := evalToString(t, replace), `{[id = 1, label = "a"], [id = 20, label = "changed"]}`; got != want {
 		t.Fatalf("replace with comparer = %s, want %s", got, want)
 	}
 }
@@ -103,7 +103,7 @@ func TestStandardLibraryMatchingRowsUsesNestedRecordEquality(t *testing.T) {
 		{[key = [inner = 7]]},
 		{"key"}
 	))`
-	if got, want := evalWithStandardLibrary(t, remove).String(), `{[key = [inner = 8], label = "keep"]}`; got != want {
+	if got, want := evalToString(t, remove), `{[key = [inner = 8], label = "keep"]}`; got != want {
 		t.Fatalf("nested-record remove = %s, want %s", got, want)
 	}
 
@@ -115,7 +115,7 @@ func TestStandardLibraryMatchingRowsUsesNestedRecordEquality(t *testing.T) {
 		{{[key = [inner = 7]], [key = [inner = 9], label = "after"]}},
 		{"key"}
 	))`
-	if got, want := evalWithStandardLibrary(t, replace).String(), `{[key = [inner = 9], label = "after"], [key = [inner = 8], label = "keep"]}`; got != want {
+	if got, want := evalToString(t, replace), `{[key = [inner = 9], label = "after"], [key = [inner = 8], label = "keep"]}`; got != want {
 		t.Fatalf("nested-record replace = %s, want %s", got, want)
 	}
 }
@@ -127,7 +127,7 @@ func TestStandardLibraryMatchingRowsWithUnaryKeySelector(t *testing.T) {
 		{[id = 2]},
 		each [id]
 	))`
-	if got, want := evalWithStandardLibrary(t, remove).String(), `{[id = 1, label = "a"], [id = 3, label = "c"]}`; got != want {
+	if got, want := evalToString(t, remove), `{[id = 1, label = "a"], [id = 3, label = "c"]}`; got != want {
 		t.Fatalf("remove with unary key selector = %s, want %s", got, want)
 	}
 
@@ -136,7 +136,7 @@ func TestStandardLibraryMatchingRowsWithUnaryKeySelector(t *testing.T) {
 		{{[id = 2], [id = 20, label = "changed"]}},
 		each [id]
 	))`
-	if got, want := evalWithStandardLibrary(t, replace).String(), `{[id = 1, label = "a"], [id = 20, label = "changed"]}`; got != want {
+	if got, want := evalToString(t, replace), `{[id = 1, label = "a"], [id = 20, label = "changed"]}`; got != want {
 		t.Fatalf("replace with unary key selector = %s, want %s", got, want)
 	}
 }

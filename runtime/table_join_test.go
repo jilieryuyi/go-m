@@ -485,7 +485,7 @@ func TestStandardLibraryNestedJoinComparerAllJoinKinds(t *testing.T) {
 			` + tc.kind + `,
 			{Comparer.OrdinalIgnoreCase}
 		))`
-		if got := evalWithStandardLibrary(t, source).String(); got != tc.want {
+		if got := evalToString(t, source); got != tc.want {
 			t.Errorf("join kind %s: result=%s want=%s", tc.kind, got, tc.want)
 		}
 	}

@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,7 +58,7 @@ func TestRecoverStaleJoinAccuracyLockQuarantinesAndRemovesConfirmedOwner(t *test
 	if err := RecoverStaleJoinOrderAccuracyLock(store.Path, string(owner), true); err != nil {
 		t.Fatalf("confirmed recovery failed: %v", err)
 	}
-	if _, err := os.Stat(store.Path + ".lock"); !os.IsNotExist(err) {
+	if _, err := os.Stat(store.Path + ".lock"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("canonical lock should be removed, stat error=%v", err)
 	}
 	release, err := store.AcquireLifecycleLock()

@@ -23,6 +23,8 @@ func (it *cancelAfterRowTableIterator) Next(_ *EvaluationContext) (Value, bool, 
 
 func (it *cancelAfterRowTableIterator) Close() error { return nil }
 
+func (it *cancelAfterRowTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTablePipelineChecksCancellationAfterSourceAcquisition(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
 
@@ -128,6 +130,8 @@ func (it *cancelAfterRowValidationIterator) Next(*EvaluationContext) (Value, boo
 }
 
 func (it *cancelAfterRowValidationIterator) Close() error { return nil }
+
+func (it *cancelAfterRowValidationIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestValidatingIteratorRetainsRowWhenSourceCancelsBeforePublish(t *testing.T) {
 	row := retryTestRow(912)

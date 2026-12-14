@@ -108,6 +108,8 @@ func (it *p101995ExpandSingleRowIterator) Close() error {
 	return nil
 }
 
+func (it *p101995ExpandSingleRowIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluation(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
 	outerRow := mustRecord(t,

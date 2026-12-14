@@ -64,7 +64,7 @@ func TestListGeneratorTransientFailureFansOutAndWaitersShareRetry(t *testing.T) 
 	}
 	started.Wait()
 
-	waitForRegistrations := func(minimum int32) bool {
+	waitForRegistrations := func(minimum int32, expected int) bool {
 		deadline := time.Now().Add(2 * time.Second)
 		for {
 			registered := 0
@@ -73,7 +73,7 @@ func TestListGeneratorTransientFailureFansOutAndWaitersShareRetry(t *testing.T) 
 					registered++
 				}
 			}
-			if registered == waiters {
+			if registered == expected {
 				return true
 			}
 			if time.Now().After(deadline) {
@@ -83,7 +83,7 @@ func TestListGeneratorTransientFailureFansOutAndWaitersShareRetry(t *testing.T) 
 		}
 	}
 
-	if !waitForRegistrations(1) {
+	if !waitForRegistrations(1, waiters) {
 		close(releaseFirst)
 		t.Fatal("not all waiters joined the first in-flight producer")
 	}
@@ -107,7 +107,9 @@ func TestListGeneratorTransientFailureFansOutAndWaitersShareRetry(t *testing.T) 
 	}
 	// Every waiter must have rejoined the wait path for the replacement
 	// producer before it is released, proving that one retry serves them all.
-	if !waitForRegistrations(2) {
+	// Exactly one waiter wins the takeover and runs the producer itself, so it
+	// never registers a second time.
+	if !waitForRegistrations(2, waiters-1) {
 		close(releaseRetry)
 		t.Fatal("not all waiters joined the shared retry attempt")
 	}

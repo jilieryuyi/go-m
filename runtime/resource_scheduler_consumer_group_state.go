@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -145,7 +146,7 @@ func NewFileResourceRecoveryTaskConsumerGroupStateStore(path string) (*FileResou
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create consumer group state directory: %w", err) }
 	s := &FileResourceRecoveryTaskConsumerGroupStateStore{path:absolute, groups:make(map[string]ResourceRecoveryTaskConsumerGroupState)}
 	data, err := os.ReadFile(absolute)
-	if err != nil && !os.IsNotExist(err) { return nil, fmt.Errorf("read consumer group state: %w", err) }
+	if err != nil && !errors.Is(err, os.ErrNotExist) { return nil, fmt.Errorf("read consumer group state: %w", err) }
 	if err == nil {
 		if err := os.Chmod(absolute, 0600); err != nil { return nil, fmt.Errorf("secure consumer group state file: %w", err) }
 		var snapshot resourceRecoveryTaskConsumerGroupStateFile

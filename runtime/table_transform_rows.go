@@ -119,7 +119,14 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			pendingRowCharged = true
 		}
 		if !hasPendingResult {
+			// A row transformation is a stateful decision point: the caller
+			// commits its result into pendingResult immediately and only then
+			// observes cancellation. Defer the post-callback cancellation check
+			// so a completed transformation is not replayed on retry, the same
+			// way List.Generate publishes its computed state.
+			restoreCompletion := callCtx.deferPostCancellationForCallback()
 			result, transformErr := invokeMFunctionWithBudgetedArg(transform, *pendingRow, callCtx, "Table.TransformRows")
+			restoreCompletion()
 			if transformErr != nil {
 				// Host cancellation takes precedence over a simultaneous ordinary
 				// callback error. Keep the pending row for a fresh-context retry.

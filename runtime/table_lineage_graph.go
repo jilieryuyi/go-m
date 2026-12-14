@@ -76,9 +76,17 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 	nodePaths := make(map[string][]string)
 	nodePathSeen := make(map[string]bool)
 	nodePathConflict := make(map[string]bool)
-	var visit func(node TablePlanNode, column string, depth int) (string, error)
-	visit = func(node TablePlanNode, column string, depth int) (string, error) {
+	// pathHint carries the nested selector the consumer already resolved, so a
+	// multi-input producer that lists every field of a nested payload is
+	// narrowed to the one the consumer actually selected.
+	var visit func(node TablePlanNode, column string, pathHint []string, depth int) (string, error)
+	visit = func(node TablePlanNode, column string, pathHint []string, depth int) (string, error) {
 		if depth > options.MaxDepth { return "", fmt.Errorf("lineage trace exceeded maximum depth %d", options.MaxDepth) }
+		// A materialization snapshot re-presents the plan it wrapped: one child
+		// with the identical output schema and the wrapped lineage copied
+		// verbatim. Hop through it so the copied source indexes are resolved
+		// against the node that actually produced them.
+		if target, transparent := lineageTransparentChild(node); transparent { return visit(target, column, pathHint, depth+1) }
 		if !containsPlanColumn(node.OutputColumns, column) {
 			return "", fmt.Errorf("column %q is absent from plan node %s (%s)", column, node.ID, node.Operation)
 		}
@@ -99,16 +107,23 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 			graph.Nodes[len(graph.Nodes)-1].Terminal = true
 			return id, nil
 		}
+		// A rejected dependency is recorded on the node rather than returned:
+		// identity operators copy upstream mappings verbatim, so one column may
+		// name a source its input no longer exposes while every other column of
+		// the same node still resolves. Failing the whole trace would discard
+		// the provenance that survives.
+		markUnresolved := func() {
+			for i := range graph.Nodes {
+				if graph.Nodes[i].ID == id { graph.Nodes[i].Unresolved = true; break }
+			}
+		}
 		addEdge := func(inputIndex int, sourceColumn string, sourcePath []string) error {
-			if inputIndex < 0 || inputIndex >= len(node.Children) {
-				return fmt.Errorf("invalid source input %d for column %q at plan node %s", inputIndex, column, node.ID)
-			}
+			if inputIndex < 0 || inputIndex >= len(node.Children) { markUnresolved(); return nil }
 			child := node.Children[inputIndex]
-			if !containsPlanColumn(child.OutputColumns, sourceColumn) {
-				return fmt.Errorf("source column %q is absent from input %d at plan node %s", sourceColumn, inputIndex, node.ID)
-			}
-			to, err := visit(child, sourceColumn, depth+1)
-			if err != nil { return err }
+			if !containsPlanColumn(child.OutputColumns, sourceColumn) { markUnresolved(); return nil }
+			// Resolve the input vertex identity before recursing so edges are
+			// recorded top-down: a consumer is listed before its producers.
+			to := lineageResolvedPlanNode(child).ID + "::" + sourceColumn
 			if !nodePathSeen[id] {
 				nodePaths[id] = append([]string(nil), sourcePath...)
 				nodePathSeen[id] = true
@@ -143,10 +158,31 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 				edges[edgeKey] = true
 				graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex, SourcePath:append([]string(nil), sourcePath...), References:references})
 			}
+			if _, err := visit(child, sourceColumn, sourcePath, depth+1); err != nil { return err }
 			return nil
 		}
+		if mapping != nil && !lineageMappingResolvesInChildren(node, *mapping) {
+			// Identity operators copy upstream provenance verbatim, so a mapping
+			// can name a source its input no longer exposes under that name.
+			// Follow the input column that carries the same provenance.
+			if inputIndex, sourceColumn, ok := lineageAliasInput(node, *mapping); ok {
+				if err := addEdge(inputIndex, sourceColumn, lineageMappingSourcePath(*mapping)); err != nil { return "", err }
+				return id, nil
+			}
+		}
 		if mapping != nil && len(mapping.Sources) > 0 {
-			for _, source := range mapping.Sources {
+			sources := mapping.Sources
+			// A consumer that selected one field inside a nested payload narrows
+			// the producer's field list to that selector; otherwise every field of
+			// the payload would be reported as a dependency of the one output.
+			if len(pathHint) > 0 {
+				narrowed := make([]ColumnLineageSource, 0, len(sources))
+				for _, source := range sources {
+					if sameLineagePathSegments(source.Path, pathHint) { narrowed = append(narrowed, source) }
+				}
+				if len(narrowed) > 0 { sources = narrowed }
+			}
+			for _, source := range sources {
 				if err := addEdge(source.InputIndex, source.ColumnName, source.Path); err != nil { return "", err }
 			}
 			return id, nil
@@ -159,11 +195,7 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 			return id, nil
 		}
 		if mapping != nil {
-			inputIndex := mapping.SourceInputIndex
-			if inputIndex < 0 || inputIndex >= len(node.Children) {
-				return "", fmt.Errorf("invalid source input %d for column %q at plan node %s", inputIndex, column, node.ID)
-			}
-			if err := addEdge(inputIndex, mapping.SourceName, mapping.SourcePath); err != nil { return "", err }
+			if err := addEdge(mapping.SourceInputIndex, mapping.SourceName, mapping.SourcePath); err != nil { return "", err }
 			return id, nil
 		}
 		childIndex := -1
@@ -182,7 +214,7 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 		if err := addEdge(childIndex, column, nil); err != nil { return "", err }
 		return id, nil
 	}
-	if _, err := visit(plan, outputName, 1); err != nil { return ColumnLineageGraph{}, err }
+	if _, err := visit(plan, outputName, nil, 1); err != nil { return ColumnLineageGraph{}, err }
 	return graph, nil
 }
 
@@ -190,6 +222,98 @@ func sameLineagePathSegments(left, right []string) bool {
 	if len(left) != len(right) { return false }
 	for i := range left { if left[i] != right[i] { return false } }
 	return true
+}
+
+func sameLineageOutputColumns(left, right []string) bool {
+	if len(left) != len(right) { return false }
+	for i := range left { if left[i] != right[i] { return false } }
+	return true
+}
+
+// lineageTransparentChild reports the single child of a snapshot wrapper: a
+// marker node that re-presents the schema of the plan it captured, so a column
+// traced through it keeps the same provenance on either side. The child must
+// expose the identical schema and must re-index its inputs, because only then
+// are the wrapped lineage indexes meaningless at the wrapper: a join copies
+// source index 0/1 relative to its own two inputs, while the wrapper has one.
+// A single-input child re-indexes nothing and stays a distinct plan node.
+func lineageTransparentChild(node TablePlanNode) (TablePlanNode, bool) {
+	if len(node.Children) != 1 { return TablePlanNode{}, false }
+	child := node.Children[0]
+	if len(child.Children) <= 1 { return TablePlanNode{}, false }
+	if !sameLineageOutputColumns(node.OutputColumns, child.OutputColumns) { return TablePlanNode{}, false }
+	return child, true
+}
+
+// lineageResolvedPlanNode walks transparent wrappers down to the node that
+// finally produces the columns.
+func lineageResolvedPlanNode(node TablePlanNode) TablePlanNode {
+	for hops := 0; hops < 1024; hops++ {
+		child, transparent := lineageTransparentChild(node)
+		if !transparent { return node }
+		node = child
+	}
+	return node
+}
+
+// lineageMappingResolvesInChildren reports whether a copied mapping still
+// points at a column the immediate children expose. Identity operators reuse
+// upstream mappings verbatim, so a mapping may name an input that only existed
+// below the operator that copied it.
+func lineageMappingResolvesInChildren(node TablePlanNode, mapping ColumnLineage) bool {
+	if len(node.Children) == 0 { return true }
+	inRange := func(index int) bool { return index >= 0 && index < len(node.Children) }
+	if len(mapping.Sources) > 0 {
+		for _, source := range mapping.Sources {
+			if !inRange(source.InputIndex) { return false }
+			if !containsPlanColumn(node.Children[source.InputIndex].OutputColumns, source.ColumnName) { return false }
+		}
+		return true
+	}
+	if !inRange(mapping.SourceInputIndex) { return false }
+	columns := node.Children[mapping.SourceInputIndex].OutputColumns
+	if len(mapping.SourceColumns) > 0 {
+		for _, sourceColumn := range mapping.SourceColumns {
+			if !containsPlanColumn(columns, sourceColumn) { return false }
+		}
+		return true
+	}
+	return containsPlanColumn(columns, mapping.SourceName)
+}
+
+// lineageMappingSourcePath returns the selector a copied mapping still names,
+// even when the operator it was copied onto no longer exposes that column.
+func lineageMappingSourcePath(mapping ColumnLineage) []string {
+	return append([]string(nil), mapping.SourcePath...)
+}
+
+// lineageAliasInput finds the child column that carries the provenance a copied
+// mapping names. It prefers an exact provenance match so a nested selector
+// survives the hop, then falls back to the declared source column name.
+func lineageAliasInput(node TablePlanNode, mapping ColumnLineage) (int, string, bool) {
+	if mapping.SourceName != "" {
+		for index := range node.Children {
+			child := node.Children[index]
+			for candidate := range child.ColumnLineage {
+				entry := child.ColumnLineage[candidate]
+				if entry.SourceName != mapping.SourceName { continue }
+				if !sameLineagePathSegments(entry.SourcePath, mapping.SourcePath) { continue }
+				if !containsPlanColumn(child.OutputColumns, entry.OutputName) { continue }
+				return index, entry.OutputName, true
+			}
+		}
+	}
+	names := make([]string, 0, len(mapping.Sources)+len(mapping.SourceColumns))
+	for _, source := range mapping.Sources { names = append(names, source.ColumnName) }
+	names = append(names, mapping.SourceColumns...)
+	for index := range node.Children {
+		child := node.Children[index]
+		for _, name := range names {
+			if name == "" { continue }
+			if containsPlanColumn(child.OutputColumns, name) { return index, name, true }
+		}
+	}
+	return 0, "", false
 }
 
 // TraceTableLineage returns one dependency graph for every output column in

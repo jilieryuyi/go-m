@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -173,7 +174,7 @@ func NewFileResourceRecoveryTaskEventConsumerStateStore(path string) (*FileResou
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create consumer state directory: %w", err) }
 	s := &FileResourceRecoveryTaskEventConsumerStateStore{path:absolute, leases:make(map[string]ResourceRecoveryTaskEventConsumerLease), checkpoints:make(map[string]ResourceRecoveryTaskEventCheckpoint)}
 	data, err := os.ReadFile(absolute)
-	if err != nil && !os.IsNotExist(err) { return nil, fmt.Errorf("read consumer state: %w", err) }
+	if err != nil && !errors.Is(err, os.ErrNotExist) { return nil, fmt.Errorf("read consumer state: %w", err) }
 	if err == nil {
 		if err := os.Chmod(absolute, 0600); err != nil { return nil, fmt.Errorf("secure consumer state file: %w", err) }
 		var snapshot resourceRecoveryConsumerStateSnapshot

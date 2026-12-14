@@ -110,7 +110,7 @@ func (s *FileTableIncrementalTransactionalSink) Apply(key string,token uint64,pa
 		if token>record.FencingToken{record.FencingToken=token;if err:=s.writeRecord(record);err!=nil{return TableIncrementalSinkReceipt{},err}}
 		return sinkReceipt(record,true),nil
 	}
-	if !os.IsNotExist(err){return TableIncrementalSinkReceipt{},err}
+	if !errors.Is(err, os.ErrNotExist){return TableIncrementalSinkReceipt{},err}
 	record:=tableIncrementalSinkRecord{IdempotencyKey:key,FencingToken:token,PayloadHash:sinkPayloadHash(payload),Payload:append([]byte(nil),payload...)}
 	if err:=s.writeRecord(record);err!=nil{return TableIncrementalSinkReceipt{},err}
 	return sinkReceipt(record,false),nil

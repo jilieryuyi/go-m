@@ -46,7 +46,7 @@ func TestWALJournalConcurrentWritersAndCleanupPreservePublishedJournalV1(t *test
 		if _, err := process.Wait(); err != nil { t.Fatalf("worker %d wait failed: %v", i, err) }
 	}
 
-	if _, err := os.Lstat(orphan); !os.IsNotExist(err) {
+	if _, err := os.Lstat(orphan); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("eligible orphan survived concurrent cleanup: %v", err)
 	}
 	got, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)

@@ -214,9 +214,28 @@ func TestGenericConstraintBidirectionalWorklistMatchesGeneratedCyclicReferenceGr
 	}
 }
 
+// referenceGenericConstraintShortestRoute reports the shortest lower-bound
+// propagation route: bounds flow along Sub -> Super edges starting at the
+// subject, so the route is rendered in travel order from start to target.
 func referenceGenericConstraintShortestRoute(size int, relations []GenericTypeRelation, start, target string) string {
+	return referenceGenericConstraintRoute(size, relations, start, target, false)
+}
+
+// referenceGenericConstraintReverseRoute reports the shortest upper-bound
+// propagation route. Upper bounds flow along Super -> Sub edges starting at
+// the annotated variable, so a conflict is described as the travel order from
+// the upper seed to the conflicting variable.
+func referenceGenericConstraintReverseRoute(size int, relations []GenericTypeRelation, start, target string) string {
+	return referenceGenericConstraintRoute(size, relations, start, target, true)
+}
+
+func referenceGenericConstraintRoute(size int, relations []GenericTypeRelation, start, target string, reverse bool) string {
 	adjacency := make(map[string][]string, size)
 	for _, relation := range relations {
+		if reverse {
+			adjacency[relation.Super] = append(adjacency[relation.Super], relation.Sub)
+			continue
+		}
 		adjacency[relation.Sub] = append(adjacency[relation.Sub], relation.Super)
 	}
 	for name := range adjacency {
@@ -228,8 +247,8 @@ func referenceGenericConstraintShortestRoute(size int, relations []GenericTypeRe
 		current := queue[cursor]
 		if current == target {
 			route := []string{target}
-			for previous[route[0]] != "" {
-				route = append(route, previous[route[0]])
+			for name := target; previous[name] != ""; name = previous[name] {
+				route = append(route, previous[name])
 			}
 			for left, right := 0, len(route)-1; left < right; left, right = left+1, right-1 {
 				route[left], route[right] = route[right], route[left]
@@ -288,7 +307,7 @@ func TestGenericConstraintGeneratedGraphDiagnosticsMatchShortestPathReference(t 
 			t.Fatalf("seed %d: ring graph unexpectedly has no shared propagation vertex", seed)
 		}
 		wantLowerRoute := referenceGenericConstraintShortestRoute(size, relations, lowerName, conflict)
-		wantUpperRoute := referenceGenericConstraintShortestRoute(size, relations, conflict, upperName)
+		wantUpperRoute := referenceGenericConstraintReverseRoute(size, relations, upperName, conflict)
 
 		for _, reverse := range []bool{false, true} {
 			constraints := NewGenericConstraintSet()
@@ -466,7 +485,7 @@ func TestGenericConstraintSCCScheduleMatchesReferenceAcrossComponentDAG(t *testi
 	}
 	if expectedConflict == "" { t.Fatal("reference graph has no shared evidence vertex") }
 	wantLowerRoute := referenceGenericConstraintShortestRoute(9, relations, lowerSeed, expectedConflict)
-	wantUpperRoute := referenceGenericConstraintShortestRoute(9, relations, expectedConflict, upperSeed)
+	wantUpperRoute := referenceGenericConstraintReverseRoute(9, relations, upperSeed, expectedConflict)
 
 	for _, reverse := range []bool{false,true} {
 		constraints := NewGenericConstraintSet()
@@ -545,7 +564,7 @@ func TestGenericConstraintSCCLocalSolverMatchesGeneratedCondensationDAGReference
 		wantLowerRoute, wantUpperRoute := "", ""
 		if expectedConflict != "" {
 			wantLowerRoute = referenceGenericConstraintShortestRoute(size, relations, lowerSeed, expectedConflict)
-			wantUpperRoute = referenceGenericConstraintShortestRoute(size, relations, expectedConflict, upperSeed)
+			wantUpperRoute = referenceGenericConstraintReverseRoute(size, relations, upperSeed, expectedConflict)
 		}
 
 		for _, reverse := range []bool{false, true} {

@@ -111,7 +111,10 @@ func truncateMText(value string, maxLength int) string {
 }
 
 func tableColumnNamesEqual(comparer Value, left, right string, context *EvaluationContext) (bool, error) {
-	if comparer.Kind() == KindNull { return left == right, nil }
+	// An omitted Comparer is represented by the zero Value (KindInvalid);
+	// treat it exactly like an explicit null so the default ordinal comparison
+	// is used instead of invoking a non-function value.
+	if !comparer.IsValid() || comparer.Kind() == KindNull { return left == right, nil }
 	result, err := invokeMFunctionWithBudgetedArgs2(comparer, TextValue(left), TextValue(right), context, "Table.TransformColumnNames comparer")
 	if err != nil { return false, err }
 	number, ok := result.Number()

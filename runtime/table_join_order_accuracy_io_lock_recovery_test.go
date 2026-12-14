@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,7 +27,7 @@ func TestRecoverStaleJoinOrderAccuracyIOLockRequiresExplicitConfirmation(t *test
 	if err := RecoverStaleJoinOrderAccuracyIOLock(path, owner, true); err != nil {
 		t.Fatalf("I/O lock recovery with matching owner and confirmation failed: %v", err)
 	}
-	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("recovered I/O lock directory still exists: %v", err)
 	}
 }

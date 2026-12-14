@@ -28,6 +28,8 @@ func (it *multiSourceLifecycleIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *multiSourceLifecycleIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandTableColumnClosesNestedAndOuterExactlyOnce(t *testing.T) {
 	nestedClose:=errors.New("nested close")
 	outerClose:=errors.New("outer close")
@@ -220,7 +222,9 @@ func TestExpandTableColumnDoesNotDuplicateNestedCloseFailure(t *testing.T) {
 		t.Fatalf("close calls nested=%d outer=%d, want exactly once each", nested.closeCalls, outer.closeCalls)
 	}
 	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
-	if ok || repeatedErr != iterator.terminalErr {
-		t.Fatalf("repeated Next() = (ok=%v, err=%v), want stable cached terminal error", ok, repeatedErr)
+	// EOF-driven child cleanup failures are cleanup-only, so terminalErr stays
+	// nil; the stable observable is the cached closeErr composition.
+	if ok || repeatedErr == nil || repeatedErr.Error() != err.Error() {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want stable cached terminal error %v", ok, repeatedErr, err)
 	}
 }

@@ -69,8 +69,12 @@ func TestProjectDistinctResumesAfterCancellationAtProjectionBoundary(t *testing.
 	if !hasID || id.String() != "777" || !hasPayload || payload.String() != `"retained"` {
 		t.Fatalf("retry fields: id=%v/%t payload=%v/%t", id, hasID, payload, hasPayload)
 	}
-	if idCalls != 1 || payloadCalls != 1 || consumed != 1 {
-		t.Fatalf("after retry: id=%d payload=%d source=%d, want 1/1/1", idCalls, payloadCalls, consumed)
+	// The payload thunk returned a value but its callback canceled the owner, so
+	// Thunk.Force deliberately leaves the thunk retryable instead of publishing
+	// a result to a canceled caller: the retry has to force it once more. Only
+	// the field that completed under a live context (id) may stay cached.
+	if idCalls != 1 || payloadCalls != 2 || consumed != 1 {
+		t.Fatalf("after retry: id=%d payload=%d source=%d, want 1/2/1", idCalls, payloadCalls, consumed)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)

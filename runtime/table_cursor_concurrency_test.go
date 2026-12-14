@@ -28,6 +28,8 @@ func (it *p10821ConcurrentFactoryIterator) Close() error {
 	return nil
 }
 
+func (it *p10821ConcurrentFactoryIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestLazyTableConcurrentIndependentCursors(t *testing.T) {
 	const workers = 24
 	const rowCount = 32

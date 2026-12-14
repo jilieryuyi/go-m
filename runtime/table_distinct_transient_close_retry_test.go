@@ -56,7 +56,7 @@ func TestDistinctTransientComparerRetryPrecedesSourceCloseFailure(t *testing.T) 
 				predicateCalls++
 				return LogicalValue(true), nil
 			})
-			comparer := retryTestFunction("cancel-once", func([]Value) (Value, error) {
+			comparer := retryTestComparer("cancel-once", func([]Value) (Value, error) {
 				comparerCalls++
 				if comparerCalls == 1 {
 					return Value{}, context.Canceled
@@ -78,9 +78,13 @@ func TestDistinctTransientComparerRetryPrecedesSourceCloseFailure(t *testing.T) 
 			if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, context.Canceled) {
 				t.Fatalf("interrupted comparer Next: ok=%t err=%v, want context.Canceled", ok, err)
 			}
-			if base.closeCalls != 0 || ctx.BytesConsumed() != retained.Bytes() {
-				t.Fatalf("transient boundary closed/released state: closes=%d bytes=%d retained=%d",
-					base.closeCalls, ctx.BytesConsumed(), retained.Bytes())
+			// Callback argument tuples are retained after the callback returns,
+			// so the transient boundary must preserve exactly the callback
+			// charges accumulated so far on top of the retained index state.
+			wantBytes := retained.Bytes() + distinctCallbackBytes(predicateCalls, comparerCalls)
+			if base.closeCalls != 0 || ctx.BytesConsumed() != wantBytes {
+				t.Fatalf("transient boundary closed/released state: closes=%d bytes=%d want=%d",
+					base.closeCalls, ctx.BytesConsumed(), wantBytes)
 			}
 
 			row, ok, err := iterator.Next(ctx)
@@ -91,16 +95,25 @@ func TestDistinctTransientComparerRetryPrecedesSourceCloseFailure(t *testing.T) 
 			if !found || id.String() != "2" {
 				t.Fatalf("retry row id=%v found=%t, want 2", id, found)
 			}
-			if comparerCalls != 2 || predicateCalls != 2 || base.nextCalls != 2 {
-				t.Fatalf("callback/source calls comparer=%d predicate=%d next=%d, want 2/2/2",
-					comparerCalls, predicateCalls, base.nextCalls)
+			// The plain distinct builder receives a predicate it never invokes,
+			// so only the fused builders evaluate the RowFilter.
+			wantPredicates := 2
+			if builder.name == "ordinary-distinct" {
+				wantPredicates = 0
+			}
+			if comparerCalls != 2 || predicateCalls != wantPredicates || base.nextCalls != 2 {
+				t.Fatalf("callback/source calls comparer=%d predicate=%d next=%d, want 2/%d/2",
+					comparerCalls, predicateCalls, base.nextCalls, wantPredicates)
 			}
 
 			if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, closeErr) {
 				t.Fatalf("EOF Next: ok=%t err=%v, want source close error", ok, err)
 			}
-			if base.closeCalls != 1 || ctx.BytesConsumed() != 0 {
-				t.Fatalf("EOF cleanup: close calls=%d bytes=%d, want 1/0", base.closeCalls, ctx.BytesConsumed())
+			// Index state is refunded at EOF, but every callback tuple charge is
+			// permanent, so the context keeps exactly the accumulated tuples.
+			wantEOFBytes := distinctCallbackBytes(predicateCalls, comparerCalls)
+			if base.closeCalls != 1 || ctx.BytesConsumed() != wantEOFBytes {
+				t.Fatalf("EOF cleanup: close calls=%d bytes=%d, want 1/%d", base.closeCalls, ctx.BytesConsumed(), wantEOFBytes)
 			}
 			if err := iterator.Close(); !errors.Is(err, closeErr) {
 				t.Fatalf("Close after EOF: %v, want cached close error", err)

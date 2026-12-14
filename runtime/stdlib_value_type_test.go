@@ -209,7 +209,10 @@ func TestTypeConstructionRoundTrips(t *testing.T) {
 		{"list", `Type.ForList(type number)`, "list<number>"},
 		{"table", `Type.ForTable(type [id = number, optional note = text])`, "table<record{id: number, optional note: text}>"},
 		{"record", `Type.ForRecord([Name = type text, Age = [Type = type number, Optional = true]])`, "record{Name: text, optional Age: number}"},
-		{"function", `Type.ForFunction([x = type number, y = [Type = type text, Optional = true]], type logical)`, "function(x: number, optional y: text) as logical"},
+		// P37: optional function parameter types render through their
+		// effective (implicitly nullable) domain, so `optional y as text`
+		// prints as `optional y: text?`.
+		{"function", `Type.ForFunction([x = type number, y = [Type = type text, Optional = true]], type logical)`, "function(x: number, optional y: text?) as logical"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -227,7 +230,7 @@ func TestTypeConstructionReflectionRoundTrip(t *testing.T) {
 
 	function := evalTypeLibrary(t, `Type.ForFunction(Type.FunctionParameters(type function (x as number, optional y as text) as logical), Type.FunctionReturn(type function (x as number, optional y as text) as logical))`)
 	functionInfo, ok := function.TypeInfo()
-	if !ok || functionInfo.String() != "function(x: number, optional y: text) as logical" { t.Fatalf("function round trip = %v", function) }
+	if !ok || functionInfo.String() != "function(x: number, optional y: text?) as logical" { t.Fatalf("function round trip = %v", function) }
 
 	list := evalTypeLibrary(t, `Type.ForList(Type.ListItem(type {number}))`)
 	listInfo, ok := list.TypeInfo()
@@ -449,8 +452,8 @@ func TestValueFromTextParsesAndEvaluatesMExpressions(t *testing.T) {
 	}
 	for _, test := range tests {
 		got := evalTypeLibrary(t, test.source)
-		if got.String() != test.want {
-			t.Errorf("%s = %s, want %s", test.source, got.String(), test.want)
+		if rendered := materializedDiagnostic(t, got); rendered != test.want {
+			t.Errorf("%s = %s, want %s", test.source, rendered, test.want)
 		}
 	}
 }
@@ -671,10 +674,15 @@ func TestValueIsFunctionTypeAcceptsNativeCallableShape(t *testing.T) {
 
 
 func TestValueIsRejectsIncompatibleNamedFunctionParameters(t *testing.T) {
+	// P9-01: formal parameter names are not part of the function-type
+	// conformance relation, so only arity/optionality/domain/return mismatches
+	// reject an interpreted closure.
 	tests := []struct { source string; want bool }{
 		{`let f = (value as number) as number => value in Value.Is(f, type function (value as number) as number)`, true},
-		{`let f = (value as number) as number => value in Value.Is(f, type function (input as number) as number)`, false},
-		{`let f = (optional value as number) as number => 1 in Value.Is(f, type function (optional input as number) as number)`, false},
+		{`let f = (value as number) as number => value in Value.Is(f, type function (input as number) as number)`, true},
+		{`let f = (optional value as number) as number => 1 in Value.Is(f, type function (optional input as number) as number)`, true},
+		{`let f = (value as number) as number => value in Value.Is(f, type function (value as number, optional extra as number) as number)`, false},
+		{`let f = (value as number) as number => value in Value.Is(f, type function (input as text) as number)`, false},
 	}
 	for _, test := range tests {
 		got, ok := evalTypeLibrary(t, test.source).Logical()
@@ -950,7 +958,7 @@ func TestValueMetadataStandardLibraryFunctions(t *testing.T) {
 		{`Value.Metadata(Value.ReplaceMetadata(42, [Source = "replacement", Rank = 2]))`, `[Source = "replacement", Rank = 2]`},
 		{`Value.Metadata(Value.ReplaceMetadata(42 meta [Source = "old"], [Source = "new"]))`, `[Source = "new"]`},
 	}
-	for _, test := range cases { t.Run(test.source, func(t *testing.T) { got := evalTypeLibrary(t, test.source); if got.String() != test.want { t.Fatalf("%s = %s, want %s", test.source, got, test.want) } }) }
+	for _, test := range cases { t.Run(test.source, func(t *testing.T) { got := evalTypeLibrary(t, test.source); if rendered := materializedDiagnostic(t, got); rendered != test.want { t.Fatalf("%s = %s, want %s", test.source, rendered, test.want) } }) }
 }
 
 func TestValueReplaceMetadataRejectsNonRecord(t *testing.T) {
@@ -986,8 +994,8 @@ func TestValueAsPreservesMetadataAndDeclaredType(t *testing.T) {
 	source := `Value.As(Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Origin = "identity"]), type number)`
 	value := evalTypeLibrary(t, source)
 	metadata, found := value.Metadata()
-	if !found || metadata.String() != `[Origin = "identity"]` {
-		t.Fatalf("metadata = %v, found=%v", metadata, found)
+	if !found || materializedDiagnostic(t, metadata) != `[Origin = "identity"]` {
+		t.Fatalf("metadata = %v, found=%v", materializedDiagnostic(t, metadata), found)
 	}
 	declared, found := value.DeclaredType()
 	if !found || declared.String() != "number" {
@@ -1092,8 +1100,8 @@ func TestMetadataIsScopedToTheAnnotatedValue(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalTypeLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1124,8 +1132,8 @@ func TestMetadataIsScopedAcrossListIndexing(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalTypeLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1156,8 +1164,8 @@ func TestMetadataScopeAcrossListTransforms(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalTypeLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1361,7 +1369,7 @@ func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
 
 func TestValueMetadataStandardLibraryRoundTrip(t *testing.T) {
 	attached := evalTypeLibrary(t, `Value.Metadata(42 meta [Source = "import", Version = 3])`)
-	if got, want := attached.String(), `[Source = "import", Version = 3]`; got != want {
+	if got, want := materializedDiagnostic(t, attached), `[Source = "import", Version = 3]`; got != want {
 		t.Fatalf("Value.Metadata = %s, want %s", got, want)
 	}
 
@@ -1371,7 +1379,7 @@ func TestValueMetadataStandardLibraryRoundTrip(t *testing.T) {
 	}
 
 	replaced := evalTypeLibrary(t, `Value.Metadata(Value.ReplaceMetadata(42, [Source = "replacement"]))`)
-	if got, want := replaced.String(), `[Source = "replacement"]`; got != want {
+	if got, want := materializedDiagnostic(t, replaced), `[Source = "replacement"]`; got != want {
 		t.Fatalf("Value.ReplaceMetadata result = %s, want %s", got, want)
 	}
 
@@ -1397,7 +1405,7 @@ func TestMetadataAndDeclaredTypeRemainIndependent(t *testing.T) {
 		t.Fatalf("declared type after meta operator = %v, %v", declared, ok)
 	}
 	metadata, ok := value.Metadata()
-	if !ok || metadata.String() != `[Tag = "attached"]` {
+	if !ok || materializedDiagnostic(t, metadata) != `[Tag = "attached"]` {
 		t.Fatalf("metadata after meta operator = %v, %v", metadata, ok)
 	}
 
@@ -1534,11 +1542,16 @@ func TestValueMatchesTableTypeRejectsDuplicateExpectedRowFields(t *testing.T) {
 }
 
 func TestValueMatchesTypeRejectsDuplicateActualRecordFields(t *testing.T) {
-	value, err := RecordValue(
-		RecordField{Name: "id", Value: NumberFromInt64(1)},
-		RecordField{Name: "id", Value: NumberFromInt64(2)},
-	)
-	if err != nil { t.Fatal(err) }
+	// RecordValue rejects duplicate field names at construction, so assemble
+	// the malformed record directly, the same way the table duplicate-column
+	// test bypasses NewTable's schema validation.
+	value := Value{
+		kind: KindRecord,
+		record: []RecordField{
+			{Name: "id", Value: NumberFromInt64(1)},
+			{Name: "id", Value: NumberFromInt64(2)},
+		},
+	}
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	expected := semantic.Type{Kind: semantic.TypeRecord, Open: true, Fields: []semantic.TypeField{
 		{Name: "id", Type: number},
@@ -1566,11 +1579,15 @@ func TestValueMatchesTableTypeRejectsDuplicateActualColumns(t *testing.T) {
 }
 
 func TestTypeForValueRejectsDuplicateRecordFields(t *testing.T) {
-	value, err := RecordValue(
-		RecordField{Name: "id", Value: NumberFromInt64(1)},
-		RecordField{Name: "id", Value: NumberFromInt64(2)},
-	)
-	if err != nil { t.Fatal(err) }
+	// RecordValue rejects duplicate names at construction, so assemble the
+	// malformed record directly to exercise the inference duplicate check.
+	value := Value{
+		kind: KindRecord,
+		record: []RecordField{
+			{Name: "id", Value: NumberFromInt64(1)},
+			{Name: "id", Value: NumberFromInt64(2)},
+		},
+	}
 	if _, err := inferRuntimeValueType(value, NewEvaluationContext(), 0); err == nil || !strings.Contains(err.Error(), "duplicate field") {
 		t.Fatalf("expected duplicate record field error, got %v", err)
 	}
@@ -1664,7 +1681,7 @@ func TestTypeDescriptorRecordsAcceptExactDescriptorShape(t *testing.T) {
 	}
 	function := evalTypeLibrary(t, `Type.ForFunction([value = [Type = type number, Optional = true]], type text)`)
 	functionInfo, ok := function.TypeInfo()
-	if !ok || functionInfo.String() != "function(optional value: number) as text" {
+	if !ok || functionInfo.String() != "function(optional value: number?) as text" {
 		t.Fatalf("function descriptor result = %v", function)
 	}
 }
@@ -1703,7 +1720,7 @@ func TestTypeReflectionRoundTripsNestedRecordAndFunctionTypes(t *testing.T) {
 	if !ok {
 		t.Fatal("function round-trip did not return a type value")
 	}
-	wantFunction := "function(value: number, optional fallback: text) as logical"
+	wantFunction := "function(value: number, optional fallback: text?) as logical"
 	if got := functionInfo.String(); got != wantFunction {
 		t.Fatalf("function round-trip = %q, want %q", got, wantFunction)
 	}
@@ -1767,6 +1784,8 @@ func (it *p10481TypeCheckLifecycleIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *p10481TypeCheckLifecycleIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestValueMatchesTableTypeJoinsTraversalAndCloseErrors(t *testing.T) {
 	traversalFailure := errors.New("type-check source traversal failed")
@@ -1850,7 +1869,12 @@ func TestValueMatchesGeneratedListDoesNotDoubleChargeLengthPass(t *testing.T) {
 	}
 	list := Value{kind: KindList, listGenerator: generator}
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
-	ctx := NewEvaluationContextWithLimits(nil, 3, 1024)
+	// A generated list memoizes each item into its cache slice, and cache
+	// growth is charged against the byte budget. P10-482's regression only
+	// intends to prove the row budget is charged exactly once per item, so give
+	// the context enough headroom for the generator cache plus its growth
+	// reallocation.
+	ctx := NewEvaluationContextWithLimits(nil, 3, 4096)
 	matches, err := valueMatchesType(list, semantic.Type{Kind: semantic.TypeList, Item: &number}, ctx)
 	if err != nil || !matches {
 		t.Fatalf("generated list type check = (%v, %v), want true", matches, err)
@@ -2001,6 +2025,8 @@ func (it *p10487CancelDuringTableIterator) Close() error {
     it.closeCalls++
     return it.closeErr
 }
+
+func (it *p10487CancelDuringTableIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestValueMatchesTableTypeCancellationClosesActiveIterator(t *testing.T) {
     row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})

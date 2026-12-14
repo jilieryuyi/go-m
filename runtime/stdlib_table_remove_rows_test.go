@@ -18,7 +18,7 @@ func TestStandardLibraryTableRemoveRows(t *testing.T) {
 		{ `Table.ToRecords(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2]}), 9, 0))`, `{[id = 1], [id = 2]}` },
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}

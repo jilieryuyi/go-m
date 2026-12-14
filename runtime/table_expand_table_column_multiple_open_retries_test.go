@@ -27,6 +27,8 @@ func (it *p8195RetryIterator) Close() error {
 	return nil
 }
 
+func (it *p8195RetryIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandTableColumnRetainsOuterRowAcrossMultipleNestedOpenRetries(t *testing.T) {
 	openCalls := 0
 	nestedIterator := &p8195RetryIterator{
@@ -148,7 +150,7 @@ func TestExpandTableColumnCloseAfterNestedOpenFailureDoesNotReopenOrLeakOuter(t 
 	if openCalls != 1 {
 		t.Fatalf("nested open calls=%d, want 1; Close must not retry", openCalls)
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
-		t.Fatalf("Next after Close = (ok=%t, err=%v), want closed-iterator error", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after Close = (ok=%t, err=%v), want clean closed state", ok, err)
 	}
 }

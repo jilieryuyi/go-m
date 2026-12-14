@@ -185,7 +185,7 @@ func (store *FileJoinOrderAccuracyStore) AcquireLifecycleLock() (func() error, e
 				return nil
 			}, nil
 		}
-		if !errors.Is(err, os.ErrExist) {
+		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) {
 			return nil, fmt.Errorf("acquire Join accuracy lifecycle lock: %w", err)
 		}
 		if !time.Now().Before(deadline) {

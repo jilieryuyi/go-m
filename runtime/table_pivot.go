@@ -73,7 +73,10 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 		pivotType = cloneType(*valueColumnSchema.Type)
 	}
 	if pivotType.Kind != semantic.TypeAny && pivotType.Kind != semantic.TypeNull && pivotType.Kind != semantic.TypeNullable {
-		pivotType = semantic.Type{Kind: semantic.TypeNullable, Item: &pivotType}
+		// Build the wrapper from a detached copy: assigning a literal whose Item
+		// points at pivotType itself would make the type graph cyclic, and every
+		// structural walk over the column schema would then never terminate.
+		pivotType = semantic.NullableType(pivotType)
 	}
 	pivotTypeName := pivotType.String()
 	for _, name := range pivotNames {

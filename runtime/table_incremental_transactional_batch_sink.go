@@ -99,7 +99,7 @@ func (s *FileTableIncrementalTransactionalBatchSink) ApplyBatch(key string,token
 		if token>record.FencingToken{record.FencingToken=token;if err:=s.writeRecord(record);err!=nil{return TableIncrementalSinkBatchReceipt{},err}}
 		return sinkBatchReceipt(record,true),nil
 	}
-	if !os.IsNotExist(err){return TableIncrementalSinkBatchReceipt{},err}
+	if !errors.Is(err, os.ErrNotExist){return TableIncrementalSinkBatchReceipt{},err}
 	record:=tableIncrementalSinkBatchRecord{BatchKey:key,FencingToken:token,PayloadHash:hash,Writes:normalized}
 	if err:=s.writeRecord(record);err!=nil{return TableIncrementalSinkBatchReceipt{},err}
 	return sinkBatchReceipt(record,false),nil

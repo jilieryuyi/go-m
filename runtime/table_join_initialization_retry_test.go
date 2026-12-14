@@ -150,6 +150,8 @@ func (it *joinCloseErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *joinCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinCloseReleasesOwnedResourcesWhenProbeCloseFails(t *testing.T) {
 	closeErr := errors.New("probe iterator close failed")
 	owner := NewEvaluationContext()

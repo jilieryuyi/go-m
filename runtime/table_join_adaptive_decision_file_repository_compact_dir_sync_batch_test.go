@@ -20,9 +20,12 @@ func TestFileJoinAdaptiveDecisionAppendBatchRefreshesAfterCompactDirectorySyncFa
 	}
 
 	journal := &JoinAdaptiveDecisionJournal{}
-	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 3}
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 100}
 	now := time.Date(2026, 12, 11, 6, 0, 0, 0, time.UTC)
 	records := make([]JoinAdaptiveDecisionRecord, 7)
+	// The fixture needs a stable incumbent for every observation; a low win
+	// threshold would promote the candidate mid-fixture and invalidate the
+	// baseline passed by later iterations.
 	for i := range records {
 		base := outcomeTestReport("compact-dir-sync-base", fmt.Sprintf("base-%d", i), []int{0, 1, 2}, []uint64{100, 0})
 		candidate := outcomeTestReport("compact-dir-sync-candidate", fmt.Sprintf("candidate-%d", i), []int{2, 0, 1}, []uint64{80, 0})

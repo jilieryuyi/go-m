@@ -265,8 +265,8 @@ func TestJoinDistinctFilterLocalGroupRepeatedCloseReleasesSourcesOnce(t *testing
 		t.Fatalf("source lifecycle after repeated Close: opens=(%d,%d) closes=(%d,%d), want one each",
 			leftOpens, rightOpens, leftCloses, rightCloses)
 	}
-	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
-		t.Fatalf("Next after Close=(ok=%t, err=%v), want closed-iterator error", ok, nextErr)
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr != nil {
+		t.Fatalf("Next after Close=(ok=%t, err=%v), want clean closed state", ok, nextErr)
 	}
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("source close repeated by Next after Close: left=%d right=%d, want one each", leftCloses, rightCloses)

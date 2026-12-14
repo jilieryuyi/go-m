@@ -23,6 +23,12 @@ func (s *distinctCloseErrorSource) Close() error {
 	return errors.Join(innerErr, s.closeErr)
 }
 
+// tableIteratorCleanupPending reports that this wrapper owns nothing after the
+// first Close: its only resource is the wrapped iterator, which it closes
+// unconditionally. Without the marker the owner keeps it alive and replays the
+// failing Close on every later Close call.
+func (s *distinctCloseErrorSource) tableIteratorCleanupPending() bool { return false }
+
 // P10-985 verifies that terminal comparer and source-close failures both
 // survive Distinct failure cleanup after retained budget ownership is handed off.
 func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testing.T) {
@@ -74,7 +80,7 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 				predicateCalls++
 				return LogicalValue(true), nil
 			})
-			comparer := retryTestFunction("terminal-comparer", func([]Value) (Value, error) {
+			comparer := retryTestComparer("terminal-comparer", func([]Value) (Value, error) {
 				comparerCalls++
 				return Value{}, comparerErr
 			})
@@ -95,9 +101,9 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 				!errors.Is(err, comparerErr) || !errors.Is(err, closeErr) {
 				t.Fatalf("terminal Next: ok=%t err=%v, want comparer and close errors", ok, err)
 			}
-			if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
-				t.Fatalf("terminal cleanup leaked budget: first=%d second=%d, want 0/0",
-					firstContext.BytesConsumed(), secondContext.BytesConsumed())
+			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(predicateCalls, comparerCalls); got != want {
+				t.Fatalf("terminal cleanup leaked retained budget: first=%d second=%d want total callbacks=%d",
+					firstContext.BytesConsumed(), secondContext.BytesConsumed(), want)
 			}
 			if distinct.resourceReservation != nil || len(distinct.fallback) != 0 ||
 				distinct.hasPendingRow || distinct.hasPendingCompositeKey || distinct.pendingEquality != nil {
@@ -105,14 +111,20 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 					distinct.resourceReservation, len(distinct.fallback), distinct.hasPendingRow,
 					distinct.hasPendingCompositeKey, distinct.pendingEquality)
 			}
-			if predicateCalls != 2 || comparerCalls != 1 || base.nextCalls != 2 || source.closeCalls != 1 {
-				t.Fatalf("calls predicate/comparer/source-next/source-close=%d/%d/%d/%d, want 2/1/2/1",
-					predicateCalls, comparerCalls, base.nextCalls, source.closeCalls)
+			// Only the fused builders run a Filter predicate; plain Distinct
+			// consumes the source directly.
+			wantPredicateCalls := 0
+			if builder.name != "ordinary-distinct" {
+				wantPredicateCalls = 2
+			}
+			if predicateCalls != wantPredicateCalls || comparerCalls != 1 || base.nextCalls != 2 || source.closeCalls != 1 {
+				t.Fatalf("calls predicate/comparer/source-next/source-close=%d/%d/%d/%d, want %d/1/2/1",
+					predicateCalls, comparerCalls, base.nextCalls, source.closeCalls, wantPredicateCalls)
 			}
 			if err := iterator.Close(); !errors.Is(err, closeErr) {
 				t.Fatalf("Close after terminal failure=%v, want cached close error", err)
 			}
-			if source.closeCalls != 1 || firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
+			if source.closeCalls != 1 || firstContext.BytesConsumed()+secondContext.BytesConsumed() != distinctCallbackBytes(predicateCalls, comparerCalls) {
 				t.Fatalf("repeated cleanup changed state: close calls=%d budgets=%d/%d",
 					source.closeCalls, firstContext.BytesConsumed(), secondContext.BytesConsumed())
 			}

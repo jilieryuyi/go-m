@@ -107,6 +107,8 @@ func (it *removeRowsRetryIterator) Close() error {
 	return nil
 }
 
+func (it *removeRowsRetryIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestRemoveRowsLazyRetriesPrefixAndRemovalWindow(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
@@ -164,6 +166,8 @@ func (it *removeRowsCancelAfterReadIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *removeRowsCancelAfterReadIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestRemoveRowsLazyRetainsPrefixRowWhenSourceCancelsAfterRead(t *testing.T) {
 	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}

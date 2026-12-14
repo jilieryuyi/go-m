@@ -21,7 +21,7 @@ func TestTableCombinePreservesPerInputCellMetadataAcrossHeterogeneousSchemas(t *
 	}`)
 
 	want := `{[Source = "left"], [Source = "right"], [Source = "left"], [Source = "right"]}`
-	if got := value.String(); got != want {
+	if got := materializedDiagnostic(t, value); got != want {
 		t.Fatalf("combined cell metadata = %s, want %s", got, want)
 	}
 }
@@ -44,7 +44,7 @@ func TestTableCombineDoesNotBorrowMetadataFromSameNamedColumns(t *testing.T) {
 	}`)
 
 	want := `{[Owner = "left"], [Owner = "right"], 10, 20}`
-	if got := value.String(); got != want {
+	if got := materializedDiagnostic(t, value); got != want {
 		t.Fatalf("same-name source metadata = %s, want %s", got, want)
 	}
 }

@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"context"
@@ -38,13 +38,25 @@ func prepareInterruptedWALRotationV1(t *testing.T, phase ResourceRecoveryTaskCon
 	now := time.Now().UTC()
 	intent := ResourceRecoveryTaskConsumerWALRotationIntentV1{
 		Version: resourceRecoveryTaskConsumerWALRotationIntentVersionV1,
-		RotationID: "rotation-recovery-21", Phase: phase,
+		RotationID: "rotation-recovery-21",
 		SourceGeneration: manifest.Generation, TargetGeneration: manifest.Generation+1,
 		Sealed: sealed, NextActiveSegmentID: "active-23", NextActiveFileName: "active-23.wal",
 		ActiveCreationToken: token,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	// Prepared must be the first durable phase and phases may only advance one
+	// durable stage at a time, so an interrupted rotation is reproduced by
+	// replaying the protocol up to the phase under test.
+	for _, next := range []ResourceRecoveryTaskConsumerWALRotationPhaseV1{
+		ResourceRecoveryTaskConsumerWALRotationPreparedV1,
+		ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1,
+		ResourceRecoveryTaskConsumerWALRotationCommittedV1,
+	} {
+		intent.Phase = next
+		intent.UpdatedAt = now.Add(time.Duration(walRotationIntentPhaseRankV1(next)) * time.Second)
+		if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+		if next == phase { break }
+	}
 	if createReplacement {
 		if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
 		if err := persistWALActiveCreationOwnerV1(dir, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil { t.Fatal(err) }
@@ -132,6 +144,26 @@ func TestRecoverFileWALRotationV1DoesNotStealRotationLock(t *testing.T) {
 }
 
 
+// rewriteWALRotationIntentV1 replaces the durable intent with a mutated copy,
+// replaying the protocol from Prepared so phase ordering stays legal.
+func rewriteWALRotationIntentV1(t *testing.T, ctx context.Context, dir string, intent ResourceRecoveryTaskConsumerWALRotationIntentV1) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(dir, ".wal-rotation.intent.json")); err != nil { t.Fatal(err) }
+	target := intent.Phase
+	created := intent.CreatedAt
+	for _, next := range []ResourceRecoveryTaskConsumerWALRotationPhaseV1{
+		ResourceRecoveryTaskConsumerWALRotationPreparedV1,
+		ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1,
+		ResourceRecoveryTaskConsumerWALRotationCommittedV1,
+	} {
+		intent.Phase = next
+		intent.UpdatedAt = created.Add(time.Duration(walRotationIntentPhaseRankV1(next)) * time.Second)
+		if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+		if next == target { return }
+	}
+	t.Fatalf("cannot replay WAL rotation intent to unknown phase %q", target)
+}
+
 func commitWALRotationIntentForRetirementTest(t *testing.T, ctx context.Context, dir string, store *FileResourceRecoveryTaskConsumerWALManifestStoreV1, intent ResourceRecoveryTaskConsumerWALRotationIntentV1) {
 	t.Helper()
 	manifest, err := store.Load(ctx)
@@ -143,17 +175,25 @@ func commitWALRotationIntentForRetirementTest(t *testing.T, ctx context.Context,
 	next.ActiveFileName = intent.NextActiveFileName
 	next.ActiveFirstSequence = intent.Sealed.LastSequence+1
 	if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(dir, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil { t.Fatal(err) }
+	if err := persistWALActiveCreationOwnerV1(dir, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil { t.Fatal(err) }
 	if err := store.CompareAndSwap(ctx, manifest.Generation, next); err != nil { t.Fatal(err) }
+	// Retirement refuses to unlink a token-bearing intent that does not bind
+	// the exact source and target manifests, so re-seal the intent with them.
+	persisted, err := store.Load(ctx)
+	if err != nil { t.Fatal(err) }
+	intent.SourceManifestHash, err = WALManifestDigestV1(manifest)
+	if err != nil { t.Fatal(err) }
+	intent.TargetManifestHash, err = WALManifestDigestV1(persisted)
+	if err != nil { t.Fatal(err) }
 	intent.Phase = ResourceRecoveryTaskConsumerWALRotationCommittedV1
-	intent.UpdatedAt = time.Now().UTC()
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	rewriteWALRotationIntentV1(t, ctx, dir, intent)
 }
 
 func TestRetireCommittedWALRotationIntentV1RemovesOnlyProvenCommit(t *testing.T) {
 	ctx, dir, store, intent := prepareInterruptedWALRotationV1(t, ResourceRecoveryTaskConsumerWALRotationActiveCreatedV1, false)
 	commitWALRotationIntentForRetirementTest(t, ctx, dir, store, intent)
 	if err := RetireCommittedFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, store); err != nil { t.Fatal(err) }
-	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); !os.IsNotExist(err) {
+	if _, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("committed intent was not retired: %v", err)
 	}
 	// Retirement is idempotent after the journal entry has been removed.
@@ -760,10 +800,7 @@ func TestRecoverFileWALRotationV1RejectsSameGenerationSourceManifestRewrite(t *t
 	if err != nil { t.Fatal(err) }
 	intent.TargetManifestHash, err = WALManifestDigestV1(target)
 	if err != nil { t.Fatal(err) }
-	intent.UpdatedAt = intent.CreatedAt.Add(time.Second)
-	intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
-	if err := os.Remove(intentPath); err != nil { t.Fatal(err) }
-	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+	rewriteWALRotationIntentV1(t, ctx, dir, intent)
 
 	// Preserve the source generation while changing a valid manifest field.
 	// Generation-only recovery would accept this state and could publish over it.
@@ -791,7 +828,11 @@ func TestRecoverFileWALRotationV1PreservesFutureIntentTimestamp(t *testing.T) {
 	// Simulate a durable timestamp written by a host whose clock is ahead of
 	// the recovery host. Phase transitions must not move this timestamp back.
 	future := time.Now().UTC().Add(24 * time.Hour)
+	intent.Phase = ResourceRecoveryTaskConsumerWALRotationPreparedV1
 	intent.UpdatedAt = future
+	if err := os.Remove(filepath.Join(dir, ".wal-rotation.intent.json")); err != nil {
+		t.Fatal(err)
+	}
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil {
 		t.Fatal(err)
 	}
@@ -830,9 +871,7 @@ func TestRecoverFileWALRotationV1VerifiesReconstructedTargetDigestBeforeCAS(t *t
 			intent.TargetManifestHash, err = WALManifestDigestV1(target)
 			if err != nil { t.Fatal(err) }
 			if corruptTargetDigest { intent.TargetManifestHash[0] ^= 0xff }
-			intentPath := filepath.Join(dir, ".wal-rotation.intent.json")
-			if err := os.Remove(intentPath); err != nil { t.Fatal(err) }
-			if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err != nil { t.Fatal(err) }
+			rewriteWALRotationIntentV1(t, ctx, dir, intent)
 
 			got, recoverErr := RecoverFileResourceRecoveryTaskConsumerWALRotationV1(ctx, store, dir)
 			if corruptTargetDigest {

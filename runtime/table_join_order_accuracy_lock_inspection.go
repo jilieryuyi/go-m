@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,7 +52,7 @@ func InspectJoinOrderAccuracyLocks(snapshotPath string) (JoinOrderAccuracyLocksI
 func inspectJoinAccuracyLock(lockPath string) (JoinOrderAccuracyLockInspection, error) {
 	result := JoinOrderAccuracyLockInspection{Path: lockPath}
 	entries, err := os.ReadDir(lockPath)
-	if os.IsNotExist(err) {
+	if errors.Is(err, os.ErrNotExist) {
 		return result, nil
 	}
 	if err != nil {
@@ -68,7 +69,7 @@ func inspectJoinAccuracyLock(lockPath string) (JoinOrderAccuracyLockInspection, 
 				return result, readErr
 			}
 			result.OwnerToken = string(token)
-		} else if statErr != nil && !os.IsNotExist(statErr) {
+		} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return result, statErr
 		}
 	}

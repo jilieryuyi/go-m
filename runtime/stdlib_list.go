@@ -83,6 +83,11 @@ func standardListFunctions() []*NativeFunction {
 		stdlibFunction("List.Distinct", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listDistinctValue(a[0], ctx)
 		}),
+		stdlibFunctionWithOptional("List.Sort", []string{"list", "comparisonCriteria"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria := NullValue()
+			if len(a) > 1 { criteria = a[1] }
+			return listSortValue(a[0], criteria, ctx)
+		}),
 		stdlibFunction("List.RemoveNulls", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listRemoveNullsValue(a[0], ctx)
 		}),

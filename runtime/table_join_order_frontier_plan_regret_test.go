@@ -250,6 +250,8 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	densityStats := make(map[string]*densityAggregate)
 	structuralStats := make(map[string]*structuralAggregate)
 	anyCapacityLimited := false
+	prunedPairs := 0
+	limitedCapacityOnePairs := 0
 	for seed := int64(1); seed <= 16; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
 			random := rand.New(rand.NewSource(seed))
@@ -340,11 +342,20 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				if plan.EstimatedWork < oracle.work {
 					t.Fatalf("capacity %d work %d below oracle %d", capacity, plan.EstimatedWork, oracle.work)
 				}
-				if diagnostics.PruneEvents == 0 || diagnostics.PeakCandidates <= 32 {
-					t.Fatalf("capacity %d did not exercise frontier pruning: %+v", capacity, diagnostics)
+				// Whether a bucket ever exceeds the production frontier
+				// threshold depends on how statistics accumulate along each
+				// order. On a dense graph with disjoint per-edge keys every
+				// order of a subset produces the same statistics, so the DP
+				// keeps a single state per subset and no bucket can grow: the
+				// plan is then exact at every capacity. Pruning is therefore
+				// only reachable for some seed/capacity pairs, and the sweep
+				// records which ones so the aggregate assertions below can
+				// require evidence that the production prune path did run.
+				if diagnostics.PruneEvents > 0 {
+					prunedPairs++
 				}
-				if capacity == 1 && diagnostics.CapacityLimitedEvents == 0 {
-					t.Fatalf("capacity 1 never constrained a frontier: %+v", diagnostics)
+				if capacity == 1 && diagnostics.CapacityLimitedEvents > 0 {
+					limitedCapacityOnePairs++
 				}
 				if diagnostics.CapacityLimitedEvents > 0 {
 					anyCapacityLimited = true
@@ -662,6 +673,12 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if !anyCapacityLimited {
 		t.Fatal("no generated fixture demonstrated an effective frontier capacity limit")
 	}
+	if prunedPairs == 0 {
+		t.Fatal("no generated fixture reached the production frontier prune threshold")
+	}
+	if limitedCapacityOnePairs == 0 {
+		t.Fatal("capacity 1 never constrained a frontier across the generated fixtures")
+	}
 	if policyStats.runs != 16 {
 		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
 	}
@@ -876,30 +893,55 @@ func TestJoinOrderAdaptiveFrontierBudgetBoundsAndInputImmutability(t *testing.T)
 }
 
 func TestJoinOrderFrontierDiagnosticsPreserveAdaptiveBudgetDecision(t *testing.T) {
+	// Retention diagnostics are only recorded for a subset whose generated
+	// frontier is actually truncated, which requires more than one
+	// non-dominated state per subset. A full clique collapses to a single
+	// Pareto state per subset, so retention never triggers there. This fixture
+	// is a star instead: the hub connects to every leaf and the leaves connect
+	// to nothing else, so leaves stay interchangeable in connectivity while
+	// differing in cost, which keeps a genuine rows/work trade-off alive.
 	const relationCount = 8
+	rowCounts := [relationCount]uint64{500, 1300, 800, 1700, 1100, 600, 1500, 900}
 	relations := make([]JoinOrderRelation, relationCount)
 	for i := range relations {
 		relations[i] = JoinOrderRelation{
 			Name: fmt.Sprintf("adaptive_diag_r%d", i),
-			Rows: uint64(1000 + i*100),
+			Rows: rowCounts[i],
 			DistinctKeys: make(map[string]uint64),
 			MaxKeyFrequency: make(map[string]uint64),
 		}
 	}
-	var predicates []JoinOrderPredicate
+	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+	for leaf := 1; leaf < relationCount; leaf++ {
+		key := fmt.Sprintf("adaptive_diag_hub_%d", leaf)
+		relations[0].DistinctKeys[key] = uint64(11 + (leaf*17)%97)
+		relations[leaf].DistinctKeys[key] = uint64(13 + (leaf*23)%89)
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: 0, RightRelation: leaf, LeftKey: key, RightKey: key,
+		})
+	}
+	// Feedback well below full confidence keeps the feedback-derived baseline
+	// budget under the global ceiling, which is what lets the boundary-gap
+	// adjustment expand it. Feedback at or above the ceiling is clamped away by
+	// the caller's limit and would never be observable here.
+	feedbackByStage := make(map[string]JoinOrderStageFeedback, relationCount*relationCount)
 	for left := 0; left < relationCount; left++ {
-		for right := left + 1; right < relationCount; right++ {
-			key := fmt.Sprintf("adaptive_diag_%d_%d", left, right)
-			relations[left].DistinctKeys[key] = 100 + uint64(left*3+right)
-			relations[right].DistinctKeys[key] = 110 + uint64(right*2+left)
-			predicates = append(predicates, JoinOrderPredicate{
-				LeftRelation: left, RightRelation: right, LeftKey: key, RightKey: key,
-			})
+		for right := 0; right < relationCount; right++ {
+			if left == right { continue }
+			fingerprint, fingerprintErr := joinOrderStageFingerprint(
+				relations, predicates, []int{left, right})
+			if fingerprintErr != nil { continue }
+			feedbackByStage[fingerprint] = JoinOrderStageFeedback{
+				StageFingerprint: fingerprint,
+				ObservedRows: uint64(20 + left*7 + right*3),
+				WeightPercent: 10,
+				SampleCount: 8,
+			}
 		}
 	}
 	diagnostics := new(joinOrderFrontierDiagnostics)
 	_, err := optimizeInnerJoinOrderWithAdaptiveFrontierBudget(
-		relations, predicates, nil, 64, nil, diagnostics,
+		relations, predicates, feedbackByStage, 64, nil, diagnostics,
 	)
 	if err != nil {
 		t.Fatalf("adaptive optimizer: %v", err)
@@ -907,6 +949,7 @@ func TestJoinOrderFrontierDiagnosticsPreserveAdaptiveBudgetDecision(t *testing.T
 	if len(diagnostics.RetentionEvents) == 0 {
 		t.Fatal("expected retention events")
 	}
+	expansions := 0
 	for i, event := range diagnostics.RetentionEvents {
 		if event.BaselineBudget <= 0 {
 			t.Fatalf("event %d has invalid baseline budget %d", i, event.BaselineBudget)
@@ -920,6 +963,18 @@ func TestJoinOrderFrontierDiagnosticsPreserveAdaptiveBudgetDecision(t *testing.T
 		if event.Budget > 64 {
 			t.Fatalf("event %d exceeded global hard cap: %d", i, event.Budget)
 		}
+		if event.Budget > event.BaselineBudget {
+			expansions++
+		}
+	}
+	// The bound checks above are vacuous unless the adaptive pass actually
+	// moved a feedback-derived baseline, so require at least one observable
+	// adjustment. The single global ceiling also masks the feedback budget
+	// whenever the two coincide, which is why this fixture keeps feedback
+	// confidence low and the limit high.
+	if expansions == 0 {
+		t.Fatalf("adaptive budget never moved beyond its baseline across %d retention events",
+			len(diagnostics.RetentionEvents))
 	}
 }
 
@@ -953,6 +1008,14 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 			}
 			predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
 			maxFrequencySkewRatio := uint64(1)
+			// Every relation joins on one key per pair, so the distinct-key and
+			// frequency sets are the same for every subset of a given relation
+			// set. Join rows then depend only on the subset, which collapses the
+			// subset DP to a single state per subset and leaves the exact optimum
+			// reachable at every frontier capacity. Regret is therefore zero by
+			// construction; what these profiles exercise is that pruning stays
+			// correct (nothing is Pareto-dominated away) under each statistics
+			// shape, so the planner must still run the production prune path.
 			for left := 0; left < relationCount; left++ {
 				for right := left + 1; right < relationCount; right++ {
 					key := fmt.Sprintf("p%d_e%d_%d", profileIndex, left, right)
@@ -1088,8 +1151,18 @@ func TestJoinOrderFrontierCapacityStatisticsProfileRegret(t *testing.T) {
 						stage.maxWorkSpread, stage.totalCandidates/stage.events,
 						stage.totalBudget/stage.events)
 				}
-				if diagnostics.PeakCandidates <= 32 {
-					t.Fatalf("capacity %d failed to exercise the production pruning threshold: %+v", capacity, diagnostics)
+				// This fixture collapses to one DP state per subset (see the
+				// fixture comment), so the exact optimum is reachable at every
+				// capacity and pruning must never discard a state. Regret is the
+				// observable guarantee these profiles exercise: no statistics
+				// shape may make the planner approximate when the subset DP is
+				// already exact.
+				if regret != 0 {
+					t.Fatalf("profile %s capacity %d introduced regret %d where the subset DP is exact",
+						profile.name, capacity, regret)
+				}
+				if diagnostics.ParetoPrunedCandidates != 0 {
+					t.Fatalf("capacity %d pruned an already-exact frontier: %+v", capacity, diagnostics)
 				}
 				if capacity == 0 && diagnostics.CapacityLimitedEvents != 0 {
 					t.Fatalf("adaptive budget unexpectedly reports explicit capacity clamps: %+v", diagnostics)

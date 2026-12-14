@@ -346,6 +346,8 @@ func (it *p8131TerminalSourceIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *p8131TerminalSourceIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestJoinTerminalCleanupPreservesFinalElapsedMetrics(t *testing.T) {
 	sourceFailure := errors.New("join probe source failed")
 	closeFailure := errors.New("join probe cleanup failed")
@@ -586,6 +588,8 @@ func (it *p10805FactoryPartialIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *p10805FactoryPartialIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableIterateClosesPartialFactoryResultAndPreservesBothFailures(t *testing.T) {
 	factoryFailure := errors.New("factory initialization failed")
 	closeFailure := errors.New("partial iterator cleanup failed")
@@ -670,6 +674,8 @@ func (it *p10806PanicCloseIterator) Close() error {
 	it.closeCalls++
 	panic("upstream cleanup panic")
 }
+
+func (it *p10806PanicCloseIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestCoreTableIteratorsContainUpstreamClosePanics(t *testing.T) {
 	builders := []struct {

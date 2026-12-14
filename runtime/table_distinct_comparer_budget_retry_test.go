@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"errors"
@@ -42,6 +42,10 @@ func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t 
 	if id, _ := first.Field("id"); id.String() != "1" { t.Fatalf("first id=%s, want 1", id) }
 	retained := firstContext.BytesConsumed()
 	if retained <= 0 { t.Fatal("Distinct retained index did not reserve bytes") }
+	validationTotal := retained - (tableHashIndexBaseBytes + distinctFallbackEntryBytes)
+	if validationTotal <= 0 {
+		t.Fatalf("first context charge %d does not exceed the retained index reservation", retained)
+	}
 
 	// This context can accept the retained Distinct index, but has no room
 	// for the two temporary Value slots required by the comparer call.
@@ -50,16 +54,39 @@ func TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries(t 
 		t.Fatalf("limited Next: ok=%t err=%v, want callback argument budget failure", ok, err)
 	}
 	if comparerCalls != 0 { t.Fatalf("comparer calls after rejected argument admission=%d, want 0", comparerCalls) }
-	if firstContext.BytesConsumed() != 0 { t.Fatalf("old context retained %d bytes after transfer, want 0", firstContext.BytesConsumed()) }
-	if limited.BytesConsumed() != retained { t.Fatalf("limited context bytes=%d, want retained index balance %d", limited.BytesConsumed(), retained) }
+	// The handoff moves only the detachable index reservation. The old context
+	// keeps the row-normalization charges it accumulated, because those are
+	// cumulative vetted work rather than a refundable retained allocation.
+	if got := firstContext.BytesConsumed(); got != validationTotal {
+		t.Fatalf("old context retained %d bytes after transfer, want its %d normalization bytes", got, validationTotal)
+	}
+	adopted := limited.BytesConsumed()
+	// The limited context owns the transferred index reservation plus the
+	// comparer-argument charge it admitted before rejecting the call.
+	reservationMoved := tableHashIndexBaseBytes + distinctFallbackEntryBytes
+	if adopted <= reservationMoved {
+		t.Fatalf("limited context bytes=%d, want more than the transferred reservation %d", adopted, reservationMoved)
+	}
 
 	retryContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	last, ok, err := iterator.Next(retryContext)
 	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v, want final unique row", ok, err) }
 	if id, _ := last.Field("id"); id.String() != "2" { t.Fatalf("retry id=%s, want 2", id) }
 	if comparerCalls != 2 { t.Fatalf("comparer calls=%d, want exactly 2 (duplicate and unique candidate)", comparerCalls) }
-	if limited.BytesConsumed() != 0 { t.Fatalf("limited context retained %d bytes after successful transfer, want 0", limited.BytesConsumed()) }
+	// The retry moves the reservation off the limited context again; only its
+	// own row-normalization charge may remain.
+	if got := limited.BytesConsumed(); got != adopted-reservationMoved {
+		t.Fatalf("limited context retained %d bytes after successful transfer, want %d normalization bytes", got, adopted-reservationMoved)
+	}
 
+	beforeEOF := retryContext.BytesConsumed()
 	if _, ok, err := iterator.Next(retryContext); err != nil || ok { t.Fatalf("EOF Next: ok=%t err=%v, want clean EOF", ok, err) }
-	if got := retryContext.BytesConsumed(); got != 0 { t.Fatalf("retry context retained %d bytes after EOF, want 0", got) }
+	// EOF refunds the retained index reservation from its owning context while
+	// leaving the accumulated row-normalization charges untouched.
+	if got := retryContext.BytesConsumed(); got >= beforeEOF {
+		t.Fatalf("retry context retained %d bytes after EOF, want less than its %d pre-EOF balance", got, beforeEOF)
+	}
+	if got := firstContext.BytesConsumed(); got != validationTotal {
+		t.Fatalf("old context retained %d bytes after EOF, want %d normalization bytes", got, validationTotal)
+	}
 }

@@ -48,7 +48,7 @@ func TestStandardLibraryListTakeSkipRange(t *testing.T) {
 		{`List.Range({1, 2, 3, 4}, 4, 0)`, `{}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -386,7 +386,7 @@ func TestListFirstNAndLastNConditionOverloads(t *testing.T) {
 		{`List.LastN({}, each true)`, `{}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -450,7 +450,7 @@ func TestStandardLibraryListMaxNMinN(t *testing.T) {
 		{`List.MinN({true, false, true}, 2)`, `{false, true}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -479,7 +479,7 @@ func TestListMaxNMinNUseCustomComparisonCriteria(t *testing.T) {
 		{`List.MinN({"a", "bb", "ccc"}, 2, each Text.Length(_))`, `{"a", "bb"}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -599,7 +599,7 @@ func TestStandardLibraryListRemovalAndSkipOverloads(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.source, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})

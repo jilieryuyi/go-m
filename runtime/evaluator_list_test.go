@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestEvaluatorLazyListAndItemAccess(t *testing.T) {
@@ -20,6 +22,37 @@ func TestEvaluatorLazyListAndItemAccess(t *testing.T) {
 		if err != nil || got.String() != test.want {
 			t.Errorf("Evaluate(%q) = %v, %v; want %s", test.source, got, err, test.want)
 		}
+	}
+}
+
+func TestEvaluatorTableItemAccessReturnsRowRecord(t *testing.T) {
+	tests := []struct{ name, source, want string }{
+		{"materialized", `let t = Table.FromRecords({[id = 1], [id = 2]}) in t{1}`, "[id = 2]"},
+		{"lazy", `let t = Table.SelectRows(Table.FromRecords({[id = 1], [id = 2]}), each [id] > 0) in t{1}`, "[id = 2]"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := evalToString(t, test.source); got != test.want {
+				t.Fatalf("Evaluate(%q) = %s; want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestEvaluatorTableItemAccessRespectsBoundsAndOptionality(t *testing.T) {
+	program, diagnostics := parser.Parse(`let t = Table.FromRecords({[id = 1]}) in t{1}`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, environment); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("out-of-range table item error = %v", err)
+	}
+	if got := evalToString(t, `let t = Table.FromRecords({[id = 1]}) in t{5}?`); got != "null" {
+		t.Fatalf("optional out-of-range table item = %s; want null", got)
 	}
 }
 

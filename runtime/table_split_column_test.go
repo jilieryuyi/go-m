@@ -14,7 +14,7 @@ func TestStandardLibraryTableSplitColumn(t *testing.T) {
 		{ `Table.ToRows(Table.SplitColumn(Table.FromRows({{"""a,b"",c"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"first", "second"}))`, `{{"a,b", "c"}}` },
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}

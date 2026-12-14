@@ -25,6 +25,8 @@ func (it *expandListLifecycleIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *expandListLifecycleIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandListColumnReplaysExplicitCloseFailure(t *testing.T) {
 	closeErr := errors.New("expand-list source close failed")
 	inner := &expandListLifecycleIterator{closeErr: closeErr}
@@ -135,6 +137,8 @@ func (it *expandListFailureRowIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *expandListFailureRowIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow(t *testing.T) {
 	itemFailure := errors.New("generated list item failed")

@@ -15,7 +15,7 @@ func TestStandardLibraryTableFromListHandlesGeneratedLists(t *testing.T) {
 		{`Table.ToRows(Table.FromList({"a,b,c"}, null, {"first", "second"}, null, ExtraValues.Ignore))`, `{{"a", "b"}}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -38,7 +38,7 @@ func TestStandardLibraryTableRowsAndColumnsRoundTrip(t *testing.T) {
 		{ `Table.ToColumns(Table.FromRows({{1}, {2}}))`, `{{1, 2}}` },
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -60,7 +60,7 @@ func TestStandardLibraryTableRowColumnConversionsEmptyShapes(t *testing.T) {
 		{`Table.ToColumns(Table.FromColumns({{}, {}}))`, `{{}, {}}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -371,6 +371,11 @@ func (it *conversionErrorIterator) Close() error {
 	return it.closeErr
 }
 
+// tableIteratorCleanupPending reports that a failed Close leaves nothing to
+// retry: the double released every resource it owns, so the owning wrapper must
+// not replay Close on later attempts.
+func (it *conversionErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableEagerConversionsPreserveReadAndCloseErrors(t *testing.T) {
 	tests := []struct {
 		name string
@@ -501,7 +506,7 @@ func TestStandardLibraryTableFromColumnsRaggedOptionalColumnsConvertToNull(t *te
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})

@@ -26,6 +26,8 @@ func (it *cancelAtEOFJoinIterator) Next(ctx *EvaluationContext) (Value, bool, er
 
 func (it *cancelAtEOFJoinIterator) Close() error { return nil }
 
+func (it *cancelAtEOFJoinIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamRightSemiRetriesRightTailAfterCanceledProbeEOF(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()

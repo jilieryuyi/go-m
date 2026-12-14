@@ -21,6 +21,8 @@ func (it *p2004GroupCandidateSource) Close() error {
 	return nil
 }
 
+func (it *p2004GroupCandidateSource) tableIteratorCleanupPending() bool { return false }
+
 func TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1024)
 	retainedBytes, err := tableRetainedRowBytes(1)

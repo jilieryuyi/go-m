@@ -162,6 +162,8 @@ func (it *groupCloseErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *groupCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 
 type lifecycleGroupIterator struct {
 	rows []Value
@@ -185,6 +187,8 @@ func (it *lifecycleGroupIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *lifecycleGroupIterator) tableIteratorCleanupPending() bool { return false }
 
 type failingGroupAccumulator struct { addErr, resultErr error }
 func (a *failingGroupAccumulator) Add(Value, *EvaluationContext) error { return a.addErr }
@@ -598,6 +602,8 @@ func (it *closeErrorRowsIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *closeErrorRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 type cancelOnAddAccumulator struct {
 	cancel context.CancelFunc
 	added  bool
@@ -727,6 +733,8 @@ func (it *cancelOnEmptyEOFGroupsIterator) Next(*EvaluationContext) (Value, bool,
 }
 func (it *cancelOnEmptyEOFGroupsIterator) Close() error { it.closeCalls++; return nil }
 
+func (it *cancelOnEmptyEOFGroupsIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestGroupIncrementalRejectsSourceEOFThatCancelsContext(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	iterator := &cancelOnEmptyEOFGroupsIterator{cancel: cancel}
@@ -840,6 +848,8 @@ func (it *cancelOnGroupCloseIterator) Close() error {
 	it.cancel()
 	return nil
 }
+
+func (it *cancelOnGroupCloseIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestGroupIncrementalRejectsSourceCloseThatCancelsContext(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())

@@ -8,6 +8,8 @@ func (it *p8193CountingRowsIterator) Next(*EvaluationContext) (Value, bool, erro
 }
 func (it *p8193CountingRowsIterator) Close() error { if it.onClose!=nil { it.onClose(); it.onClose=nil }; return nil }
 
+func (it *p8193CountingRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 // P8-193 verifies that each traversal of a lazy ExpandTableColumn plan owns
 // fresh outer and nested cursors. An early Close must not poison later passes.
 func TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal(t *testing.T) {
@@ -39,9 +41,19 @@ func TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal(t *testin
 		t.Fatalf("NewLazyTable outer: %v", err)
 	}
 
-	expanded, err := outer.ExpandTableColumn(NewEvaluationContext(), "matches", []string{"payload"}, nil)
+	// The Go helper materializes eagerly; the M-level plan is the lazy form
+	// whose per-traversal cursor ownership this test exercises.
+	value, err := tableExpandTableColumn([]Value{
+		TableValue(outer),
+		TextValue("matches"),
+		ListValue(TextValue("payload")),
+	}, NewEvaluationContext())
 	if err != nil {
 		t.Fatalf("ExpandTableColumn: %v", err)
+	}
+	expanded, ok := value.Table()
+	if !ok {
+		t.Fatal("ExpandTableColumn produced a non-table result")
 	}
 	if outerOpens != 0 || nestedOpens != 0 {
 		t.Fatalf("planning opened sources: outer=%d nested=%d; want both zero", outerOpens, nestedOpens)

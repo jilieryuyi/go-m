@@ -76,7 +76,26 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			}
 		}
 		if !it.hasProjected {
-			projected, err := projectLazyRecord(it.pendingRow, it.names, it.names)
+			// Materialize one field at a time and keep the cursor: a later field
+			// that fails transiently must not replay the fields already computed
+			// for this row. Predicates observe the projected record, so the whole
+			// projection has to be complete before Filter runs.
+			if it.pendingProjectionFields == nil {
+				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+				it.projectionCursor = 0
+			}
+			for it.projectionCursor < len(it.names) {
+				name := it.names[it.projectionCursor]
+				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
+				if fieldErr != nil {
+					if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
+					return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: %w", fieldErr))
+				}
+				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+				it.projectionCursor++
+			}
+			projected, err := RecordValue(it.pendingProjectionFields...)
 			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasProjected = true
@@ -258,7 +277,24 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
 				it.pendingProjectCounted = true
 			}
-			projected, err := projectLazyRecord(it.pendingRow, it.names, it.names)
+			// Resume a partially materialized projection after a transient field
+			// failure instead of replaying fields that already succeeded.
+			if it.pendingProjectionFields == nil {
+				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+				it.projectionCursor = 0
+			}
+			for it.projectionCursor < len(it.names) {
+				name := it.names[it.projectionCursor]
+				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
+				if fieldErr != nil {
+					if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
+					return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: %w", fieldErr))
+				}
+				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+				it.projectionCursor++
+			}
+			projected, err := RecordValue(it.pendingProjectionFields...)
 			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasProjected = true

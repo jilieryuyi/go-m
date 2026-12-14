@@ -88,7 +88,7 @@ func TestJoinOrderStateSignatureEncodingCompatibility(t *testing.T) {
 		maxFrequency: map[string]uint64{"k": 4},
 		valueFrequency: map[string]map[string]uint64{"k": {"x": 2, "yy": 5}},
 	}
-	const want = "42|F1|1|H0|1:k=3/4;V1:k=1:x=2;2:yy=5;"
+	const want = "42|F1|H0|C0|E0|V0|1:k=3/4;V1:k=1:x=2;2:yy=5;"
 	if got := joinOrderStateSignature(state); got != want {
 		t.Fatalf("signature encoding changed: got %q want %q", got, want)
 	}
@@ -235,14 +235,18 @@ func TestMultiplyJoinOrderSkewProductMatchesBigIntOracle(t *testing.T) {
 	check := func(a, b, c uint64) {
 		t.Helper()
 		high, middle, low := multiplyJoinOrderSkewProduct128(a, b, c)
+		// The third argument is a 64-bit multiplier of the 128-bit product
+		// a:b, so the reference value is a*b*c rather than a*b*c carried in a
+		// plain uint64.
 		got := new(big.Int).SetUint64(high)
 		got.Lsh(got, 64)
 		got.Or(got, new(big.Int).SetUint64(middle))
 		got.Lsh(got, 64)
 		got.Or(got, new(big.Int).SetUint64(low))
-		want := new(big.Int).SetUint64(a)
-		want.Mul(want, new(big.Int).SetUint64(b))
-		want.Mul(want, new(big.Int).SetUint64(c))
+		product := new(big.Int).SetUint64(a)
+		product.Lsh(product, 64)
+		product.Or(product, new(big.Int).SetUint64(b))
+		want := product.Mul(product, new(big.Int).SetUint64(c))
 		if got.Cmp(want) != 0 {
 			t.Fatalf("multiply(%d, %d, %d) = %x:%x:%x, want %x",
 				a, b, c, high, middle, low, want)

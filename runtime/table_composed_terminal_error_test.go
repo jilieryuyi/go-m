@@ -22,6 +22,8 @@ func (it *p848TerminalErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *p848TerminalErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 // P8-48: permanent callback failures must retain their cause while cleanup
 // crosses Filter and Distinct wrappers. Retrying a terminal iterator must not
 // rerun user code or close the source a second time.

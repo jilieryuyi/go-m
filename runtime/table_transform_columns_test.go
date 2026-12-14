@@ -15,7 +15,7 @@ func TestStandardLibraryTableTransformColumnsMissingFieldModes(t *testing.T) {
 		{`Table.ToRows(Table.TransformColumns(Table.FromRows({{1}}, {"id"}), {{"id", each _ + 1, type number}}, each _ * 2))`, `{{2}}`},
 	}
 	for _, tc := range cases {
-		if got := evalWithStandardLibrary(t, tc.source).String(); got != tc.want { t.Errorf("%s = %s, want %s", tc.source, got, tc.want) }
+		if got := evalToString(t, tc.source); got != tc.want { t.Errorf("%s = %s, want %s", tc.source, got, tc.want) }
 	}
 }
 

@@ -35,16 +35,16 @@ func TestOptimizeInnerJoinOrderWithExecutionFeedbackChangesMatchingDPTransition(
 	predicates := []JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"a_id",RightKey:"b_id"}}
 	baseline, err := OptimizeInnerJoinOrder(relations,predicates)
 	if err != nil { t.Fatal(err) }
-	fingerprint, err := joinOrderStageFingerprint(relations,predicates,baseline.RelationOrder)
-	if err != nil { t.Fatal(err) }
-	adjusted, err := OptimizeInnerJoinOrderWithExecutionFeedback(relations,predicates,[]JoinOrderStageFeedback{{
-		StageFingerprint:fingerprint,SampleCount:5,ObservedRows:1000,WeightPercent:100,
-	}})
+	// Feedback that raises the estimate makes the un-fingerprinted order
+	// cheaper, so the optimizer would switch orders instead of exercising the
+	// matching transition. Cover both legal orders to keep the plan shape.
+	feedback := joinOrderFeedbackForAllOrders(t,relations,predicates,[][]int{{0,1},{1,0}},1000,100,5,time.Time{})
+	adjusted, err := OptimizeInnerJoinOrderWithExecutionFeedback(relations,predicates,feedback)
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(adjusted.RelationOrder,baseline.RelationOrder) { t.Fatalf("two-relation order changed: %v vs %v",adjusted.RelationOrder,baseline.RelationOrder) }
 	if adjusted.EstimatedRowsAfterStep[0] != 1000 { t.Fatalf("feedback rows=%v, want [1000]",adjusted.EstimatedRowsAfterStep) }
 	if adjusted.EstimatedWork <= baseline.EstimatedWork { t.Fatalf("feedback did not affect DP cost: baseline=%d adjusted=%d",baseline.EstimatedWork,adjusted.EstimatedWork) }
-	if !adjusted.UsedHeuristic { t.Fatal("feedback-adjusted plan should disclose heuristic input") }
+	if !adjusted.FeedbackApplied { t.Fatal("feedback-adjusted plan should disclose consumed execution feedback") }
 	if len(adjusted.CardinalityEvidenceAfterStep) != 1 ||
 		adjusted.CardinalityEvidenceAfterStep[0] != JoinCardinalityEvidenceFeedbackAdjusted {
 		t.Fatalf("feedback evidence lineage=%v, want [feedback-adjusted]", adjusted.CardinalityEvidenceAfterStep)
@@ -91,7 +91,8 @@ func TestJoinOrderStageFeedbackFromCalibrationRequiresMatchingPlanAndAcceptedSam
 	}
 	predicates:=[]JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"a",RightKey:"b"}}
 	plan,err:=OptimizeInnerJoinOrder(relations,predicates);if err!=nil{t.Fatal(err)}
-	calibration:=JoinExecutionCalibration{PlanID:"plan-id",SampleCount:3,ExecutionIDs:[]string{"e1","e2","e3"},MedianRowsAfterStep:[]uint64{30},MinRowsAfterStep:[]uint64{28},MaxRowsAfterStep:[]uint64{32},OldestObservedAt:time.Date(2026,12,7,12,0,0,0,time.UTC)}
+	oldest:=time.Date(2026,12,7,12,0,0,0,time.UTC)
+	calibration:=JoinExecutionCalibration{PlanID:"plan-id",SampleCount:3,ExecutionIDs:[]string{"e1","e2","e3"},MedianRowsAfterStep:[]uint64{30},MinRowsAfterStep:[]uint64{28},MaxRowsAfterStep:[]uint64{32},TimestampedSampleCount:3,OldestObservedAt:oldest,LatestObservedAt:oldest.Add(2*time.Minute)}
 	policy:=JoinExecutionCalibrationPolicy{MinSamples:2,MaxRelativeSpreadPercent:20}
 	app:=JoinExecutionCalibrationApplicationPolicy{MaxObservedWeightPercent:60,WeightSampleCap:3}
 	feedback,assessment,err:=JoinOrderStageFeedbackFromCalibration("plan-id",relations,predicates,plan,calibration,policy,app)
@@ -100,6 +101,7 @@ func TestJoinOrderStageFeedbackFromCalibrationRequiresMatchingPlanAndAcceptedSam
 	if !feedback[0].ObservedAt.Equal(calibration.OldestObservedAt){t.Fatalf("stage feedback must use oldest sample timestamp: %v",feedback[0].ObservedAt)}
 	if _,_,err:=JoinOrderStageFeedbackFromCalibration("wrong-plan",relations,predicates,plan,calibration,policy,app);err==nil{t.Fatal("expected plan identity mismatch")}
 	calibration.SampleCount=1;calibration.ExecutionIDs=calibration.ExecutionIDs[:1]
+	calibration.TimestampedSampleCount=0;calibration.OldestObservedAt=time.Time{};calibration.LatestObservedAt=time.Time{}
 	feedback,assessment,err=JoinOrderStageFeedbackFromCalibration("plan-id",relations,predicates,plan,calibration,policy,app)
 	if err!=nil{t.Fatal(err)}
 	if assessment.Accepted||len(feedback)!=0{t.Fatalf("rejected calibration produced stage feedback: %+v",feedback)}
@@ -136,16 +138,19 @@ func TestOptimizeInnerJoinOrderWithFreshFeedbackDecaysAndExpires(t *testing.T) {
 	}
 	predicates:=[]JoinOrderPredicate{{LeftRelation:0,RightRelation:1,LeftKey:"a",RightKey:"b"}}
 	baseline,err:=OptimizeInnerJoinOrder(relations,predicates);if err!=nil{t.Fatal(err)}
-	fingerprint,err:=joinOrderStageFingerprint(relations,predicates,baseline.RelationOrder);if err!=nil{t.Fatal(err)}
 	policy:=JoinOrderStageFeedbackPolicy{Now:now,MaxAge:10*time.Hour}
-	fresh:=JoinOrderStageFeedback{StageFingerprint:fingerprint,SampleCount:4,ObservedRows:1000,WeightPercent:100,ObservedAt:now.Add(-5*time.Hour)}
-	got,err:=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,[]JoinOrderStageFeedback{fresh},policy);if err!=nil{t.Fatal(err)}
+	// Both legal orders must be covered; otherwise the optimizer can consume
+	// the un-fingerprinted order and report no feedback effect at all.
+	fresh:=joinOrderFeedbackForAllOrders(t,relations,predicates,[][]int{{0,1},{1,0}},1000,100,4,now.Add(-5*time.Hour))
+	got,err:=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,fresh,policy);if err!=nil{t.Fatal(err)}
 	if got.EstimatedRowsAfterStep[0] != 505 {t.Fatalf("half-life linear decay rows=%d, want 505",got.EstimatedRowsAfterStep[0])}
-	expired:=fresh;expired.ObservedAt=now.Add(-10*time.Hour)
-	got,err=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,[]JoinOrderStageFeedback{expired},policy);if err!=nil{t.Fatal(err)}
+	expired:=make([]JoinOrderStageFeedback,0,len(fresh))
+	for _,item:=range fresh{item.ObservedAt=now.Add(-10*time.Hour);expired=append(expired,item)}
+	got,err=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,expired,policy);if err!=nil{t.Fatal(err)}
 	if !reflect.DeepEqual(got.EstimatedRowsAfterStep,baseline.EstimatedRowsAfterStep)||got.EstimatedWork!=baseline.EstimatedWork{t.Fatal("expired feedback affected optimizer")}
-	unknown:=fresh;unknown.ObservedAt=time.Time{}
-	got,err=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,[]JoinOrderStageFeedback{unknown},policy);if err!=nil{t.Fatal(err)}
+	unknown:=make([]JoinOrderStageFeedback,0,len(fresh))
+	for _,item:=range fresh{item.ObservedAt=time.Time{};unknown=append(unknown,item)}
+	got,err=OptimizeInnerJoinOrderWithFreshExecutionFeedback(relations,predicates,unknown,policy);if err!=nil{t.Fatal(err)}
 	if !reflect.DeepEqual(got.EstimatedRowsAfterStep,baseline.EstimatedRowsAfterStep){t.Fatal("unknown-time feedback affected optimizer")}
 }
 

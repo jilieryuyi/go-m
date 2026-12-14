@@ -27,6 +27,8 @@ func (it *expandListCancelBoundarySource) Close() error {
 	return nil
 }
 
+func (it *expandListCancelBoundarySource) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandListColumnRetainsSourceRowWhenReadCancelsConsumer(t *testing.T) {
 	row, err := RecordValue(RecordField{
 		Name:  "items",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -476,8 +477,12 @@ func TestResourceRecoverySchedulerCancelsQueuedTaskWhilePaused(t *testing.T) {
 func TestResourceRecoverySchedulerCancelsRunningTask(t *testing.T) {
 	manager := NewResourceManager()
 	started := make(chan struct{})
+	var cleanupCalls atomic.Int32
 	lease, _, err := manager.Acquire(context.Background(), "lifecycle", "cancel-running", func(context.Context) (any, func(context.Context) error, error) {
 		return "cancel-running", func(ctx context.Context) error {
+			// The initial release fails fast so the task becomes retryable; the
+			// scheduler's retry then blocks until CancelTask interrupts it.
+			if cleanupCalls.Add(1) == 1 { return errors.New("initial cleanup failure") }
 			select { case <-started: default: close(started) }
 			<-ctx.Done()
 			return ctx.Err()

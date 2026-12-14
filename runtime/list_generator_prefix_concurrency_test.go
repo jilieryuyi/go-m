@@ -66,12 +66,14 @@ func TestListGeneratorConcurrentPrefixDemandPublishesEachIndexOnce(t *testing.T)
 				registered++
 			}
 		}
-		if registered == callers {
+		// The caller that becomes the producer executes generator.next itself
+		// instead of waiting on it, so exactly one caller never registers.
+		if registered == callers-1 {
 			break
 		}
 		if time.Now().After(deadline) {
 			close(releaseProducer)
-			t.Fatalf("only %d/%d callers joined generator wait path", registered, callers)
+			t.Fatalf("only %d/%d callers joined generator wait path, want %d waiters", registered, callers, callers-1)
 		}
 		time.Sleep(time.Millisecond)
 	}

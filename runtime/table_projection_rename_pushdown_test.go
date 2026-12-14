@@ -28,9 +28,9 @@ func TestProjectionPushesThroughRenameAndSkipsUnselectedLazyFields(t *testing.T)
 	defer it.Close()
 	out, ok, err := it.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v)",ok,err) }
-	fields, ok := out.Fields()
-	if !ok || len(fields)!=2 || fields[0].Name!="body" || fields[1].Name!="id" {
-		t.Fatalf("projected fields = %#v, want [body id]",fields)
+	fields, fieldsErr := out.FieldsWithContext(NewEvaluationContext())
+	if fieldsErr != nil || len(fields)!=2 || fields[0].Name!="body" || fields[1].Name!="id" {
+		t.Fatalf("projected fields = %#v (err=%v), want [body id]",fields,fieldsErr)
 	}
 	if calls["id"]!=1 || calls["payload"]!=1 || calls["unused"]!=0 {
 		t.Fatalf("field evaluations = %#v, want id=1 payload=1 unused=0",calls)
@@ -64,9 +64,9 @@ func TestChainedRenamesCollapseBeforeProjection(t *testing.T) {
 	defer it.Close()
 	out, ok, err := it.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v)",ok,err) }
-	fields, ok := out.Fields()
-	if !ok || len(fields)!=2 || fields[0].Name!="content" || fields[1].Name!="id" {
-		t.Fatalf("projected fields = %#v, want [content id]",fields)
+	fields, fieldsErr := out.FieldsWithContext(NewEvaluationContext())
+	if fieldsErr != nil || len(fields)!=2 || fields[0].Name!="content" || fields[1].Name!="id" {
+		t.Fatalf("projected fields = %#v (err=%v), want [content id]",fields,fieldsErr)
 	}
 	if calls["id"]!=1 || calls["payload"]!=1 || calls["unused"]!=0 {
 		t.Fatalf("field evaluations = %#v, want id=1 payload=1 unused=0",calls)
@@ -101,9 +101,9 @@ func TestProjectionRenameProjectionCollapsesToOriginalSource(t *testing.T) {
 	defer it.Close()
 	out, ok, err := it.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v)",ok,err) }
-	fields, ok := out.Fields()
-	if !ok || len(fields)!=1 || fields[0].Name!="body" {
-		t.Fatalf("projected fields = %#v, want [body]",fields)
+	fields, fieldsErr := out.FieldsWithContext(NewEvaluationContext())
+	if fieldsErr != nil || len(fields)!=1 || fields[0].Name!="body" {
+		t.Fatalf("projected fields = %#v (err=%v), want [body]",fields,fieldsErr)
 	}
 	if calls["payload"]!=1 || calls["id"]!=0 || calls["unused"]!=0 {
 		t.Fatalf("field evaluations = %#v, want payload=1 id=0 unused=0",calls)
@@ -143,9 +143,9 @@ func TestLongMixedProjectionRenameChainResolvesOriginalField(t *testing.T) {
 	defer it.Close()
 	out, ok, err := it.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v)",ok,err) }
-	fields, ok := out.Fields()
-	if !ok || len(fields)!=1 || fields[0].Name!="content" {
-		t.Fatalf("projected fields = %#v, want [content]",fields)
+	fields, fieldsErr := out.FieldsWithContext(NewEvaluationContext())
+	if fieldsErr != nil || len(fields)!=1 || fields[0].Name!="content" {
+		t.Fatalf("projected fields = %#v (err=%v), want [content]",fields,fieldsErr)
 	}
 	if calls["payload"]!=1 || calls["id"]!=0 || calls["unused"]!=0 {
 		t.Fatalf("field evaluations = %#v, want payload=1 id=0 unused=0",calls)

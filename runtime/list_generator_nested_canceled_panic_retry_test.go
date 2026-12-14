@@ -11,7 +11,10 @@ import (
 type nestedGeneratorWaiterContext struct {
 	context.Context
 	registrations atomic.Int32
+	proxy afterFuncDoneProxy
 }
+
+func (c *nestedGeneratorWaiterContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *nestedGeneratorWaiterContext) AfterFunc(callback func()) func() bool {
 	c.registrations.Add(1)

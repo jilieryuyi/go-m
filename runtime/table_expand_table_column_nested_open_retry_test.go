@@ -25,6 +25,8 @@ func (it *p8194SingleRowIterator) Close() error {
 	return nil
 }
 
+func (it *p8194SingleRowIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandTableColumnRetriesTransientNestedIteratorOpenWithoutAdvancingOuter(t *testing.T) {
 	openCalls := 0
 	nestedIterator := &p8194SingleRowIterator{

@@ -363,7 +363,9 @@ func TestGenericConstraintSetRejectsRecursiveBounds(t *testing.T) {
 func TestGenericInferenceCacheCoalescesConcurrentSolves(t *testing.T) {
 	cache := NewGenericInferenceCache(8)
 	const workers = 24
-	started := make(chan struct{})
+	// Buffered so the leader's non-blocking signal is never dropped when the
+	// test goroutine has not reached the receive yet.
+	started := make(chan struct{}, 1)
 	release := make(chan struct{})
 	var solveMu sync.Mutex
 	solveCalls := 0

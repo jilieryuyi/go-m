@@ -7,8 +7,8 @@ import (
 
 func TestRecordCombineLastRecordWinsAndPreservesFirstFieldPosition(t *testing.T) {
 	got := evalWithStandardLibrary(t, `Record.Combine({[a = 1, b = 2], [b = 3, c = 4], [a = 5]})`)
-	if want := `[a = 5, b = 3, c = 4]`; got.String() != want {
-		t.Fatalf("Record.Combine = %s, want %s", got.String(), want)
+	if want, rendered := `[a = 5, b = 3, c = 4]`, materializedDiagnostic(t, got); rendered != want {
+		t.Fatalf("Record.Combine = %s, want %s", rendered, want)
 	}
 }
 

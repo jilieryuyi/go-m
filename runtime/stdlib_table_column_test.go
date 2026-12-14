@@ -123,6 +123,8 @@ func (it *columnCloseErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *columnCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 
 func TestTableColumnRetriesAfterRowBudgetFailure(t *testing.T) {
 	rows := []Value{

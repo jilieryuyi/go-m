@@ -13,7 +13,7 @@ func TestStandardLibraryTableReplaceValue(t *testing.T) {
 		{ `Table.ToRows(Table.ReplaceValue(Table.FromRows({{1, 2}}, {"a", "b"}), 1, 8, (current, old, new) => if current = old then new else current, {"a"}))`, `{{8, 2}}` },
 	}
 	for _, tc := range cases {
-		got := evalWithStandardLibrary(t, tc.source).String()
+		got := evalToString(t, tc.source)
 		if got != tc.want { t.Errorf("%s = %s, want %s", tc.source, got, tc.want) }
 	}
 }

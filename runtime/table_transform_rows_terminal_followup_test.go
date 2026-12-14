@@ -20,6 +20,8 @@ func (it *transformRowsReadCloseIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *transformRowsReadCloseIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTransformRowsCachesPermanentIteratorOpenFailure(t *testing.T) {
 	openErr := errors.New("source factory failed")
 	opens := 0

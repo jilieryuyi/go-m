@@ -17,6 +17,8 @@ func (it *joinProbeEOFOnlyIterator) Close() error {
 	return nil
 }
 
+func (it *joinProbeEOFOnlyIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinReleasesLookupIndexAtProbeEOFButRetainsTailBitmap(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 4096, 4096)
 	indexReservation := newRetainedByteReservation(ctx)

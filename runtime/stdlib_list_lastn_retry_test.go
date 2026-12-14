@@ -535,7 +535,7 @@ func TestListRangeDynamicBoundariesMatchFiniteLists(t *testing.T) {
 		{name: "exactEndWithCount", offset: 3, count: int64Pointer(2), want: []string{"40", "50"}},
 	}
 	var implementation ContextualNativeImplementation
-	for _, function := range listSliceFunctions() {
+	for _, function := range standardListFunctions() {
 		if function.Name == "List.Range" { implementation = function.Contextual; break }
 	}
 	if implementation == nil { t.Fatal("List.Range implementation not found") }

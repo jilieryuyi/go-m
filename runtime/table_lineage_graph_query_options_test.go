@@ -54,7 +54,7 @@ func TestSourcesDependingOnOutputsWithOptionsBoundsStateExpansion(t *testing.T) 
 		[]string{"out"},
 		TableLineageOutputSourcesOptions{MaxStates: 2, MaxPaths: 10, MaxPathSegments: 10},
 	)
-	if err == nil || !strings.Contains(err.Error(), "maximum state count 2") {
+	if err == nil || !strings.Contains(err.Error(), "maximum states (2)") {
 		t.Fatalf("expected bounded state expansion error, got %v", err)
 	}
 }
@@ -368,8 +368,8 @@ func TestWalkLineageStatesEnforcesStateBudget(t *testing.T) {
 		func(_ int, _ int, enqueue *lineageStateEnqueuer[int, int]) error { return enqueue.enqueue(1, 0) },
 		nil,
 	)
-	if err == nil || !strings.Contains(err.Error(), "maximum state count 1") {
-		t.Fatalf("state budget error = %v, want maximum state count error", err)
+	if err == nil || !strings.Contains(err.Error(), "maximum states (1)") {
+		t.Fatalf("state budget error = %v, want maximum states error", err)
 	}
 }
 
@@ -390,7 +390,9 @@ func TestWalkLineageStatesReusesWorkspaceWithoutLeakingVisitedStates(t *testing.
 		if err != nil { t.Fatalf("workspace run %d: %v", run, err) }
 	}
 	if visitCount != 4 { t.Fatalf("visited %d states across two runs, want 4", visitCount) }
-	if len(workspace.visited) != 2 || len(workspace.queue) != 2 {
+	// Every exit path drains the workspace, so a completed run must leave no
+	// queued payloads and no visited marks behind for the next root.
+	if len(workspace.visited) != 0 || len(workspace.queue) != 0 {
 		t.Fatalf("workspace retained unexpected state: visited=%d queue=%d", len(workspace.visited), len(workspace.queue))
 	}
 }

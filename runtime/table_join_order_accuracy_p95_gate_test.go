@@ -12,21 +12,7 @@ func TestAdaptiveJoinFeedbackRejectsHighP95DespiteLowMean(t *testing.T) {
 		{Name: "B", Rows: 10, DistinctKeys: map[string]uint64{"b": 10}},
 	}
 	predicates := []JoinOrderPredicate{{LeftRelation: 0, RightRelation: 1, LeftKey: "a", RightKey: "b"}}
-	baseline, err := OptimizeInnerJoinOrder(relations, predicates)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fingerprint, err := joinOrderStageFingerprint(relations, predicates, baseline.RelationOrder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	feedback := []JoinOrderStageFeedback{{
-		StageFingerprint: fingerprint,
-		SampleCount:      4,
-		ObservedRows:     1000,
-		WeightPercent:    100,
-		ObservedAt:       now,
-	}}
+	feedback := joinOrderFeedbackForAllOrders(t, relations, predicates, [][]int{{0, 1}, {1, 0}}, 1000, 100, 4, now)
 	freshness := JoinOrderStageFeedbackPolicy{Now: now, MaxAge: time.Hour}
 	policy := JoinOrderAdaptiveFeedbackPolicy{
 		MinAccuracySamples:                 3,
@@ -35,39 +21,39 @@ func TestAdaptiveJoinFeedbackRejectsHighP95DespiteLowMean(t *testing.T) {
 		MaxEstimatedWorkRegressionPercent: 10000,
 	}
 
-	accuracy := map[string]JoinOrderStageAccuracy{
-		fingerprint: {
+	rejected, err := OptimizeInnerJoinOrderWithAdaptiveFeedback(
+		relations, predicates, feedback,
+		joinOrderStageAccuracyForFeedback(feedback, JoinOrderStageAccuracy{
 			SampleCount:              4,
 			MeanAbsoluteErrorPercent: 10,
 			P50AbsoluteErrorPercent:  0,
 			P95AbsoluteErrorPercent:  90,
 			MaxAbsoluteErrorPercent:  90,
-		},
-	}
-	rejected, err := OptimizeInnerJoinOrderWithAdaptiveFeedback(
-		relations, predicates, feedback, accuracy, freshness, policy,
+		}),
+		freshness, policy,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rejected.UsedHeuristic {
+	if rejected.FeedbackApplied {
 		t.Fatal("high P95 error must reject feedback even when mean error is low")
 	}
 
-	accuracy[fingerprint] = JoinOrderStageAccuracy{
-		SampleCount:              4,
-		MeanAbsoluteErrorPercent: 10,
-		P50AbsoluteErrorPercent:  0,
-		P95AbsoluteErrorPercent:  79,
-		MaxAbsoluteErrorPercent:  90,
-	}
 	accepted, err := OptimizeInnerJoinOrderWithAdaptiveFeedback(
-		relations, predicates, feedback, accuracy, freshness, policy,
+		relations, predicates, feedback,
+		joinOrderStageAccuracyForFeedback(feedback, JoinOrderStageAccuracy{
+			SampleCount:              4,
+			MeanAbsoluteErrorPercent: 10,
+			P50AbsoluteErrorPercent:  0,
+			P95AbsoluteErrorPercent:  79,
+			MaxAbsoluteErrorPercent:  90,
+		}),
+		freshness, policy,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !accepted.UsedHeuristic {
+	if !accepted.FeedbackApplied {
 		t.Fatal("P95 below the configured threshold should permit feedback")
 	}
 }

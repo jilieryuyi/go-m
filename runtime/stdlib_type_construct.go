@@ -162,7 +162,10 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	case KindType:
 		return semantic.Type{Kind: semantic.TypePrimitive, Name: "type"}, nil
 	case KindFunction:
-		return semantic.Type{Kind: semantic.TypeFunction}, nil
+		// P10-2075 expects opaque callables to infer as the kind-only
+		// `function` primitive. A structural function signature would have to
+		// invent parameter names and domains the value never declared.
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}, nil
 	case KindError:
 		return semantic.AnyType(), nil
 	case KindList:

@@ -21,6 +21,8 @@ func (it *p10993JoinFilterGroupSource) Next(*EvaluationContext) (Value, bool, er
 }
 func (it *p10993JoinFilterGroupSource) Close() error { it.closeCalls++; return nil }
 
+func (it *p10993JoinFilterGroupSource) tableIteratorCleanupPending() bool { return false }
+
 func TestJoinFilterGroupCancellationHandsOffPendingAcceptedRow(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	source := &p10993JoinFilterGroupSource{rows: []Value{

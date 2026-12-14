@@ -44,7 +44,7 @@ func TestTransformColumnsMetadataFollowsReturnedValues(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := evalWithStandardLibrary(t, test.source).String()
+			got := evalToString(t, test.source)
 			if got != test.want {
 				t.Fatalf("result = %s, want %s", got, test.want)
 			}
@@ -58,7 +58,7 @@ func TestAddColumnGeneratedValueMetadataSurvivesTableMaterialization(t *testing.
 		result = Table.AddColumn(source, "Generated", each Value.ReplaceMetadata([ID] + 1, [Origin = "generator"])),
 		row = Table.ToRecords(result){0}
 	in Value.Metadata(row[Generated])`)
-	if got, want := value.String(), `[Origin = "generator"]`; got != want {
+	if got, want := materializedDiagnostic(t, value), `[Origin = "generator"]`; got != want {
 		t.Fatalf("generated metadata = %s, want %s", got, want)
 	}
 }
@@ -81,7 +81,7 @@ func TestAddColumnMetadataIsStableAcrossIndependentTraversals(t *testing.T) {
 	}`)
 
 	want := `{[Origin = "source"], [Origin = "generated"], [Origin = "source"], [Origin = "generated"]}`
-	if got := value.String(); got != want {
+	if got := materializedDiagnostic(t, value); got != want {
 		t.Fatalf("AddColumn metadata across traversals = %s, want %s", got, want)
 	}
 }
@@ -103,7 +103,7 @@ func TestTransformColumnsDefaultTransformationPreservesReturnedMetadata(t *testi
 		Table.ToRows(result)
 	}`)
 	want := `{[Origin = "default"], [Origin = "default"], {{11, 12}}}`
-	if got := value.String(); got != want {
+	if got := materializedDiagnostic(t, value); got != want {
 		t.Fatalf("default transformation metadata = %s, want %s", got, want)
 	}
 }
@@ -123,7 +123,7 @@ func TestTransformColumnsUseNullCallbackMetadataIsDistinctFromSiblingMetadata(t 
 		row[Generated]
 	}`)
 	want := `{[Origin = "source"], [Origin = "missing-field-callback"], 1}`
-	if got := value.String(); got != want {
+	if got := materializedDiagnostic(t, value); got != want {
 		t.Fatalf("UseNull callback metadata = %s, want %s", got, want)
 	}
 }

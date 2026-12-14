@@ -26,6 +26,8 @@ func (it *recordFromTableLifecycleIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *recordFromTableLifecycleIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestRecordFromTableFailureRollsBackAllOutputReservations(t *testing.T) {
 	first := mustRecord(t,
 		RecordField{Name: "Name", Value: TextValue("first")},

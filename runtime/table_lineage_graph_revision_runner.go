@@ -38,6 +38,11 @@ func RunTableLineageGraphRevision(
 	if executionContext == "" {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be empty")
 	}
+	// A revision run must have something to execute: an empty final snapshot
+	// carries no outputs, so planning it would silently succeed with no work.
+	if len(after.Roots) == 0 || len(after.Nodes) == 0 {
+		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("lineage revision run requires a non-empty final graph")
+	}
 	revisionWriter, ok := cache.(TableLineageResultCacheRevisionWriter)
 	if !ok {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("lineage result cache does not support revision generation fencing")

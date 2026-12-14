@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
@@ -31,8 +32,10 @@ func TestEvaluatorRecordDoesNotForceUnselectedFields(t *testing.T) {
 }
 
 func TestEvaluatorRecordDuplicateFields(t *testing.T) {
-	_, err := evaluateSource(t, "[a = 1, a = 2]")
-	if err == nil { t.Fatal("duplicate record fields unexpectedly succeeded") }
+	// Duplicate field names are a static error, so the parser reports them and
+	// evaluation never starts.
+	_, diagnostics := parser.Parse("[a = 1, a = 2]")
+	if len(diagnostics) == 0 { t.Fatal("duplicate record fields unexpectedly parsed") }
 }
 
 func TestLazyRecordMaterialization(t *testing.T) {
@@ -247,3 +250,5 @@ func (it *testEqualityTableIterator) Next(context *EvaluationContext) (Value, bo
 	return Value{}, false, nil
 }
 func (it *testEqualityTableIterator) Close() error { return nil }
+
+func (it *testEqualityTableIterator) tableIteratorCleanupPending() bool { return false }

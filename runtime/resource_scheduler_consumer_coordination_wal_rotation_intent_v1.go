@@ -295,7 +295,7 @@ func clearCommittedFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1(
 	if err := ctx.Err(); err != nil { return err }
 	if ops.remove == nil || ops.openDir == nil { return fmt.Errorf("WAL rotation intent clear file operations are not fully configured") }
 	path := filepath.Join(directory, ".wal-rotation.intent.json")
-	if err := ops.remove(path); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
+	if err := ops.remove(path); err != nil && !errors.Is(err, os.ErrNotExist) { return fmt.Errorf("remove committed WAL rotation intent: %w", err) }
 	// Once unlink succeeds, any later failure means the directory entry's
 	// crash durability is unknown. Report that distinct state so callers do
 	// not mistake an absent path for a durably completed retirement.

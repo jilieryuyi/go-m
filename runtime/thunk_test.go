@@ -3,11 +3,43 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+// afterFuncDoneProxy supplies a Done channel that is distinct from the
+// embedded parent's own channel. context.AfterFunc first tries parentCancelCtx,
+// which compares the parent's Done channel by identity and returns before
+// reaching the afterFuncer branch; a distinct proxy channel defeats that fast
+// path so a context double's AfterFunc method is really consulted.
+type afterFuncDoneProxy struct {
+	init   sync.Once
+	closed sync.Once
+	done   chan struct{}
+}
+
+func (p *afterFuncDoneProxy) channel(parent context.Context) <-chan struct{} {
+	p.init.Do(func() {
+		p.done = make(chan struct{})
+		if parent == nil {
+			p.close()
+			return
+		}
+		stop := context.AfterFunc(parent, p.close)
+		// A parent that was already canceled may still lose the race to stop();
+		// close here only when stop reports the callback never ran, so exactly
+		// one closer wins even when the parent's Err is already non-nil.
+		if parent.Err() != nil && stop() {
+			p.close()
+		}
+	})
+	return p.done
+}
+
+func (p *afterFuncDoneProxy) close() { p.closed.Do(func() { close(p.done) }) }
 
 // afterFuncObservedContext signals when a Force caller has registered the
 // cancellation wake-up used while waiting for another goroutine's evaluation.
@@ -15,7 +47,14 @@ type afterFuncObservedContext struct {
 	context.Context
 	registered chan struct{}
 	once       sync.Once
+	proxy      afterFuncDoneProxy
 }
+
+func newAfterFuncObservedContext(parent context.Context) *afterFuncObservedContext {
+	return &afterFuncObservedContext{Context: parent, registered: make(chan struct{})}
+}
+
+func (c *afterFuncObservedContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *afterFuncObservedContext) AfterFunc(callback func()) func() bool {
 	stop := context.AfterFunc(c.Context, callback)
@@ -136,6 +175,10 @@ func TestThunkRetriesContextScopedFailures(t *testing.T) {
 		name string
 		firstContext func() *EvaluationContext
 		charge func(*EvaluationContext) error
+		// canceledOwner marks the case whose host context is already canceled.
+		// Force rejects that context before it reaches the evaluator, so the
+		// restricted attempt runs no evaluator call at all.
+		canceledOwner bool
 	}{
 		{
 			name: "byte budget",
@@ -176,6 +219,7 @@ func TestThunkRetriesContextScopedFailures(t *testing.T) {
 				return NewEvaluationContextWithContext(host)
 			},
 			charge: func(ctx *EvaluationContext) error { return ctx.HostContext().Err() },
+			canceledOwner: true,
 		},
 	}
 	for _, test := range tests {
@@ -203,13 +247,19 @@ func TestThunkRetriesContextScopedFailures(t *testing.T) {
 			if err != nil || value.String() != "42" {
 				t.Fatalf("retry Force() = %v, %v; want 42", value, err)
 			}
-			if got := atomic.LoadInt32(&calls); got != 2 {
-				t.Fatalf("evaluator calls = %d, want 2", got)
+			wantCalls := int32(2)
+			if test.canceledOwner {
+				// The already-canceled host context short-circuits Force before
+				// it invokes the evaluator, so only the retry ran one.
+				wantCalls = 1
+			}
+			if got := atomic.LoadInt32(&calls); got != wantCalls {
+				t.Fatalf("evaluator calls = %d, want %d", got, wantCalls)
 			}
 			// Successful retry is memoized normally.
 			if _, err := thunk.Force(nil); err != nil { t.Fatal(err) }
-			if got := atomic.LoadInt32(&calls); got != 2 {
-				t.Fatalf("memoized evaluator calls = %d, want 2", got)
+			if got := atomic.LoadInt32(&calls); got != wantCalls {
+				t.Fatalf("memoized evaluator calls = %d, want %d", got, wantCalls)
 			}
 		})
 	}
@@ -236,7 +286,7 @@ func TestThunkConcurrentWaitHonorsCallerCancellation(t *testing.T) {
 	<-started
 
 	host, cancel := context.WithCancel(context.Background())
-	observedHost := &afterFuncObservedContext{Context: host, registered: make(chan struct{})}
+	observedHost := newAfterFuncObservedContext(host)
 	waiterContext := NewEvaluationContextWithContext(observedHost)
 	waiterResult := make(chan error, 1)
 	go func() {
@@ -678,6 +728,10 @@ func TestThunkStateTransitionMatrix(t *testing.T) {
 	tests := []struct {
 		name       string
 		firstErr   error
+		// panicMessage marks the case whose evaluator panics. Force publishes
+		// the recovered value as a permanent error rather than the sentinel
+		// itself, so the expectation is matched by message.
+		panicMessage string
 		firstState thunkState
 		firstCalls int32
 		retry      bool
@@ -686,7 +740,7 @@ func TestThunkStateTransitionMatrix(t *testing.T) {
 	}{
 		{name: "success is memoized", firstState: thunkEvaluated, firstCalls: 1, finalState: thunkEvaluated, finalCalls: 1},
 		{name: "permanent error is memoized", firstErr: permanentErr, firstState: thunkFailed, firstCalls: 1, finalState: thunkFailed, finalCalls: 1},
-		{name: "panic becomes permanent error", firstState: thunkFailed, firstCalls: 1, finalState: thunkFailed, finalCalls: 1},
+		{name: "panic becomes permanent error", panicMessage: "matrix panic", firstState: thunkFailed, firstCalls: 1, finalState: thunkFailed, finalCalls: 1},
 		{name: "transient error returns to pending then succeeds", firstErr: ErrEvaluationByteLimit, firstState: thunkPending, firstCalls: 1, retry: true, finalState: thunkEvaluated, finalCalls: 2},
 	}
 	for _, test := range tests {
@@ -715,10 +769,16 @@ func TestThunkStateTransitionMatrix(t *testing.T) {
 				t.Fatalf("initial state = %v, want pending", thunk.state)
 			}
 			_, err := thunk.Force(NewEvaluationContext())
-			if test.firstErr != nil && !errors.Is(err, test.firstErr) {
+			// A thunk evaluator panic is published as a permanent error wrapping
+			// the recovered value, so the expected error is matched by content.
+			if test.panicMessage != "" {
+				if err == nil || !strings.Contains(err.Error(), test.panicMessage) {
+					t.Fatalf("first error = %v, want one mentioning %q", err, test.panicMessage)
+				}
+			} else if test.firstErr != nil && !errors.Is(err, test.firstErr) {
 				t.Fatalf("first error = %v, want %v", err, test.firstErr)
 			}
-			if test.firstErr == nil && err != nil {
+			if test.firstErr == nil && test.panicMessage == "" && err != nil {
 				t.Fatalf("first Force error = %v", err)
 			}
 			thunk.mu.Lock()
@@ -737,7 +797,7 @@ func TestThunkStateTransitionMatrix(t *testing.T) {
 				}
 			} else {
 				_, repeatedErr := thunk.Force(NewEvaluationContext())
-				if test.firstErr != nil && repeatedErr != err {
+				if (test.firstErr != nil || test.panicMessage != "") && repeatedErr != err {
 					t.Fatalf("repeated error = %v, want identical memoized error %v", repeatedErr, err)
 				}
 			}

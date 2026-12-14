@@ -23,7 +23,7 @@ func TestStandardLibraryTablePivot(t *testing.T) {
 		"value"
 	))`
 	want := `{[key = "x", a = 1, b = null, c = 3], [key = "y", a = 2, b = 4, c = null]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("pivot = %s, want %s", got, want)
 	}
 }
@@ -43,7 +43,7 @@ func TestStandardLibraryTablePivotAggregatesDuplicateCells(t *testing.T) {
 		List.Max
 	))`
 	want := `{[key = "x", a = 1, b = null, c = 5], [key = "y", a = 2, b = 4, c = null]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("aggregated pivot = %s, want %s", got, want)
 	}
 }
@@ -56,7 +56,7 @@ func TestStandardLibraryTablePivotWithoutKeyColumns(t *testing.T) {
 		"value"
 	))`
 	want := `{[a = 1, b = 2]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("keyless pivot = %s, want %s", got, want)
 	}
 }
@@ -98,14 +98,14 @@ func TestTablePivotPreservesSourceAndPlan(t *testing.T) {
 
 func TestStandardLibraryTablePivotPreservesAggregationEncounterOrder(t *testing.T) {
 	last := `Table.ToRecords(Table.Pivot(Table.FromRecords({[key = "x", attribute = "a", value = 10], [key = "x", attribute = "a", value = 20], [key = "x", attribute = "a", value = 30]}), {"a"}, "attribute", "value", List.Last))`
-	if got, want := evalWithStandardLibrary(t, last).String(), `{[key = "x", a = 30]}`; got != want { t.Fatalf("List.Last aggregation = %s, want %s", got, want) }
+	if got, want := evalToString(t, last), `{[key = "x", a = 30]}`; got != want { t.Fatalf("List.Last aggregation = %s, want %s", got, want) }
 	first := `Table.ToRecords(Table.Pivot(Table.FromRecords({[key = "x", attribute = "a", value = 10], [key = "x", attribute = "a", value = 20], [key = "x", attribute = "a", value = 30]}), {"a"}, "attribute", "value", List.First))`
-	if got, want := evalWithStandardLibrary(t, first).String(), `{[key = "x", a = 10]}`; got != want { t.Fatalf("List.First aggregation = %s, want %s", got, want) }
+	if got, want := evalToString(t, first), `{[key = "x", a = 10]}`; got != want { t.Fatalf("List.First aggregation = %s, want %s", got, want) }
 }
 
 func TestStandardLibraryTablePivotKeepsNullCellValues(t *testing.T) {
 	source := `Table.ToRecords(Table.Pivot(Table.FromRecords({[key = "x", attribute = "a", value = null], [key = "x", attribute = "b", value = 2]}), {"a", "b"}, "attribute", "value"))`
-	if got, want := evalWithStandardLibrary(t, source).String(), `{[key = "x", a = null, b = 2]}`; got != want { t.Fatalf("pivot with null cell = %s, want %s", got, want) }
+	if got, want := evalToString(t, source), `{[key = "x", a = null, b = 2]}`; got != want { t.Fatalf("pivot with null cell = %s, want %s", got, want) }
 }
 
 func TestStandardLibraryTablePivotRejectsNonTextAttributeAndNullAttribute(t *testing.T) {

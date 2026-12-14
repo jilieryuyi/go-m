@@ -284,9 +284,12 @@ type TableLineageGraphIndex struct {
  initialized bool
 }
 
-// NewTableLineageGraphIndex validates and indexes a table lineage graph.
+// NewTableLineageGraphIndex validates and indexes a table lineage graph. Only
+// referential integrity is required: incremental patches leave nodes briefly
+// unrooted and re-point roots at columns other than the one they name, both of
+// which are legal intermediate states for a query structure.
 func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex, error) {
- if err := graph.Validate(); err != nil { return nil, err }
+ if _, err := graph.validateStructure(); err != nil { return nil, err }
  snapshot := cloneTableLineageGraph(graph)
  index := &TableLineageGraphIndex{
   graph:snapshot,
@@ -445,7 +448,7 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	if len(changes.RemovedNodeIDs) > 0 && len(changes.AddedNodes) == 0 &&
 		len(changes.UpdatedNodes) == 0 && len(changes.AddedEdges)+len(changes.RemovedEdges) > 0 &&
 		changes.Roots == nil {
-		if err := candidate.Validate(); err != nil { return nil, err }
+		if _, err := candidate.validateStructure(); err != nil { return nil, err }
 		removedGraph := cloneTableLineageGraph(i.graph)
 		removedSet := make(map[string]struct{}, len(changes.RemovedNodeIDs))
 		for _, id := range changes.RemovedNodeIDs { removedSet[id] = struct{}{} }
@@ -468,12 +471,12 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		removedGraph.Roots = filteredRoots
 		intermediate, err := i.reindexRemovedNodes(removedGraph, changes.RemovedNodeIDs)
 		if err != nil { return nil, err }
-		return intermediate.reindexEdges(candidate, changes), nil
+		return intermediate.reindexEdges(candidate, changes).canonicalTopology(), nil
 	}
 	if len(changes.RemovedNodeIDs) > 0 && len(changes.AddedNodes) == 0 &&
 		len(changes.UpdatedNodes) == 0 && len(changes.AddedEdges) == 0 &&
 		len(changes.RemovedEdges) == 0 {
-		if err := candidate.Validate(); err != nil { return nil, err }
+		if _, err := candidate.validateStructure(); err != nil { return nil, err }
 		if next, ok := i.reindexRemovedIsolatedTailNodes(candidate, changes.RemovedNodeIDs); ok {
 			return next, nil
 		}
@@ -486,7 +489,7 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	}
 	if len(changes.AddedNodes) > 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.UpdatedNodes) == 0 && len(changes.RemovedEdges) == 0 {
-		if err := candidate.Validate(); err != nil { return nil, err }
+		if _, err := candidate.validateStructure(); err != nil { return nil, err }
 		// First extend the stable node-position space without connectivity,
 		// then compose the existing edge-only copy-on-write patcher.
 		nodeOnly := TableLineageGraph{
@@ -494,7 +497,7 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 			Nodes: cloneTableLineageGraph(candidate).Nodes,
 			Edges: cloneTableLineageGraph(i.graph).Edges,
 		}
-		if err := nodeOnly.Validate(); err != nil { return nil, err }
+		if _, err := nodeOnly.validateStructure(); err != nil { return nil, err }
 		appended := i.reindexAppendedNodes(nodeOnly, changes.AddedNodes)
 		if len(changes.AddedEdges) == 0 {
 			return appended, nil
@@ -504,19 +507,19 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.AddedEdges) == 0 && len(changes.RemovedEdges) == 0 &&
 		len(changes.UpdatedNodes) == 0 && changes.Roots != nil {
-		if err := candidate.Validate(); err != nil { return nil, err }
+		if _, err := candidate.validateStructure(); err != nil { return nil, err }
 		return i.reindexRoots(candidate), nil
 	}
 	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.AddedEdges) == 0 && len(changes.RemovedEdges) == 0 &&
 		changes.Roots == nil {
-		if err := candidate.Validate(); err != nil { return nil, err }
+		if _, err := candidate.validateStructure(); err != nil { return nil, err }
 		return i.reindexNodeMetadata(candidate), nil
 	}
 	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
 		(len(changes.AddedEdges) > 0 || len(changes.RemovedEdges) > 0) &&
 		changes.Roots == nil && len(changes.UpdatedNodes) == 0 {
-		if err := candidate.Validate(); err != nil { return nil, err }
+		if _, err := candidate.validateStructure(); err != nil { return nil, err }
 		return i.reindexEdges(candidate, changes), nil
 	}
 	rebuilt, err := NewTableLineageGraphIndex(candidate)
@@ -757,15 +760,14 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 
 	topological := i.topological
 	topologicalRanks := i.topologicalRanks
-	if !canReuseTableLineageTopologicalOrder(i.topologicalRanks, changes.AddedEdges, i.positions) {
-		var repaired bool
-		topological, topologicalRanks, repaired = repairTableLineageTopologicalOrder(
-			i.topological, i.topologicalRanks, changes.AddedEdges, snapshot.Nodes, forward, reverse, i.positions,
-		)
-		if !repaired {
-			topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
-			topologicalRanks = buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
-		}
+	// canReuseTableLineageTopologicalOrder keeps the immutable prior order when
+	// every added edge already points forward in it. Edge removals leave the
+	// prior order valid but no longer what a Kahn sweep of the patched graph
+	// emits, so any removal falls back to the canonical rebuild; callers compare
+	// the incremental order against that rebuild.
+	if len(changes.RemovedEdges) > 0 || !canReuseTableLineageTopologicalOrder(i.topologicalRanks, changes.AddedEdges, i.positions) {
+		topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
+		topologicalRanks = buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
 	}
 	next := &TableLineageGraphIndex{
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
@@ -778,6 +780,23 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	}
 	rebuildLineageStableSlotAdjacency(next)
 	return next
+}
+
+// canonicalTopology replaces the reuse-oriented topological order with the one
+// a full Kahn sweep of the same snapshot emits. A composed patch (node deletion
+// then edge delta) starts from an order filtered out of the previous graph, so
+// it stays valid but no longer matches what NewTableLineageGraphIndex produces
+// for the final graph; callers diff the incremental index against that rebuild.
+func (i *TableLineageGraphIndex) canonicalTopology() *TableLineageGraphIndex {
+	order := buildTableLineageTopologicalOrder(i.graph.Nodes, i.forward, i.positions)
+	ranks := buildTableLineageTopologicalRanks(order, len(i.graph.Nodes))
+	if reflect.DeepEqual(order, i.topological) {
+		return i
+	}
+	next := *i
+	next.topological = order
+	next.topologicalRanks = ranks
+	return &next
 }
 
 // applyLineageEdgeBucketChanges scans and allocates one adjacency bucket once,

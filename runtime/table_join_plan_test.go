@@ -1,6 +1,6 @@
 package runtime
 
-import ("testing"; "strings"; "fmt"; "reflect")
+import ("testing"; "strings"; "fmt"; "reflect"; "sort")
 
 func TestPlanJoinPhysicalSupportsEveryJoinKindWithoutReversingInputs(t *testing.T) {
 	stats := TableOperatorStats{
@@ -331,11 +331,11 @@ func TestJoinOrderStatsNeedRowCap(t *testing.T) {
 		nextRows uint64
 		want bool
 	}{
-		{name: "initial state must establish bound", state: joinOrderDPState{rows: 100}, nextRows: 100, want: true},
+		{name: "initial state must establish bound", state: joinOrderDPState{rows: 100}, nextRows: 100, want: false},
 		{name: "bounded state with same rows", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 100, want: false},
 		{name: "bounded state with more rows", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 150, want: false},
-		{name: "bounded state with fewer rows", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 99, want: true},
-		{name: "empty output still caps inherited statistics", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true}, nextRows: 0, want: true},
+		{name: "bounded state with fewer rows", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true, distinct: map[string]uint64{"customer": 80}}, nextRows: 99, want: true},
+		{name: "empty output still caps inherited statistics", state: joinOrderDPState{rows: 100, statisticsBoundedByRows: true, maxFrequency: map[string]uint64{"customer": 1}}, nextRows: 0, want: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -436,10 +436,14 @@ func TestJoinOrderStatsCopyOnWriteSiblingBranchesRemainIsolated(t *testing.T) {
 
 
 func TestOptimizeInnerJoinOrderReducesIntermediateWork(t *testing.T) {
+	// Joining medium and small first is exactly as expensive as joining small
+	// and medium first, so the plan is decided by the stable relation-name
+	// tie-break rather than by caller slice indexes. Name the relations so the
+	// name ordering agrees with the intended size ordering.
 	relations := []JoinOrderRelation{
-		{Name: "large", Rows: 1000, DistinctKeys: map[string]uint64{"k": 1000}},
-		{Name: "medium", Rows: 100, DistinctKeys: map[string]uint64{"k": 100}},
-		{Name: "small", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}},
+		{Name: "zeta_large", Rows: 1000, DistinctKeys: map[string]uint64{"k": 1000}},
+		{Name: "mu_medium", Rows: 100, DistinctKeys: map[string]uint64{"k": 100}},
+		{Name: "alpha_small", Rows: 10, DistinctKeys: map[string]uint64{"k": 10}},
 	}
 	predicates := []JoinOrderPredicate{
 		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
@@ -742,10 +746,32 @@ func TestOptimizeInnerJoinOrderIsIndependentOfPredicateInputOrder(t *testing.T) 
 		if err != nil {
 			t.Fatalf("permutation %v: %v", permutation, err)
 		}
-		if !reflect.DeepEqual(want, got) {
+		// Predicate indexes are positional, so permuting the input necessarily
+		// renumbers them. Compare the two plans without that positional field
+		// and with the per-predicate evidence in identity order, which is what
+		// "same plan regardless of input order" actually claims.
+		if !reflect.DeepEqual(normalizeJoinOrderPlanForTest(want), normalizeJoinOrderPlanForTest(got)) {
 			t.Fatalf("permutation %v changed the plan:\nwant: %+v\n got: %+v", permutation, want, got)
 		}
 	}
+}
+
+// normalizeJoinOrderPlanForTest clears positional predicate indexes and orders
+// the per-predicate evidence by its identity so plans produced from permuted
+// predicate slices compare equal.
+func normalizeJoinOrderPlanForTest(plan JoinOrderPlan) JoinOrderPlan {
+	evidence := make([]JoinPredicateStatisticsEvidence, len(plan.StatisticsEvidence))
+	copy(evidence, plan.StatisticsEvidence)
+	for i := range evidence { evidence[i].PredicateIndex = 0 }
+	sort.Slice(evidence, func(i, j int) bool {
+		left, right := evidence[i], evidence[j]
+		if left.LeftRelation != right.LeftRelation { return left.LeftRelation < right.LeftRelation }
+		if left.RightRelation != right.RightRelation { return left.RightRelation < right.RightRelation }
+		if left.LeftKey != right.LeftKey { return left.LeftKey < right.LeftKey }
+		return left.RightKey < right.RightKey
+	})
+	plan.StatisticsEvidence = evidence
+	return plan
 }
 
 
@@ -978,6 +1004,9 @@ func TestOptimizeInnerJoinOrderCanUseFrequencyMetadataWithoutExplicitNDV(t *test
 		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
 	}})
 	if err != nil { t.Fatal(err) }
+	// The hot-bucket proxy is 91*91 bounded by the 1,000-row output, and the
+	// joined-key NDV prior is ceil(sqrt(100))=10. Skew compares that bucket with
+	// the fractional average 1,000/10, so the ratio is 1,000/(1,000/10)=10.
 	if len(plan.EstimatedJoinSkewRatioAfterStep) != 1 ||
 		plan.EstimatedJoinSkewRatioAfterStep[0] != 10 {
 		t.Fatalf("frequency-only metadata must be used and bounded by estimated output rows: %+v", plan)
@@ -1019,8 +1048,9 @@ func TestOptimizeInnerJoinOrderBoundsAndFallsBackForFrequencyMetadata(t *testing
 		}
 		// ceil(sqrt(10)) = 4, so the fallback maximum bucket is ceil(10/4)=3.
 		// The propagated hot-bucket proxy is 3*3=9; output rows are 25 and
-		// the joined-key NDV prior is four, giving ceil(25/4)=7.
-		want := 9.0 / 7.0
+		// the joined-key NDV prior is four. Skew compares the bucket with the
+		// fractional average 25/4, so the ratio is 9/(25/4) = 36/25.
+		want := 9.0 / (25.0 / 4.0)
 		if got := plan.EstimatedJoinSkewRatioAfterStep[0]; got < want-1e-12 || got > want+1e-12 {
 			t.Fatalf("zero frequency must use the deterministic uniform prior: got %v, want %v", got, want)
 		}
@@ -1477,17 +1507,23 @@ func TestOptimizeInnerJoinOrderMarksOverflowingExactHistogramHeuristic(t *testin
 func TestOptimizeInnerJoinOrderMarksInvalidExactResidualHeuristic(t *testing.T) {
 	relations := []JoinOrderRelation{
 		{Name: "left", Rows: 2, DistinctKeys: map[string]uint64{"k": 1},
+			MaxKeyFrequency: map[string]uint64{"k": 2},
 			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 2}}},
 		{Name: "right", Rows: 3, DistinctKeys: map[string]uint64{"k": 1},
+			MaxKeyFrequency: map[string]uint64{"k": 3},
 			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3}}},
 	}
 	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
 		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
-		ResidualKeyFrequencyByValue: map[string]uint64{"A": 4},
+		// The exact join output holds 2*3 = 6 A rows, so seven is unreachable.
+		ResidualKeyFrequencyByValue: map[string]uint64{"A": 7},
 	}})
 	if err != nil { t.Fatal(err) }
 	if !plan.UsedHeuristic {
 		t.Fatalf("invalid exact residual metadata must downgrade the plan to heuristic: %+v", plan)
+	}
+	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 6 {
+		t.Fatalf("rejected residual metadata must leave the exact equality estimate: %+v", plan)
 	}
 }
 

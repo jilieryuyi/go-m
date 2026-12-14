@@ -174,6 +174,8 @@ func (it *tableViewCancelAtEOFIterator) Close() error {
 	return nil
 }
 
+func (it *tableViewCancelAtEOFIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableViewCommitsEOFAndClosesWhenSourceCancelsDuringEOF(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	source := tableViewTestSource(t)

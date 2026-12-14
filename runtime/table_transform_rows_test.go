@@ -7,7 +7,7 @@ func TestStandardLibraryTableTransformRowsReturnsLazyTransformedList(t *testing.
 		Table.FromRows({{1, "a"}, {2, "b"}}, {"ID", "Name"}),
 		each [ID] + 10
 	)`)
-	if got, want := value.String(), `{11, 12}`; got != want {
+	if got, want := materializedDiagnostic(t, value), `{11, 12}`; got != want {
 		t.Fatalf("Table.TransformRows = %s, want %s", got, want)
 	}
 }
@@ -23,7 +23,7 @@ func TestTableTransformRowsPreservesAndReplacesCellMetadataByValueSemantics(t *t
 		})
 	in result{0}`)
 	want := `{[Origin = "source"], [Origin = "transformed"]}`
-	if got := value.String(); got != want {
+	if got := materializedDiagnostic(t, value); got != want {
 		t.Fatalf("TransformRows metadata = %s, want %s", got, want)
 	}
 }
@@ -33,7 +33,7 @@ func TestTableTransformRowsRepeatedReadsAreStable(t *testing.T) {
 		source = Table.FromRows({{1}, {2}}, {"ID"}),
 		result = Table.TransformRows(source, each [ID] * 3)
 	in {result{0}, result{1}, result{0}, result{1}}`)
-	if got, want := value.String(), `{3, 6, 3, 6}`; got != want {
+	if got, want := materializedDiagnostic(t, value), `{3, 6, 3, 6}`; got != want {
 		t.Fatalf("TransformRows repeated reads = %s, want %s", got, want)
 	}
 }

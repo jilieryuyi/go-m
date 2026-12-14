@@ -11,7 +11,10 @@ import (
 type deadlineObservedContext struct {
 	context.Context
 	registrations atomic.Int32
+	proxy afterFuncDoneProxy
 }
+
+func (c *deadlineObservedContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *deadlineObservedContext) AfterFunc(callback func()) func() bool {
 	c.registrations.Add(1)
@@ -48,7 +51,7 @@ func TestListGeneratorWaiterDeadlinesAreIndependent(t *testing.T) {
 		t.Fatal("generator owner did not start")
 	}
 
-	shortBase, cancelShort := context.WithTimeout(context.Background(), 2*time.Second)
+	shortBase, cancelShort := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancelShort()
 	shortHost := &deadlineObservedContext{Context: shortBase}
 	shortResult := make(chan error, 1)

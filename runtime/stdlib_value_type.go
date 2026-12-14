@@ -78,6 +78,39 @@ func checkValueTypeContext(context *EvaluationContext, checkCancellation bool) e
 	return nil
 }
 
+func consumeValueTypeBytes(context *EvaluationContext, count int64, checkCancellation bool) error {
+	if checkCancellation { return context.consumeBytes(count) }
+	return context.consumeBytesWithoutCancellation(count)
+}
+
+// valueTypeCheckField reads a record member for a type check without letting the
+// host cancellation check in FieldWithContext defeat a completion-boundary
+// validation. Materialized records need no evaluation at all.
+func valueTypeCheckField(record Value, name string, context *EvaluationContext, checkCancellation bool) (Value, bool, error) {
+	if checkCancellation { return record.FieldWithContext(name, context) }
+	if record.kind == KindEmbeddedDocument {
+		return record.embeddedDocument.document.exports.FieldWithContext(name, context)
+	}
+	if record.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
+	if record.lazyFields != nil {
+		if index, exists := record.lazyRecordIndex[name]; exists {
+			value, err := record.lazyFields[index].Thunk.Force(context)
+			return value, true, err
+		}
+		if record.lazyRecordIndex == nil {
+			for _, field := range record.lazyFields {
+				if field.Name == name {
+					value, err := field.Thunk.Force(context)
+					return value, true, err
+				}
+			}
+		}
+		return Value{}, false, nil
+	}
+	value, ok := record.Field(name)
+	return value, ok, nil
+}
+
 
 func valueTypeRecordScratchBytes(actualFields, expectedFields int, closed bool) (int64, error) {
 	// 24 bytes per map/slice slot is the runtime's conservative accounting unit.
@@ -92,6 +125,15 @@ func valueTypeRecordScratchBytes(actualFields, expectedFields int, closed bool) 
 }
 
 func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *EvaluationContext, depth int, checkCancellation bool) (bool, error) {
+	return valueMatchesTypeAtDepthWithAbsence(value, expected, context, depth, checkCancellation, nil)
+}
+
+// optionalNullAbsence answers whether a null field value stands for an omitted
+// optional member instead of an explicitly supplied null. Only callers that
+// know the value came from a boundary which normalizes omission can answer it.
+type optionalNullAbsence func(name string) bool
+
+func valueMatchesTypeAtDepthWithAbsence(value Value, expected semantic.Type, context *EvaluationContext, depth int, checkCancellation bool, absent optionalNullAbsence) (bool, error) {
 	if depth > maxValueTypeCheckDepth { return false, ErrValueTypeCheckDepthLimit }
 	if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 	switch expected.Kind {
@@ -141,7 +183,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 			item, ok, nextErr := iterator.NextWithContext(context)
 			if nextErr != nil { return false, nextErr }
 			if !ok { return true, nil }
-			matches, matchErr := valueMatchesTypeAtDepth(item, *expected.Item, context, depth+1, checkCancellation)
+			matches, matchErr := valueMatchesTypeAtDepthWithAbsence(item, *expected.Item, context, depth+1, checkCancellation, absent)
 			if matchErr != nil || !matches { return matches, matchErr }
 		}
 	case semantic.TypeRecord:
@@ -151,7 +193,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 		if recordValue.lazyFields != nil { actualCount = len(recordValue.lazyFields) }
 		scratchBytes, err := valueTypeRecordScratchBytes(actualCount, len(expected.Fields), !expected.Open)
 		if err != nil { return false, err }
-		if err := context.consumeBytes(scratchBytes); err != nil { return false, fmt.Errorf("record type-check scratch: %w", err) }
+		if err := consumeValueTypeBytes(context, scratchBytes, checkCancellation); err != nil { return false, fmt.Errorf("record type-check scratch: %w", err) }
 		actualNames := make(map[string]struct{}, actualCount)
 		if recordValue.lazyFields != nil {
 			for _, field := range recordValue.lazyFields {
@@ -174,13 +216,18 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 		}
 		for _, field := range expected.Fields {
 			if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
-			actual, found, err := value.FieldWithContext(field.Name, context)
+			actual, found, err := valueTypeCheckField(recordValue, field.Name, context, checkCancellation)
 			if err != nil { return false, err }
 			if !found {
 				if field.Optional { continue }
 				return false, nil
 			}
-			matches, err := valueMatchesTypeAtDepth(actual, field.Type, context, depth+1, checkCancellation)
+			// An optional member may be represented as null rather than omitted:
+			// the table boundary synthesizes that null for an absent column. The
+			// owner of this value decides which nulls mean absence, so an
+			// explicitly supplied null is still checked against field.Type.
+			if field.Optional && absent != nil && actual.Kind() == KindNull && absent(field.Name) { continue }
+			matches, err := valueMatchesTypeAtDepthWithAbsence(actual, field.Type, context, depth+1, checkCancellation, absent)
 			if err != nil || !matches { return matches, err }
 		}
 		if !expected.Open {
@@ -259,7 +306,7 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	if err != nil {
 		return false, err
 	}
-	if err := context.consumeBytes(scratchBytes); err != nil {
+	if err := consumeValueTypeBytes(context, scratchBytes, checkCancellation); err != nil {
 		return false, fmt.Errorf("table type-check schema maps: %w", err)
 	}
 	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
@@ -281,6 +328,8 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 			if !field.Optional { return false, nil }
 			continue
 		}
+		// The column carries the same optionality contract as the row type, so
+		// the schema is the authority that names an omitted member.
 		columnType := semanticTypeFromName(columns[index].TypeName)
 		if columns[index].Type != nil { columnType = *columns[index].Type }
 		if !semantic.IsAssignable(columnType, field.Type) { return false, nil }
@@ -290,6 +339,25 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 			if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
 			if _, known := seenFields[column.Name]; !known { return false, nil }
 		}
+	}
+	// A row may represent an omitted optional column as null. That synthesized
+	// null is the runtime's absence marker, while an explicitly supplied null
+	// still has to satisfy the declared column type.
+	absentOptional := func(name string) bool {
+		index, found := columnIndexes[name]
+		return found && columns[index].Optional
+	}
+	// A materialized table owns its row slice; walk it directly. Going through
+	// the iterator would consult host cancellation, which a completion
+	// boundary must not do, and would charge row normalization twice.
+	if table.iteratorFactory == nil {
+		for rowIndex, row := range table.rows {
+			if err := checkValueTypeContext(context, checkCancellation); err != nil { return false, err }
+			rowMatches, matchErr := valueMatchesTypeAtDepthWithAbsence(row, expectedRow, context, depth+1, checkCancellation, absentOptional)
+			if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
+			if !rowMatches { return false, nil }
+		}
+		return true, nil
 	}
 	iterator, err := table.Iterate()
 	if err != nil { return false, err }
@@ -304,7 +372,7 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
 		if !ok { return true, nil }
-		rowMatches, matchErr := valueMatchesTypeAtDepth(row, expectedRow, context, depth+1, checkCancellation)
+		rowMatches, matchErr := valueMatchesTypeAtDepthWithAbsence(row, expectedRow, context, depth+1, checkCancellation, absentOptional)
 		if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
 		if !rowMatches { return false, nil }
 		rowIndex++

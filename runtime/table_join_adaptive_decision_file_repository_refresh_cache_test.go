@@ -85,10 +85,25 @@ func TestFileJoinAdaptiveDecisionRepositoryDetectsSameStampAtomicReplacement(t *
 	if err := repository.Append(record); err != nil {
 		t.Fatal(err)
 	}
-	oldInfo, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	var oldInfo os.FileInfo
+	// os.Stat on Windows defers file-ID resolution until os.SameFile runs and
+	// then resolves it by path, so a pre-replacement FileInfo would silently
+	// follow the replacement. Stat the open handle instead, which captures the
+	// identity eagerly; the handle is closed so the rename is not share-locked.
+	func() {
+		handle, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldInfo, err = handle.Stat()
+		closeErr := handle.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if closeErr != nil {
+			t.Fatal(closeErr)
+		}
+	}()
 
 	replacement := record
 	replacement.CandidateExecutionID = "replace-candidate-X"
@@ -105,7 +120,10 @@ func TestFileJoinAdaptiveDecisionRepositoryDetectsSameStampAtomicReplacement(t *
 	if err := os.Chtimes(tempPath, oldInfo.ModTime(), oldInfo.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(path); err != nil {
+	// Keep the original file alive under a different name: Windows may reuse a
+	// recently freed file ID, which would make the replacement look identical.
+	backupPath := path + ".original"
+	if err := os.Rename(path, backupPath); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(tempPath, path); err != nil {

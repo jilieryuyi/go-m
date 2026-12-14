@@ -9,6 +9,8 @@ type closeTrackingGroupIterator struct {
 func (it *closeTrackingGroupIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
 func (it *closeTrackingGroupIterator) Close() error { it.closeCalls++; return it.closeErr }
 
+func (it *closeTrackingGroupIterator) tableIteratorCleanupPending() bool { return false }
+
 type countingRowsIterator struct {
 	rows []Value
 	index int
@@ -22,6 +24,8 @@ func (it *countingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 	return row, true, nil
 }
 func (it *countingRowsIterator) Close() error { return nil }
+
+func (it *countingRowsIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestGroupLocalStreamingConsumesOnlyCurrentRunAndLookahead(t *testing.T) {
 	row := func(key string, value int64) Value {
@@ -186,6 +190,8 @@ func (it *failingGroupRowsIterator) Next(*EvaluationContext) (Value, bool, error
 	return Value{}, false, it.readErr
 }
 func (it *failingGroupRowsIterator) Close() error { it.closeCalls++; return it.closeErr }
+
+func (it *failingGroupRowsIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestGroupLocalStreamingClosesSourceAfterReadFailure(t *testing.T) {
 	readErr := fmt.Errorf("source read failed")
@@ -445,6 +451,8 @@ func (it *retryingGroupRowsIterator) Next(*EvaluationContext) (Value, bool, erro
 }
 func (it *retryingGroupRowsIterator) Close() error { it.closeCalls++; return nil }
 
+func (it *retryingGroupRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestGroupLocalStreamingRetriesSourceReadBudgetError(t *testing.T) {
 	row := mustRecord(t, RecordField{Name:"key", Value:TextValue("a")})
 	source := &retryingGroupRowsIterator{row:row}
@@ -561,6 +569,8 @@ func (it *failingGroupResultIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *failingGroupResultIterator) tableIteratorCleanupPending() bool { return false }
+
 
 func TestGroupLazyIteratorClosesMaterializedResultAtEOF(t *testing.T) {
 	closeErr := errors.New("group result close failed")
@@ -626,6 +636,8 @@ func (it *eofClosingGroupIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *eofClosingGroupIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestGroupLocalStreamingClosesSourceBeforeReturningFinalGroup(t *testing.T) {
 	closeErr := errors.New("streaming group source close failed")

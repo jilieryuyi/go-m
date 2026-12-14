@@ -26,7 +26,7 @@ func TestStandardLibraryTableJoinSemiKinds(t *testing.T) {
 				right = Table.FromRecords({[key = 2, detail = "matched-first"], [key = 3, detail = "unmatched"], [key = 2, detail = "matched-second"]})
 			in
 				Table.ToRecords(Table.Join(left, "id", right, "key", ` + test.kind + `))`
-			if got := evalWithStandardLibrary(t, source).String(); got != test.want {
+			if got := evalToString(t, source); got != test.want {
 				t.Fatalf("Table.Join %s = %s; want %s", test.kind, got, test.want)
 			}
 		})

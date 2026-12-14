@@ -397,7 +397,7 @@ func TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard(t *testing.T
 		t.Fatalf("replacement lock was not restored cleanly: %v", releaseArtifacts)
 	}
 	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
-	if _, err := store.InspectRunLock("lock-owner"); !os.IsNotExist(err) {
+	if _, err := store.InspectRunLock("lock-owner"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected absent lock, got %v", err)
 	}
 }
@@ -431,7 +431,7 @@ func TestIncrementalExecutionFileStoreRepairsUnpublishedHistoryAfterInterruptedC
 	if len(repaired) != 1 || repaired[0] != 2 {
 		t.Fatalf("repaired revisions = %v; want [2]", repaired)
 	}
-	if _, err := os.Stat(store.historyPath(snapshot.RunID, 2)); !os.IsNotExist(err) {
+	if _, err := os.Stat(store.historyPath(snapshot.RunID, 2)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unpublished revision 2 still exists: %v", err)
 	}
 
@@ -535,7 +535,7 @@ func TestIncrementalExecutionFileStoreIndependentInstancesRaceCAS(t *testing.T) 
 	if len(revisions) != 2 || revisions[0] != 1 || revisions[1] != 2 {
 		t.Fatalf("history revisions=%v; want [1 2]", revisions)
 	}
-	if _, err := os.Stat(seed.snapshotPath(snapshot.RunID)+".lock"); !os.IsNotExist(err) {
+	if _, err := os.Stat(seed.snapshotPath(snapshot.RunID)+".lock"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("run lock remains after CAS race: %v", err)
 	}
 }
@@ -629,7 +629,7 @@ func TestIncrementalExecutionFileStoreCASProcessHelper(t *testing.T) {
 	for {
 		_, statErr := os.Stat(gate)
 		if statErr == nil { break }
-		if !os.IsNotExist(statErr) { os.Exit(11) }
+		if !errors.Is(statErr, os.ErrNotExist) { os.Exit(11) }
 		time.Sleep(time.Millisecond)
 	}
 	store, err := NewTableIncrementalExecutionFileStore(directory)

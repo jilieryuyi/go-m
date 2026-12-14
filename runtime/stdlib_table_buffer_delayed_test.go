@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 )
 
 func delayedBufferOptions(t *testing.T, mode int64) Value {
@@ -121,6 +122,8 @@ func (it *delayedBufferTerminalFailureIterator) Close() error {
 	it.closed++
 	return it.closeErr
 }
+
+func (it *delayedBufferTerminalFailureIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestDelayedBufferClosesAndCachesPermanentIteratorFailure(t *testing.T) {
 	readErr := errors.New("delayed buffer source read failed")
@@ -267,6 +270,8 @@ func (it *delayedBufferCancelAfterFirstRowIterator) Close() error {
 	return nil
 }
 
+func (it *delayedBufferCancelAfterFirstRowIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableBufferDelayedFailedPartialMaterializationRollsBackSnapshotBytes(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	iterator := &delayedBufferCancelAfterFirstRowIterator{
@@ -385,6 +390,8 @@ func (it *delayedBufferGateCancelIterator) Close() error {
 	it.closed++
 	return nil
 }
+
+func (it *delayedBufferGateCancelIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableBufferDelayedConcurrentReaderTakesOverAfterTransientFailure(t *testing.T) {
 	hostA, cancelA := context.WithCancel(context.Background())
@@ -532,6 +539,8 @@ func (it *delayedBufferGateIterator) Close() error {
 	return nil
 }
 
+func (it *delayedBufferGateIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestDelayedBufferSerializesConcurrentNextAndClose(t *testing.T) {
 	inner := &delayedBufferGateIterator{
 		row: retryTestRow(42),
@@ -570,8 +579,8 @@ func TestDelayedBufferSerializesConcurrentNextAndClose(t *testing.T) {
 	if inner.closed != 1 {
 		t.Fatalf("inner Close calls=%d, want exactly one", inner.closed)
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
-		t.Fatalf("Next after concurrent Close=(ok=%t, err=%v), want closed error", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after concurrent Close=(ok=%t, err=%v), want clean closed state", ok, err)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close error=%v, want cached nil", err)
@@ -596,7 +605,7 @@ func TestDelayedBufferMaterializationGateWaitIsContextCancelable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	delayed, ok := iterator.(*delayedBufferIterator)
+	delayed, ok := delayedBufferUnder(iterator)
 	if !ok {
 		t.Fatalf("iterator type=%T, want *delayedBufferIterator", iterator)
 	}
@@ -648,7 +657,7 @@ func TestDelayedBufferCanceledWaitersDoNotConsumeSharedGate(t *testing.T) {
 			t.Fatalf("create reader %d: %v", i, iterateErr)
 		}
 		var ok bool
-		iterators[i], ok = iterator.(*delayedBufferIterator)
+		iterators[i], ok = delayedBufferUnder(iterator)
 		if !ok {
 			t.Fatalf("reader %d iterator type=%T", i, iterator)
 		}
@@ -830,6 +839,18 @@ type delayedBufferBlockingIterator struct {
 	closed int
 }
 
+// delayedBufferUnder peels the schema-validating wrapper Table.Iterate adds so
+// tests can reach the concrete delayed-buffer lifecycle state.
+func delayedBufferUnder(iterator TableRowIterator) (*delayedBufferIterator, bool) {
+	if delayed, ok := iterator.(*delayedBufferIterator); ok {
+		return delayed, true
+	}
+	if validating, ok := iterator.(*validatingTableIterator); ok {
+		return delayedBufferUnder(validating.inner)
+	}
+	return nil, false
+}
+
 func (it *delayedBufferBlockingIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	close(it.entered)
 	<-context.HostContext().Done()
@@ -841,15 +862,19 @@ func (it *delayedBufferBlockingIterator) Close() error {
 	return nil
 }
 
+func (it *delayedBufferBlockingIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) {
 	rows := []Value{retryTestRow(91), retryTestRow(92)}
 	var opens int
 	var canceledSource *delayedBufferBlockingIterator
+	sourceReady := make(chan *delayedBufferBlockingIterator, 1)
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		opens++
 		if opens == 1 {
-			canceledSource = &delayedBufferBlockingIterator{entered: make(chan struct{})}
-			return canceledSource, nil
+			blocking := &delayedBufferBlockingIterator{entered: make(chan struct{})}
+			sourceReady <- blocking
+			return blocking, nil
 		}
 		return &trackedBufferTableIterator{rows: rows}, nil
 	})
@@ -875,6 +900,14 @@ func TestDelayedBufferCanceledMaterializerHandsOffToWaitingReader(t *testing.T) 
 		}
 		firstDone <- nil
 	}()
+	// The factory runs on the materializing reader's goroutine, so wait for it
+	// to publish the blocking source before observing its entered channel.
+	select {
+	case canceledSource = <-sourceReady:
+	case <-time.After(10 * time.Second):
+		cancel()
+		t.Fatal("source factory was never invoked by the materializing reader")
+	}
 	<-canceledSource.entered
 
 	// Iterator construction has no EvaluationContext, so it must remain
@@ -973,7 +1006,7 @@ func TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	closingIterator, ok := closing.(*delayedBufferIterator)
+	closingIterator, ok := delayedBufferUnder(closing)
 	if !ok {
 		t.Fatalf("iterator type=%T, want *delayedBufferIterator", closing)
 	}
@@ -1010,8 +1043,8 @@ func TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers(t *test
 	if err := closing.Close(); err != nil {
 		t.Fatalf("repeated Close: %v", err)
 	}
-	if _, rowOK, nextErr := closing.Next(NewEvaluationContext()); rowOK || nextErr == nil {
-		t.Fatalf("Next after Close=(ok=%t, err=%v), want closed error", rowOK, nextErr)
+	if _, rowOK, nextErr := closing.Next(NewEvaluationContext()); rowOK || nextErr != nil {
+		t.Fatalf("Next after Close=(ok=%t, err=%v), want clean closed state", rowOK, nextErr)
 	}
 
 	gate <- struct{}{}
@@ -1069,7 +1102,11 @@ func TestDelayedBufferGateCancellationContentionPreservesSharedToken(t *testing.
 		contexts[i] = &delayedBufferObservedContext{Context: host, doneCalled: make(chan struct{})}
 		cancels[i] = cancel
 	}
-	gate := iterators[0].(*delayedBufferIterator).state.gate
+	firstReader, ok := delayedBufferUnder(iterators[0])
+	if !ok {
+		t.Fatalf("reader 0 iterator type=%T, want *delayedBufferIterator", iterators[0])
+	}
+	gate := firstReader.state.gate
 	<-gate // Hold the gate until every reader has entered the wait path.
 
 	results := make(chan error, readers)
@@ -1185,6 +1222,8 @@ func (it *delayedBufferCanceledCloseIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *delayedBufferCanceledCloseIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableBufferDelayedCancellationWithCloseErrorRemainsRetryable(t *testing.T) {
 	closeErr := errors.New("canceled delayed buffer source close failed")
 	first := &delayedBufferCanceledCloseIterator{closeErr: closeErr, entered: make(chan struct{})}
@@ -1288,6 +1327,8 @@ func (it *delayedBufferCancelAfterEOFIterator) Close() error {
 	it.closed++
 	return nil
 }
+
+func (it *delayedBufferCancelAfterEOFIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableBufferDelayedSnapshotSurvivesCancellationAtFirstRead(t *testing.T) {
 	rows := []Value{retryTestRow(501), retryTestRow(502), retryTestRow(503)}

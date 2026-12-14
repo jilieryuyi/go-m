@@ -17,7 +17,7 @@ func revisionImpactTestGraph(revision, outputs int) TableLineageGraph {
 		sourceID := fmtLineageTestID(n*2 + 1)
 		graph.Roots[n] = TableLineageRoot{OutputName: "output_" + fmtLineageTestID(n), NodeID: rootID}
 		graph.Nodes = append(graph.Nodes,
-			ColumnLineageGraphNode{ID: rootID, PlanNodeID: rootID, Operation: "Project", Column: "result"},
+			ColumnLineageGraphNode{ID: rootID, PlanNodeID: rootID, Operation: "Project", Column: "output_" + fmtLineageTestID(n)},
 			ColumnLineageGraphNode{ID: sourceID, PlanNodeID: sourceID, Operation: "Source", Column: "column_" + fmtLineageTestID(n) + "_r" + fmtLineageTestID(revision), Terminal: true},
 		)
 		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: rootID, To: sourceID, SourceInputIndex: revision % 3})

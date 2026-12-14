@@ -75,8 +75,10 @@ func TestSectionNestedRecordListConcurrentDemandAcrossContexts(t *testing.T) {
 		t.Fatal("nested section dependency did not start")
 	}
 
-	// Wait until every caller has registered its cancellation wake-up. Each
-	// caller is now blocked on either its list-item thunk or the shared Gate.
+	// Every wait path caller must register its cancellation wake-up. The single
+	// caller that owns the shared Gate thunk runs the evaluator itself and is
+	// parked inside the host dependency instead of a thunk wait loop, so it is
+	// the only one that never registers.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		registered := 0
@@ -85,12 +87,12 @@ func TestSectionNestedRecordListConcurrentDemandAcrossContexts(t *testing.T) {
 				registered++
 			}
 		}
-		if registered == callers {
+		if registered == callers-1 {
 			break
 		}
 		if time.Now().After(deadline) {
 			close(releaseGate)
-			t.Fatalf("only %d/%d callers joined the nested lazy wait path", registered, callers)
+			t.Fatalf("only %d/%d callers joined the nested lazy wait path, want %d waiters", registered, callers, callers-1)
 		}
 		time.Sleep(time.Millisecond)
 	}

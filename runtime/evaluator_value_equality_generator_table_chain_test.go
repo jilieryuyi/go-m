@@ -3,7 +3,9 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"unsafe"
 )
 
 // P10-2055: a generated outer List yields a generated inner List, which in
@@ -37,10 +39,16 @@ func (it *equalityChainCancelIterator) Close() error {
 	return nil
 }
 
+func (it *equalityChainCancelIterator) tableIteratorCleanupPending() bool { return false }
+
 func generatedEqualityList(next func(*EvaluationContext, int64) (Value, bool, error)) Value {
 	generator := &listGeneratorData{next: next}
 	return Value{kind: KindList, listGenerator: generator}
 }
+
+// equalityGeneratorCacheSlotBytes is the charge growBudgetedValueSlice adds to
+// the consumer context for one cached List generator item.
+const equalityGeneratorCacheSlotBytes = int64(unsafe.Sizeof(Value{}))
 
 func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2055)})
@@ -107,8 +115,11 @@ func TestValueEqualityResumesAcrossGeneratedListAndLazyTableChain(t *testing.T) 
 		t.Fatalf("resume replayed generator callbacks: outer=(%d,%d) inner=(%d,%d), want value plus EOF probe after resume",
 			leftOuterCalls, rightOuterCalls, leftInnerCalls, rightInnerCalls)
 	}
-	if leftTableIterator.nextCalls != 2 || rightTableIterator.nextCalls != 3 {
-		t.Fatalf("table Next calls: left=%d right=%d, want 2 and 3 (buffered left row is not reread)",
+	// Each cursor is read once to learn its first row. The canceled attempt
+	// retains both buffered rows, so the resumed attempt compares them without
+	// rereading either cursor and then probes both for EOF exactly once.
+	if leftTableIterator.nextCalls != 2 || rightTableIterator.nextCalls != 2 {
+		t.Fatalf("table Next calls: left=%d right=%d, want 2 each (buffered rows are not reread)",
 			leftTableIterator.nextCalls, rightTableIterator.nextCalls)
 	}
 	if leftTableIterator.closeCalls != 1 || rightTableIterator.closeCalls != 1 {
@@ -141,6 +152,8 @@ func (it *equalityMismatchIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *equalityMismatchIterator) tableIteratorCleanupPending() bool { return false }
 
 // P10-2057: an early table-row mismatch inside two generated List frames must
 // close both nested cursors, release the equality reservation, and avoid
@@ -236,11 +249,15 @@ func (it *retryOnceEqualityIterator) Close() error {
 	return nil
 }
 
+func (it *retryOnceEqualityIterator) tableIteratorCleanupPending() bool { return false }
+
 // P10-2058: a transient right-side iterator failure must not discard or
 // re-consume the row already buffered from the left-side iterator.
 func TestValueEqualityResumesBufferedTableRowAfterPeerIteratorError(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(2058)})
-	transientErr := errors.New("transient right table read failure")
+	// The injected failure must be recognizably transient, otherwise the
+	// validating cursor wrapper treats it as terminal and finalizes itself.
+	transientErr := fmt.Errorf("transient right table read failure: %w", ErrEvaluationWorkLimit)
 	leftIterator := &retryOnceEqualityIterator{row: row}
 	rightIterator := &retryOnceEqualityIterator{row: row, firstErr: transientErr}
 
@@ -306,6 +323,8 @@ func (it *factoryRetryEqualityIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *factoryRetryEqualityIterator) tableIteratorCleanupPending() bool { return false }
 
 // P10-2059: if the right Table iterator factory fails after the left cursor
 // opens, the left cursor must be closed before the equality state retries.
@@ -401,8 +420,12 @@ func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t
 	if leftOuterCalls != 1 || rightOuterCalls != 1 {
 		t.Fatalf("outer generator callbacks = (%d,%d), want one each before pause", leftOuterCalls, rightOuterCalls)
 	}
-	if got := origin.BytesConsumed(); got != valueEqualityPairRetainedBytes {
-		t.Fatalf("origin byte charge = %d, want %d", got, valueEqualityPairRetainedBytes)
+	// The origin also owns the one-slot item cache each outer generator grew
+	// while producing its first value; those caches belong to the input Values.
+	outerCacheBytes := 2 * equalityGeneratorCacheSlotBytes
+	if got := origin.BytesConsumed(); got != valueEqualityPairRetainedBytes+outerCacheBytes {
+		t.Fatalf("origin byte charge = %d, want retained frame %d plus outer generator caches %d",
+			got, valueEqualityPairRetainedBytes, outerCacheBytes)
 	}
 
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, valueEqualityPairRetainedBytes-1)
@@ -412,9 +435,9 @@ func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t
 	if state.pendingReservation.Context() != origin || state.pendingReservation.Bytes() != valueEqualityPairRetainedBytes {
 		t.Fatal("failed transfer changed retained reservation owner or balance")
 	}
-	if origin.BytesConsumed() != valueEqualityPairRetainedBytes || tooSmall.BytesConsumed() != 0 {
+	if origin.BytesConsumed() != valueEqualityPairRetainedBytes+outerCacheBytes || tooSmall.BytesConsumed() != 0 {
 		t.Fatalf("charges after failed transfer: origin=%d destination=%d, want %d/0",
-			origin.BytesConsumed(), tooSmall.BytesConsumed(), valueEqualityPairRetainedBytes)
+			origin.BytesConsumed(), tooSmall.BytesConsumed(), valueEqualityPairRetainedBytes+outerCacheBytes)
 	}
 	if leftOuterCalls != 1 || rightOuterCalls != 1 {
 		t.Fatalf("failed transfer replayed parent generators: (%d,%d), want one each", leftOuterCalls, rightOuterCalls)
@@ -432,9 +455,9 @@ func TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows(t
 	if state.pendingReservation != nil {
 		t.Fatal("retained reservation remained after equality completed")
 	}
-	if origin.BytesConsumed() != 0 || tooSmall.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
-		t.Fatalf("byte charges after completion origin/undersized/retry=%d/%d/%d, want 0/0/0",
-			origin.BytesConsumed(), tooSmall.BytesConsumed(), retry.BytesConsumed())
+	if origin.BytesConsumed() != outerCacheBytes || tooSmall.BytesConsumed() != 0 || retry.BytesConsumed() != outerCacheBytes {
+		t.Fatalf("byte charges after completion origin/undersized/retry=%d/%d/%d, want generator caches only (%d/0/%d)",
+			origin.BytesConsumed(), tooSmall.BytesConsumed(), retry.BytesConsumed(), outerCacheBytes, outerCacheBytes)
 	}
 }
 
@@ -482,9 +505,13 @@ func TestValueEqualityCanceledContextAfterReservationTransferCanResume(t *testin
 	if state.pendingReservation != reservation || reservation.Context() != canceled || reservation.Bytes() != valueEqualityPairRetainedBytes {
 		t.Fatal("successful transfer to canceled context did not preserve reservation ownership")
 	}
-	if origin.BytesConsumed() != 0 || canceled.BytesConsumed() != valueEqualityPairRetainedBytes {
-		t.Fatalf("charges after canceled transfer: origin=%d canceled=%d, want 0/%d",
-			origin.BytesConsumed(), canceled.BytesConsumed(), valueEqualityPairRetainedBytes)
+	// Transferred charges that later refunds target the new owner, but the
+	// one-slot item cache each outer generator grew stays on the origin
+	// because those caches belong to the input Values, not to the comparison.
+	outerCacheBytes := 2 * equalityGeneratorCacheSlotBytes
+	if origin.BytesConsumed() != outerCacheBytes || canceled.BytesConsumed() != valueEqualityPairRetainedBytes {
+		t.Fatalf("charges after canceled transfer: origin=%d canceled=%d, want %d/%d",
+			origin.BytesConsumed(), canceled.BytesConsumed(), outerCacheBytes, valueEqualityPairRetainedBytes)
 	}
 	if leftCalls != 1 || rightCalls != 1 {
 		t.Fatalf("canceled attempt replayed outer generators: (%d,%d), want one each", leftCalls, rightCalls)
@@ -501,14 +528,15 @@ func TestValueEqualityCanceledContextAfterReservationTransferCanResume(t *testin
 	if state.pendingReservation != nil {
 		t.Fatal("retained reservation remained after successful comparison")
 	}
-	if origin.BytesConsumed() != 0 || canceled.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
-		t.Fatalf("charges after completion origin/canceled/retry=%d/%d/%d, want 0/0/0",
-			origin.BytesConsumed(), canceled.BytesConsumed(), retry.BytesConsumed())
+	if origin.BytesConsumed() != outerCacheBytes || canceled.BytesConsumed() != 0 || retry.BytesConsumed() != outerCacheBytes {
+		t.Fatalf("charges after completion origin/canceled/retry=%d/%d/%d, want generator caches only (%d/0/%d)",
+			origin.BytesConsumed(), canceled.BytesConsumed(), retry.BytesConsumed(), outerCacheBytes, outerCacheBytes)
 	}
 }
 
 
 type equalityStaggeredCloseIterator struct {
+	pendingOnError bool
 	pending bool
 	closeCalls int
 	firstErr error
@@ -521,7 +549,7 @@ func (it *equalityStaggeredCloseIterator) Next(_ *EvaluationContext) (Value, boo
 func (it *equalityStaggeredCloseIterator) Close() error {
 	it.closeCalls++
 	if it.closeCalls == 1 {
-		it.pending = it.firstErr != nil
+		it.pending = it.pendingOnError
 		return it.firstErr
 	}
 	it.pending = false
@@ -543,8 +571,8 @@ func TestValueEqualityCloseDetachesCompletedPeerBeforeRetryingPendingCursor(t *t
 	}
 	leftErr := errors.New("left cursor cleanup still pending")
 	rightErr := errors.New("right cursor cleanup completed with diagnostic")
-	left := &equalityStaggeredCloseIterator{firstErr: leftErr}
-	right := &equalityStaggeredCloseIterator{firstErr: rightErr}
+	left := &equalityStaggeredCloseIterator{firstErr: leftErr, pendingOnError: true}
+	right := &equalityStaggeredCloseIterator{firstErr: rightErr, pendingOnError: false}
 	state.pending[0].leftTableIterator = left
 	state.pending[0].rightTableIterator = right
 

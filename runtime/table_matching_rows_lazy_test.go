@@ -34,6 +34,8 @@ func (it *matchingRowsTestIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *matchingRowsTestIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestRemoveMatchingRowsLazyDefersSourceAndStreams(t *testing.T) {
 	first := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	second := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)})
@@ -123,7 +125,7 @@ func TestMatchingRowsCloseIsIdempotentAndMakesNextTerminal(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	iterator, err := result.Iterate()
 	if err != nil { t.Fatal(err) }
-	matching, ok := iterator.(*matchingRowsIterator)
+	matching, ok := unwrapValidatingTableIterator(iterator).(*matchingRowsIterator)
 	if !ok { t.Fatalf("iterator type=%T, want *matchingRowsIterator", iterator) }
 
 	if err := iterator.Close(); err != nil { t.Fatal(err) }

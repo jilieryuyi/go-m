@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"context"
 	"fmt"
 	"os"
@@ -114,7 +115,7 @@ func TestFileResourceRecoveryTaskStoreHonorsCanceledContext(t *testing.T) {
 	if err := store.Save(ctx, record); err != context.Canceled {
 		t.Fatalf("Save error = %v, want context.Canceled", err)
 	}
-	if _, err := os.Stat(store.Path()); !os.IsNotExist(err) {
+	if _, err := os.Stat(store.Path()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("store file unexpectedly created, stat error = %v", err)
 	}
 }
@@ -170,7 +171,7 @@ func TestFileResourceRecoveryTaskStoreRestoresBackupWhenPrimaryMissing(t *testin
 	got, ok, err := recovered.Get(context.Background(), record.ID)
 	if err != nil || !ok { t.Fatalf("Get after backup restore = (%+v, %v, %v)", got, ok, err) }
 	if got.State != ResourceRecoveryTaskPending { t.Fatalf("restored state = %q", got.State) }
-	if _, err := os.Stat(path+".bak"); !os.IsNotExist(err) {
+	if _, err := os.Stat(path+".bak"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("backup was not consumed after successful restore, stat error = %v", err)
 	}
 }

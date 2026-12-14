@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -41,7 +42,7 @@ func TestConcurrentStaleJoinAccuracyLockRecoveryHasSingleWinner(t *testing.T) {
 		if successes != 1 {
 			t.Fatalf("iteration %d: successful recoveries=%d, want exactly one", iteration, successes)
 		}
-		if _, err := os.Stat(path + ".lock"); !os.IsNotExist(err) {
+		if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("iteration %d: canonical lock remains or is inaccessible: %v", iteration, err)
 		}
 		entries, err := os.ReadDir(filepath.Dir(path))
@@ -89,7 +90,7 @@ func TestConcurrentUninitializedJoinAccuracyLockRecoveryHasSingleWinner(t *testi
 		if successes != 1 {
 			t.Fatalf("iteration %d: successful recoveries=%d, want exactly one", iteration, successes)
 		}
-		if _, err := os.Stat(path + ".lock"); !os.IsNotExist(err) {
+		if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("iteration %d: canonical lock remains or is inaccessible: %v", iteration, err)
 		}
 		release, err := (&FileJoinOrderAccuracyStore{Path: path}).AcquireLifecycleLock()

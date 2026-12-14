@@ -212,7 +212,7 @@ func TestFileCoordinationStoreV2LoadHonorsCanceledContextWhileWaitingForLock(t *
 	if err := <-result; err != context.Canceled {
 		t.Fatalf("Load error = %v, want context.Canceled", err)
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("canceled Load unexpectedly created or changed snapshot: stat err = %v", err)
 	}
 }
@@ -242,7 +242,7 @@ func TestFileCoordinationStoreV2CompareAndSwapHonorsDeadlineWhileWaitingForLock(
 	if err != context.DeadlineExceeded {
 		t.Fatalf("CompareAndSwap error = %v, want context.DeadlineExceeded", err)
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("timed-out CompareAndSwap unexpectedly created or changed snapshot: stat err = %v", err)
 	}
 }
@@ -267,7 +267,7 @@ func TestFileCoordinationStoreV2CleansOnlyItsAbandonedTemporaryFiles(t *testing.
 	if _, err := reopened.Load(context.Background()); err != nil {
 		t.Fatalf("Load after abandoned temp file: %v", err)
 	}
-	if _, err := os.Stat(ownTemp); !os.IsNotExist(err) {
+	if _, err := os.Stat(ownTemp); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("store-owned abandoned temporary file still exists: %v", err)
 	}
 	if data, err := os.ReadFile(otherTemp); err != nil || string(data) != "incomplete" {
@@ -326,7 +326,7 @@ func TestFileCoordinationStoreV2TempCleanupTreatsSnapshotNameLiterally(t *testin
 	if _, err := reopened.Load(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(ownTemp); !os.IsNotExist(err) {
+	if _, err := os.Stat(ownTemp); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("literal-name abandoned temp still exists: %v", err)
 	}
 }

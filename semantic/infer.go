@@ -1333,7 +1333,9 @@ func combineNestedTypes(a, b Type, meet bool) (Type, bool) {
 					stack=append(stack,task{left:ltype,right:rtype,destination:&fn.Parameters[i].Type,meet:childMeet})
 				}
 				fn.Return=new(Type)
-				returnMeet:=!intersect
+				// Return types are covariant: a meet of functions narrows the
+				// result and a join widens it, mirroring the operation itself.
+				returnMeet:=intersect
 				stack=append(stack,task{left:typeOrUnknown(left.Return),right:typeOrUnknown(right.Return),destination:fn.Return,meet:returnMeet})
 				*d=fn
 				continue

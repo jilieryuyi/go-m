@@ -27,6 +27,8 @@ func (it *cancelAfterRowJoinIterator) Close() error {
 	return nil
 }
 
+func (it *cancelAfterRowJoinIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinRetainsSourceRowWhenSourceCancelsDuringNext(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	keyCalls := 0

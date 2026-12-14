@@ -86,20 +86,44 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if openErr != nil {
 			return nil, openErr
 		}
-		return newLazyRecordProjectionIterator(inner, "Table.ReorderColumns", len(outputNames), func(row Value, rowContext *EvaluationContext) ([]RecordField, error) {
-			fields := make([]RecordField, 0, len(outputNames))
-			for _, name := range outputNames {
-				value, found, fieldErr := row.FieldWithContext(name, rowContext)
-				if fieldErr != nil { return nil, fieldErr }
-				if !found {
-					if _, existed := byName[name]; existed { return nil, fmt.Errorf("source row is missing column %q", name) }
-					fields = append(fields, RecordField{Name: name, Value: NullValue()})
-					continue
+		return &transformTableIterator{
+			inner: inner,
+			label: "Table.ReorderColumns",
+			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+				if err := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.ReorderColumns"); err != nil { return Value{}, err }
+				// Reordering only changes field positions: a deferred row keeps its
+				// thunks so fields the caller never asked for stay unevaluated.
+				if deferred := row.lazyFields; deferred != nil {
+					byName := make(map[string]int, len(deferred))
+					for index, field := range deferred { byName[field.Name] = index }
+					reordered := make([]LazyRecordField, 0, len(outputNames))
+					for _, name := range outputNames {
+						index, exists := byName[name]
+						if !exists { continue }
+						reordered = append(reordered, LazyRecordField{Name: name, Thunk: deferred[index].Thunk})
+					}
+					return lazyRecordValue(reordered), nil
 				}
-				fields = append(fields, RecordField{Name: name, Value: value})
-			}
-			return fields, nil
-		}), nil
+				fields := make([]RecordField, 0, len(outputNames))
+				for _, name := range outputNames {
+					column, known := byName[name]
+					value, found, fieldErr := row.FieldWithContext(name, rowContext)
+					if fieldErr != nil { return Value{}, fieldErr }
+					if !found {
+						if known { return Value{}, fmt.Errorf("source row is missing column %q", name) }
+						fields = append(fields, RecordField{Name: name, Value: NullValue()})
+						continue
+					}
+					// A materialized row records an omitted optional column as a
+					// null, which is this runtime's absence marker. Keep that
+					// representation instead of re-supplying an explicit null that
+					// an optional non-nullable column rejects.
+					if known && column.Optional && !tableColumnAcceptsNull(column) && value.Kind() == KindNull { continue }
+					fields = append(fields, RecordField{Name: name, Value: value})
+				}
+				return RecordValue(fields...)
+			},
+		}, nil
 	})
 	if err != nil {
 		return Value{}, err

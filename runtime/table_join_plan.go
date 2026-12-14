@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"math/bits"
@@ -9,6 +10,12 @@ import (
 	"strconv"
 	"strings"
 )
+
+// ErrJoinOrderResidualSelectivityConflict reports predicates that supply both
+// the exact post-residual key distribution and a rational residual
+// selectivity. Each input independently describes the same filtered row count,
+// so honoring one would silently discard the other.
+var ErrJoinOrderResidualSelectivityConflict = errors.New("exact residual key frequencies cannot be combined with rational residual selectivity")
 
 // JoinBuildSide identifies which logical input is retained by the physical
 // join's blocking build phase. The current streaming iterator builds the
@@ -606,6 +613,13 @@ type JoinOrderPlan struct {
 	EvidenceCoverageBasisPointsAfterStep []uint16
 	EstimatedWork uint64
 	UsedHeuristic bool
+	// FeedbackApplied reports whether any transition consumed execution
+	// feedback. It is independent of UsedHeuristic, which describes the
+	// cardinality model rather than the evidence source.
+	FeedbackApplied bool
+	// FeedbackAppliedAfterStep identifies which individual transitions blended
+	// execution feedback into their cardinality estimate.
+	FeedbackAppliedAfterStep []bool
 	// FeedbackRejectedReason explains when a feedback-aware entry point safely
 	// fell back to the baseline plan.
 	FeedbackRejectedReason string
@@ -643,6 +657,7 @@ type joinOrderDPHistory struct {
 	stepHeuristic bool
 	stepEvidence JoinCardinalityEvidence
 	stepCoverageBasisPoints uint16
+	stepFeedbackApplied bool
 	depth int
 }
 
@@ -718,6 +733,15 @@ func appendJoinOrderDPHistoryWithCoverage(parent *joinOrderDPHistory, rows, ndv 
 	return history
 }
 
+// appendJoinOrderDPHistoryWithEvidence attaches every diagnostic fact for one
+// transition. It exists alongside the legacy helpers so callers that only
+// need a subset of the lineage keep their short call sites.
+func appendJoinOrderDPHistoryWithEvidence(parent *joinOrderDPHistory, rows, ndv uint64, skewRatio float64, skewExact, stepHeuristic, stepFeedbackApplied bool, evidence JoinCardinalityEvidence, coverage uint16) *joinOrderDPHistory {
+	history := appendJoinOrderDPHistoryWithCoverage(parent, rows, ndv, skewRatio, skewExact, stepHeuristic, evidence, coverage)
+	history.stepFeedbackApplied = stepFeedbackApplied
+	return history
+}
+
 // materializeJoinOrderDPHistory restores the public plan slices in forward
 // execution order after the winning DP state has been selected.
 func materializeJoinOrderDPHistory(history *joinOrderDPHistory) (rows, ndv []uint64, skewRatio []float64, skewExact, stepHeuristic []bool) {
@@ -756,6 +780,17 @@ func materializeJoinOrderEvidenceCoverage(history *joinOrderDPHistory) []uint16 
 	return coverage
 }
 
+// materializeJoinOrderFeedbackApplied restores per-step execution-feedback
+// usage in forward execution order.
+func materializeJoinOrderFeedbackApplied(history *joinOrderDPHistory) []bool {
+	if history == nil { return nil }
+	applied := make([]bool, history.depth)
+	for node, index := history, history.depth-1; node != nil; node, index = node.parent, index-1 {
+		applied[index] = node.stepFeedbackApplied
+	}
+	return applied
+}
+
 // joinOrderStatsValue reads a branch-local statistics map, falling back to
 // its immutable parent while the branch has not needed a private copy.
 func joinOrderStatsValue(current, parent map[string]uint64, key string) uint64 {
@@ -777,7 +812,11 @@ func setJoinOrderStatsValue(current *map[string]uint64, parent map[string]uint64
 		if prior, ok := parent[key]; ok && prior == value { return }
 		*current = cloneJoinDistinctCapacity(parent, extraCapacity)
 	}
-	if (*current)[key] != value { (*current)[key] = value }
+	// Presence, not the numeric value, decides whether the branch must record
+	// the write: an absent key and a present zero estimate are distinct states
+	// (see joinOrderStatsHas), so comparing only the zero values would silently
+	// drop the insertion.
+	if prior, ok := (*current)[key]; !ok || prior != value { (*current)[key] = value }
 }
 
 // joinOrderStatsNeedRowCap reports whether a transition must revisit every
@@ -1378,7 +1417,14 @@ func (source *joinOrderFrontierCandidateSource) signature(state joinOrderDPState
 
 func (source *joinOrderFrontierCandidateSource) at(index int) joinOrderDPRankedState {
 	if source.ranked != nil {
-		return source.ranked[index]
+		// Ranked callers may supply states without cached signatures. Derive
+		// the missing signature lazily: retention and reservation deduplicate
+		// on it, so returning an empty one would collapse every candidate.
+		item := source.ranked[index]
+		if item.signature == "" {
+			item.signature = source.signature(item.state)
+		}
+		return item
 	}
 	state := source.states[index]
 	if source.signatureCache != nil {
@@ -2214,13 +2260,16 @@ func pruneJoinOrderDominatedStatesPairwise(states map[string]joinOrderDPState, s
 	for key := range states {
 		keys = append(keys, key)
 	}
+	// Canonicalize the slice before the measured sort. Go randomizes map
+	// iteration, and a comparison-counting sort reports different totals for
+	// different input permutations, which made these diagnostics depend on map
+	// insertion order.
+	sort.Strings(keys)
 	if stats != nil {
 		sort.Slice(keys, func(i, j int) bool {
 			stats.SortComparisons++
 			return keys[i] < keys[j]
 		})
-	} else {
-		sort.Strings(keys)
 	}
 	if stats != nil {
 		stats.Candidates = len(keys)
@@ -2310,6 +2359,16 @@ func pruneJoinOrderDominatedStatesIncremental(states map[string]joinOrderDPState
 
 type joinOrderParetoCompatibilityKey struct {
 	feedbackApplied bool
+	// Lineage fields are part of the dominance precondition
+	// (joinOrderDPStateDominatesSummarized requires both sides to match), so two
+	// candidates that differ in any lineage digit can never dominate each other.
+	// Leaving them out of the key merged the whole frontier into one
+	// compatibility group, which forced a full O(N^2) scan that could not
+	// possibly reject anything: on hub topologies the group held thousands of
+	// mutually incomparable states.
+	confidenceLineage uint64
+	evidenceLineage uint64
+	coverageLineage string
 	distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
 	distinctSum, distinctXOR uint64
 	maxSum, maxXOR uint64
@@ -2340,6 +2399,9 @@ type joinOrderParetoFlatGroups struct {
 
 func joinOrderParetoCompatibilityKeyLess(a, b joinOrderParetoCompatibilityKey) bool {
 	if a.feedbackApplied != b.feedbackApplied { return !a.feedbackApplied }
+	if a.confidenceLineage != b.confidenceLineage { return a.confidenceLineage < b.confidenceLineage }
+	if a.evidenceLineage != b.evidenceLineage { return a.evidenceLineage < b.evidenceLineage }
+	if a.coverageLineage != b.coverageLineage { return a.coverageLineage < b.coverageLineage }
 	if a.distinctKeys != b.distinctKeys { return a.distinctKeys < b.distinctKeys }
 	if a.maxFrequencyKeys != b.maxFrequencyKeys { return a.maxFrequencyKeys < b.maxFrequencyKeys }
 	if a.valueFrequencyKeys != b.valueFrequencyKeys { return a.valueFrequencyKeys < b.valueFrequencyKeys }
@@ -2363,7 +2425,17 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 		// Group count is workload-dependent. Let this slice grow with the
 		// actual number of groups instead of reserving one range per candidate.
 	}
-	for key, state := range states {
+	// Go randomizes map iteration, and the measured sort comparison count
+	// depends on the permutation it feeds the sorter. Canonicalize the input
+	// order first so the diagnostics report the same numbers for equal
+	// candidate sets regardless of insertion order.
+	ordered := make([]string, 0, len(states))
+	for key := range states {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	for _, key := range ordered {
+		state := states[key]
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
 		vs, vx, histogramMaps, histogramBuckets, contentSum, contentXOR := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
@@ -2372,8 +2444,13 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 			stats.FingerprintBuckets += histogramBuckets
 		}
 		compatibilityKey := joinOrderParetoCompatibilityKey{
-			state.feedbackApplied, len(state.distinct), len(state.maxFrequency),
-			len(state.valueFrequency), ds, dx, ms, mx, vs, vx,
+			feedbackApplied: state.feedbackApplied,
+			confidenceLineage: uint64(state.confidenceLineage),
+			evidenceLineage: state.evidenceLineage,
+			coverageLineage: state.coverageLineage,
+			distinctKeys: len(state.distinct), maxFrequencyKeys: len(state.maxFrequency),
+			valueFrequencyKeys: len(state.valueFrequency),
+			distinctSum: ds, distinctXOR: dx, maxSum: ms, maxXOR: mx, valueSum: vs, valueXOR: vx,
 		}
 		summary := summarizeJoinOrderDPStateWithFingerprints(
 			state, histogramBuckets, contentSum, contentXOR,
@@ -2502,7 +2579,15 @@ func buildJoinOrderParetoCompatibilityGroupsMeasuredWithSummaries(
 			stats.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
 			stats.FingerprintBuckets += histogramBuckets
 		}
-		group := joinOrderParetoCompatibilityKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
+		group := joinOrderParetoCompatibilityKey{
+			feedbackApplied: state.feedbackApplied,
+			confidenceLineage: uint64(state.confidenceLineage),
+			evidenceLineage: state.evidenceLineage,
+			coverageLineage: state.coverageLineage,
+			distinctKeys: len(state.distinct), maxFrequencyKeys: len(state.maxFrequency),
+			valueFrequencyKeys: len(state.valueFrequency),
+			distinctSum: ds, distinctXOR: dx, maxSum: ms, maxXOR: mx, valueSum: vs, valueXOR: vx,
+		}
 		if _, exists := result.byKey[group]; !exists {
 			result.ordered = append(result.ordered, group)
 		}
@@ -2651,6 +2736,11 @@ const joinOrderParetoCostSampleLimit = 24
 func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderParetoCostEstimate {
 	type groupKey struct {
 		feedbackApplied bool
+		// The dominance predicate also requires matching lineage, so a cost
+		// estimate that omits it would understate the number of compatibility
+		// groups the real prune forms.
+		confidenceLineage, evidenceLineage uint64
+		coverageLineage string
 		distinctKeys, maxFrequencyKeys, valueFrequencyKeys int
 		distinctSum, distinctXOR uint64
 		maxSum, maxXOR uint64
@@ -2662,7 +2752,15 @@ func estimateJoinOrderParetoCost(states map[string]joinOrderDPState) joinOrderPa
 		ds, dx := joinOrderMapKeyFingerprint(state.distinct)
 		ms, mx := joinOrderMapKeyFingerprint(state.maxFrequency)
 		vs, vx, histogramMaps, histogramBuckets, _, _ := joinOrderNestedMapKeyFingerprintWithCounts(state.valueFrequency)
-		group := groupKey{state.feedbackApplied, len(state.distinct), len(state.maxFrequency), len(state.valueFrequency), ds, dx, ms, mx, vs, vx}
+		group := groupKey{
+			feedbackApplied: state.feedbackApplied,
+			confidenceLineage: uint64(state.confidenceLineage),
+			evidenceLineage: state.evidenceLineage,
+			coverageLineage: state.coverageLineage,
+			distinctKeys: len(state.distinct), maxFrequencyKeys: len(state.maxFrequency),
+			valueFrequencyKeys: len(state.valueFrequency),
+			distinctSum: ds, distinctXOR: dx, maxSum: ms, maxXOR: mx, valueSum: vs, valueXOR: vx,
+		}
 		groups[group]++
 		estimate.FingerprintEntries += len(state.distinct) + len(state.maxFrequency) + histogramMaps + histogramBuckets
 		estimate.FingerprintBuckets += histogramBuckets
@@ -3802,7 +3900,15 @@ type joinOrderFrontierDiagnostics struct {
 	RetentionBoundaryGapEvents int
 	// RetentionEvents preserves per-event observations for offline analysis.
 	// Events from one optimization run are clustered, not independent samples.
+	// A subset bucket is re-examined every time its population doubles, so the
+	// same subset can be recorded several times. Consumers that need one row
+	// per subset read RetentionDecisions instead.
 	RetentionEvents []joinOrderFrontierRetentionEvent
+	// RetentionDecisions replaces an earlier event for the same subset bucket
+	// rather than appending, so its length is the number of distinct subsets
+	// that were capacity truncated.
+	RetentionDecisions []joinOrderFrontierRetentionEvent
+	retentionDecisionIndex map[uint16]int
 	// PrefixEqualityClosureBuilds and PrefixEqualityClosureCacheHits measure
 	// per-run reuse of subset-invariant equality closures.
 	PrefixEqualityClosureBuilds int
@@ -3943,12 +4049,25 @@ func recordJoinOrderFrontierCostDiagnostics(
 	if gap > diagnostics.LargestRetentionBoundaryGap {
 		diagnostics.LargestRetentionBoundaryGap = gap
 	}
-	diagnostics.RetentionEvents = append(diagnostics.RetentionEvents, joinOrderFrontierRetentionEvent{
+	event := joinOrderFrontierRetentionEvent{
 		SubsetMask: subsetMask,
 		CandidateCount: len(works), BaselineBudget: baselineBudget, Budget: budget,
 		WorkSpread: spread, BaselineBoundaryGap: baselineGap,
 		FinalBoundaryGap: gap, BoundaryGap: gap,
-	})
+	}
+	diagnostics.RetentionEvents = append(diagnostics.RetentionEvents, event)
+	// A subset bucket is re-examined whenever its population doubles, so the
+	// same subset can be truncated repeatedly. Replace the earlier observation
+	// so RetentionDecisions holds exactly one row per truncated subset.
+	if index, exists := diagnostics.retentionDecisionIndex[subsetMask]; exists {
+		diagnostics.RetentionDecisions[index] = event
+		return
+	}
+	if diagnostics.retentionDecisionIndex == nil {
+		diagnostics.retentionDecisionIndex = make(map[uint16]int, 8)
+	}
+	diagnostics.retentionDecisionIndex[subsetMask] = len(diagnostics.RetentionDecisions)
+	diagnostics.RetentionDecisions = append(diagnostics.RetentionDecisions, event)
 }
 
 func optimizeInnerJoinOrderWithFrontierLimit(
@@ -4194,7 +4313,12 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			return JoinOrderPlan{}, fmt.Errorf("invalid residual selectivity in predicate: %+v", predicate)
 		}
 		if predicate.ResidualKeyFrequencyByValue != nil && predicate.ResidualSelectivityDenominator > 0 {
-			return JoinOrderPlan{}, fmt.Errorf("exact residual key frequencies cannot be combined with rational residual selectivity: %+v", predicate)
+			// Exact bucket counts already describe the filtered output; a
+			// separate rational selectivity would describe it twice, and the
+			// two inputs cannot be reconciled without knowing which one the
+			// caller measured. Reject instead of silently preferring one.
+			return JoinOrderPlan{}, fmt.Errorf("%w: %+v",
+				ErrJoinOrderResidualSelectivityConflict, predicate)
 		}
 		relationDegrees[predicate.LeftRelation]++
 		relationDegrees[predicate.RightRelation]++
@@ -4339,6 +4463,19 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	// Frontier pruning is synchronous: one scratch buffer can be reused for
 	// every subset instead of allocating a candidate slice at each threshold.
 	frontierCandidates := make([]joinOrderDPRankedState, 0, 256)
+	// paretoPruneWatermark records, per subset bucket, the candidate population
+	// that has already been completely pruned. Dominance is a strict partial
+	// order, so every pass returns the same maximal antichain and only ever
+	// discards states a later pass would also discard; repeating the pass after
+	// each insertion cannot change the retained set. On hub topologies (one
+	// relation joined to every other) that repetition dominated planner CPU,
+	// because each pass rebuilt every candidate's statistics fingerprints.
+	// Prune on population doubling plus once before a bucket is expanded, which
+	// keeps the retained set identical while bounding transient growth.
+	paretoPruneWatermark := make(map[uint64]int, 16)
+	// limitedSubsets records subsets whose frontier was already counted as
+	// capacity limited, so repeated re-prune passes do not inflate the total.
+	limitedSubsets := make(map[uint16]struct{}, 16)
 	// Signature key slices are reused across every state in this optimization run.
 	signatureWorkspace := new(joinOrderSignatureWorkspace)
 	stateKeysScratch := make([]string, 0, 256)
@@ -4523,7 +4660,15 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					}
 					residualDistributionApplied = true
 				} else {
+					// The supplied buckets contradict the exact join output, so
+					// they cannot describe the post-filter result. The equality
+					// statistics alone are still complete, but the caller asked
+					// for a filtering estimate the optimizer could not honor;
+					// reporting that step as exact would claim a guarantee the
+					// rejected input never provided.
 					exactDistributionAvailable = false
+					exactFrequencyAttempted = false
+					estimate.UsedHeuristic = true
 				}
 			}
 			if exactDistributionAvailable {
@@ -4714,9 +4859,13 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			// per-key summaries. Other columns lose exactness after a join.
 			if exactDistributionAvailable && !additionalEqualityFilter && len(factors) == 0 {
 				if len(exactDistribution) > 0 {
-					// Every connecting equality is implied by the first edge and
-					// equalities already inside the prefix. The exact distribution
-					// therefore belongs to every key identity on this equality class.
+					// The exact distribution belongs to every key identity on the
+					// equality class that the surviving predicate closed over, not
+					// only to the pair that admitted the candidate. Pairs that entered
+					// the prefix through an earlier transition are on that class too,
+					// and a later join on the same key needs their buckets to stay
+					// exact. Skipping them would report unavailable evidence for a
+					// fully populated distribution.
 					nextValueFrequency = joinOrderValueFrequencyForJoinedKeys(leftValueID, rightValueID, exactDistribution, len(connecting)-1)
 					for _, predicateIndex := range connecting[1:] {
 						predicate := predicates[predicateIndex]
@@ -4725,6 +4874,30 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						rightID := joinKeyID(predicate.RightRelation, joinOrderKeyName(pRight))
 						nextValueFrequency[leftID] = exactDistribution
 						nextValueFrequency[rightID] = exactDistribution
+					}
+					if prefixEqualityClosures == nil {
+						prefixEqualityClosures = make(map[uint64]*joinOrderEqualityClosure, len(predicates))
+					}
+					if len(state.order) > 1 {
+						if closure, _ := joinOrderPrefixEqualityClosureForMask(
+							prefixEqualityClosures, mask, state.order, predicates, preparedPredicateKeys); closure != nil {
+							classRoot := closure.find(closure.nodeID(existing, leftValueKey))
+							for node := range closure.nodeIDs {
+								if node.relation < 0 || node.relation >= 16 {
+									continue
+								}
+								if mask&(uint64(1)<<node.relation) == 0 {
+									continue
+								}
+								id := joinKeyID(node.relation, node.key)
+								if nextValueFrequency[id] != nil {
+									continue
+								}
+								if closure.find(closure.nodeIDs[node]) == classRoot {
+									nextValueFrequency[id] = exactDistribution
+								}
+							}
+						}
 					}
 				}
 			}
@@ -4796,7 +4969,17 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				// Compare each predicate's maximum bucket with the average bucket
 				// for that same key. Combining one key's maximum with another key's
 				// NDV produces a ratio that describes neither distribution.
-				predicateSkew := joinOrderSkewRatio(nextRows, eqNDV, joinedMaxFrequency)
+				// When neither side declares its NDV the equality-key count is
+				// unknown, but the row estimate above already substituted the
+				// uniform prior for it. Reuse that prior here: a zero NDV makes
+				// the ratio undefined, which would report no skew at all for
+				// exactly the inputs where only the prior is available.
+				skewNDV := eqNDV
+				if skewNDV == 0 {
+					skewNDV = minUint64(joinOrderEstimatedDistinct(leftRows, 0),
+						minUint64(joinOrderEstimatedDistinct(rightRows, 0), nextRows))
+				}
+				predicateSkew := joinOrderSkewRatio(nextRows, skewNDV, joinedMaxFrequency)
 				if predicateSkew > stepSkewRatio { stepSkewRatio = predicateSkew }
 			}
 			stepNDV := minUint64(joinedNDV, nextRows)
@@ -4831,7 +5014,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				distinct: nextDistinct,
 				maxFrequency: nextMaxFrequency,
 				valueFrequency: nextValueFrequency,
-				history: appendJoinOrderDPHistoryWithCoverage(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, stepEvidence, stepCoverage),
+				history: appendJoinOrderDPHistoryWithEvidence(state.history, nextRows, stepNDV, skewRatio, stepSkewExact, stepHeuristic, feedbackApplied, stepEvidence, stepCoverage),
 			}
 			nextMask := mask | (uint64(1) << uint(candidate))
 			nextStates := states[nextMask]
@@ -4865,7 +5048,14 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			// This keeps an unmodified search lineage alive through every subset
 			// where such a path exists, rather than allowing feedback-driven
 			// estimates to crowd every baseline state out of the frontier.
-			if len(nextStates) > 32 {
+			//
+			// A bucket is only re-examined once its population has doubled since
+			// the last prune. Dominance is a strict partial order, so the retained
+			// maximal antichain is a fixed point of the prune: repeating the pass
+			// can only re-derive the same set while re-fingerprinting and
+			// re-sorting every candidate. On hub topologies that repetition, not
+			// the pruning itself, dominated planner CPU.
+			if len(nextStates) > 32 && len(nextStates) >= 2*paretoPruneWatermark[nextMask] {
 				paretoPruned := 0
 				// Execution feedback is keyed by ordered-prefix fingerprints.
 				// Different paths through the same subset can therefore have
@@ -4882,8 +5072,18 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					paretoPruned = beforePareto - len(nextStates)
 					if diagnostics != nil {
 						diagnostics.ParetoPrunedCandidates += paretoPruned
-						for signature, candidate := range beforeStates {
+						// Report the pruned candidates in signature order. Map
+						// iteration order varies between runs, and the bounded
+						// decision list is compared field by field, so recording
+						// in map order would make the report non-deterministic.
+						pruned := make([]string, 0, beforePareto-len(nextStates))
+						for signature := range beforeStates {
 							if _, kept := nextStates[signature]; kept { continue }
+							pruned = append(pruned, signature)
+						}
+						sort.Strings(pruned)
+						for _, signature := range pruned {
+							candidate := beforeStates[signature]
 							dominator := ""
 							witnesses := make([]string, 0, len(beforeStates))
 							for otherSignature := range beforeStates {
@@ -4901,7 +5101,9 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 								decision.ParentAncestry, decision.OmittedParentAncestrySteps = buildJoinOrderCandidateAncestry(candidate.lineage.parent, relations)
 								for _, witnessSignature := range witnesses {
 									if witnessSignature == dominator {
-										decision.DominatorAncestry, decision.OmittedDominatorAncestrySteps = buildJoinOrderCandidateAncestry(beforeStates[witnessSignature].lineage, relations)
+										witness := beforeStates[witnessSignature]
+										decision.DominatorRelationOrder = append([]int(nil), witness.order...)
+										decision.DominatorAncestry, decision.OmittedDominatorAncestrySteps = buildJoinOrderCandidateAncestry(witness.lineage, relations)
 										break
 									}
 								}
@@ -4970,14 +5172,27 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 					budget = stageLimit
 					limited = true
 				}
-				if limited && diagnostics != nil {
-					diagnostics.CapacityLimitedEvents++
-				}
 				eventCountBefore := 0
 				if diagnostics != nil { eventCountBefore = len(diagnostics.RetentionEvents) }
 				recordJoinOrderFrontierCostDiagnostics(frontierCandidates, baselineBudget, budget, uint16(nextMask), diagnostics)
-				if diagnostics != nil && len(diagnostics.RetentionEvents) > eventCountBefore {
-					diagnostics.RetentionEvents[len(diagnostics.RetentionEvents)-1].ParetoPrunedCandidates = paretoPruned
+				if diagnostics != nil {
+					if len(diagnostics.RetentionEvents) > eventCountBefore {
+						diagnostics.RetentionEvents[len(diagnostics.RetentionEvents)-1].ParetoPrunedCandidates = paretoPruned
+					}
+					if index, exists := diagnostics.retentionDecisionIndex[uint16(nextMask)]; exists {
+						diagnostics.RetentionDecisions[index].ParetoPrunedCandidates = paretoPruned
+					}
+					// A subset counts as capacity limited only when the
+					// retained frontier shrank while the recorded budget also
+					// came from an explicit ceiling. Re-prune passes that
+					// truncate the same subset again must not inflate the
+					// aggregate, so the subset is counted at most once.
+					if limited && len(frontierCandidates) > budget {
+						if _, counted := limitedSubsets[uint16(nextMask)]; !counted {
+							limitedSubsets[uint16(nextMask)] = struct{}{}
+							diagnostics.CapacityLimitedEvents++
+						}
+					}
 				}
 				if len(frontierCandidates) > budget {
 					nextStates = retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
@@ -5014,6 +5229,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				} else if diagnostics != nil {
 					diagnostics.CandidatesAfterRetention += len(nextStates)
 				}
+				paretoPruneWatermark[nextMask] = len(nextStates)
 			}
 			}
 		}
@@ -5022,6 +5238,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		// statistics maps; preserve only the full-mask bucket for selection.
 		if mask != fullMask {
 			delete(states, mask)
+			delete(paretoPruneWatermark, mask)
 		}
 	}
 	finalStates := states[fullMask]
@@ -5040,6 +5257,11 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	rowsAfter, ndvAfter, skewRatioAfter, skewExactAfter, stepHeuristicAfter := materializeJoinOrderDPHistory(best.history)
 	evidenceAfter := materializeJoinOrderEvidence(best.history)
 	evidenceCoverageAfter := materializeJoinOrderEvidenceCoverage(best.history)
+	feedbackAppliedAfter := materializeJoinOrderFeedbackApplied(best.history)
+	feedbackApplied := false
+	for _, applied := range feedbackAppliedAfter {
+		if applied { feedbackApplied = true }
+	}
 	return JoinOrderPlan{
 		RelationOrder: best.order,
 		EstimatedRowsAfterStep: rowsAfter,
@@ -5051,6 +5273,8 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 		EvidenceCoverageBasisPointsAfterStep: evidenceCoverageAfter,
 		EstimatedWork: best.work,
 		UsedHeuristic: best.heuristic,
+		FeedbackApplied: feedbackApplied,
+		FeedbackAppliedAfterStep: feedbackAppliedAfter,
 		StatisticsEvidence: statisticsEvidence,
 	}, nil
 }

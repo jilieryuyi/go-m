@@ -21,6 +21,8 @@ func (it *expandTableErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *expandTableErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableExpandTableColumnPreservesNestedReadAndCloseErrors(t *testing.T) {
 	readErr := errors.New("nested source read failed")
 	closeErr := errors.New("nested source close failed")
@@ -98,6 +100,8 @@ func (it *expandTableTransientIterator) Close() error {
 	return nil
 }
 
+func (it *expandTableTransientIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "value", Value: TextValue("kept")})
 	nestedIterator := &expandTableTransientIterator{row: row}
@@ -162,6 +166,8 @@ func (it *expandTableSingleRowIterator) Next(*EvaluationContext) (Value, bool, e
 	return Value{}, false, nil
 }
 func (it *expandTableSingleRowIterator) Close() error { it.closed++; return nil }
+
+func (it *expandTableSingleRowIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient(t *testing.T) {
 	nested, err := NewTable([]TableColumn{{Name: "value"}}, []Value{

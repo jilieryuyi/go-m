@@ -22,6 +22,8 @@ func (it *p8206FailingTableSource) Close() error {
 	return it.closeErr
 }
 
+func (it *p8206FailingTableSource) tableIteratorCleanupPending() bool { return false }
+
 func TestFilterProjectDistinctJoinsReadAndCloseFailures(t *testing.T) {
 	readFailure := errors.New("pipeline source read failed")
 	closeFailure := errors.New("pipeline source close failed")

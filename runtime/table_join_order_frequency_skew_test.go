@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"testing"
@@ -323,12 +324,36 @@ func TestOptimizeInnerJoinOrderCombinesExactResidualDistributionAndSelectivity(t
 		ResidualKeyFrequencyByValue: map[string]uint64{"hot": 5, "cold": 1},
 		ResidualSelectivityNumerator: 1, ResidualSelectivityDenominator: 2,
 	}}
-	plan, err := OptimizeInnerJoinOrder(relations, predicates)
-	if err != nil { t.Fatal(err) }
-	if len(plan.EstimatedRowsAfterStep) != 1 || plan.EstimatedRowsAfterStep[0] != 3 {
-		t.Fatalf("combined residual estimate = %v, want [3] (order=%v)", plan.EstimatedRowsAfterStep, plan.RelationOrder)
+	// Both inputs describe the same post-filter row count. Honoring one would
+	// silently discard the other, so the combination is rejected rather than
+	// guessed at.
+	_, err := OptimizeInnerJoinOrder(relations, predicates)
+	if !errors.Is(err, ErrJoinOrderResidualSelectivityConflict) {
+		t.Fatalf("conflicting residual metadata must be rejected, got %v", err)
 	}
-	if !plan.UsedHeuristic { t.Fatalf("additional selectivity should retain heuristic marker: %+v", plan) }
+}
+
+// A residual distribution the caller cannot honor must not leave the step
+// marked exact: the rejected input described a filter the estimate ignores.
+func TestOptimizeInnerJoinOrderMarksRejectedResidualDistributionHeuristic(t *testing.T) {
+	relations := []JoinOrderRelation{
+		{Name: "left", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 3, "B": 2}}},
+		{Name: "right", Rows: 5, DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"A": 4, "B": 1}}},
+	}
+	plan, err := OptimizeInnerJoinOrder(relations, []JoinOrderPredicate{{
+		LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k",
+		// The unfiltered A bucket is 12 rows, so 13 is impossible.
+		ResidualKeyFrequencyByValue: map[string]uint64{"A": 13, "B": 1},
+	}})
+	if err != nil { t.Fatal(err) }
+	if !plan.UsedHeuristic {
+		t.Fatalf("a rejected residual distribution must downgrade the plan to heuristic: %+v", plan)
+	}
+	if plan.EstimatedRowsAfterStep[0] != 13 {
+		t.Fatalf("unhonored residual input must leave the exact equality estimate: %+v", plan)
+	}
 }
 
 func TestOptimizeInnerJoinOrderPublishedStatisticsStayWithinCardinality(t *testing.T) {

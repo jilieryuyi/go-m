@@ -11,6 +11,18 @@ import (
 	"testing"
 )
 
+// hasEmptyJoinOrderRankedSignature reports whether any candidate is missing a
+// cached signature. Tests are allowed to build ranked candidates from states
+// only, because the production source derives signatures lazily.
+func hasEmptyJoinOrderRankedSignature(candidates []joinOrderDPRankedState) bool {
+	for i := range candidates {
+		if candidates[i].signature == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // referenceJoinOrderReservation deliberately favors clarity over speed. It
 // mirrors the reservation contract with full candidate scans and a linear
 // eviction search; it does not use source-index winner tables or the
@@ -21,6 +33,20 @@ func referenceJoinOrderReservation(
 	reserveBaseline bool,
 	stableRank []int,
 ) map[string]joinOrderDPState {
+	// The production source memoizes signatures lazily, so callers are allowed
+	// to hand it ranked candidates without cached signatures. Normalize here:
+	// the reference must derive the same signatures independently instead of
+	// keying retention and the per-key deduplication on empty strings.
+	if hasEmptyJoinOrderRankedSignature(candidates) {
+		normalized := make([]joinOrderDPRankedState, len(candidates))
+		copy(normalized, candidates)
+		for i := range normalized {
+			if normalized[i].signature == "" {
+				normalized[i].signature = joinOrderStateSignature(normalized[i].state)
+			}
+		}
+		candidates = normalized
+	}
 	kept := retainJoinOrderDPFrontierGeneratedWithStableRank(
 		joinOrderFrontierCandidateSource{ranked: candidates}, limit, reserveBaseline, stableRank,
 	)

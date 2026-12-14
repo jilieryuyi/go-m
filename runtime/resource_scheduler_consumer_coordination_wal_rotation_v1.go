@@ -126,7 +126,7 @@ func RotateFileResourceRecoveryTaskConsumerWALV1(
 		return zero, fmt.Errorf("acquire durable active WAL rotation fence: %w", err)
 	}
 	defer func() { if releaseErr := writerLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release active WAL rotation fence: %w", releaseErr)); result = zero } }()
-	activeFile, _, err := openVerifiedRegularWALFileV1(activePath, "active WAL segment")
+	activeFile, _, err := openVerifiedRegularWALFileForUpdateV1(activePath, "active WAL segment")
 	if err != nil { return zero, err }
 	data, err := io.ReadAll(activeFile)
 	if err != nil { _ = activeFile.Close(); return zero, fmt.Errorf("read active WAL segment: %w", err) }

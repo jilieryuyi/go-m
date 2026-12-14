@@ -262,6 +262,8 @@ func (it *cancelOnceTableIterator) Next(ctx *EvaluationContext) (Value, bool, er
 }
 func (it *cancelOnceTableIterator) Close() error { return nil }
 
+func (it *cancelOnceTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableToRecordsCanResumeAfterTransientCancellation(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(11)}),

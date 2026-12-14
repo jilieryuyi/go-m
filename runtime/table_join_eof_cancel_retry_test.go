@@ -21,6 +21,8 @@ func (it *cancelOnJoinEOFIterator) Next(*EvaluationContext) (Value, bool, error)
 }
 func (it *cancelOnJoinEOFIterator) Close() error { it.closed++; return nil }
 
+func (it *cancelOnJoinEOFIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamingJoinRetainsProbeEOFWhenSourceCancels(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	left := &cancelOnJoinEOFIterator{cancel: cancel}
@@ -95,6 +97,8 @@ func (it *closeErrorOnJoinEOFIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *closeErrorOnJoinEOFIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed(t *testing.T) {
 	closeErr := errors.New("probe close at EOF failed")

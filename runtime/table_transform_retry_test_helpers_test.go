@@ -35,3 +35,5 @@ func (it *countingTransformRowsIterator) Close() error {
 	}
 	return nil
 }
+
+func (it *countingTransformRowsIterator) tableIteratorCleanupPending() bool { return false }

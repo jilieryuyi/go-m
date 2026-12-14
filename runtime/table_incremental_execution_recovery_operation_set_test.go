@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ func TestRecoveryCoordinatorSingleTaskPathRejectsMultiOperationTask(t *testing.T
 	if keyErr != nil {
 		t.Fatal(keyErr)
 	}
-	if _, _, loadErr := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink).Load(key); !os.IsNotExist(loadErr) {
+	if _, _, loadErr := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink).Load(key); !errors.Is(loadErr, os.ErrNotExist) {
 		t.Fatalf("single-task recovery published a partial operation before rejecting task: %v", loadErr)
 	}
 }

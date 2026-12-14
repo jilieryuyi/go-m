@@ -29,6 +29,8 @@ func (it *expandTableCancelOnYieldIterator) Close() error {
 	return nil
 }
 
+func (it *expandTableCancelOnYieldIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name: "value", Value: TextValue("outer-retained")})
 	nestedTable, err := NewTable([]TableColumn{{Name: "value"}}, []Value{nestedRow})

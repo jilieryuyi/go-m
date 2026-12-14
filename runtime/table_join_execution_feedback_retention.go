@@ -81,25 +81,50 @@ func RetainJoinExecutionFeedback(
 		candidates = append(candidates, sample.Clone())
 	}
 
-	sort.Slice(candidates, func(i, j int) bool {
-		left, right := candidates[i], candidates[j]
-		if left.ObservedAt.Equal(right.ObservedAt) {
-			return left.ExecutionID < right.ExecutionID
-		}
-		if left.ObservedAt.IsZero() {
-			return true
-		}
-		if right.ObservedAt.IsZero() {
-			return false
-		}
-		return left.ObservedAt.Before(right.ObservedAt)
+	// Rank by retention preference first: newest observation wins, and the
+	// execution ID breaks equal-timestamp ties deterministically. Trimming
+	// must run against that order; trimming the tail of an ascending sort
+	// would keep the greater execution ID and contradict the documented
+	// tie-break.
+	sort.SliceStable(candidates, func(i, j int) bool {
+		return joinExecutionFeedbackPreferred(candidates[i], candidates[j])
 	})
 	if len(candidates) > policy.MaxSamples {
 		result.DroppedByCapacity = len(candidates) - policy.MaxSamples
-		candidates = candidates[len(candidates)-policy.MaxSamples:]
+		candidates = candidates[:policy.MaxSamples]
 	}
+	// Report retained evidence in ascending observation order so downstream
+	// consumers see a stable, chronological window.
+	sort.SliceStable(candidates, func(i, j int) bool {
+		return joinExecutionFeedbackEarlier(candidates[i], candidates[j])
+	})
 	result.Retained = candidates
 	return result, nil
+}
+
+// joinExecutionFeedbackPreferred orders by retention preference: a newer
+// observation supersedes an older one, and equal timestamps prefer the
+// lexicographically smaller execution ID.
+func joinExecutionFeedbackPreferred(left, right JoinExecutionFeedback) bool {
+	if left.ObservedAt.Equal(right.ObservedAt) {
+		return left.ExecutionID < right.ExecutionID
+	}
+	if left.ObservedAt.IsZero() { return false }
+	if right.ObservedAt.IsZero() { return true }
+	return left.ObservedAt.After(right.ObservedAt)
+}
+
+// joinExecutionFeedbackEarlier yields a chronological window that keeps the
+// same deterministic tie-break as the preference order. It is not the inverse
+// of joinExecutionFeedbackPreferred because both orderings resolve equal
+// timestamps toward the smaller execution ID.
+func joinExecutionFeedbackEarlier(left, right JoinExecutionFeedback) bool {
+	if left.ObservedAt.Equal(right.ObservedAt) {
+		return left.ExecutionID < right.ExecutionID
+	}
+	if left.ObservedAt.IsZero() { return true }
+	if right.ObservedAt.IsZero() { return false }
+	return left.ObservedAt.Before(right.ObservedAt)
 }
 
 

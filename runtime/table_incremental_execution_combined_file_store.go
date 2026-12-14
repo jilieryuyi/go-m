@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -129,7 +130,7 @@ func (s *TableIncrementalExecutionCombinedFileStore) loadLocked(runID string) (T
 	path := s.path(runID)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return TableIncrementalExecutionCheckpoint{}, false, nil
 		}
 		return TableIncrementalExecutionCheckpoint{}, false, fmt.Errorf("read combined execution checkpoint: %w", err)

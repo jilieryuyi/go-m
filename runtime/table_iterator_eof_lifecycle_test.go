@@ -21,6 +21,8 @@ func (it *eofCountingTableIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *eofCountingTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableIteratorWrappersCloseUpstreamOnEOF(t *testing.T) {
 	builders := []struct {
 		name string

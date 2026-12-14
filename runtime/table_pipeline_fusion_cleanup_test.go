@@ -22,6 +22,10 @@ func (it *fusionCleanupIterator) Close() error {
 	return it.closeErr
 }
 
+// The source has no retryable cleanup state: every Close reports the same
+// historical diagnostic, so the owner must detach it after the first attempt.
+func (it *fusionCleanupIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestFusedFilterProjectDistinctCloseReleasesAllPendingState(t *testing.T) {
 	closeErr := errors.New("fused source close failed")
 	pending := mustRecord(t, RecordField{Name: "payload", Value: ListValue(TextValue("retained"))})
@@ -187,6 +191,11 @@ func (it *scriptedFusionSource) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+// tableIteratorCleanupPending reports that a failed Close leaves nothing to
+// retry: the scripted source has already released every resource it owns, so
+// the owner must not replay Close on later attempts.
+func (it *scriptedFusionSource) tableIteratorCleanupPending() bool { return false }
 
 func fusedLifecycleBuilders() []struct {
 	name string
@@ -418,7 +427,11 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 			})
 			iterator := builder.build(source, predicate, stats)
 			defer iterator.Close()
-			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 128)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+			// 1024 covers the 64-byte index base plus the 384-byte predicate
+			// argument slot but not the 832-byte fallback entry, so the failure
+			// lands on the Distinct fallback reservation rather than the predicate
+			// argument reservation.
+			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 1024)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next = (ok=%t, err=%v), want Distinct fallback budget failure", ok, err)
 			}
 			if source.nextCalls != 1 || source.closeCalls != 0 || predicateCalls != 1 {
@@ -440,8 +453,8 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 				t.Fatalf("after retry source Next=%d Close=%d predicateCalls=%d, want 1, 0, 1", source.nextCalls, source.closeCalls, predicateCalls)
 			}
 			retryDistinct := stats.Snapshot().Operators["Distinct"]
-			if retryDistinct.DistinctHashIndexBytes != 64 || retryDistinct.DistinctFallbackBytes != 72 {
-				t.Fatalf("Distinct stats after retry=%+v, want hash=64 fallback=72", retryDistinct)
+			if want := uint64(distinctFallbackEntryBytes); retryDistinct.DistinctHashIndexBytes != uint64(tableHashIndexBaseBytes) || retryDistinct.DistinctFallbackBytes != want {
+				t.Fatalf("Distinct stats after retry=%+v, want hash=%d fallback=%d", retryDistinct, tableHashIndexBaseBytes, want)
 			}
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close: %v", err)
@@ -590,7 +603,7 @@ func TestDistinctFallbackResourceAccountingCountsUniqueCompositeValuesOnly(t *te
 	}
 	defer iterator.Close()
 
-	context := NewEvaluationContextWithLimits(nil, 10, 4096)
+	context := NewEvaluationContextWithLimits(nil, 200, 4096)
 	var output []Value
 	for {
 		row, ok, err := iterator.Next(context)
@@ -606,8 +619,10 @@ func TestDistinctFallbackResourceAccountingCountsUniqueCompositeValuesOnly(t *te
 		t.Fatalf("output rows=%d, want 2 unique composite values", len(output))
 	}
 	got := stats.Snapshot().Operators["Distinct"]
-	if got.DistinctHashIndexBytes != 64 || got.DistinctFallbackBytes != 144 {
-		t.Fatalf("Distinct resource stats=%+v, want hash=64 fallback=144", got)
+	// Each unique composite value retained by the fallback index is charged
+	// distinctFallbackEntryBytes; two unique values therefore cost 2*832.
+	if want := uint64(2 * distinctFallbackEntryBytes); got.DistinctHashIndexBytes != uint64(tableHashIndexBaseBytes) || got.DistinctFallbackBytes != want {
+		t.Fatalf("Distinct resource stats=%+v, want hash=%d fallback=%d", got, tableHashIndexBaseBytes, want)
 	}
 	if got.RowsIn != 4 || got.RowsOut != 2 || got.RowsRejected != 2 {
 		t.Fatalf("Distinct row stats=%+v, want in=4 out=2 rejected=2", got)
@@ -668,7 +683,10 @@ func TestProjectDistinctFusionCountsFallbackComparisons(t *testing.T) {
 
 	var output []Value
 	for {
-		row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+		// Fallback equality consumes evaluation rows for each comparison frame,
+		// list item, and record field, so the row budget must exceed the byte
+		// budget's headroom for this fixture.
+		row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 4096))
 		if err != nil { t.Fatalf("Next: %v", err) }
 		if !ok { break }
 		output = append(output, row)
@@ -701,29 +719,30 @@ func TestDistinctFallbackBudgetFailureRetriesAfterEarlierEntryCommitted(t *testi
 	}
 	defer iterator.Close()
 
-	firstOutput, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180))
-	if err != nil || !ok {
+	// A single retained fallback entry costs distinctFallbackEntryBytes on top of
+	// tableHashIndexBaseBytes, so 896 admits exactly one entry before the second
+	// reservation (which also needs a valueEqualityPairRetainedBytes frame) fails.
+	if firstOutput, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 896)); err != nil || !ok {
 		t.Fatalf("first Next = (ok=%t, err=%v), want first fallback row", ok, err)
-	}
-	if !firstOutput.IsValid() {
+	} else if !firstOutput.IsValid() {
 		t.Fatal("first output is invalid")
 	}
 	if source.nextCalls != 1 || source.closeCalls != 0 {
 		t.Fatalf("after first output source Next=%d Close=%d, want 1 and 0", source.nextCalls, source.closeCalls)
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 896)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("second Next = (ok=%t, err=%v), want second fallback reservation failure", ok, err)
 	}
 	failed := stats.Snapshot().Operators["Distinct"]
-	if failed.DistinctHashIndexBytes != 64 || failed.DistinctFallbackBytes != 72 {
-		t.Fatalf("stats after failed second entry=%+v, want hash=64 fallback=72", failed)
+	if want := uint64(distinctFallbackEntryBytes); failed.DistinctHashIndexBytes != uint64(tableHashIndexBaseBytes) || failed.DistinctFallbackBytes != want {
+		t.Fatalf("stats after failed second entry=%+v, want hash=%d fallback=%d", failed, tableHashIndexBaseBytes, want)
 	}
 	if source.nextCalls != 2 || source.closeCalls != 0 {
 		t.Fatalf("after failed second entry source Next=%d Close=%d, want 2 and 0", source.nextCalls, source.closeCalls)
 	}
 
-	retried, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	retried, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 4096))
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want retained second row", ok, err)
 	}
@@ -731,19 +750,19 @@ func TestDistinctFallbackBudgetFailureRetriesAfterEarlierEntryCommitted(t *testi
 		t.Fatal("retried output is invalid")
 	}
 	afterRetry := stats.Snapshot().Operators["Distinct"]
-	if afterRetry.DistinctHashIndexBytes != 64 || afterRetry.DistinctFallbackBytes != 144 {
-		t.Fatalf("stats after retry=%+v, want hash=64 fallback=144", afterRetry)
+	if want := uint64(2 * distinctFallbackEntryBytes); afterRetry.DistinctHashIndexBytes != uint64(tableHashIndexBaseBytes) || afterRetry.DistinctFallbackBytes != want {
+		t.Fatalf("stats after retry=%+v, want hash=%d fallback=%d", afterRetry, tableHashIndexBaseBytes, want)
 	}
 	if source.nextCalls != 2 || source.closeCalls != 0 {
 		t.Fatalf("after retry source Next=%d Close=%d, want 2 and 0", source.nextCalls, source.closeCalls)
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); ok || err != nil {
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 4096)); ok || err != nil {
 		t.Fatalf("duplicate/EOF Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
 	}
 	final := stats.Snapshot().Operators["Distinct"]
-	if final.DistinctFallbackBytes != 144 || final.RowsIn != 3 || final.RowsOut != 2 || final.RowsRejected != 1 {
-		t.Fatalf("final Distinct stats=%+v, want fallback=144 in=3 out=2 rejected=1", final)
+	if want := uint64(2 * distinctFallbackEntryBytes); final.DistinctFallbackBytes != want || final.RowsIn != 3 || final.RowsOut != 2 || final.RowsRejected != 1 {
+		t.Fatalf("final Distinct stats=%+v, want fallback=%d in=3 out=2 rejected=1", final, want)
 	}
 	if final.DistinctFallbackComparisons != 4 {
 		t.Fatalf("final fallback comparisons=%d, want 4 including the retried comparison", final.DistinctFallbackComparisons)
@@ -844,10 +863,12 @@ func TestProjectDistinctResumesAfterFallbackBudgetFailure(t *testing.T) {
 	}
 	defer iterator.Close()
 
-	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); err != nil || !ok {
+	// 896 = tableHashIndexBaseBytes + one distinctFallbackEntryBytes, which admits
+	// exactly the first fallback entry before the second comparison's frame fails.
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 896)); err != nil || !ok {
 		t.Fatalf("first Next = (ok=%t, err=%v), want first row", ok, err)
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 896)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("second Next = (ok=%t, err=%v), want fallback budget failure", ok, err)
 	}
 	if source.nextCalls != 2 || source.closeCalls != 0 || keyCalls[1] != 1 {
@@ -857,22 +878,22 @@ func TestProjectDistinctResumesAfterFallbackBudgetFailure(t *testing.T) {
 		t.Fatalf("state after failure pending=%t projected=%t distinct-index=%d fallback=%d", iterator.hasPendingRow, iterator.hasProjected, iterator.distinct.index, len(iterator.distinct.fallback))
 	}
 
-	second, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	second, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 4096))
 	if err != nil || !ok { t.Fatalf("retry Next = (ok=%t, err=%v), want second unique row", ok, err) }
 	if _, found := second.Field("key"); !found { t.Fatal("retried projection missing key field") }
 	if source.nextCalls != 2 || keyCalls[1] != 1 || iterator.distinct.index != 2 || len(iterator.distinct.fallback) != 2 {
 		t.Fatalf("after retry source Next=%d second-key forces=%d distinct-index=%d fallback=%d, want 2, 1, 2, 2", source.nextCalls, keyCalls[1], iterator.distinct.index, len(iterator.distinct.fallback))
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); ok || err != nil {
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 4096)); ok || err != nil {
 		t.Fatalf("duplicate Next = (ok=%t, err=%v), want duplicate skipped and EOF", ok, err)
 	}
 	if keyCalls[0] != 1 || keyCalls[1] != 1 || keyCalls[2] != 1 {
 		t.Fatalf("key thunk force counts=%v, want [1 1 1]", keyCalls)
 	}
 	got := stats.Snapshot().Operators["Distinct"]
-	if got.DistinctFallbackBytes != 144 || got.DistinctFallbackComparisons != 4 || got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 {
-		t.Fatalf("Distinct stats=%+v, want fallback=144 comparisons=4 in=3 out=2 rejected=1", got)
+	if want := uint64(2 * distinctFallbackEntryBytes); got.DistinctFallbackBytes != want || got.DistinctFallbackComparisons != 4 || got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 {
+		t.Fatalf("Distinct stats=%+v, want fallback=%d comparisons=4 in=3 out=2 rejected=1", got, want)
 	}
 	if source.nextCalls != 4 || source.closeCalls != 1 {
 		t.Fatalf("final source Next=%d Close=%d, want 4 and 1", source.nextCalls, source.closeCalls)
@@ -918,7 +939,11 @@ func TestProjectDistinctResumesAfterHashIndexBudgetFailure(t *testing.T) {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want second scalar key", ok, err)
 	}
 	after := stats.Snapshot().Operators["Distinct"].DistinctHashIndexBytes
-	if after != before*2 { t.Fatalf("hash-index bytes after retry=%d, want twice initial %d", after, before*2) }
+	// before includes the one-time tableHashIndexBaseBytes, so the second key adds
+	// only the per-entry delta rather than doubling the whole index charge.
+	if delta := before - uint64(tableHashIndexBaseBytes); after != before+delta {
+		t.Fatalf("hash-index bytes after retry=%d, want %d (%d base plus two %d-byte key entries)", after, before+delta, tableHashIndexBaseBytes, delta)
+	}
 	if source.nextCalls != 2 || keyCalls[0] != 1 || keyCalls[1] != 1 || iterator.distinct.index != 2 {
 		t.Fatalf("after retry source Next=%d key forces=%v distinct-index=%d, want 2, [1 1], 2", source.nextCalls, keyCalls, iterator.distinct.index)
 	}
@@ -987,7 +1012,16 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 				iterator := builder.build(source, predicate, stats)
 				defer iterator.Close()
 
-				first, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180))
+				// Hashable keys charge tableHashIndexBaseBytes plus a per-entry slot
+				// (~549 bytes after one row), while fallback keys charge the 832-byte
+				// entry plus a 768-byte equality frame. Pick a budget that admits
+				// exactly one retained key so the second Next fails on reservation.
+				budget := int64(tableHashIndexBaseBytes) + distinctCallbackBytes(1, 0) + 101
+				if keyKind == "fallback" {
+					budget = int64(tableHashIndexBaseBytes) + distinctCallbackBytes(1, 0) + distinctFallbackEntryBytes
+				}
+
+				first, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, budget))
 				if err != nil || !ok {
 					t.Fatalf("first Next = (ok=%t, err=%v), want first unique row", ok, err)
 				}
@@ -998,7 +1032,7 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 					t.Fatalf("after first row source Next=%d key forces=%v, want 1 and [1 0 0]", source.nextCalls, keyCalls)
 				}
 
-				if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+				if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, budget)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 					t.Fatalf("second Next = (ok=%t, err=%v), want Distinct reservation failure", ok, err)
 				}
 				if source.nextCalls != 2 || source.closeCalls != 0 || keyCalls[1] != 1 || predicateCalls != 2 {
@@ -1006,14 +1040,14 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 				}
 				failed := stats.Snapshot().Operators["Distinct"]
 				if keyKind == "fallback" {
-					if failed.DistinctHashIndexBytes != 64 || failed.DistinctFallbackBytes != 72 {
-						t.Fatalf("failed fallback stats=%+v, want hash=64 fallback=72", failed)
+					if want := uint64(distinctFallbackEntryBytes); failed.DistinctHashIndexBytes != uint64(tableHashIndexBaseBytes) || failed.DistinctFallbackBytes != want {
+						t.Fatalf("failed fallback stats=%+v, want hash=%d fallback=%d", failed, tableHashIndexBaseBytes, want)
 					}
 				} else if failed.DistinctHashIndexBytes == 0 || failed.DistinctFallbackBytes != 0 {
 					t.Fatalf("failed hash-index stats=%+v, want initialized hash index and no fallback", failed)
 				}
 
-				second, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+				second, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 65536))
 				if err != nil || !ok {
 					t.Fatalf("retry Next = (ok=%t, err=%v), want retained second unique row", ok, err)
 				}
@@ -1024,7 +1058,7 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 					t.Fatalf("after retry source Next=%d key forces=%v predicates=%d, want 2, [1 1 0], 2", source.nextCalls, keyCalls, predicateCalls)
 				}
 
-				third, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+				third, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 65536))
 				if err != nil || ok {
 					t.Fatalf("duplicate/EOF Next = (ok=%t, err=%v), want duplicate skipped and EOF", ok, err)
 				}
@@ -1037,8 +1071,8 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 					t.Fatalf("final Distinct stats=%+v, want in=3 out=2 rejected=1", final)
 				}
 				if keyKind == "fallback" {
-					if final.DistinctFallbackBytes != 144 || final.DistinctFallbackComparisons != 4 {
-						t.Fatalf("final fallback stats=%+v, want bytes=144 comparisons=4", final)
+					if want := uint64(2 * distinctFallbackEntryBytes); final.DistinctFallbackBytes != want || final.DistinctFallbackComparisons != 4 {
+						t.Fatalf("final fallback stats=%+v, want bytes=%d comparisons=4", final, want)
 					}
 				} else if final.DistinctFallbackBytes != 0 || final.DistinctHashIndexBytes <= failed.DistinctHashIndexBytes {
 					t.Fatalf("final hash-index stats=%+v, want increased hash bytes and no fallback", final)

@@ -18,9 +18,9 @@ func TestJoinOrderDPFrontierBudgetScalesWithFeedbackConfidence(t *testing.T) {
 		{name: "zero confidence uses exploration floor", feedback: map[string]JoinOrderStageFeedback{"a": {WeightPercent: 0}}, want: 32},
 		{name: "half confidence scales budget", feedback: map[string]JoinOrderStageFeedback{"a": {WeightPercent: 50}}, want: 144},
 		{name: "full confidence reaches ceiling", feedback: map[string]JoinOrderStageFeedback{"a": {WeightPercent: 100}}, want: 256},
-		{name: "mean confidence across stages", feedback: map[string]JoinOrderStageFeedback{
+		{name: "zero-weight stage does not dilute active confidence", feedback: map[string]JoinOrderStageFeedback{
 			"a": {WeightPercent: 0}, "b": {WeightPercent: 100},
-		}, want: 144},
+		}, want: 256},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -338,8 +338,11 @@ func TestRetainJoinOrderDPFrontierTopKMatchesSortedReference(t *testing.T) {
 				return a.signature < b.signature
 			}
 			sort.Slice(wantItems, func(i, j int) bool { return less(wantItems[i], wantItems[j]) })
+			// When every candidate fits, retention cannot prune and therefore
+			// does not re-mark the accuracy lineage as heuristic.
+			allFit := len(candidates) <= limit
 			want := make(map[string]joinOrderDPState, limit)
-			if reserve {
+			if reserve && !allFit {
 				for _, item := range wantItems {
 					if !item.state.feedbackApplied {
 						state := item.state; state.heuristic = true
@@ -351,7 +354,8 @@ func TestRetainJoinOrderDPFrontierTopKMatchesSortedReference(t *testing.T) {
 			for _, item := range wantItems {
 				if len(want) >= limit { break }
 				if _, exists := want[item.signature]; exists { continue }
-				state := item.state; state.heuristic = true
+				state := item.state
+				if !allFit { state.heuristic = true }
 				want[item.signature] = state
 			}
 			if !reflect.DeepEqual(got, want) {
@@ -586,8 +590,11 @@ func TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized(t *testing.T)
 				if !allFit && reserve {
 					for _, state := range unique {
 						if !state.feedbackApplied {
+							// The signature keys the pre-retention state; marking
+							// the accuracy lineage must not move the map key.
+							signature := joinOrderStateSignature(state)
 							state.heuristic = true
-							want[joinOrderStateSignature(state)] = state
+							want[signature] = state
 							break
 						}
 					}

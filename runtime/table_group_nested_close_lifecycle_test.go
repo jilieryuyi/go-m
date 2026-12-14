@@ -31,6 +31,8 @@ func (it *p1896SequenceCloseSource) Close() error {
 	return nil
 }
 
+func (it *p1896SequenceCloseSource) tableIteratorCleanupPending() bool { return false }
+
 func TestThreeNestedLocalGroupsCloseSourceExactlyOnceBeforeEOF(t *testing.T) {
 	rows := make([]Value, 12)
 	for i := range rows {
@@ -85,8 +87,8 @@ func TestThreeNestedLocalGroupsCloseSourceExactlyOnceBeforeEOF(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d after nested cleanup, want exactly 1", source.closeCalls)
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
-		t.Fatalf("Next after outer Close=(ok=%t, err=%v), want closed-iterator error", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after outer Close=(ok=%t, err=%v), want clean closed state", ok, err)
 	}
 }
 
@@ -144,8 +146,8 @@ func TestThreeNestedLocalGroupsCloseAfterSourceCancellation(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
 	}
-	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr == nil {
-		t.Fatalf("Next after canceled iterator Close=(%t,%v), want closed error", ok, nextErr)
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || nextErr != nil {
+		t.Fatalf("Next after canceled iterator Close=(%t,%v), want clean closed state", ok, nextErr)
 	}
 }
 

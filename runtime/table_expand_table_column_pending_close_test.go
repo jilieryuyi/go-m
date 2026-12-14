@@ -42,7 +42,7 @@ func TestExpandTableColumnCloseReleasesPendingRowsAfterTransientFailure(t *testi
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close(): %v", err)
 	}
-	if iterator.pendingOuter.Kind() != KindNull || iterator.pendingNestedRow.Kind() != KindNull ||
+	if iterator.pendingOuter.IsValid() || iterator.pendingNestedRow.IsValid() ||
 		iterator.hasPendingNestedRow || iterator.hasPendingSourceRow {
 		t.Fatal("Close() retained pending row values or ownership flags")
 	}

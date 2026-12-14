@@ -90,7 +90,7 @@ func InspectFileResourceRecoveryTaskConsumerWALV1(
 			report.Issues = append(report.Issues, fmt.Sprintf("sealed segment %q is missing file %q", segment.ID, segment.FileName))
 			continue
 		}
-		if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(absolute, segment); err != nil {
+		if err := VerifyResourceRecoveryTaskConsumerWALSegmentWhileFencedV1(absolute, segment); err != nil {
 			report.Issues = append(report.Issues, fmt.Sprintf("sealed segment %q failed verification: %v", segment.ID, err))
 			continue
 		}

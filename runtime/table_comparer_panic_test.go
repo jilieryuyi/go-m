@@ -13,6 +13,16 @@ func panickingTableComparer(name, message string) Value {
 	})
 }
 
+// panickingTableCallback covers single-argument table callbacks (row
+// predicates, column generators and group aggregations).
+func panickingTableCallback(name, message string) Value {
+	return FunctionValue(&NativeFunction{
+		Name: name,
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) { panic(message) },
+	})
+}
+
 func TestNestedJoinComparerPanicReturnsEvaluationError(t *testing.T) {
 	left, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})})
 	if err != nil { t.Fatalf("left table: %v", err) }

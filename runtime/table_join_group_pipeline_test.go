@@ -34,6 +34,8 @@ func (it *joinGroupLifecycleIterator) Close() error {
 	return nil
 }
 
+func (it *joinGroupLifecycleIterator) tableIteratorCleanupPending() bool { return false }
+
 func joinGroupCountAggregation() TableAggregation {
 	return TableAggregation{
 		Name: "rowCount",
@@ -469,6 +471,8 @@ func (it *joinGroupFailingProbeIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *joinGroupFailingProbeIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 	readFailure := errors.New("probe source read failed")

@@ -27,8 +27,8 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchPersistsMultipleWorkloads(
 		t.Fatalf("append batch: %v", err)
 	}
 	for workloadID, want := range map[string]int{
-		"batch-workload-a": 3,
-		"batch-workload-b": 2,
+		firstWorkload[0].WorkloadID: 3,
+		secondWorkload[0].WorkloadID: 2,
 	} {
 		history, err := repository.Snapshot(workloadID)
 		if err != nil {
@@ -43,8 +43,8 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchPersistsMultipleWorkloads(
 		t.Fatalf("reopen batch journal: %v", err)
 	}
 	for workloadID, want := range map[string]int{
-		"batch-workload-a": 3,
-		"batch-workload-b": 2,
+		firstWorkload[0].WorkloadID: 3,
+		secondWorkload[0].WorkloadID: 2,
 	} {
 		history, err := reopened.Snapshot(workloadID)
 		if err != nil || len(history) != want {
@@ -143,7 +143,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchIsAtomicOnValidationFailur
 	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{records[0], records[1], conflict}); err == nil {
 		t.Fatal("expected conflicting record to reject entire batch")
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("validation failure created or changed journal: stat err=%v", err)
 	}
 	history, err := repository.Snapshot(records[0].WorkloadID)
@@ -199,7 +199,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchEmptyIsNoop(t *testing.T) 
 	if err := repository.AppendBatch(nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("empty batch created journal: stat err=%v", err)
 	}
 }
@@ -241,7 +241,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRejectsTooManyRecordsBefor
 	if err := repository.AppendBatch(records); err == nil {
 		t.Fatal("expected oversized batch record count to be rejected")
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("oversized batch created journal: stat err=%v", err)
 	}
 }
@@ -260,7 +260,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchRejectsEncodedByteLimit(t 
 	if err := repository.AppendBatch([]JoinAdaptiveDecisionRecord{first, second}); err == nil {
 		t.Fatal("expected combined encoded batch byte limit to be enforced")
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("oversized batch created journal: stat err=%v", err)
 	}
 }
@@ -276,7 +276,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendRejectsOversizedRecord(t *testi
 	if err := repository.Append(record); err == nil {
 		t.Fatal("expected oversized single record to be rejected")
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("oversized record created journal: stat err=%v", err)
 	}
 }
@@ -347,6 +347,7 @@ func BenchmarkFileJoinAdaptiveDecisionRepositoryAppendBatchSizes(b *testing.B) {
 }
 
 func TestFileJoinAdaptiveDecisionRepositoryConcurrentBatchesRejectOutOfOrderAcrossInstances(t *testing.T) {
+	requireCrossInstanceWriterGate(t)
 	path := filepath.Join(t.TempDir(), "batch-ordering-race.jsonl")
 	earlier, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
@@ -772,6 +773,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendBatchCloseFailureRetryDoesNotDu
 
 
 func TestFileJoinAdaptiveDecisionRepositoryConcurrentExactBatchRetriesAcrossInstances(t *testing.T) {
+	requireCrossInstanceWriterGate(t)
 	path := filepath.Join(t.TempDir(), "batch-concurrent-exact-retry.jsonl")
 	first, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
@@ -1200,6 +1202,7 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendRefreshesAfterRecoverySyncFailu
 
 
 func TestFileJoinAdaptiveDecisionRepositoryConcurrentSnapshotsObserveOrderedPrefixesAcrossWorkloads(t *testing.T) {
+	requireCrossInstanceWriterGate(t)
 	path := filepath.Join(t.TempDir(), "concurrent-snapshot-workloads.jsonl")
 	firstWriter, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {

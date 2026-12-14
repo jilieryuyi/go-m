@@ -163,11 +163,21 @@ func TestTableLineageImpactPathsPreserveParallelInputBranches(t *testing.T) {
  graph, err := output.TraceTableLineageGraph()
  if err != nil { t.Fatalf("trace graph with shared input: %v", err) }
  if err := graph.Validate(); err != nil { t.Fatalf("parallel-edge graph invalid: %v", err) }
- var terminalID string
- for _, node := range graph.Nodes { if node.Terminal && node.Column == "value" { terminalID = node.PlanNodeID } }
- if terminalID == "" { t.Fatalf("terminal source missing: %#v", graph.Nodes) }
- impacts, err := output.TraceColumnImpactPaths(TableColumnImpactQuery{PlanNodeID:terminalID, SourceName:"value"})
- if err != nil { t.Fatalf("trace parallel input paths: %v", err) }
+ // Each input branch produces its own terminal vertex, so every route has a
+ // distinct exact source identity. The query selects one source, so both are
+ // traced separately.
+ var terminals []ColumnLineageGraphNode
+ for _, node := range graph.Nodes {
+  if node.Terminal && node.Column == "value" { terminals = append(terminals, node) }
+ }
+ if len(terminals) != 2 { t.Fatalf("terminal sources missing: %#v", graph.Nodes) }
+ var impacts []TableColumnImpact
+ for _, terminal := range terminals {
+  routed, err := output.TraceColumnImpactPaths(TableColumnImpactQuery{PlanNodeID:terminal.PlanNodeID, SourceName:"value"})
+  if err != nil { t.Fatalf("trace parallel input paths: %v", err) }
+  if len(routed) != 1 { t.Fatalf("source %q routes=%#v, want one", terminal.PlanNodeID, routed) }
+  impacts = append(impacts, routed...)
+ }
  if len(impacts) != 2 { t.Fatalf("impact paths=%#v, want two paths", impacts) }
  if !reflect.DeepEqual(impacts[0].InputPath, []int{0}) || !reflect.DeepEqual(impacts[1].InputPath, []int{1}) {
   t.Fatalf("input paths=%#v, want [0] and [1]", impacts)

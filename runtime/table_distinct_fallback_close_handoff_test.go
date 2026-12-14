@@ -43,11 +43,13 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 		},
 	}
 
+	// Index bytes retained once two rows have been accepted: the hash-index
+	// base plus two fallback entries at their actual capacities.
 	capacity := 0
-	totalBudget := tableHashIndexBaseBytes
-	for count := 1; count <= 3; count++ {
+	indexBudget := tableHashIndexBaseBytes
+	for count := 1; count <= 2; count++ {
 		nextCapacity, slack := tableSliceGrowthSlack(capacity, count, int64(unsafe.Sizeof(Value{})))
-		totalBudget += distinctFallbackEntryBytes + slack
+		indexBudget += distinctFallbackEntryBytes + slack
 		capacity = nextCapacity
 	}
 
@@ -61,13 +63,28 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 			predicate := retryTestFunction("keep-all", func([]Value) (Value, error) {
 				return LogicalValue(true), nil
 			})
-			comparer := retryTestFunction("always-distinct", func([]Value) (Value, error) {
+			comparer := retryTestComparer("always-distinct", func([]Value) (Value, error) {
 				return LogicalValue(false), nil
 			})
 			iterator := builder.build(source, predicate, comparer)
 			distinct := builder.distinct(iterator)
 
-			original := NewEvaluationContextWithLimits(nil, 100, totalBudget-1)
+			// The plain Distinct builder never evaluates the RowFilter; each fused
+			// builder evaluates it once per source row. Row N scans the N-1 entries
+			// already retained, so three rows cost three comparer tuples in total.
+			predicatesPerRow := 0
+			if builder.name != "ordinary-distinct" {
+				predicatesPerRow = 1
+			}
+			// The third row scans the two entries retained by the first two rows, so
+			// three rows cost three comparer tuples in total.
+			// The third row completes its duplicate scan and then fails while
+			// reserving fallback growth, so size the budget to admit every charge
+			// up to that reservation but not the reservation itself.
+			_, slackBytes := tableSliceGrowthSlack(capacity, 3, int64(unsafe.Sizeof(Value{})))
+			growthBytes := distinctFallbackEntryBytes + slackBytes
+			preGrowth := indexBudget + distinctCallbackBytes(3*predicatesPerRow, 3)
+			original := NewEvaluationContextWithLimits(nil, 100, preGrowth+growthBytes-1)
 			for wantID := 1; wantID <= 2; wantID++ {
 				_, ok, err := iterator.Next(original)
 				if err != nil || !ok {
@@ -81,19 +98,25 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 			if _, ok, err := iterator.Next(original); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("growth attempt: ok=%t err=%v, want byte-limit error", ok, err)
 			}
-			if original.BytesConsumed() != retained {
-				t.Fatalf("original charge after failed growth=%d, want %d", original.BytesConsumed(), retained)
+			// Callback tuples stay charged after each callback returns, so the
+			// failed growth leaves the index reservation plus those tuples but no
+			// refund of the rejected growth request.
+			if original.BytesConsumed() != preGrowth {
+				t.Fatalf("original charge after failed growth=%d, want %d", original.BytesConsumed(), preGrowth)
 			}
 
-			// The next call transfers the retained balance before attempting
-			// growth. Its exact-size budget admits transfer but rejects growth.
-			handoff := NewEvaluationContextWithLimits(nil, 100, retained)
+			// The third row stays pending, so the handoff call resumes at the
+			// growth reservation without re-running the predicate or the scan.
+			handoff := NewEvaluationContextWithLimits(nil, 100, retained+growthBytes-1)
 			if _, ok, err := iterator.Next(handoff); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("handoff growth attempt: ok=%t err=%v, want byte-limit error", ok, err)
 			}
-			if original.BytesConsumed() != 0 || handoff.BytesConsumed() != retained {
-				t.Fatalf("charges before Close: original=%d handoff=%d, want 0/%d",
-					original.BytesConsumed(), handoff.BytesConsumed(), retained)
+			// Only the retained index moves to the new owner; the original context
+			// keeps exactly the permanent callback tuples it accumulated.
+			callbackBytes := distinctCallbackBytes(3*predicatesPerRow, 3)
+			if original.BytesConsumed() != callbackBytes || handoff.BytesConsumed() != retained {
+				t.Fatalf("charges before Close: original=%d handoff=%d, want %d/%d",
+					original.BytesConsumed(), handoff.BytesConsumed(), callbackBytes, retained)
 			}
 
 			if err := iterator.Close(); err != nil {
@@ -102,9 +125,9 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("repeated Close: %v", err)
 			}
-			if handoff.BytesConsumed() != 0 || original.BytesConsumed() != 0 {
-				t.Fatalf("charges after Close: original=%d handoff=%d, want 0/0",
-					original.BytesConsumed(), handoff.BytesConsumed())
+			if handoff.BytesConsumed() != 0 || original.BytesConsumed() != callbackBytes {
+				t.Fatalf("charges after Close: original=%d handoff=%d, want %d/0",
+					original.BytesConsumed(), handoff.BytesConsumed(), preGrowth)
 			}
 			if distinct.resourceReservation != nil || len(distinct.fallback) != 0 || distinct.hasPendingRow ||
 				distinct.hasPendingCompositeKey || distinct.pendingEquality != nil {

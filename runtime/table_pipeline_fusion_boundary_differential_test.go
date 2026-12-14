@@ -19,6 +19,8 @@ func (it *closeCountingTableIterator) Close() error {
 	return it.inner.Close()
 }
 
+func (it *closeCountingTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestFusedDistinctBoundaryCardinalityMatchesComposedExecution(t *testing.T) {
 	cases := []struct {
 		name string

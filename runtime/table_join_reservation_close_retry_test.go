@@ -365,7 +365,7 @@ func TestStreamJoinCloseDoesNotCacheRetryableChildCleanupError(t *testing.T) {
 	}
 
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close retry = %v, want successful cleanup without stale error", err)
+		t.Fatalf("Close retry = %v, want no cleanup failure", err)
 	}
 	if iterator.left != nil || iterator.tableIteratorCleanupPending() {
 		t.Fatal("Join retained child ownership after successful retry")
@@ -374,7 +374,7 @@ func TestStreamJoinCloseDoesNotCacheRetryableChildCleanupError(t *testing.T) {
 		t.Fatalf("child Close calls = %d, want exactly 2", left.calls)
 	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("idempotent Close() = %v, want nil", err)
+		t.Fatalf("idempotent Close() = %v, want no cleanup failure", err)
 	}
 	if left.calls != 2 {
 		t.Fatalf("idempotent Close replayed child cleanup: calls=%d", left.calls)

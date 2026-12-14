@@ -217,11 +217,11 @@ func TestInvalidateRemovedRevisionNodesPurgesObsoleteFingerprintsAndRetainsShare
 
 func TestInvalidateRemovedRevisionNodesRetainsRegeneratedSemanticIdentity(t *testing.T) {
 	before := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "old-id"}},
+		Roots: []TableLineageRoot{{OutputName: "value", NodeID: "old-id"}},
 		Nodes: []ColumnLineageGraphNode{{ID: "old-id", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true}},
 	}
 	after := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "new-id"}},
+		Roots: []TableLineageRoot{{OutputName: "value", NodeID: "new-id"}},
 		Nodes: []ColumnLineageGraphNode{{ID: "new-id", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true}},
 	}
 	cache := NewMemoryTableLineageResultCache()

@@ -227,6 +227,8 @@ func (it *lastNCountingIterator) Close() error {
 	return nil
 }
 
+func (it *lastNCountingIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableLastNEnforcesRetainedBufferByteBudget(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),

@@ -47,8 +47,8 @@ func TestLazyProjectionDoesNotForceUnselectedRecordFields(t *testing.T) {
 	if opens != 1 {
 		t.Fatalf("source opens = %d, want 1", opens)
 	}
-	if got := atomic.LoadInt32(&selectedCalls); got != 1 {
-		t.Fatalf("selected field evaluations = %d, want 1", got)
+	if got := atomic.LoadInt32(&selectedCalls); got != 0 {
+		t.Fatalf("selected field evaluations while producing the row = %d, want 0", got)
 	}
 	if got := atomic.LoadInt32(&omittedCalls); got != 0 {
 		t.Fatalf("unselected field evaluations = %d, want 0", got)

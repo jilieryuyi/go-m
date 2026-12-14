@@ -144,8 +144,15 @@ func TestJoinOrderParetoFlatPartitionedCompactsFrontierInPlace(t *testing.T) {
 	for group := uint64(1); group <= 4; group++ {
 		width := int(group * 2)
 		for item := 0; item < width; item++ {
+			// Compatibility keys fingerprint the statistics key *shape*, not
+			// its values, so groups must differ along a lineage dimension.
+			// Confidence lineage is a dominance precondition, so four distinct
+			// values yield four incomparable groups.
+			// Within a group, item zero has strictly less work and rows than
+			// every peer, so exactly one representative must survive.
 			states[fmt.Sprintf("g%d-%02d", group, item)] = joinOrderDPState{
-				work: 10, rows: 10,
+				work: 10 + uint64(item), rows: 10 + uint64(item),
+				confidenceLineage: uint16(group),
 				distinct: map[string]uint64{"group": group * 10},
 				maxFrequency: map[string]uint64{"group": 1},
 			}

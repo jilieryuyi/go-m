@@ -34,7 +34,7 @@ func TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics(t *testin
 				{Table.ToRows(expanded), {Table.RowCount(joined{0}[matches]), unmatchedCount}}`
 			value := evalWithStandardLibrary(t, source)
 			want := "{" + test.want + ", " + test.wantNestedRows + "}"
-			if got := value.String(); got != want {
+			if got := materializedDiagnostic(t, value); got != want {
 				t.Fatalf("M NestedJoin/Expand result=%s, want %s", got, want)
 			}
 		})
@@ -60,7 +60,7 @@ func TestMSourceNestedJoinRepeatedNestedTableEnumeration(t *testing.T) {
 			{second{0}[seq], second{1}[seq]}
 		}`
 	value := evalWithStandardLibrary(t, source)
-	if got, want := value.String(), `{{"first", "second"}, {"first", "second"}}`; got != want {
+	if got, want := materializedDiagnostic(t, value), `{{"first", "second"}, {"first", "second"}}`; got != want {
 		t.Fatalf("repeated nested enumeration=%s, want %s", got, want)
 	}
 }

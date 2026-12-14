@@ -27,6 +27,8 @@ func (it *p1973GroupEOFSource) Close() error {
 	return it.closeErr
 }
 
+func (it *p1973GroupEOFSource) tableIteratorCleanupPending() bool { return false }
+
 func p1973AssertSingleCause(t *testing.T, err, cause error, label string) {
 	t.Helper()
 	if !errors.Is(err, cause) {

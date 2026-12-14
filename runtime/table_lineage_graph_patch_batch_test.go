@@ -769,7 +769,7 @@ func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterAppendAndEdgePatch(t
 	if len(result.order) != 2 { t.Fatalf("stable-slot traversal returned positions %v; want root and new node", result.order) }
 	newSlot, _ := patched.StableSlot("new")
 	if got, ok := patched.DensePositionForSlot(newSlot); !ok || got != result.order[1] { t.Fatalf("new slot maps to %d, %v; traversal returned %d", got, ok, result.order[1]) }
-	batch, err := patched.DownstreamManyWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
+	batch, err := patched.UpstreamManyWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
 	if err != nil { t.Fatal(err) }
 	if len(batch) != 1 || batch[0].ID != "new" { t.Fatalf("batch traversal after tombstone returned %#v; want only new node", batch) }
 	path, found := patched.FindPath("root", "new")
@@ -779,15 +779,15 @@ func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterAppendAndEdgePatch(t
 	if _, found := patched.FindPath("root", "source"); found {
 		t.Fatal("FindPath crossed a deleted node slot")
 	}
-	multi, err := patched.DownstreamMultiSourceWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
+	multi, err := patched.UpstreamMultiSourceWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
 	if err != nil { t.Fatal(err) }
 	if len(multi.Nodes) != 1 || multi.Nodes[0].ID != "new" || multi.DepthByNode["new"] != 1 || multi.SourceByNode["new"] != "root" {
 		t.Fatalf("multi-source traversal after tombstone returned %#v", multi)
 	}
-	upstream, err := patched.UpstreamMultiSourceWithContext(context.Background(), []string{"new"}, LineageTraversalOptions{})
+	downstream, err := patched.DownstreamMultiSourceWithContext(context.Background(), []string{"new"}, LineageTraversalOptions{})
 	if err != nil { t.Fatal(err) }
-	if len(upstream.Nodes) != 1 || upstream.Nodes[0].ID != "root" || upstream.DepthByNode["root"] != 1 {
-		t.Fatalf("reverse multi-source traversal after tombstone returned %#v", upstream)
+	if len(downstream.Nodes) != 1 || downstream.Nodes[0].ID != "root" || downstream.DepthByNode["root"] != 1 {
+		t.Fatalf("reverse multi-source traversal after tombstone returned %#v", downstream)
 	}
 }
 

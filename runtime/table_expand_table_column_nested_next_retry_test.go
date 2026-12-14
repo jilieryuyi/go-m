@@ -27,6 +27,8 @@ func (it *p8196TransientNextIterator) Close() error {
 	return nil
 }
 
+func (it *p8196TransientNextIterator) tableIteratorCleanupPending() bool { return false }
+
 type p8196RetryIterator struct {
 	rows       []Value
 	index      int
@@ -51,6 +53,8 @@ func (it *p8196RetryIterator) Close() error {
 	it.index = 0
 	return nil
 }
+
+func (it *p8196RetryIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestExpandTableColumnRetainsNestedCursorAfterTransientNextError(t *testing.T) {
 	nestedIterator := &p8196TransientNextIterator{

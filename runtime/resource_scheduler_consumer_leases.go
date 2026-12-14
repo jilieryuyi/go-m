@@ -217,7 +217,7 @@ func NewFileResourceRecoveryTaskEventConsumerLeaseStore(path string) (*FileResou
 func (s *FileResourceRecoveryTaskEventConsumerLeaseStore) refreshLocked() error {
 	leases := make(map[string]ResourceRecoveryTaskEventConsumerLease)
 	data, err := os.ReadFile(s.path)
-	if os.IsNotExist(err) { s.leases = leases; return nil }
+	if errors.Is(err, os.ErrNotExist) { s.leases = leases; return nil }
 	if err != nil { return fmt.Errorf("read consumer leases: %w", err) }
 	if err := os.Chmod(s.path, 0600); err != nil { return fmt.Errorf("secure consumer lease file: %w", err) }
 	var snapshot resourceRecoveryConsumerLeaseSnapshot

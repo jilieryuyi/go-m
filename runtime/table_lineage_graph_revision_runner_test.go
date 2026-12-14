@@ -104,8 +104,8 @@ func TestRunTableLineageGraphRevisionEvaluatesSharedMultiOutputDependenciesOnce(
 			{OutputName: "out-b", NodeID: "root-b"},
 		},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root-a", PlanNodeID: "project-a", Operation: "Project", Column: "a"},
-			{ID: "root-b", PlanNodeID: "project-b", Operation: "Project", Column: "b"},
+			{ID: "root-a", PlanNodeID: "project-a", Operation: "Project", Column: "out-a"},
+			{ID: "root-b", PlanNodeID: "project-b", Operation: "Project", Column: "out-b"},
 			{ID: "shared", PlanNodeID: "shared-transform", Operation: "Transform", Column: "shared"},
 			{ID: "leaf", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true},
 		},

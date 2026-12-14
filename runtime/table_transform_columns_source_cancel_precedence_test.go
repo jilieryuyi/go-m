@@ -64,3 +64,5 @@ func (it *p10887CancelingSourceIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *p10887CancelingSourceIterator) tableIteratorCleanupPending() bool { return false }

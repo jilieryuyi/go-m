@@ -12,7 +12,10 @@ import (
 type terminalObservedAfterFuncContext struct {
 	context.Context
 	registrations atomic.Int32
+	proxy afterFuncDoneProxy
 }
+
+func (c *terminalObservedAfterFuncContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *terminalObservedAfterFuncContext) AfterFunc(callback func()) func() bool {
 	c.registrations.Add(1)

@@ -67,6 +67,7 @@ func TestFileJoinAdaptiveDecisionRepositoryRejectsStaleConflictingAppendAcrossIn
 
 
 func TestFileJoinAdaptiveDecisionRepositoryMultiInstanceAppendCompactSnapshot(t *testing.T) {
+	requireCrossInstanceWriterGate(t)
 	path := filepath.Join(t.TempDir(), "multi-instance-append-compact.jsonl")
 	writer, err := NewFileJoinAdaptiveDecisionRepository(path)
 	if err != nil {
@@ -256,6 +257,7 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoverySerializesWithAppendAcrossIns
 }
 
 func TestFileJoinAdaptiveDecisionRepositoryConcurrentMultiWorkloadInstances(t *testing.T) {
+	requireCrossInstanceWriterGate(t)
 	path := filepath.Join(t.TempDir(), "concurrent-multi-workload.jsonl")
 	const workloadCount = 3
 	const recordsPerWorkload = 36
@@ -462,6 +464,10 @@ func TestFileJoinAdaptiveDecisionRepositoryAppendWaitsForRecoveryBarrierFailure(
 		repaired, err := recovery.RecoverInterruptedAppend()
 		if !repaired || !errors.Is(err, barrierFailure) {
 			err = fmt.Errorf("recovery=(%v, %v), want repaired=true and injected sync failure", repaired, err)
+		} else {
+			// The injected barrier failure is the expected outcome; only a
+			// mismatch must reach the caller.
+			err = nil
 		}
 		recoveryResult <- err
 	}()

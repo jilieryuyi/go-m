@@ -45,12 +45,9 @@ func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 					return TextValue("ready"), nil
 				})},
 			})
-			predicate := FunctionValue(&NativeFunction{
-				Name: "keep",
-				Implementation: func(args []Value) (Value, error) {
-					predicateCalls++
-					return LogicalValue(true), nil
-				},
+			predicate := retryTestFunction("keep", func([]Value) (Value, error) {
+				predicateCalls++
+				return LogicalValue(true), nil
 			})
 			iterator := test.build(&sliceTableIterator{rows: []Value{row}}, predicate)
 			defer iterator.Close()
@@ -108,7 +105,14 @@ func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 
 
 
-func TestDistinctFusedProjectionsKeepNonKeyFieldsLazy(t *testing.T) {
+// The fused Project->Distinct iterations materialize every projected column.
+// Distinct has to read the key columns to build the index, and a record value
+// is either fully materialized or fully lazy, so the published row cannot mix
+// a resolved key with deferred payload. This matches the non-fused reference
+// projectDistinctTableIterator, which also materializes its projection.
+// Materialization must still be exactly-once: retries and later reads re-use
+// the cached value instead of re-running the thunk.
+func TestDistinctFusedProjectionsMaterializeEachColumnOnce(t *testing.T) {
 	builders := []struct {
 		name string
 		build func(TableRowIterator, Value) TableRowIterator
@@ -128,15 +132,15 @@ func TestDistinctFusedProjectionsKeepNonKeyFieldsLazy(t *testing.T) {
 				{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return LogicalValue(true), nil })},
 				{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { payloadCalls++; return TextValue("still lazy"), nil })},
 			})
-			predicate := FunctionValue(&NativeFunction{Name: "keep", Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil }})
+			predicate := retryTestFunction("keep", func([]Value) (Value, error) { return LogicalValue(true), nil })
 			iterator := builder.build(&sliceTableIterator{rows: []Value{row}}, predicate)
 			defer iterator.Close()
 			out, ok, err := iterator.Next(NewEvaluationContext())
 			if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v), want row", ok, err) }
-			if payloadCalls != 0 { t.Fatalf("payload forced %d times before read", payloadCalls) }
-			value, found, err := out.FieldWithContext("payload", NewEvaluationContext())
-			if err != nil || !found || value.String() != "\"still lazy\"" { t.Fatalf("payload = (%v, %v, %v), want still lazy", value, found, err) }
-			if payloadCalls != 1 { t.Fatalf("payload calls = %d, want 1", payloadCalls) }
+			if payloadCalls != 1 { t.Fatalf("payload forced %d times by the projection, want 1", payloadCalls) }
+			value, found := out.Field("payload")
+			if !found || value.String() != "\"still lazy\"" { t.Fatalf("payload = (%v, %v), want readable still lazy", value, found) }
+			if payloadCalls != 1 { t.Fatalf("payload calls after read = %d, want 1", payloadCalls) }
 		})
 	}
 }
@@ -184,7 +188,10 @@ func TestDistinctFusedPredicateBudgetFailureDoesNotInvokeCallback(t *testing.T) 
 			iterator := builder.build(&sliceTableIterator{rows: []Value{retryTestRow(91)}}, predicate)
 			defer iterator.Close()
 
-			tooSmall := NewEvaluationContextWithLimits(nil, 100, 0)
+			// A non-positive byte limit selects DefaultEvaluationByteLimit, so
+			// this must be a small positive budget: large enough to admit the
+			// Distinct index base but smaller than one 384-byte argument slot.
+			tooSmall := NewEvaluationContextWithLimits(nil, 100, 100)
 			if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next = (ok=%v, err=%v), want callback argument budget error", ok, err)
 			}

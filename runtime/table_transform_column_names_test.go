@@ -13,7 +13,7 @@ func TestStandardLibraryTableTransformColumnNames(t *testing.T) {
 		{`Table.ColumnNames(Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each _))`, `{"id"}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
 
@@ -73,7 +73,7 @@ func TestTableTransformColumnNamesOptions(t *testing.T) {
 		{ `Table.ColumnNames(Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"Name", "name"}), each _, [MaxLength = 4]))`, `{"Name", "name"}` },
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 	for _, source := range []string{
 		`Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"Name", "name"}), each _, [Comparer = Comparer.OrdinalIgnoreCase])`,

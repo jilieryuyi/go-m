@@ -268,10 +268,14 @@ func (c *TableLineageRevisionCoordinator) cancelRevision(revision *TableLineageR
 	}
 	revision.cancel()
 	revision.terminalState = TableLineageRevisionCheckpointCancelled
-	if c.active[revision.executionContext] == revision {
+	// The revision is always cancelled, but the return value reports whether it
+	// still owned the execution-context slot. A superseded revision has already
+	// been cancelled by its successor, so it must not look like an active cancel.
+	active := c.active[revision.executionContext] == revision
+	if active {
 		delete(c.active, revision.executionContext)
 	}
-	return true
+	return active
 }
 
 func (r *TableLineageRevision) cancelRevision() {

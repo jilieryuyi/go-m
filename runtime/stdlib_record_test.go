@@ -20,8 +20,8 @@ func TestStandardLibraryAdvancedRecordFunctions(t *testing.T) {
 		{`Record.TransformFields([a = 1, b = 2], {"a", each _ + 10})`, `[a = 11, b = 2]`},
 		{`Record.TransformFields([a = 1, b = 2], {{"a", each _ * 2}, {"b", each _ + 1}})`, `[a = 2, b = 3]`},
 	}
-	if got := evalWithStandardLibrary(t, `Record.TransformFields([a = 1], {{"missing", each _}}, MissingField.UseNull)`).String(); got != `[a = 1, missing = null]` { t.Errorf("UseNull transform = %s", got) }
-	for _, test := range tests { if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) } }
+	if got := evalToString(t, `Record.TransformFields([a = 1], {{"missing", each _}}, MissingField.UseNull)`); got != `[a = 1, missing = null]` { t.Errorf("UseNull transform = %s", got) }
+	for _, test := range tests { if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) } }
 }
 
 func TestStandardLibraryRecordToTableAndFromTable(t *testing.T) {
@@ -68,7 +68,7 @@ func TestStandardLibraryRecordFieldInspectionAndListConversion(t *testing.T) {
 		{`Record.FromList({}, {})`, `[]`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -186,6 +186,8 @@ func (it *trackingRecordFromTableIterator) Next(ctx *EvaluationContext) (Value, 
 	return row, true, nil
 }
 func (it *trackingRecordFromTableIterator) Close() error { it.closed = true; return nil }
+
+func (it *trackingRecordFromTableIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestRecordFromListPreservesLazyListElements(t *testing.T) {
 	var firstCalls, secondCalls int
@@ -365,7 +367,7 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 }
 
 func TestRecordRenameFieldsAllowsCyclesAndRejectsOutputCollisions(t *testing.T) {
-	got := evalWithStandardLibrary(t, `Record.RenameFields([a = 1, b = 2], {{"a", "b"}, {"b", "a"}})`).String()
+	got := evalToString(t, `Record.RenameFields([a = 1, b = 2], {{"a", "b"}, {"b", "a"}})`)
 	if got != `[b = 1, a = 2]` {
 		t.Fatalf("cyclic rename = %s, want [b = 1, a = 2]", got)
 	}
@@ -503,14 +505,14 @@ func TestRecordFieldOrDefaultAcceptsNullAndKeepsArgumentsLazy(t *testing.T) {
 		{`Record.FieldOrDefault([a = 1], "missing")`, "null"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
 
 	// A null record has no possible field match. The field-name expression is
 	// therefore irrelevant and must not be forced by the lazy implementation.
-	if got := evalWithStandardLibrary(t, `Record.FieldOrDefault(null, error "field must stay lazy", 7)`).String(); got != "7" {
+	if got := evalToString(t, `Record.FieldOrDefault(null, error "field must stay lazy", 7)`); got != "7" {
 		t.Fatalf("null-record default = %s, want 7", got)
 	}
 	// Conversely, the default is demanded for a null or missing field and its
@@ -798,6 +800,8 @@ func (it *recordFromTableCloseFailureIterator) Next(*EvaluationContext) (Value, 
 
 func (it *recordFromTableCloseFailureIterator) Close() error { return it.closeErr }
 
+func (it *recordFromTableCloseFailureIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestRecordFromTableReleasesReservationsWhenIteratorCloseFails(t *testing.T) {
 	row, err := RecordValue(
 		RecordField{Name: "Name", Value: TextValue("answer")},
@@ -915,7 +919,7 @@ func TestRecordReorderFieldsPreservesRequestOrderWhenSortingSlots(t *testing.T) 
 	)
 	result, err := reorderRecordFields([]Value{source, ListValue(TextValue("c"), TextValue("a"))}, NewEvaluationContext())
 	if err != nil { t.Fatalf("ReorderFields: %v", err) }
-	if got, want := result.String(), "[c = 3, b = 2, a = 1]"; got != want {
+	if got, want := materializedDiagnostic(t, result), "[c = 3, b = 2, a = 1]"; got != want {
 		t.Fatalf("ReorderFields result = %s, want %s", got, want)
 	}
 }
@@ -928,7 +932,7 @@ func TestRecordReorderFieldsUseNullKeepsRequestOrderAfterSlotSort(t *testing.T) 
 	)
 	result, err := reorderRecordFields([]Value{source, ListValue(TextValue("c"), TextValue("missing"), TextValue("a")), TextValue("UseNull")}, NewEvaluationContext())
 	if err != nil { t.Fatalf("ReorderFields UseNull: %v", err) }
-	if got, want := result.String(), "[c = 3, b = 2, missing = null, a = 1]"; got != want {
+	if got, want := materializedDiagnostic(t, result), "[c = 3, b = 2, missing = null, a = 1]"; got != want {
 		t.Fatalf("ReorderFields UseNull result = %s, want %s", got, want)
 	}
 }
@@ -970,7 +974,7 @@ func TestRecordShapeOperationsHonorCanceledContext(t *testing.T) {
 
 
 func TestRecordTransformFieldsCombinedIndexPreservesUseNullOrder(t *testing.T) {
-	got := evalWithStandardLibrary(t, `Record.TransformFields([present = 9], {{"missingB", each _ + 2}, {"missingA", each _ + 1}}, MissingField.UseNull)`).String()
+	got := evalToString(t, `Record.TransformFields([present = 9], {{"missingB", each _ + 2}, {"missingA", each _ + 1}}, MissingField.UseNull)`)
 	if want := `[present = 9, missingB = 2, missingA = 1]`; got != want {
 		t.Fatalf("TransformFields UseNull order = %s, want %s", got, want)
 	}

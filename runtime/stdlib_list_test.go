@@ -21,7 +21,7 @@ func TestStandardLibraryListSearchAndSetOperations(t *testing.T) {
 		{`List.RemoveNulls({null, 1, null, 2})`, "{1, 2}"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -37,7 +37,7 @@ func TestStandardLibraryListNumericAggregates(t *testing.T) {
 		{`List.Average({null, null})`, "null"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -70,7 +70,7 @@ func TestStandardLibraryListRangeOperations(t *testing.T) {
 		{`List.ReplaceRange({1, 2}, 2, 0, {3})`, "{1, 2, 3}"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -107,7 +107,7 @@ func TestStandardLibraryListSetOperations(t *testing.T) {
 		{`List.Split({1}, 9223372036854775807)`, "{{1}}"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -423,7 +423,7 @@ func TestStandardLibraryListBooleanAggregates(t *testing.T) {
 		{ `List.AnyTrue({false, true, false})`, "true" },
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -570,7 +570,7 @@ func TestStandardLibraryListCardinalityAndEmptiness(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.source, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})
@@ -588,7 +588,7 @@ func TestStandardLibraryListNonNullCountAndBuffer(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.source, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})
@@ -658,7 +658,7 @@ func TestListPositionOfEquationCriteria(t *testing.T) {
 		{`List.PositionOf({"a", "A"}, "A", null, Comparer.OrdinalIgnoreCase)`, "0"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -697,7 +697,7 @@ func TestListPositionOfAnyOccurrenceAndEquationCriteria(t *testing.T) {
 		{`List.PositionOfAny({1, 2, 3}, {9}, Occurrence.All)`, "-1"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -726,7 +726,7 @@ func TestListPositionOfAnyLogicalComparerAndSelectorComparerPair(t *testing.T) {
 		{`List.PositionOfAny({"ALPHA", "beta"}, {"Beta"}, Occurrence.First, {(x) => Text.Lower(x), Comparer.Ordinal})`, "1"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -794,7 +794,7 @@ func TestListPositionSharedOccurrenceScanner(t *testing.T) {
 		{source: `List.PositionOfAny({1, 2, 1, 3}, {1, 3}, Occurrence.All)`, want: "{0, 2, 3}"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}

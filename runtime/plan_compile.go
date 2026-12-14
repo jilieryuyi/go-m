@@ -261,7 +261,13 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			if !ok || !index.IsInt() || !index.Num().IsInt64() {
 				return Value{}, fmt.Errorf("%w: list index must be an integer", ErrTypeMismatch)
 			}
-			result, err := value.ListItem(context, index.Num().Int64())
+			position := index.Num().Int64()
+			if table, ok := value.Table(); ok && table != nil {
+			row, err := table.rowAt(context, position)
+			if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
+			return row, err
+			}
+			result, err := value.ListItem(context, position)
 			if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
 			return result, err
 		})
@@ -299,7 +305,7 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			if err != nil { return Value{}, err }
 			field, found, err := value.FieldWithContext(member, context)
 			if err != nil { return Value{}, err }
-			if !found { return Value{}, fmt.Errorf("section member %q not found", member) }
+			if !found { return Value{}, fmt.Errorf("%w: section member %q", ErrUnknownBinding, member) }
 			return field, nil
 		})
 	case *ast.MetadataExpr:

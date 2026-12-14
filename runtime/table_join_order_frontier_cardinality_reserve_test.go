@@ -57,16 +57,25 @@ func TestJoinOrderFrontierCardinalityReserveProtectsCheaperContinuation(t *testi
 }
 
 func TestJoinOrderFrontierCardinalityReservePreservesFeedbackBaseline(t *testing.T) {
+	// Baseline reservation makes every non-feedback state ineligible for
+	// eviction, so each reservation needs its own feedback-applied victim.
+	// This fixture therefore supplies two expendable feedback lineages on top
+	// of the confidence winner, the reserved baseline, and one ordinary state.
+	const limit = 5
 	candidates := []joinOrderDPRankedState{
 		{state: joinOrderDPState{work: 100, rows: 1, feedbackApplied: true, order: []int{0}}, signature: "feedback-small"},
 		{state: joinOrderDPState{work: 1, rows: 100, feedbackApplied: true, order: []int{1}}, signature: "feedback-next"},
-		{state: joinOrderDPState{work: 2, rows: 50, order: []int{2}}, signature: "baseline"},
-		{state: joinOrderDPState{work: 30, rows: 500, order: []int{3}}, signature: "ordinary"},
-		{state: joinOrderDPState{work: 40, rows: 600, order: []int{4}}, signature: "ordinary-2"},
-		{state: joinOrderDPState{work: 90, rows: 900, distinct: map[string]uint64{"future-key": 800}, order: []int{5}}, signature: "high-ndv"},
+		{state: joinOrderDPState{work: 20, rows: 400, feedbackApplied: true, order: []int{2}}, signature: "feedback-evictable"},
+		{state: joinOrderDPState{work: 25, rows: 450, feedbackApplied: true, order: []int{3}}, signature: "feedback-evictable-2"},
+		{state: joinOrderDPState{work: 2, rows: 50, order: []int{4}}, signature: "baseline"},
+		{state: joinOrderDPState{work: 30, rows: 500, order: []int{5}}, signature: "ordinary"},
+		{state: joinOrderDPState{work: 90, rows: 900, distinct: map[string]uint64{"future-key": 800}, order: []int{6}}, signature: "high-ndv"},
 	}
-	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(
-		joinOrderFrontierCandidateSource{ranked: candidates}, 3, true, nil)
+	source := joinOrderFrontierCandidateSource{ranked: candidates}
+	if _, retained := retainJoinOrderDPFrontierGeneratedWithStableRank(source, limit, true, nil)["high-ndv"]; retained {
+		t.Fatal("fixture error: work-ranked baseline reservation unexpectedly retained the high-NDV path")
+	}
+	got := retainJoinOrderDPFrontierGeneratedWithStableRankAndCardinalityReserve(source, limit, true, nil)
 	if _, ok := got["baseline"]; !ok {
 		t.Fatal("cardinality reservation displaced the non-feedback baseline")
 	}
@@ -76,8 +85,11 @@ func TestJoinOrderFrontierCardinalityReservePreservesFeedbackBaseline(t *testing
 	if _, ok := got["high-ndv"]; !ok {
 		t.Fatal("high-NDV reservation displaced by the feedback baseline")
 	}
-	if len(got) != 3 {
-		t.Fatalf("frontier size=%d, want 3", len(got))
+	if _, ok := got["ordinary"]; !ok {
+		t.Fatal("baseline reservation must not spend a non-feedback slot on a reservation")
+	}
+	if len(got) != limit {
+		t.Fatalf("frontier size=%d, want %d", len(got), limit)
 	}
 }
 

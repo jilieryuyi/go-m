@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,7 +32,7 @@ func TestPersistentJoinAccuracyFileStoreSerializesTrackerLifecycles(t *testing.T
 	if err := second.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(path + ".lock"); !os.IsNotExist(err) {
+	if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lifecycle lock directory should be removed after Close, stat error=%v", err)
 	}
 }

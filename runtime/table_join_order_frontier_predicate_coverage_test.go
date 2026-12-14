@@ -204,25 +204,26 @@ func TestValidateJoinOrderFrontierExplainHandlesTruncatedDominatorAncestry(t *te
 	for relationIndex := 1; relationIndex < relationCount-1; relationIndex++ {
 		parentAncestry = append(parentAncestry, JoinOrderFrontierCandidateAncestryStep{
 			Signature: fmt.Sprintf("parent-%d", relationIndex), RelationIndex: relationIndex,
-			RelationName: relations[relationIndex].Name, PredicateIndexes: []int{relationIndex-1},
-			EstimatedRows: uint64(1000-relationIndex*10), EstimatedWork: uint64(2000-relationIndex*10),
+			RelationName: relations[relationIndex].Name, PredicateIndexes: []int{relationIndex - 1},
+			EstimatedRows: uint64(1000 - relationIndex*10), EstimatedWork: uint64(1000 + relationIndex*10),
 		})
 	}
 	dominatorAncestry := make([]JoinOrderFrontierCandidateAncestryStep, 0, 8)
 	for relationIndex := 2; relationIndex < relationCount; relationIndex++ {
 		dominatorAncestry = append(dominatorAncestry, JoinOrderFrontierCandidateAncestryStep{
 			Signature: fmt.Sprintf("dominator-%d", relationIndex), RelationIndex: relationIndex,
-			RelationName: relations[relationIndex].Name, PredicateIndexes: []int{relationIndex-1},
-			EstimatedRows: uint64(500-relationIndex*10), EstimatedWork: uint64(900-relationIndex*10),
+			RelationName: relations[relationIndex].Name, PredicateIndexes: []int{relationIndex - 1},
+			EstimatedRows: uint64(500 - relationIndex*10), EstimatedWork: uint64(100 + relationIndex*10),
 		})
 	}
 	decision := JoinOrderFrontierCandidateDecision{
 		Signature: "candidate", RelationOrder: candidateOrder, EstimatedRows: 1000, EstimatedWork: 2000,
 		Reason: "pareto-dominated", DominatedBySignature: "dominator-9",
 		ParentSignature: "parent-8", ParentRelationOrder: parentOrder,
-		ParentEstimatedRows: 920, ParentEstimatedWork: 1920, AddedRelationIndex: 9, PredicateIndexes: []int{8},
+		ParentEstimatedRows: 920, ParentEstimatedWork: 1080, AddedRelationIndex: 9, PredicateIndexes: []int{8},
 		ParentAncestry: parentAncestry, OmittedParentAncestrySteps: 1,
 		DominatorAncestry: dominatorAncestry, OmittedDominatorAncestrySteps: 2,
+		DominatorRelationOrder: candidateOrder,
 	}
 	if err := validateJoinOrderFrontierCandidateDecision(decision, relations, predicates); err != nil {
 		t.Fatalf("valid truncated ancestry rejected: %v", err)

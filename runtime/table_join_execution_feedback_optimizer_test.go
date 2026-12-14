@@ -49,7 +49,7 @@ func TestOptimizeInnerJoinOrderWithRepositoryFeedbackEndToEnd(t *testing.T) {
 			t.Fatalf("diagnostic omitted accuracy-gated optimizer weight: %+v", diagnostic)
 		}
 	}
-	if !result.Plan.UsedHeuristic {
+	if !result.Plan.FeedbackApplied {
 		t.Fatalf("repository feedback did not reach adaptive optimizer: %+v", result.Plan)
 	}
 	if result.DiagnosticSummary.Matched != 3 || result.DiagnosticSummary.Unmatched != 0 {
@@ -80,7 +80,7 @@ func TestOptimizeInnerJoinOrderWithRepositoryFeedbackFailsClosedWithoutHistory(t
 		JoinOrderAdaptiveFeedbackPolicy{MinAccuracySamples: 2, MaxMeanAbsoluteErrorPercent: 100},
 	)
 	if err != nil { t.Fatal(err) }
-	if result.Plan.UsedHeuristic || result.Reason == "" || result.Retention.DroppedExpired != 0 {
+	if result.Plan.FeedbackApplied || result.Reason == "" || result.Retention.DroppedExpired != 0 {
 		t.Fatalf("empty repository did not fail closed with diagnostics: %+v", result)
 	}
 	if len(result.Plan.RelationOrder) != len(baseline.RelationOrder) {
@@ -138,7 +138,7 @@ func TestOptimizeInnerJoinOrderWithRepositoryFeedbackReportsAccuracyRejection(t 
 		},
 	)
 	if err != nil { t.Fatal(err) }
-	if result.AppliedStageFeedbackCount != 0 || result.Plan.UsedHeuristic {
+	if result.AppliedStageFeedbackCount != 0 || result.Plan.FeedbackApplied {
 		t.Fatalf("inaccurate/insufficient evidence was not rejected: %+v", result)
 	}
 	for _, diagnostic := range result.FeedbackDiagnostics {

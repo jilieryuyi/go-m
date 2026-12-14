@@ -37,7 +37,7 @@ func TestListSliceCountOperationsShareBoundarySemantics(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.expression, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.expression).String(); got != test.want {
+			if got := evalToString(t, test.expression); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.expression, got, test.want)
 			}
 		})

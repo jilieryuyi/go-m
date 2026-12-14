@@ -142,6 +142,8 @@ func (it *p101001FailingCloseSource) Close() error {
 	return it.closeErr
 }
 
+func (it *p101001FailingCloseSource) tableIteratorCleanupPending() bool { return false }
+
 func TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures(t *testing.T) {
 	predicateFailure := errors.New("pipeline predicate failed")
 	closeFailure := errors.New("pipeline source close failed")

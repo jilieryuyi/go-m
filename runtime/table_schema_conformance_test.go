@@ -125,6 +125,8 @@ func (it *schemaValidationTestIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *schemaValidationTestIterator) tableIteratorCleanupPending() bool { return false }
+
 func typePointerForTableTest(value semantic.Type) *semantic.Type {
 	return &value
 }

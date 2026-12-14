@@ -35,6 +35,8 @@ func (it *groupRetryKeyIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *groupRetryKeyIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	host, cancel := context.WithCancel(context.Background())

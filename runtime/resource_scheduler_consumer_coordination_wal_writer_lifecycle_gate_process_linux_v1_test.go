@@ -208,7 +208,7 @@ func TestWALStaleTempCleanupWaitsForActiveLifecycleGateHolderV1(t *testing.T) {
 	if err := holder.Wait(); err != nil { t.Fatalf("holder process: %v", err) }
 	waitForWALJournalPathV1(t, filepath.Join(dir, "cleanup.completed"), 5*time.Second)
 	if err := cleaner.Wait(); err != nil { t.Fatalf("cleanup process: %v", err) }
-	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cleanup did not remove eligible stale temp after gate release: %v", err)
 	}
 }

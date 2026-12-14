@@ -63,7 +63,7 @@ func TestTableLineageGraphIndexApplyGraphSnapshotHandlesChangedEdgeMetadata(t *t
 func TestTableLineageGraphIndexApplyGraphSnapshotRandomizedMatchesFullRebuild(t *testing.T) {
 	rng := rand.New(rand.NewSource(643))
 	graph := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "n0"}},
+		Roots: []TableLineageRoot{{OutputName: "node_0", NodeID: "node_0"}},
 		Nodes: make([]ColumnLineageGraphNode, 24),
 	}
 	for n := range graph.Nodes {

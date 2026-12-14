@@ -27,6 +27,8 @@ func (it *transformLifecycleSource) Close() error {
 	return it.closeErr
 }
 
+func (it *transformLifecycleSource) tableIteratorCleanupPending() bool { return false }
+
 func TestTransformTableIteratorAggregatesCallbackAndCloseFailures(t *testing.T) {
 	row := retryTestRow(1)
 	callbackErr := errors.New("transform callback failed")

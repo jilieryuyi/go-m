@@ -10,7 +10,7 @@ func TestSelectRowsLazyPredicatePanicReturnsEvaluationError(t *testing.T) {
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 	})
 	if err != nil { t.Fatalf("source table: %v", err) }
-	lazy, err := source.SelectRowsLazy(panickingTableComparer("P101908SelectRows", "predicate failure"))
+	lazy, err := source.SelectRowsLazy(panickingTableCallback("P101908SelectRows", "predicate failure"))
 	if err != nil { t.Fatalf("SelectRowsLazy: %v", err) }
 	_, err = lazy.Materialize(NewEvaluationContext(), 0)
 	if err == nil || !strings.Contains(err.Error(), "Table.SelectRows predicate panicked") {
@@ -23,7 +23,7 @@ func TestAddColumnLazyGeneratorPanicReturnsEvaluationError(t *testing.T) {
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 	})
 	if err != nil { t.Fatalf("source table: %v", err) }
-	lazy, err := source.AddColumnLazy("computed", panickingTableComparer("P101908AddColumn", "generator failure"))
+	lazy, err := source.AddColumnLazy("computed", panickingTableCallback("P101908AddColumn", "generator failure"))
 	if err != nil { t.Fatalf("AddColumnLazy: %v", err) }
 	_, err = lazy.Materialize(NewEvaluationContext(), 0)
 	if err == nil || !strings.Contains(err.Error(), "Table.AddColumn generator panicked") {

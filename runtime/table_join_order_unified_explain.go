@@ -65,6 +65,9 @@ func BuildJoinOrderExplainReportWithFrontier(
 		}
 		frontierCopy.CandidateDecisions[i].ParentAncestry = copyAncestry(frontier.CandidateDecisions[i].ParentAncestry)
 		frontierCopy.CandidateDecisions[i].DominatorAncestry = copyAncestry(frontier.CandidateDecisions[i].DominatorAncestry)
+		if frontier.CandidateDecisions[i].DominatorRelationOrder != nil {
+			frontierCopy.CandidateDecisions[i].DominatorRelationOrder = append([]int{}, frontier.CandidateDecisions[i].DominatorRelationOrder...)
+		}
 	}
 	if frontier.SelectedLineage != nil {
 		frontierCopy.SelectedLineage = make([]JoinOrderFrontierLineageStep, len(frontier.SelectedLineage))

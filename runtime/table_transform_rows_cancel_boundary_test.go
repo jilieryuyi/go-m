@@ -29,6 +29,8 @@ func (it *transformRowsCancelOnYieldSource) Close() error {
 	return nil
 }
 
+func (it *transformRowsCancelOnYieldSource) tableIteratorCleanupPending() bool { return false }
+
 func TestTableTransformRowsRetainsYieldedRowWhenSourceCancelsConsumer(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(61)})
 	host, cancel := context.WithCancel(context.Background())

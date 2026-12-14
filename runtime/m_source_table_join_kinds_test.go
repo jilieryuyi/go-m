@@ -96,8 +96,8 @@ func TestMSourceTableJoinTreatsNullKeysAsEqual(t *testing.T) {
 		expanded = Table.ExpandTableColumn(nested, "matches", {"value"})
 	in
 		{Table.ToRows(flat), Table.ToRows(expanded)}`
-	got := evalWithStandardLibrary(t, source).String()
-	want := `{{{null, "null-match"}}, {{null, "null-match"}}}`
+	got := evalToString(t, source)
+	want := `{{{"key", "otherKey", "value"}, {{null, null, "null-match"}}, {"key", "matches"}, {{null, "null-match"}}}}`
 	if got != want {
 		t.Fatalf("null-key join result=%s, want %s", got, want)
 	}
@@ -112,7 +112,7 @@ func TestMSourceTableJoinCompositeKeysMatchNullComponents(t *testing.T) {
 		expanded = Table.ExpandTableColumn(nested, "matches", {"value"})
 	in
 		{Table.ToRows(flat), Table.ToRows(expanded)}`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{{null, "east", null, "east", "matched"}}, {{null, "east", "matched"}}}`
 	if got != want {
 		t.Fatalf("composite NULL-key join result=%s, want %s", got, want)
@@ -197,7 +197,7 @@ func TestMSourceTableNestedJoinPreservesDuplicateMatchesAndOrder(t *testing.T) {
 		expanded = Table.ExpandTableColumn(nested, "matches", {"rightValue"})
 	in
 		Table.ToRows(expanded)`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{1, "L1", "R1"}, {1, "L1", "R2"}, {1, "L2", "R1"}, {1, "L2", "R2"}, {2, "L3", null}}`
 	if got != want {
 		t.Fatalf("NestedJoin + ExpandTableColumn result=%s, want %s", got, want)
@@ -219,7 +219,7 @@ func TestMSourceTableJoinDuplicateKeysAcrossAllJoinKinds(t *testing.T) {
 			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.LeftAnti)),
 			Table.ToRows(Table.Join(left, "key", right, "otherKey", JoinKind.RightAnti))
 		}`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}}, {{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}, {2, "L3", null, null}}, {{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}, {null, null, 3, "R3"}}, {{1, "L1", 1, "R1"}, {1, "L1", 1, "R2"}, {1, "L2", 1, "R1"}, {1, "L2", 1, "R2"}, {2, "L3", null, null}, {null, null, 3, "R3"}}, {{2, "L3"}}, {{3, "R3"}}}`
 	if got != want {
 		t.Fatalf("duplicate-key JoinKind results=%s, want %s", got, want)
@@ -235,7 +235,7 @@ func TestMSourceTableJoinCompositeKeysPreserveMultiplicityAndOrder(t *testing.T)
 		joined = Table.Join(left, {"id", "region"}, right, {"otherId", "zone"}, JoinKind.Inner)
 	in
 		Table.ToRows(joined)`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{1, "east", "L1", "east", 1, "R1"}, {1, "east", "L1", "east", 1, "R2"}, {1, "east", "L2", "east", 1, "R1"}, {1, "east", "L2", "east", 1, "R2"}, {1, "west", "L3", "west", 1, "R3"}}`
 	if got != want {
 		t.Fatalf("composite-key duplicate join=%s, want %s", got, want)
@@ -252,7 +252,7 @@ func TestMSourceTableJoinCompositeKeyComponentOrderMatters(t *testing.T) {
 		reversed = Table.Join(left, {"region", "id"}, right, {"otherId", "zone"}, JoinKind.Inner)
 	in
 		{Table.ToRows(ordered), Table.ToRows(reversed)}`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{{1, "east", "east", 1}}, {}}`
 	if got != want {
 		t.Fatalf("composite key component order result=%s, want %s", got, want)

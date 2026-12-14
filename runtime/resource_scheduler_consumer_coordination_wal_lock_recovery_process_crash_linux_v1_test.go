@@ -185,7 +185,7 @@ func TestWALRecoveryRejectsMultipleIndependentQuarantineEvidenceV1(t *testing.T)
 			t.Fatalf("ambiguous recovery evidence was modified or removed (%s): %v", candidate, err)
 		}
 	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unexpected original lock after crash: %v", err)
 	}
 	after, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(journalPath)

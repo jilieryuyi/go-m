@@ -41,7 +41,7 @@ func TestWALJournalTempFromAbruptlyKilledWriterIsCleanedAfterGracePeriodV1(t *te
 	if cleanupErr != nil { t.Fatal(cleanupErr) }
 	if releaseErr != nil { t.Fatal(releaseErr) }
 	if removed != 1 { t.Fatalf("removed=%d want=1", removed) }
-	if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
+	if _, err := os.Lstat(tempPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("orphan temp remains after stale cleanup: %v", err)
 	}
 }

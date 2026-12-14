@@ -28,6 +28,8 @@ func (it *p10995Source) Close() error {
 	return nil
 }
 
+func (it *p10995Source) tableIteratorCleanupPending() bool { return false }
+
 func TestJoinFilterGroupPreservesEarlierAggregationsWhenLaterAggregationCancels(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	source := &p10995Source{rows: []Value{

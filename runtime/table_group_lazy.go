@@ -751,100 +751,76 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *localGroupStreamingIterator) Close() error {
-	if it.closed {
-		var childCleanupErr error
-		// A prior local refund or nested Close may have failed. Keep both
-		// ownership handles reachable so repeated Close can retry the complete
-		// cleanup chain without invoking an already-closed source twice.
-		var equalityCleanupErr error
-		if it.candidateEquality != nil {
-			equalityCleanupErr = it.candidateEquality.Close()
-			if !it.candidateEquality.hasPendingCleanup() {
-				it.candidateEquality = nil
-			}
-		}
-		if it.retainedReservation != nil {
-			if err := it.retainedReservation.Release(); err == nil {
-				it.retainedReservation = nil
-				it.reservationReleaseErr = nil
-			} else {
-				it.reservationReleaseErr = appendTableIteratorCloseError(it.reservationReleaseErr, fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err))
-			}
-		}
-		if it.inner != nil {
-			if err := invokeTableIteratorClose(it.inner); err == nil {
-				it.inner = nil
-			} else if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-				// A still-live child failure is local to this Close attempt.
-				childCleanupErr = err
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
-				it.inner = nil
-			}
-		}
-		return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, it.reservationReleaseErr)
-	}
+	firstAttempt := !it.closed
 	it.closed = true
-	var cleanupErr error
-	var childCleanupErr error
+	// A prior local refund or nested Close may have failed. Keep both
+	// ownership handles reachable so repeated Close can retry the complete
+	// cleanup chain without invoking an already-closed source twice. A child
+	// cleanup failure is a historical diagnostic: it is cached once and
+	// replayed by every later Close, even after a later retry succeeds.
 	var equalityCleanupErr error
+	var childCleanupErr error
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		if !it.candidateEquality.hasPendingCleanup() {
 			it.candidateEquality = nil
-			cleanupErr = errors.Join(cleanupErr, equalityCleanupErr)
+			// Once the nested comparer confirms cleanup is complete its
+			// diagnostic becomes a permanent part of the cached close result.
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, equalityCleanupErr)
+			equalityCleanupErr = nil
 		} else {
+			// Still pending: this failure belongs to this attempt only.
 			childCleanupErr = errors.Join(childCleanupErr, equalityCleanupErr)
+			equalityCleanupErr = nil
 		}
 	}
-	it.candidate = Value{}
-	it.hasCandidate = false
-	it.candidateCharged = false
-	it.candidateKeys = nil
-	it.candidateKeyBytes = 0
-	it.candidateKeyIndex = 0
-	it.candidateKeysReady = false
-	it.candidateCompareIndex = 0
-	it.active = false
-	it.activeKeys = nil
-	it.activeKeyBytes = 0
-	it.activeRows = nil
-	it.groupBoundary = false
-	it.aggregationSubtable = nil
-	it.aggregationFields = nil
-	it.aggregationIndex = 0
-	it.pendingAggregationValue = Value{}
-	it.hasPendingAggregationValue = false
-	it.completedResult = Value{}
-	it.resultReady = false
+	if firstAttempt {
+		it.candidate = Value{}
+		it.hasCandidate = false
+		it.candidateCharged = false
+		it.candidateKeys = nil
+		it.candidateKeyBytes = 0
+		it.candidateKeyIndex = 0
+		it.candidateKeysReady = false
+		it.candidateCompareIndex = 0
+		it.active = false
+		it.activeKeys = nil
+		it.activeKeyBytes = 0
+		it.activeRows = nil
+		it.groupBoundary = false
+		it.aggregationSubtable = nil
+		it.aggregationFields = nil
+		it.aggregationIndex = 0
+		it.pendingAggregationValue = Value{}
+		it.hasPendingAggregationValue = false
+		it.completedResult = Value{}
+		it.resultReady = false
+		it.resourceContext = nil
+		it.inputColumns = nil
+		it.keys = nil
+		it.aggregations = nil
+		it.stats = nil
+		it.nodeID = ""
+	}
 	if it.retainedReservation != nil {
-		if err := it.retainedReservation.Release(); err != nil {
-			it.reservationReleaseErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
-		} else {
+		if err := it.retainedReservation.Release(); err == nil {
 			it.retainedReservation = nil
 			it.reservationReleaseErr = nil
+		} else {
+			it.reservationReleaseErr = appendTableIteratorCloseError(it.reservationReleaseErr, fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err))
 		}
 	}
-	it.resourceContext = nil
-	it.inputColumns = nil
-	it.keys = nil
-	it.aggregations = nil
-	it.stats = nil
-	it.nodeID = ""
+	// A child that still owns cleanup keeps its failure attempt-local so a
+	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		if err := invokeTableIteratorClose(it.inner); err != nil {
-			// Retain retryable child failures only for this attempt. Completed
-			// cleanup diagnostics are permanent and the child can be detached.
-			if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-				childCleanupErr = err
-			} else {
-				cleanupErr = appendTableIteratorCloseError(cleanupErr, err)
-				it.inner = nil
-			}
+		if err := invokeTableIteratorClose(it.inner); err == nil {
+			it.inner = nil
+		} else if state, ok := it.inner.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+			childCleanupErr = errors.Join(childCleanupErr, err)
 		} else {
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 			it.inner = nil
 		}
 	}
-	it.closeErr = cleanupErr
-	return errors.Join(it.closeErr, childCleanupErr, it.reservationReleaseErr)
+	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, it.reservationReleaseErr)
 }

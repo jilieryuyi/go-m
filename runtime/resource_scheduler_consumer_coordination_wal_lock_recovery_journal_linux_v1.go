@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -248,7 +249,7 @@ func writeResourceRecoveryTaskConsumerWALLockRecoveryJournalWithOpsV1(
 func readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path string) (resourceRecoveryTaskConsumerWALLockRecoveryJournalV1, bool, error) {
 	var journal resourceRecoveryTaskConsumerWALLockRecoveryJournalV1
 	info, err := os.Lstat(path)
-	if os.IsNotExist(err) { return journal, false, nil }
+	if errors.Is(err, os.ErrNotExist) { return journal, false, nil }
 	if err != nil { return journal, false, fmt.Errorf("stat WAL recovery journal: %w", err) }
 	if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
 		return journal, false, fmt.Errorf("WAL recovery journal must be a regular 0600 file")

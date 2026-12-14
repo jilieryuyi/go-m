@@ -53,7 +53,7 @@ func TestExpandColumnsPreserveCellMetadata(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := evalWithStandardLibrary(t, test.source).String()
+			got := evalToString(t, test.source)
 			if got != test.want {
 				t.Fatalf("result = %s, want %s", got, test.want)
 			}

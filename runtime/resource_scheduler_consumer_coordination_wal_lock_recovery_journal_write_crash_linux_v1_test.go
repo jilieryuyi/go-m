@@ -53,7 +53,7 @@ func TestWALRecoveryJournalDirectorySyncFailureLeavesPublishedJournalV1(t *testi
 		t.Fatalf("journal should remain published after post-rename sync failure: %v", err)
 	}
 	if tempPath == "" { t.Fatal("CreateTemp was not called") }
-	if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
+	if _, err := os.Lstat(tempPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("temporary pathname should have been consumed by rename, stat err=%v", err)
 	}
 	got, found, err := readResourceRecoveryTaskConsumerWALLockRecoveryJournalV1(path)
@@ -84,10 +84,10 @@ func TestWALRecoveryJournalRenameFailureRemovesUnpublishedTempV1(t *testing.T) {
 		t.Fatalf("write error=%v, want rename failure", err)
 	}
 	if tempPath == "" { t.Fatal("CreateTemp was not called") }
-	if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
+	if _, err := os.Lstat(tempPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unpublished temp was not cleaned up: %v", err)
 	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("journal path should not exist after failed rename: %v", err)
 	}
 }

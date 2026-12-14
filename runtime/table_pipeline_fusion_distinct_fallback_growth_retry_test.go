@@ -36,15 +36,22 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 		},
 	}
 
-	// Mirror the reservation increments for the first three fallback entries.
-	// The budget is one byte short of the third entry's growth reservation.
+	// Mirror the retained index reservations for the first two fallback entries;
+	// the third entry's growth reservation is the one the limited budget rejects.
 	capacity := 0
-	totalBudget := tableHashIndexBaseBytes
-	for count := 1; count <= 3; count++ {
+	indexBudget := tableHashIndexBaseBytes
+	for count := 1; count <= 2; count++ {
 		nextCapacity, slack := tableSliceGrowthSlack(capacity, count, int64(unsafe.Sizeof(Value{})))
-		totalBudget += distinctFallbackEntryBytes + slack
+		indexBudget += distinctFallbackEntryBytes + slack
 		capacity = nextCapacity
 	}
+	_, slackBytes := tableSliceGrowthSlack(capacity, 3, int64(unsafe.Sizeof(Value{})))
+	growthBytes := distinctFallbackEntryBytes + slackBytes
+	// Both fused builders evaluate one predicate and one comparer tuple per
+	// callback; three rows accumulate three of each.
+	callbackBytes := distinctCallbackBytes(3, 3)
+	preGrowth := indexBudget + callbackBytes
+	totalBudget := preGrowth + growthBytes
 	if totalBudget <= tableHashIndexBaseBytes {
 		t.Fatalf("calculated total budget=%d, want index and fallback reservations", totalBudget)
 	}
@@ -61,7 +68,7 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 				predicateCalls++
 				return LogicalValue(true), nil
 			})
-			comparer := retryTestFunction("always-distinct", func([]Value) (Value, error) {
+			comparer := retryTestComparer("always-distinct", func([]Value) (Value, error) {
 				comparerCalls++
 				return LogicalValue(false), nil
 			})
@@ -82,6 +89,9 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 			}
 
 			retainedBeforeFailure := distinct.resourceReservation.Bytes()
+			if retainedBeforeFailure != indexBudget {
+				t.Fatalf("retained index before growth=%d, want %d", retainedBeforeFailure, indexBudget)
+			}
 			if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("third Next: ok=%t err=%v, want fallback growth budget failure", ok, err)
 			}
@@ -97,9 +107,11 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 				t.Fatalf("calls after failed growth: predicate=%d comparer=%d source=%d, want 3/3/3",
 					predicateCalls, comparerCalls, source.nextCalls)
 			}
-			if limited.BytesConsumed() != retainedBeforeFailure {
+			// The rejected growth request is not charged, so the context keeps the
+			// retained index plus the permanent callback argument tuples.
+			if limited.BytesConsumed() != preGrowth {
 				t.Fatalf("failed growth changed charged bytes: got %d want %d",
-					limited.BytesConsumed(), retainedBeforeFailure)
+					limited.BytesConsumed(), preGrowth)
 			}
 
 			retry := NewEvaluationContextWithLimits(nil, 100, totalBudget)
@@ -119,9 +131,11 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 				t.Fatalf("retry repeated completed work: predicate=%d comparer=%d source=%d, want unchanged 3/3/3",
 					predicateCalls, comparerCalls, source.nextCalls)
 			}
-			if limited.BytesConsumed() != 0 || retry.BytesConsumed() != totalBudget {
-				t.Fatalf("charges after transfer: limited=%d retry=%d, want 0/%d",
-					limited.BytesConsumed(), retry.BytesConsumed(), totalBudget)
+			// The transfer moves only the retained index; the previous owner keeps
+			// the callback tuples charged while it drove the iterator.
+			if limited.BytesConsumed() != callbackBytes || retry.BytesConsumed() != indexBudget+growthBytes {
+				t.Fatalf("charges after transfer: limited=%d retry=%d, want %d/%d",
+					limited.BytesConsumed(), retry.BytesConsumed(), callbackBytes, indexBudget+growthBytes)
 			}
 
 			if _, ok, err := iterator.Next(retry); err != nil || ok {

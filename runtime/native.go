@@ -171,15 +171,17 @@ func (f *NativeFunction) invokeWithPresenceAndCompletionCheck(arguments []Value,
 	if err != nil {
 		return Value{}, err
 	}
-	if checkCompletion {
-		if err := checkInvocationCompletionContext(context); err != nil {
-			return Value{}, err
-		}
+	// A callback that completed successfully inside a scoped deferral must
+	// publish its result before the owner observes cancellation, so its
+	// validation runs on the completion-boundary path. Validation errors are
+	// still reported, never replaced by cancellation.
+	if !checkCompletion || context.postCancellationDeferred() {
+		return validateNativeResultForCompletionBoundary(f.Name, value, f.ReturnType, context)
 	}
-	if checkCompletion {
-		return validateNativeResult(f.Name, value, f.ReturnType, context)
+	if err := checkInvocationCompletionContext(context); err != nil {
+		return Value{}, err
 	}
-	return validateNativeResultForCompletionBoundary(f.Name, value, f.ReturnType, context)
+	return validateNativeResult(f.Name, value, f.ReturnType, context)
 }
 
 // InvokeWithThunks invokes a native function that explicitly opted into

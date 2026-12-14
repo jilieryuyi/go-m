@@ -714,6 +714,8 @@ func (s *groupIncrementalTripleFailureSource) Close() error {
 	return s.closeErr
 }
 
+func (s *groupIncrementalTripleFailureSource) tableIteratorCleanupPending() bool { return false }
+
 func TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures(t *testing.T) {
 	resultErr := errors.New("aggregation result failure")
 	accumulatorCloseErr := errors.New("aggregation close failure")

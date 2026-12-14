@@ -24,6 +24,8 @@ func (it *filterTerminalSource) Close() error {
 	return errFilterTerminalClose
 }
 
+func (it *filterTerminalSource) tableIteratorCleanupPending() bool { return false }
+
 func TestFilterPermanentPredicateFailureClosesAndCachesTerminalError(t *testing.T) {
 	source := &filterTerminalSource{row: retryTestRow(1)}
 	predicate := retryTestFunction("permanent", func([]Value) (Value, error) {

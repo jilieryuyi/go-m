@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -212,7 +213,7 @@ func acquireResourceRecoveryTaskConsumerFenceFileLock(ctx context.Context, path 
 	for {
 		err := os.Mkdir(lockPath, 0700)
 		if err == nil { return &resourceRecoveryTaskConsumerFenceFileLock{path:lockPath}, nil }
-		if !os.IsExist(err) { return nil, fmt.Errorf("claim fence file lock: %w", err) }
+		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("claim fence file lock: %w", err) }
 		select {
 		case <-ctx.Done(): return nil, ctx.Err()
 		case <-time.After(10 * time.Millisecond):
@@ -229,7 +230,7 @@ func (s *FileResourceRecoveryTaskConsumerFencedEffectStore) refreshFromDisk() er
 	effects := make(map[resourceRecoveryTaskConsumerEffectKey]ResourceRecoveryTaskConsumerFencedEffect)
 	data, err := os.ReadFile(s.path)
 	if err != nil {
-		if os.IsNotExist(err) { s.owners=owners; s.effects=effects; s.revision=0; return nil }
+		if errors.Is(err, os.ErrNotExist) { s.owners=owners; s.effects=effects; s.revision=0; return nil }
 		return fmt.Errorf("read fenced effect store: %w", err)
 	}
 	if err := os.Chmod(s.path,0600); err != nil { return fmt.Errorf("secure fenced effect store: %w",err) }

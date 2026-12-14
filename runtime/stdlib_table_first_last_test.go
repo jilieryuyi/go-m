@@ -21,7 +21,7 @@ func TestStandardLibraryTableFirstAndLast(t *testing.T) {
 		{source: `Table.Last(Table.FromRows({}, {"id"}), null)`, want: "null"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -82,6 +82,8 @@ func (it *countingFirstIterator) Next(context *EvaluationContext) (Value, bool, 
 }
 
 func (it *countingFirstIterator) Close() error { return it.closeErr }
+
+func (it *countingFirstIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableFirstPreservesIteratorCloseFailure(t *testing.T) {
 	closeFailure := errors.New("close failed")

@@ -335,7 +335,7 @@ func (s *FileTableIncrementalTaskLeaseStore) recordPath(runID, planNodeID string
 
 func (s *FileTableIncrementalTaskLeaseStore) readRecord(runID, planNodeID string) (TableIncrementalTaskLeaseRecord, bool, error) {
 	data, err := os.ReadFile(s.recordPath(runID, planNodeID))
-	if os.IsNotExist(err) { return TableIncrementalTaskLeaseRecord{}, false, nil }
+	if errors.Is(err, os.ErrNotExist) { return TableIncrementalTaskLeaseRecord{}, false, nil }
 	if err != nil { return TableIncrementalTaskLeaseRecord{}, false, fmt.Errorf("read task lease record: %w", err) }
 	if len(data) > 64*1024 { return TableIncrementalTaskLeaseRecord{}, false, fmt.Errorf("task lease record exceeds size limit") }
 	var envelope taskLeaseFileEnvelope

@@ -13,10 +13,10 @@ import (
 )
 
 func TestRecordShapeOperationsPreserveRequestedOrderAndLazyValues(t *testing.T) {
-	if got := evalWithStandardLibrary(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`).String(); got != `[a = 1, c = 3]` {
+	if got := evalToString(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`); got != `[a = 1, c = 3]` {
 		t.Fatalf("SelectFields = %s, want [a = 1, c = 3]", got)
 	}
-	if got := evalWithStandardLibrary(t, `Record.RemoveFields([a = 1, b = 2, c = 3], "b")`).String(); got != `[a = 1, c = 3]` {
+	if got := evalToString(t, `Record.RemoveFields([a = 1, b = 2, c = 3], "b")`); got != `[a = 1, c = 3]` {
 		t.Fatalf("RemoveFields = %s, want [a = 1, c = 3]", got)
 	}
 
@@ -62,7 +62,7 @@ func TestRecordShapeOperationsValidateDuplicatesAndRenameCollisions(t *testing.T
 	if err != nil {
 		t.Fatalf("RenameFields rejected a valid cycle: %v", err)
 	}
-	if got := cycle.String(); got != `[b = 1, a = 2]` {
+	if got := materializedDiagnostic(t, cycle); got != `[b = 1, a = 2]` {
 		t.Fatalf("cyclic rename = %s, want [b = 1, a = 2]", got)
 	}
 }
@@ -147,13 +147,13 @@ func TestRecordShapeFunctionsHonorMissingFieldPolicies(t *testing.T) {
 				return
 			}
 			if err != nil { t.Fatalf("%s: %v", test.source, err) }
-			if got.String() != test.want { t.Fatalf("%s = %s, want %s", test.source, got, test.want) }
+			if rendered := materializedDiagnostic(t, got); rendered != test.want { t.Fatalf("%s = %s, want %s", test.source, rendered, test.want) }
 		})
 	}
 }
 
 func TestRecordSelectFieldsPreservesInputOrder(t *testing.T) {
-	got := evalWithStandardLibrary(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`).String()
+	got := evalToString(t, `Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`)
 	if want := `[a = 1, c = 3]`; got != want {
 		t.Fatalf("SelectFields = %s, want input field order %s", got, want)
 	}
@@ -161,7 +161,7 @@ func TestRecordSelectFieldsPreservesInputOrder(t *testing.T) {
 
 
 func TestRecordRenameFieldsAcceptsSinglePairShorthand(t *testing.T) {
-	got := evalWithStandardLibrary(t, `Record.RenameFields([old = 1, keep = 2], {"old", "new"})`).String()
+	got := evalToString(t, `Record.RenameFields([old = 1, keep = 2], {"old", "new"})`)
 	if want := `[new = 1, keep = 2]`; got != want {
 		t.Fatalf("single-pair RenameFields = %s, want %s", got, want)
 	}
@@ -721,7 +721,7 @@ func TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases(t *test
 				return
 			}
 			if err != nil { t.Fatal(err) }
-			if got.String() != test.want { t.Fatalf("got %s, want %s", got, test.want) }
+			if rendered := materializedDiagnostic(t, got); rendered != test.want { t.Fatalf("got %s, want %s", rendered, test.want) }
 		})
 	}
 }
@@ -865,7 +865,7 @@ func TestRecordRenameFieldsUsesExactCaseForLookupAndCollision(t *testing.T) {
 	)
 	result, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("Name"), TextValue("NAME")))}, NewEvaluationContext())
 	if err != nil { t.Fatalf("case-distinct rename: %v", err) }
-	if got, want := result.String(), `[NAME = "upper", name = "lower"]`; got != want {
+	if got, want := materializedDiagnostic(t, result), `[NAME = "upper", name = "lower"]`; got != want {
 		t.Fatalf("case-distinct rename = %s, want %s", got, want)
 	}
 	if _, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("Name"), TextValue("name")))}, NewEvaluationContext()); err == nil {
@@ -873,12 +873,12 @@ func TestRecordRenameFieldsUsesExactCaseForLookupAndCollision(t *testing.T) {
 	}
 	ignored, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("NAME"), TextValue("renamed"))), TextValue("Ignore")}, NewEvaluationContext())
 	if err != nil { t.Fatalf("case-mismatched Ignore: %v", err) }
-	if got, want := ignored.String(), source.String(); got != want {
+	if got, want := materializedDiagnostic(t, ignored), materializedDiagnostic(t, source); got != want {
 		t.Fatalf("case-mismatched Ignore = %s, want unchanged %s", got, want)
 	}
 	missing, err := recordRenameFields([]Value{source, ListValue(ListValue(TextValue("NAME"), TextValue("renamed"))), TextValue("UseNull")}, NewEvaluationContext())
 	if err != nil { t.Fatalf("case-mismatched UseNull: %v", err) }
-	if got, want := missing.String(), `[Name = "upper", name = "lower", renamed = null]`; got != want {
+	if got, want := materializedDiagnostic(t, missing), `[Name = "upper", name = "lower", renamed = null]`; got != want {
 		t.Fatalf("case-mismatched UseNull = %s, want %s", got, want)
 	}
 }

@@ -28,6 +28,15 @@ func (it *countingTableIterator) Next(context *EvaluationContext) (Value, bool, 
 }
 func (it *countingTableIterator) Close() error { it.closeCalls++; it.closed = true; return it.closeErr }
 
+// unwrapValidatingTableIterator peels the runtime's public API validation
+// boundary so a test can assert the concrete iterator the operator built.
+func unwrapValidatingTableIterator(iterator TableRowIterator) TableRowIterator {
+	if validating, ok := iterator.(*validatingTableIterator); ok {
+		return validating.inner
+	}
+	return iterator
+}
+
 // Close always releases everything this double owns; closeErr is a historical
 // diagnostic, not pending work. Declaring that explicitly keeps wrappers from
 // retaining a child that has nothing left to retry.
@@ -721,6 +730,8 @@ func (it *materializeCloseErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *materializeCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 	listItemType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	listType := semantic.Type{Kind: semantic.TypeList, Item: &listItemType}
@@ -1356,6 +1367,8 @@ func (it *terminalFailureTableIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *terminalFailureTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestNestedLazyIteratorCleanupOnEOFAndReadError(t *testing.T) {
 	wrap := func(inner TableRowIterator) TableRowIterator {
 		first := &transformTableIterator{
@@ -1499,6 +1512,8 @@ func (it *resultTableIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *resultTableIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestValidatingIteratorLifecycleProtocolMatrix(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -2250,6 +2265,8 @@ func (it *panicCallbackTableIterator) Close() error {
 	if it.panicClose { panic("source close exploded") }
 	return nil
 }
+
+func (it *panicCallbackTableIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestLazyTableIteratorNextPanicIsReturnedAsErrorAndClosed(t *testing.T) {
 	sourceIterator := &panicCallbackTableIterator{panicNext:true}
@@ -3225,7 +3242,9 @@ func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTra
 		t.Fatalf("cancelled projected duplicate: ok=%t err=%v, want context.Canceled", ok, err)
 	}
 	if !iterator.hasPendingRow || !iterator.hasProjected || !iterator.distinct.hasPendingDecision || !iterator.distinct.pendingDuplicate {
-		t.Fatal("fused iterator did not preserve projected row and completed duplicate decision")
+		t.Fatalf("fused iterator did not preserve projected row and completed duplicate decision: hasPendingRow=%t hasProjected=%t hasPendingDecision=%t pendingDuplicate=%t fallbackCursor=%d comparisons=%d sourceIndex=%d",
+			iterator.hasPendingRow, iterator.hasProjected, iterator.distinct.hasPendingDecision,
+			iterator.distinct.pendingDuplicate, iterator.distinct.fallbackCursor, comparisons, source.index)
 	}
 	if comparisons != 1 || source.index != 2 {
 		t.Fatalf("after cancellation: comparer calls=%d source=%d, want 1 and 2", comparisons, source.index)
@@ -3791,6 +3810,8 @@ func (it *validatingRetryIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *validatingRetryIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestValidatingIteratorNormalizesBeforeChargingPublishedRow(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(91)})
 	upstream := &validatingRetryIterator{row: row}
@@ -4103,6 +4124,8 @@ func (it *toRecordsLifecycleIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *toRecordsLifecycleIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableToRecordsReleasesTableAfterEOF(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	var source *toRecordsLifecycleIterator
@@ -4260,6 +4283,8 @@ func (it *toRecordsSequenceIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *toRecordsSequenceIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableToRecordsRetriesTransientFailureWhileReplayingCachedPrefix(t *testing.T) {
 	first := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -4607,13 +4632,16 @@ func TestFusedIteratorClosePropagatesRetryableChildCleanupErrors(t *testing.T) {
 				t.Fatal("wrapper lost child ownership while cleanup was pending")
 			}
 			if err := iterator.Close(); err != nil {
-				t.Fatalf("second Close() = %v, want successful cleanup retry", err)
+				t.Fatalf("second Close() = %v, want successful recovery without stale error", err)
 			}
 			if state.tableIteratorCleanupPending() {
 				t.Fatal("wrapper retained child ownership after cleanup succeeded")
 			}
 			if source.calls != 2 {
 				t.Fatalf("source Close calls = %d, want 2", source.calls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("idempotent Close() = %v, want nil", err)
 			}
 		})
 	}
@@ -4648,6 +4676,8 @@ func (it *panicCloseFactoryIterator) Close() error {
 	it.closeCalls++
 	panic("partial factory close exploded")
 }
+
+func (it *panicCloseFactoryIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableIteratePreservesFactoryAndPartialClosePanics(t *testing.T) {
 	factoryFailure := errors.New("factory initialization failed")

@@ -33,6 +33,8 @@ func (it *p101902CountingSource) Close() error {
 	return nil
 }
 
+func (it *p101902CountingSource) tableIteratorCleanupPending() bool { return false }
+
 // P10-1902 verifies that resuming a canceled composed pipeline continues from
 // the exact upstream consumption frontier: Join inputs are not reopened or
 // replayed, Distinct does not emit duplicate joined rows, and Group receives

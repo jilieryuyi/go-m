@@ -27,6 +27,8 @@ func (it *p1074ClosingJoinIterator) Close() error {
 	return nil
 }
 
+func (it *p1074ClosingJoinIterator) tableIteratorCleanupPending() bool { return false }
+
 // P10-1074: explicit Close while a semantic fallback comparison is suspended
 // must release the retained probe-key cache and discard every resumable cursor.
 func TestStreamJoinCloseWhileFallbackComparisonIsSuspended(t *testing.T) {

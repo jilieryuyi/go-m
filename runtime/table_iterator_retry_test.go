@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -20,6 +21,25 @@ func retryTestFunction(name string, implementation func([]Value) (Value, error))
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: implementation,
 	})
+}
+
+// retryTestComparer mirrors retryTestFunction for two-argument callbacks such
+// as Distinct equality comparers, which receive the candidate and stored rows.
+func retryTestComparer(name string, implementation func([]Value) (Value, error)) Value {
+	return FunctionValue(&NativeFunction{
+		Name: name,
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: implementation,
+	})
+}
+
+// distinctCallbackBytes reports the budget consumed by callback argument
+// tuples. Distinct charges one Value slot per predicate argument and two per
+// comparer invocation, and those charges are retained after the callback
+// returns, so tests that assert retained reservation bytes must add them.
+func distinctCallbackBytes(predicateCalls, comparerCalls int) int64 {
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	return int64(predicateCalls)*slotBytes + int64(comparerCalls)*2*slotBytes
 }
 
 func nextRetryTestRow(t *testing.T, iterator TableRowIterator) Value {
@@ -44,6 +64,8 @@ func (it *retryOnceTableIterator) Next(_ *EvaluationContext) (Value, bool, error
 	return row, true, nil
 }
 func (it *retryOnceTableIterator) Close() error { it.closed = true; return nil }
+
+func (it *retryOnceTableIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestSliceRowsResumesSkipAndOutputAfterTransientReads(t *testing.T) {
 	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
@@ -618,8 +640,11 @@ func TestDistinctCachesComputedHashKeyAcrossBudgetRetry(t *testing.T) {
 	}
 	rowOut, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
 	if err != nil || !ok { t.Fatalf("retry Next: ok=%v err=%v", ok, err) }
-	id, found := rowOut.Field("id")
-	if !found || id.String() != "912" { t.Fatalf("retry row id=%v found=%v, want 912", id, found) }
+	// Distinct emits the source row unchanged. A lazy-record source stays lazy
+	// because forcing a field for the key does not materialize the record, so
+	// read the field through the context-aware accessor.
+	id, found, err := rowOut.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || id.String() != "912" { t.Fatalf("retry row id=%v found=%v err=%v, want 912", id, found, err) }
 	if keyCalls != 1 { t.Fatalf("key evaluations after retry = %d, want exactly once", keyCalls) }
 	if len(iterator.seen) != 1 || iterator.index != 1 {
 		t.Fatalf("committed state after retry: seen=%d index=%d, want 1 and 1", len(iterator.seen), iterator.index)

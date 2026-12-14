@@ -11,7 +11,7 @@ func TestStandardLibraryTablePromoteAndDemoteHeaders(t *testing.T) {
 		{ `Table.ToRows(Table.PromoteHeaders(Table.FromRows({}, {"a", "b"})))`, `{}` },
 	}
 	for _, test := range tests {
-		got := evalWithStandardLibrary(t, test.source).String()
+		got := evalToString(t, test.source)
 		if got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
@@ -54,7 +54,7 @@ func TestTableHeaderTransformsRejectInvalidInputs(t *testing.T) {
 
 func TestStandardLibraryHeaderAndTypeConversionPipeline(t *testing.T) {
 	source := `Table.ToRows(Table.TransformColumnTypes(Table.PromoteHeaders(Table.FromRows({{"amount", "active"}, {"1.234,50", "true"}}, {"Column1", "Column2"})), {{"amount", type number}, {"active", type logical}}, "de-DE"))`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{2469/2, true}}`
 	if got != want { t.Fatalf("header/type pipeline = %s, want %s", got, want) }
 }

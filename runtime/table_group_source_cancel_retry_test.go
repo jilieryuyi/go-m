@@ -27,6 +27,8 @@ func (it *cancelOnFirstGroupRowIterator) Close() error {
 	return nil
 }
 
+func (it *cancelOnFirstGroupRowIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestLocalGroupRetainsSourceRowWhenSourceCancelsDuringNext(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("A")})

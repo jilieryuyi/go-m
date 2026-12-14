@@ -28,6 +28,8 @@ func (it *p8200JoinDistinctSource) Close() error {
 	return nil
 }
 
+func (it *p8200JoinDistinctSource) tableIteratorCleanupPending() bool { return false }
+
 func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T) {
 	var cancelCurrent context.CancelFunc
 	idCalls, payloadCalls, predicateCalls := 0, 0, 0
@@ -724,6 +726,8 @@ func (it *p10801CloseErrorSource) Close() error {
 	it.closeCalls++
 	return errP10801SourceClose
 }
+
+func (it *p10801CloseErrorSource) tableIteratorCleanupPending() bool { return false }
 
 func p10801JoinFilterProjectDistinct(t *testing.T, left *Table) *Table {
 	t.Helper()

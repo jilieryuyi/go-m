@@ -70,13 +70,17 @@ func nodeIDs(nodes []ColumnLineageGraphNode) []string {
 
 func TestColumnLineageGraphDiffIsDeterministicAcrossRepeatedCalls(t *testing.T) {
 	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "out", PlanNodeID: "p0", Column: "out"},
 			{ID: "src", PlanNodeID: "p1", Column: "src", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{{From: "out", To: "src", SourceInputIndex: 0}},
 	}
+	// A root names the column it was traced for, so the renamed root column is
+	// reflected in the root declaration as well.
 	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "renamed", NodeID: "out"}},
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "out", PlanNodeID: "p0", Column: "renamed"},
 			{ID: "src", PlanNodeID: "p1", Column: "src", Terminal: true},

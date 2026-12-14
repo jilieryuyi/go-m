@@ -15,7 +15,7 @@ func TestStandardLibraryTableRangeAndAlternateRows(t *testing.T) {
 		{`Table.ToRecords(Table.AlternateRows(Table.FromRows({{1}, {2}, {3}}), 0, 2, 0))`, `{[Column1 = 1], [Column1 = 2], [Column1 = 3]}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}

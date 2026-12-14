@@ -39,9 +39,17 @@ func TestTableReplaceValueSnapshotsArgumentsForLazyTraversal(t *testing.T) {
 	if !ok {
 		t.Fatalf("result kind = %v, want table", result.Kind())
 	}
-	rows, err := table.ToRecords().ListWithContext(NewEvaluationContext())
+	// ReplaceValue is lazy, so the rows only exist after materialization.
+	snapshot, err := table.Materialize(NewEvaluationContext(), 0)
 	if err != nil {
 		t.Fatal(err)
+	}
+	rows, err := snapshot.ToRecords().ListWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("materialized rows = %d, want 1", len(rows))
 	}
 	got, found := rows[0].Field("value")
 	if !found || got.String() != "2" {

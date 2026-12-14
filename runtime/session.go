@@ -1284,6 +1284,14 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 	if environment != nil {
 		hostEnvironmentFingerprint = environmentSnapshot.Fingerprint()
 	}
+	// The session keeps the nil lineage so its fingerprint stays
+	// "nil-environment", but evaluation still needs a root scope. A fresh empty
+	// root matches what a nil host environment meant before snapshots stopped
+	// materialising one, and it never leaks bindings into the caller.
+	evaluationEnvironment := environmentSnapshot
+	if evaluationEnvironment == nil {
+		evaluationEnvironment = NewEnvironment(nil)
+	}
 	session := &EvaluationSession{
 		executionGate: make(chan struct{}, 1),
 		resources: make(map[uint64]sessionResource),
@@ -1322,11 +1330,11 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 			if len(programSnapshot.Sections) != 0 {
 				return Value{}, ErrInvalidProgramShape
 			}
-			return evaluator.EvaluateWithContext(programSnapshot.Expression, environmentSnapshot, context)
+			return evaluator.EvaluateWithContext(programSnapshot.Expression, evaluationEnvironment, context)
 		}
 		session.mu.Lock()
 		defer session.mu.Unlock()
-		value, _, _, err := evaluator.evaluateProgramWithMemberValuesAndCollector(programSnapshot, environmentSnapshot, session.memberValues, session.memberThunks)
+		value, _, _, err := evaluator.evaluateProgramWithMemberValuesAndCollector(programSnapshot, evaluationEnvironment, session.memberValues, session.memberThunks)
 		return value, err
 	})
 	return session, nil

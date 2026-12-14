@@ -75,7 +75,7 @@ func TestWALRotationCleanupRecordV1HonorsCanceledContext(t *testing.T) {
 	if err := SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx, dir, validWALRotationCleanupRecordForTestV1()); err == nil {
 		t.Fatal("published cleanup record with canceled context")
 	}
-	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !os.IsNotExist(err) {
+	if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("canceled save left a published cleanup record: %v", err)
 	}
 }
@@ -147,7 +147,7 @@ func TestPrepareWALRotationCleanupV1RejectsWrongManifestOrOwnership(t *testing.T
 		_, intent, manifest := committedTokenBoundRotationForCleanupTestV1(t, dir)
 		manifest.Generation++
 		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err == nil { t.Fatal("accepted a different target Manifest") }
-		if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !os.IsNotExist(err) { t.Fatalf("published tombstone for wrong Manifest: %v", err) }
+		if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) { t.Fatalf("published tombstone for wrong Manifest: %v", err) }
 	})
 	t.Run("wrong owner token", func(t *testing.T) {
 		dir := t.TempDir()
@@ -156,7 +156,7 @@ func TestPrepareWALRotationCleanupV1RejectsWrongManifestOrOwnership(t *testing.T
 		if err != nil { t.Fatal(err) }
 		if err := os.WriteFile(ownerPath, []byte("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\\n"), 0600); err != nil { t.Fatal(err) }
 		if err := prepareWALRotationCleanupForCommittedIntentV1(ctx, dir, intent, manifest); err == nil { t.Fatal("accepted a sidecar with a different ownership token") }
-		if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !os.IsNotExist(err) { t.Fatalf("published tombstone without valid owner proof: %v", err) }
+		if _, err := os.Stat(walRotationCleanupRecordPathV1(dir)); !errors.Is(err, os.ErrNotExist) { t.Fatalf("published tombstone without valid owner proof: %v", err) }
 	})
 }
 
@@ -469,9 +469,18 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 		}
 		return
 	}
-	fence, err := AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
-	if err != nil {
-		t.Fatal(err)
+	// Competing retirement actors serialize on the same exclusive O_EXCL
+	// fences, so a losing process must retry instead of failing outright.
+	var fence *fileResourceRecoveryTaskConsumerWALLockV1
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		fence, err = AcquireFileResourceRecoveryTaskConsumerWALRetentionFenceV1(dir)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("acquire retention fence: %v", err)
+		}
+		time.Sleep(time.Millisecond)
 	}
 	defer fence.release()
 	gate, err := AcquireFileResourceRecoveryTaskConsumerWALReaderGateV1(dir)
@@ -482,9 +491,16 @@ func TestWALCleanupRetirementSubprocessHelperV1(t *testing.T) {
 	if count, err := gate.ReaderCount(); err != nil || count != 0 {
 		t.Fatalf("reader count=%d err=%v", count, err)
 	}
-	lock, err := acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
-	if err != nil {
-		t.Fatal(err)
+	var lock *fileResourceRecoveryTaskConsumerWALLockV1
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		lock, err = acquireFileResourceRecoveryTaskConsumerWALLockV1(filepath.Join(dir, ".wal-rotation.lock"))
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("acquire rotation lock: %v", err)
+		}
+		time.Sleep(time.Millisecond)
 	}
 	defer lock.release()
 	if err := retireCompletedWALRotationCleanupUnderLifecycleLocksV1(ctx, dir, store); err != nil {

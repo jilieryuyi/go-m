@@ -12,7 +12,7 @@ func TestTableGroupAggregationPanicReturnsEvaluationError(t *testing.T) {
 	if err != nil { t.Fatalf("source table: %v", err) }
 	aggregation := TableAggregation{
 		Name: "broken",
-		Function: panickingTableComparer("P101907GroupAggregation", "group aggregation failure"),
+		Function: panickingTableCallback("P101907GroupAggregation", "group aggregation failure"),
 	}
 	_, err = source.Group(NewEvaluationContext(), []string{"team"}, []TableAggregation{aggregation}, GroupKindGlobal)
 	if err == nil || !strings.Contains(err.Error(), "Table.Group aggregation panicked") {
@@ -27,7 +27,7 @@ func TestAggregateTableColumnAggregationPanicReturnsEvaluationError(t *testing.T
 	if err != nil { t.Fatalf("outer table: %v", err) }
 	aggregation := TableAggregation{
 		Name: "broken",
-		Function: panickingTableComparer("P101907NestedAggregation", "nested aggregation failure"),
+		Function: panickingTableCallback("P101907NestedAggregation", "nested aggregation failure"),
 	}
 	_, err = outer.AggregateTableColumn(NewEvaluationContext(), "items", []TableAggregation{aggregation})
 	if err == nil || !strings.Contains(err.Error(), "Table.AggregateTableColumn aggregation panicked") {

@@ -19,6 +19,8 @@ func (it *joinEOFCloseIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *joinEOFCloseIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinReplaysPermanentProbeFailureAfterCleanup(t *testing.T) {
 	readErr:=errors.New("permanent probe failure")
 	closeErr:=errors.New("probe cleanup failure")

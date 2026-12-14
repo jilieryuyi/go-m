@@ -1305,12 +1305,11 @@ func TestSectionAndMemberAttributesBecomeRuntimeMetadata(t *testing.T) {
 		t.Fatal("section export record has no metadata")
 	}
 
-	documentation, found, err := sectionMetadata.FieldWithContext("Documentation", NewEvaluationContext())
-	if err != nil || !found {
-		t.Fatalf("section Documentation metadata = %v, %v, %v", documentation, found, err)
-	}
-	moduleName, found, err := documentation.FieldWithContext("Name", NewEvaluationContext())
-	if err != nil || !found || moduleName.String() != "module" {
+	// Section attributes stay flat: the field is literally documentation.Name,
+	// as M's document-attribute syntax writes a dotted field name.
+	moduleName, found, err := sectionMetadata.FieldWithContext("Documentation.Name", NewEvaluationContext())
+	moduleNameText, _ := moduleName.Text()
+	if err != nil || !found || moduleNameText != "module" {
 		t.Fatalf("section Documentation.Name = %v, %v, %v", moduleName, found, err)
 	}
 	answer, found, err := value.FieldWithContext("Answer", NewEvaluationContext())
@@ -1321,13 +1320,10 @@ func TestSectionAndMemberAttributesBecomeRuntimeMetadata(t *testing.T) {
 	if !ok {
 		t.Fatal("member value has no metadata")
 	}
-	description, found, err := memberMetadata.FieldWithContext("Documentation", NewEvaluationContext())
-	if err != nil || !found {
-		t.Fatalf("member Documentation metadata = %v, %v, %v", description, found, err)
-	}
-	textValue, found, err := description.FieldWithContext("Description", NewEvaluationContext())
-	if err != nil || !found || textValue.String() != "answer" {
-		t.Fatalf("member Documentation.Description = %v, %v, %v", textValue, found, err)
+	description, found, err := memberMetadata.FieldWithContext("Documentation.Description", NewEvaluationContext())
+	descriptionText, _ := description.Text()
+	if err != nil || !found || descriptionText != "answer" {
+		t.Fatalf("member Documentation.Description = %v, %v, %v", description, found, err)
 	}
 	version, found, err := memberMetadata.FieldWithContext("Version", NewEvaluationContext())
 	if err != nil || !found || version.String() != "1" {

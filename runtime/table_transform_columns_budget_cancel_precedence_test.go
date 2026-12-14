@@ -74,3 +74,5 @@ func (it *p10888OneRowIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *p10888OneRowIterator) tableIteratorCleanupPending() bool { return false }

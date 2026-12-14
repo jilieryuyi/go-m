@@ -168,7 +168,7 @@ func (s *FileResourceRecoveryTaskConsumerWALManifestStoreV1) acquireLock(ctx con
 	for {
 		err := os.Mkdir(lockPath, 0700)
 		if err == nil { return func(){ _ = os.Remove(lockPath) }, nil }
-		if !errors.Is(err, os.ErrExist) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }
+		if !errors.Is(err, os.ErrExist) && !isLockDirectoryContention(err) { return nil, fmt.Errorf("acquire WAL manifest lock: %w", err) }
 		select {
 		case <-ctx.Done(): return nil, fmt.Errorf("%w: %v", ErrResourceRecoveryTaskConsumerWALManifestLocked, ctx.Err())
 		case <-time.After(10*time.Millisecond):
@@ -399,6 +399,15 @@ func ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory string, segm
 
 func VerifyResourceRecoveryTaskConsumerWALSegmentV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) error {
 	_, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentWithLeaseV1(directory, segment)
+	return err
+}
+
+// VerifyResourceRecoveryTaskConsumerWALSegmentWhileFencedV1 is the same
+// verification for callers that already hold the reader gate or a reader
+// lease. The gate is an exclusive O_EXCL lock file, so re-acquiring it from
+// inside an already-fenced region would fail against the caller's own lock.
+func VerifyResourceRecoveryTaskConsumerWALSegmentWhileFencedV1(directory string, segment ResourceRecoveryTaskConsumerWALSegmentV1) error {
+	_, err := ReadVerifiedResourceRecoveryTaskConsumerWALSegmentV1(directory, segment)
 	return err
 }
 

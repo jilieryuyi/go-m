@@ -68,7 +68,9 @@ func RecoverFileResourceRecoveryTaskConsumerWALRotationWithLifecycleFencesV1(
 		return fmt.Errorf("%w: unsupported reconciliation state %q", ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1, state.State)
 	}
 	intent := *state.Intent
-	if err := VerifyResourceRecoveryTaskConsumerWALSegmentV1(directory, intent.Sealed); err != nil {
+	// The reader gate is already held, so the lease-acquiring verifier would
+	// fail against this caller's own O_EXCL gate file.
+	if err := VerifyResourceRecoveryTaskConsumerWALSegmentWhileFencedV1(directory, intent.Sealed); err != nil {
 		return fmt.Errorf("%w: verify sealed segment before retirement: %w", ErrResourceRecoveryTaskConsumerWALRotationRecoveryNeedsOperatorV1, err)
 	}
 	activePath := filepath.Join(directory, intent.NextActiveFileName)

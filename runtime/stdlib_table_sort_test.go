@@ -17,7 +17,7 @@ func TestStandardLibraryTableSortMultipleColumns(t *testing.T) {
 		{{"region", Order.Ascending}, {"id", Order.Descending}}
 	))`
 	want := `{[id = 3, region = "North", label = "a"], [id = 1, region = "North", label = "z"], [id = 4, region = "South", label = "a"], [id = 2, region = "South", label = "b"]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("Table.Sort = %s, want %s", got, want)
 	}
 }
@@ -32,7 +32,7 @@ func TestStandardLibraryTableSortDescendingAndStableTies(t *testing.T) {
 		{{"rank", Order.Descending}}
 	))`
 	want := `{[id = 1, rank = 2, label = "first"], [id = 3, rank = 2, label = "second"], [id = 2, rank = 1, label = "middle"]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("Table.Sort stable descending = %s, want %s", got, want)
 	}
 }
@@ -68,7 +68,7 @@ func TestStandardLibraryTableSortTextValues(t *testing.T) {
 		{{"name", Order.Ascending}}
 	))`
 	want := `{[id = 2, name = "Apple"], [id = 4, name = "apple"], [id = 3, name = "banana"], [id = 1, name = "pear"]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("Table.Sort text = %s, want %s", got, want)
 	}
 }
@@ -105,7 +105,7 @@ func TestStandardLibraryTableSortEmptyCriteriaPreservesTable(t *testing.T) {
 		{}
 	))`
 	want := `{[id = 2, label = "second"], [id = 1, label = "first"]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("Table.Sort with empty criteria = %s, want unchanged input %s", got, want)
 	}
 }
@@ -143,7 +143,7 @@ func TestStandardLibraryTableSortNullBeforeScalarValues(t *testing.T) {
 		{{"key", Order.Ascending}}
 	))`
 	want := `{[id = 2, key = null], [id = 3, key = 1], [id = 1, key = 2]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("Table.Sort null ordering = %s, want %s", got, want)
 	}
 }

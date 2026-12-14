@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,7 +21,7 @@ func makeAppendCloneFixture(t testing.TB, workloadID string, count int) []JoinAd
 	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: count + 1}
 	base := outcomeTestReport("clone-base-"+workloadID, "base-"+workloadID+"-0", []int{0, 1, 2}, []uint64{100, 0})
 	candidate := outcomeTestReport("clone-candidate-"+workloadID, "candidate-"+workloadID+"-0", []int{2, 0, 1}, []uint64{80, 0})
-	predicateID := int(workloadID[0]) + 1
+	predicateID := joinAdaptiveCloneFixturePredicateID(workloadID)
 	base.Stages[1].PredicateIndexes = []int{predicateID}
 	candidate.Stages[1].PredicateIndexes = []int{predicateID}
 	first, err := journal.Observe(base, candidate, now, policy)
@@ -38,6 +39,17 @@ func makeAppendCloneFixture(t testing.TB, workloadID string, count int) []JoinAd
 		records[i] = record
 	}
 	return records
+}
+
+// joinAdaptiveCloneFixturePredicateID derives a stable predicate index from a
+// fixture workload name. Deriving it from a single byte collapsed distinct
+// fixture workloads onto one predicate set, which also collapsed their
+// workload fingerprints and made the store treat independent fixtures as one
+// ordered history.
+func joinAdaptiveCloneFixturePredicateID(workloadID string) int {
+	digest := fnv.New32a()
+	_, _ = digest.Write([]byte(workloadID))
+	return int(digest.Sum32()%1_000_000) + 1
 }
 
 func TestCloneJoinAdaptiveDecisionStoreForAppendCopiesOnlyTargetHistory(t *testing.T) {

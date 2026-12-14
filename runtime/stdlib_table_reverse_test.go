@@ -5,7 +5,7 @@ import "testing"
 func TestStandardLibraryTableReverseRows(t *testing.T) {
 	source := `Table.ToRecords(Table.ReverseRows(Table.FromRecords({[id = 1, name = "a"], [id = 2, name = "b"], [id = 3, name = "c"]})))`
 	want := `{[id = 3, name = "c"], [id = 2, name = "b"], [id = 1, name = "a"]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("Table.ReverseRows = %s, want %s", got, want)
 	}
 }

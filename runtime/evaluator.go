@@ -129,7 +129,7 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		if err != nil { return Value{}, err }
 		value, found, err := section.FieldWithContext(node.Member.Name, context)
 		if err != nil { return Value{}, err }
-		if !found { return Value{}, fmt.Errorf("section member %q not found", node.Member.Name) }
+		if !found { return Value{}, fmt.Errorf("%w: section member %q", ErrUnknownBinding, node.Member.Name) }
 		return value, nil
 	case *ast.ProjectionExpr:
 		return e.evaluateProjection(node, environment, context)
@@ -1107,7 +1107,15 @@ func (e *Evaluator) evaluateItemAccess(expression *ast.ItemAccessExpr, environme
 	if !ok || !indexRat.IsInt() || !indexRat.Num().IsInt64() {
 		return Value{}, fmt.Errorf("%w: list index must be an integer", ErrTypeMismatch)
 	}
-	item, err := target.ListItem(context, indexRat.Num().Int64())
+	position := indexRat.Num().Int64()
+	// A table is indexed by row position and yields that row's record, matching
+	// the inferred row type for table item access.
+	if table, ok := target.Table(); ok && table != nil {
+		item, err := table.rowAt(context, position)
+		if err != nil && expression.Optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
+		return item, err
+	}
+	item, err := target.ListItem(context, position)
 	if err != nil && expression.Optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
 	return item, err
 }

@@ -223,7 +223,7 @@ func (s *FileTableIncrementalTaskResultStore) withLockedResult(lease TableIncrem
 	path:=s.recordPath(key)
 	data,err:=os.ReadFile(path)
 	found:=err==nil
-	if err!=nil&&!os.IsNotExist(err){return err}
+	if err!=nil&&!errors.Is(err, os.ErrNotExist){return err}
 	var record TableIncrementalTaskExecutionResult
 	if found { record,err=decodeTaskResultRecord(data,key);if err!=nil{return err} }
 	next,err:=update(record,found);if err!=nil{return err}

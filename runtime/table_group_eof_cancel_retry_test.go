@@ -24,6 +24,8 @@ func (it *cancelOnGroupEOFIterator) Next(*EvaluationContext) (Value, bool, error
 }
 func (it *cancelOnGroupEOFIterator) Close() error { it.closed++; return nil }
 
+func (it *cancelOnGroupEOFIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestLocalGroupDoesNotAggregateWhenSourceEOFAlsoCancels(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	source := &cancelOnGroupEOFIterator{

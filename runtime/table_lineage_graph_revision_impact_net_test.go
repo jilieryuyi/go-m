@@ -40,7 +40,12 @@ func TestBuildTableLineageGraphRevisionImpactReportsNetChange(t *testing.T) {
 	}
 	reference, err := DiffTableLineageGraphIndexes(firstIndex, lastIndex)
 	if err != nil { t.Fatal(err) }
-	if len(got.FinalStateAffectedOutputs) != len(reference.AffectedOutputs)+len(reference.OutputChanges) {
+	// A changed output appears both as a structurally affected root and as an
+	// output change entry, so the net set is their deduplicated union.
+	netNames := make(map[string]struct{}, len(reference.AffectedOutputs)+len(reference.OutputChanges))
+	for _, name := range reference.AffectedOutputs { netNames[name] = struct{}{} }
+	for _, change := range reference.OutputChanges { netNames[change.OutputName] = struct{}{} }
+	if len(got.FinalStateAffectedOutputs) != len(netNames) {
 		t.Fatalf("net affected outputs = %v, reference diff = %#v", got.FinalStateAffectedOutputs, reference)
 	}
 }

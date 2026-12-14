@@ -132,6 +132,8 @@ func (it *failingTransformRowsIterator) Close() error {
 	return nil
 }
 
+func (it *failingTransformRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 
 func TestTableTransformRowsCancellationBeforeDemandDoesNotOpenSource(t *testing.T) {
 	opens := 0
@@ -195,6 +197,8 @@ func (it *closeErrorTransformRowsIterator) Next(*EvaluationContext) (Value, bool
 func (it *closeErrorTransformRowsIterator) Close() error {
 	return it.closeErr
 }
+
+func (it *closeErrorTransformRowsIterator) tableIteratorCleanupPending() bool { return false }
 
 
 func TestTableTransformRowsContainsSourceNextPanic(t *testing.T) {
@@ -274,6 +278,8 @@ func (it *panicTransformRowsIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *panicTransformRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 type panicTransformRowsCloseIterator struct {
 	closeCalls int
 }
@@ -286,3 +292,5 @@ func (it *panicTransformRowsCloseIterator) Close() error {
 	it.closeCalls++
 	panic("transform-rows close exploded")
 }
+
+func (it *panicTransformRowsCloseIterator) tableIteratorCleanupPending() bool { return false }

@@ -13,7 +13,10 @@ type generatorObservedContext struct {
 	context.Context
 	registered chan struct{}
 	once       sync.Once
+	proxy      afterFuncDoneProxy
 }
+
+func (c *generatorObservedContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *generatorObservedContext) AfterFunc(callback func()) func() bool {
 	stop := context.AfterFunc(c.Context, callback)

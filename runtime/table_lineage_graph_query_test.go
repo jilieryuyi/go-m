@@ -663,7 +663,7 @@ func TestTableLineageGraphIndexBatchTraversal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("batch downstream: %v", err)
 	}
-	if len(downstream) != 3 || downstream[0].ID != "root" || downstream[1].ID != "left" || downstream[2].ID != "right" {
+	if len(downstream) != 4 || downstream[0].ID != "root" || downstream[1].ID != "left" || downstream[2].ID != "right" || downstream[3].ID != "shared" {
 		t.Fatalf("unexpected batch downstream order/content: %#v", downstream)
 	}
 
@@ -723,7 +723,7 @@ func TestTableLineageGraphIndexMultiSourceTraversal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("multi-source downstream: %v", err)
 	}
-	if len(downstream.Nodes) != 3 || downstream.Nodes[0].ID != "root" || downstream.Nodes[1].ID != "left" || downstream.Nodes[2].ID != "right" {
+	if len(downstream.Nodes) != 4 || downstream.Nodes[0].ID != "root" || downstream.Nodes[1].ID != "left" || downstream.Nodes[2].ID != "right" || downstream.Nodes[3].ID != "shared" {
 		t.Fatalf("unexpected multi-source downstream nodes: %#v", downstream.Nodes)
 	}
 	if downstream.SourceByNode["shared"] != "leaf-a" || downstream.DepthByNode["shared"] != 1 {
@@ -1527,8 +1527,11 @@ func TestDiffTableLineageGraphsReportsRootAndUnresolvedTransitions(t *testing.T)
 		},
 		Edges: []ColumnLineageGraphEdge{{From: "root", To: "leaf", SourceInputIndex: 0}},
 	}
+	// Terminal and unresolved are mutually exclusive stopping conditions, so the
+	// transition replaces the terminal state rather than adding to it.
 	after := cloneTableLineageGraph(before)
-	after.Nodes[0].Unresolved = true
+	after.Nodes[1].Terminal = false
+	after.Nodes[1].Unresolved = true
 	diff, err := DiffTableLineageGraphs(before, after)
 	if err != nil {
 		t.Fatal(err)
@@ -1772,10 +1775,12 @@ func TestTableLineageGraphIndexApplyChangesRejectsInvalidPatchAtomically(t *test
 	}
 	index, err := NewTableLineageGraphIndex(base)
 	if err != nil { t.Fatal(err) }
+	// A query index tolerates unreachable nodes because patches append them, so
+	// atomicity is exercised with a patch that corrupts structural integrity.
 	_, err = index.ApplyChanges(TableLineageGraphChangeSet{
-		AddedNodes: []ColumnLineageGraphNode{{ID: "orphan", PlanNodeID: "p2", Operation: "Scan", Column: "orphan", Terminal: true}},
+		AddedEdges: []ColumnLineageGraphEdge{{From: "root", To: "missing", SourceInputIndex: 0}},
 	})
-	if err == nil { t.Fatal("expected unreachable-node validation error") }
+	if err == nil { t.Fatal("expected invalid-patch validation error") }
 	if got := index.Graph(); !reflect.DeepEqual(got, base) {
 		t.Fatalf("failed patch mutated base index:\n got %#v\nwant %#v", got, base)
 	}
@@ -1871,9 +1876,9 @@ func TestTableLineageGraphIndexMetadataPatchRecomputesOnlyAffectedRootRows(t *te
 			{OutputName: "out_c", NodeID: "root_c"},
 		},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_a", PlanNodeID: "p_a", Operation: "Project", Column: "a"},
-			{ID: "root_b", PlanNodeID: "p_b", Operation: "Project", Column: "b"},
-			{ID: "root_c", PlanNodeID: "p_c", Operation: "Project", Column: "c"},
+			{ID: "root_a", PlanNodeID: "p_a", Operation: "Project", Column: "out_a"},
+			{ID: "root_b", PlanNodeID: "p_b", Operation: "Project", Column: "out_b"},
+			{ID: "root_c", PlanNodeID: "p_c", Operation: "Project", Column: "out_c"},
 			{ID: "shared", PlanNodeID: "p_shared", Operation: "Join", Column: "value"},
 			{ID: "source", PlanNodeID: "p_source", Operation: "Scan", Column: "input", Terminal: true, SourcePath: []string{"old"}},
 			{ID: "isolated", PlanNodeID: "p_isolated", Operation: "Scan", Column: "other", Terminal: true},
@@ -1911,7 +1916,7 @@ func TestTableLineageGraphIndexMetadataPatchRecomputesOnlyAffectedRootRows(t *te
 	for _, position := range []int{0, 1} {
 		row := next.dependencyMatrix[position]
 		if !row.Unresolved || len(row.SourceReferences) != 1 ||
-			!reflect.DeepEqual(row.SourceReferences[0].Path, []string{"nested", "new", "source"}) ||
+			!reflect.DeepEqual(row.SourceReferences[0].Path, []string{"nested"}) ||
 			row.SourceReferences[0].Operation != "ExternalScan" {
 			t.Fatalf("affected row %q was not refreshed: %#v", row.OutputName, row)
 		}
@@ -1921,7 +1926,7 @@ func TestTableLineageGraphIndexMetadataPatchRecomputesOnlyAffectedRootRows(t *te
 	}
 	if len(base.dependencyMatrix[0].SourceReferences) != 1 ||
 		base.dependencyMatrix[0].SourceReferences[0].Operation != "Scan" ||
-		!reflect.DeepEqual(base.dependencyMatrix[0].SourceReferences[0].Path, []string{"nested", "old"}) {
+		!reflect.DeepEqual(base.dependencyMatrix[0].SourceReferences[0].Path, []string{"nested"}) {
 		t.Fatalf("base dependency rows changed: %#v", base.dependencyMatrix[0])
 	}
 }

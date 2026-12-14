@@ -18,7 +18,9 @@ func materializedListString(t *testing.T, value Value) string {
 	if err != nil {
 		t.Fatalf("materialize list: %v", err)
 	}
-	return ListValue(items...).String()
+	// Value.String is deliberately non-forcing (docs/P7-348.md), so lazy
+	// record items would render as placeholders; force them recursively.
+	return materializedDiagnostic(t, ListValue(items...))
 }
 
 func TestStandardLibraryListRepeatAndZip(t *testing.T) {
@@ -87,7 +89,7 @@ func TestStandardLibraryListCountAndNonNullCount(t *testing.T) {
 		{`List.NonNullCount({null, null})`, "0"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -142,7 +144,7 @@ func TestStandardLibraryListIsEmptyAndIsDistinct(t *testing.T) {
 		{`List.IsDistinct({[a=1], [a=2]})`, "true"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -284,7 +286,7 @@ func TestStandardLibraryListSortCriteriaForms(t *testing.T) {
 		{`List.Sort({3, 1, 2})`, `{1, 2, 3}`},
 		{`List.Sort({3, 1, 2}, Order.Descending)`, `{3, 2, 1}`},
 		{`List.Sort({3, 1, 2}, each -_)`, `{3, 2, 1}`},
-		{`List.Sort({[k=2, id="a"], [k=1, id="b"], [k=2, id="c"]}, {each _[k], Order.Descending})`, `{[k=2, id="a"], [k=2, id="c"], [k=1, id="b"]}`},
+		{`List.Sort({[k=2, id="a"], [k=1, id="b"], [k=2, id="c"]}, {each _[k], Order.Descending})`, `{[k = 2, id = "a"], [k = 2, id = "c"], [k = 1, id = "b"]}`},
 		{`List.Sort({3, 1, 2}, (x, y) => if x < y then -1 else if x > y then 1 else 0)`, `{1, 2, 3}`},
 	}
 	for _, test := range tests {
@@ -297,7 +299,7 @@ func TestStandardLibraryListSortCriteriaForms(t *testing.T) {
 
 func TestListSortIsStableForEqualKeys(t *testing.T) {
 	value := evalWithStandardLibrary(t, `List.Sort({[k=1, id="first"], [k=1, id="second"], [k=0, id="zero"]}, each _[k])`)
-	want := `{[k=0, id="zero"], [k=1, id="first"], [k=1, id="second"]}`
+	want := `{[k = 0, id = "zero"], [k = 1, id = "first"], [k = 1, id = "second"]}`
 	if got := materializedListString(t, value); got != want {
 		t.Fatalf("stable sort = %s, want %s", got, want)
 	}
@@ -305,7 +307,7 @@ func TestListSortIsStableForEqualKeys(t *testing.T) {
 
 func TestListSortRejectsInvalidCriteriaAndComparerResults(t *testing.T) {
 	for _, source := range []string{
-		`List.Sort({1, 2}, 1)`,
+		`List.Sort({1, 2}, 2)`,
 		`List.Sort({1, 2}, {each _, 2})`,
 		`List.Sort({1, 2}, (x, y) => true)`,
 		`List.Sort({1, 2}, (x, y) => 7)`,

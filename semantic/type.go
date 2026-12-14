@@ -130,6 +130,9 @@ func TypeFromAST(source ast.TypeExpr) Type {
 		name := strings.ToLower(node.Name)
 		if name == "any" { return AnyType() }
 		if name == "null" { return Type{Kind: TypeNull} }
+		// `unknown` is the inference placeholder, not a nominal primitive; it
+		// must canonicalize so NullableType/assignability treat it as top.
+		if name == "unknown" { return UnknownType() }
 		return Type{Kind: TypePrimitive, Name: name}
 	case *ast.NullableType:
 		if node == nil {
@@ -553,12 +556,12 @@ func typeStringValue(typ Type) string {
 					)
 				}
 			case TypeFunction:
-				stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ") as "})
 				if node.Return == nil {
 					stack = append(stack, typeStringTask{kind: typeStringTextTask, text: "unknown"})
 				} else {
 					stack = append(stack, typeStringTask{kind: typeStringPointerTask, pointer: node.Return})
 				}
+				stack = append(stack, typeStringTask{kind: typeStringTextTask, text: ") as "})
 				for index := len(node.Parameters) - 1; index >= 0; index-- {
 					parameter := node.Parameters[index]
 					stack = append(stack, typeStringTask{kind: typeStringValueTask, typ: effectiveFunctionParameterType(parameter)})

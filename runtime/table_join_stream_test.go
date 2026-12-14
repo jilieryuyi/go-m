@@ -20,6 +20,8 @@ func (it *countingJoinIterator) Next(ctx *EvaluationContext)(Value,bool,error){
 }
 func (it *countingJoinIterator) Close()error{return nil}
 
+func (it *countingJoinIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableJoinLazyStreamsLeftRowsOnDemand(t *testing.T){
 	leftRows:=[]Value{
 		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)}),
@@ -93,6 +95,8 @@ func (it *closeTrackingJoinIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *closeTrackingJoinIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinCloseIsIdempotentAndStopsIteration(t *testing.T) {
 	source := &closeTrackingJoinIterator{}
 	iterator := &streamJoinIterator{left: source}
@@ -162,6 +166,8 @@ func (it *failingCloseJoinIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *failingCloseJoinIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestStreamJoinTerminalErrorClosesAndReleasesBuildState(t *testing.T) {
 	readErr := fmt.Errorf("probe read failed")
@@ -613,6 +619,8 @@ func (it *panicJoinProbeIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *panicJoinProbeIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestStreamJoinContainsProbeSourceNextPanic(t *testing.T) {
 	closeFailure := errors.New("join probe close failed")

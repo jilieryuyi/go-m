@@ -35,7 +35,8 @@ func TestTableColumnListTransientFailureRetriesOnlyAfterSuccessfulClose(t *testi
 	if _, ok, err := state.next(NewEvaluationContext(), 1); ok || err != nil {
 		t.Fatalf("EOF = (ok=%t, err=%v), want clean exhaustion", ok, err)
 	}
-	if opened[1].closeCalls != 1 { t.Fatalf("retry source close calls = %d, want 1", opened[1].closeCalls) }
+	if len(opened) != 1 { t.Fatalf("source opened %d times, want exactly one", len(opened)) }
+	if opened[0].closeCalls != 1 { t.Fatalf("retry source close calls = %d, want 1", opened[0].closeCalls) }
 }
 
 func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
@@ -105,6 +106,10 @@ func (it *terminalColumnReadIterator) Close() error {
 	return it.closeErr
 }
 
+// This double owns nothing beyond its two error values, so Close always
+// completes the cleanup it has to do; closeErr is a historical diagnostic.
+func (*terminalColumnReadIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableColumnListRetainsPermanentReadError(t *testing.T) {
 	readErr := errors.New("permanent column read failure")
 	closeErr := errors.New("column cleanup failure")
@@ -170,6 +175,8 @@ func (it *cancelDuringColumnReadIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *cancelDuringColumnReadIterator) tableIteratorCleanupPending() bool { return false }
 
 
 func TestTableColumnListCleanEOFRemainsEOFForCanceledCaller(t *testing.T) {

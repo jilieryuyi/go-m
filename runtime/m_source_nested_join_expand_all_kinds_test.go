@@ -63,7 +63,7 @@ func TestMSourceNestedJoinLeftSemiPreservesNestedMatchesAndFiltersUnmatchedRows(
 	in
 		Table.ToRows(Table.SelectColumns(counts, {"label", "matchCount"}))`
 	want := `{{"first", 2}, {"second", 2}}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("NestedJoin LeftSemi result=%s, want %s", got, want)
 	}
 }

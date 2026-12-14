@@ -76,6 +76,8 @@ func (it *countingDistinctIterator) Next(ctx *EvaluationContext) (Value,bool,err
 }
 func (it *countingDistinctIterator) Close() error { return nil }
 
+func (it *countingDistinctIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestProjectDistinctUsesFusedIteratorAndPreservesProjectedSemantics(t *testing.T) {
 	rows:=[]Value{
 		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"label",Value:TextValue("a")}),
@@ -148,6 +150,8 @@ func (it *distinctCloseCountingIterator) Close() error {
 	*it.closed++
 	return nil
 }
+
+func (it *distinctCloseCountingIterator) tableIteratorCleanupPending() bool { return false }
 
 
 
@@ -277,8 +281,9 @@ func TestDistinctLazyThenGroupLazyPreservesFirstSeenGroups(t *testing.T) {
 	want := []string{"B", "A", "C"}
 	for i, expected := range want {
 		value, found := result.rows[i].Field("team")
-		if !found || value.String() != expected {
-			t.Fatalf("group %d key = %v found=%t, want %q", i, value, found, expected)
+		text, isText := value.Text()
+		if !found || !isText || text != expected {
+			t.Fatalf("group %d key = %v found=%t text=%q, want %q", i, value, found, text, expected)
 		}
 	}
 }

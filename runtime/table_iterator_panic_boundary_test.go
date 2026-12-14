@@ -20,6 +20,8 @@ func (it *iteratorPanicBoundarySource) Close() error {
 	return it.closeErr
 }
 
+func (it *iteratorPanicBoundarySource) tableIteratorCleanupPending() bool { return false }
+
 func assertIteratorPanicBoundary(t *testing.T, iterator TableRowIterator, source *iteratorPanicBoundarySource, closeErr error) {
 	t.Helper()
 	_, ok, err := iterator.Next(NewEvaluationContext())

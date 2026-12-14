@@ -106,7 +106,7 @@ func SaveFileResourceRecoveryTaskConsumerWALRotationCleanupV1(ctx context.Contex
 		if rank(next.Phase) < rank(current.Phase) || rank(next.Phase) > rank(current.Phase)+1 {
 			return fmt.Errorf("WAL rotation cleanup phase cannot regress or skip")
 		}
-	} else if !os.IsNotExist(err) { return err
+	} else if !errors.Is(err, os.ErrNotExist) { return err
 	} else if next.Phase != ResourceRecoveryTaskConsumerWALRotationCleanupPreparedV1 {
 		return fmt.Errorf("initial WAL rotation cleanup phase must be Prepared")
 	}
@@ -191,7 +191,7 @@ func prepareWALRotationCleanupForCommittedIntentV1(
 		}
 		return nil
 	}
-	if !os.IsNotExist(loadErr) { return fmt.Errorf("load existing WAL rotation cleanup tombstone: %w", loadErr) }
+	if !errors.Is(loadErr, os.ErrNotExist) { return fmt.Errorf("load existing WAL rotation cleanup tombstone: %w", loadErr) }
 	if err := verifyWALActiveCreationOwnerV1(directory, intent.NextActiveFileName, intent.ActiveCreationToken); err != nil {
 		return fmt.Errorf("verify ownership proof before cleanup tombstone: %w", err)
 	}

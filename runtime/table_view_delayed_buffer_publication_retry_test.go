@@ -28,6 +28,8 @@ func (it *delayedBufferViewCancelAtEOFIterator) Close() error {
 	return nil
 }
 
+func (it *delayedBufferViewCancelAtEOFIterator) tableIteratorCleanupPending() bool { return false }
+
 // Table.View must preserve a completed Table.Buffer delayed snapshot when the
 // consumer is canceled at the publication boundary. Retrying the view must
 // continue against the published snapshot rather than rematerializing source.

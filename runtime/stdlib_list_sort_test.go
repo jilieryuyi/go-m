@@ -23,7 +23,7 @@ func TestStandardLibraryListSortOrders(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})
@@ -96,7 +96,7 @@ func TestStandardLibraryListSortDefaultScalarOrdering(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})
@@ -206,7 +206,7 @@ func TestDateTimeZoneListOrderingFunctionsShareInstantSemantics(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			if got := evalToString(t, test.source); got != test.want {
 				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
 			}
 		})

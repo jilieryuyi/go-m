@@ -237,7 +237,7 @@ func TestTableTransformColumnTypesExposesPlanAndIdentityLineage(t *testing.T) {
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
 	source, err := NewTable([]TableColumn{
-		{Name: "id", TypeName: "number", Type: &numberType},
+		{Name: "id", TypeName: "text", Type: &textType},
 		{Name: "label", TypeName: "text", Type: &textType},
 	}, []Value{
 		mustRecord(t,
@@ -582,6 +582,8 @@ func (it *structuralValidationCloseErrorIterator) Next(context *EvaluationContex
 func (it *structuralValidationCloseErrorIterator) Close() error {
 	return it.closeErr
 }
+
+func (it *structuralValidationCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestStructuralValidationPreservesTableIteratorCloseErrors(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}

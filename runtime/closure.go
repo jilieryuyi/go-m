@@ -195,14 +195,14 @@ func (c *Closure) invokeWithThunksAndCompletionCheck(arguments []*Thunk, context
 	if err != nil {
 		return Value{}, err
 	}
-	if checkCompletion {
+	if checkCompletion && !context.postCancellationDeferred() {
 		if err := checkInvocationCompletionContext(context); err != nil { return Value{}, err }
 	}
 	if c.function.ReturnType != nil {
 		expected := semantic.SubstituteType(semantic.TypeFromAST(c.function.ReturnType), substitution)
 		var matches bool
 		var matchErr error
-		if checkCompletion {
+		if checkCompletion && !context.postCancellationDeferred() {
 			matches, matchErr = valueMatchesType(result, expected, context)
 		} else {
 			matches, matchErr = valueMatchesTypeForCompletionBoundary(result, expected, context)

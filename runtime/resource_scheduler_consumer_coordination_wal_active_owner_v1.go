@@ -78,7 +78,7 @@ func removeVerifiedWALActiveCreationOwnerV1(directory, activeFileName, token str
 	closeErr := file.Close()
 	if readErr != nil { return false, fmt.Errorf("read WAL active ownership sidecar before unlink: %w", readErr) }
 	if closeErr != nil { return false, fmt.Errorf("close WAL active ownership sidecar before unlink: %w", closeErr) }
-	if string(data) != token+"\\n" { return false, fmt.Errorf("WAL active ownership token does not match cleanup tombstone") }
+	if string(data) != token+"\n" { return false, fmt.Errorf("WAL active ownership token does not match cleanup tombstone") }
 	currentInfo, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) { return false, nil }

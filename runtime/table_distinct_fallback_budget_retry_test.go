@@ -67,7 +67,10 @@ func TestDistinctFallbackChargesEveryRetainedValueSlot(t *testing.T) {
 	consumed := 0
 	source := &countingDistinctIterator{rows: rows, consumed: &consumed}
 	iterator := &distinctTableIterator{inner: source, keyNames: []string{"key"}, seen: make(map[string]struct{})}
-	context := NewEvaluationContextWithLimits(nil, 10, 64+2*distinctFallbackEntryBytes)
+	// Each retained fallback slot costs distinctFallbackEntryBytes, but the second
+	// row additionally needs a valueEqualityPairRetainedBytes comparison frame, so
+	// the budget must cover both the doubled slots and one frame.
+	context := NewEvaluationContextWithLimits(nil, 200, 64+2*distinctFallbackEntryBytes+int64(valueEqualityPairRetainedBytes))
 	for index := range rows {
 		if _, ok, err := iterator.Next(context); err != nil || !ok {
 			t.Fatalf("Next row %d: ok=%t err=%v", index, ok, err)
@@ -84,10 +87,14 @@ func TestDistinctFallbackChargesEveryRetainedValueSlot(t *testing.T) {
 
 
 func TestDistinctFallbackCapacityBudgetIsAtomic(t *testing.T) {
+	// The third key is deliberately wider than the retained ones so the equality
+	// scan short-circuits on length mismatch with a single retained frame. That
+	// leaves the fallback growth reservation as the charge that fails, which is
+	// the atomicity property under test.
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
 		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))}),
-		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3))}),
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))}),
 	}
 	consumed := 0
 	source := &countingDistinctIterator{rows: rows, consumed: &consumed}
@@ -95,7 +102,7 @@ func TestDistinctFallbackCapacityBudgetIsAtomic(t *testing.T) {
 	slotBytes := int64(unsafe.Sizeof(Value{}))
 	_, growthSlack := tableSliceGrowthSlack(2, 3, slotBytes)
 	baseBytes := int64(64)
-	ctx := NewEvaluationContextWithLimits(nil, 10, baseBytes+2*distinctFallbackEntryBytes+distinctFallbackEntryBytes+growthSlack-1)
+	ctx := NewEvaluationContextWithLimits(nil, 200, baseBytes+2*distinctFallbackEntryBytes+distinctFallbackEntryBytes+growthSlack-1)
 	for i := 0; i < 2; i++ {
 		if _, ok, err := iterator.Next(ctx); err != nil || !ok {
 			t.Fatalf("Next row %d: ok=%t err=%v", i, ok, err)

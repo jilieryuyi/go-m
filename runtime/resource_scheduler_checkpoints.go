@@ -87,7 +87,7 @@ func NewFileResourceRecoveryTaskEventCheckpointStore(path string) (*FileResource
 	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil { return nil, fmt.Errorf("create event checkpoint directory: %w", err) }
 	s := &FileResourceRecoveryTaskEventCheckpointStore{path:absolute, checkpoints:make(map[string]ResourceRecoveryTaskEventCheckpoint)}
 	data, err := os.ReadFile(absolute)
-	if err != nil && !os.IsNotExist(err) { return nil, fmt.Errorf("read event checkpoints: %w", err) }
+	if err != nil && !errors.Is(err, os.ErrNotExist) { return nil, fmt.Errorf("read event checkpoints: %w", err) }
 	if err == nil {
 		var snapshot resourceRecoveryCheckpointFile
 		if err := json.Unmarshal(data, &snapshot); err != nil { return nil, fmt.Errorf("decode event checkpoints: %w", err) }
@@ -97,7 +97,7 @@ func NewFileResourceRecoveryTaskEventCheckpointStore(path string) (*FileResource
 			s.checkpoints[id] = checkpoint
 		}
 	}
-	if err := os.Chmod(absolute, 0600); err != nil && !os.IsNotExist(err) { return nil, fmt.Errorf("secure event checkpoint file: %w", err) }
+	if err := os.Chmod(absolute, 0600); err != nil && !errors.Is(err, os.ErrNotExist) { return nil, fmt.Errorf("secure event checkpoint file: %w", err) }
 	return s, nil
 }
 

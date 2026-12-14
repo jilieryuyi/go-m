@@ -692,7 +692,7 @@ func TestSaveWALRotationIntentRequiresPreparedInitialPhase(t *testing.T) {
 			if err := SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, dir, intent); err == nil {
 				t.Fatalf("accepted %q as the first durable rotation phase", phase)
 			}
-			if _, err := os.Lstat(filepath.Join(dir, ".wal-rotation.intent.json")); !os.IsNotExist(err) {
+			if _, err := os.Lstat(filepath.Join(dir, ".wal-rotation.intent.json")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("invalid initial phase published an intent; lstat error = %v", err)
 			}
 		})

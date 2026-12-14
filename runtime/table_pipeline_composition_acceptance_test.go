@@ -123,6 +123,8 @@ func (it *pipelineCompositionIterator) Close() error {
 	return nil
 }
 
+func (it *pipelineCompositionIterator) tableIteratorCleanupPending() bool { return false }
+
 
 func TestJoinFilterProjectDistinctCompositionAcrossTraversals(t *testing.T) {
 	leftRows := []Value{
@@ -286,6 +288,8 @@ func (it *pipelineCancelAtReadIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *pipelineCancelAtReadIterator) tableIteratorCleanupPending() bool { return false }
 
 
 // P7-910: closing a composed pipeline while Window retains a row after

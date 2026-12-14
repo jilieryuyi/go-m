@@ -19,6 +19,8 @@ func (it *groupCloseCountingIterator) Close() error {
 	return nil
 }
 
+func (it *groupCloseCountingIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	context := NewEvaluationContextWithLimits(nil, 10, 256)
 	reservation := newRetainedByteReservation(context)

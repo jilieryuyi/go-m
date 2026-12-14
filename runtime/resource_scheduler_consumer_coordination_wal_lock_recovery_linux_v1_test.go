@@ -1062,7 +1062,7 @@ func TestRecoverWALLockV1AbortsBeforeJournalMutationWhenTempCleanupSyncFails(t *
 	if readErr != nil || string(got) != string(raw) {
 		t.Fatalf("original lock changed before cleanup durability was established: readErr=%v", readErr)
 	}
-	if _, statErr := os.Lstat(journalPath); !os.IsNotExist(statErr) {
+	if _, statErr := os.Lstat(journalPath); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("recovery journal was published despite cleanup sync failure: %v", statErr)
 	}
 }

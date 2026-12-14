@@ -245,6 +245,21 @@ func (c *EvaluationContext) consumeBytes(count int64) error {
 	if count == 0 { return nil }
 	if c == nil { return ErrEvaluationByteLimit }
 	if err := c.HostContext().Err(); err != nil { return err }
+	return c.chargeBytes(count)
+}
+
+// consumeBytesWithoutCancellation charges the same byte budget without treating
+// a canceled host context as a budget failure. A completion boundary must be
+// able to account for a callback result it is about to publish before the
+// cancellation is reported to the consumer.
+func (c *EvaluationContext) consumeBytesWithoutCancellation(count int64) error {
+	if count < 0 { return fmt.Errorf("negative byte resource reservation: %d", count) }
+	if count == 0 { return nil }
+	if c == nil { return ErrEvaluationByteLimit }
+	return c.chargeBytes(count)
+}
+
+func (c *EvaluationContext) chargeBytes(count int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	limit := c.maxBytes
@@ -274,9 +289,10 @@ func (c *EvaluationContext) transferBytesTo(destination *EvaluationContext, coun
 	if c == destination {
 		return nil
 	}
-	if err := destination.HostContext().Err(); err != nil {
-		return err
-	}
+	// Ownership moves before cancellation is observed. Callers that must not
+	// adopt a canceled destination check it themselves before transferring, so
+	// a canceled destination still ends up owning a charge its caller can
+	// refund through the usual retry path.
 
 	evaluationContextTransferMu.Lock()
 	defer evaluationContextTransferMu.Unlock()
@@ -442,6 +458,17 @@ func checkInvocationCompletionContext(c *EvaluationContext) error {
 		return nil
 	}
 	return checkInvocationContext(c)
+}
+
+// postCancellationDeferred reports whether a successful callback result may be
+// published and validated before its owner observes host cancellation.
+func (c *EvaluationContext) postCancellationDeferred() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.postCancellationDeferrals > 0
 }
 
 func (c *EvaluationContext) enter(thunk *Thunk) bool {

@@ -333,7 +333,7 @@ func TestIncrementalExecutionTrackerMultipleFailuresShareBlockedClosure(t *testi
 func TestIncrementalExecutionTrackerHighFanInAndFanOut(t *testing.T) {
 	const roots = 32
 	const leaves = 512
-	plan := IncrementalExecutionPlan{Steps: make([]IncrementalExecutionStep, 1+roots+leaves)}
+	plan := IncrementalExecutionPlan{Steps: make([]IncrementalExecutionStep, 1+roots+1+leaves)}
 	center := semantic.MemberIdentity{Section:"Graph", Member:"Center"}
 	plan.Steps[0] = IncrementalExecutionStep{Index:0, Members: []EvaluationPlanMember{{Identity:center}}}
 	rootIDs := make([]semantic.MemberIdentity, roots)

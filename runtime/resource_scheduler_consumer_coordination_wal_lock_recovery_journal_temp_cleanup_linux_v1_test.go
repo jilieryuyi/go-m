@@ -37,7 +37,7 @@ func TestCleanupStaleWALJournalTempsV1RemovesOnlyOldPrivateSingleLinkFiles(t *te
 	removed, err := cleanupStaleResourceRecoveryTaskConsumerWALJournalTempsV1(dir, now)
 	if err != nil { t.Fatal(err) }
 	if removed != 1 { t.Fatalf("removed=%d want=1", removed) }
-	if _, err := os.Lstat(stale); !os.IsNotExist(err) { t.Fatalf("stale temp remains: %v", err) }
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) { t.Fatalf("stale temp remains: %v", err) }
 	for _, path := range []string{fresh, hardlinked, symlink, alias} {
 		if _, err := os.Lstat(path); err != nil { t.Errorf("protected path %q was removed: %v", path, err) }
 	}
@@ -93,7 +93,7 @@ func TestCleanupStaleWALJournalTempsV1RemainsAnchoredAfterDirectoryPathReplaceme
 	)
 	if err != nil { t.Fatal(err) }
 	if removed != 1 { t.Fatalf("removed=%d want=1", removed) }
-	if _, err := os.Lstat(filepath.Join(moved, name)); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(moved, name)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("original pinned directory temp was not removed: %v", err)
 	}
 	got, err := os.ReadFile(replacement)

@@ -1,4 +1,4 @@
-﻿package runtime
+package runtime
 
 import (
 	"errors"
@@ -127,6 +127,52 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	return false
 }
 
+// tableIteratorCloseCauseSet collects the leaf causes of a cleanup diagnostic,
+// flattening joins and single-cause wrappers. Comparing cause sets instead of
+// error identity lets a retry distinguish "same causes as the cached attempt"
+// from "a cause was resolved or added".
+func tableIteratorCloseCauseSet(err error) []error {
+	if err == nil {
+		return nil
+	}
+	if many, ok := err.(interface{ Unwrap() []error }); ok && isTableIteratorJoinedError(err) {
+		var causes []error
+		for _, child := range many.Unwrap() {
+			causes = append(causes, tableIteratorCloseCauseSet(child)...)
+		}
+		return causes
+	}
+	if one, ok := err.(interface{ Unwrap() error }); ok {
+		if inner := one.Unwrap(); inner != nil {
+			return tableIteratorCloseCauseSet(inner)
+		}
+	}
+	return []error{err}
+}
+
+// sameTableIteratorCloseCauses reports whether two cleanup diagnostics cover the
+// same set of leaf causes.
+func sameTableIteratorCloseCauses(left, right error) bool {
+	leftCauses, rightCauses := tableIteratorCloseCauseSet(left), tableIteratorCloseCauseSet(right)
+	if len(leftCauses) != len(rightCauses) {
+		return false
+	}
+	for _, leftCause := range leftCauses {
+		matched := false
+		for _, rightCause := range rightCauses {
+			if errors.Is(leftCause, rightCause) || errors.Is(rightCause, leftCause) ||
+				leftCause.Error() == rightCause.Error() {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
+}
+
 // tableIteratorJoinedErrorType identifies the concrete value returned by
 // errors.Join. Only a genuine join is safe to flatten: contextual wrappers
 // built with fmt.Errorf("%w: 鈥? %w", 鈥? also expose Unwrap() []error, but their
@@ -219,33 +265,39 @@ func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr er
 	return tableIteratorCleanupPendingSafely(iterator)
 }
 
-// closeTableIteratorOnce makes child cleanup retryable while avoiding retention
-// when a child reports a historical error after cleanup has completed.
+// closeTableIteratorOnce makes child cleanup retryable while caching the
+// diagnostic a failed attempt produced. A child that still reports pending
+// cleanup stays owned so a later Close can retry it; a child that reports
+// cleanup complete despite failing is detached, keeping its diagnostic.
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	*closed = true
-	if inner != nil && *inner != nil {
-		if err := invokeTableIteratorClose(*inner); err != nil {
-			// A child cleanup failure is always a historical diagnostic: it is
-			// cached once and replayed by every later Close. Ownership is only
-			// released once the child confirms that nothing is left to retry.
-			pending, stateErr := retainTableIteratorAfterCloseFailure(*inner, err)
-			*closeErr = appendTableIteratorCloseError(*closeErr, errors.Join(err, stateErr))
-			if !pending {
-				*inner = nil
-			}
-		} else {
-			*inner = nil
-		}
+	return joinTableIteratorCloseErrors(*closeErr, closeTableIteratorOnceAttempt(inner, closeErr))
+}
+
+// closeTableIteratorOnceAttempt closes the owned child and caches whatever
+// diagnosis the attempt produced.
+func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (attemptErr error) {
+	if inner == nil || *inner == nil {
+		return nil
 	}
-	return joinTableIteratorCloseErrors(*closeErr)
+	err := invokeTableIteratorClose(*inner)
+	if err == nil {
+		*inner = nil
+		return nil
+	}
+	pending, stateErr := retainTableIteratorAfterCloseFailure(*inner, err)
+	*closeErr = appendTableIteratorCloseError(*closeErr, errors.Join(err, stateErr))
+	if !pending {
+		*inner = nil
+	}
+	return nil
 }
 
 // tableIteratorClosedError preserves an operation's terminal error while also
 // surfacing an explicit Close failure when the caller closes before exhaustion.
+// Operation failure and cleanup diagnostics are independent causes, so a
+// terminal error never hides an active cleanup failure.
 func tableIteratorClosedError(terminalErr, closeErr error) error {
-	// Operation failure and cleanup diagnostics are independent causes.
-	// Joining them here keeps closed-state Next consistent with Close and
-	// prevents a terminal operation error from hiding a child cleanup error.
 	return joinTableIteratorCloseErrors(terminalErr, closeErr)
 }
 
@@ -271,10 +323,8 @@ type validatingTableIterator struct {
 
 func (it *validatingTableIterator) finish(err error) error {
 	closeErr := it.Close()
-	// Cache only the operation failure. Cleanup diagnostics remain in
-	// closeErr so a later successful cleanup retry can update them separately.
 	it.terminalErr = err
-	return errors.Join(err, closeErr)
+	return joinTableIteratorCloseErrors(err, closeErr)
 }
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -436,7 +486,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 func (it *filterTableIterator) finish(err error) error {
 	closeErr := it.Close()
 	it.terminalErr = err
-	return errors.Join(err, closeErr)
+	return joinTableIteratorCloseErrors(err, closeErr)
 }
 func (it *filterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
 
@@ -544,7 +594,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 func (it *fusedFilterTableIterator) finish(err error) error {
 	closeErr := it.Close()
 	it.terminalErr = err
-	return errors.Join(err, closeErr)
+	return joinTableIteratorCloseErrors(err, closeErr)
 }
 
 func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil }
@@ -603,7 +653,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	// A prior projection may have completed but failed to refund its temporary
 	// workspace. Retry the same owner before reading another source row.
 	if it.workingSet != nil {
@@ -635,7 +685,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
+					return Value{}, false, joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
 				}
 				return Value{}, false, nil
 			}
@@ -721,7 +771,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 func (it *projectFilterTableIterator) fail(err error) error {
 	cleanupErr := it.Close()
 	it.terminalErr = err
-	return errors.Join(err, cleanupErr)
+	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
@@ -753,7 +803,7 @@ func (it *projectFilterTableIterator) Close() error {
 		}
 	}
 	childCloseErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	return errors.Join(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
+	return joinTableIteratorCloseErrors(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
 }
 // filterProjectTableIterator fuses source-row filtering followed by projection.
 // Predicates see the complete input row; only surviving rows are projected.
@@ -794,7 +844,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
@@ -826,7 +876,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
-					return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
+					return Value{}, false, joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
 				}
 				return Value{}, false, nil
 			}
@@ -898,7 +948,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		if releaseErr := workingSet.Release(); releaseErr != nil {
 			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup: %w", ErrTableWorkingSetCleanup, releaseErr)
 			it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
-			return Value{}, false, errors.Join(projectionErr, cleanupErr)
+			return Value{}, false, joinTableIteratorCloseErrors(projectionErr, cleanupErr)
 		}
 		it.workingSet = nil
 		if projectionErr != nil {
@@ -923,7 +973,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 func (it *filterProjectTableIterator) finish(err error) error {
 	cleanupErr := it.Close()
 	it.terminalErr = err
-	return errors.Join(err, cleanupErr)
+	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
 
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
@@ -954,7 +1004,7 @@ func (it *filterProjectTableIterator) Close() error {
 		}
 	}
 	childCloseErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	return errors.Join(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
+	return joinTableIteratorCloseErrors(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
 }
 // transformTableIterator applies a lazy row transformation while retaining
 // the current source row across retryable evaluation failures.
@@ -985,7 +1035,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: %s working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.label, err)
@@ -1027,7 +1077,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 		if !ok {
 			if closeErr := it.Close(); closeErr != nil {
-				return Value{}, false, errors.Join(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
+				return Value{}, false, joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
 			}
 			return Value{}, false, nil
 		}
@@ -1058,7 +1108,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 			if releaseErr := workingSet.Release(); releaseErr != nil {
 				cleanupErr := fmt.Errorf("%w: %s working set cleanup: %w", ErrTableWorkingSetCleanup, it.label, releaseErr)
 				it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
-				wrapped = errors.Join(wrapped, cleanupErr)
+				wrapped = joinTableIteratorCloseErrors(wrapped, cleanupErr)
 			} else {
 				it.workingSet = nil
 				it.workingSetReleaseErr = nil
@@ -1094,7 +1144,7 @@ func (it *transformTableIterator) fail(err error) error {
 func (it *transformTableIterator) finish(err error) error {
 	cleanupErr := it.Close()
 	it.terminalErr = err
-	return errors.Join(err, cleanupErr)
+	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
 func (it *transformTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
 
@@ -1122,7 +1172,7 @@ func (it *transformTableIterator) Close() error {
 		}
 	}
 	childCloseErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
-	return errors.Join(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
+	return joinTableIteratorCloseErrors(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
 }
 func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
 	if factory == nil { return nil, fmt.Errorf("table iterator factory must not be nil") }
@@ -1145,7 +1195,7 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 			// it here and preserve both failures for the caller.
 			if inner != nil {
 				if closeErr := invokeTableIteratorClose(inner); closeErr != nil {
-					return nil, errors.Join(err, fmt.Errorf("close partially initialized table iterator: %w", closeErr))
+					return nil, joinTableIteratorCloseErrors(err, fmt.Errorf("close partially initialized table iterator: %w", closeErr))
 				}
 			}
 			return nil, err
@@ -1220,7 +1270,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 	reservation = newRetainedByteReservation(context)
 	defer func() {
 		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil && !errors.Is(resultErr, closeErr) {
-			resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
+			resultErr = joinTableIteratorCloseErrors(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
 		}
 		if stats != nil { statsSnapshot = stats.Snapshot() }
 		if resultErr == nil {
@@ -1233,7 +1283,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			// Keep the live token in the named return value so internal callers
 			// can repair the accounting and retry the refund. Never silently
 			// discard ownership when Release reports failure.
-			resultErr = errors.Join(resultErr, fmt.Errorf("table materialization reservation release: %w", releaseErr))
+			resultErr = joinTableIteratorCloseErrors(resultErr, fmt.Errorf("table materialization reservation release: %w", releaseErr))
 			return
 		}
 		reservation = nil
@@ -1285,7 +1335,7 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 	if err != nil { return 0, err }
 	defer func() {
 		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil && !errors.Is(resultErr, closeErr) {
-			resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
+			resultErr = joinTableIteratorCloseErrors(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
 		}
 	}()
 	for {
@@ -1294,6 +1344,38 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 		if err != nil { return 0, err }
 		if !ok { return count, nil }
 		count++
+	}
+}
+
+// rowAt returns the record for a zero-based table position. M item access over
+// a table selects a row, so `t{0}` is the row record at position zero. Eager
+// materialized tables index their retained rows directly; operator-backed and
+// lazy tables consume a fresh iterator up to the requested position, because
+// positional access must not force the complete table.
+func (t *Table) rowAt(context *EvaluationContext, index int64) (result Value, resultErr error) {
+	if t == nil { return Value{}, ErrTypeMismatch }
+	if index < 0 { return Value{}, ErrListIndexOutOfRange }
+	if context == nil { context = NewEvaluationContext() }
+	materialized := t.iteratorFactory == nil && t.distinctSource == nil && t.filterSource == nil &&
+		t.projectionSource == nil && t.renameSource == nil && t.windowSource == nil
+	if materialized {
+		if index >= int64(len(t.rows)) { return Value{}, ErrListIndexOutOfRange }
+		return t.rows[index], nil
+	}
+	iterator, err := t.Iterate()
+	if err != nil { return Value{}, err }
+	defer func() {
+		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil {
+			resultErr = appendTableIteratorCloseError(resultErr, fmt.Errorf("table row iterator close: %w", closeErr))
+		}
+		if resultErr != nil { result = Value{} }
+	}()
+	for position := int64(0); ; position++ {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		row, ok, nextErr := invokeTableIteratorNext(iterator, context)
+		if nextErr != nil { return Value{}, nextErr }
+		if !ok { return Value{}, ErrListIndexOutOfRange }
+		if position == index { return row, nil }
 	}
 }
 
@@ -1514,7 +1596,7 @@ func (s *tableRecordsListState) fail(err error) error {
 	if closeErr != nil {
 		s.closed = true
 		s.table = nil
-		return errors.Join(err, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr))
+		return joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr))
 	}
 	if isTransientEvaluationError(err) {
 		return err
@@ -1671,6 +1753,13 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 		}
 	}()
 	if context == nil { context = NewEvaluationContext() }
+	// A Distinct comparer is a stateful decision point: the caller commits the
+	// returned boolean into pendingDuplicate/hasPendingDecision immediately
+	// after this call and only then observes cancellation. Defer the
+	// post-callback cancellation check so the decision is not discarded, the
+	// same way List.Generate publishes its computed state.
+	restore := context.deferPostCancellationForCallback()
+	defer restore()
 	// Use the shared budget-aware host invocation path so comparer arguments
 	// are charged and cancellation/error behavior matches Join, Group and Sort.
 	result, err := invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Distinct comparer")
@@ -1713,7 +1802,7 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr) }
+	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr) }
 	started := time.Now()
 	defer func() { if it.stats != nil { it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
@@ -1758,12 +1847,17 @@ func (it *distinctTableIterator) finish(err error) error {
 	cleanupErr := it.Close()
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return errors.Join(err, cleanupErr)
+	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return nil }
+	// tableHashIndexBaseBytes is the reservation for the index itself, so the
+	// map that backs it must be allocated on the same boundary. Constructors
+	// pre-seed the map; initializing here keeps a directly built iterator from
+	// assigning into a nil index.
 	if err := it.reserveResource(context, tableResourceDistinctHashIndex, tableHashIndexBaseBytes); err != nil { return err }
+	if it.seen == nil { it.seen = make(map[string]struct{}) }
 	it.initialized = true
 	return nil
 }
@@ -1837,7 +1931,15 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 			equal, compareErr = it.pendingEquality.Next(context)
 		}
 		if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
-		it.pendingEquality = nil
+		if it.pendingEquality != nil {
+			// The transient comparison owns retained frames for the whole scan.
+			// Drop them as soon as the decision is known, otherwise the charge
+			// survives every later row and is only refunded at Close.
+			if closeErr := it.pendingEquality.Close(); closeErr != nil {
+				return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, closeErr)
+			}
+			it.pendingEquality = nil
+		}
 		it.fallbackCursor++
 		if err := context.HostContext().Err(); err != nil {
 			if equal { it.pendingDuplicate = true; it.hasPendingDecision = true }
@@ -1898,7 +2000,7 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr) }
+	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr) }
 
 	started := time.Now()
 	defer func() {
@@ -1978,7 +2080,7 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 	cleanupErr := it.Close()
 	it.terminalErr = err
 	it.cleanupTerminal = false
-	return errors.Join(err, cleanupErr)
+	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -2099,6 +2201,9 @@ func (it *distinctTableIterator) Close() error {
 	}
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
+			// A child cleanup failure is a historical diagnostic: cache it and
+			// replay it on every later Close. Ownership is released only once the
+			// child confirms that no cleanup remains.
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
 			if !pending {

@@ -276,13 +276,33 @@ func TestRestoreJoinOrderAccuracyTrackerRejectsInvalidState(t *testing.T) {
 		},
 		{
 			Version: CurrentJoinOrderAccuracySnapshotVersion, MaxSamples: 2, MaxStageFingerprints: 32,
-			ExecutionOrder: []string{"execution-without-stage"},
+			ExecutionOrder: []string{"execution-without-stage", "execution-without-stage"},
 		},
 	}
 	for i, candidate := range cases {
 		if _, err := RestoreJoinOrderAccuracyTracker(candidate); err == nil {
 			t.Fatalf("invalid snapshot %d was accepted", i)
 		}
+	}
+}
+
+// Stage histories may be pruned while execution IDs remain retained for
+// deduplication, so an execution-only snapshot is a legitimate state rather
+// than an impossible one.
+func TestRestoreJoinOrderAccuracyTrackerAcceptsFullyPrunedStageHistory(t *testing.T) {
+	snapshot := JoinOrderAccuracySnapshot{
+		Version: CurrentJoinOrderAccuracySnapshotVersion, MaxSamples: 2, MaxStageFingerprints: 32,
+		ExecutionOrder: []string{"execution-without-stage"},
+	}
+	tracker, err := RestoreJoinOrderAccuracyTracker(snapshot)
+	if err != nil {
+		t.Fatalf("execution-only snapshot must restore: %v", err)
+	}
+	if _, retained := tracker.executionIDs["execution-without-stage"]; !retained {
+		t.Fatal("restored tracker lost the retained execution ID")
+	}
+	if len(tracker.stageOrder) != 0 {
+		t.Fatalf("restored tracker invented stage history: %v", tracker.stageOrder)
 	}
 }
 
@@ -794,6 +814,14 @@ func TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary(t *tes
 	if err := os.WriteFile(store.Path, []byte("broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// The generation-1 snapshot only ever lived in the primary slot, so
+	// corrupting that slot genuinely loses it. The invariant under test is
+	// narrower: the surviving backup must not be replaced by the save that
+	// recovered from the corrupt primary.
+	backupBefore, err := os.ReadFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatalf("known-good backup was lost before recovery: %v", err)
+	}
 	third, _ := NewJoinExecutionFeedbackForExecution(planID, "third-generation", plan.EstimatedRowsAfterStep)
 	if err := tracker.Observe(planID, relations, predicates, plan, third); err != nil {
 		t.Fatal(err)
@@ -812,9 +840,14 @@ func TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary(t *tes
 	if err != nil {
 		t.Fatalf("known-good backup was lost: %v", err)
 	}
-	if len(backup.ExecutionOrder) != 1 || backup.ExecutionOrder[0] != "generation-1" {
-		// The first valid primary is copied to .previous on the second save.
-		// Corrupt primary on the third save must not replace that backup.
+	backupAfter, err := os.ReadFile(store.Path + ".previous")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(backupBefore, backupAfter) {
+		t.Fatalf("recovering from a corrupt primary rewrote the backup: %s", backupAfter)
+	}
+	if len(backup.ExecutionOrder) != 1 || backup.ExecutionOrder[0] != "known-good" {
 		t.Fatalf("backup generation unexpectedly changed: %v", backup.ExecutionOrder)
 	}
 }
@@ -1118,8 +1151,13 @@ func TestFileJoinOrderAccuracyStoreRejectsConflictingEqualGenerations(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Diverge in retained history rather than in capacity: an equal generation
+	// with different capacities describes a different tracker configuration
+	// and is rejected as an invalid snapshot before the conflict is visible.
 	second := first
-	second.MaxSamples++
+	second.StageOrder = []string{"divergent-stage"}
+	second.StageSamples = map[string][]uint64{"divergent-stage": {1}}
+	second.ExecutionOrder = []string{"execution-1"}
 	firstData := marshalSealedJoinAccuracySnapshotForTest(t, first)
 	secondData := marshalSealedJoinAccuracySnapshotForTest(t, second)
 	if err := os.WriteFile(store.Path, firstData, 0600); err != nil {
@@ -1144,8 +1182,12 @@ func TestFileJoinOrderAccuracyStoreSaveRejectsConflictingEqualGenerationsWithout
 	if err != nil {
 		t.Fatal(err)
 	}
+	// See TestFileJoinOrderAccuracyStoreRejectsConflictingEqualGenerations:
+	// the divergence must survive snapshot validation.
 	second := first
-	second.MaxSamples++
+	second.StageOrder = []string{"divergent-stage"}
+	second.StageSamples = map[string][]uint64{"divergent-stage": {1}}
+	second.ExecutionOrder = []string{"execution-1"}
 	primaryBefore := marshalSealedJoinAccuracySnapshotForTest(t, first)
 	previousBefore := marshalSealedJoinAccuracySnapshotForTest(t, second)
 	if err := os.WriteFile(store.Path, primaryBefore, 0600); err != nil {
@@ -1316,7 +1358,16 @@ func TestFileJoinOrderAccuracyStoreRejectsFutureSchemaWithUnknownFields(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	data = bytes.Replace(data, []byte("}"), []byte(`, "FutureSchemaField": true}`), 1)
+	// Inject the unknown field into the top-level object. The encoded snapshot
+	// contains nested objects, so the first '}' closes a child; only the last
+	// one terminates the document.
+	closing := bytes.LastIndexByte(data, '}')
+	if closing < 0 || data[len(data)-1] != '}' {
+		t.Fatalf("unexpected snapshot encoding: %s", data)
+	}
+	forwarded := append([]byte(nil), data[:closing]...)
+	forwarded = append(forwarded, []byte(`, "FutureSchemaField": true`)...)
+	data = append(forwarded, data[closing:]...)
 	if err := os.WriteFile(store.Path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -1853,6 +1904,14 @@ func TestFileJoinOrderAccuracyStoreConcurrentSaveAndLoad(t *testing.T) {
 			defer wg.Done()
 			for i := 0; i < writers*savesPerWriter; i++ {
 				if _, err := store.Load(); err != nil {
+					// Save retains the previous slot before replacing the
+					// primary, so a committed generation always leaves at
+					// least one readable slot. None can be readable only
+					// before the first save commits, which the readers race
+					// against because they start with the writers.
+					if errors.Is(err, ErrJoinOrderAccuracySnapshotNotFound) {
+						continue
+					}
 					errs <- err
 					return
 				}

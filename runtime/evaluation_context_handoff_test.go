@@ -182,7 +182,7 @@ func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) 
 	for {
 		registered := 0
 		for _, ctx := range contexts {
-			if ctx.registrations.Load() == 1 {
+			if ctx.registrations.Load() >= 1 {
 				registered++
 			}
 		}
@@ -238,12 +238,30 @@ func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) 
 		t.Fatalf("evaluator calls = %d, want 1 (permanent failure must be memoized)", got)
 	}
 	for i, ctx := range contexts {
+		// Every wait-loop iteration registers exactly one AfterFunc and always
+		// stops it afterwards, so a live waiter accumulates one stopped
+		// registration per wake-up: another waiter's cancellation callback
+		// broadcasts the shared condition variable and re-enters the loop. A live
+		// waiter's own context never cancels, so none of its callbacks may run.
+		registrations, stops := ctx.registrations.Load(), ctx.stopCalls.Load()
 		if i >= canceledWaiters {
-			if got := ctx.stopCalls.Load(); got != 1 { t.Fatalf("live waiter %d stop calls = %d, want 1", i, got) }
+			if registrations < 1 || stops != registrations {
+				t.Fatalf("live waiter %d registrations = %d stop calls = %d, want one stop per registration", i, registrations, stops)
+			}
+			if callbacks := ctx.callbacks.Load(); callbacks != 0 {
+				t.Fatalf("live waiter %d ran %d cancellation callbacks, want 0", i, callbacks)
+			}
 			continue
 		}
-		deadline := time.Now().Add(time.Second)
-		for ctx.callbacks.Load() != 1 && time.Now().Before(deadline) { time.Sleep(time.Millisecond) }
-		if got := ctx.callbacks.Load(); got != 1 { t.Fatalf("canceled waiter %d callback completions = %d, want 1", i, got) }
+		// A canceled waiter is woken either by its own callback or by a sibling's
+		// broadcast, so its callback count is a race, not an invariant. What must
+		// hold is that every registration was resolved and that the waiter
+		// actually observed the cancellation.
+		if registrations < 1 {
+			t.Fatalf("canceled waiter %d never registered a cancellation callback", i)
+		}
+		if unresolved := registrations - stops - ctx.callbacks.Load(); unresolved > 0 {
+			t.Fatalf("canceled waiter %d leaked %d of %d cancellation registrations", i, unresolved, registrations)
+		}
 	}
 }

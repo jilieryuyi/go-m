@@ -4,7 +4,14 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
 )
+
+// unifiedExplainTestPolicy returns a fixed-clock feedback policy. Diagnostics
+// reject a zero Now so freshness decay can never depend on wall-clock time.
+func unifiedExplainTestPolicy() JoinOrderStageFeedbackPolicy {
+	return JoinOrderStageFeedbackPolicy{Now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), MaxAge: time.Hour}
+}
 
 func unifiedExplainFixture() (TablePlanNode, []JoinOrderRelation, []JoinOrderPredicate) {
 	relations := make([]JoinOrderRelation, 6)
@@ -34,7 +41,7 @@ func TestBuildJoinOrderExplainReportWithFrontierUnifiesActualOptimizerDecisions(
 	_, expectedFrontier, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
 	if err != nil { t.Fatal(err) }
 	report, err := BuildJoinOrderExplainReportWithFrontier(
-		tablePlan, relations, predicates, nil, JoinOrderStageFeedbackPolicy{}, 0,
+		tablePlan, relations, predicates, nil, unifiedExplainTestPolicy(), 0,
 	)
 	if err != nil { t.Fatal(err) }
 	if report.SchemaVersion != 2 || report.Frontier == nil || report.DecisionGraph == nil {
@@ -100,9 +107,9 @@ func TestBuildJoinOrderExplainReportWithFrontierUnifiesActualOptimizerDecisions(
 
 func TestExplainJoinOrderWithFrontierJSONIsStableAndVersioned(t *testing.T) {
 	tablePlan, relations, predicates := unifiedExplainFixture()
-	first, err := ExplainJoinOrderWithFrontierJSON(tablePlan, relations, predicates, nil, JoinOrderStageFeedbackPolicy{}, 0)
+	first, err := ExplainJoinOrderWithFrontierJSON(tablePlan, relations, predicates, nil, unifiedExplainTestPolicy(), 0)
 	if err != nil { t.Fatal(err) }
-	second, err := ExplainJoinOrderWithFrontierJSON(tablePlan, relations, predicates, nil, JoinOrderStageFeedbackPolicy{}, 0)
+	second, err := ExplainJoinOrderWithFrontierJSON(tablePlan, relations, predicates, nil, unifiedExplainTestPolicy(), 0)
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(first, second) { t.Fatal("unified explain JSON is not deterministic") }
 	var decoded JoinOrderExplainReport
@@ -119,7 +126,7 @@ func TestBuildJoinOrderExplainReportWithFrontierRejectsInvalidFeedback(t *testin
 	tablePlan, relations, predicates := unifiedExplainFixture()
 	feedback := []JoinOrderStageFeedback{{StageFingerprint: "bad", SampleCount: 1, WeightPercent: 101}}
 	if _, err := BuildJoinOrderExplainReportWithFrontier(
-		tablePlan, relations, predicates, feedback, JoinOrderStageFeedbackPolicy{}, 0,
+		tablePlan, relations, predicates, feedback, unifiedExplainTestPolicy(), 0,
 	); err == nil {
 		t.Fatal("expected invalid feedback to be rejected")
 	}

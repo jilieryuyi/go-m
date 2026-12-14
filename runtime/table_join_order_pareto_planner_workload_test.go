@@ -110,11 +110,17 @@ func TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan(t *testing.T) {
 		name string
 		count int
 		dense bool
+		// expectPruning records whether the workload is large enough to push
+		// any subset bucket past the production Pareto-prune gate. A six
+		// relation sparse workload never accumulates more than 32 signature-
+		// distinct states in a bucket, so it performs no pruning and therefore
+		// legitimately reports empty frontier diagnostics.
+		expectPruning bool
 	}{
 		{name: "small_sparse", count: 6},
-		{name: "medium_dense", count: 8, dense: true},
-		{name: "large_sparse", count: 10},
-		{name: "large_dense", count: 12, dense: true},
+		{name: "medium_dense", count: 8, dense: true, expectPruning: true},
+		{name: "large_sparse", count: 10, expectPruning: true},
+		{name: "large_dense", count: 12, dense: true, expectPruning: true},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			relations, predicates := makeJoinOrderParetoPlannerWorkload(fixture.count, fixture.dense)
@@ -129,6 +135,12 @@ func TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan(t *testing.T) {
 			}
 			if !reflect.DeepEqual(observed, plain) {
 				t.Fatalf("diagnostics changed the plan: with=%#v without=%#v", observed, plain)
+			}
+			if !fixture.expectPruning {
+				if diagnostics.PruneEvents != 0 || diagnostics.PeakCandidates != 0 {
+					t.Fatalf("workload too small to prune recorded frontier events: %+v", diagnostics)
+				}
+				return
 			}
 			if diagnostics.PruneEvents == 0 || diagnostics.PeakCandidates == 0 {
 				t.Fatalf("expected populated frontier diagnostics, got %+v", diagnostics)

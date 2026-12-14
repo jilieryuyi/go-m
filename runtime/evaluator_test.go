@@ -153,9 +153,12 @@ func TestEvaluatorPassesTypedFunctionsAsHigherOrderArguments(t *testing.T) {
 	if err != nil || got.String() != "42" { t.Fatalf("higher-order function call = %v, %v", got, err) }
 }
 
-func TestEvaluatorRejectsHigherOrderFunctionWithDifferentParameterName(t *testing.T) {
-	_, err := evaluateSource(t, `let apply = (f as function (value as number) as number) => f(1), increment = (input as number) as number => input + 1 in apply(increment)`)
-	if !errors.Is(err, ErrFunctionTypeMismatch) { t.Fatalf("incompatible higher-order function error = %v, want ErrFunctionTypeMismatch", err) }
+func TestEvaluatorAcceptsHigherOrderFunctionWithDifferentParameterName(t *testing.T) {
+	// Formal parameter names are not part of function-type compatibility, so a
+	// value whose parameter is called `input` still satisfies a contract that
+	// names it `value`.
+	got, err := evaluateSource(t, `let apply = (f as function (value as number) as number) => f(1), increment = (input as number) as number => input + 1 in apply(increment)`)
+	if err != nil || got.String() != "2" { t.Fatalf("higher-order function call = %v, %v; want 2", got, err) }
 }
 
 

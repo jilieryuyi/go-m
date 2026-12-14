@@ -83,7 +83,7 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 	defer func() { if releaseErr := rotationLock.release(); releaseErr != nil { retErr = errors.Join(retErr, fmt.Errorf("release WAL recovery lock: %w", releaseErr)); result = zero } }()
 
 	intent, err := LoadFileResourceRecoveryTaskConsumerWALRotationIntentV1(ctx, directory)
-	if os.IsNotExist(err) { return zero, fmt.Errorf("no interrupted WAL rotation intent exists") }
+	if errors.Is(err, os.ErrNotExist) { return zero, fmt.Errorf("no interrupted WAL rotation intent exists") }
 	if err != nil { return zero, err }
 	manifest, err := store.Load(ctx)
 	if err != nil { return zero, fmt.Errorf("load WAL manifest for rotation recovery: %w", err) }
@@ -195,7 +195,7 @@ func recoverFileResourceRecoveryTaskConsumerWALRotationWithOpsV1(
 		if statErr == nil {
 			return zero, fmt.Errorf("replacement active file exists while intent is only Prepared; ownership is ambiguous")
 		}
-		if !os.IsNotExist(statErr) { return zero, fmt.Errorf("inspect replacement active WAL file: %w", statErr) }
+		if !errors.Is(statErr, os.ErrNotExist) { return zero, fmt.Errorf("inspect replacement active WAL file: %w", statErr) }
 		if err := CreateActiveResourceRecoveryTaskConsumerWALSegmentV1(directory, intent.NextActiveSegmentID, intent.NextActiveFileName); err != nil {
 			return zero, fmt.Errorf("recreate missing replacement active WAL from Prepared intent: %w", err)
 		}

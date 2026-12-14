@@ -12,7 +12,10 @@ import (
 type panicPrefixObservedContext struct {
 	context.Context
 	registrations atomic.Int32
+	proxy afterFuncDoneProxy
 }
+
+func (c *panicPrefixObservedContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *panicPrefixObservedContext) AfterFunc(callback func()) func() bool {
 	c.registrations.Add(1)

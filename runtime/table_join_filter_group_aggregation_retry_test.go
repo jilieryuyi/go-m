@@ -20,6 +20,8 @@ func (it *p10994PipelineSource) Next(*EvaluationContext) (Value,bool,error) {
 }
 func (it *p10994PipelineSource) Close() error { it.closeCalls++; return nil }
 
+func (it *p10994PipelineSource) tableIteratorCleanupPending() bool { return false }
+
 func TestJoinFilterGroupPublishesCompletedAggregationAfterCancellation(t *testing.T) {
 	host,cancel:=context.WithCancel(context.Background())
 	source:=&p10994PipelineSource{rows:[]Value{

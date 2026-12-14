@@ -34,10 +34,10 @@ func TestListAndTableSortShareDefaultScalarOrdering(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := evalWithStandardLibrary(t, test.listSource).String(); got != test.listWant {
+			if got := evalToString(t, test.listSource); got != test.listWant {
 				t.Fatalf("List.Sort = %s, want %s", got, test.listWant)
 			}
-			if got := evalWithStandardLibrary(t, test.tableSource).String(); got != test.tableWant {
+			if got := evalToString(t, test.tableSource); got != test.tableWant {
 				t.Fatalf("Table.Sort = %s, want %s", got, test.tableWant)
 			}
 		})

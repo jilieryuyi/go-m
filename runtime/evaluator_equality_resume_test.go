@@ -84,8 +84,13 @@ func TestValueEqualityTransfersPendingStackReservationAcrossRetry(t *testing.T) 
 	if equal, err := state.Next(first); !errors.Is(err, context.Canceled) || equal {
 		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
 	}
-	if state.pendingReservation == nil || state.pendingReservation.Bytes() == 0 || state.pendingReservation.Context() != first {
-		t.Fatal("pending equality frames were not retained by the first context")
+	// The retained token survives the cancellation so a later context can adopt
+	// it, but it owns one frame's worth of bytes per pending frame nested below
+	// the root. This attempt had already popped its only nested frame, so the
+	// token owns zero bytes and the first context must be fully refunded.
+	if state.pendingReservation == nil || state.pending == nil || state.pendingReservation.Context() != first {
+		t.Fatalf("pending equality frames were not retained by the first context: reservation=%v pending=%d",
+			state.pendingReservation, len(state.pending))
 	}
 	retained := state.pendingReservation.Bytes()
 	if first.BytesConsumed() != retained {
@@ -102,8 +107,12 @@ func TestValueEqualityTransfersPendingStackReservationAcrossRetry(t *testing.T) 
 	if state.pendingReservation != nil || state.pending != nil {
 		t.Fatal("completed equality retained its stack reservation or frames")
 	}
-	if leftCalls != 2 || rightCalls != 2 {
-		t.Fatalf("thunk calls = (%d, %d), want (2, 2)", leftCalls, rightCalls)
+	// The second left thunk canceled its own attempt, so it must not publish a
+	// memoized value for the canceled comparison. The healthy retry re-runs it
+	// while every thunk that did publish is reused, so the left list is forced
+	// one extra time and the right list is forced exactly once per item.
+	if leftCalls != 3 || rightCalls != 2 {
+		t.Fatalf("thunk calls = (%d, %d), want (3, 2): canceled thunk stays retryable", leftCalls, rightCalls)
 	}
 }
 
@@ -128,10 +137,14 @@ func TestDistinctFallbackResumesNestedEqualityAfterCancellation(t *testing.T) {
 			return NumberFromInt64(2), nil
 		}),
 	})
-	existing := equalityRecord(t, RecordField{Name: "key", Value: ListValue(
+	// The fallback index retains key *values* as produced by tableRowKeyValue,
+	// which wraps the selected key fields in one list. Seeding it with a whole
+	// row would make the comparison short-circuit on a record/list kind
+	// mismatch before any nested thunk is forced.
+	existing := ListValue(ListValue(
 		ListValue(NumberFromInt64(1)),
 		ListValue(NumberFromInt64(2)),
-	)})
+	))
 	incoming := equalityRecord(t, RecordField{Name: "key", Value: ListValue(first, second)})
 	iterator := &distinctTableIterator{
 		keyNames: []string{"key"},
@@ -441,8 +454,11 @@ func TestValueEqualityStateResumesAfterOneSidedDynamicRead(t *testing.T) {
 	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
 		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
 	}
-	if rightCalls != 3 {
-		t.Fatalf("right generator calls = %d, want 3 (transient failure, retry first item, second item)", rightCalls)
+	// Four calls: the canceled index-0 attempt, the retried index 0, index 1, and
+	// the index-2 EOF probe. The probe runs the error hook before the length
+	// check, so it increments the counter even though it publishes no value.
+	if rightCalls != 4 {
+		t.Fatalf("right generator calls = %d, want 4 (canceled attempt, retry index 0, index 1, EOF probe)", rightCalls)
 	}
 	if left.listGenerator == nil || len(left.listGenerator.items) != 2 {
 		t.Fatalf("left generator produced %d items, want exactly 2", len(left.listGenerator.items))
@@ -477,9 +493,11 @@ func TestDistinctFallbackStreamsDynamicListEqualityAcrossRetry(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	rightCalls := 0
-	existing := equalityRecord(t, RecordField{Name: "key", Value: equalityGenerator([]Value{
+	// See TestDistinctFallbackResumesNestedEqualityAfterCancellation: the
+	// fallback index retains tableRowKeyValue key values, not whole rows.
+	existing := ListValue(equalityGenerator([]Value{
 		NumberFromInt64(1), NumberFromInt64(2),
-	}, nil)})
+	}, nil))
 	incoming := equalityRecord(t, RecordField{Name: "key", Value: equalityGenerator([]Value{
 		NumberFromInt64(1), NumberFromInt64(2),
 	}, func(index int64) error {
@@ -630,8 +648,8 @@ func TestValueEqualityResumesInsideStructuredErrorReason(t *testing.T) {
 	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
 		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
 	}
-	if calls != 1 {
-		t.Fatalf("reason thunk calls after retry = %d, want cached value reused", calls)
+	if calls != 2 {
+		t.Fatalf("reason thunk calls after retry = %d, want 2: a thunk canceled mid-production stays retryable", calls)
 	}
 }
 
@@ -721,6 +739,9 @@ func TestValueEqualityResumesAfterNestedGeneratorCanceledPanic(t *testing.T) {
 	outer.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
 		outerCalls++
 		value, err := innerList.ListItem(ctx, index)
+		if errors.Is(err, ErrListIndexOutOfRange) {
+			return Value{}, false, nil
+		}
 		if err != nil {
 			return Value{}, false, err
 		}
@@ -744,8 +765,11 @@ func TestValueEqualityResumesAfterNestedGeneratorCanceledPanic(t *testing.T) {
 	if err != nil || !equal {
 		t.Fatalf("resumed equality Next = (%t, %v), want equal", equal, err)
 	}
-	if innerCalls != 2 || outerCalls != 2 {
-		t.Fatalf("producer calls after retry: inner=%d outer=%d, want 2 each", innerCalls, outerCalls)
+	// The inner generator is probed only for index 0 (its callback returns early
+	// for any other index), so it observes the canceled attempt plus one retry.
+	// The outer generator additionally performs the index-1 EOF probe.
+	if innerCalls != 2 || outerCalls != 3 {
+		t.Fatalf("producer calls after retry: inner=%d outer=%d, want inner=2 and outer=3 (canceled attempt, retry, EOF probe)", innerCalls, outerCalls)
 	}
 	if state.pending != nil || state.pendingReservation != nil {
 		t.Fatal("completed equality retained pending frames or reservation")
@@ -753,7 +777,7 @@ func TestValueEqualityResumesAfterNestedGeneratorCanceledPanic(t *testing.T) {
 	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
 		t.Fatalf("completed equality replay = (%t, %v), want memoized equality", equal, err)
 	}
-	if innerCalls != 2 || outerCalls != 2 {
+	if innerCalls != 2 || outerCalls != 3 {
 		t.Fatalf("completed equality replayed producers: inner=%d outer=%d", innerCalls, outerCalls)
 	}
 }

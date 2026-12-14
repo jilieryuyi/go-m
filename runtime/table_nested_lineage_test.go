@@ -33,8 +33,15 @@ func TestExpandRecordColumnTracksNestedFieldLineage(t *testing.T) {
 		t.Fatalf("plan JSON omitted nested source path: %s", planJSON)
 	}
 	plan := expanded.Plan()
-	plan.ColumnLineage[0].SourcePath[0] = "mutated"
-	if got := expanded.Plan().ColumnLineage[0].SourcePath[0]; got != "name" {
+	// Lineage is ordered like the output columns, so locate the expanded entry
+	// by name instead of assuming it is first.
+	expandedIndex := -1
+	for i, entry := range plan.ColumnLineage {
+		if entry.OutputName == "display_name" { expandedIndex = i; break }
+	}
+	if expandedIndex < 0 { t.Fatalf("plan lineage omitted display_name: %#v", plan.ColumnLineage) }
+	plan.ColumnLineage[expandedIndex].SourcePath[0] = "mutated"
+	if got := expanded.Plan().ColumnLineage[expandedIndex].SourcePath[0]; got != "name" {
 		t.Fatalf("plan snapshot aliases nested source path: %q", got)
 	}
 }

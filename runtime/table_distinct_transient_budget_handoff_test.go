@@ -61,7 +61,7 @@ func TestDistinctTransientComparerRetryTransfersFallbackBudget(t *testing.T) {
 				predicateCalls++
 				return LogicalValue(true), nil
 			})
-			comparer := retryTestFunction("cancel-once", func([]Value) (Value, error) {
+			comparer := retryTestComparer("cancel-once", func([]Value) (Value, error) {
 				comparerCalls++
 				if comparerCalls == 1 {
 					return Value{}, context.Canceled
@@ -84,13 +84,20 @@ func TestDistinctTransientComparerRetryTransfersFallbackBudget(t *testing.T) {
 			if firstBytes < retained.Bytes() {
 				t.Fatalf("first context bytes=%d, retained reservation=%d", firstBytes, retained.Bytes())
 			}
+			// Only the fused builders run a Filter predicate per source row.
+			wantPredicates := 0
+			if builder.name != "ordinary-distinct" {
+				wantPredicates = 1
+			}
 
 			if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, context.Canceled) {
 				t.Fatalf("interrupted comparer Next: ok=%t err=%v, want context.Canceled", ok, err)
 			}
-			if source.closeCalls != 0 || firstContext.BytesConsumed() != firstBytes {
+			// The interrupted comparer already charged its tuple permanently, so
+			// ownership is only unchanged for the retained reservation.
+			if want := firstBytes + distinctCallbackBytes(wantPredicates, 1); source.closeCalls != 0 || firstContext.BytesConsumed() != want {
 				t.Fatalf("transient failure changed ownership: closes=%d bytes=%d want %d",
-					source.closeCalls, firstContext.BytesConsumed(), firstBytes)
+					source.closeCalls, firstContext.BytesConsumed(), want)
 			}
 
 			secondContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
@@ -102,21 +109,26 @@ func TestDistinctTransientComparerRetryTransfersFallbackBudget(t *testing.T) {
 			if !found || id.Kind() != KindList {
 				t.Fatalf("retry output id=%v found=%t, want projected list key", id, found)
 			}
-			if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() == 0 {
-				t.Fatalf("budget handoff old/new=%d/%d, want 0/nonzero",
-					firstContext.BytesConsumed(), secondContext.BytesConsumed())
+			// Retained bytes moved to secondContext; firstContext keeps only the
+			// callback tuples it already charged: one predicate per row plus the
+			// interrupted comparer.
+			if want := distinctCallbackBytes(2*wantPredicates, 1); firstContext.BytesConsumed() != want || secondContext.BytesConsumed() == 0 {
+				t.Fatalf("budget handoff old/new=%d/%d, want %d/nonzero",
+					firstContext.BytesConsumed(), secondContext.BytesConsumed(), want)
 			}
-			if comparerCalls != 2 || predicateCalls != 2 || source.nextCalls != 2 {
-				t.Fatalf("calls comparer/predicate/source-next=%d/%d/%d, want 2/2/2",
-					comparerCalls, predicateCalls, source.nextCalls)
+			if comparerCalls != 2 || predicateCalls != 2*wantPredicates || source.nextCalls != 2 {
+				t.Fatalf("calls comparer/predicate/source-next=%d/%d/%d, want 2/%d/2",
+					comparerCalls, predicateCalls, source.nextCalls, 2*wantPredicates)
 			}
 
 			if _, ok, err := iterator.Next(secondContext); ok || err != nil {
 				t.Fatalf("EOF Next: ok=%t err=%v, want clean EOF", ok, err)
 			}
-			if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
-				t.Fatalf("EOF leaked retained budget: old/new=%d/%d",
-					firstContext.BytesConsumed(), secondContext.BytesConsumed())
+			// EOF refunds every retained reservation; only the permanent callback
+			// tuple charges survive across the two contexts.
+			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(predicateCalls, comparerCalls); got != want {
+				t.Fatalf("EOF leaked retained budget: total=%d want %d (old/new=%d/%d)",
+					got, want, firstContext.BytesConsumed(), secondContext.BytesConsumed())
 			}
 			if source.closeCalls != 1 {
 				t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)

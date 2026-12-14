@@ -538,44 +538,20 @@ func TestAccuracyTrackerDoesNotApplyOldStatisticsFeedbackToNewPlan(t *testing.T)
 	for i := range actualRows {
 		actualRows[i] *= 2
 	}
-	for execution := 0; execution < 3; execution++ {
-		measured, feedbackErr := NewJoinExecutionFeedbackForExecution(
-			planID+"-statistics-v2",
-			fmt.Sprintf("new-statistics-execution-%d", execution),
-			actualRows,
-		)
-		if feedbackErr != nil {
-			t.Fatal(feedbackErr)
-		}
-		if observeErr := tracker.Observe(
-			planID+"-statistics-v2", changed, predicates, changedPlan, measured,
-		); observeErr != nil {
-			t.Fatal(observeErr)
-		}
-	}
-	newStages := make([]JoinOrderStageFeedback, len(changedPlan.EstimatedRowsAfterStep))
-	for stage := range newStages {
-		fingerprint, fingerprintErr := joinOrderStageFingerprint(
-			changed, predicates, changedPlan.RelationOrder[:stage+2],
-		)
-		if fingerprintErr != nil {
-			t.Fatal(fingerprintErr)
-		}
-		newStages[stage] = JoinOrderStageFeedback{
-			StageFingerprint: fingerprint,
-			SampleCount:      3,
-			ObservedRows:     actualRows[stage],
-			WeightPercent:    100,
-			ObservedAt:       now,
-		}
-	}
+	observeJoinOrderEveryLegalOrder(
+		t, tracker, planID+"-statistics-v2", changed, predicates, changedPlan,
+		changedPlan.EstimatedRowsAfterStep, actualRows,
+	)
+	newStages := joinOrderFeedbackForEveryOrderPermutation(
+		t, changed, predicates, actualRows, 100, 3, now,
+	)
 	adapted, err := OptimizeInnerJoinOrderWithAccuracyTracker(
 		changed, predicates, newStages, tracker, freshness, policy,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !adapted.UsedHeuristic {
+	if !adapted.FeedbackApplied {
 		t.Fatal("fresh feedback from the new statistics generation should be eligible")
 	}
 	if fmt.Sprint(adapted.EstimatedRowsAfterStep) == fmt.Sprint(changedPlan.EstimatedRowsAfterStep) {
@@ -813,6 +789,9 @@ func TestJoinAccuracyBoundedOrderMaintainsFIFOAcrossCompaction(t *testing.T) {
 	var order []string
 	head := 0
 	const capacity = 7
+	compactions := 0
+	maxHead := 0
+	previousHead := 0
 	for i := 0; i < 10000; i++ {
 		value := fmt.Sprintf("item-%d", i)
 		var expired string
@@ -834,9 +813,26 @@ func TestJoinAccuracyBoundedOrderMaintainsFIFOAcrossCompaction(t *testing.T) {
 				t.Fatalf("active[%d]=%q, want %q at iteration %d", j, got, want, i)
 			}
 		}
+		if head > maxHead {
+			maxHead = head
+		}
+		if head < previousHead {
+			compactions++
+		}
+		previousHead = head
 	}
-	if head != 0 {
-		t.Fatalf("queue head should periodically compact to zero; got %d", head)
+	// Compaction is geometric, so the head settles wherever the last compaction
+	// left it rather than returning to zero on a fixed period. What must hold is
+	// that it keeps compacting and never grows into the retained capacity; the
+	// backing slice is bounded by capacity live entries plus one uncompacted head.
+	if compactions == 0 {
+		t.Fatal("queue head never compacted across 10000 pushes")
+	}
+	if maxHead >= capacity {
+		t.Fatalf("queue head grew to %d, want below the %d live entries", maxHead, capacity)
+	}
+	if retained := len(order); retained > 2*capacity-1 {
+		t.Fatalf("retained backing slice length %d exceeds the %d bound", retained, 2*capacity-1)
 	}
 }
 

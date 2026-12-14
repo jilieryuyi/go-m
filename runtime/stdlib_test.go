@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -19,14 +20,63 @@ func evalWithStandardLibrary(t *testing.T, source string) Value {
 	return value
 }
 
+// evalToString renders an evaluated result for assertion. Value.String is a
+// deliberately non-forcing diagnostic formatter (see docs/P7-348.md), so
+// evaluated values must be materialized before rendering.
+func evalToString(t *testing.T, source string) string {
+	t.Helper()
+	return materializedDiagnostic(t, evalWithStandardLibrary(t, source))
+}
+
+// materializedDiagnostic forces lazy containers recursively, then renders the
+// evaluated value in M source form.
+func materializedDiagnostic(t *testing.T, value Value) string {
+	t.Helper()
+	rendered, err := renderMaterializedValue(value, NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("materialize diagnostic: %v", err)
+	}
+	return rendered
+}
+
+func renderMaterializedValue(value Value, context *EvaluationContext, depth int) (string, error) {
+	if depth > 64 {
+		return "", fmt.Errorf("diagnostic materialization exceeded depth limit")
+	}
+	switch value.Kind() {
+	case KindList:
+		items, err := value.ListWithContext(context)
+		if err != nil { return "", err }
+		rendered := make([]string, len(items))
+		for index, item := range items {
+			if rendered[index], err = renderMaterializedValue(item, context, depth+1); err != nil {
+				return "", err
+			}
+		}
+		return "{" + strings.Join(rendered, ", ") + "}", nil
+	case KindRecord:
+		fields, err := value.FieldsWithContext(context)
+		if err != nil { return "", err }
+		rendered := make([]string, len(fields))
+		for index, field := range fields {
+			item, err := renderMaterializedValue(field.Value, context, depth+1)
+			if err != nil { return "", err }
+			rendered[index] = field.Name + " = " + item
+		}
+		return "[" + strings.Join(rendered, ", ") + "]", nil
+	default:
+		return value.String(), nil
+	}
+}
+
 func TestStandardLibraryNumberLogicalAndText(t *testing.T) {
-	if got := evalWithStandardLibrary(t, "Number.Abs(-12)").String(); got != "12" { t.Fatalf("Number.Abs = %s", got) }
-	if got := evalWithStandardLibrary(t, "Number.Sign(-7)").String(); got != "-1" { t.Fatalf("Number.Sign = %s", got) }
-	if got := evalWithStandardLibrary(t, "Number.FromText(\"0.125\")").String(); got != "1/8" { t.Fatalf("Number.FromText = %s", got) }
-	if got := evalWithStandardLibrary(t, "Logical.Not(false)").String(); got != "true" { t.Fatalf("Logical.Not = %s", got) }
-	if got := evalWithStandardLibrary(t, "Text.Upper(\"Go M\")").String(); got != "\"GO M\"" { t.Fatalf("Text.Upper = %s", got) }
-	if got := evalWithStandardLibrary(t, "Text.Length(\"aé\")").String(); got != "2" { t.Fatalf("Text.Length = %s", got) }
-	if got := evalWithStandardLibrary(t, "Text.Combine({\"a\", \"b\"}, \"-\")").String(); got != "\"a-b\"" { t.Fatalf("Text.Combine = %s", got) }
+	if got := evalToString(t, "Number.Abs(-12)"); got != "12" { t.Fatalf("Number.Abs = %s", got) }
+	if got := evalToString(t, "Number.Sign(-7)"); got != "-1" { t.Fatalf("Number.Sign = %s", got) }
+	if got := evalToString(t, "Number.FromText(\"0.125\")"); got != "1/8" { t.Fatalf("Number.FromText = %s", got) }
+	if got := evalToString(t, "Logical.Not(false)"); got != "true" { t.Fatalf("Logical.Not = %s", got) }
+	if got := evalToString(t, "Text.Upper(\"Go M\")"); got != "\"GO M\"" { t.Fatalf("Text.Upper = %s", got) }
+	if got := evalToString(t, "Text.Length(\"aé\")"); got != "2" { t.Fatalf("Text.Length = %s", got) }
+	if got := evalToString(t, "Text.Combine({\"a\", \"b\"}, \"-\")"); got != "\"a-b\"" { t.Fatalf("Text.Combine = %s", got) }
 }
 
 
@@ -53,7 +103,7 @@ func TestStandardLibraryExactNumberRoundingAndModulo(t *testing.T) {
 		{`Number.Round(null)`, `null`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -97,7 +147,7 @@ func TestStandardLibraryExactIntegerNumberFunctions(t *testing.T) {
 		{`Number.Factorial(null)`, `null`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -149,7 +199,7 @@ func TestStandardLibraryTextEditingAndUnicodeFunctions(t *testing.T) {
 		{`Text.Reverse("#(0061,00E9,0001F642)")`, `"🙂éa"`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -197,13 +247,13 @@ func TestStandardLibraryRecordTransformations(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`Record.AddField([a = 1], "b", 2)`, `[a = 1, b = 2]`},
 		{`Record.RemoveFields([a = 1, b = 2, c = 3], {"a", "c"})`, `[b = 2]`},
-		{`Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`, `[c = 3, a = 1]`},
+		{`Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`, `[a = 1, c = 3]`},
 		{`Record.RenameFields([a = 1, b = 2], {{"a", "x"}, {"b", "y"}})`, `[x = 1, y = 2]`},
 		{`Record.Combine({[a = 1], [b = 2, c = 3]})`, `[a = 1, b = 2, c = 3]`},
 		{`Record.Combine({[], []})`, `[]`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -228,16 +278,16 @@ func TestStandardLibraryRecordTransformationsRejectConflicts(t *testing.T) {
 }
 
 func TestStandardLibraryListHigherOrderFunctions(t *testing.T) {
-	if got := evalWithStandardLibrary(t, "List.Transform({1, 2, 3}, each _ * 10)").String(); got != "{10, 20, 30}" { t.Fatalf("List.Transform = %s", got) }
-	if got := evalWithStandardLibrary(t, "List.Select({1, 2, 3, 4}, each _ > 2)").String(); got != "{3, 4}" { t.Fatalf("List.Select = %s", got) }
+	if got := evalToString(t, "List.Transform({1, 2, 3}, each _ * 10)"); got != "{10, 20, 30}" { t.Fatalf("List.Transform = %s", got) }
+	if got := evalToString(t, "List.Select({1, 2, 3, 4}, each _ > 2)"); got != "{3, 4}" { t.Fatalf("List.Select = %s", got) }
 	if got := evalWithStandardLibrary(t, "List.Accumulate({1, 2, 3}, 0, (state, current) => state + current)").String(); got != "6" { t.Fatalf("List.Accumulate = %s", got) }
-	if got := evalWithStandardLibrary(t, "List.Count({1, 2, 3})").String(); got != "3" { t.Fatalf("List.Count = %s", got) }
+	if got := evalToString(t, "List.Count({1, 2, 3})"); got != "3" { t.Fatalf("List.Count = %s", got) }
 }
 
 func TestStandardLibraryRecordFunctionsAndTypeErrors(t *testing.T) {
-	if got := evalWithStandardLibrary(t, "Record.Field([a = 7], \"a\")").String(); got != "7" { t.Fatalf("Record.Field = %s", got) }
-	if got := evalWithStandardLibrary(t, "Record.HasFields([a = 7, b = 8], {\"a\", \"b\"})").String(); got != "true" { t.Fatalf("Record.HasFields = %s", got) }
-	if got := evalWithStandardLibrary(t, "Record.FieldNames([a = 7, b = 8])").String(); got != "{\"a\", \"b\"}" { t.Fatalf("Record.FieldNames = %s", got) }
+	if got := evalToString(t, "Record.Field([a = 7], \"a\")"); got != "7" { t.Fatalf("Record.Field = %s", got) }
+	if got := evalToString(t, "Record.HasFields([a = 7, b = 8], {\"a\", \"b\"})"); got != "true" { t.Fatalf("Record.HasFields = %s", got) }
+	if got := evalToString(t, "Record.FieldNames([a = 7, b = 8])"); got != "{\"a\", \"b\"}" { t.Fatalf("Record.FieldNames = %s", got) }
 	program, diagnostics := parser.Parse("Number.Abs(\"wrong\")")
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 	env := NewEnvironment(nil)
@@ -257,7 +307,7 @@ func TestStandardLibraryRecordFieldOrDefaultIsLazy(t *testing.T) {
 		{`Record.FieldOrDefault(record = [a = 7], field = "a", defaultValue = error "unused named default")`, "7"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -301,7 +351,7 @@ func TestStandardLibraryListFirstAndLastUseLazyDefaults(t *testing.T) {
 		{`List.Last(list = {}, defaultValue = 9)`, "9"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -342,7 +392,7 @@ func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
 		{`List.SingleOrDefault(list = {9}, defaultValue = error "unused named default")`, "9"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -387,13 +437,13 @@ func TestStandardLibraryListSingleChecksCardinalityWithoutForcingItems(t *testin
 }
 
 func TestStandardLibraryListMetadataDoesNotForceElements(t *testing.T) {
-	if got := evalWithStandardLibrary(t, `List.Count({1, error "unused count tail"})`).String(); got != "2" {
+	if got := evalToString(t, `List.Count({1, error "unused count tail"})`); got != "2" {
 		t.Fatalf("List.Count = %s, want 2", got)
 	}
-	if got := evalWithStandardLibrary(t, `List.IsEmpty({error "unused emptiness item"})`).String(); got != "false" {
+	if got := evalToString(t, `List.IsEmpty({error "unused emptiness item"})`); got != "false" {
 		t.Fatalf("List.IsEmpty(non-empty) = %s, want false", got)
 	}
-	if got := evalWithStandardLibrary(t, `List.IsEmpty({})`).String(); got != "true" {
+	if got := evalToString(t, `List.IsEmpty({})`); got != "true" {
 		t.Fatalf("List.IsEmpty(empty) = %s, want true", got)
 	}
 }
@@ -435,7 +485,7 @@ func TestStandardLibraryListSlicesRemainLazy(t *testing.T) {
 		{`List.Count(List.FirstN({1..1000000000}, 999999999))`, "999999999"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -468,7 +518,7 @@ func TestStandardLibraryListReverseRemainsLazy(t *testing.T) {
 		{`List.Count(List.Reverse({1..1000000000}))`, "1000000000"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -482,7 +532,7 @@ func TestStandardLibraryReverseAndSliceComposeOnNumericRanges(t *testing.T) {
 		{`List.First(List.Skip(List.Reverse({1..1000000000}), 999999999))`, "1"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -633,7 +683,7 @@ func TestStandardLibraryTableFromList(t *testing.T) {
 		{`Table.RowCount(Table.FromList({}))`, `0`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -666,7 +716,7 @@ func TestStandardLibrarySplitterAndTableFromList(t *testing.T) {
 		{`Table.RowCount(Table.FromList({}))`, `0`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -736,7 +786,7 @@ func TestStandardLibraryTableFromListDefaultsAndExtraValues(t *testing.T) {
 		{`Table.ToRecords(Table.FromList({"a,b"}, null, 2))`, `{[Column1 = "a", Column2 = "b"]}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
 
@@ -748,7 +798,7 @@ func TestStandardLibraryTableToListAndCombiner(t *testing.T) {
 		{`Table.ToList(Table.FromList({}))`, `{}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
 
@@ -774,7 +824,7 @@ func TestStandardLibraryTextCleanAndSelect(t *testing.T) {
 		{`Text.Select("anything", {})`, `""`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -815,7 +865,7 @@ func TestStandardLibraryTextRangeEditing(t *testing.T) {
 		{`Text.ReplaceRange("abcdef", 2, 20, "!")`, `"ab!"`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -858,7 +908,7 @@ func TestStandardLibraryTextSplitAny(t *testing.T) {
 		{`Text.SplitAny("unchanged", "")`, `{"unchanged"}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -894,7 +944,7 @@ func TestStandardLibraryTextPositionSearch(t *testing.T) {
 		{`Text.PositionOfAny("abcdef", "xz", 1)`, `-1`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -931,7 +981,7 @@ func TestStandardLibraryNumberToTextExactAndGeneralFormatting(t *testing.T) {
 		{`Number.ToText(null)`, `null`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -969,7 +1019,7 @@ func TestStandardLibraryTextFromScalarValues(t *testing.T) {
 		{`Text.From(null)`, `null`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -1096,7 +1146,7 @@ func TestStandardLibraryTableTranspose(t *testing.T) {
 		},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -1136,7 +1186,7 @@ func TestStandardLibraryTableColumnCountAndIsEmpty(t *testing.T) {
 		{`Table.IsEmpty(Table.FromRows({{1}}, {"A"}))`, `false`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -1163,6 +1213,8 @@ func (it *tableIsEmptyProbeIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *tableIsEmptyProbeIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableIsEmptyShortCircuitsAndClosesIterator(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "Value", Value: NumberFromInt64(1)})
@@ -1236,7 +1288,7 @@ func TestStandardLibraryEnumModulesAreInstalledAndUsableFromM(t *testing.T) {
 		{`Occurrence.First = 0 and Occurrence.Last = 1 and Occurrence.All = 2`, `true`},
 	}
 	for _, tc := range tests {
-		if got := evalWithStandardLibrary(t, tc.source).String(); got != tc.want {
+		if got := evalToString(t, tc.source); got != tc.want {
 			t.Errorf("%s = %s, want %s", tc.source, got, tc.want)
 		}
 	}
@@ -1251,7 +1303,7 @@ func TestStandardLibraryGroupKindControlsGroupingExecution(t *testing.T) {
 	in
 		{Table.RowCount(globalGroups), Table.RowCount(localGroups)}`
 
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	if want := `{2, 3}`; got != want {
 		t.Fatalf("GroupKind consumer result = %s, want %s", got, want)
 	}
@@ -1305,8 +1357,8 @@ func TestMetadataScopeAcrossTableRowAndColumnExtraction(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1365,8 +1417,8 @@ func TestMetadataScopeAcrossTableBufferAndLazyMaterialization(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1397,8 +1449,8 @@ func TestMetadataScopeAcrossTableCellTransformations(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1429,8 +1481,8 @@ func TestMetadataScopeAcrossTableCombineAndGroup(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1461,8 +1513,8 @@ func TestMetadataScopeAcrossFlatAndNestedTableJoins(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -1560,8 +1612,8 @@ func TestMetadataScopeAcrossUnmatchedAndDuplicateJoinRows(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("metadata = %s, want %s", rendered, test.want)
 			}
 		})
 	}

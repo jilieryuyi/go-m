@@ -32,6 +32,8 @@ func (it *membershipTrackingIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *membershipTrackingIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableContainsAnyStreamsAndStopsAtFirstMatch(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),

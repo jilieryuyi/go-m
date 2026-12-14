@@ -26,7 +26,22 @@ func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
 
 	var result []ColumnLineage
 	currentName := outputName
+	// A copied multi-input dependency names inputs of the plan the copying
+	// operator wrapped, so it cannot be validated against the wrapper's own
+	// children. Follow the child that still carries the dependency instead.
+	// The flag stays interior to one loop iteration: the hop ends the moment
+	// the dependency is resolved, so the next node is read with its own
+	// explicit source-input metadata.
+	hopIndex := -1
+	// Each entry is reported under the column the operator actually reads, so
+	// a hop that lands on a renaming operator reports the renamed-from column
+	// rather than repeating the alias the parent already recorded.
+	step := 0
 	for {
+		copiedDependency := false
+		hopIndex = -1
+		rootStep := step == 0
+		step++
 		var mapping *ColumnLineage
 		for i := range plan.ColumnLineage {
 			entry := &plan.ColumnLineage[i]
@@ -39,14 +54,41 @@ func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
 			mapping = entry
 		}
 		if mapping != nil {
-			result = append(result, *mapping)
+			entry := *mapping
+			if !rootStep && entry.SourceName != "" {
+				entry.OutputName = entry.SourceName
+			}
+			result = append(result, entry)
+			explicitDependency := false
 			if len(mapping.Sources) > 0 {
 				if len(plan.Children) == 0 { return nil, fmt.Errorf("multi-input dependencies for column %q have no source plan", currentName) }
+				resolves := true
 				for _, source := range mapping.Sources {
-					if source.InputIndex < 0 || source.InputIndex >= len(plan.Children) { return nil, fmt.Errorf("invalid source input %d for column %q at plan node %s", source.InputIndex, currentName, plan.ID) }
-					if !containsPlanColumn(plan.Children[source.InputIndex].OutputColumns, source.ColumnName) { return nil, fmt.Errorf("source column %q is absent from input %d at plan node %s", source.ColumnName, source.InputIndex, plan.ID) }
+					if source.InputIndex >= 0 && source.InputIndex < len(plan.Children) && containsPlanColumn(plan.Children[source.InputIndex].OutputColumns, source.ColumnName) { continue }
+					resolves = false
 				}
-				break
+				if resolves {
+					if len(mapping.Sources) != 1 { explicitDependency = true; break }
+					// A single-source dependency is one hop, so an operator
+					// stacked on top of the join still reports its own mapping
+					// instead of folding it into the copied one.
+					hopIndex = mapping.Sources[0].InputIndex
+					currentName = mapping.Sources[0].ColumnName
+				} else {
+					// The dependency was copied from the plan this operator
+					// wrapped, so follow the child column that carries the same
+					// provenance instead of the recorded input index.
+					copiedDependency = true
+					if aliasIndex, aliasColumn, ok := lineageAliasInput(plan, *mapping); ok {
+						hopIndex = aliasIndex
+						currentName = aliasColumn
+					} else if len(mapping.Sources) == 1 {
+						hopIndex = mapping.Sources[0].InputIndex
+						currentName = mapping.Sources[0].ColumnName
+					} else {
+						break
+					}
+				}
 			}
 			if len(mapping.SourceColumns) > 0 {
 				if len(plan.Children) == 0 {
@@ -62,14 +104,17 @@ func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
 				}
 				break
 			}
-			currentName = mapping.SourceName
+			if hopIndex < 0 && !explicitDependency { currentName = mapping.SourceName }
 		}
 
 		if len(plan.Children) == 0 {
 			break
 		}
 		childIndex := -1
-		if mapping != nil {
+		if mapping != nil && !copiedDependency {
+			if hopIndex >= 0 { childIndex = hopIndex }
+		}
+		if mapping != nil && !copiedDependency && hopIndex < 0 {
 			// Explicit source-input metadata resolves multi-input operators
 			// without guessing from duplicate column names.
 			childIndex = mapping.SourceInputIndex
@@ -79,7 +124,7 @@ func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
 			if !containsPlanColumn(plan.Children[childIndex].OutputColumns, currentName) {
 				return nil, fmt.Errorf("source column %q is absent from input %d at plan node %s", currentName, childIndex, plan.ID)
 			}
-		} else {
+		} else if mapping == nil || copiedDependency {
 			for i := range plan.Children {
 				if !containsPlanColumn(plan.Children[i].OutputColumns, currentName) {
 					continue

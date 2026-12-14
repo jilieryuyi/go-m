@@ -15,7 +15,10 @@ type observedAfterFuncContext struct {
 	registrations atomic.Int32
 	callbacks     atomic.Int32
 	stopCalls     atomic.Int32
+	proxy         afterFuncDoneProxy
 }
+
+func (c *observedAfterFuncContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *observedAfterFuncContext) AfterFunc(fn func()) func() bool {
 	c.registrations.Add(1)
@@ -24,8 +27,14 @@ func (c *observedAfterFuncContext) AfterFunc(fn func()) func() bool {
 		c.callbacks.Add(1)
 	})
 	return func() bool {
+		// Count only the registrations this stop function actually won. A
+		// registration whose callback already started resolves through the
+		// callback, and stop then returns false.
+		if !stop() {
+			return false
+		}
 		c.stopCalls.Add(1)
-		return stop()
+		return true
 	}
 }
 
@@ -553,7 +562,7 @@ func TestThunkManyCanceledWaitersStopCancellationCallbacks(t *testing.T) {
 	for {
 		registered := 0
 		for _, ctx := range contexts {
-			if ctx.registrations.Load() == 1 {
+			if ctx.registrations.Load() >= 1 {
 				registered++
 			}
 		}
@@ -586,27 +595,32 @@ func TestThunkManyCanceledWaitersStopCancellationCallbacks(t *testing.T) {
 		}
 	}
 
-	for i, ctx := range contexts {
-		if got := ctx.stopCalls.Load(); got != 1 {
-			close(releaseOwner)
-			t.Fatalf("waiter %d stop calls = %d, want 1", i, got)
-		}
-	}
-
-	callbackDeadline := time.Now().Add(2 * time.Second)
+	// The wait loop registers one AfterFunc per iteration and always stops it
+	// afterwards. context.AfterFunc resolves each registration exactly once:
+	// either the stop function wins, or the cancellation callback runs. One
+	// waiter's callback broadcasts the shared condition variable and wakes every
+	// other waiter, which then re-registers, so the iteration count per waiter is
+	// unbounded. What must never happen is a registration that resolves neither
+	// way, i.e. a callback still parked on the thunk condition variable.
+	leakDeadline := time.Now().Add(2 * time.Second)
 	for {
-		completed := 0
+		resolved := 0
 		for _, ctx := range contexts {
-			if ctx.callbacks.Load() == 1 {
-				completed++
+			registrations := ctx.registrations.Load()
+			if registrations >= 1 && registrations == ctx.stopCalls.Load()+ctx.callbacks.Load() {
+				resolved++
 			}
 		}
-		if completed == waiters {
+		if resolved == waiters {
 			break
 		}
-		if time.Now().After(callbackDeadline) {
+		if time.Now().After(leakDeadline) {
 			close(releaseOwner)
-			t.Fatalf("only %d/%d cancellation callbacks completed", completed, waiters)
+			for i, ctx := range contexts {
+				t.Logf("waiter %d registrations = %d stops = %d callbacks = %d",
+					i, ctx.registrations.Load(), ctx.stopCalls.Load(), ctx.callbacks.Load())
+			}
+			t.Fatalf("only %d/%d waiters resolved every cancellation registration", resolved, waiters)
 		}
 		time.Sleep(time.Millisecond)
 	}

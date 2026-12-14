@@ -415,7 +415,7 @@ func sortStrings(values []string) {
 // silently enter the document's captured global environment.
 func snapshotEnvironment(source *Environment) *Environment {
 	if source == nil {
-		return NewEnvironment(nil)
+		return nil
 	}
 
 	// A lexical environment is a chain of independently mutable scopes.
@@ -435,7 +435,10 @@ func snapshotEnvironment(source *Environment) *Environment {
 
 func snapshotEnvironmentOnce(source *Environment) *Environment {
 	if source == nil {
-		return NewEnvironment(nil)
+		// A snapshot must reproduce the source lineage exactly, including its
+		// termination at the root. A fresh root environment would add a scope
+		// and change the fingerprint.
+		return nil
 	}
 	parent := snapshotEnvironmentOnce(source.parent)
 	snapshot := NewEnvironment(parent)

@@ -66,10 +66,11 @@ func TestOptimizeInnerJoinOrderGeneratedAgainstExhaustiveOracle(t *testing.T) {
 					LeftKey: key, RightKey: key,
 				}
 				// Include valid rational residual estimates on a subset of
-				// edges, including selectivity zero.
+				// edges, including selectivity zero. Draw the denominator
+				// first so the numerator can never exceed it.
 				if next(&rng)%4 == 0 {
-					predicate.ResidualSelectivityNumerator = next(&rng) % 5
 					predicate.ResidualSelectivityDenominator = 1 + next(&rng)%5
+					predicate.ResidualSelectivityNumerator = next(&rng) % (predicate.ResidualSelectivityDenominator + 1)
 				}
 				predicates = append(predicates, predicate)
 			}

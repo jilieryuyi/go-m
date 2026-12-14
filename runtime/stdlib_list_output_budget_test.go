@@ -89,7 +89,7 @@ func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
 			if err != nil {
 				t.Fatalf("operation failed with budget for one output item: %v", err)
 			}
-			if got := result.String(); got != test.want {
+			if got := materializedDiagnostic(t, result); got != test.want {
 				t.Fatalf("result = %s, want %s", got, test.want)
 			}
 			if got := ctx.BytesConsumed(); got != test.wantBytes {

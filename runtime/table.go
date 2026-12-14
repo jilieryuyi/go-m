@@ -636,9 +636,26 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		// The input record is immutable and this constructor only reads its
 		// fields. Borrow the backing slice rather than allocating a detached
 		// Fields() snapshot that would be discarded after normalization.
+		// A deferred row is reordered into schema order without forcing it, so
+		// projection and rename pipelines keep the fields their caller skipped
+		// unevaluated. Schemas with structural types force the row instead: a
+		// conformance check has to observe the value.
 		fields, ok := row.recordFieldsView()
 		if !ok {
-			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
+			if tableColumnsRequireMaterialization(columnCopy) {
+				materialized, materializeErr := row.FieldsWithContext(context)
+				if materializeErr != nil {
+					return nil, fmt.Errorf("table row %d: %w", rowIndex, materializeErr)
+				}
+				fields = materialized
+			} else {
+				deferred, normalizeErr := normalizeLazyTableRow(columnCopy, row, rowIndex)
+				if normalizeErr != nil {
+					return nil, normalizeErr
+				}
+				rowCopy[rowIndex] = deferred
+				continue
+			}
 		}
 		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columnCopy)), "Table constructor normalized row"); err != nil {
 			return nil, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
@@ -706,6 +723,69 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 }
 
 
+// normalizeLazyTableRow reorders a deferred row into schema order without
+// forcing any thunk. Deferred rows reach the validating iterator from projection
+// and rename pipelines, whose laziness contract forbids evaluating fields the
+// caller never requested, so an absent optional column stays absent instead of
+// being filled in eagerly.
+func normalizeLazyTableRow(columns []TableColumn, row Value, rowIndex int) (Value, error) {
+	indexes := make(map[string]int, len(columns))
+	for index, column := range columns {
+		indexes[column.Name] = index
+	}
+	slots := make([]LazyRecordField, len(columns))
+	present := make([]bool, len(columns))
+	for _, field := range row.lazyFields {
+		index, exists := indexes[field.Name]
+		if !exists {
+			return Value{}, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
+		}
+		if present[index] {
+			return Value{}, fmt.Errorf("table row %d has duplicate column %q", rowIndex, field.Name)
+		}
+		if field.Thunk == nil {
+			return Value{}, fmt.Errorf("table row %d column %q has no deferred value", rowIndex, field.Name)
+		}
+		slots[index] = LazyRecordField{Name: field.Name, Thunk: field.Thunk}
+		present[index] = true
+	}
+	// Absence is the runtime representation of a missing optional column, so an
+	// omitted optional field is dropped rather than synthesized as an explicit
+	// null. A supplied null would not conform to a non-nullable optional field,
+	// while an absent field is what the schema actually declares.
+	ordered := make([]LazyRecordField, 0, len(columns))
+	for index, column := range columns {
+		if !present[index] {
+			if !column.Optional {
+				return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
+			}
+			continue
+		}
+		ordered = append(ordered, slots[index])
+	}
+	return lazyRecordValue(ordered), nil
+}
+
+// tableColumnAcceptsNull reports whether an explicit null conforms to the
+// column's declared type. Optionality only permits omission; a null still has to
+// satisfy a nullable declared type.
+func tableColumnAcceptsNull(column TableColumn) bool {
+	return column.Type != nil && column.Type.Kind == semantic.TypeNullable
+}
+
+// tableColumnsRequireMaterialization reports whether a schema carries structural
+// types. Conformance checking has to evaluate the deferred field, so those
+// schemas cannot be normalized lazily.
+func tableColumnsRequireMaterialization(columns []TableColumn) bool {
+	for _, column := range columns {
+		if column.Type != nil {
+			return true
+		}
+	}
+	return false
+}
+
+
 // newTableFromNormalizedRowsWithContext adopts rows that an eager Table.From*
 // converter has already constructed in schema order. The converter has charged
 // each retained row slot and Record allocation before appending it; this helper
@@ -763,10 +843,23 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 			return nil, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
 		}
 		// Validation is read-only, so inspect the immutable record storage
-		// directly instead of allocating a Fields() copy for every row.
+		// directly instead of allocating a Fields() copy for every row. A
+		// deferred row is validated by name only; forcing it here would
+		// evaluate fields the operator chain deliberately kept unevaluated.
 		fields, ok := row.recordFieldsView()
 		if !ok {
-			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
+			if tableColumnsRequireMaterialization(columnCopy) {
+				materialized, materializeErr := row.FieldsWithContext(context)
+				if materializeErr != nil {
+					return nil, fmt.Errorf("table row %d: %w", rowIndex, materializeErr)
+				}
+				fields = materialized
+			} else {
+				if _, normalizeErr := normalizeLazyTableRow(columnCopy, row, rowIndex); normalizeErr != nil {
+					return nil, normalizeErr
+				}
+				continue
+			}
 		}
 		if err := reservation.Reserve(int64(len(columnCopy))); err != nil {
 			return nil, fmt.Errorf("table row %d validation bitmap: %w", rowIndex, err)
@@ -839,7 +932,7 @@ func (t *Table) clone() *Table {
 			planNodes[i] = cloneTablePlanNode(t.planSourceNodes[i])
 		}
 	}
-	return &Table{columns: cloneTableColumns(t.columns), versionState: t.ensureVersionState(), changeSet: cloneTableChangeSet(t.changeSet), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, distinctSource: t.distinctSource, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), renameSource: t.renameSource, renameNames: cloneStringMap(t.renameNames), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...), planSourceNodes: planNodes, columnLineage: cloneColumnLineage(t.columnLineage)}
+	return &Table{columns: cloneTableColumns(t.columns), versionState: t.ensureVersionState(), changeSet: cloneTableChangeSet(t.changeSet), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, viewHandlers: t.viewHandlers, distinctSource: t.distinctSource, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), renameSource: t.renameSource, renameNames: cloneStringMap(t.renameNames), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...), planSourceNodes: planNodes, columnLineage: cloneColumnLineage(t.columnLineage)}
 }
 
 func (t *Table) Columns() []TableColumn {
@@ -865,8 +958,17 @@ func (t *Table) Rows() []Value {
 	return append([]Value(nil), t.rows...)
 }
 
+// ToRecords returns the row records as an M list. Materialized tables share
+// their immutable row storage; lazy tables yield the same repeatable, cached
+// list adapter used by the Table.ToRecords standard-library binding, so that
+// ToRecords stays a consumption boundary for both table shapes.
 func (t *Table) ToRecords() Value {
 	if t == nil { return ListValue() }
+	if t.iteratorFactory != nil {
+		records, err := t.ToRecordsWithContext(nil)
+		if err != nil { return ListValue() }
+		return records
+	}
 	return listValueOwned(t.rows)
 }
 
@@ -1377,7 +1479,17 @@ func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string,
 	if err != nil { return nil, err }
 	lazy, ok := expanded.Table()
 	if !ok { return nil, fmt.Errorf("Table.ExpandTableColumn produced a non-table result") }
-	return lazy.Materialize(context, 0)
+	snapshot, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	// The snapshot is an execution detail of this eager wrapper: expose the
+	// operator's own plan node so the result reports ExpandTableColumn over its
+	// input instead of an extra Materialize hop the caller never asked for.
+	plan := lazy.Plan()
+	snapshot.planOperation = plan.Operation
+	snapshot.planDetails = plan.Details
+	snapshot.planSources = nil
+	snapshot.planSourceNodes = plan.Children
+	return snapshot, nil
 }
 
 // GroupKind controls whether equal keys are grouped globally or only in
@@ -1971,14 +2083,49 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 			inner, openErr := t.Iterate()
 			if openErr != nil { return nil, openErr }
-			return newLazyRecordProjectionIterator(inner, "Table.RenameColumns", len(columns), func(row Value, rowContext *EvaluationContext) ([]RecordField, error) {
-				fields, fieldErr := row.FieldsWithContext(rowContext)
-				if fieldErr != nil { return nil, fieldErr }
-				for i := range fields {
-					if replacement, exists := renameMap[fields[i].Name]; exists { fields[i].Name = replacement }
-				}
-				return fields, nil
-			}), nil
+			return &transformTableIterator{
+				inner: inner,
+				label: "Table.RenameColumns",
+				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+					if err := reserveLazyProjectionRow(rowContext, len(columns), "Table.RenameColumns"); err != nil { return Value{}, err }
+					// Renaming is a pure label substitution: a deferred row keeps its
+					// thunks so fields the caller never asked for stay unevaluated,
+					// and an omitted optional column stays absent instead of becoming
+					// an explicit null that would fail conformance.
+					if deferred := row.lazyFields; deferred != nil {
+						byName := make(map[string]int, len(deferred))
+						for index, field := range deferred { byName[field.Name] = index }
+						renamed := make([]LazyRecordField, 0, len(columns))
+						for _, column := range columns {
+							source := column.Name
+							if original, exists := sourceByTarget[column.Name]; exists { source = original }
+							index, exists := byName[source]
+							if !exists { return Value{}, fmt.Errorf("renamed row is missing column %q", source) }
+							renamed = append(renamed, LazyRecordField{Name: column.Name, Thunk: deferred[index].Thunk})
+						}
+						return lazyRecordValue(renamed), nil
+					}
+					fields, fieldErr := row.FieldsWithContext(rowContext)
+					if fieldErr != nil { return Value{}, fieldErr }
+					if len(fields) != len(columns) {
+						return Value{}, fmt.Errorf("Table.RenameColumns produced %d fields; schema declares %d", len(fields), len(columns))
+					}
+					// A materialized row records an omitted optional column as a
+					// null, which is this runtime's absence marker. Renaming keeps
+					// that representation rather than re-supplying it as an
+					// explicit null that an optional non-nullable column rejects.
+					kept := make([]RecordField, 0, len(fields))
+					for i := range fields {
+						column := columns[i]
+						if column.Optional && !tableColumnAcceptsNull(column) && fields[i].Value.Kind() == KindNull {
+							continue
+						}
+						if replacement, exists := renameMap[fields[i].Name]; exists { fields[i].Name = replacement }
+						kept = append(kept, fields[i])
+					}
+					return RecordValue(kept...)
+				},
+			}, nil
 		})
 		if err != nil { return nil, err }
 		result.planOperation = "RenameColumns"

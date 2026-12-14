@@ -97,7 +97,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) loadLocked() error {
 	store := &JoinAdaptiveDecisionStore{}
 	file, err := openJoinAdaptiveDecisionJournalFile(repository.path, os.O_RDONLY, 0)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			repository.store = store
 			repository.loadedFileInfo = nil
 			repository.loaded = true
@@ -216,10 +216,10 @@ func (repository *FileJoinAdaptiveDecisionRepository) refreshIfChangedLocked() e
 	}
 	info, err := os.Stat(repository.path)
 	if err != nil {
-		if os.IsNotExist(err) && repository.loadedFileInfo == nil {
+		if errors.Is(err, os.ErrNotExist) && repository.loadedFileInfo == nil {
 			return nil
 		}
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			repository.loaded = false
 			repository.store = nil
 			repository.loadedFileInfo = nil
@@ -295,7 +295,7 @@ func (repository *FileJoinAdaptiveDecisionRepository) RecoverInterruptedAppend()
 
 	info, err := os.Lstat(repository.path)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			if err := repository.refreshAfterRecoveryLocked(); err != nil {
 				return false, err
 			}

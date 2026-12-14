@@ -320,6 +320,8 @@ func (it *countingDistinctRows) Next(ctx *EvaluationContext) (Value,bool,error) 
 }
 func (it *countingDistinctRows) Close() error { return nil }
 
+func (it *countingDistinctRows) tableIteratorCleanupPending() bool { return false }
+
 func TestTableIterateWithStatsCapturesLocalGroupRetainedState(t *testing.T) {
 	source, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name:"key",Value:TextValue("a")}),

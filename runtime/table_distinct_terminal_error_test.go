@@ -25,6 +25,8 @@ func (it *distinctTerminalSource) Close() error {
 	return errDistinctTerminalClose
 }
 
+func (it *distinctTerminalSource) tableIteratorCleanupPending() bool { return false }
+
 func TestDistinctPermanentKeyErrorClosesSourceAndCachesTerminalResult(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	sourceErr := errors.New("source read failed")

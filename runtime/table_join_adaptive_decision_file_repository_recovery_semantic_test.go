@@ -10,13 +10,17 @@ import (
 
 func TestFileJoinAdaptiveDecisionRepositoryRecoveryPreservesSemanticTailCorruption(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "semantic-tail.jsonl")
-	_, record := makeJoinAdaptiveDecisionJournalLine(t)
+	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
+	// A sequence discontinuity is only detectable relative to a retained
+	// prefix, so the valid record must be committed ahead of the corruption.
 	record.Sequence += 7
 	invalidComplete, err := json.Marshal(record)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, invalidComplete, 0600); err != nil {
+	contents := append(append([]byte(nil), encoded...), '\n')
+	contents = append(contents, invalidComplete...)
+	if err := os.WriteFile(path, contents, 0600); err != nil {
 		t.Fatal(err)
 	}
 	repository := &FileJoinAdaptiveDecisionRepository{path: path}
@@ -31,7 +35,7 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoveryPreservesSemanticTailCorrupti
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(after, invalidComplete) {
+	if !bytes.Equal(after, contents) {
 		t.Fatal("recovery discarded a syntactically valid but semantically invalid record")
 	}
 }
@@ -39,7 +43,8 @@ func TestFileJoinAdaptiveDecisionRepositoryRecoveryPreservesSemanticTailCorrupti
 func TestFileJoinAdaptiveDecisionRepositoryRecoveryIsIdempotent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "idempotent-recovery.jsonl")
 	encoded, record := makeJoinAdaptiveDecisionJournalLine(t)
-	original := append(append([]byte(nil), encoded...), []byte("{\"unfinished\":")...)
+	original := append(append([]byte(nil), encoded...), '\n')
+	original = append(original, []byte("{\"unfinished\":")...)
 	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}

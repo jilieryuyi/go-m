@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestSharedCallBinderSupportsNamedOptionalOmission(t *testing.T) {
@@ -283,21 +285,43 @@ func TestClosureSignatureProjectionRejectsMalformedAndDuplicateParameters(t *tes
 }
 
 func TestRuntimeRejectsPositionalArgumentsAfterNamedForAllCallableKinds(t *testing.T) {
+	anyType := semantic.AnyType()
+	anyFunction := &NativeFunction{
+		Name:       "Text.Start",
+		Parameters: []NativeParameter{{Name: "text", Type: &anyType}, {Name: "count", Type: &anyType, Optional: true}},
+		ReturnType: &anyType,
+		Implementation: func([]Value) (Value, error) {
+			return NullValue(), nil
+		},
+	}
 	for _, test := range []struct {
-		name   string
-		source string
+		name        string
+		source      string
+		installation *NativeFunction
 	}{
 		{
 			name:   "interpreted closure",
 			source: "let f = (first, second) => first in f(second = 2, 1)",
 		},
 		{
-			name:   "native function",
-			source: "Text.Start(count = 2, \"abcd\")",
+			name:         "native function",
+			source:       "Text.Start(count = 2, \"abcd\")",
+			installation: anyFunction,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, err := evaluateSource(t, test.source); err == nil || !strings.Contains(err.Error(), "positional argument cannot follow a named argument") {
+			program, diagnostics := parser.Parse(test.source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse %q: %v", test.source, diagnostics)
+			}
+			environment := NewEnvironment(nil)
+			if test.installation != nil {
+				if err := environment.Define(test.installation.Name, FunctionValue(test.installation)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := NewEvaluator().Evaluate(program.Expression, environment)
+			if err == nil || !strings.Contains(err.Error(), "positional argument cannot follow a named argument") {
 				t.Fatalf("invalid mixed argument order error = %v", err)
 			}
 		})

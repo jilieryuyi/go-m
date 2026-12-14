@@ -76,3 +76,5 @@ func (it *p10889RowBudgetSource) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *p10889RowBudgetSource) tableIteratorCleanupPending() bool { return false }

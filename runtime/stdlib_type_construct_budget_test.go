@@ -63,7 +63,9 @@ func TestTypeForValueGeneratedListStreamsOnceAndRetriesRowBudget(t *testing.T) {
 		return NumberFromInt64(index + 1), true, nil
 	}
 	list := Value{kind: KindList, listGenerator: generator}
-	limited := NewEvaluationContextWithLimits(nil, 2, 1024)
+	// The byte budget must leave room for the generator cache and its growth
+	// reallocation so the row limit is what rejects the third item.
+	limited := NewEvaluationContextWithLimits(nil, 2, 4096)
 	if _, err := inferRuntimeValueType(list, limited, 0); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("limited inference error = %v, want row-limit failure", err)
 	}
@@ -73,7 +75,7 @@ func TestTypeForValueGeneratedListStreamsOnceAndRetriesRowBudget(t *testing.T) {
 	if calls != 3 {
 		t.Fatalf("generator calls after budget rejection = %d, want 3 (third item cached)", calls)
 	}
-	retry := NewEvaluationContextWithLimits(nil, 3, 1024)
+	retry := NewEvaluationContextWithLimits(nil, 3, 4096)
 	inferred, err := inferRuntimeValueType(list, retry, 0)
 	if err != nil { t.Fatalf("retry inference: %v", err) }
 	if inferred.Kind != semantic.TypeList || inferred.Item == nil || inferred.Item.Kind != semantic.TypePrimitive || inferred.Item.Name != "number" {

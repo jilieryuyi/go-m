@@ -93,7 +93,7 @@ func (s *FileTableIncrementalTaskCompletionManifestStore) PutTaskCompletionManif
 		}
 		return nil
 	}
-	if !os.IsNotExist(err) {
+	if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("read task completion manifest: %w", err)
 	}
 	return s.writeManifest(path, payload)

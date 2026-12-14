@@ -15,7 +15,10 @@ type listHandoffWaiterContext struct {
 	context.Context
 	id int
 	registrations atomic.Int32
+	proxy afterFuncDoneProxy
 }
+
+func (c *listHandoffWaiterContext) Done() <-chan struct{} { return c.proxy.channel(c.Context) }
 
 func (c *listHandoffWaiterContext) Value(key any) any {
 	if key == (listHandoffWaiterIDKey{}) {

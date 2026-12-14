@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"errors"
@@ -26,6 +26,8 @@ func (it *combineLifecycleIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *combineLifecycleIterator) tableIteratorCleanupPending() bool { return false }
 
 func combineLifecycleTable(t *testing.T, iterator *combineLifecycleIterator) *Table {
 	t.Helper()
@@ -138,7 +140,7 @@ func TestTableCombineExplicitCloseRetainsRetryableChildOwnership(t *testing.T) {
 	table, _ := value.Table()
 	iterator, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
-	combined := iterator.(*tableCombineIterator)
+	combined := tableIteratorUnder(iterator).(*tableCombineIterator)
 	combined.current = source
 
 	firstErr := combined.Close()
@@ -167,7 +169,7 @@ func TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing(t *testing
 	table, _ := value.Table()
 	iterator, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
-	combined := iterator.(*tableCombineIterator)
+	combined := tableIteratorUnder(iterator).(*tableCombineIterator)
 	combined.current = source
 
 	_, ok, nextErr := combined.Next(NewEvaluationContext())
@@ -196,7 +198,7 @@ func TestNestedWrapperPropagatesTableCombinePendingCleanup(t *testing.T) {
 	table, _ := value.Table()
 	inner, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
-	combined := inner.(*tableCombineIterator)
+	combined := tableIteratorUnder(inner).(*tableCombineIterator)
 	combined.current = source
 	outer := &filterTableIterator{inner: combined}
 
@@ -230,7 +232,7 @@ func TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError(t *testing.T) {
 	table, _ := value.Table()
 	iterator, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
-	combined := iterator.(*tableCombineIterator)
+	combined := tableIteratorUnder(iterator).(*tableCombineIterator)
 	combined.current = source
 
 	_, ok, nextErr := combined.Next(NewEvaluationContext())

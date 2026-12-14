@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -42,7 +43,7 @@ func NewFileResourceRecoveryTaskStore(path string) (*FileResourceRecoveryTaskSto
 	}
 	s := &FileResourceRecoveryTaskStore{path: absolute, records: make(map[string]ResourceRecoveryTaskRecord), dispatcher: NewResourceRecoveryTaskEventDispatcher()}
 	if err := s.load(); err != nil { return nil, err }
-	if err := os.Chmod(absolute, 0600); err != nil && !os.IsNotExist(err) {
+	if err := os.Chmod(absolute, 0600); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("secure recovery task store file: %w", err)
 	}
 	return s, nil
@@ -50,7 +51,7 @@ func NewFileResourceRecoveryTaskStore(path string) (*FileResourceRecoveryTaskSto
 
 func (s *FileResourceRecoveryTaskStore) load() error {
 	backupPath := s.path + ".bak"
-	if _, err := os.Stat(s.path); os.IsNotExist(err) {
+	if _, err := os.Stat(s.path); errors.Is(err, os.ErrNotExist) {
 		if _, backupErr := os.Stat(backupPath); backupErr == nil {
 			if restoreErr := os.Rename(backupPath, s.path); restoreErr != nil {
 				return fmt.Errorf("restore recovery task store backup: %w", restoreErr)
@@ -59,7 +60,7 @@ func (s *FileResourceRecoveryTaskStore) load() error {
 	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
-		if os.IsNotExist(err) { return nil }
+		if errors.Is(err, os.ErrNotExist) { return nil }
 		return fmt.Errorf("read recovery task store: %w", err)
 	}
 	var snapshot resourceRecoveryStoreFile
@@ -146,7 +147,7 @@ func replaceRecoveryTaskStoreFile(tempPath, targetPath string) error {
 		// the new one; load() restores it if the process stops mid-replacement.
 		if _, statErr := os.Stat(targetPath); statErr != nil { return err }
 		backupPath := targetPath + ".bak"
-		if removeErr := os.Remove(backupPath); removeErr != nil && !os.IsNotExist(removeErr) {
+		if removeErr := os.Remove(backupPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			return fmt.Errorf("remove stale recovery store backup: %w", removeErr)
 		}
 		if backupErr := os.Rename(targetPath, backupPath); backupErr != nil {

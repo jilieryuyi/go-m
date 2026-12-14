@@ -8,7 +8,7 @@ import (
 
 func TestStandardLibraryTableFillDown(t *testing.T) {
 	source := `Table.ToRows(Table.FillDown(Table.FromRows({{1, "A"}, {null, null}, {2, null}, {null, "B"}}, {"id", "name"}), {"id", "name"}))`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{1, "A"}, {1, "A"}, {2, "A"}, {2, "B"}}`
 	if got != want {
 		t.Fatalf("Table.FillDown = %s, want %s", got, want)
@@ -77,6 +77,8 @@ func (it *cancelAfterFirstFillDownRowIterator) Next(*EvaluationContext) (Value, 
 	return row, true, nil
 }
 func (it *cancelAfterFirstFillDownRowIterator) Close() error { return nil }
+
+func (it *cancelAfterFirstFillDownRowIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableFillDownResumesSourceRowAfterCancellation(t *testing.T) {
 	first, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(29)})

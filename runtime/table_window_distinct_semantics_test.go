@@ -264,3 +264,5 @@ func (it *windowErrorIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *windowErrorIterator) tableIteratorCleanupPending() bool { return false }

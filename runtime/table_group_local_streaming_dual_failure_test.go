@@ -22,6 +22,8 @@ func (it *p8207GroupDualFailureSource) Close() error {
 	return it.closeErr
 }
 
+func (it *p8207GroupDualFailureSource) tableIteratorCleanupPending() bool { return false }
+
 func TestLocalStreamingGroupPreservesReadAndCloseFailures(t *testing.T) {
 	readFailure := errors.New("group source read failed")
 	closeFailure := errors.New("group source close failed")

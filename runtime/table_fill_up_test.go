@@ -8,7 +8,7 @@ import (
 
 func TestStandardLibraryTableFillUp(t *testing.T) {
 	source := `Table.ToRows(Table.FillUp(Table.FromRows({{null, "A"}, {null, null}, {2, null}, {null, "B"}, {null, null}}, {"id", "name"}), {"id", "name"}))`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{2, "A"}, {2, "B"}, {2, "B"}, {null, "B"}, {null, null}}`
 	if got != want { t.Fatalf("Table.FillUp = %s, want %s", got, want) }
 }
@@ -70,6 +70,8 @@ func (it *failingFillUpSourceIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *failingFillUpSourceIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableFillUpCloseBeforeDemandPreventsSourceOpen(t *testing.T) {
 	opens := 0
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
@@ -80,8 +82,8 @@ func TestTableFillUpCloseBeforeDemandPreventsSourceOpen(t *testing.T) {
 	iterator := &fillUpTableIterator{source: source, selected: map[string]struct{}{"id": {}}}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if opens != 0 { t.Fatalf("source opens after early Close = %d, want 0", opens) }
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
-		t.Fatalf("Next after Close = (ok=%v, err=%v), want closed-iterator error", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after Close = (ok=%v, err=%v), want clean closed state", ok, err)
 	}
 	if err := iterator.Close(); err != nil { t.Fatalf("repeated Close: %v", err) }
 	if opens != 0 { t.Fatalf("source opened after closed Next: %d", opens) }
@@ -119,6 +121,8 @@ func (it *exhaustedFillUpSourceIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *exhaustedFillUpSourceIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableFillUpSourceCloseFailureIsNotRetried(t *testing.T) {
 	closeErr := errors.New("fill-up source close failed")
@@ -162,6 +166,8 @@ func (it *retryFillUpSourceIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *retryFillUpSourceIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableFillUpTransientSourceFailureResumesWithoutSkipping(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NullValue()})
@@ -235,6 +241,8 @@ func (it *cancelAfterYieldFillUpIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *cancelAfterYieldFillUpIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableFillUpCancellationAfterYieldRetainsPendingRowForRetry(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())

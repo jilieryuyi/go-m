@@ -458,6 +458,8 @@ func (it *closeTrackingMatchingRowsIterator) Close() error {
 	return nil
 }
 
+func (it *closeTrackingMatchingRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestMatchingRowsCloseReleasesPendingStateAndClosesSource(t *testing.T) {
 	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	oldRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -481,7 +483,7 @@ func TestMatchingRowsCloseReleasesPendingStateAndClosesSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	matching, ok := iterator.(*matchingRowsIterator)
+	matching, ok := unwrapValidatingTableIterator(iterator).(*matchingRowsIterator)
 	if !ok {
 		t.Fatalf("iterator type=%T, want *matchingRowsIterator", iterator)
 	}
@@ -555,7 +557,7 @@ func TestMatchingRowsResumesNestedEqualityAfterRowBudgetExhaustion(t *testing.T)
 	if _, ok, nextErr := iterator.Next(limited); ok || !errors.Is(nextErr, ErrEvaluationRowLimit) {
 		t.Fatalf("limited Next=(ok=%v, err=%v), want row-budget exhaustion", ok, nextErr)
 	}
-	matching, ok := iterator.(*matchingRowsIterator)
+	matching, ok := unwrapValidatingTableIterator(iterator).(*matchingRowsIterator)
 	if !ok {
 		t.Fatalf("iterator type=%T, want *matchingRowsIterator", iterator)
 	}

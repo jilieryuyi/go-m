@@ -568,7 +568,7 @@ func TestJoinOrderContinuationSourceLookupMatchesRankedSort(t *testing.T) {
 				t.Fatalf("candidate count %d: source index %d appears more than once", candidateCount, index)
 			}
 			seen[index] = true
-			got := source.stateAt(index)
+			got := source.at(index)
 			want := expected[position]
 			if got.signature != want.signature {
 				t.Fatalf("candidate count %d position %d: source lookup signature %q, ranked signature %q", candidateCount, position, got.signature, want.signature)

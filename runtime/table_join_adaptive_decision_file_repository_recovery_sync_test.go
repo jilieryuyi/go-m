@@ -144,8 +144,14 @@ func TestFileJoinAdaptiveDecisionRepositoryRetriesSyncAfterTerminatingCompleteTa
 			if repaired {
 				t.Fatal("retry recovery reported a second structural repair")
 			}
-			if fileSyncCalls != 2 || dirSyncCalls != 2 {
-				t.Fatalf("sync calls after retry: file=%d dir=%d, want file=2 dir=2", fileSyncCalls, dirSyncCalls)
+			// A failing file Sync aborts before the directory barrier, so the
+			// file-sync stage reaches the retry with only one directory Sync.
+			wantFileSyncCalls, wantDirSyncCalls := 2, 2
+			if failedStage == "file-sync" {
+				wantDirSyncCalls = 1
+			}
+			if fileSyncCalls != wantFileSyncCalls || dirSyncCalls != wantDirSyncCalls {
+				t.Fatalf("sync calls after retry: file=%d dir=%d, want file=%d dir=%d", fileSyncCalls, dirSyncCalls, wantFileSyncCalls, wantDirSyncCalls)
 			}
 			history, err := repository.Snapshot(record.WorkloadID)
 			if err != nil {

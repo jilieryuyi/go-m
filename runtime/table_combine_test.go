@@ -266,6 +266,8 @@ func (it *combineCloseErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *combineCloseErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableCombineIteratorCloseIsIdempotentAndRetainsError(t *testing.T) {
 	wantErr := errors.New("upstream close failed")
 	upstream := &combineCloseErrorIterator{closeErr: wantErr}
@@ -376,6 +378,8 @@ func (it *combineSingleRowIterator) Close() error {
 	return nil
 }
 
+func (it *combineSingleRowIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableCombineRetainsLazyRowAfterTransientFieldFailure(t *testing.T) {
 	fieldCalls := 0
 	row := lazyRecordValue([]LazyRecordField{{
@@ -440,6 +444,8 @@ func (it *combineReadErrorIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *combineReadErrorIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError(t *testing.T) {
 	readErr := errors.New("upstream read failed")
@@ -698,6 +704,8 @@ func (it *combineCloseFailureIterator) Next(*EvaluationContext) (Value, bool, er
 
 func (it *combineCloseFailureIterator) Close() error { it.closeCalls++; return it.closeErr }
 
+func (it *combineCloseFailureIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableCombineNextPreservesExplicitCloseFailure(t *testing.T) {
 	closeFailure := errors.New("combine input close failed")
 	sourceIterator := &combineCloseFailureIterator{closeErr: closeFailure}
@@ -751,6 +759,8 @@ func (it *combineTerminalFailureIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *combineTerminalFailureIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableCombineTerminalAndCloseFailuresRemainDiscoverable(t *testing.T) {
 	nextFailure := errors.New("combine input execution failed")
@@ -917,6 +927,8 @@ func (it *combinePanicNextIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *combinePanicNextIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableCombineContainsNextPanicAndClosesSource(t *testing.T) {
 	closeFailure := errors.New("combine panic source cleanup failed")

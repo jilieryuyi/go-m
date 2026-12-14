@@ -318,6 +318,8 @@ func (it *windowCancelAfterReadIterator) Close() error {
 	return nil
 }
 
+func (it *windowCancelAfterReadIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestWindowIteratorPreservesSkipProgressWhenCancellationOccursMidSkip(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
@@ -425,6 +427,8 @@ func (it *windowCancelSequenceIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *windowCancelSequenceIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestWindowIteratorRecoversAcrossRepeatedCancellations(t *testing.T) {
 	rows := []Value{

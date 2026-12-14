@@ -15,6 +15,19 @@ func mustRecord(t *testing.T, fields ...RecordField) Value {
 	return value
 }
 
+// Table.Iterate always wraps the source iterator in a validatingTableIterator,
+// so tests that inspect a concrete adapter have to peel that wrapper first
+// instead of asserting the concrete type directly.
+func tableIteratorUnder(iterator TableRowIterator) TableRowIterator {
+	for {
+		validating, ok := iterator.(*validatingTableIterator)
+		if !ok {
+			return iterator
+		}
+		iterator = validating.inner
+	}
+}
+
 
 func TestTableCloneDetachesOwnedSlicesAndPlanMetadata(t *testing.T) {
 	source := &Table{

@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"context"
@@ -58,6 +58,16 @@ func TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff(t *testing
 	if firstCharge == 0 {
 		t.Fatal("first context retained no distinct index budget")
 	}
+	// The retained index reservation is detachable and moves between contexts.
+	// Each published row additionally pays the nested validating iterators'
+	// record-normalization charge, and those charges are cumulative work that
+	// never returns to the context. Capture that per-row term while the first
+	// context still owns the reservation so later assertions can subtract it.
+	rowValidationBytes := firstCharge - tableHashIndexBaseBytes - distinctFallbackEntryBytes
+	if rowValidationBytes <= 0 {
+		t.Fatalf("first context charge %d does not exceed the %d-byte retained reservation, want a row-normalization charge",
+			firstCharge, tableHashIndexBaseBytes+distinctFallbackEntryBytes)
+	}
 
 	cancelContext := NewEvaluationContextWithLimits(host, 100, 1<<20)
 	if _, ok, err := iterator.Next(cancelContext); ok || !errors.Is(err, context.Canceled) {
@@ -70,8 +80,10 @@ func TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff(t *testing
 	if cancelCharge == 0 {
 		t.Fatal("canceled context should own the retained fallback index")
 	}
-	if firstContext.BytesConsumed() != 0 {
-		t.Fatalf("old context retained %d bytes after successful handoff, want 0", firstContext.BytesConsumed())
+	// The handoff only moves the detachable fallback reservation; the canceled
+	// turn keeps the normalization bytes it already accumulated.
+	if got, want := firstContext.BytesConsumed(), rowValidationBytes; got != want {
+		t.Fatalf("old context retained %d bytes after successful handoff, want %d normalization bytes", got, want)
 	}
 
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 1)
@@ -91,6 +103,12 @@ func TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff(t *testing
 	if err != nil || !ok {
 		t.Fatalf("fresh-context retry=(%t,%v), want next unique row", ok, err)
 	}
+	// The second unique key is already cached, so this row pays no comparer
+	// argument admission. The retry context adopts the detachable reservation,
+	// so only assert that it paid its own row-normalization work on top.
+	if got := retryContext.BytesConsumed(); got <= rowValidationBytes {
+		t.Fatalf("retry context charged %d bytes, want at least one row-normalization charge %d", got, rowValidationBytes)
+	}
 	lastID, found := last.Field("id")
 	if !found || lastID.Kind() != KindList || lastID.String() != ListValue(NumberFromInt64(8), NumberFromInt64(9)).String() {
 		t.Fatalf("retry id=%v found=%t, want [8,9]", lastID, found)
@@ -103,12 +121,38 @@ func TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff(t *testing
 	if _, ok, err := iterator.Next(retryContext); ok || err != nil {
 		t.Fatalf("EOF=(%t,%v), want clean EOF", ok, err)
 	}
-	if firstContext.BytesConsumed() != 0 || cancelContext.BytesConsumed() != 0 ||
-		tooSmall.BytesConsumed() != 0 || retryContext.BytesConsumed() != 0 {
-		t.Fatalf("retained budget leaked: first=%d canceled=%d undersized=%d retry=%d, want all zero",
-			firstContext.BytesConsumed(), cancelContext.BytesConsumed(), tooSmall.BytesConsumed(), retryContext.BytesConsumed())
+	retryAfterNext := retryContext.BytesConsumed()
+	if retryAfterNext <= rowValidationBytes {
+		t.Fatalf("retry context charged %d bytes, want more than one row-normalization charge %d", retryAfterNext, rowValidationBytes)
 	}
+	if _, ok, err := iterator.Next(retryContext); ok || err != nil {
+		t.Fatalf("EOF=(%t,%v), want clean EOF", ok, err)
+	}
+	// EOF refunds the retained fallback reservation from the context that
+	// released it, while the accumulated row-normalization charges stay with
+	// the turns that paid them.
+	if got, want := cancelContext.BytesConsumed(),
+		cancelCharge-tableHashIndexBaseBytes-distinctFallbackEntryBytes; got != want {
+		t.Fatalf("canceled context retained %d bytes after EOF, want %d after the reservation release", got, want)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context retained %d bytes, want 0 after its rejected transfer", got)
+	}
+	if got := firstContext.BytesConsumed(); got != rowValidationBytes {
+		t.Fatalf("old context retained %d bytes after EOF, want %d normalization bytes", got, rowValidationBytes)
+	}
+	releasedCancel, releasedRetry := cancelContext.BytesConsumed(), retryContext.BytesConsumed()
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close: %v", err)
+	}
+	// Close must not disturb balances that the release already settled.
+	if got := cancelContext.BytesConsumed(); got != releasedCancel {
+		t.Fatalf("Close changed the canceled context balance to %d, want %d", got, releasedCancel)
+	}
+	if got := retryContext.BytesConsumed(); got != releasedRetry {
+		t.Fatalf("Close changed the retry context balance to %d, want %d", got, releasedRetry)
+	}
+	if got := firstContext.BytesConsumed(); got != rowValidationBytes {
+		t.Fatalf("closed first context retained %d bytes, want %d normalization bytes", got, rowValidationBytes)
 	}
 }

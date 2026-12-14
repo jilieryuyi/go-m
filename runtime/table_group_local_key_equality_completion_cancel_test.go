@@ -68,6 +68,8 @@ func (it *groupEqualityBoundaryIterator) Close() error {
 	return nil
 }
 
+func (it *groupEqualityBoundaryIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	cancelAtEOF := false

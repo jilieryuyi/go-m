@@ -18,7 +18,7 @@ func TestRecordFieldOrDefaultMConformance(t *testing.T) {
 		{`Record.FieldOrDefault(null, "Phone")`, `null`},
 	}
 	for _, test := range cases {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}

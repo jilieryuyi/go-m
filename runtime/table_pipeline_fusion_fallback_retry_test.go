@@ -34,7 +34,7 @@ func TestFusedPipelinesRetryCompositeDistinctFallbackBudget(t *testing.T) {
 					predicates: []Value{predicate},
 					indexes: []int{0},
 					names: []string{"id", "key"},
-					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{})},
+					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
 					stats: stats,
 				}
 			},
@@ -59,7 +59,11 @@ func TestFusedPipelinesRetryCompositeDistinctFallbackBudget(t *testing.T) {
 			}, predicate, stats)
 			defer iterator.Close()
 
-			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 128)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+			// 1024 admits the 64-byte index base plus the 384-byte predicate
+			// argument slot but not the 832-byte fallback entry, so the budget
+			// failure lands on the Distinct fallback reservation after the
+			// predicate has already run.
+			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 1024)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next: ok=%t err=%v, want fallback budget failure", ok, err)
 			}
 			if consumed != 1 || predicateCalls != 1 {
@@ -78,8 +82,8 @@ func TestFusedPipelinesRetryCompositeDistinctFallbackBudget(t *testing.T) {
 				t.Fatalf("after retry consumed=%d predicateCalls=%d, want 1 and 1", consumed, predicateCalls)
 			}
 			operators := stats.Snapshot().Operators
-			if operators["Distinct"].RowsIn != 1 || operators["Distinct"].RowsOut != 1 || operators["Distinct"].DistinctFallbackBytes != 72 {
-				t.Fatalf("distinct stats after retry=%#v", operators["Distinct"])
+			if operators["Distinct"].RowsIn != 1 || operators["Distinct"].RowsOut != 1 || operators["Distinct"].DistinctFallbackBytes != uint64(distinctFallbackEntryBytes) {
+				t.Fatalf("distinct stats after retry=%#v, want one %d-byte fallback entry", operators["Distinct"], distinctFallbackEntryBytes)
 			}
 		})
 	}

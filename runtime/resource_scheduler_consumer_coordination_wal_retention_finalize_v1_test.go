@@ -51,7 +51,7 @@ func TestWALRetentionFinalizeV1RemovesOnlyUnreferencedVerifiedPrefix(t *testing.
 	if err != nil { t.Fatal(err) }
 	if got.Phase != ResourceRecoveryTaskConsumerWALRetentionCommittedV1 { t.Fatalf("phase=%q", got.Phase) }
 	for _, segment := range segments {
-		if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !os.IsNotExist(err) { t.Fatalf("segment %s still exists: %v", segment.ID, err) }
+		if _, err := os.Stat(filepath.Join(dir, segment.FileName)); !errors.Is(err, os.ErrNotExist) { t.Fatalf("segment %s still exists: %v", segment.ID, err) }
 	}
 	// Committed retries are idempotent.
 	if err := FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1(ctx, dir, store); err != nil { t.Fatalf("idempotent finalize: %v", err) }

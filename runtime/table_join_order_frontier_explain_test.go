@@ -495,7 +495,10 @@ func TestValidateJoinOrderFrontierExplainReportChecksAggregateCounters(t *testin
 			})
 		}
 	}
-	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	// A positive frontier limit is required: at limit zero the adaptive
+	// production budget never falls below the candidate population, so no
+	// subset is ever capacity truncated.
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +617,9 @@ func TestValidateJoinOrderFrontierExplainReportRejectsNonCanonicalSubsetOrder(t 
 			})
 		}
 	}
-	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	// A positive frontier limit is required so the optimizer records at least
+	// one capacity truncation to permute below.
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1092,7 +1097,9 @@ func TestValidateJoinOrderFrontierExplainReportRejectsAggregateCounterOverflow(t
 			})
 		}
 	}
-	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
+	// A positive frontier limit is required so at least two distinct subsets
+	// are capacity truncated and can then be overflowed below.
+	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1172,13 +1179,14 @@ func TestJoinOrderFrontierExplainReportBoundsDeepCandidateAncestry(t *testing.T)
 			DistinctKeys: map[string]uint64{"k": uint64(9 + i*3)},
 		}
 	}
-	predicates := make([]JoinOrderPredicate, 0, relationCount*(relationCount-1)/2)
-	for left := range relations {
-		for right := left + 1; right < len(relations); right++ {
-			predicates = append(predicates, JoinOrderPredicate{
-				LeftRelation: left, RightRelation: right, LeftKey: "k", RightKey: "k",
-			})
-		}
+	// A chain topology is required: complete graphs prune so aggressively that
+	// no candidate ever reaches the ancestry depth limit. Chains keep long
+	// partial orders alive, so both ancestries must be truncated.
+	predicates := make([]JoinOrderPredicate, 0, relationCount-1)
+	for left := 0; left+1 < len(relations); left++ {
+		predicates = append(predicates, JoinOrderPredicate{
+			LeftRelation: left, RightRelation: left + 1, LeftKey: "k", RightKey: "k",
+		})
 	}
 	_, report, err := OptimizeInnerJoinOrderWithFrontierExplain(relations, predicates, nil, 0)
 	if err != nil {

@@ -30,7 +30,7 @@ func TestStandardLibraryTableInsertRowsAndReplaceRows(t *testing.T) {
 		},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}

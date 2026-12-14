@@ -33,6 +33,8 @@ func (it *p10625LifecycleIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *p10625LifecycleIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestFillUpJoinFilterCancellationThenCloseReleasesBothSources(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()

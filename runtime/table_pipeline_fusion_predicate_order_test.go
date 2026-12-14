@@ -33,7 +33,21 @@ func TestFusedFilterProjectDistinctPreservesPredicateStageOrder(t *testing.T) {
 		indexes: []int{0, 0},
 		distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
 	}
-	rows := collectTableIteratorRows(t, iterator)
+	// The iterator closes itself at EOF and Close nils the per-stage counters,
+	// so they must be sampled after each returned row rather than at the end.
+	rows := make([]Value, 0, len(input))
+	var stageIndexes []int
+	for {
+		row, ok, err := iterator.Next(NewEvaluationContext())
+		if err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+		if !ok {
+			break
+		}
+		rows = append(rows, row)
+		stageIndexes = append(stageIndexes[:0], iterator.indexes...)
+	}
 	if got, want := tableRowIDs(t, rows), []string{"2", "4"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("output ids = %v, want %v", got, want)
 	}
@@ -43,8 +57,8 @@ func TestFusedFilterProjectDistinctPreservesPredicateStageOrder(t *testing.T) {
 	if !reflect.DeepEqual(secondSeen, []string{"2", "4"}) {
 		t.Fatalf("second predicate saw %v; it must only see rows accepted by the first predicate", secondSeen)
 	}
-	if iterator.indexes[0] != 4 || iterator.indexes[1] != 2 {
-		t.Fatalf("predicate stage row indexes = %v, want [4 2]", iterator.indexes)
+	if !reflect.DeepEqual(stageIndexes, []int{4, 2}) {
+		t.Fatalf("predicate stage row indexes = %v, want [4 2]", stageIndexes)
 	}
 }
 
@@ -61,19 +75,31 @@ func TestFusedFilterProjectDistinctPredicateErrorUsesStageLocalRowIndex(t *testi
 					}
 					return keep, nil
 	})
+	// The failure path closes the iterator, which clears the per-stage
+	// counters, so sample them as the second predicate is entered.
+	var iterator *filterProjectDistinctTableIterator
+	var stageIndexes []int
 	second := retryTestFunction("second-stage", func(args []Value) (Value, error) {
 		id, _ := args[0].Field("id")
+		if iterator != nil {
+			stageIndexes = append(stageIndexes[:0], iterator.indexes...)
+		}
 		if id.String() == "3" {
 			return Value{}, ErrTypeMismatch
 		}
 		return LogicalValue(true), nil
 	})
-	iterator := &filterProjectDistinctTableIterator{
+	iterator = &filterProjectDistinctTableIterator{
 		inner: &sliceTableIterator{rows: input},
 		names: []string{"id", "keep"},
 		predicates: []Value{first, second},
 		indexes: []int{0, 0},
 		distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
+	}
+	// Source row 2 is accepted and returned; source row 3 then fails inside the
+	// second predicate, which is the failure this test asserts on.
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v, want accepted row 2", ok, err)
 	}
 	_, _, err := iterator.Next(NewEvaluationContext())
 	if err == nil {
@@ -81,8 +107,8 @@ func TestFusedFilterProjectDistinctPredicateErrorUsesStageLocalRowIndex(t *testi
 	}
 	// The second predicate sees only rows accepted by the first stage:
 	// source row 2 is its first input, and source row 3 is its second.
-	if got := iterator.indexes[1]; got != 1 {
-		t.Fatalf("second predicate successful row index = %d, want 1 before failing row", got)
+	if len(stageIndexes) != 2 || stageIndexes[1] != 1 {
+		t.Fatalf("second predicate successful row index = %v, want 1 before failing row", stageIndexes)
 	}
 }
 

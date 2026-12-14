@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
@@ -55,7 +56,7 @@ func (s *TableIncrementalExecutionFileStore) Save(snapshot TableIncrementalExecu
 	if err != nil { return err }
 	defer unlock()
 	current, err := s.loadEnvelopeLocked(snapshot.RunID)
-	if err != nil && !os.IsNotExist(err) { return err }
+	if err != nil && !errors.Is(err, os.ErrNotExist) { return err }
 	revision := uint64(1)
 	if err == nil {
 		if current.Revision == ^uint64(0) { return fmt.Errorf("execution snapshot revision exhausted") }
@@ -74,7 +75,7 @@ func (s *TableIncrementalExecutionFileStore) SaveIfRevision(snapshot TableIncrem
 	if err != nil { return 0, err }
 	defer unlock()
 	current, err := s.loadEnvelopeLocked(snapshot.RunID)
-	if err != nil && !os.IsNotExist(err) { return 0, err }
+	if err != nil && !errors.Is(err, os.ErrNotExist) { return 0, err }
 	actual := uint64(0)
 	if err == nil { actual = current.Revision }
 	if actual != expectedRevision {
@@ -149,7 +150,7 @@ func (s *TableIncrementalExecutionFileStore) loadEnvelopeLocked(runID string) (i
 	if runID == "" { return incrementalExecutionFileEnvelope{}, fmt.Errorf("execution run ID must not be empty") }
 	data, err := os.ReadFile(s.snapshotPath(runID))
 	if err != nil {
-		if os.IsNotExist(err) { return incrementalExecutionFileEnvelope{}, os.ErrNotExist }
+		if errors.Is(err, os.ErrNotExist) { return incrementalExecutionFileEnvelope{}, os.ErrNotExist }
 		return incrementalExecutionFileEnvelope{}, fmt.Errorf("read execution snapshot: %w", err)
 	}
 	if len(data) > maxIncrementalExecutionSnapshotSize {
@@ -291,7 +292,7 @@ func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(
 				// operator inspection rather than discarding someone else's lock.
 			}, nil
 		}
-		if !os.IsExist(err) { return nil, fmt.Errorf("acquire execution checkpoint lock: %w", err) }
+		if !errors.Is(err, os.ErrExist) { return nil, fmt.Errorf("acquire execution checkpoint lock: %w", err) }
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("timed out waiting for execution checkpoint lock for run %q; inspect lock metadata at %q before removing it", runID, lockPath)
 		}
@@ -333,7 +334,7 @@ func (s *TableIncrementalExecutionFileStore) ListRevisions(runID string) ([]uint
 	defer unlock()
 	entries, err := os.ReadDir(s.historyDirectory(runID))
 	if err != nil {
-		if os.IsNotExist(err) { return []uint64{}, nil }
+		if errors.Is(err, os.ErrNotExist) { return []uint64{}, nil }
 		return nil, fmt.Errorf("list historical execution snapshots: %w", err)
 	}
 	revisions := make([]uint64, 0, len(entries))
@@ -374,7 +375,7 @@ func (s *TableIncrementalExecutionFileStore) writeHistoryLocked(runID string, re
 	if existing, err := os.ReadFile(path); err == nil {
 		if bytes.Equal(existing, data) { return nil }
 		return fmt.Errorf("historical checkpoint revision %d already exists with different content", revision)
-	} else if !os.IsNotExist(err) { return fmt.Errorf("inspect historical checkpoint: %w", err) }
+	} else if !errors.Is(err, os.ErrNotExist) { return fmt.Errorf("inspect historical checkpoint: %w", err) }
 	temp, err := os.CreateTemp(directory, ".history-*.tmp")
 	if err != nil { return fmt.Errorf("create historical checkpoint temporary file: %w", err) }
 	tempName := temp.Name()
@@ -534,7 +535,7 @@ func (s *TableIncrementalExecutionFileStore) PruneHistory(runID string, keepLate
 func (s *TableIncrementalExecutionFileStore) listRevisionsLocked(runID string) ([]uint64, error) {
 	entries, err := os.ReadDir(s.historyDirectory(runID))
 	if err != nil {
-		if os.IsNotExist(err) { return []uint64{}, nil }
+		if errors.Is(err, os.ErrNotExist) { return []uint64{}, nil }
 		return nil, fmt.Errorf("list historical execution snapshots: %w", err)
 	}
 	revisions := make([]uint64, 0, len(entries))
@@ -603,7 +604,7 @@ func (s *TableIncrementalExecutionFileStore) InspectRecovery(runID string) (Tabl
 	if data, err := os.ReadFile(lockPath); err == nil {
 		report.LockPresent = true
 		report.LockContents = string(data)
-	} else if !os.IsNotExist(err) { return report, fmt.Errorf("inspect execution checkpoint lock: %w", err) }
+	} else if !errors.Is(err, os.ErrNotExist) { return report, fmt.Errorf("inspect execution checkpoint lock: %w", err) }
 	for _, scope := range []struct {
 		directory string
 		global bool
@@ -614,7 +615,7 @@ func (s *TableIncrementalExecutionFileStore) InspectRecovery(runID string) (Tabl
 		directory := scope.directory
 		entries, err := os.ReadDir(directory)
 		if err != nil {
-			if os.IsNotExist(err) { continue }
+			if errors.Is(err, os.ErrNotExist) { continue }
 			return report, fmt.Errorf("inspect checkpoint temporary files: %w", err)
 		}
 		for _, entry := range entries {
@@ -652,7 +653,7 @@ func (s *TableIncrementalExecutionFileStore) CleanupTemporaryFiles(runID string,
 	for _, directory := range []string{s.historyDirectory(runID)} {
 		entries, err := os.ReadDir(directory)
 		if err != nil {
-			if os.IsNotExist(err) { continue }
+			if errors.Is(err, os.ErrNotExist) { continue }
 			return removed, fmt.Errorf("scan checkpoint temporary files: %w", err)
 		}
 		for _, entry := range entries {
@@ -670,7 +671,7 @@ func (s *TableIncrementalExecutionFileStore) CleanupTemporaryFiles(runID string,
 		}
 	}
 	if len(removed) > 0 {
-		if err := syncDirectory(s.historyDirectory(runID)); err != nil && !os.IsNotExist(err) { return removed, err }
+		if err := syncDirectory(s.historyDirectory(runID)); err != nil && !errors.Is(err, os.ErrNotExist) { return removed, err }
 	}
 	sort.Strings(removed)
 	return removed, nil

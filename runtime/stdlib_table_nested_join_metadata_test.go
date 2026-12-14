@@ -36,9 +36,8 @@ func TestMetadataScopeAcrossNestedJoinUnmatchedAndDuplicateRows(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, evalWithStandardLibrary(t, test.source)); rendered != test.want {
+				t.Fatalf("result = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -74,9 +73,8 @@ func TestMetadataScopeAcrossNestedJoinCompositeKeys(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, evalWithStandardLibrary(t, test.source)); rendered != test.want {
+				t.Fatalf("result = %s, want %s", rendered, test.want)
 			}
 		})
 	}
@@ -107,9 +105,8 @@ func TestMetadataScopeAcrossNestedJoinCustomComparers(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := evalWithStandardLibrary(t, test.source)
-			if got.String() != test.want {
-				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			if rendered := materializedDiagnostic(t, evalWithStandardLibrary(t, test.source)); rendered != test.want {
+				t.Fatalf("result = %s, want %s", rendered, test.want)
 			}
 		})
 	}

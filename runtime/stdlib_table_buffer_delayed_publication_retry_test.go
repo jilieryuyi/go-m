@@ -28,6 +28,8 @@ func (it *delayedBufferCancelAtEOFAfterRowsIterator) Close() error {
 	return nil
 }
 
+func (it *delayedBufferCancelAtEOFAfterRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 // A consumer can be canceled more than once after the shared snapshot has
 // already been published. Neither cancellation may discard the snapshot or
 // advance the consumer's snapshot cursor.

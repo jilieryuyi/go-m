@@ -402,6 +402,13 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			} else {
 				return left
 			}
+		case token.Dot:
+			// The lexer folds dotted regular identifiers into a single token,
+			// so a surviving dot is the member selector of M source such as
+			// `Table.First(table).id`.
+			p.advance()
+			field := p.parseGeneralizedIdentifier("expected field name after '.' in member selector")
+			left = &ast.FieldAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: field.GetSpan().End}}, Target: left, Field: field}
 		case token.LeftBracket:
 			if p.peekToken(1).Kind == token.LeftBracket {
 				p.advance()
@@ -849,11 +856,21 @@ func (p *Parser) parsePrimaryType() ast.TypeExpr {
 		return &ast.TypeFromExpression{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Expression: expr}
 	}
 	if p.isIdentifierWord(t, "table") {
+		// `table` on its own is the primitive; only a following record type
+		// body makes it the table type production.
+		if p.peekToken(1).Kind != token.LeftBracket {
+			return p.parsePrimitiveType()
+		}
 		start := p.advance()
 		row := p.parseRecordType(true)
 		return &ast.TableType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: row.GetSpan().End}}, Row: row}
 	}
 	if p.isIdentifierWord(t, "function") {
+		// Likewise a bare `function` is the primitive type; a parameter list
+		// is what turns it into the function type production.
+		if p.peekToken(1).Kind != token.LeftParen {
+			return p.parsePrimitiveType()
+		}
 		return p.parseFunctionType()
 	}
 	return p.parsePrimitiveType()

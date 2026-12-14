@@ -22,3 +22,16 @@ func requireUnlinkWithOpenHandle(t *testing.T) {
 		t.Skip("host refuses to unlink a path with an open handle")
 	}
 }
+
+// requireCrossInstanceWriterGate skips tests that depend on two repository
+// instances excluding each other through the resource-recovery WAL writer
+// lifecycle gate. Only the Linux build implements that gate with flock; the
+// fallback build returns an unconditional no-op, so independent instances
+// cannot serialize and the assertions describe behavior the host does not
+// provide.
+func requireCrossInstanceWriterGate(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("cross-instance writer lifecycle gate is only implemented on Linux")
+	}
+}

@@ -24,11 +24,13 @@ func (it *compositionCloseIterator) Close() error {
 	return err
 }
 
+func (it *compositionCloseIterator) tableIteratorCleanupPending() bool { return false }
+
 
 func TestStandardLibraryReverseRowsThenRemoveRowsComposition(t *testing.T) {
 	source := `Table.ToRecords(Table.RemoveRows(Table.ReverseRows(Table.FromRecords({[id = 1], [id = 2], [id = 3], [id = 4], [id = 5]})), 1, 2))`
 	want := `{[id = 5], [id = 2], [id = 1]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("ReverseRows then RemoveRows = %s, want %s", got, want)
 	}
 }
@@ -36,7 +38,7 @@ func TestStandardLibraryReverseRowsThenRemoveRowsComposition(t *testing.T) {
 func TestStandardLibraryRemoveRowsThenReverseRowsComposition(t *testing.T) {
 	source := `Table.ToRecords(Table.ReverseRows(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2], [id = 3], [id = 4], [id = 5]}), 1, 2)))`
 	want := `{[id = 5], [id = 4], [id = 1]}`
-	if got := evalWithStandardLibrary(t, source).String(); got != want {
+	if got := evalToString(t, source); got != want {
 		t.Fatalf("RemoveRows then ReverseRows = %s, want %s", got, want)
 	}
 }

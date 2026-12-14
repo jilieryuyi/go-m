@@ -62,17 +62,22 @@ func TestExpandTableColumnUsesNestedRowOptionalityAtRuntime(t *testing.T) {
 
 func TestExpandTableColumnRejectsMissingRequiredNestedField(t *testing.T) {
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
-	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
-		{Name: "required", Type: textType},
-	}}
-	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
-	nested, err := NewTable([]TableColumn{{Name: "required", TypeName: "text", Type: &textType}}, []Value{
-		mustRecord(t, RecordField{Name: "other", Value: TextValue("wrong")}),
+	// The nested table is built lazily because the strict constructor rejects
+	// an unknown row field before expansion can observe it. The physical row
+	// deliberately omits the requested "required" field.
+	nestedIterator := &expandTableSingleRowIterator{
+		row: mustRecord(t, RecordField{Name: "other", Value: TextValue("wrong")}),
+	}
+	nested, err := NewLazyTable([]TableColumn{{Name: "other", TypeName: "text", Type: &textType}}, func() (TableRowIterator, error) {
+		return nestedIterator, nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := NewTable([]TableColumn{{Name: "nested", TypeName: nestedType.String(), Type: &nestedType}}, []Value{
+	// The outer column is deliberately untyped: a declared table<record{...}>
+	// type would be rejected by the strict constructor before Expand runs, and
+	// the missing-required-field rejection is what this test covers.
+	source, err := NewTable([]TableColumn{{Name: "nested"}}, []Value{
 		mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)}),
 	})
 	if err != nil {
@@ -177,7 +182,7 @@ func TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn(t *testing.T) {
 	}, []Value{
 		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"nested", Value:TableValue(nested)}),
 		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}, RecordField{Name:"nested", Value:NullValue()}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
 	})
 	if err != nil { t.Fatal(err) }
 	value, err := tableExpandTableColumn([]Value{
@@ -197,8 +202,11 @@ func TestExpandTableColumnStillRejectsMissingRequiredNestedColumn(t *testing.T) 
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
 	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name:"value", Type:textType}}}
 	nestedType := semantic.Type{Kind: semantic.TypeTable, Row:&rowType}
-	source, err := NewTable([]TableColumn{{Name:"nested", Type:&nestedType}}, []Value{
-		mustRecord(t),
+	// The strict constructor rejects a row that omits the required column, so
+	// the source is lazy: materialization is what observes the omission.
+	sourceIterator := &expandTableSingleRowIterator{row: mustRecord(t)}
+	source, err := NewLazyTable([]TableColumn{{Name:"nested", Type:&nestedType}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
 	})
 	if err != nil { t.Fatal(err) }
 	value, err := tableExpandTableColumn([]Value{
@@ -213,18 +221,13 @@ func TestExpandTableColumnStillRejectsMissingRequiredNestedColumn(t *testing.T) 
 
 func TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators(t *testing.T) {
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
-	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
-		{Name: "required", Type: textType},
-	}}
-	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
-
-	// The physical nested row intentionally omits a field that its declared
-	// schema marks as required. Expansion must fail and release both cursors.
+	// The physical nested row intentionally omits the requested "required"
+	// field. Expansion must fail and release both cursors.
 	nestedIterator := &expandTableSingleRowIterator{
 		row: mustRecord(t, RecordField{Name: "other", Value: TextValue("wrong")}),
 	}
 	nested, err := NewLazyTable([]TableColumn{
-		{Name: "required", TypeName: textType.String(), Type: &textType},
+		{Name: "other", TypeName: textType.String(), Type: &textType},
 	}, func() (TableRowIterator, error) {
 		return nestedIterator, nil
 	})
@@ -235,7 +238,7 @@ func TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators(t *testi
 		row: mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)}),
 	}
 	outer, err := NewLazyTable([]TableColumn{
-		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType},
+		{Name: "nested"},
 	}, func() (TableRowIterator, error) {
 		return outerIterator, nil
 	})

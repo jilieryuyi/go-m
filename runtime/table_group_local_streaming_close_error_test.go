@@ -25,6 +25,8 @@ func (it *p8203GroupCloseSource) Close() error {
 	return it.closeErr
 }
 
+func (it *p8203GroupCloseSource) tableIteratorCleanupPending() bool { return false }
+
 func TestLocalStreamingGroupCachesEOFCloseFailure(t *testing.T) {
 	closeFailure := errors.New("local group source close failed")
 	source := &p8203GroupCloseSource{

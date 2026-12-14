@@ -74,3 +74,5 @@ func (it *p10886TransformRowsSource) Close() error {
 	*it.closes++
 	return nil
 }
+
+func (it *p10886TransformRowsSource) tableIteratorCleanupPending() bool { return false }

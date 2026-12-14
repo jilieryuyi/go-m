@@ -36,6 +36,8 @@ func (it *distinctNestedTableCancelIterator) Close() error {
 	return nil
 }
 
+func (it *distinctNestedTableCancelIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestDistinctNestedLazyTableEqualityResumesAfterCancellation(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(7)})
 	host, cancel := context.WithCancel(context.Background())

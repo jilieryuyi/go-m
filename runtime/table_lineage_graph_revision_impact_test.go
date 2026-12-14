@@ -9,7 +9,7 @@ func TestBuildTableLineageGraphRevisionImpactCoalescesTransitions(t *testing.T) 
 	graph0 := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out_a", NodeID: "root_a"}},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "a"},
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
 			{ID: "source_a0", PlanNodeID: "s0", Operation: "Source", Column: "a0", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{{From: "root_a", To: "source_a0"}},
@@ -20,8 +20,8 @@ func TestBuildTableLineageGraphRevisionImpactCoalescesTransitions(t *testing.T) 
 			{OutputName: "out_b", NodeID: "root_b"},
 		},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "a"},
-			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "b"},
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
+			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "out_b"},
 			{ID: "source_a1", PlanNodeID: "s1", Operation: "Source", Column: "a1", Terminal: true},
 			{ID: "source_b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true},
 		},
@@ -33,7 +33,7 @@ func TestBuildTableLineageGraphRevisionImpactCoalescesTransitions(t *testing.T) 
 	graph2 := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out_b", NodeID: "root_b"}},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "b"},
+			{ID: "root_b", PlanNodeID: "p1", Operation: "Project", Column: "out_b"},
 			{ID: "source_b2", PlanNodeID: "s3", Operation: "Source", Column: "b2", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{{From: "root_b", To: "source_b2"}},

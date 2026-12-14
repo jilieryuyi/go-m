@@ -85,6 +85,8 @@ func (it *cancelAfterFirstJoinRowIterator) Next(*EvaluationContext) (Value, bool
 }
 func (it *cancelAfterFirstJoinRowIterator) Close() error { return nil }
 
+func (it *cancelAfterFirstJoinRowIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestStreamJoinHonorsCancellationDuringBuildMaterialization(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name:"id"}},
 		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
@@ -120,6 +122,79 @@ func TestStreamJoinHonorsCancellationBeforeBuildInitialization(t *testing.T) {
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v; want context.Canceled", err) }
 }
 
+// joinOwnedBuildBytes reports the retained build-side state that
+// EstimateJoinBuildMemory models. The caller's EvaluationContext additionally
+// carries the build-table materialization and the published output rows, so
+// comparing BudgetBytes against BytesConsumed would equate two quantities the
+// estimate deliberately treats as different.
+func joinOwnedBuildBytes(t *testing.T, iterator TableRowIterator) int64 {
+	t.Helper()
+	return streamJoinOwnedBuildBytes(streamJoinIteratorForTest(t, iterator))
+}
+
+func streamJoinOwnedBuildBytes(stream *streamJoinIterator) int64 {
+	var owned int64
+	if stream.indexReservation != nil { owned += stream.indexReservation.Bytes() }
+	if stream.matchTrackingReservation != nil { owned += stream.matchTrackingReservation.Bytes() }
+	return owned
+}
+
+// joinOwnedRetainedBytes reports every reservation the join can refund on
+// Close, including the build snapshot and an unpublished output row. Published
+// output rows are detached to the caller and are therefore excluded.
+func joinOwnedRetainedBytes(t *testing.T, iterator TableRowIterator) int64 {
+	t.Helper()
+	return streamJoinOwnedRetainedBytes(streamJoinIteratorForTest(t, iterator))
+}
+
+func streamJoinOwnedRetainedBytes(stream *streamJoinIterator) int64 {
+	var owned int64
+	for _, reservation := range []*retainedByteReservation{
+		stream.indexReservation,
+		stream.matchTrackingReservation,
+		stream.materializedRightReservation,
+		stream.outputReservation,
+		stream.fallbackLeftKeyValuesReservation,
+	} {
+		if reservation != nil { owned += reservation.Bytes() }
+	}
+	return owned
+}
+
+// streamJoinIteratorForTest unwraps the validating iterator chain that
+// JoinLazy installs in front of the streaming join.
+func streamJoinIteratorForTest(t *testing.T, iterator TableRowIterator) *streamJoinIterator {
+	t.Helper()
+	for {
+		switch current := iterator.(type) {
+		case *validatingTableIterator:
+			iterator = current.inner
+		case *streamJoinIterator:
+			return current
+		default:
+			t.Fatalf("join iterator chain reaches %T, want *streamJoinIterator", iterator)
+			return nil
+		}
+	}
+}
+
+// requireJoinCloseRefund checks that Close returned exactly the bytes this join
+// still owned. Rows already handed to the caller stay charged, so the residual
+// context balance is not expected to reach zero.
+func requireJoinCloseRefund(t *testing.T, ctx *EvaluationContext, iterator TableRowIterator) {
+	t.Helper()
+	stream := streamJoinIteratorForTest(t, iterator)
+	owned := streamJoinOwnedRetainedBytes(stream)
+	before := ctx.BytesConsumed()
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := streamJoinOwnedRetainedBytes(stream); got != 0 {
+		t.Fatalf("Close retained %d join-owned bytes, want every reservation released", got)
+	}
+	if got, want := ctx.BytesConsumed(), before-owned; got != want {
+		t.Fatalf("bytes after Close = %d, want %d (Close must refund all %d join-owned bytes)", got, want, owned)
+	}
+}
+
 func TestEstimateJoinBuildMemoryMatchesRuntimeBudgetCharges(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name:"id"}},
 		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
@@ -136,8 +211,8 @@ func TestEstimateJoinBuildMemoryMatchesRuntimeBudgetCharges(t *testing.T) {
 	defer iterator.Close()
 	ctx := NewEvaluationContext()
 	if _, _, err := iterator.Next(ctx); err != nil { t.Fatal(err) }
-	if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
-		t.Fatalf("runtime charged %d bytes; estimate of budget-accounted state is %d (total estimate %+v)", got, estimate.BudgetBytes(), estimate)
+	if got := joinOwnedBuildBytes(t, iterator); got != estimate.BudgetBytes() {
+		t.Fatalf("runtime charged %d build bytes; estimate of budget-accounted state is %d (total estimate %+v)", got, estimate.BudgetBytes(), estimate)
 	}
 }
 
@@ -228,8 +303,8 @@ func TestEstimateJoinBuildMemoryMatchesRuntimeCapacityCharges(t *testing.T) {
 	defer iterator.Close()
 	ctx := NewEvaluationContext()
 	if _, _, err := iterator.Next(ctx); err != nil { t.Fatal(err) }
-	if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
-		t.Fatalf("runtime charged %d bytes; capacity-aware estimate is %d (estimate=%+v)", got, estimate.BudgetBytes(), estimate)
+	if got := joinOwnedBuildBytes(t, iterator); got != estimate.BudgetBytes() {
+		t.Fatalf("runtime charged %d build bytes; capacity-aware estimate is %d (estimate=%+v)", got, estimate.BudgetBytes(), estimate)
 	}
 }
 
@@ -298,19 +373,21 @@ func TestEstimateJoinBuildMemoryMatchesSemiJoinRuntimeReservations(t *testing.T)
 				t.Fatal(err)
 			}
 			ctx := NewEvaluationContext()
+			// Right Semi Join drains the probe side before its first output, and
+			// probe EOF releases the lookup index. Compare the estimate with the
+			// index this join owns before that release happens.
+			stream := streamJoinIteratorForTest(t, iterator)
+			if err := stream.initialize(ctx); err != nil {
+				t.Fatalf("initialize: %v", err)
+			}
+			if got := streamJoinOwnedBuildBytes(stream); got != estimate.BudgetBytes() {
+				t.Fatalf("runtime retained %d build bytes; estimate is %d: %+v",
+					got, estimate.BudgetBytes(), estimate)
+			}
 			if _, ok, err := iterator.Next(ctx); err != nil || !ok {
 				t.Fatalf("Next = (ok=%v, err=%v), want one semi-join result", ok, err)
 			}
-			if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
-				t.Fatalf("runtime retained %d bytes; estimate is %d: %+v",
-					got, estimate.BudgetBytes(), estimate)
-			}
-			if err := iterator.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if got := ctx.BytesConsumed(); got != 0 {
-				t.Fatalf("bytes after Close = %d, want all Join-owned reservations released", got)
-			}
+			requireJoinCloseRefund(t, ctx, iterator)
 		})
 	}
 }
@@ -343,13 +420,10 @@ func TestJoinBuildMemoryEstimateMatchesRuntimeAcrossSliceGrowthBoundaries(t *tes
 				if _, ok, err := iterator.Next(ctx); err != nil || !ok {
 					t.Fatalf("Next = (ok=%v, err=%v), want a matching row", ok, err)
 				}
-				if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
+				if got := joinOwnedBuildBytes(t, iterator); got != estimate.BudgetBytes() {
 					t.Fatalf("runtime charge=%d, estimate=%d, rows=%d composite=%t estimate details=%+v", got, estimate.BudgetBytes(), rows, composite, estimate)
 				}
-				if err := iterator.Close(); err != nil { t.Fatal(err) }
-				if got := ctx.BytesConsumed(); got != 0 {
-					t.Fatalf("bytes after Close=%d, want 0", got)
-				}
+				requireJoinCloseRefund(t, ctx, iterator)
 			})
 		}
 	}

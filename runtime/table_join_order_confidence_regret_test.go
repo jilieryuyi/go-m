@@ -90,20 +90,22 @@ func TestJoinOrderConfidenceLineageTracksExactFrequencyEvidence(t *testing.T) {
 				KeyFrequencyByValue: make(map[string]map[string]uint64),
 			}
 		}
-		predicates := make([]JoinOrderPredicate, 0, 3)
-		for i := 0; i < 3; i++ {
-			key := fmt.Sprintf("evidence_edge_%d", i)
+		// Every edge must connect the same equality class. Exactness is only
+		// derivable for the join-key distribution itself, so a chain that keeps
+		// changing the join key cannot carry the evidence across steps.
+		const key = "evidence_key"
+		for i := range relations {
 			relations[i].DistinctKeys[key] = 2
-			relations[i+1].DistinctKeys[key] = 2
 			if withExactFrequencies {
-				for _, relationIndex := range []int{i, i + 1} {
-					rows := relations[relationIndex].Rows
-					relations[relationIndex].KeyFrequencyByValue[key] = map[string]uint64{
-						"a": rows / 2,
-						"b": rows - rows/2,
-					}
+				rows := relations[i].Rows
+				relations[i].KeyFrequencyByValue[key] = map[string]uint64{
+					"a": rows / 2,
+					"b": rows - rows/2,
 				}
 			}
+		}
+		predicates := make([]JoinOrderPredicate, 0, 3)
+		for i := 0; i < 3; i++ {
 			predicates = append(predicates, JoinOrderPredicate{
 				LeftRelation: i, RightRelation: i + 1,
 				LeftKey: key, RightKey: key,
@@ -149,36 +151,30 @@ func TestJoinOrderConfidenceLineageTracksPartialFrequencyCoverage(t *testing.T) 
 	relations := []JoinOrderRelation{
 		{
 			Name: "partial_r0", Rows: 100,
-			DistinctKeys: map[string]uint64{"k01": 10},
-			KeyFrequencyByValue: map[string]map[string]uint64{"k01": {"a": 60, "b": 40}},
+			DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"a": 50, "b": 50}},
 		},
 		{
 			Name: "partial_r1", Rows: 120,
-			DistinctKeys: map[string]uint64{"k01": 10, "k12": 8},
-			KeyFrequencyByValue: map[string]map[string]uint64{
-				"k01": {"a": 70, "b": 50},
-				"k12": {"c": 60, "d": 60},
-			},
+			DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"a": 60, "b": 60}},
 		},
 		{
 			Name: "partial_r2", Rows: 140,
-			DistinctKeys: map[string]uint64{"k12": 8, "k23": 7},
-			// k12 covers only 130 of 140 rows and must not be treated as exact.
-			KeyFrequencyByValue: map[string]map[string]uint64{
-				"k12": {"c": 70, "d": 60},
-				"k23": {"e": 70, "f": 70},
-			},
+			DistinctKeys: map[string]uint64{"k": 2},
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"a": 70, "b": 70}},
 		},
 		{
 			Name: "partial_r3", Rows: 160,
-			DistinctKeys: map[string]uint64{"k23": 7},
-			KeyFrequencyByValue: map[string]map[string]uint64{"k23": {"e": 80, "f": 80}},
+			DistinctKeys: map[string]uint64{"k": 2},
+			// k covers only 150 of 160 rows and must not be treated as exact.
+			KeyFrequencyByValue: map[string]map[string]uint64{"k": {"a": 80, "b": 70}},
 		},
 	}
 	predicates := []JoinOrderPredicate{
-		{LeftRelation: 0, RightRelation: 1, LeftKey: "k01", RightKey: "k01"},
-		{LeftRelation: 1, RightRelation: 2, LeftKey: "k12", RightKey: "k12"},
-		{LeftRelation: 2, RightRelation: 3, LeftKey: "k23", RightKey: "k23"},
+		{LeftRelation: 0, RightRelation: 1, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 1, RightRelation: 2, LeftKey: "k", RightKey: "k"},
+		{LeftRelation: 2, RightRelation: 3, LeftKey: "k", RightKey: "k"},
 	}
 
 	plan, err := OptimizeInnerJoinOrder(relations, predicates)

@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -132,7 +133,7 @@ func (s *FileTableIncrementalExecutionActionReceiptStore) SaveActionReceipt(r Ta
 		if decodeErr != nil { return decodeErr }
 		if !reflect.DeepEqual(existing, r) { return fmt.Errorf("recovery action receipt is immutable") }
 		return nil
-	} else if !os.IsNotExist(readErr) { return readErr }
+	} else if !errors.Is(readErr, os.ErrNotExist) { return readErr }
 
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil { return err }
 	file, err := os.CreateTemp(filepath.Dir(path), ".action-receipt-*.tmp")

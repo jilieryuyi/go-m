@@ -21,6 +21,8 @@ func (it *stopFoldingTestIterator) Next(ctx *EvaluationContext) (Value, bool, er
 }
 func (it *stopFoldingTestIterator) Close() error { it.closed++; return nil }
 
+func (it *stopFoldingTestIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableStopFoldingPreservesLazyRowsAndMarksPlan(t *testing.T) {
 	row1, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
 	if err != nil { t.Fatal(err) }

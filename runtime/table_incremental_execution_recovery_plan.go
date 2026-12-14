@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -117,7 +118,7 @@ func (s *TableIncrementalExecutionFileStore) SaveRecoveryPlan(plan TableIncremen
 	if existing, readErr := os.ReadFile(path); readErr == nil {
 		if string(existing) != string(data) { return fmt.Errorf("recovery plan ID already exists with different content") }
 		return nil
-	} else if !os.IsNotExist(readErr) { return fmt.Errorf("read existing recovery plan: %w",readErr) }
+	} else if !errors.Is(readErr, os.ErrNotExist) { return fmt.Errorf("read existing recovery plan: %w",readErr) }
 	if err := os.MkdirAll(s.directory,0700); err != nil { return err }
 	temp, err := os.CreateTemp(s.directory,".recovery-plan-*.tmp")
 	if err != nil { return err }

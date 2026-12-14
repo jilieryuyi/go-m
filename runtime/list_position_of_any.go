@@ -80,8 +80,14 @@ func listPositionOfAnyValue(list, values, occurrence, equationCriteria Value, co
 			}
 		}
 		return listScanMatchingPositions(list, mode, operation, context, func(candidate Value) (bool, error) {
+			// The index holds key-selected values, so the candidate must pass
+			// through the same key selector before lookup.
+			candidateKey, selectErr := listSelectEquationKey(candidate, keySelector, context, operation)
+			if selectErr != nil {
+				return false, selectErr
+			}
 			cursor := 0
-			return index.contains(candidate, context, &cursor)
+			return index.contains(candidateKey, context, &cursor)
 		})
 	}
 

@@ -18,6 +18,8 @@ func (it *panicCloseTableIterator) Close() error {
 	panic("synthetic upstream close panic")
 }
 
+func (it *panicCloseTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableIteratorWrappersCloseUpstreamExactlyOnceAfterPanic(t *testing.T) {
 	tests := []struct {
 		name string

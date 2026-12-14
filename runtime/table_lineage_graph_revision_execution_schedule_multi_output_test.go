@@ -12,8 +12,8 @@ func TestBuildTableLineageGraphRevisionExecutionScheduleSharedCachedDependencyAc
 			{OutputName: "out-b", NodeID: "root-b"},
 		},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root-a", PlanNodeID: "pa", Operation: "Project", Column: "a"},
-			{ID: "root-b", PlanNodeID: "pb", Operation: "Project", Column: "b"},
+			{ID: "root-a", PlanNodeID: "pa", Operation: "Project", Column: "out-a"},
+			{ID: "root-b", PlanNodeID: "pb", Operation: "Project", Column: "out-b"},
 			{ID: "shared", PlanNodeID: "s", Operation: "Transform", Column: "x"},
 			{ID: "cached", PlanNodeID: "c", Operation: "Source", Column: "x", Terminal: true},
 		},
@@ -66,8 +66,8 @@ func TestBuildTableLineageGraphRevisionExecutionScheduleStableAcrossGraphStorage
 			{OutputName: "out-b", NodeID: "root-b"},
 		},
 		Nodes: []ColumnLineageGraphNode{
-			{ID: "root-a", PlanNodeID: "pa", Operation: "Project", Column: "a"},
-			{ID: "root-b", PlanNodeID: "pb", Operation: "Project", Column: "b"},
+			{ID: "root-a", PlanNodeID: "pa", Operation: "Project", Column: "out-a"},
+			{ID: "root-b", PlanNodeID: "pb", Operation: "Project", Column: "out-b"},
 			{ID: "shared", PlanNodeID: "s", Operation: "Transform", Column: "x"},
 			{ID: "left", PlanNodeID: "l", Operation: "Source", Column: "l", Terminal: true},
 			{ID: "right", PlanNodeID: "r", Operation: "Source", Column: "r", Terminal: true},

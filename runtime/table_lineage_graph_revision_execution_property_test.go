@@ -11,7 +11,7 @@ import (
 func generatedLineageDAG(seed int64, nodeCount int) TableLineageGraph {
 	rng := rand.New(rand.NewSource(seed))
 	graph := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: fmt.Sprintf("n%03d", nodeCount-1)}},
+		Roots: []TableLineageRoot{{OutputName: "value", NodeID: fmt.Sprintf("n%03d", nodeCount-1)}},
 		Nodes: make([]ColumnLineageGraphNode, 0, nodeCount),
 	}
 	for i := 0; i < nodeCount; i++ {

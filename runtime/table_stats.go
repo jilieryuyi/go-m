@@ -569,6 +569,12 @@ func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, err
 	it.stats.beginNext()
 	row, ok, err := it.inner.Next(context)
 	it.stats.recordNext(ok, err)
+	if err != nil && isTransientEvaluationError(err) {
+		// Budget, cancellation and deadline failures are retryable: the wrapped
+		// iterator keeps its checkpoint so the caller can resume it with a fresh
+		// context. Closing here would destroy that checkpoint before the retry.
+		return row, ok, err
+	}
 	if err != nil || !ok {
 		// The validating iterator closes itself on every terminal path. Calling
 		// Close again is safe by contract and lets us observe a close failure

@@ -42,6 +42,10 @@ type JoinOrderFrontierCandidateDecision struct {
 	OmittedParentAncestrySteps int `json:"omittedParentAncestrySteps,omitempty"`
 	DominatorAncestry []JoinOrderFrontierCandidateAncestryStep `json:"dominatorAncestry,omitempty"`
 	OmittedDominatorAncestrySteps int `json:"omittedDominatorAncestrySteps,omitempty"`
+	// DominatorRelationOrder is the dominator state's own path. A dominator is a
+	// sibling state in the same subset bucket, so its path generally differs from
+	// RelationOrder and its bounded ancestry cannot be ordered without it.
+	DominatorRelationOrder []int `json:"dominatorRelationOrder,omitempty"`
 }
 
 func joinOrderCandidateLineageDecisionFields(lineage *joinOrderDPLineage) JoinOrderFrontierCandidateDecision {
@@ -170,12 +174,12 @@ func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, pr
 	report := JoinOrderFrontierExplainReport{
 		SchemaVersion: 1, DominancePruningEnabled: len(byStage) == 0,
 		ParetoPrunedCandidates: diagnostics.ParetoPrunedCandidates,
-		RetentionEvents: len(diagnostics.RetentionEvents), CapacityLimitedEvents: diagnostics.CapacityLimitedEvents,
+		RetentionEvents: len(diagnostics.RetentionDecisions), CapacityLimitedEvents: diagnostics.CapacityLimitedEvents,
 		PeakCandidates: diagnostics.PeakCandidates, CandidatesBeforeRetention: diagnostics.CandidatesBeforeRetention,
 		CandidatesAfterRetention: diagnostics.CandidatesAfterRetention,
 		LargestCandidateWorkSpread: diagnostics.LargestCandidateWorkSpread,
 		LargestRetentionBoundaryGap: diagnostics.LargestRetentionBoundaryGap,
-		Decisions: make([]JoinOrderFrontierDecision, len(diagnostics.RetentionEvents)),
+		Decisions: make([]JoinOrderFrontierDecision, len(diagnostics.RetentionDecisions)),
 		CandidateDecisions: candidateDecisions,
 		OmittedCandidateDecisions: diagnostics.OmittedCandidateDecisions,
 		CandidateDecisionLimit: joinOrderFrontierExplainCandidateDecisionLimit,
@@ -201,7 +205,7 @@ func OptimizeInnerJoinOrderWithFrontierExplain(relations []JoinOrderRelation, pr
 			EstimatedWork: node.work,
 		}
 	}
-	for index, event := range diagnostics.RetentionEvents {
+	for index, event := range diagnostics.RetentionDecisions {
 		subset := make([]int, 0, len(relations))
 		for relationIndex := range relations {
 			if event.SubsetMask&(uint16(1)<<relationIndex) != 0 { subset = append(subset, relationIndex) }

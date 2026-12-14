@@ -22,6 +22,8 @@ func (it *terminalFailureSource) Close() error {
 	return it.closeErr
 }
 
+func (it *terminalFailureSource) tableIteratorCleanupPending() bool { return false }
+
 func TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure(t *testing.T) {
 	predicateErr := errors.New("permanent predicate failure")
 	closeErr := errors.New("source close failure")

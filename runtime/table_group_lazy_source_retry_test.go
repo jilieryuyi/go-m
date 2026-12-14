@@ -29,6 +29,8 @@ func (it *p8198GroupSourceIterator) Close() error {
 	return nil
 }
 
+func (it *p8198GroupSourceIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestGroupLazyRetriesTransientSourceFailureWithFreshIterator(t *testing.T) {
 	sourceRow := mustRecord(t, RecordField{Name: "key", Value: TextValue("retry-group")})
 	var sources []*p8198GroupSourceIterator

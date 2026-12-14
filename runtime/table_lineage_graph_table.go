@@ -86,6 +86,11 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 	var visit func(TablePlanNode, string, int, []string) (string, error)
 	visit = func(node TablePlanNode, column string, depth int, requestedPath []string) (string, error) {
 		if depth > options.MaxDepth { return "", fmt.Errorf("lineage trace exceeded maximum depth %d", options.MaxDepth) }
+		// A materialization snapshot re-presents the plan it wrapped: one child
+		// with the identical output schema and the wrapped lineage copied
+		// verbatim. Hop through it so the copied source indexes are resolved
+		// against the node that actually produced them.
+		if target, transparent := lineageTransparentChild(node); transparent { return visit(target, column, depth+1, requestedPath) }
 		if !containsPlanColumn(node.OutputColumns, column) { return "", fmt.Errorf("column %q is absent from plan node %s (%s)", column, node.ID, node.Operation) }
 		id := node.ID + "::" + column
 		// The same nested-table column may be traversed through different
@@ -108,12 +113,23 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			result.Nodes[nodeIndex].Terminal = true
 			return id, nil
 		}
+		// A rejected dependency is recorded on the node rather than returned:
+		// identity operators copy upstream mappings verbatim, so one column may
+		// name a source its input no longer exposes while every other column of
+		// the same node still resolves. Failing the whole trace would discard
+		// the provenance that survives.
+		markUnresolved := func() {
+			if result.Nodes[nodeIndex].Unresolved { return }
+			result.Nodes[nodeIndex].Unresolved = true
+		}
 		addEdge := func(inputIndex int, sourceColumn string, sourcePath, childPath []string) error {
-			if inputIndex < 0 || inputIndex >= len(node.Children) { return fmt.Errorf("invalid source input %d for column %q at plan node %s", inputIndex, column, node.ID) }
+			if inputIndex < 0 || inputIndex >= len(node.Children) { markUnresolved(); return nil }
 			child := node.Children[inputIndex]
-			if !containsPlanColumn(child.OutputColumns, sourceColumn) { return fmt.Errorf("source column %q is absent from input %d at plan node %s", sourceColumn, inputIndex, node.ID) }
-			to, err := visit(child, sourceColumn, depth+1, childPath)
-			if err != nil { return err }
+			if !containsPlanColumn(child.OutputColumns, sourceColumn) { markUnresolved(); return nil }
+			// Resolve the input vertex identity before recursing so edges are
+			// recorded top-down: a consumer is listed before its producers.
+			to := lineageResolvedPlanNode(child).ID + "::" + sourceColumn
+			if len(childPath) > 0 { to += "::path::" + fmt.Sprintf("%q", childPath) }
 			if len(sourcePath) > 0 && len(result.Nodes[nodeIndex].SourcePath) == 0 { result.Nodes[nodeIndex].SourcePath = append([]string(nil), sourcePath...) }
 			key := fmt.Sprintf("%s\x00%s\x00%d\x00%q", id, to, inputIndex, sourcePath)
 			references := make([]ColumnDependencyReference, 0)
@@ -129,7 +145,17 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 					SourcePath:append([]string(nil), sourcePath...), References:references,
 				})
 			}
+			if _, err := visit(child, sourceColumn, depth+1, childPath); err != nil { return err }
 			return nil
+		}
+		if mapping != nil && !lineageMappingResolvesInChildren(node, *mapping) {
+			// Identity operators copy upstream provenance verbatim, so a mapping
+			// can name a source its input no longer exposes under that name.
+			// Follow the input column that carries the same provenance.
+			if inputIndex, sourceColumn, ok := lineageAliasInput(node, *mapping); ok {
+				if err := addEdge(inputIndex, sourceColumn, lineageMappingSourcePath(*mapping), requestedPath); err != nil { return "", err }
+				return id, nil
+			}
 		}
 		if mapping != nil && len(mapping.Sources) > 0 {
 			sources := mapping.Sources
@@ -212,69 +238,35 @@ func (g *TableLineageGraph) UnmarshalJSON(data []byte) error {
 	var decoded plain
 	if err := json.Unmarshal(data, &decoded); err != nil { return err }
 	result := TableLineageGraph(decoded)
+	// JSON has no way to distinguish an empty slice from an absent one, so a
+	// round trip would otherwise turn a built-but-empty reference list into nil
+	// and make the decoded graph differ from the one that was encoded.
+	for i := range result.Edges {
+		if result.Edges[i].References == nil { result.Edges[i].References = []ColumnDependencyReference{} }
+	}
 	if err := result.Validate(); err != nil { return err }
 	*g = result
 	return nil
 }
 
+// Validate reports whether the graph is a complete, mutually consistent lineage
+// result: every node is reachable from a declared root and each root names the
+// column it was traced for. Index construction accepts the weaker structural
+// contract because patches legitimately append orphan nodes and re-point roots.
 func (g TableLineageGraph) Validate() error {
-	nodes := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
-	for _, node := range g.Nodes {
-		if node.ID == "" {
-			return fmt.Errorf("table lineage graph contains a node with an empty ID")
-		}
-		if _, exists := nodes[node.ID]; exists {
-			return fmt.Errorf("table lineage graph contains duplicate node %q", node.ID)
-		}
-		nodes[node.ID] = node
-	}
-	roots := make(map[string]bool, len(g.Roots))
-	reachable := make(map[string]bool, len(g.Nodes))
-	adjacency := make(map[string][]string, len(g.Edges))
+	adjacency, err := g.validateStructure()
+	if err != nil { return err }
+	if err := g.validateStoppingStates(); err != nil { return err }
 	for _, root := range g.Roots {
-		if root.OutputName == "" || root.NodeID == "" {
-			return fmt.Errorf("table lineage graph contains an empty root")
-		}
-		if roots[root.OutputName] {
-			return fmt.Errorf("table lineage graph contains duplicate output %q", root.OutputName)
-		}
-		node, exists := nodes[root.NodeID]
-		if !exists {
-			return fmt.Errorf("table lineage root %q references unknown node %q", root.OutputName, root.NodeID)
-		}
-		if node.Column != root.OutputName {
-			return fmt.Errorf("table lineage root %q points to column %q at node %q", root.OutputName, node.Column, root.NodeID)
-		}
-		roots[root.OutputName] = true
-	}
-	// Terminal and unresolved nodes represent distinct stopping conditions.
-	// Neither may advertise outgoing dependencies; a node cannot be both.
-	outgoing := make(map[string]int, len(g.Nodes))
-	for _, edge := range g.Edges { outgoing[edge.From]++ }
-	for _, node := range g.Nodes {
-		if node.Terminal && node.Unresolved {
-			return fmt.Errorf("table lineage graph node %q cannot be both terminal and unresolved", node.ID)
-		}
-		if (node.Terminal || node.Unresolved) && outgoing[node.ID] > 0 {
-			state := "terminal"
-			if node.Unresolved { state = "unresolved" }
-			return fmt.Errorf("table lineage graph %s node %q has outgoing dependencies", state, node.ID)
-		}
-	}
-	for _, edge := range g.Edges {
-		for _, segment := range edge.SourcePath {
-			if segment == "" {
-				return fmt.Errorf("table lineage edge %q -> %q contains an empty source-path segment", edge.From, edge.To)
+		for _, node := range g.Nodes {
+			if node.ID != root.NodeID { continue }
+			if node.Column != root.OutputName {
+				return fmt.Errorf("table lineage root %q points to column %q at node %q", root.OutputName, node.Column, root.NodeID)
 			}
+			break
 		}
-		if edge.SourceInputIndex < 0 {
-			return fmt.Errorf("table lineage edge %q -> %q has negative source input index %d", edge.From, edge.To, edge.SourceInputIndex)
-		}
-		adjacency[edge.From] = append(adjacency[edge.From], edge.To)
 	}
-	if err := (ColumnLineageGraph{Nodes:g.Nodes, Edges:g.Edges}).Validate(); err != nil {
-		return err
-	}
+	reachable := make(map[string]bool, len(g.Nodes))
 	queue := make([]string, 0, len(g.Roots))
 	for _, root := range g.Roots {
 		if !reachable[root.NodeID] {
@@ -295,6 +287,71 @@ func (g TableLineageGraph) Validate() error {
 	for _, node := range g.Nodes {
 		if !reachable[node.ID] {
 			return fmt.Errorf("table lineage graph contains unreachable node %q", node.ID)
+		}
+	}
+	return nil
+}
+
+// validateStructure checks referential and state integrity without requiring
+// the graph to be complete. It returns the adjacency map it derived.
+func (g TableLineageGraph) validateStructure() (map[string][]string, error) {
+	nodes := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
+	for _, node := range g.Nodes {
+		if node.ID == "" {
+			return nil, fmt.Errorf("table lineage graph contains a node with an empty ID")
+		}
+		if _, exists := nodes[node.ID]; exists {
+			return nil, fmt.Errorf("table lineage graph contains duplicate node %q", node.ID)
+		}
+		nodes[node.ID] = node
+	}
+	roots := make(map[string]bool, len(g.Roots))
+	adjacency := make(map[string][]string, len(g.Edges))
+	for _, root := range g.Roots {
+		if root.OutputName == "" || root.NodeID == "" {
+			return nil, fmt.Errorf("table lineage graph contains an empty root")
+		}
+		if roots[root.OutputName] {
+			return nil, fmt.Errorf("table lineage graph contains duplicate output %q", root.OutputName)
+		}
+		if _, exists := nodes[root.NodeID]; !exists {
+			return nil, fmt.Errorf("table lineage root %q references unknown node %q", root.OutputName, root.NodeID)
+		}
+		roots[root.OutputName] = true
+	}
+	for _, edge := range g.Edges {
+		for _, segment := range edge.SourcePath {
+			if segment == "" {
+				return nil, fmt.Errorf("table lineage edge %q -> %q contains an empty source-path segment", edge.From, edge.To)
+			}
+		}
+		if edge.SourceInputIndex < 0 {
+			return nil, fmt.Errorf("table lineage edge %q -> %q has negative source input index %d", edge.From, edge.To, edge.SourceInputIndex)
+		}
+		adjacency[edge.From] = append(adjacency[edge.From], edge.To)
+	}
+	if err := (ColumnLineageGraph{Nodes:g.Nodes, Edges:g.Edges}).Validate(); err != nil {
+		return nil, err
+	}
+	return adjacency, nil
+}
+
+// validateStoppingStates enforces the terminal/unresolved invariants, which
+// only a complete lineage result can satisfy: an incrementally patched graph
+// carries edges that still point at nodes a later patch has not updated yet.
+func (g TableLineageGraph) validateStoppingStates() error {
+	// Terminal and unresolved nodes represent distinct stopping conditions.
+	// Neither may advertise outgoing dependencies; a node cannot be both.
+	outgoing := make(map[string]int, len(g.Nodes))
+	for _, edge := range g.Edges { outgoing[edge.From]++ }
+	for _, node := range g.Nodes {
+		if node.Terminal && node.Unresolved {
+			return fmt.Errorf("table lineage graph node %q cannot be both terminal and unresolved", node.ID)
+		}
+		if (node.Terminal || node.Unresolved) && outgoing[node.ID] > 0 {
+			state := "terminal"
+			if node.Unresolved { state = "unresolved" }
+			return fmt.Errorf("table lineage graph %s node %q has outgoing dependencies", state, node.ID)
 		}
 	}
 	return nil
@@ -508,7 +565,14 @@ func buildTableColumnDependencyRowsWithGraphIndex(
 	graph tableColumnDependencyGraphIndex,
 	workspace *tableColumnDependencyWorkspace,
 ) []TableColumnDependency {
-	return appendTableColumnDependencyRowsWithGraphIndex(nil, roots, graph, workspace)
+	// The result is a per-output matrix: callers compare it with a freshly
+	// rebuilt index, so an empty selection must be an empty slice rather than a
+	// nil slice that would only be distinguishable by reflection.
+	rows := appendTableColumnDependencyRowsWithGraphIndex(nil, roots, graph, workspace)
+	if rows == nil {
+		return []TableColumnDependency{}
+	}
+	return rows
 }
 
 // appendTableColumnDependencyRowsWithGraphIndex appends one row per root to dst.
@@ -707,11 +771,15 @@ func (g TableLineageGraph) OutputsDependingOnSource(planNodeID, sourceName strin
 func (t *Table) ExplainWithLineage() (string, error) {
 	if t == nil { return "", fmt.Errorf("cannot explain lineage for a nil table") }
 	graph, err := t.TraceTableLineageGraph(); if err != nil { return "", err }
+	rootIDs := make(map[string]string, len(graph.Roots))
+	for _, root := range graph.Roots { rootIDs[root.OutputName] = root.NodeID }
 	var b strings.Builder
 	b.WriteString(t.Explain()); b.WriteString("\nField lineage:")
 	for _, row := range graph.DependencyMatrix() {
 		b.WriteString("\n  "); b.WriteString(row.OutputName); b.WriteString(" <- ")
-		if len(row.SourceReferences) > 0 {
+		// A root that is also its own terminal source is an identity, so it
+		// reads better as a plain column than as a qualified self-reference.
+		if len(row.SourceReferences) > 0 && !tableLineageRowIsSelfIdentity(row, rootIDs[row.OutputName]) {
 			for i, source := range row.SourceReferences {
 				if i > 0 { b.WriteString(", ") }
 				b.WriteString(source.Operation); b.WriteString("[")
@@ -726,4 +794,14 @@ func (t *Table) ExplainWithLineage() (string, error) {
 		if row.Unresolved { b.WriteString(" [unresolved dependencies]") }
 	}
 	return b.String(), nil
+}
+
+// tableLineageRowIsSelfIdentity reports whether every recorded dependency of a
+// row terminates at the row's own root node.
+func tableLineageRowIsSelfIdentity(row TableColumnDependency, rootNodeID string) bool {
+	if rootNodeID == "" { return false }
+	for _, source := range row.SourceReferences {
+		if source.NodeID != rootNodeID { return false }
+	}
+	return true
 }

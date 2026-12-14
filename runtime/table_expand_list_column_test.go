@@ -11,7 +11,7 @@ import (
 
 func TestStandardLibraryTableExpandListColumn(t *testing.T) {
 	source := `Table.ToRows(Table.ExpandListColumn(Table.FromRecords({[id=1, tags={"a", "b"}], [id=2, tags={}], [id=3, tags=null]}), "tags"))`
-	got := evalWithStandardLibrary(t, source).String()
+	got := evalToString(t, source)
 	want := `{{1, "a"}, {1, "b"}, {3, null}}`
 	if got != want { t.Fatalf("Table.ExpandListColumn = %s, want %s", got, want) }
 }

@@ -18,12 +18,12 @@ func TestBuildJoinOrderExecutionStepsFollowsOptimizerOrder(t *testing.T) {
 		t.Fatalf("steps = %d, want 2", len(steps))
 	}
 	if steps[0].Ordinal != 1 || steps[0].RelationIndex != 1 ||
-		len(steps[0].PredicateIndexes) != 1 || steps[0].PredicateIndexes[0] != 0 {
+		len(steps[0].PredicateIndexes) != 1 || steps[0].PredicateIndexes[0] != 1 {
 		t.Fatalf("unexpected first step: %+v", steps[0])
 	}
 	if steps[1].Ordinal != 2 || steps[1].RelationIndex != 0 ||
 		len(steps[1].PredicateIndexes) != 2 ||
-		steps[1].PredicateIndexes[0] != 1 || steps[1].PredicateIndexes[1] != 2 {
+		steps[1].PredicateIndexes[0] != 0 || steps[1].PredicateIndexes[1] != 2 {
 		t.Fatalf("unexpected second step: %+v", steps[1])
 	}
 }

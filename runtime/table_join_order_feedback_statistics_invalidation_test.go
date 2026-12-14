@@ -34,19 +34,33 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fingerprint, err := joinOrderStageFingerprint(baseRelations, predicates, initial.RelationOrder)
-	if err != nil {
-		t.Fatal(err)
+	// Join stage fingerprints are order-sensitive, so one fingerprint only
+	// covers the order that produced it. Fingerprint both legal two-relation
+	// orders here; otherwise the optimizer can satisfy the optimizer's cost
+	// search with the un-fingerprinted order and the "feedback applied" case
+	// would never apply any feedback at all.
+	var fingerprints []string
+	for _, order := range [][]int{{0, 1}, {1, 0}} {
+		ordered, orderErr := joinOrderStageFingerprints(baseRelations, predicates, order)
+		if orderErr != nil {
+			t.Fatal(orderErr)
+		}
+		fingerprints = append(fingerprints, ordered...)
 	}
-	feedback := []JoinOrderStageFeedback{{
-		StageFingerprint: fingerprint,
-		SampleCount: 5,
-		ObservedRows: 900,
-		WeightPercent: 100,
-		ObservedAt: now,
-	}}
-	accuracy := map[string]JoinOrderStageAccuracy{
-		fingerprint: {SampleCount: 5, MeanAbsoluteErrorPercent: 0},
+	if len(fingerprints) != 2 {
+		t.Fatalf("expected one stage fingerprint per candidate order, got %d", len(fingerprints))
+	}
+	feedback := make([]JoinOrderStageFeedback, 0, len(fingerprints))
+	accuracy := make(map[string]JoinOrderStageAccuracy, len(fingerprints))
+	for _, fingerprint := range fingerprints {
+		feedback = append(feedback, JoinOrderStageFeedback{
+			StageFingerprint: fingerprint,
+			SampleCount:      5,
+			ObservedRows:     900,
+			WeightPercent:    100,
+			ObservedAt:       now,
+		})
+		accuracy[fingerprint] = JoinOrderStageAccuracy{SampleCount: 5, MeanAbsoluteErrorPercent: 0}
 	}
 	freshness := JoinOrderStageFeedbackPolicy{Now: now, MaxAge: time.Hour}
 	policy := JoinOrderAdaptiveFeedbackPolicy{
@@ -90,7 +104,7 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if changedFingerprint == fingerprint {
+			if known := joinOrderStageFingerprintSet(fingerprints); known[changedFingerprint] {
 				t.Fatal("statistics mutation did not change the stage fingerprint")
 			}
 
@@ -100,7 +114,7 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.UsedHeuristic {
+			if got.FeedbackApplied {
 				t.Fatal("feedback from the previous statistics snapshot was applied")
 			}
 			for stage, evidence := range got.CardinalityEvidenceAfterStep {
@@ -124,7 +138,7 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.UsedHeuristic {
+		if got.FeedbackApplied {
 			t.Fatal("expired execution feedback was applied")
 		}
 		for stage, evidence := range got.CardinalityEvidenceAfterStep {
@@ -159,9 +173,9 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got.UsedHeuristic != generation.wantApply {
+				if got.FeedbackApplied != generation.wantApply {
 					t.Fatalf("feedback applied = %t, want %t for generation %s",
-						got.UsedHeuristic, generation.wantApply, generation.name)
+						got.FeedbackApplied, generation.wantApply, generation.name)
 				}
 				for stage, evidence := range got.CardinalityEvidenceAfterStep {
 					adjusted := evidence == JoinCardinalityEvidenceFeedbackAdjusted
@@ -173,6 +187,13 @@ func TestAdaptiveJoinFeedbackIsInvalidatedByStatisticsChanges(t *testing.T) {
 			})
 		}
 	})
+}
+
+// joinOrderStageFingerprintSet indexes stage fingerprints for membership tests.
+func joinOrderStageFingerprintSet(fingerprints []string) map[string]bool {
+	set := make(map[string]bool, len(fingerprints))
+	for _, fingerprint := range fingerprints { set[fingerprint] = true }
+	return set
 }
 
 func cloneJoinOrderRelationsForFeedbackTest(relations []JoinOrderRelation) []JoinOrderRelation {

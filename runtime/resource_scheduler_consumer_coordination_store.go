@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -139,7 +140,7 @@ func NewFileResourceRecoveryTaskConsumerCoordinationStore(path string) (*FileRes
 
 func (s *FileResourceRecoveryTaskConsumerCoordinationStore) refreshLocked() error {
 	data,err:=os.ReadFile(s.path)
-	if os.IsNotExist(err) { s.snapshot=ResourceRecoveryTaskConsumerCoordinationSnapshot{Groups:map[string]ResourceRecoveryTaskConsumerGroupState{},Leases:map[string]ResourceRecoveryTaskEventConsumerLease{},Owners:[]ResourceRecoveryTaskConsumerOwnershipToken{},Effects:[]ResourceRecoveryTaskConsumerFencedEffect{}}; return nil }
+	if errors.Is(err, os.ErrNotExist) { s.snapshot=ResourceRecoveryTaskConsumerCoordinationSnapshot{Groups:map[string]ResourceRecoveryTaskConsumerGroupState{},Leases:map[string]ResourceRecoveryTaskEventConsumerLease{},Owners:[]ResourceRecoveryTaskConsumerOwnershipToken{},Effects:[]ResourceRecoveryTaskConsumerFencedEffect{}}; return nil }
 	if err!=nil { return fmt.Errorf("read coordination snapshot: %w",err) }
 	if err:=os.Chmod(s.path,0600); err!=nil { return fmt.Errorf("secure coordination snapshot: %w",err) }
 	var file resourceRecoveryTaskConsumerCoordinationFile

@@ -27,6 +27,8 @@ func (it *p8197TransientOuterIterator) Close() error {
 	return nil
 }
 
+func (it *p8197TransientOuterIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestExpandTableColumnResumesOuterCursorAfterTransientNextError(t *testing.T) {
 	nestedIterator := &p8197NestedRowIterator{
 		row: mustRecord(t, RecordField{Name: "value", Value: TextValue("outer-resumed")}),
@@ -118,3 +120,5 @@ func (it *p8197NestedRowIterator) Close() error {
 	it.closeCalls++
 	return nil
 }
+
+func (it *p8197NestedRowIterator) tableIteratorCleanupPending() bool { return false }

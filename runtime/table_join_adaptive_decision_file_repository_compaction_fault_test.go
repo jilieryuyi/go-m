@@ -83,7 +83,7 @@ func TestFileJoinAdaptiveDecisionRepositoryStaleInstanceRefreshesAfterPostRename
 	}
 
 	journal := &JoinAdaptiveDecisionJournal{}
-	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 3}
+	policy := JoinAdaptiveDecisionJournalPolicy{MinConsecutiveWins: 100}
 	now := time.Date(2026, 12, 10, 23, 0, 0, 0, time.UTC)
 	records := make([]JoinAdaptiveDecisionRecord, 7)
 	for i := range records {

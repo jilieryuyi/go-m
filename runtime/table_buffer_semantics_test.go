@@ -30,6 +30,8 @@ func (it *trackedBufferTableIterator) Close() error {
 	return nil
 }
 
+func (it *trackedBufferTableIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableBufferCreatesIndependentRepeatableSnapshot(t *testing.T) {
 	rows := []Value{retryTestRow(1), retryTestRow(2)}
 	opens := 0

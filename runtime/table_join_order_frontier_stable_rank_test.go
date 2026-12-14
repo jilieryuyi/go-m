@@ -53,16 +53,21 @@ func TestJoinOrderFrontierUsesStableRelationRankForTopK(t *testing.T) {
 }
 
 func TestCompareJoinOrderByStableRankIgnoresCallerIndexOrder(t *testing.T) {
-	// The logical order [A, B] is represented as [2, 0] in one index
-	// namespace and [1, 2] in another. Both must compare identically.
-	leftRanks := []int{2, 0, 1}
-	rightRanks := []int{4, 1, 2}
-	left := []int{2, 0}
-	right := []int{1, 2}
-	if got := compareJoinOrderByStableRank(left, right, leftRanks); got != 0 {
-		t.Fatalf("equivalent logical sequences compare as %d, want 0", got)
+	// The logical order [A, B] precedes [B, A]. Callers may number the same
+	// relations differently, so each index namespace needs its own rank table;
+	// the comparison result must nevertheless agree. compareJoinOrderByStableRank
+	// indexes stableRank by relation id, so both sequences in one call must
+	// belong to the namespace that table describes.
+	firstRanks := []int{2, 0, 1}  // A=2, B=0; rank(A)=1 < rank(B)=2
+	secondRanks := []int{4, 1, 2} // A=1, B=2; rank(A)=1 < rank(B)=2
+	if got := compareJoinOrderByStableRank([]int{2, 0}, []int{0, 2}, firstRanks); got != -1 {
+		t.Fatalf("[A,B] vs [B,A] compares as %d in the first namespace, want -1", got)
 	}
-	if got := compareJoinOrderByStableRank(left, right, rightRanks); got != 0 {
-		t.Fatalf("same logical sequences compare as %d in second namespace, want 0", got)
+	if got := compareJoinOrderByStableRank([]int{1, 2}, []int{2, 1}, secondRanks); got != -1 {
+		t.Fatalf("[A,B] vs [B,A] compares as %d in the second namespace, want -1", got)
+	}
+	// Caller-local index magnitude must not influence the result.
+	if got := compareJoinOrderByStableRank([]int{0, 2}, []int{2, 0}, firstRanks); got != 1 {
+		t.Fatalf("[B,A] vs [A,B] compares as %d, want 1", got)
 	}
 }

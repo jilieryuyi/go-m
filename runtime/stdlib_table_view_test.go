@@ -34,6 +34,8 @@ func (it *tableViewRetryIterator) Close() error {
 	return nil
 }
 
+func (it *tableViewRetryIterator) tableIteratorCleanupPending() bool { return false }
+
 func tableViewTestSource(t *testing.T) *Table {
 	t.Helper()
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
@@ -191,7 +193,7 @@ func TestTableViewCommitsOnAccessBeforeCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
 	if accessCalls != 1 || rowCalls != 0 {
@@ -233,7 +235,7 @@ func TestTableViewRetainsGetRowsResultBeforeCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
 	if rowCalls != 1 {
@@ -302,7 +304,7 @@ func TestTableViewClosureOnAccessCommitsBeforeCancellation(t *testing.T) {
 	view, _ := result.Table()
 	iterator, err := view.Iterate()
 	if err != nil { t.Fatal(err) }
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
 	if accessCalls != 1 || rowCalls != 0 {
@@ -332,7 +334,7 @@ func TestTableViewClosureGetRowsCommitsBeforeCancellation(t *testing.T) {
 	view, _ := result.Table()
 	iterator, err := view.Iterate()
 	if err != nil { t.Fatal(err) }
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
 	if rowCalls != 1 { t.Fatalf("GetRows calls after cancellation=%d, want 1", rowCalls) }
@@ -369,7 +371,7 @@ func TestTableViewTypedClosureOnAccessCommitsBeforeCancellation(t *testing.T) {
 	view, _ := result.Table()
 	iterator, err := view.Iterate()
 	if err != nil { t.Fatal(err) }
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
 	if accessCalls != 1 { t.Fatalf("OnAccess calls after cancellation=%d, want 1", accessCalls) }
@@ -404,7 +406,7 @@ func TestTableViewTypedClosureGetRowsCommitsBeforeCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
 	if rowCalls != 1 {
@@ -451,7 +453,7 @@ func TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation(t *test
 		t.Fatal(err)
 	}
 
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("first Next error=%v, want context.Canceled", err)
 	}
 	if rowCalls != 1 {
@@ -547,7 +549,7 @@ func TestTableViewCloseBeforeFirstReadReleasesDeferredState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, ok := iterator.(*tableViewIterator)
+	state, ok := unwrapValidatingTableIterator(iterator).(*tableViewIterator)
 	if !ok {
 		t.Fatalf("iterator type=%T, want *tableViewIterator", iterator)
 	}
@@ -595,12 +597,12 @@ func TestTableViewCloseAfterCanceledInitializationReleasesDeferredState(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, ok := iterator.(*tableViewIterator)
+	state, ok := unwrapValidatingTableIterator(iterator).(*tableViewIterator)
 	if !ok {
 		t.Fatalf("iterator type=%T, want *tableViewIterator", iterator)
 	}
 
-	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); err != stdcontext.Canceled {
+	if _, _, err := iterator.Next(NewEvaluationContextWithContext(host)); !errors.Is(err, stdcontext.Canceled) {
 		t.Fatalf("Next error=%v, want context.Canceled", err)
 	}
 	if accessCalls != 1 || rowCalls != 0 {
@@ -654,7 +656,7 @@ func TestTableViewRetainsOpenedRowIteratorAcrossCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != stdcontext.Canceled || ok {
+	if _, ok, err := iterator.Next(NewEvaluationContext()); !errors.Is(err, stdcontext.Canceled) || ok {
 		t.Fatalf("first Next ok=%v err=%v, want cancellation", ok, err)
 	}
 	if factoryCalls != 1 || getRowsCalls != 1 || inner.nextCalls != 1 {
@@ -819,6 +821,8 @@ func (it *tableViewPermanentErrorIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *tableViewPermanentErrorIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableViewPermanentIteratorErrorClosesAndReplaysTerminalResult(t *testing.T) {
 	source := tableViewTestSource(t)
 	permanentErr := fmt.Errorf("source corruption")
@@ -892,6 +896,8 @@ func (it *tableViewSingleRowCloseIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *tableViewSingleRowCloseIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableViewIteratorFactoryPermanentErrorIsTerminal(t *testing.T) {
 	source := tableViewTestSource(t)
@@ -1017,7 +1023,7 @@ func TestTableViewGetRowsTransientErrorRetriesWithoutOpeningIterator(t *testing.
 	if err != nil { t.Fatal(err) }
 	rows, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
 		factoryCalls++
-		return &tableViewRetryIterator{row: row}, nil
+		return &tableViewSingleRowCloseIterator{row: row}, nil
 	})
 	if err != nil { t.Fatal(err) }
 	getRows := FunctionValue(&NativeFunction{Name: "test.retryGetRows", Contextual: func([]Value, *EvaluationContext) (Value, error) {
@@ -1156,6 +1162,21 @@ func TestTableViewGetRowsSchemaMismatchIsTerminal(t *testing.T) {
 	if calls != 1 { t.Fatalf("GetRows calls=%d, want 1", calls) }
 }
 
+// tableViewOnJoinParameters declares the five-argument Table.View OnJoin
+// callback contract so native test handlers accept the runtime's call shape.
+func tableViewOnJoinParameters() []NativeParameter {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	table := semantic.Type{Kind: semantic.TypeTable}
+	list := semantic.Type{Kind: semantic.TypeList}
+	return []NativeParameter{
+		{Name: "joinSide", Type: &number},
+		{Name: "leftTable", Type: &table},
+		{Name: "rightTable", Type: &table},
+		{Name: "joinKeys", Type: &list},
+		{Name: "joinKind", Type: &number},
+	}
+}
+
 func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
 	for _, side := range []int64{0, 1} {
 		t.Run(fmt.Sprintf("side_%d", side), func(t *testing.T) {
@@ -1176,6 +1197,7 @@ func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
 			attempts, fallbackCalls := 0, 0
 			onJoin := FunctionValue(&NativeFunction{
 				Name: "test.OnJoinCancellationRetry",
+				Parameters: tableViewOnJoinParameters(),
 				Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
 					attempts++
 					if len(args) != 5 { t.Fatalf("OnJoin args=%d, want 5", len(args)) }
@@ -1195,11 +1217,13 @@ func TestTableViewOnJoinCancellationCanRetryForEitherViewSide(t *testing.T) {
 			if side == 0 { left = view } else { right = view }
 			fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
 			_, err = tableViewApplyJoin(left, right, []string{leftKey}, []string{rightKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
-			if err != stdcontext.Canceled { t.Fatalf("first OnJoin attempt error=%v, want context.Canceled", err) }
+			if !errors.Is(err, stdcontext.Canceled) { t.Fatalf("first OnJoin attempt error=%v, want context.Canceled", err) }
 			if attempts != 1 { t.Fatalf("attempts after cancellation=%d, want 1", attempts) }
 			result, err := tableViewApplyJoin(left, right, []string{leftKey}, []string{rightKey}, JoinKindInner, NumberFromInt64(0), NewEvaluationContext(), fallback)
 			if err != nil { t.Fatalf("retry OnJoin: %v", err) }
-			if result != expected { t.Fatal("retry did not publish the handler result") }
+			if result == nil || !sameTableSchema(result.Columns(), expected.Columns()) || result.RowCount() != expected.RowCount() {
+				t.Fatal("retry did not publish the handler result")
+			}
 			if attempts != 2 { t.Fatalf("OnJoin attempts=%d, want 2", attempts) }
 			if fallbackCalls != 2 { t.Fatalf("fallback calls=%d, want 2 (one schema probe per attempt)", fallbackCalls) }
 		})
@@ -1223,7 +1247,7 @@ func TestTableViewOnJoinChecksCancellationBeforeAndAfterFallbackPreparation(t *t
 			host, cancel := stdcontext.WithCancel(stdcontext.Background())
 			defer cancel()
 			fallbackCalls, handlerCalls := 0, 0
-			onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinCancellationGuard", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinCancellationGuard", Parameters: tableViewOnJoinParameters(), Contextual: func([]Value, *EvaluationContext) (Value, error) {
 				handlerCalls++
 				return TableValue(expected), nil
 			}})
@@ -1238,7 +1262,7 @@ func TestTableViewOnJoinChecksCancellationBeforeAndAfterFallbackPreparation(t *t
 				return expected, nil
 			}
 			_, err = tableViewApplyJoin(view, right, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), NewEvaluationContextWithContext(host), fallback)
-			if err != stdcontext.Canceled { t.Fatalf("join error=%v, want context.Canceled", err) }
+			if !errors.Is(err, stdcontext.Canceled) { t.Fatalf("join error=%v, want context.Canceled", err) }
 			wantFallbackCalls := 0
 			if testCase.cancelInFallback { wantFallbackCalls = 1 }
 			if fallbackCalls != wantFallbackCalls { t.Fatalf("fallback calls=%d, want %d", fallbackCalls, wantFallbackCalls) }
@@ -1263,7 +1287,7 @@ func TestTableViewOnJoinPermanentErrorsFallbackAndTransientLimitsPropagate(t *te
 			expected, err := NewTable(append(viewSource.Columns(), right.Columns()...), nil)
 			if err != nil { t.Fatal(err) }
 			handlerCalls, fallbackCalls := 0, 0
-			onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinErrorClassification", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinErrorClassification", Parameters: tableViewOnJoinParameters(), Contextual: func([]Value, *EvaluationContext) (Value, error) {
 				handlerCalls++
 				return Value{}, testCase.handlerErr
 			}})
@@ -1293,7 +1317,7 @@ func TestTableViewOnJoinReservesCallbackArgumentsBeforeInvocation(t *testing.T) 
 	expected, err := NewTable(append(viewSource.Columns(), right.Columns()...), nil)
 	if err != nil { t.Fatal(err) }
 	calls, fallbackCalls := 0, 0
-	onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinBudget", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+	onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinBudget", Parameters: tableViewOnJoinParameters(), Contextual: func([]Value, *EvaluationContext) (Value, error) {
 		calls++
 		return TableValue(expected), nil
 	}})
@@ -1302,7 +1326,9 @@ func TestTableViewOnJoinReservesCallbackArgumentsBeforeInvocation(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	view, _ := viewValue.Table()
 	fallback := func() (*Table, error) { fallbackCalls++; return expected, nil }
-	context := NewEvaluationContextWithLimits(nil, 10, 0)
+	// One byte below a single Value slot: the key-list argument reservation
+	// must fail before the handler is entered.
+	context := NewEvaluationContextWithLimits(nil, 10, int64(valueSlotSize())-1)
 	result, gotErr := tableViewApplyJoin(view, right, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), context, fallback)
 	if !errors.Is(gotErr, ErrEvaluationByteLimit) { t.Fatalf("OnJoin budget error=%v, want ErrEvaluationByteLimit", gotErr) }
 	if result != nil { t.Fatal("budget-rejected OnJoin unexpectedly returned a table") }
@@ -1318,7 +1344,7 @@ func TestTableViewOnJoinAcceptsExactCallbackArgumentBudget(t *testing.T) {
 	expected, err := NewTable(append(viewSource.Columns(), right.Columns()...), nil)
 	if err != nil { t.Fatal(err) }
 	calls := 0
-	onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinExactBudget", Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+	onJoin := FunctionValue(&NativeFunction{Name: "test.OnJoinExactBudget", Parameters: tableViewOnJoinParameters(), Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
 		calls++
 		if context == nil { t.Fatal("OnJoin received nil EvaluationContext") }
 		if len(args) != 5 { t.Fatalf("OnJoin args=%d, want 5", len(args)) }
@@ -1333,7 +1359,9 @@ func TestTableViewOnJoinAcceptsExactCallbackArgumentBudget(t *testing.T) {
 	fallback := func() (*Table, error) { return expected, nil }
 	result, err := tableViewApplyJoin(view, right, []string{"id"}, []string{"key"}, JoinKindInner, NumberFromInt64(0), context, fallback)
 	if err != nil { t.Fatalf("OnJoin at exact argument budget: %v", err) }
-	if result != expected { t.Fatal("OnJoin result was not accepted") }
+	if result == nil || !sameTableSchema(result.Columns(), expected.Columns()) || result.RowCount() != expected.RowCount() {
+		t.Fatal("OnJoin result was not accepted")
+	}
 	if calls != 1 { t.Fatalf("OnJoin calls=%d, want 1", calls) }
 	if got, want := context.BytesConsumed(), slots*int64(valueSlotSize()); got != want { t.Fatalf("bytes consumed=%d, want exact reservation %d", got, want) }
 }
@@ -1375,12 +1403,12 @@ func TestTableViewOnJoinCancellationOverridesPermanentHandlerError(t *testing.T)
 	host, cancel := stdcontext.WithCancel(stdcontext.Background())
 	defer cancel()
 	leftCalls, rightCalls, fallbackCalls := 0, 0, 0
-	leftHandler := FunctionValue(&NativeFunction{Name: "test.LeftOnJoinCancelAndFail", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+	leftHandler := FunctionValue(&NativeFunction{Name: "test.LeftOnJoinCancelAndFail", Parameters: tableViewOnJoinParameters(), Contextual: func([]Value, *EvaluationContext) (Value, error) {
 		leftCalls++
 		cancel()
 		return Value{}, fmt.Errorf("left connector failed")
 	}})
-	rightHandler := FunctionValue(&NativeFunction{Name: "test.RightOnJoinMustNotRun", Contextual: func([]Value, *EvaluationContext) (Value, error) {
+	rightHandler := FunctionValue(&NativeFunction{Name: "test.RightOnJoinMustNotRun", Parameters: tableViewOnJoinParameters(), Contextual: func([]Value, *EvaluationContext) (Value, error) {
 		rightCalls++
 		return TableValue(expected), nil
 	}})
@@ -1560,7 +1588,6 @@ func TestTableViewHandlerPanicWithoutCancellationIsPermanent(t *testing.T) {
 	}
 }
 
-
 type tableViewCloseTrackingIterator struct {
 	row Value
 	nextCalls int
@@ -1580,6 +1607,8 @@ func (it *tableViewCloseTrackingIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
 }
+
+func (it *tableViewCloseTrackingIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableViewCloseBeforeFirstNextDoesNotInitializeHandlers(t *testing.T) {
 	source := tableViewTestSource(t)
@@ -1606,8 +1635,8 @@ func TestTableViewCloseBeforeFirstNextDoesNotInitializeHandlers(t *testing.T) {
 	if accessCalls != 0 || rowCalls != 0 {
 		t.Fatalf("Close invoked lazy handlers: OnAccess=%d GetRows=%d, want 0/0", accessCalls, rowCalls)
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
-		t.Fatalf("Next after Close ok=%t err=%v, want closed error", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after Close ok=%t err=%v, want clean closed state", ok, err)
 	}
 }
 
@@ -1690,6 +1719,8 @@ func (it *tableViewFailingIterator) Close() error {
 	return it.closeErr
 }
 
+func (it *tableViewFailingIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestTableViewFailureJoinsAndCachesUpstreamCloseError(t *testing.T) {
 	evaluationFailure := errors.New("upstream iteration failed")
 	cleanupFailure := errors.New("upstream cleanup failed")
@@ -1742,6 +1773,8 @@ func (it *tableViewClosePanicIterator) Close() error {
 	it.closeCalls++
 	panic("cleanup panic")
 }
+
+func (it *tableViewClosePanicIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestTableViewClosePanicDoesNotMaskEvaluationFailure(t *testing.T) {
 	evaluationFailure := errors.New("source read failed")

@@ -6,7 +6,9 @@ func TestDistinctSortCompositionDoesNotLeakTemporaryWorkingSet(t *testing.T) {
 	source, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "label", Value: TextValue("three")}),
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("one")}),
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "label", Value: TextValue("duplicate")}),
+		// Table.Distinct keys on every column, so the duplicate row must repeat
+		// the whole record rather than only the id.
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "label", Value: TextValue("three")}),
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "label", Value: TextValue("two")}),
 	})
 	if err != nil { t.Fatal(err) }

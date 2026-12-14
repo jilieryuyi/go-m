@@ -18,7 +18,7 @@ func TestStandardLibraryTableMembership(t *testing.T) {
 		{`Table.ContainsAny(Table.FromRecords({[id = 1]}), {})`, "false"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -42,7 +42,7 @@ func TestStandardLibraryTableMembershipWithComparer(t *testing.T) {
 		{`Table.ContainsAll(Table.FromRecords({[id = 1], [id = 2]}), {[id = 1], [id = 2]}, (x, y) => x[id] = y[id])`, "true"},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		if got := evalToString(t, test.source); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}

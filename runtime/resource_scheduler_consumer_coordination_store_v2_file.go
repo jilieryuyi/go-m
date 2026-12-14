@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -91,7 +92,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) cleanupTemporaryFi
 			continue
 		}
 		name := filepath.Join(filepath.Dir(s.path), entry.Name())
-		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("remove abandoned coordination temporary file %q: %w", name, err)
 		}
 	}
@@ -118,7 +119,7 @@ func (s *FileResourceRecoveryTaskConsumerCoordinationStoreV2) refreshLocked() er
 	// Temporary-file cleanup is a constructor-time recovery step; repeating a
 	// directory scan for every read and compare-and-swap adds avoidable I/O.
 	data, err := os.ReadFile(s.path)
-	if os.IsNotExist(err) {
+	if errors.Is(err, os.ErrNotExist) {
 		s.snapshot = ResourceRecoveryTaskConsumerCoordinationSnapshotV2{
 			Groups: map[string]ResourceRecoveryTaskConsumerGroupState{},
 			Leases: map[string]map[string]ResourceRecoveryTaskEventConsumerLease{},

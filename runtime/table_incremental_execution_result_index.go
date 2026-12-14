@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -56,7 +57,7 @@ func (s *FileTableIncrementalTaskResultStore) loadOrRebuildRunIndexLocked(runID 
 		index, decodeErr := decodeTaskResultRunIndex(data, runID)
 		if decodeErr == nil { return index, nil }
 		// Rebuild from the authoritative journal when an index is corrupt.
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return taskResultRunIndexPayload{}, err
 	}
 	keys, err := s.scanTaskResultKeysForRunLocked(runID)
@@ -69,7 +70,7 @@ func (s *FileTableIncrementalTaskResultStore) loadOrRebuildRunIndexLocked(runID 
 func (s *FileTableIncrementalTaskResultStore) scanTaskResultKeysForRunLocked(runID string) ([]string, error) {
 	directory := filepath.Join(s.directory, "task-results")
 	entries, err := os.ReadDir(directory)
-	if os.IsNotExist(err) { return []string{}, nil }
+	if errors.Is(err, os.ErrNotExist) { return []string{}, nil }
 	if err != nil { return nil, err }
 	keys := make([]string, 0)
 	for _, entry := range entries {

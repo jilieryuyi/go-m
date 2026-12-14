@@ -12,7 +12,7 @@ func TestExecuteTableLineageGraphRevisionWithCachePublishesAfterSuccess(t *testi
 	result, err := ExecuteTableLineageGraphRevisionWithCache(
 		context.Background(), graph, plan, "snapshot-v1", cache, 2,
 		func(_ context.Context, node ColumnLineageGraphNode, inputs map[string]any) (any, error) {
-			if node.ID == "shared" && (inputs["left"] != "left" || inputs["right"] != "right") {
+			if node.ID == "shared" && (inputs["left"] != "value:left" || inputs["right"] != "value:right") {
 				t.Fatalf("shared inputs = %#v", inputs)
 			}
 			return "value:" + node.ID, nil

@@ -28,6 +28,8 @@ func (it *p10822TrackedRowsIterator) Close() error {
 	return nil
 }
 
+func (it *p10822TrackedRowsIterator) tableIteratorCleanupPending() bool { return false }
+
 func TestListIteratorRepeatedCloseAndEOFReleaseReferences(t *testing.T) {
 	generator := &listGeneratorData{}
 	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {

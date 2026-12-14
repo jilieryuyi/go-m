@@ -149,7 +149,7 @@ func OptimizeInnerJoinOrderWithRepositoryFeedback(
 		return result, err
 	}
 	result.Plan = selected
-	if !selected.UsedHeuristic {
+	if !selected.FeedbackApplied {
 		result.Reason = "adaptive optimizer selected baseline without applying feedback"
 	} else {
 		result.Reason = "repository feedback passed retention, calibration, accuracy, freshness, and work-regression gates"

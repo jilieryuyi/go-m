@@ -211,7 +211,7 @@ func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 				it.rows = rows
 			}
 			if err != nil {
-				return fmt.Errorf("Table.View GetRows: %w", err)
+					return fmt.Errorf("Table.View GetRows: %w", err)
 			}
 		} else {
 			it.rows = rows

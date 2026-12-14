@@ -498,6 +498,11 @@ func (it *p101876CloseProbeIterator) Close() error {
 	return it.closeErr
 }
 
+// tableIteratorCleanupPending reports that a failed Close leaves nothing to retry:
+// the probe released the single resource it models, so the owning wrapper must
+// not replay Close on later attempts.
+func (it *p101876CloseProbeIterator) tableIteratorCleanupPending() bool { return false }
+
 // P10-1876 verifies Expand closes both owned iterator layers exactly once,
 // preserves independent cleanup errors, and replays the stable result.
 func TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce(t *testing.T) {
