@@ -127,6 +127,13 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - Every user-facing continuation must report the exact resulting HEAD, current workstream status, whole-project estimate (without inflating it for API count), and the actual validation/CI state.
 
 
+## Automatic commit and push after changes
+- After all code or documentation changes are complete, automatically create a git commit and push it to the configured remote without waiting for an additional prompt.
+- Commit only files related to the completed change; never include unrelated working-tree changes, secrets, credentials, or temporary/generated artifacts.
+- Push the current branch to `origin` with `git push origin HEAD` (or `git push -u origin <branch>` when the branch has no upstream). Use the repository's configured remote when `origin` differs, and state the remote and branch in the completion report.
+- Do not force-push or rewrite shared history. If validation, commit, or push fails, report the exact command and error instead of claiming the push succeeded.
+
+
 ### CI runner interruption handling
 - A workflow exit code 143 accompanied by a runner shutdown signal is an interrupted run, not a Go test failure. Record completed package/step results and leave later test stages explicitly unverified.
 - Do not repeatedly push commits while a long-running test job is active merely to poll progress; inspect the exact run and logs before deciding whether to retry.
