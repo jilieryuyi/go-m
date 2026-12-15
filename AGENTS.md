@@ -1,29 +1,17 @@
-# AGENTS.md
+﻿# AGENTS.md
 
-This repository uses the shared development rules in
-[docs/DEVELOPMENT_RULES.md](docs/DEVELOPMENT_RULES.md). Read that document before
-making changes and follow its quality, validation, documentation, and reporting
-requirements.
+本仓库遵循 [docs/DEVELOPMENT_RULES.md](docs/DEVELOPMENT_RULES.md) 中的共享开发规则。
+在开始任何改动前请先阅读该文档，并遵守其中的质量、验证、文档和报告要求。
 
-## Mandatory workflow after every change
+## 每次改动后的强制流程
 
-- After completing all code or documentation changes, automatically create a
-  git commit and push it to the configured remote without waiting for an
-  additional user prompt.
-- Stage only files related to the completed change. Never commit unrelated
-  working-tree changes, secrets, credentials, or temporary/generated artifacts.
-- Push the current branch to `origin` with `git push origin HEAD` (or
-  `git push -u origin <branch>` when the branch has no upstream). If `origin`
-  is unavailable, use the repository's configured remote and report the remote
-  and branch used.
-- Never force-push or rewrite shared history.
-- If validation, commit, or push fails, report the exact command and error;
-  do not claim success.
+- 完成所有代码或文档改动后，无需等待用户再次提醒，自动创建 git 提交并推送到已配置的远端。
+- 只暂存与本次改动相关的文件。禁止提交无关的工作区改动、密钥、凭证或临时/生成产物。
+- 将当前分支推送到 `origin`：执行 `git push origin HEAD`（若分支尚无上游，则执行 `git push -u origin <branch>`）。如果 `origin` 不可用，则使用仓库已配置的远端，并报告所使用的远端和分支。
+- 禁止强制推送或重写共享历史。
+- 如果验证、提交或推送失败，必须报告确切的命令和错误；不得声称成功。
 
-## Validation and reporting
+## 验证与报告
 
-- Follow the validation gates in `docs/DEVELOPMENT_RULES.md` and report each
-  command's actual result separately.
-- Every user-facing completion response must include the current HEAD, the
-  workstream status, the whole-project progress estimate, and the actual
-  validation/CI state.
+- 遵循 `docs/DEVELOPMENT_RULES.md` 中的验证门禁，并分别报告每条命令的实际结果。
+- 每次面向用户的完成回复都必须包含：当前 HEAD、工作流状态、整体项目进度估计，以及实际的验证/CI 状态。
