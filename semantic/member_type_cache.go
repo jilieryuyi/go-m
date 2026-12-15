@@ -54,6 +54,7 @@ type MemberTypeCache struct {
 	evictedEntries    atomic.Uint64
 	expiredPartitions atomic.Uint64
 	expiredEntries    atomic.Uint64
+	lastTouch         atomic.Int64
 }
 
 // NewMemberTypeCache creates an unbounded, concurrency-safe member type cache.
@@ -80,15 +81,25 @@ func (c *MemberTypeCache) touch(partition *memberTypeCachePartition) {
 	if partition == nil {
 		return
 	}
-	now := time.Now().UnixNano()
 	for {
 		current := partition.lastUsed.Load()
-		next := now
+		// Strictly monotonic recency ticks keep LRU ordering stable even when
+		// clock resolution or concurrent stores land in the same nanosecond.
+		next := time.Now().UnixNano()
+		global := c.lastTouch.Load()
 		if next <= current {
 			next = current + 1
 		}
+		if next <= global {
+			next = global + 1
+		}
 		if partition.lastUsed.CompareAndSwap(current, next) {
-			return
+			for {
+				seen := c.lastTouch.Load()
+				if next <= seen || c.lastTouch.CompareAndSwap(seen, next) {
+					return
+				}
+			}
 		}
 	}
 }

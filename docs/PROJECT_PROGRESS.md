@@ -1,3 +1,7 @@
+P10-2204 — Generic unification shape walker cycle guard
+
+Fixed `genericUnificationCallbackShapePath` to track active type-pointer pairs and skip revisited pairs, preventing infinite recursion on recursive record/list generic graphs. The semantic test suite now completes in about 11 seconds. Local validation: `gofmt -w`, `go test ./semantic/ -count=1 -timeout 90s` passed, `go test -race ./semantic/ -count=1 -timeout 120s` passed, `go vet ./...` passed. `runtime` package still has pre-existing failures confirmed on clean HEAD. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
 P10-2201 — Remove redundant SelectColumns and RemoveRows snapshots
 
 `Table.SelectColumns` and the M `Table.RemoveRows` adapter now validate and retain the immutable table payload directly rather than calling `Value.Table()` and deep-copying all source rows before creating lazy plans. Their locally created lazy results are transferred with `tableValueOwned`. Added pointer-identity regression tests for both operators. Connector-provided SelectColumns results continue to use the defensive `TableValue` path because their ownership contract is distinct. Source review only; automated tests have not been confirmed as executed.

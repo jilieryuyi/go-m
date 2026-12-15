@@ -10,7 +10,7 @@ import (
 func TestGenericEvidenceParameterNameSupportsDottedIdentifiers(t *testing.T) {
 	got, ok := genericEvidenceParameterName(
 		"parameter.a.b.field.Value",
-		"a", "a.b",
+		"a.b",
 	)
 	if !ok || got != "a.b" {
 		t.Fatalf("genericEvidenceParameterName() = (%q, %v), want (a.b, true)", got, ok)

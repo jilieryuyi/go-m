@@ -13,12 +13,12 @@ import (
 // lower/upper bounds. Bounds are semantic types and may refer to other
 // parameters in the same signature.
 type GenericParameter struct {
-	Name string
+	Name       string
 	LowerBound *Type
 	UpperBound *Type
 	// Location identifies the binder declaration. Bound locations identify
 	// the source expressions that introduced each constraint.
-	Location *SourceSpan
+	Location           *SourceSpan
 	LowerBoundLocation *SourceSpan
 	UpperBoundLocation *SourceSpan
 }
@@ -27,67 +27,73 @@ type GenericParameter struct {
 // whose variables are bound by that list.
 type GenericSignature struct {
 	Parameters []GenericParameter
-	Function Type
+	Function   Type
 }
 
 // SourceSpan identifies a half-open source range. Offsets are zero-based byte
 // offsets; line and column values are one-based. End marks the first byte after
 // the range. A zero value means that source information is unavailable.
 type SourceSpan struct {
-	File string
-	Start int
-	End int
-	StartLine int
+	File        string
+	Start       int
+	End         int
+	StartLine   int
 	StartColumn int
-	EndLine int
-	EndColumn int
+	EndLine     int
+	EndColumn   int
 }
 
 // GenericRelatedInformation points to another source location that explains a
 // diagnostic, such as the declaration that introduced a conflicting bound.
 type GenericRelatedInformation struct {
-	Message string
+	Message  string
 	Location SourceSpan
 }
 
 // GenericDiagnostic is the common structured view shared by generic signature
 // validation and constraint solving.
 type GenericDiagnostic struct {
-	Code GenericDiagnosticCode
-	Path string
-	Message string
+	Code     GenericDiagnosticCode
+	Path     string
+	Message  string
 	Location *SourceSpan
-	Related []GenericRelatedInformation
+	Related  []GenericRelatedInformation
 	Evidence []GenericConstraintEvidence
 }
 
 func cloneSourceSpan(span *SourceSpan) *SourceSpan {
-	if span == nil { return nil }
+	if span == nil {
+		return nil
+	}
 	copy := *span
 	return &copy
 }
 
 func cloneRelatedInformation(items []GenericRelatedInformation) []GenericRelatedInformation {
-	if len(items) == 0 { return nil }
+	if len(items) == 0 {
+		return nil
+	}
 	return append([]GenericRelatedInformation(nil), items...)
 }
 
 func (e *GenericSignatureError) Diagnostic() GenericDiagnostic {
-	if e == nil { return GenericDiagnostic{} }
+	if e == nil {
+		return GenericDiagnostic{}
+	}
 	return GenericDiagnostic{
-		Code:e.Code, Path:e.Path, Message:e.Error(),
-		Location:cloneSourceSpan(e.Location),
-		Related:cloneRelatedInformation(e.Related),
+		Code: e.Code, Path: e.Path, Message: e.Error(),
+		Location: cloneSourceSpan(e.Location),
+		Related:  cloneRelatedInformation(e.Related),
 	}
 }
 
 type GenericDiagnosticCode string
 
 const (
-	GenericDiagnosticInvalidSignature GenericDiagnosticCode = "generic.invalid_signature"
-	GenericDiagnosticInferenceFailure GenericDiagnosticCode = "generic.inference_failure"
-	GenericDiagnosticShapeMismatch GenericDiagnosticCode = "generic.shape_mismatch"
-	GenericDiagnosticBoundViolation GenericDiagnosticCode = "generic.bound_violation"
+	GenericDiagnosticInvalidSignature   GenericDiagnosticCode = "generic.invalid_signature"
+	GenericDiagnosticInferenceFailure   GenericDiagnosticCode = "generic.inference_failure"
+	GenericDiagnosticShapeMismatch      GenericDiagnosticCode = "generic.shape_mismatch"
+	GenericDiagnosticBoundViolation     GenericDiagnosticCode = "generic.bound_violation"
 	GenericDiagnosticPropagationFailure GenericDiagnosticCode = "generic.propagation_failure"
 )
 
@@ -96,31 +102,38 @@ const (
 // parsing the human-readable Reason string.
 type GenericSignatureError struct {
 	Variable string
-	Reason string
-	Code GenericDiagnosticCode
-	Path string
+	Reason   string
+	Code     GenericDiagnosticCode
+	Path     string
 	Location *SourceSpan
-	Related []GenericRelatedInformation
+	Related  []GenericRelatedInformation
 }
 
 func (e *GenericSignatureError) Error() string {
-	if e == nil { return "invalid generic signature" }
-	if e.Variable == "" { return e.Reason }
+	if e == nil {
+		return "invalid generic signature"
+	}
+	if e.Variable == "" {
+		return e.Reason
+	}
 	return fmt.Sprintf("generic parameter %q: %s", e.Variable, e.Reason)
 }
 
-
 func genericParameterRelated(parameter GenericParameter, message string) []GenericRelatedInformation {
-	if parameter.Location == nil { return nil }
+	if parameter.Location == nil {
+		return nil
+	}
 	return []GenericRelatedInformation{{
-		Message:message,
-		Location:*parameter.Location,
+		Message:  message,
+		Location: *parameter.Location,
 	}}
 }
 
 func genericSourceRelated(span *SourceSpan, message string) []GenericRelatedInformation {
-	if span == nil { return nil }
-	return []GenericRelatedInformation{{Message:message, Location:*span}}
+	if span == nil {
+		return nil
+	}
+	return []GenericRelatedInformation{{Message: message, Location: *span}}
 }
 
 // attachGenericConstraintDeclarationLocations enriches solver conflicts with
@@ -128,7 +141,9 @@ func genericSourceRelated(span *SourceSpan, message string) []GenericRelatedInfo
 // primary/evidence locations are preserved.
 func attachGenericConstraintDeclarationLocations(err error, parameters []GenericParameter) {
 	constraintErr, ok := err.(*GenericConstraintError)
-	if !ok || constraintErr == nil { return }
+	if !ok || constraintErr == nil {
+		return
+	}
 	if constraintErr.Location == nil && len(constraintErr.Evidence) > 0 &&
 		constraintErr.Evidence[0].Location != nil {
 		constraintErr.Location = cloneSourceSpan(constraintErr.Evidence[0].Location)
@@ -149,10 +164,10 @@ func attachGenericConstraintDeclarationLocations(err error, parameters []Generic
 				boundKind := strings.TrimPrefix(source, prefix)
 				var location *SourceSpan
 				var message string
-				switch boundKind {
-				case "lower":
+				switch {
+				case boundKind == "lower" || strings.HasPrefix(boundKind, "lower."):
 					location, message = parameter.LowerBoundLocation, "lower bound declared here"
-				case "upper":
+				case boundKind == "upper" || strings.HasPrefix(boundKind, "upper."):
 					location, message = parameter.UpperBoundLocation, "upper bound declared here"
 				default:
 					continue
@@ -181,9 +196,19 @@ func attachGenericConstraintDeclarationLocations(err error, parameters []Generic
 			}
 		}
 	}
+	if constraintErr.Location == nil {
+		for _, evidence := range constraintErr.Evidence {
+			if evidence.Location != nil {
+				constraintErr.Location = cloneSourceSpan(evidence.Location)
+				break
+			}
+		}
+	}
 
 	for _, parameter := range parameters {
-		if parameter.Name != constraintErr.Variable { continue }
+		if parameter.Name != constraintErr.Variable {
+			continue
+		}
 		if parameter.Location != nil {
 			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
 				Message: "generic parameter declared here", Location: *parameter.Location,
@@ -251,9 +276,9 @@ func (s GenericSignature) Validate() error {
 	for index, parameter := range s.Parameters {
 		if parameter.Name == "" {
 			return &GenericSignatureError{
-				Reason: "empty binder name",
-				Code: GenericDiagnosticInvalidSignature,
-				Path: fmt.Sprintf("parameters[%d].name", index),
+				Reason:   "empty binder name",
+				Code:     GenericDiagnosticInvalidSignature,
+				Path:     fmt.Sprintf("parameters[%d].name", index),
 				Location: cloneSourceSpan(parameter.Location),
 			}
 		}
@@ -261,23 +286,25 @@ func (s GenericSignature) Validate() error {
 			first := firstDeclaration[parameter.Name]
 			return &GenericSignatureError{
 				Variable: parameter.Name,
-				Reason: "duplicate binder",
-				Code: GenericDiagnosticInvalidSignature,
-				Path: fmt.Sprintf("parameters[%d].name", index),
+				Reason:   "duplicate binder",
+				Code:     GenericDiagnosticInvalidSignature,
+				Path:     fmt.Sprintf("parameters[%d].name", index),
 				Location: cloneSourceSpan(parameter.Location),
-				Related: genericParameterRelated(first, "first generic parameter declaration"),
+				Related:  genericParameterRelated(first, "first generic parameter declaration"),
 			}
 		}
 		declared[parameter.Name] = struct{}{}
 		firstDeclaration[parameter.Name] = parameter
 	}
 	allowed := make(map[string]struct{}, len(declared))
-	for name := range declared { allowed[name] = struct{}{} }
+	for name := range declared {
+		allowed[name] = struct{}{}
+	}
 	if err := ValidateAcyclicType(s.Function); err != nil {
 		return &GenericSignatureError{
 			Reason: "function type is recursive: " + err.Error(),
-			Code: GenericDiagnosticInvalidSignature,
-			Path: "function",
+			Code:   GenericDiagnosticInvalidSignature,
+			Path:   "function",
 		}
 	}
 	if s.Function.Kind == TypeFunction {
@@ -290,15 +317,15 @@ func (s GenericSignature) Validate() error {
 			if parameter.Name == "" {
 				return &GenericSignatureError{
 					Reason: "empty function parameter name",
-					Code: GenericDiagnosticInvalidSignature,
-					Path: path,
+					Code:   GenericDiagnosticInvalidSignature,
+					Path:   path,
 				}
 			}
 			if _, exists := parameterIndexes[parameter.Name]; exists {
 				return &GenericSignatureError{
 					Reason: fmt.Sprintf("duplicate function parameter %q", parameter.Name),
-					Code: GenericDiagnosticInvalidSignature,
-					Path: path,
+					Code:   GenericDiagnosticInvalidSignature,
+					Path:   path,
 				}
 			}
 			parameterIndexes[parameter.Name] = struct{}{}
@@ -306,35 +333,37 @@ func (s GenericSignature) Validate() error {
 	}
 	for _, parameter := range s.Parameters {
 		for _, entry := range []struct {
-			label string
-			path string
-			bound *Type
+			label    string
+			path     string
+			bound    *Type
 			location *SourceSpan
 		}{
-			{label:"lower bound", path:"lowerBound", bound:parameter.LowerBound, location:parameter.LowerBoundLocation},
-			{label:"upper bound", path:"upperBound", bound:parameter.UpperBound, location:parameter.UpperBoundLocation},
+			{label: "lower bound", path: "lowerBound", bound: parameter.LowerBound, location: parameter.LowerBoundLocation},
+			{label: "upper bound", path: "upperBound", bound: parameter.UpperBound, location: parameter.UpperBoundLocation},
 		} {
-			if entry.bound == nil { continue }
+			if entry.bound == nil {
+				continue
+			}
 			path := "parameters." + parameter.Name + "." + entry.path
 			if err := ValidateAcyclicType(*entry.bound); err != nil {
 				return &GenericSignatureError{
 					Variable: parameter.Name,
-					Reason: entry.label + " is recursive: " + err.Error(),
-					Code: GenericDiagnosticInvalidSignature,
-					Path: path,
+					Reason:   entry.label + " is recursive: " + err.Error(),
+					Code:     GenericDiagnosticInvalidSignature,
+					Path:     path,
 					Location: cloneSourceSpan(entry.location),
-					Related: genericParameterRelated(parameter, "generic parameter declared here"),
+					Related:  genericParameterRelated(parameter, "generic parameter declared here"),
 				}
 			}
 			for _, name := range freeTypeVariables(*entry.bound) {
 				if _, exists := allowed[name]; !exists {
 					return &GenericSignatureError{
 						Variable: parameter.Name,
-						Reason: entry.label + " references unbound type variable " + name,
-						Code: GenericDiagnosticInvalidSignature,
-						Path: path,
+						Reason:   entry.label + " references unbound type variable " + name,
+						Code:     GenericDiagnosticInvalidSignature,
+						Path:     path,
 						Location: cloneSourceSpan(entry.location),
-						Related: genericParameterRelated(parameter, "generic parameter declared here"),
+						Related:  genericParameterRelated(parameter, "generic parameter declared here"),
 					}
 				}
 			}
@@ -346,11 +375,11 @@ func (s GenericSignature) Validate() error {
 				len(freeTypeVariables(*parameter.UpperBound)) > 0
 			if !dependent && !IsAssignable(*parameter.LowerBound, *parameter.UpperBound) {
 				return &GenericSignatureError{
-					Variable:parameter.Name, Reason:"lower bound is not assignable to upper bound",
-					Code:GenericDiagnosticBoundViolation,
-					Path:"parameters." + parameter.Name + ".bounds",
-					Location:cloneSourceSpan(parameter.LowerBoundLocation),
-					Related:append(
+					Variable: parameter.Name, Reason: "lower bound is not assignable to upper bound",
+					Code:     GenericDiagnosticBoundViolation,
+					Path:     "parameters." + parameter.Name + ".bounds",
+					Location: cloneSourceSpan(parameter.LowerBoundLocation),
+					Related: append(
 						genericSourceRelated(parameter.UpperBoundLocation, "upper bound declared here"),
 						genericParameterRelated(parameter, "generic parameter declared here")...,
 					),
@@ -361,10 +390,10 @@ func (s GenericSignature) Validate() error {
 	for _, name := range freeTypeVariables(s.Function) {
 		if _, exists := declared[name]; !exists {
 			return &GenericSignatureError{
-				Variable:name,
-				Reason:"function type references an unbound type variable",
-				Code:GenericDiagnosticInvalidSignature,
-				Path:"function",
+				Variable: name,
+				Reason:   "function type references an unbound type variable",
+				Code:     GenericDiagnosticInvalidSignature,
+				Path:     "function",
 			}
 		}
 	}
@@ -393,21 +422,23 @@ func (s GenericSignature) InstantiateCached(actual Type, cache *GenericInference
 // function types keyed by the generic function type and solved substitution.
 // Either cache may be nil.
 func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *GenericInferenceCache, instantiationCache *GenericInstantiationCache) (Type, map[string]Type, error) {
-	if err := s.Validate(); err != nil { return Type{}, nil, err }
+	if err := s.Validate(); err != nil {
+		return Type{}, nil, err
+	}
 	if s.Function.Kind != TypeFunction || actual.Kind != TypeFunction {
-		return Type{}, nil, &GenericSignatureError{Reason:"generic and actual signatures must both be function types", Code:GenericDiagnosticInvalidSignature, Path:"function"}
+		return Type{}, nil, &GenericSignatureError{Reason: "generic and actual signatures must both be function types", Code: GenericDiagnosticInvalidSignature, Path: "function"}
 	}
 
 	if err := ValidateAcyclicType(actual); err != nil {
-		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"actual"}
+		return Type{}, nil, &GenericSignatureError{Reason: "actual function type is recursive: " + err.Error(), Code: GenericDiagnosticInvalidSignature, Path: "actual"}
 	}
 
 	constraints := NewGenericConstraintSet()
 	if mismatchPath := genericCallbackShapeMismatchPath(s.Function, actual, "function"); mismatchPath != "" {
-		return Type{}, nil, &GenericSignatureError{Reason:"actual callback shape is incompatible at "+mismatchPath, Code:GenericDiagnosticShapeMismatch, Path:mismatchPath}
+		return Type{}, nil, &GenericSignatureError{Reason: "actual callback shape is incompatible at " + mismatchPath, Code: GenericDiagnosticShapeMismatch, Path: mismatchPath}
 	}
 	if !collectFunctionSignatureGenericConstraints(s.Function, actual, constraints) {
-		return Type{}, nil, &GenericSignatureError{Reason:"actual function shape is incompatible with generic signature", Code:GenericDiagnosticShapeMismatch, Path:"function"}
+		return Type{}, nil, &GenericSignatureError{Reason: "actual function shape is incompatible with generic signature", Code: GenericDiagnosticShapeMismatch, Path: "function"}
 	}
 	// Feed non-dependent declared bounds into the same constraint graph as
 	// argument evidence. Direct variable bounds become subtype relations, so
@@ -417,20 +448,20 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 		variable := Type{Kind: TypeVariable, Name: parameter.Name}
 		if parameter.LowerBound != nil && len(freeTypeVariables(*parameter.LowerBound)) == 0 {
 			if err := constraints.AddLowerBoundAt(parameter.Name, *parameter.LowerBound, "declared."+parameter.Name+".lower"); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower bound: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".lower", Location:cloneSourceSpan(parameter.LowerBoundLocation)}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower bound: " + err.Error(), Code: GenericDiagnosticInvalidSignature, Path: "declared." + parameter.Name + ".lower", Location: cloneSourceSpan(parameter.LowerBoundLocation)}
 			}
 		} else if parameter.LowerBound != nil && parameter.LowerBound.Kind == TypeVariable {
 			if err := constraints.AddSubtypeRelationAt(parameter.LowerBound.Name, variable.Name, parameter.LowerBoundLocation); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower-bound relation: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".lower", Location:cloneSourceSpan(parameter.LowerBoundLocation)}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid lower-bound relation: " + err.Error(), Code: GenericDiagnosticInvalidSignature, Path: "declared." + parameter.Name + ".lower", Location: cloneSourceSpan(parameter.LowerBoundLocation)}
 			}
 		}
 		if parameter.UpperBound != nil && len(freeTypeVariables(*parameter.UpperBound)) == 0 {
 			if err := constraints.AddUpperBoundAt(parameter.Name, *parameter.UpperBound, "declared."+parameter.Name+".upper"); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper bound: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".upper", Location:cloneSourceSpan(parameter.UpperBoundLocation)}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper bound: " + err.Error(), Code: GenericDiagnosticInvalidSignature, Path: "declared." + parameter.Name + ".upper", Location: cloneSourceSpan(parameter.UpperBoundLocation)}
 			}
 		} else if parameter.UpperBound != nil && parameter.UpperBound.Kind == TypeVariable {
 			if err := constraints.AddSubtypeRelationAt(variable.Name, parameter.UpperBound.Name, parameter.UpperBoundLocation); err != nil {
-				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper-bound relation: " + err.Error(), Code:GenericDiagnosticInvalidSignature, Path:"declared."+parameter.Name+".upper", Location:cloneSourceSpan(parameter.UpperBoundLocation)}
+				return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "invalid upper-bound relation: " + err.Error(), Code: GenericDiagnosticInvalidSignature, Path: "declared." + parameter.Name + ".upper", Location: cloneSourceSpan(parameter.UpperBoundLocation)}
 			}
 		}
 	}
@@ -457,25 +488,33 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 		queued := make([]bool, len(component))
 		lastProcessed := make([]string, len(component))
 		candidateKey := func(candidate Type, exists bool) string {
-			if !exists { return "<missing>" }
+			if !exists {
+				return "<missing>"
+			}
 			return string(encodeTypeFingerprint(candidate))
 		}
 		enqueue := func(index int) {
-			if index < 0 || index >= len(component) || queued[index] { return }
+			if index < 0 || index >= len(component) || queued[index] {
+				return
+			}
 			queue = append(queue, index)
 			queued[index] = true
 		}
-		for index := range component { enqueue(index) }
+		for index := range component {
+			enqueue(index)
+		}
 		queueHead := 0
 		maxWorkItems := len(component) * len(component) * 64
-		if maxWorkItems < 256 { maxWorkItems = 256 }
+		if maxWorkItems < 256 {
+			maxWorkItems = 256
+		}
 		processedWorkItems := 0
 		for queueHead < len(queue) {
 			processedWorkItems++
 			if processedWorkItems > maxWorkItems {
 				return Type{}, nil, &GenericSignatureError{
 					Reason: fmt.Sprintf("structural dependent-bound worklist for component %s exceeded %d items", genericStructuralComponentName(component), maxWorkItems),
-					Code: GenericDiagnosticPropagationFailure, Path: "bounds",
+					Code:   GenericDiagnosticPropagationFailure, Path: "bounds",
 				}
 			}
 			index := queue[queueHead]
@@ -492,7 +531,9 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 			parameter := component[index]
 			candidate, exists := inferred[parameter.Name]
 			key := candidateKey(candidate, exists)
-			if key == lastProcessed[index] { continue }
+			if key == lastProcessed[index] {
+				continue
+			}
 			lastProcessed[index] = key
 			if !exists || candidate.Kind == TypeUnknown || candidate.Kind == TypeVariable || typeGraphHasCycle(candidate) {
 				continue
@@ -500,8 +541,8 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 
 			before := constraints.Fingerprint()
 			for _, bound := range []struct {
-				label string
-				typ *Type
+				label    string
+				typ      *Type
 				polarity genericConstraintPolarity
 			}{
 				{label: "lower", typ: parameter.LowerBound, polarity: genericContravariant},
@@ -511,36 +552,40 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 					continue
 				}
 				staged := NewGenericConstraintSet()
-				boundPath := "declared."+parameter.Name+"."+bound.label
+				boundPath := "declared." + parameter.Name + "." + bound.label
 				boundLocation := parameter.UpperBoundLocation
-				if bound.label == "lower" { boundLocation = parameter.LowerBoundLocation }
+				if bound.label == "lower" {
+					boundLocation = parameter.LowerBoundLocation
+				}
 				related := genericParameterRelated(parameter, "generic parameter declared here")
 				if mismatchPath := genericCallbackShapeMismatchPath(*bound.typ, candidate, boundPath); mismatchPath != "" {
 					return Type{}, nil, &GenericSignatureError{
 						Variable: parameter.Name,
-						Reason: bound.label+" bound callback shape is incompatible at "+mismatchPath,
-						Code: GenericDiagnosticShapeMismatch, Path: mismatchPath,
+						Reason:   bound.label + " bound callback shape is incompatible at " + mismatchPath,
+						Code:     GenericDiagnosticShapeMismatch, Path: mismatchPath,
 						Location: cloneSourceSpan(boundLocation), Related: related,
 					}
 				}
 				if !collectGenericBoundsAtPolarityWithRelationLocation(*bound.typ, candidate, bound.polarity, staged, boundPath, boundLocation) {
 					return Type{}, nil, &GenericSignatureError{
 						Variable: parameter.Name,
-						Reason: bound.label+" bound structure is incompatible with inferred type "+candidate.String(),
-						Code: GenericDiagnosticBoundViolation, Path: boundPath,
+						Reason:   bound.label + " bound structure is incompatible with inferred type " + candidate.String(),
+						Code:     GenericDiagnosticBoundViolation, Path: boundPath,
 						Location: cloneSourceSpan(boundLocation), Related: related,
 					}
 				}
 				if err := constraints.Merge(staged); err != nil {
 					return Type{}, nil, &GenericSignatureError{
-						Variable: parameter.Name, Reason: "could not propagate "+bound.label+" bound: "+err.Error(),
+						Variable: parameter.Name, Reason: "could not propagate " + bound.label + " bound: " + err.Error(),
 						Code: GenericDiagnosticPropagationFailure, Path: boundPath,
 						Location: cloneSourceSpan(boundLocation), Related: related,
 					}
 				}
 			}
 			after := constraints.Fingerprint()
-			if after == before { continue }
+			if after == before {
+				continue
+			}
 			updated, solveErr := constraints.SolveCached(inferenceCache)
 			if solveErr != nil {
 				attachGenericConstraintDeclarationLocations(solveErr, s.Parameters)
@@ -561,24 +606,25 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	// silently replace the constraint engine's selected solution.
 	substitution := cloneTypeSubstitution(inferred)
 	if err := unifyTypeVariablesDetailed(s.Function, actual, substitution); err != nil {
-		return Type{}, nil, &GenericSignatureError{Reason:"could not complete generic substitution: "+err.Error(), Code:GenericDiagnosticInferenceFailure, Path:"function"}
+		return Type{}, nil, &GenericSignatureError{Reason: "could not complete generic substitution: " + err.Error(), Code: GenericDiagnosticInferenceFailure, Path: "function"}
 	}
+	completeGenericSubstitution(substitution, constraints)
 
 	parameters := append([]GenericParameter(nil), s.Parameters...)
 	sort.Slice(parameters, func(i, j int) bool { return parameters[i].Name < parameters[j].Name })
 	for _, parameter := range parameters {
 		inferredType, exists := substitution[parameter.Name]
 		if !exists || inferredType.Kind == TypeUnknown || inferredType.Kind == TypeVariable {
-			return Type{}, nil, &GenericSignatureError{Variable:parameter.Name, Reason:"could not infer a concrete type", Code:GenericDiagnosticInferenceFailure, Path:"parameters."+parameter.Name}
+			return Type{}, nil, &GenericSignatureError{Variable: parameter.Name, Reason: "could not infer a concrete type", Code: GenericDiagnosticInferenceFailure, Path: "parameters." + parameter.Name}
 		}
 		if parameter.LowerBound != nil {
 			lower := SubstituteType(*parameter.LowerBound, substitution)
 			if !IsAssignable(lower, inferredType) {
 				return Type{}, nil, &GenericSignatureError{
-					Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates lower bound "+lower.String(),
-					Code:GenericDiagnosticBoundViolation, Path:"declared."+parameter.Name+".lower",
-					Location:cloneSourceSpan(parameter.LowerBoundLocation),
-					Related:genericParameterRelated(parameter, "generic parameter declared here"),
+					Variable: parameter.Name, Reason: "inferred type " + inferredType.String() + " violates lower bound " + lower.String(),
+					Code: GenericDiagnosticBoundViolation, Path: "declared." + parameter.Name + ".lower",
+					Location: cloneSourceSpan(parameter.LowerBoundLocation),
+					Related:  genericParameterRelated(parameter, "generic parameter declared here"),
 				}
 			}
 		}
@@ -586,10 +632,10 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 			upper := SubstituteType(*parameter.UpperBound, substitution)
 			if !IsAssignable(inferredType, upper) {
 				return Type{}, nil, &GenericSignatureError{
-					Variable:parameter.Name, Reason:"inferred type "+inferredType.String()+" violates upper bound "+upper.String(),
-					Code:GenericDiagnosticBoundViolation, Path:"declared."+parameter.Name+".upper",
-					Location:cloneSourceSpan(parameter.UpperBoundLocation),
-					Related:genericParameterRelated(parameter, "generic parameter declared here"),
+					Variable: parameter.Name, Reason: "inferred type " + inferredType.String() + " violates upper bound " + upper.String(),
+					Code: GenericDiagnosticBoundViolation, Path: "declared." + parameter.Name + ".upper",
+					Location: cloneSourceSpan(parameter.UpperBoundLocation),
+					Related:  genericParameterRelated(parameter, "generic parameter declared here"),
 				}
 			}
 		}
@@ -597,12 +643,98 @@ func (s GenericSignature) InstantiateWithCaches(actual Type, inferenceCache *Gen
 	return InstantiateGenericTypeCached(s.Function, substitution, instantiationCache), cloneTypeSubstitution(substitution), nil
 }
 
+// completeGenericSubstitution fills binders the finite-bound solver left
+// unresolved (upper-only variables and binders constrained only through
+// subtype relations) once the remaining binders have concrete solutions.
+// It never overwrites a solver-selected concrete binding.
+func completeGenericSubstitution(substitution map[string]Type, constraints *GenericConstraintSet) {
+	if substitution == nil || constraints == nil {
+		return
+	}
+	names := make([]string, 0, len(constraints.variables))
+	for name := range constraints.variables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	maxPasses := len(names) + len(constraints.relations) + 1
+	for pass := 0; pass < maxPasses; pass++ {
+		changed := false
+		for _, name := range names {
+			if genericCompletionResolved(substitution, name) {
+				continue
+			}
+			candidate, ok := genericCompletionBoundCandidate(constraints.variables[name].upper, substitution)
+			if !ok {
+				continue
+			}
+			substitution[name] = candidate
+			changed = true
+		}
+		for _, relation := range constraints.relations {
+			if genericCompletionResolved(substitution, relation.Sub) {
+				continue
+			}
+			if !genericCompletionResolved(substitution, relation.Super) {
+				continue
+			}
+			substitution[relation.Sub] = cloneTypeGraph(substituteKnownTypeVariables(substitution[relation.Super], substitution))
+			changed = true
+		}
+		if !changed {
+			return
+		}
+	}
+}
 
+func genericCompletionResolved(substitution map[string]Type, name string) bool {
+	typ, exists := substitution[name]
+	if !exists {
+		return false
+	}
+	return genericCompletionConcrete(typ)
+}
+
+func genericCompletionConcrete(typ Type) bool {
+	if typeGraphHasCycle(typ) {
+		return false
+	}
+	switch typ.Kind {
+	case TypeUnknown, TypeVariable, TypeAny:
+		return false
+	}
+	return len(freeTypeVariables(typ)) == 0
+}
+
+func genericCompletionBoundCandidate(bounds []Type, substitution map[string]Type) (Type, bool) {
+	var candidate Type
+	seen := make(map[string]bool)
+	for _, bound := range bounds {
+		resolved := substituteKnownTypeVariables(bound, substitution)
+		if !genericCompletionConcrete(resolved) {
+			continue
+		}
+		key := string(encodeTypeFingerprint(resolved))
+		if seen[key] {
+			continue
+		}
+		if len(seen) > 0 {
+			return Type{}, false
+		}
+		seen[key] = true
+		candidate = cloneTypeGraph(resolved)
+	}
+	if len(seen) != 1 {
+		return Type{}, false
+	}
+	return candidate, true
+}
 
 // genericStructuralComponentName returns a stable diagnostic label for an SCC.
 func genericStructuralComponentName(component []GenericParameter) string {
 	names := make([]string, len(component))
-	for index, parameter := range component { names[index] = parameter.Name }
+	for index, parameter := range component {
+		names[index] = parameter.Name
+	}
 	sort.Strings(names)
 	return "[" + strings.Join(names, ", ") + "]"
 }
@@ -613,15 +745,17 @@ func genericStructuralComponentName(component []GenericParameter) string {
 func genericStructuralBoundPropagationOrder(parameters []GenericParameter) []GenericParameter {
 	components := genericStructuralBoundPropagationComponents(parameters)
 	ordered := make([]GenericParameter, 0, len(parameters))
-	for _, component := range components { ordered = append(ordered, component...) }
+	for _, component := range components {
+		ordered = append(ordered, component...)
+	}
 	return ordered
 }
 
-
 type genericStructuralComponentHeap struct {
 	components []int
-	keys [][]string
+	keys       [][]string
 }
+
 func (h genericStructuralComponentHeap) Len() int { return len(h.components) }
 func (h genericStructuralComponentHeap) Less(i, j int) bool {
 	return h.keys[h.components[i]][0] < h.keys[h.components[j]][0]
@@ -634,7 +768,7 @@ func (h *genericStructuralComponentHeap) Push(value any) {
 }
 func (h *genericStructuralComponentHeap) Pop() any {
 	old := h.components
-	last := len(old)-1
+	last := len(old) - 1
 	value := old[last]
 	h.components = old[:last]
 	return value
@@ -655,14 +789,18 @@ func genericStructuralBoundPropagationComponents(parameters []GenericParameter) 
 	for _, parameter := range parameters {
 		dependencies := make(map[string]struct{})
 		for _, bound := range []*Type{parameter.LowerBound, parameter.UpperBound} {
-			if bound == nil { continue }
+			if bound == nil {
+				continue
+			}
 			for _, dependency := range freeTypeVariables(*bound) {
 				if _, declared := byName[dependency]; declared && dependency != parameter.Name {
 					dependencies[dependency] = struct{}{}
 				}
 			}
 		}
-		for dependency := range dependencies { adjacency[parameter.Name] = append(adjacency[parameter.Name], dependency) }
+		for dependency := range dependencies {
+			adjacency[parameter.Name] = append(adjacency[parameter.Name], dependency)
+		}
 		sort.Strings(adjacency[parameter.Name])
 	}
 
@@ -670,19 +808,28 @@ func genericStructuralBoundPropagationComponents(parameters []GenericParameter) 
 	// user-authored generic-bound graphs. Both adjacency directions are
 	// canonicalized so component membership and scheduling are reproducible.
 	reverse := make(map[string][]string, len(names))
-	for _, name := range names { reverse[name] = nil }
+	for _, name := range names {
+		reverse[name] = nil
+	}
 	for source, targets := range adjacency {
 		for _, target := range targets {
 			reverse[target] = append(reverse[target], source)
 		}
 	}
-	for name := range reverse { sort.Strings(reverse[name]) }
+	for name := range reverse {
+		sort.Strings(reverse[name])
+	}
 
 	visited := make(map[string]bool, len(names))
 	finishOrder := make([]string, 0, len(names))
-	type dfsFrame struct { name string; next int }
+	type dfsFrame struct {
+		name string
+		next int
+	}
 	for _, root := range names {
-		if visited[root] { continue }
+		if visited[root] {
+			continue
+		}
 		visited[root] = true
 		stack := []dfsFrame{{name: root}}
 		for len(stack) > 0 {
@@ -704,14 +851,16 @@ func genericStructuralBoundPropagationComponents(parameters []GenericParameter) 
 
 	clear(visited)
 	sccs := make([][]string, 0, len(names))
-	for index := len(finishOrder)-1; index >= 0; index-- {
+	for index := len(finishOrder) - 1; index >= 0; index-- {
 		root := finishOrder[index]
-		if visited[root] { continue }
+		if visited[root] {
+			continue
+		}
 		visited[root] = true
 		component := make([]string, 0, 1)
 		stack := []string{root}
 		for len(stack) > 0 {
-			last := len(stack)-1
+			last := len(stack) - 1
 			name := stack[last]
 			stack = stack[:last]
 			component = append(component, name)
@@ -728,7 +877,9 @@ func genericStructuralBoundPropagationComponents(parameters []GenericParameter) 
 
 	componentOf := make(map[string]int, len(names))
 	for componentIndex, component := range sccs {
-		for _, name := range component { componentOf[name] = componentIndex }
+		for _, name := range component {
+			componentOf[name] = componentIndex
+		}
 	}
 	componentEdges := make([][]int, len(sccs))
 	indegree := make([]int, len(sccs))
@@ -737,9 +888,15 @@ func genericStructuralBoundPropagationComponents(parameters []GenericParameter) 
 		from := componentOf[name]
 		for _, dependency := range adjacency[name] {
 			to := componentOf[dependency]
-			if from == to { continue }
-			if edgeSets[from] == nil { edgeSets[from] = make(map[int]struct{}) }
-			if _, exists := edgeSets[from][to]; exists { continue }
+			if from == to {
+				continue
+			}
+			if edgeSets[from] == nil {
+				edgeSets[from] = make(map[int]struct{})
+			}
+			if _, exists := edgeSets[from][to]; exists {
+				continue
+			}
 			edgeSets[from][to] = struct{}{}
 			componentEdges[from] = append(componentEdges[from], to)
 			indegree[to]++
@@ -753,17 +910,23 @@ func genericStructuralBoundPropagationComponents(parameters []GenericParameter) 
 	ready := &genericStructuralComponentHeap{components: make([]int, 0, len(sccs)), keys: sccs}
 	heap.Init(ready)
 	for index := range sccs {
-		if indegree[index] == 0 { heap.Push(ready, index) }
+		if indegree[index] == 0 {
+			heap.Push(ready, index)
+		}
 	}
 	orderedComponents := make([][]GenericParameter, 0, len(sccs))
 	for ready.Len() > 0 {
 		current := heap.Pop(ready).(int)
 		component := make([]GenericParameter, 0, len(sccs[current]))
-		for _, name := range sccs[current] { component = append(component, byName[name]) }
+		for _, name := range sccs[current] {
+			component = append(component, byName[name])
+		}
 		orderedComponents = append(orderedComponents, component)
 		for _, next := range componentEdges[current] {
 			indegree[next]--
-			if indegree[next] == 0 { heap.Push(ready, next) }
+			if indegree[next] == 0 {
+				heap.Push(ready, next)
+			}
 		}
 	}
 	return orderedComponents
@@ -821,12 +984,36 @@ func (s GenericSignature) InstantiateFromASTWithCaches(actual Type, invocation *
 	}
 	for index := range constraintErr.Evidence {
 		evidence := &constraintErr.Evidence[index]
-		parameterName, ok := genericEvidenceParameterName(evidence.SourcePath, parameterNames...)
-		if !ok {
+		segments := evidence.SourceSegments
+		if len(segments) == 0 {
+			segments = splitGenericProvenance(evidence.SourcePath, "; ")
+		}
+		normalized := make([]string, 0, len(segments))
+		seenSegments := make(map[string]struct{}, len(segments))
+		for _, segment := range segments {
+			if !strings.HasPrefix(segment, "parameter.") {
+				continue
+			}
+			if _, exists := seenSegments[segment]; exists {
+				continue
+			}
+			seenSegments[segment] = struct{}{}
+			normalized = append(normalized, segment)
+		}
+		if len(normalized) == 0 {
 			continue
 		}
-		if location := argumentLocations[parameterName]; location != nil {
-			evidence.Location = cloneSourceSpan(location)
+		evidence.SourcePath = strings.Join(normalized, "; ")
+		evidence.SourceSegments = normalized
+		for _, segment := range normalized {
+			parameterName, ok := genericEvidenceParameterName(segment, parameterNames...)
+			if !ok {
+				continue
+			}
+			if location := argumentLocations[parameterName]; location != nil {
+				evidence.Location = cloneSourceSpan(location)
+				break
+			}
 		}
 	}
 	// Surface both sides of a call-site conflict to diagnostic consumers.
@@ -852,7 +1039,7 @@ func (s GenericSignature) InstantiateFromASTWithCaches(actual Type, invocation *
 			}
 			seen[location] = struct{}{}
 			appendGenericRelatedUnique(constraintErr, GenericRelatedInformation{
-				Message: "conflicting generic constraint evidence from " + evidence.SourcePath,
+				Message:  "conflicting generic constraint evidence from " + evidence.SourcePath,
 				Location: location,
 			})
 		}
@@ -931,7 +1118,7 @@ func genericCallbackShapeMismatchPath(pattern, actual Type, path string) string 
 		if pattern.Kind == TypeNullable && pattern.Item != nil && actual.Kind != TypeNull {
 			return genericCallbackShapeMismatchPointer(pattern.Item, &actual, path+".item")
 		}
-		return path+".kind"
+		return path + ".kind"
 	}
 	switch pattern.Kind {
 	case TypeNullable, TypeList:
@@ -939,45 +1126,61 @@ func genericCallbackShapeMismatchPath(pattern, actual Type, path string) string 
 	case TypeTable:
 		return genericCallbackShapeMismatchPointer(pattern.Row, actual.Row, path+".row")
 	case TypePrimitive:
-		if pattern.Name != actual.Name { return path+".kind" }
+		if pattern.Name != actual.Name {
+			return path + ".kind"
+		}
 	case TypeRecord:
 		actualFields := make(map[string]TypeField, len(actual.Fields))
-		for _, field := range actual.Fields { actualFields[field.Name] = field }
+		for _, field := range actual.Fields {
+			actualFields[field.Name] = field
+		}
 		patternFields := make(map[string]struct{}, len(pattern.Fields))
 		// Sort field names before selecting a diagnostic. The reported first
-			// mismatch must not depend on source declaration or map iteration order.
+		// mismatch must not depend on source declaration or map iteration order.
 		patternOrder := append([]TypeField(nil), pattern.Fields...)
 		sort.Slice(patternOrder, func(i, j int) bool { return patternOrder[i].Name < patternOrder[j].Name })
 		for _, field := range patternOrder {
 			patternFields[field.Name] = struct{}{}
 			other, exists := actualFields[field.Name]
 			if !exists {
-				if !field.Optional { return path+".field."+field.Name }
+				if !field.Optional {
+					return path + ".field." + field.Name
+				}
 				continue
 			}
-			if !field.Optional && other.Optional { return path+".field."+field.Name+".optional" }
-			if mismatch := genericCallbackShapeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" { return mismatch }
+			if !field.Optional && other.Optional {
+				return path + ".field." + field.Name + ".optional"
+			}
+			if mismatch := genericCallbackShapeMismatchPath(field.Type, other.Type, path+".field."+field.Name); mismatch != "" {
+				return mismatch
+			}
 		}
 		if !pattern.Open {
 			actualOrder := append([]TypeField(nil), actual.Fields...)
 			sort.Slice(actualOrder, func(i, j int) bool { return actualOrder[i].Name < actualOrder[j].Name })
 			for _, field := range actualOrder {
 				if _, exists := patternFields[field.Name]; !exists {
-					return path+".field."+field.Name+".unexpected"
+					return path + ".field." + field.Name + ".unexpected"
 				}
 			}
 		}
 	case TypeFunction:
-		if len(pattern.Parameters) != len(actual.Parameters) { return path+".callback.parameters" }
-		if (pattern.Return == nil) != (actual.Return == nil) { return path+".callback.return" }
+		if len(pattern.Parameters) != len(actual.Parameters) {
+			return path + ".callback.parameters"
+		}
+		if (pattern.Return == nil) != (actual.Return == nil) {
+			return path + ".callback.return"
+		}
 		for index := range pattern.Parameters {
-			parameterPath := path+".callback."+pattern.Parameters[index].Name
+			parameterPath := path + ".callback." + pattern.Parameters[index].Name
 			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
-				return parameterPath+".optional"
+				return parameterPath + ".optional"
 			}
 			left := effectiveFunctionParameterType(pattern.Parameters[index])
 			right := effectiveFunctionParameterType(actual.Parameters[index])
-			if mismatch := genericCallbackShapeMismatchPath(left, right, parameterPath); mismatch != "" { return mismatch }
+			if mismatch := genericCallbackShapeMismatchPath(left, right, parameterPath); mismatch != "" {
+				return mismatch
+			}
 		}
 		if pattern.Return != nil {
 			return genericCallbackShapeMismatchPointer(pattern.Return, actual.Return, path+".return")
@@ -987,13 +1190,17 @@ func genericCallbackShapeMismatchPath(pattern, actual Type, path string) string 
 }
 
 func genericCallbackShapeMismatchPointer(pattern, actual *Type, path string) string {
-	if pattern == nil || actual == nil { return "" }
+	if pattern == nil || actual == nil {
+		return ""
+	}
 	return genericCallbackShapeMismatchPath(*pattern, *actual, path)
 }
 
 func cloneTypeSubstitution(source map[string]Type) map[string]Type {
 	result := make(map[string]Type, len(source))
-	for name, typ := range source { result[name] = cloneTypeGraph(typ) }
+	for name, typ := range source {
+		result[name] = cloneTypeGraph(typ)
+	}
 	return result
 }
 
@@ -1004,18 +1211,29 @@ func freeTypeVariables(root Type) []string {
 	names := make(map[string]struct{})
 	stack := []Type{root}
 	for len(stack) > 0 {
-		last := len(stack)-1
+		last := len(stack) - 1
 		current := stack[last]
 		stack = stack[:last]
-		if current.Kind == TypeVariable && current.Name != "" { names[current.Name] = struct{}{} }
-		for _, pointer := range []*Type{current.Item,current.Row,current.Return} {
-			if pointer != nil && !seen[pointer] { seen[pointer] = true; stack = append(stack,*pointer) }
+		if current.Kind == TypeVariable && current.Name != "" {
+			names[current.Name] = struct{}{}
 		}
-		for index := range current.Fields { stack = append(stack,current.Fields[index].Type) }
-		for index := range current.Parameters { stack = append(stack,current.Parameters[index].Type) }
+		for _, pointer := range []*Type{current.Item, current.Row, current.Return} {
+			if pointer != nil && !seen[pointer] {
+				seen[pointer] = true
+				stack = append(stack, *pointer)
+			}
+		}
+		for index := range current.Fields {
+			stack = append(stack, current.Fields[index].Type)
+		}
+		for index := range current.Parameters {
+			stack = append(stack, current.Parameters[index].Type)
+		}
 	}
-	result := make([]string,0,len(names))
-	for name := range names { result = append(result,name) }
+	result := make([]string, 0, len(names))
+	for name := range names {
+		result = append(result, name)
+	}
 	sort.Strings(result)
 	return result
 }

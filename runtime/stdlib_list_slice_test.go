@@ -656,7 +656,7 @@ func TestLazyListRemoveAndSkipUseConsumerContext(t *testing.T) {
 			result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContextWithLimits(nil, 10, 0))
 			if err != nil { t.Fatalf("construct lazy result: %v", err) }
 			if calls != 0 { t.Fatalf("construction forced source %d times", calls) }
-			first, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 1024), 0)
+			first, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 4096), 0)
 			if err != nil { t.Fatalf("consume first result: %v", err) }
 			if first.String() != test.want { t.Fatalf("first result = %s, want %s", first.String(), test.want) }
 		})

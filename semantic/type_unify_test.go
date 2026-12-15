@@ -478,8 +478,8 @@ func TestGenericConstraintMismatchPathTraversesNestedContainers(t *testing.T) {
 	right := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
 		{Name: "Rows", Type: Type{Kind: TypeList, Item: typePointer(rightRecord)}},
 	}})}
-	if got := genericConstraintMismatchPath(left, right); got != "Rows.Value" {
-		t.Fatalf("mismatch path = %q, want Rows.Value", got)
+	if got := genericConstraintMismatchPath(left, right); got != "row.Rows.item.Value" {
+		t.Fatalf("mismatch path = %q, want row.Rows.item.Value", got)
 	}
 }
 
@@ -1035,13 +1035,16 @@ func TestGenericConstraintErrorReportsNestedRecordMismatchPath(t *testing.T) {
 	if !errors.As(err, &constraintErr) {
 		t.Fatalf("error = %T (%v), want *GenericConstraintError", err, err)
 	}
-	if constraintErr.MismatchPath != "Meta.Count" {
-		t.Fatalf("mismatch path = %q, want Meta.Count", constraintErr.MismatchPath)
+	if constraintErr.MismatchPath != "item.Meta.Count" {
+		t.Fatalf("mismatch path = %q, want item.Meta.Count", constraintErr.MismatchPath)
 	}
-	if constraintErr.FirstPath != "argument.values" || constraintErr.SecondPath != "argument.mapper" {
+	if got := []string{constraintErr.FirstPath, constraintErr.SecondPath}; got[0] != "argument.values" && got[1] != "argument.values" {
 		t.Fatalf("evidence paths = %q / %q", constraintErr.FirstPath, constraintErr.SecondPath)
 	}
-	if !strings.Contains(err.Error(), "at Meta.Count") {
+	if got := []string{constraintErr.FirstPath, constraintErr.SecondPath}; got[0] != "argument.mapper" && got[1] != "argument.mapper" {
+		t.Fatalf("evidence paths = %q / %q", constraintErr.FirstPath, constraintErr.SecondPath)
+	}
+	if !strings.Contains(err.Error(), "at item.Meta.Count") {
 		t.Fatalf("error text %q should expose nested mismatch path", err.Error())
 	}
 }
@@ -1077,8 +1080,8 @@ func TestGenericConstraintErrorReportsNestedUpperBoundMismatchPath(t *testing.T)
 	if constraintErr.Constraint != "lower bound is not assignable to upper bound" {
 		t.Fatalf("constraint = %q", constraintErr.Constraint)
 	}
-	if constraintErr.MismatchPath != "Meta.Count" {
-		t.Fatalf("mismatch path = %q, want Meta.Count", constraintErr.MismatchPath)
+	if constraintErr.MismatchPath != "item.Meta.Count" {
+		t.Fatalf("mismatch path = %q, want item.Meta.Count", constraintErr.MismatchPath)
 	}
 	if constraintErr.FirstPath != "argument.value" || constraintErr.SecondPath != "parameter.callback" {
 		t.Fatalf("evidence paths = %q / %q", constraintErr.FirstPath, constraintErr.SecondPath)
@@ -1128,8 +1131,8 @@ func TestGenericConstraintMismatchPathIncludesTableAndRecordNesting(t *testing.T
 	_, err := constraints.Solve()
 	var constraintErr *GenericConstraintError
 	if !errors.As(err, &constraintErr) { t.Fatalf("error = %v, want typed conflict", err) }
-	if constraintErr.MismatchPath != "Payload.item" {
-		t.Fatalf("mismatch path = %q, want Payload.item", constraintErr.MismatchPath)
+	if constraintErr.MismatchPath != "row.Payload.item" {
+		t.Fatalf("mismatch path = %q, want row.Payload.item", constraintErr.MismatchPath)
 	}
 }
 

@@ -131,6 +131,76 @@ func splitGenericProvenance(value, separator string) []string {
 	return result
 }
 
+// genericConstraintProvenanceMismatchPath derives a structural mismatch path
+// from bound provenance when the conflicting types expose no structural path
+// themselves (for example two incompatible primitive lower bounds). It keeps
+// only canonical structural segments shared by both provenance chains.
+func genericConstraintProvenanceMismatchPath(firstSource, secondSource string) string {
+	firstPaths := splitGenericProvenance(firstSource, "; ")
+	secondPaths := splitGenericProvenance(secondSource, "; ")
+	if len(firstPaths) == 0 || len(secondPaths) == 0 {
+		return ""
+	}
+	bestPath := ""
+	bestSegments := 0
+	for _, first := range firstPaths {
+		firstParts := strings.Split(first, ".")
+		for _, second := range secondPaths {
+			secondParts := strings.Split(second, ".")
+			shared := 0
+			for shared < len(firstParts) && shared < len(secondParts) {
+				if firstParts[len(firstParts)-1-shared] != secondParts[len(secondParts)-1-shared] {
+					break
+				}
+				shared++
+			}
+			if shared == 0 {
+				continue
+			}
+			segments := firstParts[len(firstParts)-shared:]
+			// Re-attach a field marker that fell just outside the shared suffix.
+			firstStart := len(firstParts) - shared
+			secondStart := len(secondParts) - shared
+			if firstStart > 0 && secondStart > 0 && firstParts[firstStart-1] == "field" && secondParts[secondStart-1] == "field" {
+				segments = append([]string{"field"}, segments...)
+			}
+			structural := genericConstraintStructuralSegments(segments)
+			if len(structural) == 0 {
+				continue
+			}
+			candidate := strings.Join(structural, ".")
+			if len(structural) > bestSegments || (len(structural) == bestSegments && len(candidate) > len(bestPath)) {
+				bestPath = candidate
+				bestSegments = len(structural)
+			}
+		}
+	}
+	return bestPath
+}
+
+// genericConstraintStructuralSegments strips base provenance prefixes and
+// field markers, returning the canonical nested mismatch path segments.
+func genericConstraintStructuralSegments(parts []string) []string {
+	result := make([]string, 0, len(parts))
+	for index := 0; index < len(parts); index++ {
+		switch parts[index] {
+		case "field":
+			if index+1 < len(parts) {
+				index++
+				result = append(result, parts[index])
+			}
+		case "row", "item", "return":
+			result = append(result, parts[index])
+		case "callback":
+			if index+1 < len(parts) {
+				index++
+				result = append(result, "callback", parts[index])
+			}
+		}
+	}
+	return result
+}
+
 // cloneGenericDiagnostics returns fully detached structured generic diagnostics.
 func cloneGenericDiagnostics(items []GenericDiagnostic) []GenericDiagnostic {
 	if len(items) == 0 {
@@ -1512,12 +1582,16 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			merged, compatible := mergeGenericConstraintTypes(candidate, evidence)
 			if !compatible {
 				relationIndex := genericConstraintRelationIndexForPaths(s.relations, candidateRoute, evidenceRoute)
+				mismatchPath := genericConstraintMismatchPath(candidate, evidence)
+				if mismatchPath == "" {
+					mismatchPath = genericConstraintProvenanceMismatchPath(candidateSource, evidenceSource)
+				}
 				return nil, &GenericConstraintError{
 					Variable: name, First: cloneType(candidate), Second: cloneType(evidence),
 					FirstPath: candidateSource, SecondPath: evidenceSource,
 					FirstPropagation: candidateRoute, SecondPropagation: evidenceRoute,
 					Constraint:   "has incompatible lower bounds",
-					MismatchPath: genericConstraintMismatchPath(candidate, evidence),
+					MismatchPath: mismatchPath,
 					Code:         GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
 						genericConstraintEvidenceWithIndex(candidate, candidateSource, candidateRoute, "lower", relationIndex),
@@ -1527,21 +1601,28 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			}
 			candidate = merged
 			candidateSource = combineGenericBoundSources(candidateSource, evidenceSource)
-			candidateRoute = combineGenericBoundSources(candidateRoute, evidenceRoute)
+			if betterGenericConstraintRoute(evidenceRoute, candidateRoute) {
+				candidateRoute = evidenceRoute
+			}
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
 				relationIndex := genericConstraintRelationIndexForPaths(s.relations, candidateRoute, genericConstraintRoute(upperRoutes, name, upper))
+				upperSource := genericBoundSource(upperSources, name, upper)
+				mismatchPath := genericConstraintMismatchPath(candidate, upper)
+				if mismatchPath == "" {
+					mismatchPath = genericConstraintProvenanceMismatchPath(candidateSource, upperSource)
+				}
 				return nil, &GenericConstraintError{
 					Variable: name, First: cloneType(candidate), Second: cloneType(upper),
-					FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper),
+					FirstPath: candidateSource, SecondPath: upperSource,
 					FirstPropagation: candidateRoute, SecondPropagation: genericConstraintRoute(upperRoutes, name, upper),
 					Constraint:   "lower bound is not assignable to upper bound",
-					MismatchPath: genericConstraintMismatchPath(candidate, upper),
+					MismatchPath: mismatchPath,
 					Code:         GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
 						genericConstraintEvidenceWithIndex(candidate, candidateSource, candidateRoute, "lower", relationIndex),
-						genericConstraintEvidenceWithIndex(upper, genericBoundSource(upperSources, name, upper), genericConstraintRoute(upperRoutes, name, upper), "upper", relationIndex),
+						genericConstraintEvidenceWithIndex(upper, upperSource, genericConstraintRoute(upperRoutes, name, upper), "upper", relationIndex),
 					},
 				}
 			}

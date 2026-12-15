@@ -123,33 +123,47 @@ func TestGenericConstraintRelationIdentityAndLocationReachDiagnostics(t *testing
 	if !ok {
 		t.Fatalf("Solve error = %T %v, want *GenericConstraintError", err, err)
 	}
-	var lower, upper *GenericConstraintPropagationStep
+	var lower, upper *GenericConstraintEvidence
 	for evidenceIndex := range constraintErr.Evidence {
 		evidence := &constraintErr.Evidence[evidenceIndex]
-		if evidence.BoundKind == "lower" && len(evidence.PropagationEdges) != 0 {
-			lower = &evidence.PropagationEdges[0]
+		if evidence.BoundKind == "lower" {
+			lower = evidence
 		}
-		if evidence.BoundKind == "upper" && len(evidence.PropagationEdges) != 0 {
-			upper = &evidence.PropagationEdges[0]
+		if evidence.BoundKind == "upper" {
+			upper = evidence
 		}
 	}
 	if lower == nil || upper == nil {
-		t.Fatalf("expected propagated lower and upper evidence, got %+v", constraintErr.Evidence)
+		t.Fatalf("expected lower and upper evidence, got %+v", constraintErr.Evidence)
 	}
-	if lower.RelationID != edge.ID || lower.From != "A" || lower.To != "B" {
-		t.Fatalf("lower propagation edge = %+v", *lower)
+	if lower.SourcePath != "argument.value" || lower.PropagationPath != "A" || len(lower.PropagationEdges) != 0 {
+		t.Fatalf("lower seed evidence = %+v", *lower)
 	}
-	if upper.RelationID != edge.ID || upper.From != "B" || upper.To != "A" ||
-		upper.RelationSub != "A" || upper.RelationSuper != "B" {
-		t.Fatalf("upper propagation edge = %+v", *upper)
+	if len(upper.PropagationEdges) != 1 {
+		t.Fatalf("upper propagation edge count = %d, want 1 (%+v)", len(upper.PropagationEdges), upper)
 	}
-	if lower.RelationLocation == nil || *lower.RelationLocation != *location ||
-		upper.RelationLocation == nil || *upper.RelationLocation != *location {
-		t.Fatalf("propagation edges lost relation location: lower=%+v upper=%+v", *lower, *upper)
+	edgeStep := upper.PropagationEdges[0]
+	if edgeStep.RelationID != edge.ID || edgeStep.From != "B" || edgeStep.To != "A" ||
+		edgeStep.RelationSub != "A" || edgeStep.RelationSuper != "B" {
+		t.Fatalf("upper propagation edge = %+v", edgeStep)
+	}
+	if edgeStep.RelationLocation == nil || *edgeStep.RelationLocation != *location {
+		t.Fatalf("propagation edge lost relation location: %+v", edgeStep)
 	}
 
 	diagnostic := constraintErr.Diagnostic()
-	diagnostic.Evidence[0].PropagationEdges[0].RelationLocation.File = "diagnostic-mutated.m"
+	mutated := false
+	for evidenceIndex := range diagnostic.Evidence {
+		edges := diagnostic.Evidence[evidenceIndex].PropagationEdges
+		if len(edges) == 0 {
+			continue
+		}
+		edges[0].RelationLocation.File = "diagnostic-mutated.m"
+		mutated = true
+	}
+	if !mutated {
+		t.Fatal("diagnostic evidence omitted propagated relation edges")
+	}
 	for _, evidence := range constraintErr.Evidence {
 		for _, propagation := range evidence.PropagationEdges {
 			if propagation.RelationLocation != nil && propagation.RelationLocation.File != "query.m" {

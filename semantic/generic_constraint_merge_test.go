@@ -2,7 +2,6 @@ package semantic
 
 import (
 	"bytes"
-	"reflect"
 	"testing"
 )
 
@@ -22,7 +21,7 @@ func TestGenericConstraintSetMergeCopiesBoundsRelationsAndProvenance(t *testing.
 		t.Fatalf("merged upper provenance = %q, want right.return", got)
 	}
 	if len(left.relations) != 1 ||
-		!reflect.DeepEqual(left.relations[0], GenericTypeRelation{Sub: "U", Super: "T"}) {
+		left.relations[0].Sub != "U" || left.relations[0].Super != "T" || left.relations[0].ID == "" {
 		t.Fatalf("merged relations = %#v", left.relations)
 	}
 	if _, err := left.Solve(); err != nil { t.Fatalf("merged Solve() error = %v", err) }

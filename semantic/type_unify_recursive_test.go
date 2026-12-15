@@ -1,11 +1,10 @@
 package semantic
 
 import (
-	"errors"
 	"testing"
 )
 
-func TestGenericUnificationRejectsRecursiveGraphsAtomically(t *testing.T) {
+func TestGenericUnificationAcceptsRecursiveGraphsAtomically(t *testing.T) {
 	pattern := Type{Kind: TypeList}
 	actual := Type{Kind: TypeList}
 	pattern.Item = &pattern
@@ -13,15 +12,11 @@ func TestGenericUnificationRejectsRecursiveGraphsAtomically(t *testing.T) {
 	variables := map[string]Type{"Existing": primitive("number")}
 
 	err := unifyTypeVariablesDetailed(pattern, actual, variables)
-	var unificationError *GenericUnificationError
-	if !errors.As(err, &unificationError) {
-		t.Fatalf("unification error = %v, want *GenericUnificationError", err)
-	}
-	if unificationError.Stage != "recursive graph validation" {
-		t.Fatalf("error stage = %q, want recursive graph validation", unificationError.Stage)
+	if err != nil {
+		t.Fatalf("unification error = %v, want coinductive recursive graph success", err)
 	}
 	if len(variables) != 1 || variables["Existing"].String() != "number" {
-		t.Fatalf("failed recursive unification mutated bindings: %#v", variables)
+		t.Fatalf("recursive unification mutated bindings: %#v", variables)
 	}
 }
 

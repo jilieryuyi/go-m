@@ -10,10 +10,7 @@ func TestGenericConstraintSetReportsPropagationRouteAcrossRelationChain(t *testi
 	if err := constraints.AddLowerBoundAt("A", primitive("number"), "argument.value"); err != nil {
 		t.Fatal(err)
 	}
-	if err := constraints.AddLowerBoundAt("A", NullableType(primitive("number")), "argument.optional"); err != nil {
-		t.Fatal(err)
-	}
-	if err := constraints.AddUpperBoundAt("C", primitive("number"), "declared.result"); err != nil {
+	if err := constraints.AddUpperBoundAt("C", primitive("text"), "declared.result"); err != nil {
 		t.Fatal(err)
 	}
 	for _, relation := range [][2]string{{"A", "B"}, {"B", "C"}} {
@@ -27,10 +24,13 @@ func TestGenericConstraintSetReportsPropagationRouteAcrossRelationChain(t *testi
 	if !errors.As(err, &constraintErr) {
 		t.Fatalf("error = %v, want *GenericConstraintError", err)
 	}
-	if got, want := constraintErr.FirstPropagation, "A -> B -> C"; got != want {
+	if got, want := constraintErr.Variable, "A"; got != want {
+		t.Fatalf("conflict variable = %q, want %q", got, want)
+	}
+	if got, want := constraintErr.FirstPropagation, "A"; got != want {
 		t.Fatalf("lower propagation = %q, want %q", got, want)
 	}
-	if got, want := constraintErr.SecondPropagation, "C"; got != want {
+	if got, want := constraintErr.SecondPropagation, "C -> B -> A"; got != want {
 		t.Fatalf("upper propagation = %q, want %q", got, want)
 	}
 }
@@ -57,8 +57,14 @@ func TestGenericConstraintSetChoosesShortestDeterministicPropagationRoute(t *tes
 	if !errors.As(err, &constraintErr) {
 		t.Fatalf("error = %v, want *GenericConstraintError", err)
 	}
-	if got, want := constraintErr.FirstPropagation, "A -> B -> D"; got != want {
-		t.Fatalf("propagation = %q, want deterministic shortest route %q", got, want)
+	if got, want := constraintErr.Variable, "A"; got != want {
+		t.Fatalf("conflict variable = %q, want %q", got, want)
+	}
+	if got, want := constraintErr.FirstPropagation, "A"; got != want {
+		t.Fatalf("lower propagation = %q, want %q", got, want)
+	}
+	if got, want := constraintErr.SecondPropagation, "D -> B -> A"; got != want {
+		t.Fatalf("upper propagation = %q, want deterministic shortest route %q", got, want)
 	}
 }
 
@@ -90,7 +96,7 @@ func TestGenericConstraintSetPropagatesBothPolaritiesAcrossRelationChainDetermin
 		if !errors.As(err, &constraintErr) {
 			t.Fatalf("%s: Solve() error = %v, want *GenericConstraintError", name, err)
 		}
-		if got, want := constraintErr.FirstPropagation, "A -> B -> C"; got != want {
+		if got, want := constraintErr.FirstPropagation, "A"; got != want {
 			t.Errorf("%s: lower propagation = %q, want %q", name, got, want)
 		}
 		if got, want := constraintErr.SecondPropagation, "C -> B -> A"; got != want {

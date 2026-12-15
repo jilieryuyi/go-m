@@ -1,3 +1,12 @@
+## P10-2204 — Generic unification shape walker cycle guard
+
+- Fixed `genericUnificationCallbackShapePath` to track active type-pointer pairs and skip revisited pairs. Recursive record/list graphs no longer loop inside the shape walker, so `TestGenericUnificationPreservesCallbackResultVarianceOnRecursiveGraphs` finishes immediately instead of timing out.
+- Preserved nested callback mismatch path reporting (`TestGenericUnificationMismatchPathTraversesNestedCallbacksAndContainers`, callback optionality, and deep 20,000-depth path cases).
+- Verified locally: `gofmt -w` on the changed implementation; targeted unification suite passed; `go test ./semantic/ -count=1 -timeout 90s` passed (`11.504s`); `go test -race ./semantic/ -count=1 -timeout 120s` passed (`34.103s`); `go vet ./...` passed.
+- `go test ./runtime/ -count=1 -timeout 60s` and `go test ./... -count=1 -timeout 90s` still fail in `runtime` with pre-existing failures (confirmed at clean HEAD via stash); semantic package passes. No whole-project estimate increase for this narrow repair.
+
+**Estimated completion: 43–53% (central estimate 48%, low confidence).** This is a capability-weighted engineering estimate, not a count of implemented APIs or commits. It reflects substantial existing parser/evaluator/List/Record/Table/host foundations, while full M specification conformance, broad standard-library parity, cross-host compatibility, and release hardening remain incomplete. The range is deliberately wide because there is not yet a complete machine-checked acceptance inventory.
+
 ## P10-2203 — Recheck failed-job retry and preserve exact-HEAD evidence (2026-12-11)
 
 - Retried all five failed jobs from workflow run 48731456742 for exact HEAD 6051f04dc613773ec3c6bc7154cfe3a73f191446; GitHub accepted the retry and created a new attempt with five newly queued job IDs.

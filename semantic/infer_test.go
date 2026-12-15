@@ -761,10 +761,10 @@ func TestInferTypesGenericCallbackConflictReportsQualifiedReturnPath(t *testing.
 func TestCollectGenericBoundsRejectsNestedCallbackOptionalityBeforeEvidence(t *testing.T) {
 	variable := Type{Kind: TypeVariable, Name: "T"}
 	patternCallback := Type{Kind: TypeFunction,
-		Parameters: []FunctionTypeParameter{{Name: "item", Type: variable}},
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: variable, Optional: true}},
 	}
 	actualCallback := Type{Kind: TypeFunction,
-		Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}},
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}},
 	}
 	pattern := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "mapper", Type: patternCallback}},
@@ -789,10 +789,10 @@ func TestCollectGenericBoundsIsAtomicAcrossNestedCallbackFailure(t *testing.T) {
 	tVar := Type{Kind: TypeVariable, Name: "T"}
 	uVar := Type{Kind: TypeVariable, Name: "U"}
 	nestedPattern := Type{Kind: TypeFunction,
-		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}},
 	}
 	nestedActual := Type{Kind: TypeFunction,
-		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}},
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
 	}
 	callbackPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
 		{Name: "first", Type: uVar},
@@ -1116,8 +1116,8 @@ func TestGenericUnificationMismatchPathTraversesNestedCallbacksAndContainers(t *
 }
 
 func TestGenericUnificationMismatchPathReportsDeepCallbackOptionality(t *testing.T) {
-	patternInner := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
-	actualInner := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}}}
+	patternInner := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}}}
+	actualInner := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
 	patternCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "next", Type: patternInner}}}
 	actualCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "next", Type: actualInner}}}
 	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "handler", Type: patternCallback}}}
@@ -1160,8 +1160,8 @@ func TestGenericConstraintSolvePreservesProvenanceAcrossRelationChains(t *testin
 	if !ok {
 		t.Fatalf("error type = %T, want *GenericConstraintError", err)
 	}
-	if constraintErr.Variable != "V" {
-		t.Fatalf("conflicting variable = %q, want V", constraintErr.Variable)
+	if constraintErr.Variable != "T" {
+		t.Fatalf("conflicting variable = %q, want T", constraintErr.Variable)
 	}
 	if constraintErr.FirstPath != "parameter.source.payload" || constraintErr.SecondPath != "return.limit" {
 		t.Fatalf("conflict paths = (%q, %q), want original evidence paths", constraintErr.FirstPath, constraintErr.SecondPath)

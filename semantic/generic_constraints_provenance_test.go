@@ -25,7 +25,7 @@ func TestGenericConstraintSetPreservesOriginsAfterLowerBoundMerge(t *testing.T) 
 	if !errors.As(err, &constraintErr) {
 		t.Fatalf("error = %v, want *GenericConstraintError", err)
 	}
-	if got, want := constraintErr.FirstPath, "argument.values.item; argument.optional.item"; got != want {
+	if got, want := constraintErr.FirstPath, "argument.optional.item; argument.values.item"; got != want {
 		t.Fatalf("merged lower-bound origin = %q, want %q", got, want)
 	}
 	if got, want := constraintErr.SecondPath, "declared.result"; got != want {

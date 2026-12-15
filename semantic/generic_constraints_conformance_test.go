@@ -98,7 +98,7 @@ func TestGenericFunctionSignaturePropagatesTableNullableAndNestedFunctionEvidenc
 
 	requireGenericBound(t, constraints, "T", false, primitive("number"), "parameter.tableArg.row.field.Payload.item")
 	requireGenericBound(t, constraints, "U", true, primitive("text"), "parameter.callback.callback.item")
-	requireGenericBound(t, constraints, "V", true, primitive("logical"), "parameter.callback.return")
+	requireGenericBound(t, constraints, "V", false, primitive("logical"), "parameter.callback.return")
 	requireGenericBound(t, constraints, "W", false, primitive("binary"), "return.item")
 }
 

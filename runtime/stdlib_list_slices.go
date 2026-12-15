@@ -3,6 +3,9 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // listReverseView returns a lazy reverse view without forcing source elements.
@@ -222,6 +225,9 @@ func listCountPrefixValue(source Value, count int64, context *EvaluationContext,
 // until its predicate succeeds, so transient predicate/context failures can
 // be retried without skipping source values.
 func listFirstNCondition(source, predicate Value, context *EvaluationContext) (Value, error) {
+	if err := validateStaticPredicateType(predicate, "List.FirstN"); err != nil {
+		return Value{}, err
+	}
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -311,6 +317,9 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 	}
 	if predicate.Kind() != KindFunction {
 		return Value{}, fmt.Errorf("List.LastN condition: %w", ErrTypeMismatch)
+	}
+	if err := validateStaticPredicateType(predicate, "List.LastN"); err != nil {
+		return Value{}, err
 	}
 	if context == nil {
 		context = NewEvaluationContext()
@@ -585,12 +594,44 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 // listSkipWhileCondition keeps the first predicate-false item pending, then
 // streams the remainder unchanged. Successful predicate results survive a
 // cancellation boundary so user callbacks are not repeated on retry.
+// validateStaticPredicateType rejects closures whose inferred return type is a
+// concrete non-logical value. Host callables may return dynamic invalid
+// results, which must still be reported when the lazy result is consumed.
+func validateStaticPredicateType(predicate Value, functionName string) error {
+	callable, ok := predicate.Function()
+	if !ok {
+		return nil
+	}
+	closure, ok := callable.(*Closure)
+	if !ok || closure == nil {
+		return nil
+	}
+	function := closure.Function()
+	if function == nil || function.Body == nil {
+		return nil
+	}
+	inferred := inferInvocationArgumentType(function.Body)
+	if inferred.Kind == semantic.TypeUnknown || inferred.Kind == semantic.TypeAny || inferred.Kind == semantic.TypeNever {
+		if _, isError := function.Body.(*ast.ErrorExpr); isError {
+			return fmt.Errorf("%w: %s condition must return logical", ErrTypeMismatch, functionName)
+		}
+		return nil
+	}
+	if inferred.Kind == semantic.TypePrimitive && inferred.Name == "logical" {
+		return nil
+	}
+	return fmt.Errorf("%w: %s condition must return logical", ErrTypeMismatch, functionName)
+}
+
 func listSkipCondition(source, predicate Value, context *EvaluationContext, functionName string) (Value, error) {
 	if source.Kind() != KindList {
 		return Value{}, fmt.Errorf("%s list: %w", functionName, ErrTypeMismatch)
 	}
 	if predicate.Kind() != KindFunction {
 		return Value{}, fmt.Errorf("%s condition: %w", functionName, ErrTypeMismatch)
+	}
+	if err := validateStaticPredicateType(predicate, functionName); err != nil {
+		return Value{}, err
 	}
 	if context == nil {
 		context = NewEvaluationContext()
@@ -696,6 +737,9 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 	}
 	if predicate.Kind() != KindFunction {
 		return Value{}, fmt.Errorf("List.RemoveLastN condition: %w", ErrTypeMismatch)
+	}
+	if err := validateStaticPredicateType(predicate, "List.RemoveLastN"); err != nil {
+		return Value{}, err
 	}
 	if context == nil {
 		context = NewEvaluationContext()
