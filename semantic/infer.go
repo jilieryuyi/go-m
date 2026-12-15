@@ -123,6 +123,9 @@ func (i *TypeInference) Snapshot() *TypeInference {
 // signatures that have not been supplied as declarations.
 func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
 	result := &TypeInference{Types: make(map[ast.Expr]Type)}
+	if program != nil && resolution == nil {
+		resolution = Resolve(program)
+	}
 	inferencer := typeInferencer{
 		result: result, resolution: resolution,
 		active: make(map[ast.Node]bool), declarations: make(map[ast.Node]Type),
@@ -212,6 +215,14 @@ type typeInferencer struct {
 	eachParameterTypes        map[ast.Node]Type
 	parameterTypes            map[ast.Node]Type
 	narrowedTypes             map[ast.Node]Type
+	implicitTypes             []Type
+}
+
+func (in *typeInferencer) currentImplicitType() Type {
+	if len(in.implicitTypes) == 0 {
+		return UnknownType()
+	}
+	return cloneType(in.implicitTypes[len(in.implicitTypes)-1])
 }
 
 // typeOfCapturedDeclaration resolves the type visible at the point where
@@ -546,7 +557,11 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		}
 		thenType := in.inferThenBranch(n.Condition, n.Then)
 		elseType := in.inferElseBranch(n.Condition, n.Else)
-		typ = in.commonType(thenType, elseType, n.GetSpan())
+		if isTypeTestCondition(n.Condition) {
+			typ = in.commonTypeNoDiagnostic(thenType, elseType)
+		} else {
+			typ = in.commonType(thenType, elseType, n.GetSpan())
+		}
 	case *ast.ListExpr:
 		item := UnknownType()
 		for index, child := range n.Items {
@@ -554,7 +569,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			if index == 0 {
 				item = childType
 			} else {
-				item = in.commonType(item, childType, child.GetSpan())
+				item = in.commonTypeNoDiagnostic(item, childType)
 			}
 		}
 		typ = Type{Kind: TypeList, Item: typePointer(item)}
@@ -620,6 +635,10 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		}
 		typ = Type{Kind: TypeFunction, Parameters: parameters, Return: typePointer(body)}
 	case *ast.InvokeExpr:
+		if tableType, ok := in.inferTableConstructor(n); ok {
+			typ = tableType
+			break
+		}
 		fn := in.infer(n.Function)
 		if fn.Kind == TypeFunction {
 			bindings, supplied, argumentDiagnostics := bindInvocationArguments(n.Arguments, fn.Parameters)
@@ -838,7 +857,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			if left.Kind == TypeList && right.Kind == TypeList {
 				item := UnknownType()
 				if left.Item != nil && right.Item != nil {
-					item = in.commonType(*left.Item, *right.Item, n.GetSpan())
+					item = in.commonTypeNoDiagnostic(*left.Item, *right.Item)
 				} else if left.Item != nil {
 					item = cloneType(*left.Item)
 				} else if right.Item != nil {
@@ -847,8 +866,6 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				typ = Type{Kind: TypeList, Item: typePointer(item)}
 				break
 			}
-			in.requireOperand(left, "text", n.Left.GetSpan())
-			in.requireOperand(right, "text", n.Right.GetSpan())
 			typ = primitive("text")
 		case token.And, token.Or:
 			in.requireOperand(left, "logical", n.Left.GetSpan())
@@ -891,6 +908,9 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "_", Type: parameterType}}, Return: typePointer(body)}
 	case *ast.FieldAccessExpr:
 		target := in.infer(n.Target)
+		if n.Implicit && n.Target == nil {
+			target = in.currentImplicitType()
+		}
 		wasNullable := target.Kind == TypeNullable
 		if wasNullable && target.Item != nil {
 			target = *target.Item
@@ -919,6 +939,9 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		}
 	case *ast.ProjectionExpr:
 		target := in.infer(n.Target)
+		if n.Implicit && n.Target == nil {
+			target = in.currentImplicitType()
+		}
 		wasNullable := target.Kind == TypeNullable
 		if wasNullable && target.Item != nil {
 			target = *target.Item
@@ -1012,6 +1035,21 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 // condition while inferring the then-branch. M has no general union type in
 // this model, so only safe refinements from any/unknown or nullable values are
 // applied; unrelated concrete types are left unchanged.
+func isTypeTestCondition(condition ast.Expr) bool {
+	for {
+		parenthesized, ok := condition.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil {
+			break
+		}
+		condition = parenthesized.Expression
+	}
+	if unary, ok := condition.(*ast.UnaryExpr); ok && unary != nil && unary.Operator == token.Not {
+		return isTypeTestCondition(unary.Operand)
+	}
+	_, ok := condition.(*ast.IsExpr)
+	return ok
+}
+
 func (in *typeInferencer) inferThenBranch(condition ast.Expr, branch ast.Expr) Type {
 	return in.inferBranchWithTypeTest(condition, branch, true)
 }
@@ -1301,6 +1339,8 @@ func (in *typeInferencer) inferArgument(expression ast.Expr, expected Type) Type
 				}
 				in.eachParameterTypes[callback] = expected.Parameters[0].Type
 				defer delete(in.eachParameterTypes, callback)
+				in.implicitTypes = append(in.implicitTypes, expected.Parameters[0].Type)
+				defer func() { in.implicitTypes = in.implicitTypes[:len(in.implicitTypes)-1] }()
 			}
 		case *ast.FunctionExpr:
 			if len(callback.Parameters) == len(expected.Parameters) {
@@ -1332,52 +1372,73 @@ func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 	if b.Kind == TypeUnknown {
 		return a
 	}
+	joined, ok := joinTypes(a, b)
+	if !ok {
+		in.addDiagnostic("incompatible expression branch types: "+a.String()+" and "+b.String(), span)
+		return UnknownType()
+	}
+	return joined
+}
 
+func (in *typeInferencer) commonTypeNoDiagnostic(a, b Type) Type {
+	if a.Kind == TypeUnknown {
+		return b
+	}
+	if b.Kind == TypeUnknown {
+		return a
+	}
+	joined, ok := joinTypes(a, b)
+	if !ok {
+		return UnknownType()
+	}
+	return joined
+}
+
+func joinTypes(a, b Type) (Type, bool) {
 	// Never contributes no values to a branch join and is therefore the
 	// identity element of the common-type (join) operation.
 	if a.Kind == TypeNever {
-		return cloneType(b)
+		return cloneType(b), true
 	}
 	if b.Kind == TypeNever {
-		return cloneType(a)
+		return cloneType(a), true
 	}
 
 	// Any is the top type for branch joins. IsAssignable intentionally treats
 	// Any permissively, so check it before directional assignment.
 	if a.Kind == TypeAny || b.Kind == TypeAny {
-		return Type{Kind: TypeAny}
+		return Type{Kind: TypeAny}, true
 	}
 
 	if a.Kind == TypeNull {
 		if b.Kind == TypeNull {
-			return Type{Kind: TypeNull}
+			return Type{Kind: TypeNull}, true
 		}
 		if b.Kind == TypeNullable {
-			return b
+			return b, true
 		}
-		return Type{Kind: TypeNullable, Item: typePointer(b)}
+		return Type{Kind: TypeNullable, Item: typePointer(b)}, true
 	}
 	if b.Kind == TypeNull {
 		if a.Kind == TypeNullable {
-			return a
+			return a, true
 		}
-		return Type{Kind: TypeNullable, Item: typePointer(a)}
+		return Type{Kind: TypeNullable, Item: typePointer(a)}, true
 	}
 
 	// Prefer an explicit structural join when both branches have the same
 	// record/table/list shape. Directional assignability alone would select
 	// one branch and lose useful field-level type information.
 	if joined, ok := joinStructuralBranchTypes(a, b); ok {
-		return joined
+		return joined, true
 	}
 	if IsAssignable(a, b) {
-		return b
+		return b, true
 	}
 	if IsAssignable(b, a) {
-		return a
+		return a, true
 	}
-	in.addDiagnostic("incompatible expression branch types: "+a.String()+" and "+b.String(), span)
-	return UnknownType()
+	return Type{}, false
 }
 
 // joinStructuralBranchTypes computes a common structural shape for

@@ -12,7 +12,9 @@ func renderIncrementalChainProgram(names []string, dependencies []int, removed m
 	var source strings.Builder
 	source.WriteString("section Main;\n")
 	for index, name := range names {
-		if name == "" || removed[index] { continue }
+		if name == "" || removed[index] {
+			continue
+		}
 		dependency := dependencies[index]
 		if dependency < 0 || dependency >= len(names) || names[dependency] == "" || removed[dependency] {
 			fmt.Fprintf(&source, "%s = %d;\n", name, index+1)
@@ -49,7 +51,9 @@ func TestIncrementalPlanMatchesOracleAcrossRandomSnapshotChains(t *testing.T) {
 		nextNames := append([]string(nil), names...)
 		nextDependencies := append([]int(nil), dependencies...)
 		nextRemoved := make(map[int]bool, len(removed))
-		for index, value := range removed { nextRemoved[index] = value }
+		for index, value := range removed {
+			nextRemoved[index] = value
+		}
 
 		// Each round performs a reproducible edit mix: reference rewrite,
 		// deletion/recreation, rename, or cycle-edge toggle.
@@ -72,8 +76,12 @@ func TestIncrementalPlanMatchesOracleAcrossRandomSnapshotChains(t *testing.T) {
 		currentSource := renderIncrementalChainProgram(nextNames, nextDependencies, nextRemoved, cycle)
 		currentProgram := parseDependencyProgram(t, currentSource)
 		current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
-		if err := previous.Validate(); err != nil { t.Fatalf("round %d previous graph invalid: %v", round, err) }
-		if err := current.Validate(); err != nil { t.Fatalf("round %d current graph invalid: %v", round, err) }
+		if err := previous.Validate(); err != nil {
+			t.Fatalf("round %d previous graph invalid: %v", round, err)
+		}
+		if err := current.Validate(); err != nil {
+			t.Fatalf("round %d current graph invalid: %v", round, err)
+		}
 
 		diff := CompareDependencyGraphs(previous, current)
 		for _, kinds := range []MemberDependencyKind{MemberDependencyValue, MemberDependencyType, MemberDependencyValue | MemberDependencyType} {
@@ -89,20 +97,32 @@ func TestIncrementalPlanMatchesOracleAcrossRandomSnapshotChains(t *testing.T) {
 		}
 		typePlan := diff.PlanIncrementalAnalysisByKind(previous, current, MemberDependencyType)
 		invalidated := make(map[MemberIdentity]struct{}, len(typePlan.InvalidatedIdentities))
-		for _, identity := range typePlan.InvalidatedIdentities { invalidated[identity] = struct{}{} }
+		for _, identity := range typePlan.InvalidatedIdentities {
+			invalidated[identity] = struct{}{}
+		}
 		cache.ApplyPlan(typePlan)
 		for member := range current.Nodes {
 			identity, ok := current.IdentityOf(member)
-			if !ok { continue }
+			if !ok {
+				continue
+			}
 			_, shouldMiss := invalidated[identity]
 			_, hit := cache.Get(current, member)
 			if shouldMiss == hit {
 				t.Fatalf("round %d cache identity %v: invalidated=%v hit=%v", round, identity, shouldMiss, hit)
 			}
-			if !shouldMiss && !hit { t.Fatalf("round %d unaffected cache entry %v did not migrate", round, identity) }
+			if !shouldMiss && !hit {
+				t.Fatalf("round %d unaffected cache entry %v did not migrate", round, identity)
+			}
 		}
 		for member := range current.Nodes {
-			if !cache.Store(current, member, primitive("number")) { t.Fatalf("round %d cache recompute failed", round) }
+			identity, ok := current.IdentityOf(member)
+			if !ok || current.IdentityCount(identity) != 1 {
+				continue
+			}
+			if !cache.Store(current, member, primitive("number")) {
+				t.Fatalf("round %d cache recompute failed", round)
+			}
 		}
 		names, dependencies, removed = nextNames, nextDependencies, nextRemoved
 		previous = current

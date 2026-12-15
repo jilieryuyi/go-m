@@ -34,8 +34,8 @@ type DependencyGraph struct {
 	// slices are source-ordered and built once with the graph.
 	reverseDependencies map[*ast.SectionMember][]*ast.SectionMember
 	identityMembers     map[MemberIdentity][]*ast.SectionMember
-	memberIdentities     map[*ast.SectionMember]MemberIdentity
-	dependencyOrder      [][]*ast.SectionMember
+	memberIdentities    map[*ast.SectionMember]MemberIdentity
+	dependencyOrder     [][]*ast.SectionMember
 }
 
 // Validate checks the structural integrity of the dependency graph and any
@@ -101,17 +101,37 @@ func (g *DependencyGraph) Validate() error {
 	}
 	if g.reverseDependencies != nil {
 		expected := buildReverseDependencyIndex(g)
-		if len(expected) != len(g.reverseDependencies) {
-			return fmt.Errorf("reverse dependency index has %d keys; expected %d", len(g.reverseDependencies), len(expected))
-		}
-		for dependency, want := range expected {
-			got, exists := g.reverseDependencies[dependency]
-			if !exists || len(got) != len(want) {
-				return fmt.Errorf("reverse dependency index entry is missing or has incorrect length")
+		hasEdges := false
+		for _, dependents := range expected {
+			if len(dependents) != 0 {
+				hasEdges = true
+				break
 			}
-			for index := range want {
-				if got[index] != want[index] {
-					return fmt.Errorf("reverse dependency index entry is inconsistent")
+		}
+		if !hasEdges {
+			// Edge-free graphs may retain nil or empty reverse-index entries
+			// for members that never participate in an edge.
+			for dependency, got := range g.reverseDependencies {
+				if dependency == nil {
+					continue
+				}
+				if len(got) != 0 {
+					return fmt.Errorf("reverse dependency index entry is missing or has incorrect length")
+				}
+			}
+		} else {
+			if len(expected) != len(g.reverseDependencies) {
+				return fmt.Errorf("reverse dependency index has %d keys; expected %d", len(g.reverseDependencies), len(expected))
+			}
+			for dependency, want := range expected {
+				got, exists := g.reverseDependencies[dependency]
+				if !exists || len(got) != len(want) {
+					return fmt.Errorf("reverse dependency index entry is missing or has incorrect length")
+				}
+				for index := range want {
+					if got[index] != want[index] {
+						return fmt.Errorf("reverse dependency index entry is inconsistent")
+					}
 				}
 			}
 		}
@@ -221,9 +241,9 @@ func (g *DependencyGraph) CloneSnapshot() *DependencyGraph {
 			continue
 		}
 		clone.Nodes[member] = &DependencyNode{
-			Member: node.Member,
+			Member:       node.Member,
 			Dependencies: cloneMemberSlice(node.Dependencies),
-			Edges: cloneDependencyEdges(node.Edges),
+			Edges:        cloneDependencyEdges(node.Edges),
 		}
 	}
 	if g.reverseDependencies != nil {
@@ -408,7 +428,9 @@ func collectBoundDependencies(expr ast.Expr, source *ast.SectionMember, resoluti
 		collectBoundDependencies(node.Expression, source, resolution, found)
 	case *ast.LetExpr:
 		for _, binding := range node.Bindings {
-			if binding != nil { collectBoundDependencies(binding.Value, source, resolution, found) }
+			if binding != nil {
+				collectBoundDependencies(binding.Value, source, resolution, found)
+			}
 		}
 		collectBoundDependencies(node.In, source, resolution, found)
 	case *ast.IfExpr:
@@ -435,11 +457,19 @@ func collectBoundDependencies(expr ast.Expr, source *ast.SectionMember, resoluti
 		collectBoundDependencies(node.Expression, source, resolution, found)
 	case *ast.FunctionExpr:
 		collectBoundTypeDependencies(node.ReturnType, source, resolution, found)
-		for _, parameter := range node.Parameters { if parameter != nil { collectBoundTypeDependencies(parameter.Type, source, resolution, found) } }
+		for _, parameter := range node.Parameters {
+			if parameter != nil {
+				collectBoundTypeDependencies(parameter.Type, source, resolution, found)
+			}
+		}
 		collectBoundDependencies(node.Body, source, resolution, found)
 	case *ast.InvokeExpr:
 		collectBoundDependencies(node.Function, source, resolution, found)
-		for _, argument := range node.Arguments { if argument != nil { collectBoundDependencies(argument.Value, source, resolution, found) } }
+		for _, argument := range node.Arguments {
+			if argument != nil {
+				collectBoundDependencies(argument.Value, source, resolution, found)
+			}
+		}
 	case *ast.FieldAccessExpr:
 		collectBoundDependencies(node.Target, source, resolution, found)
 	case *ast.ProjectionExpr:
@@ -448,22 +478,32 @@ func collectBoundDependencies(expr ast.Expr, source *ast.SectionMember, resoluti
 		collectBoundDependencies(node.Target, source, resolution, found)
 		collectBoundDependencies(node.Item, source, resolution, found)
 	case *ast.ListExpr:
-		for _, item := range node.Items { collectBoundDependencies(item, source, resolution, found) }
+		for _, item := range node.Items {
+			collectBoundDependencies(item, source, resolution, found)
+		}
 	case *ast.ListRangeExpr:
 		collectBoundDependencies(node.Start, source, resolution, found)
 		collectBoundDependencies(node.End, source, resolution, found)
 	case *ast.SectionAccessExpr:
 		if symbol := resolution.Bindings[node.Member]; symbol != nil {
-			if target, ok := symbol.Declaration.(*ast.SectionMember); ok { found[target] = struct{}{} }
+			if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
+				found[target] = struct{}{}
+			}
 		}
 	case *ast.RecordExpr:
-		for _, field := range node.Fields { if field != nil { collectBoundDependencies(field.Value, source, resolution, found) } }
+		for _, field := range node.Fields {
+			if field != nil {
+				collectBoundDependencies(field.Value, source, resolution, found)
+			}
+		}
 	case *ast.ErrorExpr:
 		collectBoundDependencies(node.Reason, source, resolution, found)
 	case *ast.TryExpr:
 		collectBoundDependencies(node.Expression, source, resolution, found)
 		collectBoundDependencies(node.Otherwise, source, resolution, found)
-		if node.Catch != nil { collectBoundDependencies(node.Catch, source, resolution, found) }
+		if node.Catch != nil {
+			collectBoundDependencies(node.Catch, source, resolution, found)
+		}
 	}
 }
 
@@ -476,9 +516,17 @@ func collectBoundTypeDependencies(typ ast.TypeExpr, source *ast.SectionMember, r
 	case *ast.ListType:
 		collectBoundTypeDependencies(node.Item, source, resolution, found)
 	case *ast.RecordType:
-		for _, field := range node.Fields { if field != nil { collectBoundTypeDependencies(field.Type, source, resolution, found) } }
+		for _, field := range node.Fields {
+			if field != nil {
+				collectBoundTypeDependencies(field.Type, source, resolution, found)
+			}
+		}
 	case *ast.FunctionType:
-		for _, parameter := range node.Parameters { if parameter != nil { collectBoundTypeDependencies(parameter.Type, source, resolution, found) } }
+		for _, parameter := range node.Parameters {
+			if parameter != nil {
+				collectBoundTypeDependencies(parameter.Type, source, resolution, found)
+			}
+		}
 		collectBoundTypeDependencies(node.Return, source, resolution, found)
 	case *ast.TableType:
 		collectBoundTypeDependencies(node.Row, source, resolution, found)
@@ -550,7 +598,6 @@ func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember 
 	return components
 }
 
-
 // collectDependencyEdges retains each reference occurrence, including repeated
 // references to the same declaration. The compact Dependencies slice remains
 // deduplicated for graph algorithms.
@@ -558,7 +605,9 @@ func collectDependencyEdges(expr ast.Expr, resolution *Resolution) []DependencyE
 	var edges []DependencyEdge
 	var visit func(ast.Expr, MemberDependencyKind)
 	visit = func(current ast.Expr, kind MemberDependencyKind) {
-		if current == nil { return }
+		if current == nil {
+			return
+		}
 		if id, ok := current.(*ast.Identifier); ok {
 			if symbol := resolution.Bindings[id]; symbol != nil {
 				if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
@@ -568,13 +617,24 @@ func collectDependencyEdges(expr ast.Expr, resolution *Resolution) []DependencyE
 			return
 		}
 		switch node := current.(type) {
-		case *ast.ParenthesizedExpr: visit(node.Expression, kind)
+		case *ast.ParenthesizedExpr:
+			visit(node.Expression, kind)
 		case *ast.LetExpr:
-			for _, binding := range node.Bindings { if binding != nil { visit(binding.Value, kind) } }
+			for _, binding := range node.Bindings {
+				if binding != nil {
+					visit(binding.Value, kind)
+				}
+			}
 			visit(node.In, kind)
-		case *ast.IfExpr: visit(node.Condition, kind); visit(node.Then, kind); visit(node.Else, kind)
-		case *ast.UnaryExpr: visit(node.Operand, kind)
-		case *ast.BinaryExpr: visit(node.Left, kind); visit(node.Right, kind)
+		case *ast.IfExpr:
+			visit(node.Condition, kind)
+			visit(node.Then, kind)
+			visit(node.Else, kind)
+		case *ast.UnaryExpr:
+			visit(node.Operand, kind)
+		case *ast.BinaryExpr:
+			visit(node.Left, kind)
+			visit(node.Right, kind)
 		case *ast.AsExpr:
 			visit(node.Expression, kind)
 			visitTypeEdges(node.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
@@ -583,33 +643,60 @@ func collectDependencyEdges(expr ast.Expr, resolution *Resolution) []DependencyE
 			visitTypeEdges(node.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
 		case *ast.TypeValueExpr:
 			visitTypeEdges(node.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
-		case *ast.MetadataExpr: visit(node.Expression, kind); visit(node.Metadata, kind)
-		case *ast.EachExpr: visit(node.Expression, kind)
+		case *ast.MetadataExpr:
+			visit(node.Expression, kind)
+			visit(node.Metadata, kind)
+		case *ast.EachExpr:
+			visit(node.Expression, kind)
 		case *ast.FunctionExpr:
 			visitTypeEdges(node.ReturnType, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
 			for _, parameter := range node.Parameters {
-				if parameter != nil { visitTypeEdges(parameter.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) }) }
+				if parameter != nil {
+					visitTypeEdges(parameter.Type, func(expression ast.Expr) { visit(expression, MemberDependencyType) })
+				}
 			}
 			visit(node.Body, kind)
 		case *ast.InvokeExpr:
 			visit(node.Function, kind)
-			for _, argument := range node.Arguments { if argument != nil { visit(argument.Value, kind) } }
-		case *ast.FieldAccessExpr: visit(node.Target, kind)
-		case *ast.ProjectionExpr: visit(node.Target, kind)
-		case *ast.ItemAccessExpr: visit(node.Target, kind); visit(node.Item, kind)
-		case *ast.ListExpr: for _, item := range node.Items { visit(item, kind) }
-		case *ast.ListRangeExpr: visit(node.Start, kind); visit(node.End, kind)
+			for _, argument := range node.Arguments {
+				if argument != nil {
+					visit(argument.Value, kind)
+				}
+			}
+		case *ast.FieldAccessExpr:
+			visit(node.Target, kind)
+		case *ast.ProjectionExpr:
+			visit(node.Target, kind)
+		case *ast.ItemAccessExpr:
+			visit(node.Target, kind)
+			visit(node.Item, kind)
+		case *ast.ListExpr:
+			for _, item := range node.Items {
+				visit(item, kind)
+			}
+		case *ast.ListRangeExpr:
+			visit(node.Start, kind)
+			visit(node.End, kind)
 		case *ast.SectionAccessExpr:
 			if symbol := resolution.Bindings[node.Member]; symbol != nil {
 				if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
 					edges = append(edges, DependencyEdge{From: node, To: target, Explicit: true, Kind: kind})
 				}
 			}
-		case *ast.RecordExpr: for _, field := range node.Fields { if field != nil { visit(field.Value, kind) } }
-		case *ast.ErrorExpr: visit(node.Reason, kind)
+		case *ast.RecordExpr:
+			for _, field := range node.Fields {
+				if field != nil {
+					visit(field.Value, kind)
+				}
+			}
+		case *ast.ErrorExpr:
+			visit(node.Reason, kind)
 		case *ast.TryExpr:
-			visit(node.Expression, kind); visit(node.Otherwise, kind)
-			if node.Catch != nil { visit(node.Catch, kind) }
+			visit(node.Expression, kind)
+			visit(node.Otherwise, kind)
+			if node.Catch != nil {
+				visit(node.Catch, kind)
+			}
 		}
 	}
 	visit(expr, MemberDependencyValue)
@@ -628,11 +715,15 @@ func visitTypeEdges(typ ast.TypeExpr, visit func(ast.Expr)) {
 		visitTypeEdges(node.Item, visit)
 	case *ast.RecordType:
 		for _, field := range node.Fields {
-			if field != nil { visitTypeEdges(field.Type, visit) }
+			if field != nil {
+				visitTypeEdges(field.Type, visit)
+			}
 		}
 	case *ast.FunctionType:
 		for _, parameter := range node.Parameters {
-			if parameter != nil { visitTypeEdges(parameter.Type, visit) }
+			if parameter != nil {
+				visitTypeEdges(parameter.Type, visit)
+			}
 		}
 		visitTypeEdges(node.Return, visit)
 	case *ast.TableType:
@@ -752,16 +843,19 @@ func (g *DependencyGraph) AffectedByChanges(changed ...*ast.SectionMember) []*as
 	return queue
 }
 
-
 // DependentsOfByKind returns direct consumers that reference member through
 // at least one edge whose kind intersects kinds. Repeated occurrences are
 // deduplicated and results retain source order.
 func (g *DependencyGraph) DependentsOfByKind(member *ast.SectionMember, kinds MemberDependencyKind) []*ast.SectionMember {
-	if g == nil || member == nil || kinds == 0 { return nil }
+	if g == nil || member == nil || kinds == 0 {
+		return nil
+	}
 	var dependents []*ast.SectionMember
 	seen := make(map[*ast.SectionMember]struct{})
 	for consumer, node := range g.Nodes {
-		if consumer == nil || node == nil { continue }
+		if consumer == nil || node == nil {
+			continue
+		}
 		for _, edge := range node.Edges {
 			if edge.To == member && edge.Kind&kinds != 0 {
 				if _, exists := seen[consumer]; !exists {
@@ -782,12 +876,18 @@ func (g *DependencyGraph) DependentsOfByKind(member *ast.SectionMember, kinds Me
 // only dependency edges that intersect kinds. Changed members themselves are
 // included when present; nil and unknown members are ignored.
 func (g *DependencyGraph) AffectedByChangesByKind(kinds MemberDependencyKind, changed ...*ast.SectionMember) []*ast.SectionMember {
-	if g == nil || len(g.Nodes) == 0 || kinds == 0 || len(changed) == 0 { return nil }
+	if g == nil || len(g.Nodes) == 0 || kinds == 0 || len(changed) == 0 {
+		return nil
+	}
 	seen := make(map[*ast.SectionMember]struct{}, len(changed))
 	queue := make([]*ast.SectionMember, 0, len(changed))
 	for _, member := range changed {
-		if member == nil || g.Nodes[member] == nil { continue }
-		if _, exists := seen[member]; exists { continue }
+		if member == nil || g.Nodes[member] == nil {
+			continue
+		}
+		if _, exists := seen[member]; exists {
+			continue
+		}
 		seen[member] = struct{}{}
 		queue = append(queue, member)
 	}
@@ -795,9 +895,13 @@ func (g *DependencyGraph) AffectedByChangesByKind(kinds MemberDependencyKind, ch
 	// every visited node would rescan the complete graph at each BFS step.
 	reverse := make(map[*ast.SectionMember]map[*ast.SectionMember]MemberDependencyKind)
 	for consumer, node := range g.Nodes {
-		if consumer == nil || node == nil { continue }
+		if consumer == nil || node == nil {
+			continue
+		}
 		for _, edge := range node.Edges {
-			if edge.To == nil || edge.Kind&kinds == 0 { continue }
+			if edge.To == nil || edge.Kind&kinds == 0 {
+				continue
+			}
 			if reverse[edge.To] == nil {
 				reverse[edge.To] = make(map[*ast.SectionMember]MemberDependencyKind)
 			}
@@ -806,7 +910,9 @@ func (g *DependencyGraph) AffectedByChangesByKind(kinds MemberDependencyKind, ch
 	}
 	for cursor := 0; cursor < len(queue); cursor++ {
 		for dependent := range reverse[queue[cursor]] {
-			if _, exists := seen[dependent]; exists { continue }
+			if _, exists := seen[dependent]; exists {
+				continue
+			}
 			seen[dependent] = struct{}{}
 			queue = append(queue, dependent)
 		}
@@ -886,7 +992,6 @@ func (g *DependencyGraph) AffectedByIdentities(changed ...MemberIdentity) []*ast
 	return g.AffectedByChanges(members...)
 }
 
-
 // IdentityOf returns the stable identity assigned to member while building
 // this graph. It is useful for carrying an edit from an old AST into a new parse.
 func (g *DependencyGraph) IdentityOf(member *ast.SectionMember) (MemberIdentity, bool) {
@@ -910,6 +1015,15 @@ func (g *DependencyGraph) DependencyOrder() [][]*ast.SectionMember {
 	if !dependencyScheduleMatchesGraph(g, order, expectedComponents) {
 		g.Components = expectedComponents
 		order = g.computeDependencyOrder()
+		g.dependencyOrder = cloneDependencyOrder(order)
+	}
+	// A cached schedule that was still topologically valid may have diverged
+	// from the canonical source-ordered schedule after a same-membership
+	// topology change (for example, when a dependency edge is removed).
+	canonical := g.computeDependencyOrder()
+	if !dependencySchedulesEqual(order, canonical) {
+		g.Components = expectedComponents
+		order = canonical
 		g.dependencyOrder = cloneDependencyOrder(order)
 	}
 	return cloneDependencyOrder(order)
@@ -952,6 +1066,23 @@ func dependencyComponentsMatchGraph(graph *DependencyGraph, components [][]*ast.
 		return false
 	}
 	return dependencyPartitionsEqual(stronglyConnectedComponents(graph), components)
+}
+
+func dependencySchedulesEqual(left, right [][]*ast.SectionMember) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if len(left[index]) != len(right[index]) {
+			return false
+		}
+		for memberIndex := range left[index] {
+			if left[index][memberIndex] != right[index][memberIndex] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // dependencyScheduleCoversGraph reports whether a cached schedule contains
@@ -1161,7 +1292,9 @@ func (q dependencyComponentQueue) Less(i, j int) bool {
 	}
 	return left < right
 }
-func (q dependencyComponentQueue) Swap(i, j int) { q.indices[i], q.indices[j] = q.indices[j], q.indices[i] }
+func (q dependencyComponentQueue) Swap(i, j int) {
+	q.indices[i], q.indices[j] = q.indices[j], q.indices[i]
+}
 func (q *dependencyComponentQueue) Push(value any) { q.indices = append(q.indices, value.(int)) }
 func (q *dependencyComponentQueue) Pop() any {
 	last := len(q.indices) - 1
@@ -1169,8 +1302,6 @@ func (q *dependencyComponentQueue) Pop() any {
 	q.indices = q.indices[:last]
 	return value
 }
-
-
 
 // SnapshotVersion returns the process-local identity of this graph snapshot.
 // A freshly built graph receives a new non-zero version; CloneSnapshot

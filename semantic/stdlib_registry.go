@@ -200,7 +200,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Description: "Changes the declared types of selected table columns using an optional culture.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("transformOperations", list(AnyType())),
-				optionalParam("culture", primitive("text")),
+				optionalParam("culture", NullableType(primitive("text"))), optionalParam("missingField", AnyType()),
 			}, table(t))),
 		},
 		{
@@ -216,7 +216,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Description: "Adds a numeric index column using an optional initial value and increment.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("newColumnName", primitive("text")),
-				optionalParam("initialValue", primitive("number")), optionalParam("increment", primitive("number")),
+				optionalParam("initialValue", primitive("number")), optionalParam("increment", primitive("number")), optionalParam("columnType", primitive("type")),
 			}, table(t))),
 		},
 		{

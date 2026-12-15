@@ -12,9 +12,9 @@ import (
 type MemberChangeKind string
 
 const (
-	MemberAdded              MemberChangeKind = "added"
-	MemberRemoved            MemberChangeKind = "removed"
-	MemberModified           MemberChangeKind = "modified"
+	MemberAdded               MemberChangeKind = "added"
+	MemberRemoved             MemberChangeKind = "removed"
+	MemberModified            MemberChangeKind = "modified"
 	MemberDependenciesChanged MemberChangeKind = "dependencies_changed"
 )
 
@@ -32,10 +32,10 @@ const (
 // addition; Current is nil for a removal. ModificationKinds is populated for
 // existing declarations whose structure changed.
 type MemberChange struct {
-	Identity MemberIdentity
-	Kind     MemberChangeKind
-	Previous *ast.SectionMember
-	Current  *ast.SectionMember
+	Identity          MemberIdentity
+	Kind              MemberChangeKind
+	Previous          *ast.SectionMember
+	Current           *ast.SectionMember
 	ModificationKinds MemberModificationKind
 }
 
@@ -50,13 +50,13 @@ type DependencyEdgeChange struct {
 // Ambiguous identities are excluded from automatic matching because duplicate
 // declarations do not have a unique stable identity.
 type DependencyGraphDiff struct {
-	Added              []MemberChange
-	Removed            []MemberChange
-	Modified           []MemberChange
+	Added               []MemberChange
+	Removed             []MemberChange
+	Modified            []MemberChange
 	DependenciesChanged []MemberChange
-	Ambiguous          []MemberIdentity
-	AddedEdges         []DependencyEdgeChange
-	RemovedEdges       []DependencyEdgeChange
+	Ambiguous           []MemberIdentity
+	AddedEdges          []DependencyEdgeChange
+	RemovedEdges        []DependencyEdgeChange
 }
 
 // CompareDependencyGraphs compares declarations by stable identity rather
@@ -148,11 +148,14 @@ type IncrementalAnalysisPlan struct {
 	// the exact graph snapshots used to derive it. Zero means unversioned input.
 	PreviousSnapshotVersion uint64
 	CurrentSnapshotVersion  uint64
-	Diff                   DependencyGraphDiff
-	AffectedMembers        []*ast.SectionMember
-	Components             [][]MemberIdentity
-	CyclicComponents       [][]MemberIdentity
-	InvalidationPaths      []InvalidationPath
+	Diff                    DependencyGraphDiff
+	AffectedMembers         []*ast.SectionMember
+	Components              [][]MemberIdentity
+	CyclicComponents        [][]MemberIdentity
+	InvalidationPaths       []InvalidationPath
+	// invalidationPathsOmitted records that the plan was built without
+	// provenance paths instead of having them removed after construction.
+	invalidationPathsOmitted bool
 }
 
 // Clone returns an independent copy of the plan's mutable containers.
@@ -226,26 +229,37 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysis(previous, current *Depen
 // path allocations when callers only need scheduling information.
 func (diff DependencyGraphDiff) PlanIncrementalAnalysisWithOptions(previous, current *DependencyGraph, options IncrementalAnalysisOptions) IncrementalAnalysisPlan {
 	plan := IncrementalAnalysisPlan{
-		PreviousSnapshotVersion: previous.SnapshotVersion(),
-		CurrentSnapshotVersion: current.SnapshotVersion(),
-		Diff: cloneDependencyGraphDiff(diff),
-		AffectedMembers: diff.AffectedMembers(previous, current),
+		PreviousSnapshotVersion:  previous.SnapshotVersion(),
+		CurrentSnapshotVersion:   current.SnapshotVersion(),
+		Diff:                     cloneDependencyGraphDiff(diff),
+		AffectedMembers:          diff.AffectedMembers(previous, current),
+		invalidationPathsOmitted: !options.IncludeInvalidationPaths,
 	}
 	plan.Components = affectedComponentsForMembers(current, plan.AffectedMembers)
 	if options.IncludeInvalidationPaths {
 		plan.InvalidationPaths = diff.InvalidationPaths(previous, current)
 	}
-	if current == nil || len(plan.Components) == 0 { return plan }
+	if current == nil || len(plan.Components) == 0 {
+		return plan
+	}
 	affected := make(map[*ast.SectionMember]struct{}, len(plan.AffectedMembers))
-	for _, member := range plan.AffectedMembers { affected[member] = struct{}{} }
+	for _, member := range plan.AffectedMembers {
+		affected[member] = struct{}{}
+	}
 	for _, component := range current.CyclicComponents() {
 		identities := make([]MemberIdentity, 0, len(component))
 		intersects := false
 		for _, member := range component {
-			if _, ok := affected[member]; ok { intersects = true }
-			if identity, ok := current.IdentityOf(member); ok { identities = append(identities, identity) }
+			if _, ok := affected[member]; ok {
+				intersects = true
+			}
+			if identity, ok := current.IdentityOf(member); ok {
+				identities = append(identities, identity)
+			}
 		}
-		if intersects && len(identities) > 0 { plan.CyclicComponents = append(plan.CyclicComponents, identities) }
+		if intersects && len(identities) > 0 {
+			plan.CyclicComponents = append(plan.CyclicComponents, identities)
+		}
 	}
 	return plan
 }
@@ -258,21 +272,34 @@ func (diff DependencyGraphDiff) AffectedComponents(previous, current *Dependency
 }
 
 func affectedComponentsForMembers(current *DependencyGraph, affectedMembers []*ast.SectionMember) [][]MemberIdentity {
-	if current == nil || len(affectedMembers) == 0 { return nil }
+	if current == nil || len(affectedMembers) == 0 {
+		return nil
+	}
 	affected := make(map[*ast.SectionMember]struct{}, len(affectedMembers))
-	for _, member := range affectedMembers { affected[member] = struct{}{} }
+	for _, member := range affectedMembers {
+		affected[member] = struct{}{}
+	}
 	var result [][]MemberIdentity
 	for _, component := range current.DependencyOrder() {
 		intersects := false
 		for _, member := range component {
-			if _, ok := affected[member]; ok { intersects = true; break }
+			if _, ok := affected[member]; ok {
+				intersects = true
+				break
+			}
 		}
-		if !intersects { continue }
+		if !intersects {
+			continue
+		}
 		identities := make([]MemberIdentity, 0, len(component))
 		for _, member := range component {
-			if identity, ok := current.IdentityOf(member); ok { identities = append(identities, identity) }
+			if identity, ok := current.IdentityOf(member); ok {
+				identities = append(identities, identity)
+			}
 		}
-		if len(identities) > 0 { result = append(result, identities) }
+		if len(identities) > 0 {
+			result = append(result, identities)
+		}
 	}
 	return result
 }
@@ -336,17 +363,29 @@ func uniqueMembers(graph *DependencyGraph) (map[MemberIdentity]*ast.SectionMembe
 }
 
 func memberModificationKinds(previous, current *ast.SectionMember) MemberModificationKind {
-	if previous == nil || current == nil { return 0 }
+	if previous == nil || current == nil {
+		return 0
+	}
 	var kinds MemberModificationKind
-	if previous.Shared != current.Shared { kinds |= MemberSharedFlagChanged }
-	if previous.Name != nil && current.Name != nil && (previous.Name.Quoted != current.Name.Quoted || previous.Name.Generalized != current.Name.Generalized) { kinds |= MemberNameFormChanged }
-	if !sameExpressionStructure(previous.Attributes, current.Attributes) { kinds |= MemberAttributesChanged }
-	if !sameExpressionStructure(previous.Value, current.Value) { kinds |= MemberValueChanged }
+	if previous.Shared != current.Shared {
+		kinds |= MemberSharedFlagChanged
+	}
+	if previous.Name != nil && current.Name != nil && (previous.Name.Quoted != current.Name.Quoted || previous.Name.Generalized != current.Name.Generalized) {
+		kinds |= MemberNameFormChanged
+	}
+	if !sameExpressionStructure(previous.Attributes, current.Attributes) {
+		kinds |= MemberAttributesChanged
+	}
+	if !sameExpressionStructure(previous.Value, current.Value) {
+		kinds |= MemberValueChanged
+	}
 	return kinds
 }
 
 func sameExpressionStructure(previous, current ast.Expr) bool {
-	if previous == nil || current == nil { return previous == current }
+	if previous == nil || current == nil {
+		return previous == current
+	}
 	left := ast.CloneSectionMember(&ast.SectionMember{Value: previous})
 	right := ast.CloneSectionMember(&ast.SectionMember{Value: current})
 	clearSourceSpans(reflect.ValueOf(left))
@@ -417,8 +456,12 @@ func diffDependencyIdentities(previous, current []MemberIdentity) (added, remove
 			identity := previous[i]
 			i++
 			j++
-			for i < len(previous) && previous[i] == identity { i++ }
-			for j < len(current) && current[j] == identity { j++ }
+			for i < len(previous) && previous[i] == identity {
+				i++
+			}
+			for j < len(current) && current[j] == identity {
+				j++
+			}
 		case identityLess(previous[i], current[j]):
 			identity := previous[i]
 			removed = appendUniqueIdentity(removed, identity)
@@ -469,7 +512,6 @@ func sortIdentities(identities []MemberIdentity) {
 	})
 }
 
-
 // ChangedIdentities returns the sorted, unique identities of declarations that
 // changed between graph snapshots. It includes additions, removals, structural
 // modifications, and declarations whose direct dependency sets changed.
@@ -492,14 +534,13 @@ func (diff DependencyGraphDiff) ChangedIdentities() []MemberIdentity {
 	return identities
 }
 
-
 // MemberChangeSummary groups all known reasons for reconsidering one member.
 // Slices returned by DependencyGraphDiff.ChangeSummaries are detached.
 type MemberChangeSummary struct {
-	Identity MemberIdentity
-	Kinds []MemberChangeKind
-	ModificationKinds MemberModificationKind
-	AddedDependencies []MemberIdentity
+	Identity            MemberIdentity
+	Kinds               []MemberChangeKind
+	ModificationKinds   MemberModificationKind
+	AddedDependencies   []MemberIdentity
 	RemovedDependencies []MemberIdentity
 }
 
@@ -569,7 +610,6 @@ func uniqueSortedIdentities(identities []MemberIdentity) []MemberIdentity {
 	return identities[:write]
 }
 
-
 // InvalidationSnapshot identifies which graph version contains an invalidation
 // path. Previous paths preserve consumers of removed declarations; current
 // paths describe the graph that will be analyzed after the edit.
@@ -584,9 +624,9 @@ const (
 // closure. Path is ordered from the changed root to the affected consumer.
 type InvalidationPath struct {
 	Snapshot InvalidationSnapshot
-	Root MemberIdentity
+	Root     MemberIdentity
 	Affected MemberIdentity
-	Path []MemberIdentity
+	Path     []MemberIdentity
 }
 
 // InvalidationPaths returns deterministic shortest reverse-dependency paths
@@ -604,18 +644,24 @@ func (diff DependencyGraphDiff) InvalidationPaths(previous, current *DependencyG
 	result = append(result, invalidationPathsForGraph(current, roots, InvalidationCurrent)...)
 	sort.Slice(result, func(i, j int) bool {
 		left, right := result[i], result[j]
-		if left.Snapshot != right.Snapshot { return left.Snapshot < right.Snapshot }
-		if left.Root != right.Root { return identityLess(left.Root, right.Root) }
-		if left.Affected != right.Affected { return identityLess(left.Affected, right.Affected) }
+		if left.Snapshot != right.Snapshot {
+			return left.Snapshot < right.Snapshot
+		}
+		if left.Root != right.Root {
+			return identityLess(left.Root, right.Root)
+		}
+		if left.Affected != right.Affected {
+			return identityLess(left.Affected, right.Affected)
+		}
 		return identityPathLess(left.Path, right.Path)
 	})
 	return result
 }
 
 type invalidationQueueItem struct {
-	member *ast.SectionMember
+	member   *ast.SectionMember
 	identity MemberIdentity
-	parent int
+	parent   int
 }
 
 // InvalidationMembers returns the union of members reachable from changed
@@ -623,7 +669,9 @@ type invalidationQueueItem struct {
 // Each member is visited at most once per snapshot.
 func (diff DependencyGraphDiff) InvalidationMembers(previous, current *DependencyGraph) []MemberIdentity {
 	roots := diff.ChangedIdentities()
-	if len(roots) == 0 { return nil }
+	if len(roots) == 0 {
+		return nil
+	}
 
 	// Expand through the previous graph first. A removed declaration is not
 	// present in the current graph, but its former consumers still need to be
@@ -636,20 +684,30 @@ func (diff DependencyGraphDiff) InvalidationMembers(previous, current *Dependenc
 	currentRoots = compactIdentities(currentRoots)
 
 	affected := make(map[MemberIdentity]struct{}, len(oldClosure)+len(currentRoots))
-	for _, identity := range oldClosure { affected[identity] = struct{}{} }
-	for _, identity := range invalidationMembersForGraph(current, currentRoots) { affected[identity] = struct{}{} }
+	for _, identity := range oldClosure {
+		affected[identity] = struct{}{}
+	}
+	for _, identity := range invalidationMembersForGraph(current, currentRoots) {
+		affected[identity] = struct{}{}
+	}
 	result := make([]MemberIdentity, 0, len(affected))
-	for identity := range affected { result = append(result, identity) }
+	for identity := range affected {
+		result = append(result, identity)
+	}
 	sortIdentities(result)
 	return result
 }
 
 // compactIdentities removes adjacent duplicates from an already sorted identity list.
 func compactIdentities(identities []MemberIdentity) []MemberIdentity {
-	if len(identities) < 2 { return identities }
+	if len(identities) < 2 {
+		return identities
+	}
 	write := 1
 	for read := 1; read < len(identities); read++ {
-		if identities[read] == identities[write-1] { continue }
+		if identities[read] == identities[write-1] {
+			continue
+		}
 		identities[write] = identities[read]
 		write++
 	}
@@ -659,26 +717,38 @@ func compactIdentities(identities []MemberIdentity) []MemberIdentity {
 func orderedInvalidationDependents(graph *DependencyGraph) map[*ast.SectionMember][]*ast.SectionMember {
 	ordered := make(map[*ast.SectionMember][]*ast.SectionMember, len(graph.reverseDependencies))
 	if graph.reverseDependencies != nil {
-		for dependency, dependents := range graph.reverseDependencies { ordered[dependency] = append([]*ast.SectionMember(nil), dependents...) }
+		for dependency, dependents := range graph.reverseDependencies {
+			ordered[dependency] = append([]*ast.SectionMember(nil), dependents...)
+		}
 	} else {
 		for consumer, node := range graph.Nodes {
-			if consumer == nil || node == nil { continue }
+			if consumer == nil || node == nil {
+				continue
+			}
 			for _, dependency := range node.Dependencies {
-				if dependency != nil { ordered[dependency] = append(ordered[dependency], consumer) }
+				if dependency != nil {
+					ordered[dependency] = append(ordered[dependency], consumer)
+				}
 			}
 		}
 	}
 	for dependency, dependents := range ordered {
 		nonNil := dependents[:0]
 		for _, dependent := range dependents {
-			if dependent != nil { nonNil = append(nonNil, dependent) }
+			if dependent != nil {
+				nonNil = append(nonNil, dependent)
+			}
 		}
 		dependents = nonNil
 		sort.Slice(dependents, func(i, j int) bool {
 			left, leftOK := graph.IdentityOf(dependents[i])
 			right, rightOK := graph.IdentityOf(dependents[j])
-			if leftOK != rightOK { return leftOK }
-			if leftOK && left != right { return identityLess(left, right) }
+			if leftOK != rightOK {
+				return leftOK
+			}
+			if leftOK && left != right {
+				return identityLess(left, right)
+			}
 			return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
 		})
 		ordered[dependency] = dependents
@@ -687,63 +757,97 @@ func orderedInvalidationDependents(graph *DependencyGraph) map[*ast.SectionMembe
 }
 
 func invalidationMembersForGraph(graph *DependencyGraph, roots []MemberIdentity) []MemberIdentity {
-	if graph == nil || len(roots) == 0 { return nil }
+	if graph == nil || len(roots) == 0 {
+		return nil
+	}
 	dependents := orderedInvalidationDependents(graph)
 	queue := make([]*ast.SectionMember, 0)
 	seen := make(map[*ast.SectionMember]struct{})
 	identities := make(map[MemberIdentity]struct{})
 	for _, root := range roots {
-		if graph.IdentityCount(root) != 1 { continue }
+		if graph.IdentityCount(root) != 1 {
+			continue
+		}
 		members := graph.MembersWithIdentity(root)
-		if len(members) != 1 || members[0] == nil { continue }
-		if _, exists := seen[members[0]]; exists { continue }
+		if len(members) != 1 || members[0] == nil {
+			continue
+		}
+		if _, exists := seen[members[0]]; exists {
+			continue
+		}
 		seen[members[0]] = struct{}{}
 		queue = append(queue, members[0])
 	}
 	for cursor := 0; cursor < len(queue); cursor++ {
 		member := queue[cursor]
-		if identity, ok := graph.IdentityOf(member); ok && graph.IdentityCount(identity) == 1 { identities[identity] = struct{}{} }
+		if identity, ok := graph.IdentityOf(member); ok && graph.IdentityCount(identity) == 1 {
+			identities[identity] = struct{}{}
+		}
 		for _, dependent := range dependents[member] {
-			if dependent == nil { continue }
-			if _, exists := seen[dependent]; exists { continue }
+			if dependent == nil {
+				continue
+			}
+			if _, exists := seen[dependent]; exists {
+				continue
+			}
 			identity, ok := graph.IdentityOf(dependent)
-			if !ok || graph.IdentityCount(identity) != 1 { continue }
+			if !ok || graph.IdentityCount(identity) != 1 {
+				continue
+			}
 			seen[dependent] = struct{}{}
 			queue = append(queue, dependent)
 		}
 	}
 	result := make([]MemberIdentity, 0, len(identities))
-	for identity := range identities { result = append(result, identity) }
+	for identity := range identities {
+		result = append(result, identity)
+	}
 	sortIdentities(result)
 	return result
 }
 
 func invalidationPathFromQueue(queue []invalidationQueueItem, index int) []MemberIdentity {
 	length := 0
-	for cursor := index; cursor >= 0; cursor = queue[cursor].parent { length++ }
+	for cursor := index; cursor >= 0; cursor = queue[cursor].parent {
+		length++
+	}
 	path := make([]MemberIdentity, length)
-	for cursor, position := index, length-1; cursor >= 0; cursor, position = queue[cursor].parent, position-1 { path[position] = queue[cursor].identity }
+	for cursor, position := index, length-1; cursor >= 0; cursor, position = queue[cursor].parent, position-1 {
+		path[position] = queue[cursor].identity
+	}
 	return path
 }
 
 func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, snapshot InvalidationSnapshot) []InvalidationPath {
-	if graph == nil || len(roots) == 0 { return nil }
+	if graph == nil || len(roots) == 0 {
+		return nil
+	}
 	orderedDependents := orderedInvalidationDependents(graph)
 	var result []InvalidationPath
 	for _, root := range roots {
-		if graph.IdentityCount(root) != 1 { continue }
+		if graph.IdentityCount(root) != 1 {
+			continue
+		}
 		members := graph.MembersWithIdentity(root)
-		if len(members) != 1 || members[0] == nil { continue }
+		if len(members) != 1 || members[0] == nil {
+			continue
+		}
 		queue := []invalidationQueueItem{{member: members[0], identity: root, parent: -1}}
 		seen := map[*ast.SectionMember]struct{}{members[0]: {}}
 		for cursor := 0; cursor < len(queue); cursor++ {
 			item := queue[cursor]
 			result = append(result, InvalidationPath{Snapshot: snapshot, Root: root, Affected: item.identity, Path: invalidationPathFromQueue(queue, cursor)})
 			for _, dependent := range orderedDependents[item.member] {
-				if dependent == nil { continue }
-				if _, exists := seen[dependent]; exists { continue }
+				if dependent == nil {
+					continue
+				}
+				if _, exists := seen[dependent]; exists {
+					continue
+				}
 				identity, exists := graph.IdentityOf(dependent)
-				if !exists || graph.IdentityCount(identity) != 1 { continue }
+				if !exists || graph.IdentityCount(identity) != 1 {
+					continue
+				}
 				seen[dependent] = struct{}{}
 				queue = append(queue, invalidationQueueItem{member: dependent, identity: identity, parent: cursor})
 			}
@@ -754,28 +858,31 @@ func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, s
 
 func identityPathLess(left, right []MemberIdentity) bool {
 	limit := len(left)
-	if len(right) < limit { limit = len(right) }
+	if len(right) < limit {
+		limit = len(right)
+	}
 	for i := 0; i < limit; i++ {
-		if left[i] != right[i] { return identityLess(left[i], right[i]) }
+		if left[i] != right[i] {
+			return identityLess(left[i], right[i])
+		}
 	}
 	return len(left) < len(right)
 }
-
 
 // IncrementalPlanValidation reports inconsistencies between a plan's
 // invalidation provenance, affected-member worklist, and SCC schedule.
 // Identity lists are sorted and unique. InvalidPaths retains the offending
 // path values for diagnostics.
 type IncrementalPlanValidation struct {
-	MissingInvalidationPaths []MemberIdentity
-	MissingSchedule []MemberIdentity
+	MissingInvalidationPaths    []MemberIdentity
+	MissingSchedule             []MemberIdentity
 	UnexpectedInvalidationPaths []MemberIdentity
-	DuplicateScheduled []MemberIdentity
-	Unverifiable []MemberIdentity
-	InvalidPaths []InvalidationPath
-	ScheduleMismatch bool
+	DuplicateScheduled          []MemberIdentity
+	Unverifiable                []MemberIdentity
+	InvalidPaths                []InvalidationPath
+	ScheduleMismatch            bool
 	// DiffMismatch reports that the plan's supplied diff differs from a fresh comparison of its snapshots.
-	DiffMismatch bool
+	DiffMismatch        bool
 	UnidentifiedMembers []*ast.SectionMember
 }
 
@@ -836,7 +943,9 @@ func ValidateIncrementalAnalysisPlan(previous, current *DependencyGraph, plan In
 	}
 
 	changed := make(map[MemberIdentity]struct{})
-	for _, identity := range plan.Diff.ChangedIdentities() { changed[identity] = struct{}{} }
+	for _, identity := range plan.Diff.ChangedIdentities() {
+		changed[identity] = struct{}{}
+	}
 	provenance := make(map[MemberIdentity]struct{})
 	for _, path := range plan.InvalidationPaths {
 		graph := (*DependencyGraph)(nil)
@@ -857,9 +966,11 @@ func ValidateIncrementalAnalysisPlan(previous, current *DependencyGraph, plan In
 			}
 		}
 	}
-	for identity := range affected {
-		if _, exists := provenance[identity]; !exists {
-			validation.MissingInvalidationPaths = append(validation.MissingInvalidationPaths, identity)
+	if !plan.invalidationPathsOmitted {
+		for identity := range affected {
+			if _, exists := provenance[identity]; !exists {
+				validation.MissingInvalidationPaths = append(validation.MissingInvalidationPaths, identity)
+			}
 		}
 	}
 	sortIdentities(validation.MissingInvalidationPaths)
@@ -874,9 +985,15 @@ func ValidateIncrementalAnalysisPlan(previous, current *DependencyGraph, plan In
 	validation.Unverifiable = uniqueSortedIdentities(validation.Unverifiable)
 	sort.Slice(validation.InvalidPaths, func(i, j int) bool {
 		left, right := validation.InvalidPaths[i], validation.InvalidPaths[j]
-		if left.Snapshot != right.Snapshot { return left.Snapshot < right.Snapshot }
-		if left.Root != right.Root { return identityLess(left.Root, right.Root) }
-		if left.Affected != right.Affected { return identityLess(left.Affected, right.Affected) }
+		if left.Snapshot != right.Snapshot {
+			return left.Snapshot < right.Snapshot
+		}
+		if left.Root != right.Root {
+			return identityLess(left.Root, right.Root)
+		}
+		if left.Affected != right.Affected {
+			return identityLess(left.Affected, right.Affected)
+		}
 		return identityPathLess(left.Path, right.Path)
 	})
 	return validation
@@ -912,7 +1029,9 @@ func validInvalidationPath(graph *DependencyGraph, changed map[MemberIdentity]st
 				break
 			}
 		}
-		if !found { return false }
+		if !found {
+			return false
+		}
 	}
 	return true
 }
@@ -934,18 +1053,22 @@ func cloneSlice[T any](source []T) []T {
 	return clone
 }
 
-
 func sameIdentityComponents(left, right [][]MemberIdentity) bool {
-	if len(left) != len(right) { return false }
+	if len(left) != len(right) {
+		return false
+	}
 	for index := range left {
-		if len(left[index]) != len(right[index]) { return false }
+		if len(left[index]) != len(right[index]) {
+			return false
+		}
 		for member := range left[index] {
-			if left[index][member] != right[index][member] { return false }
+			if left[index][member] != right[index][member] {
+				return false
+			}
 		}
 	}
 	return true
 }
-
 
 // sameDependencyGraphDiff compares the semantic contents of two graph diffs.
 // AST pointers are intentionally compared by stable identity and change
@@ -953,16 +1076,24 @@ func sameIdentityComponents(left, right [][]MemberIdentity) bool {
 // necessarily contain different AST nodes.
 func sameDependencyGraphDiff(left, right DependencyGraphDiff) bool {
 	sameChanges := func(a, b []MemberChange) bool {
-		if len(a) != len(b) { return false }
+		if len(a) != len(b) {
+			return false
+		}
 		for i := range a {
-			if a[i].Identity != b[i].Identity || a[i].Kind != b[i].Kind || a[i].ModificationKinds != b[i].ModificationKinds { return false }
+			if a[i].Identity != b[i].Identity || a[i].Kind != b[i].Kind || a[i].ModificationKinds != b[i].ModificationKinds {
+				return false
+			}
 		}
 		return true
 	}
 	sameEdges := func(a, b []DependencyEdgeChange) bool {
-		if len(a) != len(b) { return false }
+		if len(a) != len(b) {
+			return false
+		}
 		for i := range a {
-			if a[i] != b[i] { return false }
+			if a[i] != b[i] {
+				return false
+			}
 		}
 		return true
 	}
@@ -976,11 +1107,12 @@ func sameDependencyGraphDiff(left, right DependencyGraphDiff) bool {
 		return false
 	}
 	for i := range left.Ambiguous {
-		if left.Ambiguous[i] != right.Ambiguous[i] { return false }
+		if left.Ambiguous[i] != right.Ambiguous[i] {
+			return false
+		}
 	}
 	return true
 }
-
 
 // RebuildDependencyGraph constructs and validates a new dependency snapshot,
 // then compares it with the previous snapshot. The previous graph is never
@@ -1000,7 +1132,6 @@ func RebuildDependencyGraph(previous *DependencyGraph, program *ast.Program, res
 	diff := CompareDependencyGraphs(previous, current)
 	return current, diff, nil
 }
-
 
 // ValidateSnapshots rejects applying this plan to graph snapshots other than
 // the pair from which it was derived. Both graphs must have builder-assigned,

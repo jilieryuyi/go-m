@@ -71,7 +71,6 @@ func TestCompareDependencyGraphsEdgeDiffIsStableAcrossDeclarationOrder(t *testin
 	}
 }
 
-
 func TestDependencyGraphDiffAffectedComponentsPreserveSCCAndOrder(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, `section Main;
 		A = B;
@@ -94,7 +93,9 @@ func TestDependencyGraphDiffAffectedComponentsPreserveSCCAndOrder(t *testing.T) 
 		t.Fatalf("affected components = %#v; want SCC(A,B), then C", components)
 	}
 	first := make(map[MemberIdentity]bool)
-	for _, identity := range components[0] { first[identity] = true }
+	for _, identity := range components[0] {
+		first[identity] = true
+	}
 	a := MemberIdentity{Section: "Main", Member: "A"}
 	b := MemberIdentity{Section: "Main", Member: "B"}
 	c := MemberIdentity{Section: "Main", Member: "C"}
@@ -107,14 +108,18 @@ func TestDependencyGraphDiffAffectedComponentsPreserveSCCAndOrder(t *testing.T) 
 	}
 	for _, component := range components {
 		for _, identity := range component {
-			if identity == d { t.Fatal("unaffected D leaked into invalidation schedule") }
+			if identity == d {
+				t.Fatal("unaffected D leaked into invalidation schedule")
+			}
 		}
 	}
 	components[0][0] = d
 	again := diff.AffectedComponents(previous, current)
 	for _, component := range again {
 		for _, identity := range component {
-			if identity == d { t.Fatal("caller mutation corrupted subsequent schedule") }
+			if identity == d {
+				t.Fatal("caller mutation corrupted subsequent schedule")
+			}
 		}
 	}
 }
@@ -128,7 +133,9 @@ func TestDependencyGraphDiffAffectedComponentsRetainsConsumersOfRemovedMembers(t
 
 	components := diff.AffectedComponents(previous, current)
 	var got []MemberIdentity
-	for _, component := range components { got = append(got, component...) }
+	for _, component := range components {
+		got = append(got, component...)
+	}
 	want := []MemberIdentity{
 		{Section: "Main", Member: "A"},
 		{Section: "Main", Member: "C"},
@@ -155,7 +162,6 @@ func TestDependencyGraphDiffAffectedComponentsNilAndEmpty(t *testing.T) {
 	}
 }
 
-
 func TestDiffDependencyIdentitiesMergesSortedUniqueSets(t *testing.T) {
 	previous := []MemberIdentity{
 		{Section: "A", Member: "B"},
@@ -177,7 +183,6 @@ func TestDiffDependencyIdentitiesMergesSortedUniqueSets(t *testing.T) {
 		t.Fatalf("removed = %#v; want A!B and A!D", removed)
 	}
 }
-
 
 func TestDependencyGraphDiffEmptyAffectedMembersReturnsNil(t *testing.T) {
 	program := parseDependencyProgram(t, "section Main; A = 1; B = A + 1;")
@@ -219,40 +224,40 @@ func TestCompareDependencyGraphsSameGraphPreservesAmbiguousIdentities(t *testing
 
 func TestCompareDependencyGraphsClassifiesMemberModificationReasons(t *testing.T) {
 	tests := []struct {
-		name string
+		name     string
 		previous string
-		current string
-		want MemberModificationKind
+		current  string
+		want     MemberModificationKind
 	}{
 		{
-			name: "value expression",
+			name:     "value expression",
 			previous: "section Main; A = 1;",
-			current: "section Main; A = 2;",
-			want: MemberValueChanged,
+			current:  "section Main; A = 2;",
+			want:     MemberValueChanged,
 		},
 		{
-			name: "quoted identifier form",
+			name:     "quoted identifier form",
 			previous: "section Main; A = 1;",
-			current: "section Main; #\"A\" = 1;",
-			want: MemberNameFormChanged,
+			current:  "section Main; #\"A\" = 1;",
+			want:     MemberNameFormChanged,
 		},
 		{
-			name: "attributes",
+			name:     "attributes",
 			previous: "section Main; [Tag = 1] A = 1;",
-			current: "section Main; [Tag = 2] A = 1;",
-			want: MemberAttributesChanged,
+			current:  "section Main; [Tag = 2] A = 1;",
+			want:     MemberAttributesChanged,
 		},
 		{
-			name: "shared declaration flag",
+			name:     "shared declaration flag",
 			previous: "section Main; A = 1;",
-			current: "section Main; shared A = 1;",
-			want: MemberSharedFlagChanged,
+			current:  "section Main; shared A = 1;",
+			want:     MemberSharedFlagChanged,
 		},
 		{
-			name: "value and shared flag",
+			name:     "value and shared flag",
 			previous: "section Main; A = 1;",
-			current: "section Main; shared A = 2;",
-			want: MemberValueChanged | MemberSharedFlagChanged,
+			current:  "section Main; shared A = 2;",
+			want:     MemberValueChanged | MemberSharedFlagChanged,
 		},
 	}
 	for _, test := range tests {
@@ -262,7 +267,9 @@ func TestCompareDependencyGraphsClassifiesMemberModificationReasons(t *testing.T
 			previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
 			current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
 			diff := CompareDependencyGraphs(previous, current)
-			if len(diff.Modified) != 1 { t.Fatalf("modified = %#v, want one member", diff.Modified) }
+			if len(diff.Modified) != 1 {
+				t.Fatalf("modified = %#v, want one member", diff.Modified)
+			}
 			if diff.Modified[0].ModificationKinds != test.want {
 				t.Fatalf("modification kinds = %b, want %b", diff.Modified[0].ModificationKinds, test.want)
 			}
@@ -276,7 +283,9 @@ func TestCompareDependencyGraphsIgnoresSourceMovementWhenClassifyingChanges(t *t
 	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
 	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
 	diff := CompareDependencyGraphs(previous, current)
-	if len(diff.Modified) != 0 { t.Fatalf("source movement marked members modified: %#v", diff.Modified) }
+	if len(diff.Modified) != 0 {
+		t.Fatalf("source movement marked members modified: %#v", diff.Modified)
+	}
 }
 
 func TestPlanIncrementalAnalysisCombinesChangesAndDependencySchedule(t *testing.T) {
@@ -287,8 +296,10 @@ func TestPlanIncrementalAnalysisCombinesChangesAndDependencySchedule(t *testing.
 	diff := CompareDependencyGraphs(previous, current)
 	plan := diff.PlanIncrementalAnalysis(previous, current)
 
-	if len(plan.Diff.Modified) != 1 || plan.Diff.Modified[0].Identity != (MemberIdentity{Section: "Main", Member: "A"}) {
-		t.Fatalf("plan diff modifications = %#v, want A", plan.Diff.Modified)
+	if len(plan.Diff.Modified) != 2 ||
+		plan.Diff.Modified[0].Identity != (MemberIdentity{Section: "Main", Member: "A"}) ||
+		plan.Diff.Modified[1].Identity != (MemberIdentity{Section: "Main", Member: "B"}) {
+		t.Fatalf("plan diff modifications = %#v, want A and B", plan.Diff.Modified)
 	}
 	if len(plan.AffectedMembers) != 3 {
 		t.Fatalf("affected members = %d, want A, B and C", len(plan.AffectedMembers))
@@ -324,8 +335,8 @@ func TestPlanIncrementalAnalysisDetachesDiffSlices(t *testing.T) {
 	member := graph.DependencyOrder()[0][0]
 	identity, _ := graph.IdentityOf(member)
 	diff := DependencyGraphDiff{
-		Added: []MemberChange{{Identity: identity, Kind: MemberAdded}},
-		Ambiguous: []MemberIdentity{identity},
+		Added:      []MemberChange{{Identity: identity, Kind: MemberAdded}},
+		Ambiguous:  []MemberIdentity{identity},
 		AddedEdges: []DependencyEdgeChange{{Consumer: identity, Dependency: identity}},
 	}
 	plan := diff.PlanIncrementalAnalysis(nil, graph)
@@ -337,18 +348,17 @@ func TestPlanIncrementalAnalysisDetachesDiffSlices(t *testing.T) {
 	}
 }
 
-
 func TestDependencyGraphDiffChangedIdentitiesIsSortedUniqueAndDetached(t *testing.T) {
 	a := MemberIdentity{Section: "A", Member: "A"}
 	b := MemberIdentity{Section: "A", Member: "B"}
 	c := MemberIdentity{Section: "B", Member: "C"}
 	diff := DependencyGraphDiff{
-		Added: []MemberChange{{Identity: c}, {Identity: a}},
-		Removed: []MemberChange{{Identity: b}},
-		Modified: []MemberChange{{Identity: a}},
+		Added:               []MemberChange{{Identity: c}, {Identity: a}},
+		Removed:             []MemberChange{{Identity: b}},
+		Modified:            []MemberChange{{Identity: a}},
 		DependenciesChanged: []MemberChange{{Identity: c}},
-		Ambiguous: []MemberIdentity{{Section: "Z", Member: "Duplicate"}},
-		AddedEdges: []DependencyEdgeChange{{Consumer: a, Dependency: b}},
+		Ambiguous:           []MemberIdentity{{Section: "Z", Member: "Duplicate"}},
+		AddedEdges:          []DependencyEdgeChange{{Consumer: a, Dependency: b}},
 	}
 	got := diff.ChangedIdentities()
 	want := []MemberIdentity{a, b, c}
@@ -373,17 +383,16 @@ func TestDependencyGraphDiffChangedIdentitiesEmpty(t *testing.T) {
 	}
 }
 
-
 func TestDependencyGraphDiffChangeSummariesMergeReasonsAndEdges(t *testing.T) {
 	a := MemberIdentity{Section: "Main", Member: "A"}
 	b := MemberIdentity{Section: "Main", Member: "B"}
 	c := MemberIdentity{Section: "Main", Member: "C"}
 	diff := DependencyGraphDiff{
-		Modified: []MemberChange{{Identity: a, Kind: MemberModified, ModificationKinds: MemberValueChanged}},
+		Modified:            []MemberChange{{Identity: a, Kind: MemberModified, ModificationKinds: MemberValueChanged}},
 		DependenciesChanged: []MemberChange{{Identity: a, Kind: MemberDependenciesChanged}},
-		Added: []MemberChange{{Identity: c, Kind: MemberAdded}},
-		AddedEdges: []DependencyEdgeChange{{Consumer: a, Dependency: c}, {Consumer: a, Dependency: c}},
-		RemovedEdges: []DependencyEdgeChange{{Consumer: a, Dependency: b}},
+		Added:               []MemberChange{{Identity: c, Kind: MemberAdded}},
+		AddedEdges:          []DependencyEdgeChange{{Consumer: a, Dependency: c}, {Consumer: a, Dependency: c}},
+		RemovedEdges:        []DependencyEdgeChange{{Consumer: a, Dependency: b}},
 	}
 	got := diff.ChangeSummaries()
 	if len(got) != 2 || got[0].Identity != a || got[1].Identity != c {
@@ -422,7 +431,6 @@ func TestDependencyGraphDiffChangeSummariesEdgeOnlyAndEmpty(t *testing.T) {
 	}
 }
 
-
 func TestDependencyGraphDiffInvalidationPathsExplainOldAndNewClosures(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, `section Main;
 		A = B + 1;
@@ -446,13 +454,19 @@ func TestDependencyGraphDiffInvalidationPathsExplainOldAndNewClosures(t *testing
 	d := MemberIdentity{Section: "Main", Member: "D"}
 	found := map[string]bool{}
 	for _, path := range paths {
-		if path.Root != root { continue }
+		if path.Root != root {
+			continue
+		}
 		if path.Snapshot == InvalidationPrevious {
 			switch path.Affected {
-			case root: found["old:A"] = len(path.Path) == 1
-			case b: found["old:B"] = len(path.Path) == 2 && path.Path[1] == b
-			case c: found["old:C"] = len(path.Path) == 3 && path.Path[1] == b && path.Path[2] == c
-			case d: found["old:D"] = len(path.Path) == 3 && path.Path[1] == b && path.Path[2] == d
+			case root:
+				found["old:A"] = len(path.Path) == 1
+			case b:
+				found["old:B"] = len(path.Path) == 2 && path.Path[1] == b
+			case c:
+				found["old:C"] = len(path.Path) == 3 && path.Path[1] == b && path.Path[2] == c
+			case d:
+				found["old:D"] = len(path.Path) == 3 && path.Path[1] == b && path.Path[2] == d
 			}
 		}
 		if path.Snapshot == InvalidationCurrent && path.Affected == root {
@@ -460,7 +474,9 @@ func TestDependencyGraphDiffInvalidationPathsExplainOldAndNewClosures(t *testing
 		}
 	}
 	for _, key := range []string{"old:A", "old:B", "old:C", "old:D", "new:A"} {
-		if !found[key] { t.Errorf("missing or incorrect invalidation path %q: %#v", key, paths) }
+		if !found[key] {
+			t.Errorf("missing or incorrect invalidation path %q: %#v", key, paths)
+		}
 	}
 }
 
@@ -472,29 +488,40 @@ func TestDependencyGraphDiffInvalidationPathsAreDeterministicDetachedAndCycleSaf
 	diff := CompareDependencyGraphs(oldGraph, newGraph)
 	first := diff.InvalidationPaths(oldGraph, newGraph)
 	second := diff.InvalidationPaths(oldGraph, newGraph)
-	if len(first) != len(second) { t.Fatalf("path counts differ: %d vs %d", len(first), len(second)) }
+	if len(first) != len(second) {
+		t.Fatalf("path counts differ: %d vs %d", len(first), len(second))
+	}
 	for i := range first {
 		if first[i].Snapshot != second[i].Snapshot || first[i].Root != second[i].Root || first[i].Affected != second[i].Affected || len(first[i].Path) != len(second[i].Path) {
 			t.Fatalf("path %d is nondeterministic: %#v vs %#v", i, first[i], second[i])
 		}
 		for j := range first[i].Path {
-			if first[i].Path[j] != second[i].Path[j] { t.Fatalf("path %d step %d differs", i, j) }
+			if first[i].Path[j] != second[i].Path[j] {
+				t.Fatalf("path %d step %d differs", i, j)
+			}
 		}
 	}
-	if len(first) == 0 { t.Fatal("expected invalidation paths") }
+	if len(first) == 0 {
+		t.Fatal("expected invalidation paths")
+	}
 	first[0].Path[0].Member = "mutated"
 	again := diff.InvalidationPaths(oldGraph, newGraph)
-	if again[0].Path[0].Member == "mutated" { t.Fatal("returned path aliases subsequent results") }
+	if again[0].Path[0].Member == "mutated" {
+		t.Fatal("returned path aliases subsequent results")
+	}
 }
 
 func TestDependencyGraphDiffInvalidationPathsSkipAmbiguousAndNilGraphs(t *testing.T) {
 	program := parseDependencyProgram(t, "section Main; A = 1; A = 2;")
 	graph := BuildDependencyGraph(program, Resolve(program))
 	diff := DependencyGraphDiff{Modified: []MemberChange{{Identity: MemberIdentity{Section: "Main", Member: "A"}}}}
-	if got := diff.InvalidationPaths(graph, nil); len(got) != 0 { t.Fatalf("ambiguous paths = %#v, want none", got) }
-	if got := diff.InvalidationPaths(nil, nil); len(got) != 0 { t.Fatalf("nil graph paths = %#v, want none", got) }
+	if got := diff.InvalidationPaths(graph, nil); len(got) != 0 {
+		t.Fatalf("ambiguous paths = %#v, want none", got)
+	}
+	if got := diff.InvalidationPaths(nil, nil); len(got) != 0 {
+		t.Fatalf("nil graph paths = %#v, want none", got)
+	}
 }
-
 
 func TestPlanIncrementalAnalysisIncludesInvalidationProvenance(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
@@ -515,7 +542,9 @@ func TestPlanIncrementalAnalysisIncludesInvalidationProvenance(t *testing.T) {
 			found = true
 		}
 	}
-	if !found { t.Fatalf("plan lacks current A -> B -> C provenance: %#v", plan.InvalidationPaths) }
+	if !found {
+		t.Fatalf("plan lacks current A -> B -> C provenance: %#v", plan.InvalidationPaths)
+	}
 	plan.InvalidationPaths[0].Path[0].Member = "mutated"
 	again := diff.PlanIncrementalAnalysis(previous, current)
 	for _, path := range again.InvalidationPaths {
@@ -533,7 +562,6 @@ func TestPlanIncrementalAnalysisEmptyHasNoInvalidationPaths(t *testing.T) {
 		t.Fatalf("empty plan paths = %#v", plan.InvalidationPaths)
 	}
 }
-
 
 func TestValidateIncrementalAnalysisPlanAcceptsConsistentPlan(t *testing.T) {
 	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
@@ -561,7 +589,9 @@ func TestValidateIncrementalAnalysisPlanFindsMissingProvenanceAndSchedule(t *tes
 	if len(validation.MissingInvalidationPaths) != 3 || len(validation.MissingSchedule) != 3 {
 		t.Fatalf("validation missed omissions: %+v", validation)
 	}
-	if validation.Valid() { t.Fatal("incomplete plan reported valid") }
+	if validation.Valid() {
+		t.Fatal("incomplete plan reported valid")
+	}
 }
 
 func TestValidateIncrementalAnalysisPlanRejectsForgedAndUnexpectedPaths(t *testing.T) {
@@ -573,15 +603,15 @@ func TestValidateIncrementalAnalysisPlanRejectsForgedAndUnexpectedPaths(t *testi
 	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
 	forged := InvalidationPath{
 		Snapshot: InvalidationCurrent,
-		Root: MemberIdentity{Section: "Main", Member: "A"},
+		Root:     MemberIdentity{Section: "Main", Member: "A"},
 		Affected: MemberIdentity{Section: "Main", Member: "C"},
-		Path: []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "C"}},
+		Path:     []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "C"}},
 	}
 	unexpected := InvalidationPath{
 		Snapshot: InvalidationCurrent,
-		Root: MemberIdentity{Section: "Main", Member: "A"},
+		Root:     MemberIdentity{Section: "Main", Member: "A"},
 		Affected: MemberIdentity{Section: "Main", Member: "B"},
-		Path: []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "B"}},
+		Path:     []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "B"}},
 	}
 	plan.InvalidationPaths = append(plan.InvalidationPaths, forged, unexpected)
 	// B remains in the schedule and provenance but is deliberately removed
@@ -609,9 +639,10 @@ func TestValidateIncrementalAnalysisPlanDetectsDuplicateSchedule(t *testing.T) {
 
 func TestValidateIncrementalAnalysisPlanNilAndEmpty(t *testing.T) {
 	validation := ValidateIncrementalAnalysisPlan(nil, nil, IncrementalAnalysisPlan{})
-	if !validation.Valid() { t.Fatalf("empty nil plan invalid: %+v", validation) }
+	if !validation.Valid() {
+		t.Fatalf("empty nil plan invalid: %+v", validation)
+	}
 }
-
 
 func TestValidateIncrementalAnalysisPlanDetectsWrongDependencyOrder(t *testing.T) {
 	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
@@ -620,7 +651,9 @@ func TestValidateIncrementalAnalysisPlanDetectsWrongDependencyOrder(t *testing.T
 	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
 	diff := CompareDependencyGraphs(oldGraph, newGraph)
 	plan := diff.PlanIncrementalAnalysis(oldGraph, newGraph)
-	if len(plan.Components) < 2 { t.Fatalf("expected multiple components: %#v", plan.Components) }
+	if len(plan.Components) < 2 {
+		t.Fatalf("expected multiple components: %#v", plan.Components)
+	}
 	for left, right := 0, len(plan.Components)-1; left < right; left, right = left+1, right-1 {
 		plan.Components[left], plan.Components[right] = plan.Components[right], plan.Components[left]
 	}
@@ -630,7 +663,6 @@ func TestValidateIncrementalAnalysisPlanDetectsWrongDependencyOrder(t *testing.T
 	}
 }
 
-
 func TestInvalidationPathsManualGraphWithoutReverseIndex(t *testing.T) {
 	program := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B;")
 	built := BuildDependencyGraph(program, Resolve(program))
@@ -638,7 +670,7 @@ func TestInvalidationPathsManualGraphWithoutReverseIndex(t *testing.T) {
 	manual.reverseDependencies = nil
 	diff := DependencyGraphDiff{Modified: []MemberChange{{
 		Identity: MemberIdentity{Section: "Main", Member: "A"},
-		Kind: MemberModified,
+		Kind:     MemberModified,
 	}}}
 	paths := diff.InvalidationPaths(&manual, &manual)
 	found := false
@@ -654,7 +686,6 @@ func TestInvalidationPathsManualGraphWithoutReverseIndex(t *testing.T) {
 	}
 }
 
-
 func TestInvalidationMembersMatchPathClosureAndAreDeterministic(t *testing.T) {
 	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B; D = A; E = 9;")
 	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A; C = B; D = A; E = 9;")
@@ -664,14 +695,26 @@ func TestInvalidationMembersMatchPathClosureAndAreDeterministic(t *testing.T) {
 	members := diff.InvalidationMembers(oldGraph, newGraph)
 	paths := diff.InvalidationPaths(oldGraph, newGraph)
 	fromPaths := make(map[MemberIdentity]struct{})
-	for _, path := range paths { fromPaths[path.Affected] = struct{}{} }
-	if len(members) != len(fromPaths) { t.Fatalf("summary has %d members, path closure has %d", len(members), len(fromPaths)) }
+	for _, path := range paths {
+		fromPaths[path.Affected] = struct{}{}
+	}
+	if len(members) != len(fromPaths) {
+		t.Fatalf("summary has %d members, path closure has %d", len(members), len(fromPaths))
+	}
 	for index, identity := range members {
-		if _, exists := fromPaths[identity]; !exists { t.Fatalf("summary contains %v absent from path closure", identity) }
-		if index > 0 && !identityLess(members[index-1], identity) { t.Fatalf("summary is not strictly sorted: %#v", members) }
+		if _, exists := fromPaths[identity]; !exists {
+			t.Fatalf("summary contains %v absent from path closure", identity)
+		}
+		if index > 0 && !identityLess(members[index-1], identity) {
+			t.Fatalf("summary is not strictly sorted: %#v", members)
+		}
 	}
 	again := diff.InvalidationMembers(oldGraph, newGraph)
-	for index := range members { if members[index] != again[index] { t.Fatalf("nondeterministic result at %d", index) } }
+	for index := range members {
+		if members[index] != again[index] {
+			t.Fatalf("nondeterministic result at %d", index)
+		}
+	}
 }
 
 func TestInvalidationMembersHandlesCyclesAndManualGraphs(t *testing.T) {
@@ -682,10 +725,15 @@ func TestInvalidationMembersHandlesCyclesAndManualGraphs(t *testing.T) {
 	diff := DependencyGraphDiff{Modified: []MemberChange{{Identity: MemberIdentity{Section: "Main", Member: "A"}}}}
 	got := invalidationMembersForGraph(&manual, diff.ChangedIdentities())
 	want := []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "B"}, {Section: "Main", Member: "C"}}
-	if len(got) != len(want) { t.Fatalf("members = %#v, want %#v", got, want) }
-	for index := range want { if got[index] != want[index] { t.Fatalf("members = %#v, want %#v", got, want) } }
+	if len(got) != len(want) {
+		t.Fatalf("members = %#v, want %#v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("members = %#v, want %#v", got, want)
+		}
+	}
 }
-
 
 func TestInvalidationMembersPropagatesPreviousClosureIntoCurrentGraph(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, "section Main; A = 1; B = A;")
@@ -701,12 +749,15 @@ func TestInvalidationMembersPropagatesPreviousClosureIntoCurrentGraph(t *testing
 		{Section: "Main", Member: "B"},
 		{Section: "Main", Member: "C"},
 	}
-	if len(got) != len(want) { t.Fatalf("members = %#v, want %#v", got, want) }
+	if len(got) != len(want) {
+		t.Fatalf("members = %#v, want %#v", got, want)
+	}
 	for index := range want {
-		if got[index] != want[index] { t.Fatalf("members = %#v, want %#v", got, want) }
+		if got[index] != want[index] {
+			t.Fatalf("members = %#v, want %#v", got, want)
+		}
 	}
 }
-
 
 func TestPlanIncrementalAnalysisOptionsOmitPathsButPreserveSchedule(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, "section Main; A = B; B = 1; C = A; D = 9;")
@@ -716,17 +767,29 @@ func TestPlanIncrementalAnalysisOptionsOmitPathsButPreserveSchedule(t *testing.T
 	diff := CompareDependencyGraphs(previous, current)
 	full := diff.PlanIncrementalAnalysis(previous, current)
 	light := diff.PlanIncrementalAnalysisWithOptions(previous, current, IncrementalAnalysisOptions{})
-	if len(full.InvalidationPaths) == 0 { t.Fatal("full plan should retain detailed paths for backward compatibility") }
-	if len(light.InvalidationPaths) != 0 { t.Fatalf("light plan unexpectedly contains %d paths", len(light.InvalidationPaths)) }
+	if len(full.InvalidationPaths) == 0 {
+		t.Fatal("full plan should retain detailed paths for backward compatibility")
+	}
+	if len(light.InvalidationPaths) != 0 {
+		t.Fatalf("light plan unexpectedly contains %d paths", len(light.InvalidationPaths))
+	}
 	if len(full.AffectedMembers) != len(light.AffectedMembers) || len(full.Components) != len(light.Components) || len(full.CyclicComponents) != len(light.CyclicComponents) {
 		t.Fatalf("light plan changed scheduling shape: full=%#v light=%#v", full, light)
 	}
 	for i := range full.Components {
-		if len(full.Components[i]) != len(light.Components[i]) { t.Fatalf("component %d length differs", i) }
-		for j := range full.Components[i] { if full.Components[i][j] != light.Components[i][j] { t.Fatalf("component %d differs", i) } }
+		if len(full.Components[i]) != len(light.Components[i]) {
+			t.Fatalf("component %d length differs", i)
+		}
+		for j := range full.Components[i] {
+			if full.Components[i][j] != light.Components[i][j] {
+				t.Fatalf("component %d differs", i)
+			}
+		}
 	}
-	withPaths := diff.PlanIncrementalAnalysisWithOptions(previous, current, IncrementalAnalysisOptions{IncludeInvalidationPaths:true})
-	if len(withPaths.InvalidationPaths) != len(full.InvalidationPaths) { t.Fatalf("explicit path option got %d paths, legacy got %d", len(withPaths.InvalidationPaths), len(full.InvalidationPaths)) }
+	withPaths := diff.PlanIncrementalAnalysisWithOptions(previous, current, IncrementalAnalysisOptions{IncludeInvalidationPaths: true})
+	if len(withPaths.InvalidationPaths) != len(full.InvalidationPaths) {
+		t.Fatalf("explicit path option got %d paths, legacy got %d", len(withPaths.InvalidationPaths), len(full.InvalidationPaths))
+	}
 }
 
 func TestPlanIncrementalAnalysisOptionsNilAndEmpty(t *testing.T) {
@@ -737,7 +800,6 @@ func TestPlanIncrementalAnalysisOptionsNilAndEmpty(t *testing.T) {
 	}
 }
 
-
 func TestInvalidationMembersContainsCurrentAffectedWorklist(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B; D = 8;")
 	currentProgram := parseDependencyProgram(t, "section Main; B = 2; C = B; D = C;")
@@ -746,62 +808,67 @@ func TestInvalidationMembersContainsCurrentAffectedWorklist(t *testing.T) {
 	diff := CompareDependencyGraphs(previous, current)
 	summary := diff.InvalidationMembers(previous, current)
 	summarySet := make(map[MemberIdentity]struct{}, len(summary))
-	for _, identity := range summary { summarySet[identity] = struct{}{} }
+	for _, identity := range summary {
+		summarySet[identity] = struct{}{}
+	}
 	for _, member := range diff.AffectedMembers(previous, current) {
 		identity, ok := current.IdentityOf(member)
-		if !ok { t.Fatalf("affected member has no stable identity: %p", member) }
-		if _, exists := summarySet[identity]; !exists { t.Fatalf("summary omitted current affected member %s", identity) }
+		if !ok {
+			t.Fatalf("affected member has no stable identity: %p", member)
+		}
+		if _, exists := summarySet[identity]; !exists {
+			t.Fatalf("summary omitted current affected member %s", identity)
+		}
 	}
 }
 
-
 func TestIncrementalPlanMatchesFullAnalysisAcrossChangeClasses(t *testing.T) {
 	cases := []struct {
-		name string
-		previous string
-		current string
+		name        string
+		previous    string
+		current     string
 		wantChanged bool
 	}{
 		{
-			name: "addition",
-			previous: "section Main; A = 1;",
-			current: "section Main; A = 1; B = A;",
+			name:        "addition",
+			previous:    "section Main; A = 1;",
+			current:     "section Main; A = 1; B = A;",
 			wantChanged: true,
 		},
 		{
-			name: "removal",
-			previous: "section Main; A = 1; B = A; C = B;",
-			current: "section Main; B = 1; C = B;",
+			name:        "removal",
+			previous:    "section Main; A = 1; B = A; C = B;",
+			current:     "section Main; B = 1; C = B;",
 			wantChanged: true,
 		},
 		{
-			name: "value modification",
-			previous: "section Main; A = 1; B = A; C = B; D = 9;",
-			current: "section Main; A = 2; B = A; C = B; D = 9;",
+			name:        "value modification",
+			previous:    "section Main; A = 1; B = A; C = B; D = 9;",
+			current:     "section Main; A = 2; B = A; C = B; D = 9;",
 			wantChanged: true,
 		},
 		{
-			name: "dependency rewire",
-			previous: "section Main; A = 1; B = 2; C = A; D = C;",
-			current: "section Main; A = 1; B = 2; C = B; D = C;",
+			name:        "dependency rewire",
+			previous:    "section Main; A = 1; B = 2; C = A; D = C;",
+			current:     "section Main; A = 1; B = 2; C = B; D = C;",
 			wantChanged: true,
 		},
 		{
-			name: "cycle introduced",
-			previous: "section Main; A = 1; B = A; C = B;",
-			current: "section Main; A = B; B = A; C = B;",
+			name:        "cycle introduced",
+			previous:    "section Main; A = 1; B = A; C = B;",
+			current:     "section Main; A = B; B = A; C = B;",
 			wantChanged: true,
 		},
 		{
-			name: "cycle removed",
-			previous: "section Main; A = B; B = A; C = B;",
-			current: "section Main; A = 1; B = A; C = B;",
+			name:        "cycle removed",
+			previous:    "section Main; A = B; B = A; C = B;",
+			current:     "section Main; A = 1; B = A; C = B;",
 			wantChanged: true,
 		},
 		{
-			name: "unchanged snapshot",
-			previous: "section Main; A = 1; B = A;",
-			current: "section Main; A = 1; B = A;",
+			name:        "unchanged snapshot",
+			previous:    "section Main; A = 1; B = A;",
+			current:     "section Main; A = 1; B = A;",
 			wantChanged: false,
 		},
 	}
@@ -839,16 +906,21 @@ func TestIncrementalPlanMatchesFullAnalysisAcrossChangeClasses(t *testing.T) {
 
 			summary := diff.InvalidationMembers(previous, current)
 			summarySet := make(map[MemberIdentity]struct{}, len(summary))
-			for _, identity := range summary { summarySet[identity] = struct{}{} }
+			for _, identity := range summary {
+				summarySet[identity] = struct{}{}
+			}
 			for _, member := range plan.AffectedMembers {
 				identity, ok := current.IdentityOf(member)
-				if !ok { t.Fatalf("current worklist member lacks identity: %p", member) }
-				if _, ok := summarySet[identity]; !ok { t.Fatalf("summary omitted affected identity %s", identity) }
+				if !ok {
+					t.Fatalf("current worklist member lacks identity: %p", member)
+				}
+				if _, ok := summarySet[identity]; !ok {
+					t.Fatalf("summary omitted affected identity %s", identity)
+				}
 			}
 		})
 	}
 }
-
 
 func TestValidateIncrementalAnalysisPlanRejectsForgedDiff(t *testing.T) {
 	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A;")
@@ -913,19 +985,25 @@ func TestIncrementalPlansMatchIndependentClosureAcrossEditSequence(t *testing.T)
 		oldRoots := make([]*ast.SectionMember, 0, len(roots))
 		for _, identity := range roots {
 			members := oldGraph.MembersWithIdentity(identity)
-			if len(members) == 1 { oldRoots = append(oldRoots, members[0]) }
+			if len(members) == 1 {
+				oldRoots = append(oldRoots, members[0])
+			}
 		}
 		oldClosure := scanAffectedByChanges(oldGraph, oldRoots...)
 		currentIdentities := append([]MemberIdentity(nil), roots...)
 		for _, member := range oldClosure {
-			if identity, ok := oldGraph.IdentityOf(member); ok { currentIdentities = append(currentIdentities, identity) }
+			if identity, ok := oldGraph.IdentityOf(member); ok {
+				currentIdentities = append(currentIdentities, identity)
+			}
 		}
 		sort.Slice(currentIdentities, func(i, j int) bool { return identityLess(currentIdentities[i], currentIdentities[j]) })
 		currentIdentities = compactIdentities(currentIdentities)
 		currentRoots := make([]*ast.SectionMember, 0, len(currentIdentities))
 		for _, identity := range currentIdentities {
 			members := newGraph.MembersWithIdentity(identity)
-			if len(members) == 1 { currentRoots = append(currentRoots, members[0]) }
+			if len(members) == 1 {
+				currentRoots = append(currentRoots, members[0])
+			}
 		}
 		want := scanAffectedByChanges(newGraph, currentRoots...)
 		if len(plan.AffectedMembers) != len(want) {
@@ -950,11 +1028,11 @@ func TestDependencyGraphDiffCloneDetachesSlicesAndSharesASTReferences(t *testing
 	diff := DependencyGraphDiff{
 		Modified: []MemberChange{{
 			Identity: MemberIdentity{Section: "Main", Member: "A"},
-			Kind: MemberModified,
+			Kind:     MemberModified,
 			Previous: previousMember,
-			Current: currentMember,
+			Current:  currentMember,
 		}},
-		Ambiguous: []MemberIdentity{},
+		Ambiguous:  []MemberIdentity{},
 		AddedEdges: nil,
 	}
 	clone := diff.Clone()

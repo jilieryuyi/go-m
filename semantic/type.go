@@ -416,6 +416,12 @@ func isAssignableGraph(source, target *Type, _ map[typePair]bool) bool {
 		if right.Kind == TypeAny {
 			continue
 		}
+		if right.Kind == TypeVariable {
+			if left.Kind != TypeVariable || left.Name != right.Name {
+				return false
+			}
+			continue
+		}
 		if left.Kind == TypeAny {
 			continue
 		}

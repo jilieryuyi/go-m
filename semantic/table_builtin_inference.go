@@ -61,6 +61,9 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 	}
 	tableArgument := byName["table"]
 	if tableArgument == nil {
+		tableArgument = byName["table1"]
+	}
+	if tableArgument == nil {
 		return fallback
 	}
 	source, ok := actualTypes[tableArgument]
@@ -570,4 +573,79 @@ func clearInferredExpressionTypes(result *TypeInference, expression ast.Expr) {
 	case *ast.SectionAccessExpr:
 		clearInferredExpressionTypes(result, node.Section)
 	}
+}
+
+// inferTableConstructor infers #table({"Col", ...}, {{...}, ...}) intrinsic
+// invocations whose columns and rows are statically shaped.
+func (in *typeInferencer) inferTableConstructor(invocation *ast.InvokeExpr) (Type, bool) {
+	if invocation == nil || len(invocation.Arguments) != 2 {
+		return Type{}, false
+	}
+	literal, ok := invocation.Function.(*ast.Literal)
+	if !ok || literal == nil || literal.Kind != token.IntrinsicKeyword || literal.Value != "#table" {
+		return Type{}, false
+	}
+	columnsArg := invocation.Arguments[0]
+	rowsArg := invocation.Arguments[1]
+	if columnsArg == nil || rowsArg == nil {
+		return Type{}, false
+	}
+	var columns []string
+	if names, ok := staticTextList(columnsArg.Value); ok {
+		columns = names
+	} else {
+		items, ok := staticListItems(columnsArg.Value)
+		if !ok {
+			return Type{}, false
+		}
+		for _, item := range items {
+			parts, valid := staticListItems(item)
+			if !valid || len(parts) == 0 {
+				return Type{}, false
+			}
+			name, nameStatic := staticText(parts[0])
+			if !nameStatic {
+				return Type{}, false
+			}
+			columns = append(columns, name)
+		}
+	}
+	rowItems, ok := staticListItems(rowsArg.Value)
+	if !ok {
+		for _, item := range rowItems {
+			in.infer(item)
+		}
+		return Type{}, false
+	}
+	columnTypes := make([]Type, len(columns))
+	for index := range columnTypes {
+		columnTypes[index] = UnknownType()
+	}
+	seenRows := false
+	for _, row := range staticRows(rowItems) {
+		parts, valid := staticListItems(row)
+		if !valid {
+			return Type{}, false
+		}
+		for index := 0; index < len(columns) && index < len(parts); index++ {
+			valueType := in.infer(parts[index])
+			if !seenRows {
+				columnTypes[index] = valueType
+			} else if columnTypes[index].Kind == TypeUnknown {
+				columnTypes[index] = valueType
+			} else if valueType.Kind != TypeUnknown {
+				columnTypes[index] = in.commonTypeNoDiagnostic(columnTypes[index], valueType)
+			}
+		}
+		seenRows = true
+	}
+	fields := make([]TypeField, len(columns))
+	for index, name := range columns {
+		fields[index] = TypeField{Name: name, Type: columnTypes[index]}
+	}
+	return Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: fields})}, true
+}
+
+func staticRows(items []ast.Expr) []ast.Expr {
+	return items
 }

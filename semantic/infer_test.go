@@ -12,9 +12,21 @@ import (
 func inferSource(t *testing.T, source string) (*ast.Program, *TypeInference) {
 	t.Helper()
 	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics: %v", diagnostics)
+	}
 	resolution := Resolve(program)
 	return program, InferTypes(program, resolution)
+}
+
+func inferSourceWithParserDiagnostics(t *testing.T, source string) (*ast.Program, *TypeInference) {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if result := InferTypes(program, Resolve(program)); result != nil {
+		return program, result
+	}
+	t.Fatalf("parse diagnostics: %v", diagnostics)
+	return nil, nil
 }
 
 func TestInferTypesLiteralListAndRecord(t *testing.T) {
@@ -33,12 +45,16 @@ func TestInferTypesLiteralListAndRecord(t *testing.T) {
 func TestInferTypesLetBindingAndBinaryExpression(t *testing.T) {
 	program, inferred := inferSource(t, "let x = 40 in x + 2")
 	got := inferred.Types[program.Expression]
-	if got.String() != "number" { t.Fatalf("let expression type = %s", got.String()) }
+	if got.String() != "number" {
+		t.Fatalf("let expression type = %s", got.String())
+	}
 }
 
 func TestInferTypesIfExpressionAndMismatchDiagnostic(t *testing.T) {
 	program, inferred := inferSource(t, "if true then 1 else \"no\"")
-	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("incompatible branches should remain unknown, got %s", inferred.Types[program.Expression].String()) }
+	if inferred.Types[program.Expression].Kind != TypeUnknown {
+		t.Fatalf("incompatible branches should remain unknown, got %s", inferred.Types[program.Expression].String())
+	}
 	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Code != DiagnosticTypeMismatch {
 		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
 	}
@@ -47,8 +63,12 @@ func TestInferTypesIfExpressionAndMismatchDiagnostic(t *testing.T) {
 func TestInferTypesFunctionAndInvocation(t *testing.T) {
 	program, inferred := inferSource(t, "((x as number) as number => x)(1)")
 	got := inferred.Types[program.Expression]
-	if got.String() != "number" { t.Fatalf("invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics) }
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if got.String() != "number" {
+		t.Fatalf("invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesRecursiveLetFunctionUsesDeclaredSignature(t *testing.T) {
@@ -87,9 +107,13 @@ func TestInferTypesRecursiveFunctionWithoutReturnAnnotation(t *testing.T) {
 }
 
 func TestInferTypesNilAndUnknownFallback(t *testing.T) {
-	if got := InferTypes(nil, nil); got == nil || len(got.Types) != 0 { t.Fatalf("nil inference = %#v", got) }
+	if got := InferTypes(nil, nil); got == nil || len(got.Types) != 0 {
+		t.Fatalf("nil inference = %#v", got)
+	}
 	program, inferred := inferSource(t, "ExternalName")
-	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("unbound identifier should remain unknown") }
+	if inferred.Types[program.Expression].Kind != TypeUnknown {
+		t.Fatalf("unbound identifier should remain unknown")
+	}
 }
 
 func TestInferTypesNamedArgumentsUseParameterNames(t *testing.T) {
@@ -128,7 +152,6 @@ func TestInferTypesRejectsPositionalArgumentAfterNamedParameter(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesRequiredParameterCannotBeSatisfiedByOptionalNamedArgument(t *testing.T) {
 	_, inferred := inferSource(t, `((required as number, optional maybe as text) => required)(maybe = "text")`)
 	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "required parameter required was not supplied" {
@@ -146,7 +169,6 @@ func TestInferTypesOptionalParameterMayBeOmitted(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesUnknownNamedArgument(t *testing.T) {
 	_, inferred := inferSource(t, `((x as number) => x)(missing = 1)`)
 	if len(inferred.Diagnostics) != 2 || inferred.Diagnostics[0].Code != DiagnosticInvalidInvocation || inferred.Diagnostics[0].Message != "unknown named argument: missing" {
@@ -155,7 +177,7 @@ func TestInferTypesUnknownNamedArgument(t *testing.T) {
 }
 
 func TestInferTypesDuplicateNamedArgument(t *testing.T) {
-	_, inferred := inferSource(t, `((x as number) => x)(x = 1, x = 2)`)
+	_, inferred := inferSourceWithParserDiagnostics(t, `((x as number) => x)(x = 1, x = 2)`)
 	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Code != DiagnosticInvalidInvocation || inferred.Diagnostics[0].Message != "parameter supplied more than once: x" {
 		t.Fatalf("diagnostics = %#v; want duplicate parameter diagnostic", inferred.Diagnostics)
 	}
@@ -174,9 +196,8 @@ func TestInferTypesPositionalAndNamedDuplicateParameter(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesDuplicateFunctionParameterName(t *testing.T) {
-	_, inferred := inferSource(t, "((x as number, x as text) => x)(1)")
+	_, inferred := inferSourceWithParserDiagnostics(t, "((x as number, x as text) => x)(1)")
 	if len(inferred.Diagnostics) != 1 {
 		t.Fatalf("diagnostics = %#v; want one duplicate parameter diagnostic", inferred.Diagnostics)
 	}
@@ -185,7 +206,6 @@ func TestInferTypesDuplicateFunctionParameterName(t *testing.T) {
 		t.Fatalf("diagnostic = %#v; want duplicate function signature diagnostic", diagnostic)
 	}
 }
-
 
 func TestInvalidSyntaxNodeProducesUnknownTypeWithoutSecondaryDiagnostics(t *testing.T) {
 	invalid := &ast.InvalidExpr{}
@@ -199,13 +219,14 @@ func TestInvalidSyntaxNodeProducesUnknownTypeWithoutSecondaryDiagnostics(t *test
 	}
 }
 
-
 func TestInferTypesRecordFieldAccess(t *testing.T) {
 	program, inferred := inferSource(t, "[Name = \"Ada\", Age = 37][Age]")
 	if got := inferred.Types[program.Expression]; got.String() != "number" {
 		t.Fatalf("field access type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesMissingRecordFieldIsDiagnosed(t *testing.T) {
@@ -223,7 +244,9 @@ func TestInferTypesOptionalRecordFieldAccess(t *testing.T) {
 	if inferred.Types[program.Expression].Kind != TypeAny {
 		t.Fatalf("optional missing field type = %s, want any fallback", inferred.Types[program.Expression].String())
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("optional field access diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("optional field access diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesRecordProjectionPreservesRequestedShape(t *testing.T) {
@@ -235,7 +258,9 @@ func TestInferTypesRecordProjectionPreservesRequestedShape(t *testing.T) {
 	if got.Fields[0].Type.String() != "number" || got.Fields[1].Type.String() != "text" {
 		t.Fatalf("projection field types = %#v", got.Fields)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesProjectionRejectsMissingField(t *testing.T) {
@@ -255,7 +280,9 @@ func TestInferTypesProjectionAllowsOptionalMissingField(t *testing.T) {
 	if got.Kind != TypeRecord || len(got.Fields) != 1 || !got.Fields[0].Optional {
 		t.Fatalf("optional projection type = %#v", got)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesFieldAccessIsCaseSensitive(t *testing.T) {
@@ -265,13 +292,14 @@ func TestInferTypesFieldAccessIsCaseSensitive(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesListItemAccess(t *testing.T) {
 	program, inferred := inferSource(t, "{\"a\", \"b\"}{0}")
 	if got := inferred.Types[program.Expression]; got.String() != "text" {
 		t.Fatalf("list item type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesOptionalListItemAccess(t *testing.T) {
@@ -280,7 +308,9 @@ func TestInferTypesOptionalListItemAccess(t *testing.T) {
 	if got.Kind != TypeNullable || got.Item == nil || got.Item.String() != "number" {
 		t.Fatalf("optional item type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesListItemAccessRequiresNumericIndex(t *testing.T) {
@@ -301,7 +331,7 @@ func TestInferTypesRejectsItemSelectionOnScalar(t *testing.T) {
 }
 
 func TestInferTypesDuplicateRecordField(t *testing.T) {
-	program, inferred := inferSource(t, "[Name = \"Ada\", Name = \"Grace\"]")
+	program, inferred := inferSourceWithParserDiagnostics(t, "[Name = \"Ada\", Name = \"Grace\"]")
 	got := inferred.Types[program.Expression]
 	if got.Kind != TypeRecord || len(got.Fields) != 1 || got.Fields[0].Type.String() != "text" {
 		t.Fatalf("record type = %#v", got)
@@ -311,14 +341,15 @@ func TestInferTypesDuplicateRecordField(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesEachExpressionAsFunction(t *testing.T) {
 	program, inferred := inferSource(t, "each _ + 1")
 	got := inferred.Types[program.Expression]
 	if got.Kind != TypeFunction || len(got.Parameters) != 1 || got.Parameters[0].Name != "_" || got.Return == nil || got.Return.String() != "number" {
 		t.Fatalf("each expression type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesEachExpressionInvocation(t *testing.T) {
@@ -326,40 +357,48 @@ func TestInferTypesEachExpressionInvocation(t *testing.T) {
 	if got := inferred.Types[program.Expression]; got.String() != "number" {
 		t.Fatalf("each invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
-
 func TestInferTypesTableItemAccessReturnsRowType(t *testing.T) {
-	target := &ast.Identifier{Name:"rows"}
-	index := &ast.Literal{Kind:token.Number, Value:"0"}
-	expression := &ast.ItemAccessExpr{Target:target, Item:index}
-	row := Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"Value", Type:primitive("number")}}}
-	result := &TypeInference{Types:map[ast.Expr]Type{target:{Kind:TypeTable, Row:typePointer(row)}}}
-	in := typeInferencer{result:result, active:make(map[ast.Node]bool), declarations:make(map[ast.Node]Type)}
+	target := &ast.Identifier{Name: "rows"}
+	index := &ast.Literal{Kind: token.Number, Value: "0"}
+	expression := &ast.ItemAccessExpr{Target: target, Item: index}
+	row := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: primitive("number")}}}
+	result := &TypeInference{Types: map[ast.Expr]Type{target: {Kind: TypeTable, Row: typePointer(row)}}}
+	in := typeInferencer{result: result, active: make(map[ast.Node]bool), declarations: make(map[ast.Node]Type)}
 	got := in.infer(expression)
 	if got.Kind != TypeRecord || len(got.Fields) != 1 || got.Fields[0].Name != "Value" || got.Fields[0].Type.String() != "number" {
 		t.Fatalf("table item type = %s", got.String())
 	}
-	if len(result.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", result.Diagnostics) }
+	if len(result.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", result.Diagnostics)
+	}
 }
-
 
 func TestInferTypesEachUsesHostSuppliedHigherOrderSignature(t *testing.T) {
 	program, diagnostics := parser.Parse("Transform({1, 2}, each _ + 1)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	number := primitive("number")
-	listOfNumbers := Type{Kind:TypeList, Item:typePointer(number)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"_", Type:number}}, Return:typePointer(number)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listOfNumbers}, {Name:"mapper", Type:callback}}, Return:typePointer(listOfNumbers)}
-	registry, err := NewBuiltinRegistry("test-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	listOfNumbers := Type{Kind: TypeList, Item: typePointer(number)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "_", Type: number}}, Return: typePointer(number)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listOfNumbers}, {Name: "mapper", Type: callback}}, Return: typePointer(listOfNumbers)}
+	registry, err := NewBuiltinRegistry("test-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	resolution := ResolveWithRegistry(program, registry)
 	inferred := InferTypes(program, resolution)
 	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
 		t.Fatalf("higher-order invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 	invocation := program.Expression.(*ast.InvokeExpr)
 	each := invocation.Arguments[1].Value.(*ast.EachExpr)
 	callbackType := inferred.Types[each]
@@ -368,21 +407,26 @@ func TestInferTypesEachUsesHostSuppliedHigherOrderSignature(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesFunctionCallbackUsesExpectedParameterTypes(t *testing.T) {
 	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => value + 1)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	number := primitive("number")
-	listOfNumbers := Type{Kind:TypeList, Item:typePointer(number)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:number}}, Return:typePointer(number)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listOfNumbers}, {Name:"mapper", Type:callback}}, Return:typePointer(listOfNumbers)}
-	registry, err := NewBuiltinRegistry("test-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	listOfNumbers := Type{Kind: TypeList, Item: typePointer(number)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: number}}, Return: typePointer(number)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listOfNumbers}, {Name: "mapper", Type: callback}}, Return: typePointer(listOfNumbers)}
+	registry, err := NewBuiltinRegistry("test-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
 		t.Fatalf("higher-order invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 	invocation := program.Expression.(*ast.InvokeExpr)
 	function := invocation.Arguments[1].Value.(*ast.FunctionExpr)
 	got := inferred.Types[function]
@@ -391,40 +435,50 @@ func TestInferTypesFunctionCallbackUsesExpectedParameterTypes(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesDistinctBuiltinSignaturesDoNotShareCacheEntries(t *testing.T) {
 	program, diagnostics := parser.Parse("let a = First(1), b = Second(\"x\") in [A = a, B = b]")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	number, textType := primitive("number"), primitive("text")
-	first := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:number}}, Return:typePointer(number)}
-	second := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:textType}}, Return:typePointer(textType)}
-	registry, err := NewBuiltinRegistry("typed-v1", []BuiltinDescriptor{{Name:"First", Signature:&first}, {Name:"Second", Signature:&second}})
-	if err != nil { t.Fatal(err) }
+	first := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: number}}, Return: typePointer(number)}
+	second := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: textType}}, Return: typePointer(textType)}
+	registry, err := NewBuiltinRegistry("typed-v1", []BuiltinDescriptor{{Name: "First", Signature: &first}, {Name: "Second", Signature: &second}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	got := inferred.Types[program.Expression]
 	if got.Kind != TypeRecord || len(got.Fields) != 2 || got.Fields[0].Type.String() != "number" || got.Fields[1].Type.String() != "text" {
 		t.Fatalf("record type = %#v; diagnostics=%#v", got, inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
-
 
 func TestInferTypesGenericHigherOrderTransform(t *testing.T) {
 	program, diagnostics := parser.Parse("Transform({1, 2}, each _ + 1)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
-	variableT := Type{Kind:TypeVariable, Name:"T"}
-	variableU := Type{Kind:TypeVariable, Name:"U"}
-	listT := Type{Kind:TypeList, Item:typePointer(variableT)}
-	listU := Type{Kind:TypeList, Item:typePointer(variableU)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"_", Type:variableT}}, Return:typePointer(variableU)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
-	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	variableT := Type{Kind: TypeVariable, Name: "T"}
+	variableU := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(variableT)}
+	listU := Type{Kind: TypeList, Item: typePointer(variableU)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "_", Type: variableT}}, Return: typePointer(variableU)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listT}, {Name: "mapper", Type: callback}}, Return: typePointer(listU)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
 		t.Fatalf("generic invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 	invocation := program.Expression.(*ast.InvokeExpr)
 	each := invocation.Arguments[1].Value.(*ast.EachExpr)
 	callbackType := inferred.Types[each]
@@ -435,92 +489,119 @@ func TestInferTypesGenericHigherOrderTransform(t *testing.T) {
 
 func TestInferTypesGenericFunctionCallbackBindsReturnVariable(t *testing.T) {
 	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => value + 1)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
-	variableT := Type{Kind:TypeVariable, Name:"T"}
-	variableU := Type{Kind:TypeVariable, Name:"U"}
-	listT := Type{Kind:TypeList, Item:typePointer(variableT)}
-	listU := Type{Kind:TypeList, Item:typePointer(variableU)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:variableT}}, Return:typePointer(variableU)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
-	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	variableT := Type{Kind: TypeVariable, Name: "T"}
+	variableU := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(variableT)}
+	listU := Type{Kind: TypeList, Item: typePointer(variableU)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: variableT}}, Return: typePointer(variableU)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listT}, {Name: "mapper", Type: callback}}, Return: typePointer(listU)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
 		t.Fatalf("generic lambda invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesGenericTransformRejectsIncompatibleCallback(t *testing.T) {
 	program, diagnostics := parser.Parse("Transform({1, 2}, (value as text) => value)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
-	variableT := Type{Kind:TypeVariable, Name:"T"}
-	variableU := Type{Kind:TypeVariable, Name:"U"}
-	listT := Type{Kind:TypeList, Item:typePointer(variableT)}
-	listU := Type{Kind:TypeList, Item:typePointer(variableU)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:variableT}}, Return:typePointer(variableU)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
-	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	variableT := Type{Kind: TypeVariable, Name: "T"}
+	variableU := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(variableT)}
+	listU := Type{Kind: TypeList, Item: typePointer(variableU)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: variableT}}, Return: typePointer(variableU)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listT}, {Name: "mapper", Type: callback}}, Return: typePointer(listU)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
-	if len(inferred.Diagnostics) == 0 { t.Fatal("expected incompatible callback parameter diagnostic") }
+	if len(inferred.Diagnostics) == 0 {
+		t.Fatal("expected incompatible callback parameter diagnostic")
+	}
 }
-
 
 func TestInferTypesGenericTransformInfersDifferentOutputElementType(t *testing.T) {
 	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => \"mapped\")")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
-	variableT := Type{Kind:TypeVariable, Name:"T"}
-	variableU := Type{Kind:TypeVariable, Name:"U"}
-	listT := Type{Kind:TypeList, Item:typePointer(variableT)}
-	listU := Type{Kind:TypeList, Item:typePointer(variableU)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:variableT}}, Return:typePointer(variableU)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
-	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	variableT := Type{Kind: TypeVariable, Name: "T"}
+	variableU := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(variableT)}
+	listU := Type{Kind: TypeList, Item: typePointer(variableU)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: variableT}}, Return: typePointer(variableU)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listT}, {Name: "mapper", Type: callback}}, Return: typePointer(listU)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if got := inferred.Types[program.Expression]; got.String() != "list<text>" {
 		t.Fatalf("generic mapped result = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
-
 
 func TestInferTypesGenericVariablesAreScopedPerInvocation(t *testing.T) {
 	program, diagnostics := parser.Parse("let numbers = Transform({1, 2}, (x) => x + 1), labels = Transform({1, 2}, (x) => \"v\") in [Numbers = numbers, Labels = labels]")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
-	tVariable := Type{Kind:TypeVariable, Name:"T"}
-	uVariable := Type{Kind:TypeVariable, Name:"U"}
-	listT := Type{Kind:TypeList, Item:typePointer(tVariable)}
-	listU := Type{Kind:TypeList, Item:typePointer(uVariable)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"item", Type:tVariable}}, Return:typePointer(uVariable)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
-	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(tVariable)}
+	listU := Type{Kind: TypeList, Item: typePointer(uVariable)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: tVariable}}, Return: typePointer(uVariable)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listT}, {Name: "mapper", Type: callback}}, Return: typePointer(listU)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	got := inferred.Types[program.Expression]
 	if got.Kind != TypeRecord || len(got.Fields) != 2 || got.Fields[0].Type.String() != "list<number>" || got.Fields[1].Type.String() != "list<text>" {
 		t.Fatalf("separate invocation types = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
 
 func TestInferTypesGenericSelectConstrainsCallbackReturn(t *testing.T) {
 	program, diagnostics := parser.Parse("Select({1, 2}, each _ > 1)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
-	tVariable := Type{Kind:TypeVariable, Name:"T"}
-	listT := Type{Kind:TypeList, Item:typePointer(tVariable)}
-	predicate := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"item", Type:tVariable}}, Return:typePointer(primitive("logical"))}
-	selectType := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"predicate", Type:predicate}}, Return:typePointer(listT)}
-	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Select", Signature:&selectType}})
-	if err != nil { t.Fatal(err) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	listT := Type{Kind: TypeList, Item: typePointer(tVariable)}
+	predicate := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: tVariable}}, Return: typePointer(primitive("logical"))}
+	selectType := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listT}, {Name: "predicate", Type: predicate}}, Return: typePointer(listT)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name: "Select", Signature: &selectType}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if got := inferred.Types[program.Expression]; got.String() != "list<number>" {
 		t.Fatalf("generic select result = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
-
 
 func TestInferTypesNestedCallbackResultPropagatesGenericVariables(t *testing.T) {
 	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => [Items = {value}, Next = (ignored as logical) => \"mapped\"])")
@@ -536,18 +617,18 @@ func TestInferTypesNestedCallbackResultPropagatesGenericVariables(t *testing.T) 
 		{Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(variableU)}},
 		{Name: "Next", Type: Type{Kind: TypeFunction,
 			Parameters: []FunctionTypeParameter{{Name: "ignored", Type: variableV}},
-			Return: typePointer(variableW),
+			Return:     typePointer(variableW),
 		}},
 	}}
 	mapper := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "value", Type: variableT}},
-		Return: typePointer(callbackResult),
+		Return:     typePointer(callbackResult),
 	}
 	result := Type{Kind: TypeRecord, Fields: []TypeField{
 		{Name: "Items", Type: Type{Kind: TypeList, Item: typePointer(variableU)}},
 		{Name: "Next", Type: Type{Kind: TypeFunction,
 			Parameters: []FunctionTypeParameter{{Name: "ignored", Type: variableV}},
-			Return: typePointer(variableW),
+			Return:     typePointer(variableW),
 		}},
 	}}
 	transform := Type{Kind: TypeFunction,
@@ -577,10 +658,11 @@ func TestInferTypesNestedCallbackResultPropagatesGenericVariables(t *testing.T) 
 	}
 }
 
-
 func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
 	program, diagnostics := parser.Parse(`Merge([Meta = [Count = 1]], [Meta = [Count = 2]], [Meta = [Count = "bad"]])`)
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	variable := Type{Kind: TypeVariable, Name: "T"}
 	signature := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{
@@ -591,7 +673,9 @@ func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
 		Return: typePointer(variable),
 	}
 	registry, err := NewBuiltinRegistry("generic-conflict-v1", []BuiltinDescriptor{{Name: "Merge", Signature: &signature}})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	found := false
 	for _, diagnostic := range inferred.Diagnostics {
@@ -615,14 +699,17 @@ func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesSurfacesDetailedGenericStructuralPath(t *testing.T) {
 	program, parseDiagnostics := parser.Parse("Take({\"bad\"})")
-	if len(parseDiagnostics) != 0 { t.Fatalf("parse diagnostics = %v", parseDiagnostics) }
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
 	listNumber := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
 	signature := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listNumber}}}
 	registry, err := NewBuiltinRegistry("detailed-generic-path-v1", []BuiltinDescriptor{{Name: "Take", Signature: &signature}})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	found := false
 	for _, diagnostic := range inferred.Diagnostics {
@@ -631,7 +718,9 @@ func TestInferTypesSurfacesDetailedGenericStructuralPath(t *testing.T) {
 			break
 		}
 	}
-	if !found { t.Fatalf("expected detailed generic mismatch path in diagnostics, got %#v", inferred.Diagnostics) }
+	if !found {
+		t.Fatalf("expected detailed generic mismatch path in diagnostics, got %#v", inferred.Diagnostics)
+	}
 }
 
 // P7-806: callback result conflicts should retain a parameter-qualified path.
@@ -643,7 +732,7 @@ func TestInferTypesGenericCallbackConflictReportsQualifiedReturnPath(t *testing.
 	variable := Type{Kind: TypeVariable, Name: "T"}
 	callback := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}},
-		Return: typePointer(variable),
+		Return:     typePointer(variable),
 	}
 	signature := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{
@@ -749,7 +838,9 @@ func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
 		actualCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("text")}}}
 		pattern, actual := makeSignature(patternCallback, actualCallback)
 		constraints := NewGenericConstraintSet()
-		if err := constraints.AddLowerBoundAt("T", primitive("number"), "seed"); err != nil { t.Fatal(err) }
+		if err := constraints.AddLowerBoundAt("T", primitive("number"), "seed"); err != nil {
+			t.Fatal(err)
+		}
 		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
 			t.Fatal("compatible callback parameter shape should collect constraints")
 		}
@@ -772,7 +863,9 @@ func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
 			t.Fatal("callback return should collect constraints")
 		}
 		substitutions, err := constraints.Solve()
-		if err != nil { t.Fatalf("Solve() error = %v", err) }
+		if err != nil {
+			t.Fatalf("Solve() error = %v", err)
+		}
 		if substitutions["T"].String() != "number" {
 			t.Fatalf("callback return inferred T = %#v", substitutions["T"])
 		}
@@ -789,7 +882,9 @@ func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
 			t.Fatal("nested callback should collect constraints")
 		}
 		substitutions, err := constraints.Solve()
-		if err != nil { t.Fatalf("Solve() error = %v", err) }
+		if err != nil {
+			t.Fatalf("Solve() error = %v", err)
+		}
 		if substitutions["T"].String() != "number" {
 			t.Fatalf("double-negated callback parameter inferred T = %#v", substitutions["T"])
 		}
@@ -812,8 +907,12 @@ func TestCollectGenericBoundsValidatesRecordFieldPresenceAndOptionality(t *testi
 			t.Fatal("missing required field must reject generic constraint collection")
 		}
 		substitutions, err := constraints.Solve()
-		if err != nil { t.Fatal(err) }
-		if len(substitutions) != 0 { t.Fatalf("failed collection leaked substitutions: %#v", substitutions) }
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(substitutions) != 0 {
+			t.Fatalf("failed collection leaked substitutions: %#v", substitutions)
+		}
 	})
 
 	t.Run("optional actual field cannot satisfy required pattern", func(t *testing.T) {
@@ -825,8 +924,12 @@ func TestCollectGenericBoundsValidatesRecordFieldPresenceAndOptionality(t *testi
 			t.Fatal("optional actual field must not satisfy required pattern field")
 		}
 		substitutions, err := constraints.Solve()
-		if err != nil { t.Fatal(err) }
-		if len(substitutions) != 0 { t.Fatalf("failed collection leaked substitutions: %#v", substitutions) }
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(substitutions) != 0 {
+			t.Fatalf("failed collection leaked substitutions: %#v", substitutions)
+		}
 	})
 
 	t.Run("optional pattern field may be absent", func(t *testing.T) {
@@ -838,8 +941,12 @@ func TestCollectGenericBoundsValidatesRecordFieldPresenceAndOptionality(t *testi
 			t.Fatal("absent optional field should be accepted")
 		}
 		substitutions, err := constraints.Solve()
-		if err != nil { t.Fatal(err) }
-		if len(substitutions) != 0 { t.Fatalf("absent optional field contributed evidence: %#v", substitutions) }
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(substitutions) != 0 {
+			t.Fatalf("absent optional field contributed evidence: %#v", substitutions)
+		}
 	})
 }
 
@@ -854,7 +961,9 @@ func TestCollectGenericBoundsPropagatesThroughNestedContainers(t *testing.T) {
 		t.Fatal("nested Nullable<List<T>> should collect constraints")
 	}
 	substitutions, err := constraints.Solve()
-	if err != nil { t.Fatalf("Solve() error = %v", err) }
+	if err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
 	if substitutions["T"].String() != "number" {
 		t.Fatalf("nested container inferred T = %#v", substitutions["T"])
 	}
@@ -878,7 +987,9 @@ func TestCollectGenericBoundsTraversesTableRecordRowsAtomically(t *testing.T) {
 		t.Fatal("table row missing required nested field must reject collection")
 	}
 	substitutions, err := constraints.Solve()
-	if err != nil { t.Fatalf("Solve() after rejected collection: %v", err) }
+	if err != nil {
+		t.Fatalf("Solve() after rejected collection: %v", err)
+	}
 	if len(substitutions) != 0 {
 		t.Fatalf("failed table/record traversal leaked T: %#v", substitutions)
 	}
@@ -900,7 +1011,9 @@ func TestCollectGenericBoundsInfersThroughTableRecordNullable(t *testing.T) {
 		t.Fatal("compatible table row with optional absent field should collect")
 	}
 	substitutions, err := constraints.Solve()
-	if err != nil { t.Fatalf("Solve() error = %v", err) }
+	if err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
 	if got := substitutions["T"].String(); got != "number" {
 		t.Fatalf("table row nested nullable inferred T = %q", got)
 	}
@@ -914,31 +1027,31 @@ func TestGenericRecordShapeRulesStayAlignedAcrossCollectionAndUnification(t *tes
 	}
 
 	tests := []struct {
-		name string
-		pattern Type
-		actual Type
+		name        string
+		pattern     Type
+		actual      Type
 		wantCollect bool
-		wantPath string
+		wantPath    string
 	}{
 		{
-			name: "closed pattern rejects extra actual field",
-			pattern: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}},
-			actual: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}, {Name: "extra", Type: primitive("text")}}},
+			name:        "closed pattern rejects extra actual field",
+			pattern:     Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}},
+			actual:      Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}, {Name: "extra", Type: primitive("text")}}},
 			wantCollect: false,
-			wantPath: "parameter.record.field.extra.extra",
+			wantPath:    "parameter.record.field.extra.extra",
 		},
 		{
-			name: "open pattern accepts extra actual field",
-			pattern: Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: tVar}}},
-			actual: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}, {Name: "extra", Type: primitive("text")}}},
+			name:        "open pattern accepts extra actual field",
+			pattern:     Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: tVar}}},
+			actual:      Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}, {Name: "extra", Type: primitive("text")}}},
 			wantCollect: true,
 		},
 		{
-			name: "closed pattern rejects open actual record",
-			pattern: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}},
-			actual: Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: primitive("number")}}},
+			name:        "closed pattern rejects open actual record",
+			pattern:     Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: tVar}}},
+			actual:      Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "value", Type: primitive("number")}}},
 			wantCollect: false,
-			wantPath: "parameter.record.open",
+			wantPath:    "parameter.record.open",
 		},
 	}
 	for _, test := range tests {
@@ -952,19 +1065,27 @@ func TestGenericRecordShapeRulesStayAlignedAcrossCollectionAndUnification(t *tes
 			variables := make(map[string]Type)
 			err := unifyTypeVariablesDetailed(pattern, actual, variables)
 			if test.wantCollect {
-				if err != nil { t.Fatalf("unification unexpectedly failed: %v", err) }
+				if err != nil {
+					t.Fatalf("unification unexpectedly failed: %v", err)
+				}
 				if variables["T"].String() != "number" {
 					t.Fatalf("T = %#v, want number", variables["T"])
 				}
 				return
 			}
-			if err == nil { t.Fatal("unification unexpectedly succeeded") }
+			if err == nil {
+				t.Fatal("unification unexpectedly succeeded")
+			}
 			unificationErr, ok := err.(*GenericUnificationError)
-			if !ok { t.Fatalf("error type = %T, want *GenericUnificationError", err) }
+			if !ok {
+				t.Fatalf("error type = %T, want *GenericUnificationError", err)
+			}
 			if unificationErr.Path != test.wantPath {
 				t.Fatalf("mismatch path = %q, want %q (error %v)", unificationErr.Path, test.wantPath, err)
 			}
-			if len(variables) != 0 { t.Fatalf("failed unification leaked variables: %#v", variables) }
+			if len(variables) != 0 {
+				t.Fatalf("failed unification leaked variables: %#v", variables)
+			}
 		})
 	}
 }
@@ -981,9 +1102,13 @@ func TestGenericUnificationMismatchPathTraversesNestedCallbacksAndContainers(t *
 	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "handler", Type: makeCallback(actualNested)}}}
 
 	err := unifyTypeVariablesDetailed(pattern, actual, make(map[string]Type))
-	if err == nil { t.Fatal("incompatible deeply nested callback should fail") }
+	if err == nil {
+		t.Fatal("incompatible deeply nested callback should fail")
+	}
 	unificationErr, ok := err.(*GenericUnificationError)
-	if !ok { t.Fatalf("error type = %T, want *GenericUnificationError", err) }
+	if !ok {
+		t.Fatalf("error type = %T, want *GenericUnificationError", err)
+	}
 	want := "parameter.handler.callback.parameter.value.callback.parameter.value.row.field.payload"
 	if unificationErr.Path != want {
 		t.Fatalf("mismatch path = %q, want %q (error %v)", unificationErr.Path, want, err)
@@ -999,9 +1124,13 @@ func TestGenericUnificationMismatchPathReportsDeepCallbackOptionality(t *testing
 	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "handler", Type: actualCallback}}}
 
 	err := unifyTypeVariablesDetailed(pattern, actual, make(map[string]Type))
-	if err == nil { t.Fatal("deep callback optionality mismatch should fail") }
+	if err == nil {
+		t.Fatal("deep callback optionality mismatch should fail")
+	}
 	unificationErr, ok := err.(*GenericUnificationError)
-	if !ok { t.Fatalf("error type = %T, want *GenericUnificationError", err) }
+	if !ok {
+		t.Fatalf("error type = %T, want *GenericUnificationError", err)
+	}
 	want := "parameter.handler.callback.parameter.next.callback.parameter.item.optional"
 	if unificationErr.Path != want {
 		t.Fatalf("mismatch path = %q, want %q (error %v)", unificationErr.Path, want, err)
@@ -1010,15 +1139,27 @@ func TestGenericUnificationMismatchPathReportsDeepCallbackOptionality(t *testing
 
 func TestGenericConstraintSolvePreservesProvenanceAcrossRelationChains(t *testing.T) {
 	constraints := NewGenericConstraintSet()
-	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
-	if err := constraints.AddSubtypeRelation("U", "V"); err != nil { t.Fatal(err) }
-	if err := constraints.AddLowerBoundAt("T", primitive("number"), "parameter.source.payload"); err != nil { t.Fatal(err) }
-	if err := constraints.AddUpperBoundAt("V", primitive("text"), "return.limit"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddSubtypeRelation("U", "V"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "parameter.source.payload"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBoundAt("V", primitive("text"), "return.limit"); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err := constraints.Solve()
-	if err == nil { t.Fatal("incompatible propagated lower and upper bounds should fail") }
+	if err == nil {
+		t.Fatal("incompatible propagated lower and upper bounds should fail")
+	}
 	constraintErr, ok := err.(*GenericConstraintError)
-	if !ok { t.Fatalf("error type = %T, want *GenericConstraintError", err) }
+	if !ok {
+		t.Fatalf("error type = %T, want *GenericConstraintError", err)
+	}
 	if constraintErr.Variable != "V" {
 		t.Fatalf("conflicting variable = %q, want V", constraintErr.Variable)
 	}
@@ -1029,15 +1170,27 @@ func TestGenericConstraintSolvePreservesProvenanceAcrossRelationChains(t *testin
 
 func TestGenericConstraintSolvePreservesProvenanceAcrossCycles(t *testing.T) {
 	constraints := NewGenericConstraintSet()
-	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
-	if err := constraints.AddSubtypeRelation("U", "T"); err != nil { t.Fatal(err) }
-	if err := constraints.AddLowerBoundAt("T", primitive("number"), "argument.value"); err != nil { t.Fatal(err) }
-	if err := constraints.AddUpperBoundAt("U", primitive("text"), "callback.return"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddSubtypeRelation("U", "T"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "argument.value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBoundAt("U", primitive("text"), "callback.return"); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err := constraints.Solve()
-	if err == nil { t.Fatal("cyclic propagation should expose incompatible bounds") }
+	if err == nil {
+		t.Fatal("cyclic propagation should expose incompatible bounds")
+	}
 	constraintErr, ok := err.(*GenericConstraintError)
-	if !ok { t.Fatalf("error type = %T, want *GenericConstraintError", err) }
+	if !ok {
+		t.Fatalf("error type = %T, want *GenericConstraintError", err)
+	}
 	if constraintErr.FirstPath != "argument.value" || constraintErr.SecondPath != "callback.return" {
 		t.Fatalf("cycle conflict paths = (%q, %q), want original evidence paths", constraintErr.FirstPath, constraintErr.SecondPath)
 	}
@@ -1045,15 +1198,25 @@ func TestGenericConstraintSolvePreservesProvenanceAcrossCycles(t *testing.T) {
 
 func TestGenericConstraintSolveDoesNotMutateOriginalProvenance(t *testing.T) {
 	constraints := NewGenericConstraintSet()
-	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
-	if err := constraints.AddLowerBoundAt("T", primitive("number"), "source.input"); err != nil { t.Fatal(err) }
-	if err := constraints.AddUpperBoundAt("U", primitive("text"), "source.output"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "source.input"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBoundAt("U", primitive("text"), "source.output"); err != nil {
+		t.Fatal(err)
+	}
 
 	for iteration := 0; iteration < 2; iteration++ {
 		_, err := constraints.Solve()
-		if err == nil { t.Fatal("expected incompatible bounds") }
+		if err == nil {
+			t.Fatal("expected incompatible bounds")
+		}
 		constraintErr, ok := err.(*GenericConstraintError)
-		if !ok { t.Fatalf("error type = %T, want *GenericConstraintError", err) }
+		if !ok {
+			t.Fatalf("error type = %T, want *GenericConstraintError", err)
+		}
 		if constraintErr.FirstPath != "source.input" || constraintErr.SecondPath != "source.output" {
 			t.Fatalf("iteration %d paths = (%q, %q)", iteration, constraintErr.FirstPath, constraintErr.SecondPath)
 		}
@@ -1071,13 +1234,23 @@ func TestGenericConstraintSolveDoesNotMutateOriginalProvenance(t *testing.T) {
 
 func TestGenericConstraintSolveConvergesForCompatibleCyclicRelations(t *testing.T) {
 	constraints := NewGenericConstraintSet()
-	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
-	if err := constraints.AddSubtypeRelation("U", "T"); err != nil { t.Fatal(err) }
-	if err := constraints.AddLowerBoundAt("T", primitive("number"), "input.value"); err != nil { t.Fatal(err) }
-	if err := constraints.AddUpperBoundAt("U", primitive("any"), "output.limit"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddSubtypeRelation("U", "T"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "input.value"); err != nil {
+		t.Fatal(err)
+	}
+	if err := constraints.AddUpperBoundAt("U", primitive("any"), "output.limit"); err != nil {
+		t.Fatal(err)
+	}
 
 	substitutions, err := constraints.Solve()
-	if err != nil { t.Fatalf("compatible cyclic constraints should converge: %v", err) }
+	if err != nil {
+		t.Fatalf("compatible cyclic constraints should converge: %v", err)
+	}
 	for _, name := range []string{"T", "U"} {
 		if got := substitutions[name].String(); got != "number" {
 			t.Fatalf("%s = %q, want number; substitutions=%#v", name, got, substitutions)
@@ -1108,7 +1281,10 @@ func TestInferTypesHandlesTypedNilExpressionNodes(t *testing.T) {
 	var metadata *ast.MetadataExpr
 	var typeValue *ast.TypeValueExpr
 	var sectionAccess *ast.SectionAccessExpr
-	cases := []struct{name string; expr ast.Expr}{
+	cases := []struct {
+		name string
+		expr ast.Expr
+	}{
 		{"literal", literal}, {"identifier", identifier}, {"parenthesized", parenthesized},
 		{"let", letExpr}, {"if", ifExpr}, {"unary", unary}, {"binary", binary},
 		{"invoke", invoke}, {"field", field}, {"projection", projection}, {"item", item},
@@ -1203,9 +1379,9 @@ func TestInferTypesDoesNotGuessNegatedAnyComplement(t *testing.T) {
 // Any assignment rule narrow an arbitrary value to null.
 func TestInferTypesConditionalNullabilityAndAnyJoins(t *testing.T) {
 	cases := []struct {
-		name string
+		name   string
 		source string
-		want string
+		want   string
 	}{
 		{name: "null then concrete", source: "if true then null else 1", want: "number?"},
 		{name: "concrete then null", source: "if true then 1 else null", want: "number?"},
@@ -1217,7 +1393,14 @@ func TestInferTypesConditionalNullabilityAndAnyJoins(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			program, inferred := inferSource(t, test.source)
-			if got := inferred.Types[program.Expression].String(); got != test.want {
+			typ := inferred.Types[program.Expression]
+			if typ.Kind == TypeFunction {
+				if typ.Return == nil {
+					t.Fatalf("function type %s has no return", typ.String())
+				}
+				typ = *typ.Return
+			}
+			if got := typ.String(); got != test.want {
 				t.Fatalf("inferred type = %s, want %s; diagnostics=%#v", got, test.want, inferred.Diagnostics)
 			}
 			if len(inferred.Diagnostics) != 0 {
@@ -1229,9 +1412,9 @@ func TestInferTypesConditionalNullabilityAndAnyJoins(t *testing.T) {
 
 func TestInferTypesStructuralConditionalBranchJoins(t *testing.T) {
 	cases := []struct {
-		name string
+		name   string
 		source string
-		want string
+		want   string
 	}{
 		{name: "record primitive fields", source: "if true then [Value = 1] else [Value = 2]", want: "record{Value: number}"},
 		{name: "record nullable field", source: "if true then [Value = 1] else [Value = null]", want: "record{Value: number?}"},
@@ -1316,11 +1499,11 @@ func TestJoinFunctionBranchTypesVariance(t *testing.T) {
 	textType := primitive("text")
 	left := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}},
-		Return: typePointer(number),
+		Return:     typePointer(number),
 	}
 	right := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "value", Type: anyType, Optional: true}},
-		Return: typePointer(Type{Kind: TypeNullable, Item: typePointer(number)}),
+		Return:     typePointer(Type{Kind: TypeNullable, Item: typePointer(number)}),
 	}
 	joined, ok := joinFunctionBranchTypes(left, right)
 	if !ok || joined.String() != "function(optional value: number?) as number?" {
@@ -1354,8 +1537,8 @@ func TestJoinFunctionBranchTypesVariance(t *testing.T) {
 }
 
 func TestJoinNestedBranchTypesIncludesFunctionTypes(t *testing.T) {
-	fnA := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name:"x", Type:primitive("number")}}, Return:typePointer(primitive("number"))}
-	fnB := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeAny}}}, Return:typePointer(primitive("number"))}
+	fnA := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}}, Return: typePointer(primitive("number"))}
+	fnB := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: Type{Kind: TypeAny}}}, Return: typePointer(primitive("number"))}
 	joined, ok := joinNestedBranchTypes(fnA, fnB)
 	if !ok || joined.Kind != TypeFunction {
 		t.Fatalf("nested function join = %s, ok=%v", joined.String(), ok)
@@ -1367,17 +1550,17 @@ func TestJoinNestedBranchTypesMatrixInvariants(t *testing.T) {
 	textType := primitive("text")
 	nullableNumber := Type{Kind: TypeNullable, Item: typePointer(number)}
 	cases := []struct {
-		name string
-		left Type
-		right Type
+		name     string
+		left     Type
+		right    Type
 		wantJoin bool
 	}{
-		{name:"same primitive", left:number, right:number, wantJoin:true},
-		{name:"nullable primitive", left:number, right:Type{Kind:TypeNull}, wantJoin:true},
-		{name:"list element widening", left:Type{Kind:TypeList, Item:typePointer(number)}, right:Type{Kind:TypeList, Item:typePointer(nullableNumber)}, wantJoin:true},
-		{name:"record field union", left:Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"A", Type:number}}}, right:Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"B", Type:textType}}}, wantJoin:true},
-		{name:"function variance", left:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:number}}, Return:typePointer(number)}, right:Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeAny}}}, Return:typePointer(nullableNumber)}, wantJoin:true},
-		{name:"incompatible primitives", left:number, right:textType, wantJoin:false},
+		{name: "same primitive", left: number, right: number, wantJoin: true},
+		{name: "nullable primitive", left: number, right: Type{Kind: TypeNull}, wantJoin: true},
+		{name: "list element widening", left: Type{Kind: TypeList, Item: typePointer(number)}, right: Type{Kind: TypeList, Item: typePointer(nullableNumber)}, wantJoin: true},
+		{name: "record field union", left: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "A", Type: number}}}, right: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "B", Type: textType}}}, wantJoin: true},
+		{name: "function variance", left: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: number}}, Return: typePointer(number)}, right: Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: Type{Kind: TypeAny}}}, Return: typePointer(nullableNumber)}, wantJoin: true},
+		{name: "incompatible primitives", left: number, right: textType, wantJoin: false},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -1386,7 +1569,9 @@ func TestJoinNestedBranchTypesMatrixInvariants(t *testing.T) {
 			if forwardOK != test.wantJoin || reverseOK != test.wantJoin {
 				t.Fatalf("join success forward=%v reverse=%v, want %v", forwardOK, reverseOK, test.wantJoin)
 			}
-			if !test.wantJoin { return }
+			if !test.wantJoin {
+				return
+			}
 			if !IsAssignable(test.left, forward) || !IsAssignable(test.right, forward) {
 				t.Fatalf("forward result %s does not accept both branches", forward.String())
 			}
@@ -1450,10 +1635,10 @@ func TestNarrowerFunctionParameterTypeIntersectsAnyDomain(t *testing.T) {
 	number := primitive("number")
 	tVar := Type{Kind: TypeVariable, Name: "T"}
 	cases := []struct {
-		name string
-		left Type
+		name  string
+		left  Type
 		right Type
-		want string
+		want  string
 	}{
 		{name: "number with any", left: number, right: Type{Kind: TypeAny}, want: "number"},
 		{name: "any with number", left: Type{Kind: TypeAny}, right: number, want: "number"},
@@ -1475,10 +1660,10 @@ func TestJoinNestedBranchTypesGenericVariableWithNull(t *testing.T) {
 	tVar := Type{Kind: TypeVariable, Name: "T"}
 	null := Type{Kind: TypeNull}
 	cases := []struct {
-		name string
-		left Type
+		name  string
+		left  Type
 		right Type
-		want string
+		want  string
 	}{
 		{name: "variable then null", left: tVar, right: null, want: "T?"},
 		{name: "null then variable", left: null, right: tVar, want: "T?"},
@@ -1506,7 +1691,9 @@ func TestTypeInferenceSnapshotsDetachNestedTypesAndDiagnostics(t *testing.T) {
 	expression := program.Expression
 	original := inferred.Types[expression]
 	got, ok := inferred.TypeFor(expression)
-	if !ok { t.Fatal("TypeFor did not find inferred expression") }
+	if !ok {
+		t.Fatal("TypeFor did not find inferred expression")
+	}
 	got.Fields[0].Name = "Changed"
 	if inferred.Types[expression].Fields[0].Name != original.Fields[0].Name {
 		t.Fatal("TypeFor returned aliased type fields")
@@ -1526,26 +1713,27 @@ func TestTypeInferenceSnapshotsDetachNestedTypesAndDiagnostics(t *testing.T) {
 	}
 }
 
-
 func TestInferTypesGenericBuiltinHigherOrderCallback(t *testing.T) {
 	for _, test := range []struct {
-		name string
+		name   string
 		source string
-		want string
+		want   string
 	}{
 		{name: "each callback", source: "HostTransform({1, 2}, each _ + 1)", want: "list<number>"},
 		{name: "lambda callback", source: "HostTransform({1, 2}, (value) => \"mapped\")", want: "list<text>"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			program, diagnostics := parser.Parse(test.source)
-			if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse diagnostics = %v", diagnostics)
+			}
 			tVariable := Type{Kind: TypeVariable, Name: "T"}
 			uVariable := Type{Kind: TypeVariable, Name: "U"}
 			listT := Type{Kind: TypeList, Item: typePointer(tVariable)}
 			listU := Type{Kind: TypeList, Item: typePointer(uVariable)}
 			callback := Type{Kind: TypeFunction,
 				Parameters: []FunctionTypeParameter{{Name: "value", Type: tVariable}},
-				Return: typePointer(uVariable),
+				Return:     typePointer(uVariable),
 			}
 			generic := GenericSignature{
 				Parameters: []GenericParameter{{Name: "T"}, {Name: "U"}},
@@ -1560,7 +1748,9 @@ func TestInferTypesGenericBuiltinHigherOrderCallback(t *testing.T) {
 			registry, err := NewBuiltinRegistry("generic-hof-v1", []BuiltinDescriptor{{
 				Name: "HostTransform", GenericSignature: &generic,
 			}})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 			if got := inferred.Types[program.Expression]; got.String() != test.want {
 				t.Fatalf("generic builtin result = %s, want %s; diagnostics=%#v", got.String(), test.want, inferred.Diagnostics)
@@ -1572,10 +1762,11 @@ func TestInferTypesGenericBuiltinHigherOrderCallback(t *testing.T) {
 	}
 }
 
-
 func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testing.T) {
 	program, diagnostics := parser.Parse("HostTransform({1, 2}, (value) => \"mapped\")")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	tVariable := Type{Kind: TypeVariable, Name: "T"}
 	uVariable := Type{Kind: TypeVariable, Name: "U"}
 	listT := Type{Kind: TypeList, Item: typePointer(tVariable)}
@@ -1583,7 +1774,7 @@ func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testin
 	number := primitive("number")
 	callback := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{{Name: "value", Type: tVariable}},
-		Return: typePointer(uVariable),
+		Return:     typePointer(uVariable),
 	}
 	generic := GenericSignature{
 		Parameters: []GenericParameter{{Name: "T"}, {Name: "U", UpperBound: &number}},
@@ -1598,7 +1789,9 @@ func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testin
 	registry, err := NewBuiltinRegistry("generic-hof-bound-v1", []BuiltinDescriptor{{
 		Name: "HostTransform", GenericSignature: &generic,
 	}})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	invocation := program.Expression.(*ast.InvokeExpr)
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if len(inferred.Diagnostics) == 0 {
@@ -1614,7 +1807,9 @@ func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testin
 			}
 		}
 	}
-	if !found { t.Fatalf("missing generic builtin diagnostic: %#v", inferred.Diagnostics) }
+	if !found {
+		t.Fatalf("missing generic builtin diagnostic: %#v", inferred.Diagnostics)
+	}
 	if len(inferred.GenericDiagnostics) != 1 {
 		t.Fatalf("structured generic diagnostics = %#v, want one entry", inferred.GenericDiagnostics)
 	}
@@ -1644,11 +1839,12 @@ func TestGenericBuiltinCallbackBoundDiagnosticUsesCallbackArgumentSpan(t *testin
 	}
 }
 
-
 func TestGenericBuiltinConflictRetainsBothArgumentLocations(t *testing.T) {
 	source := "HostCombine(1, \"text\")"
 	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	variable := Type{Kind: TypeVariable, Name: "T"}
 	generic := GenericSignature{
 		Parameters: []GenericParameter{{Name: "T"}},
@@ -1663,7 +1859,9 @@ func TestGenericBuiltinConflictRetainsBothArgumentLocations(t *testing.T) {
 	registry, err := NewBuiltinRegistry("generic-combine-conflict-v1", []BuiltinDescriptor{{
 		Name: "HostCombine", GenericSignature: &generic,
 	}})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if len(inferred.GenericDiagnostics) != 1 {
 		t.Fatalf("generic diagnostics = %#v, want one conflict", inferred.GenericDiagnostics)
@@ -1688,15 +1886,20 @@ func TestGenericBuiltinConflictRetainsBothArgumentLocations(t *testing.T) {
 	}
 }
 
-
 func TestResolutionTracksLexicalClosureCaptures(t *testing.T) {
 	program, diagnostics := parser.Parse("let captured = 10, calculate = (value as number) => let local = 2 in captured + value + local in calculate(3)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	resolution := Resolve(program)
 	letExpr, ok := program.Expression.(*ast.LetExpr)
-	if !ok || len(letExpr.Bindings) != 2 { t.Fatalf("unexpected let expression: %#v", program.Expression) }
+	if !ok || len(letExpr.Bindings) != 2 {
+		t.Fatalf("unexpected let expression: %#v", program.Expression)
+	}
 	function, ok := letExpr.Bindings[1].Value.(*ast.FunctionExpr)
-	if !ok { t.Fatalf("function binding value = %T", letExpr.Bindings[1].Value) }
+	if !ok {
+		t.Fatalf("function binding value = %T", letExpr.Bindings[1].Value)
+	}
 	captured := resolution.CapturedSymbols(function)
 	if len(captured) != 1 || captured[0].Name != "captured" || captured[0].Kind != SymbolLetBinding {
 		t.Fatalf("captured symbols = %#v; want only outer let binding captured", captured)
@@ -1719,20 +1922,28 @@ func TestResolutionTracksLexicalClosureCaptures(t *testing.T) {
 
 func TestResolutionTracksOuterFunctionParameterCapture(t *testing.T) {
 	program, diagnostics := parser.Parse("((outer as number) => (inner as number) => outer + inner)(1)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
 	resolution := Resolve(program)
 	outerInvocation := program.Expression.(*ast.InvokeExpr)
 	unwrap := func(expression ast.Expr) ast.Expr {
 		for {
 			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
-			if !ok || parenthesized == nil { return expression }
+			if !ok || parenthesized == nil {
+				return expression
+			}
 			expression = parenthesized.Expression
 		}
 	}
 	outerFunction, ok := unwrap(outerInvocation.Function).(*ast.FunctionExpr)
-	if !ok { t.Fatalf("outer function expression = %T", unwrap(outerInvocation.Function)) }
+	if !ok {
+		t.Fatalf("outer function expression = %T", unwrap(outerInvocation.Function))
+	}
 	innerFunction, ok := unwrap(outerFunction.Body).(*ast.FunctionExpr)
-	if !ok { t.Fatalf("inner function expression = %T", unwrap(outerFunction.Body)) }
+	if !ok {
+		t.Fatalf("inner function expression = %T", unwrap(outerFunction.Body))
+	}
 	captured := resolution.CapturedSymbols(innerFunction)
 	if len(captured) != 1 || captured[0].Kind != SymbolParameter || captured[0].Name != "outer" {
 		t.Fatalf("inner closure captures = %#v; want outer parameter", captured)
@@ -1747,32 +1958,39 @@ func TestResolutionTracksOuterFunctionParameterCapture(t *testing.T) {
 	}
 }
 
-
 func TestResolutionPropagatesCapturesThroughEnclosingClosures(t *testing.T) {
 	unwrap := func(expression ast.Expr) ast.Expr {
 		for {
 			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
-			if !ok || parenthesized == nil { return expression }
+			if !ok || parenthesized == nil {
+				return expression
+			}
 			expression = parenthesized.Expression
 		}
 	}
 	t.Run("outer binding is forwarded by every closure", func(t *testing.T) {
 		program, diagnostics := parser.Parse("let captured = 10, outer = () => () => captured in outer()")
-		if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse diagnostics = %v", diagnostics)
+		}
 		resolution := Resolve(program)
 		letExpr := program.Expression.(*ast.LetExpr)
 		outer, ok := unwrap(letExpr.Bindings[1].Value).(*ast.FunctionExpr)
-		if !ok { t.Fatalf("outer function = %T", unwrap(letExpr.Bindings[1].Value)) }
+		if !ok {
+			t.Fatalf("outer function = %T", unwrap(letExpr.Bindings[1].Value))
+		}
 		inner, ok := unwrap(outer.Body).(*ast.FunctionExpr)
-		if !ok { t.Fatalf("inner function = %T", unwrap(outer.Body)) }
-		for name, function := range map[string]*ast.FunctionExpr{"outer":outer, "inner":inner} {
+		if !ok {
+			t.Fatalf("inner function = %T", unwrap(outer.Body))
+		}
+		for name, function := range map[string]*ast.FunctionExpr{"outer": outer, "inner": inner} {
 			captures := resolution.CapturedSymbols(function)
 			if len(captures) != 1 || captures[0].Name != "captured" {
 				t.Fatalf("%s captures = %#v; want forwarded captured binding", name, captures)
 			}
 		}
 		inferred := InferTypes(program, resolution)
-		for name, function := range map[string]*ast.FunctionExpr{"outer":outer, "inner":inner} {
+		for name, function := range map[string]*ast.FunctionExpr{"outer": outer, "inner": inner} {
 			variables := inferred.CapturedVariables(function)
 			if len(variables) != 1 || variables[0].Type.String() != "number" {
 				t.Fatalf("%s typed captures = %#v; want captured:number", name, variables)
@@ -1781,13 +1999,19 @@ func TestResolutionPropagatesCapturesThroughEnclosingClosures(t *testing.T) {
 	})
 	t.Run("activation local is not captured by its owner", func(t *testing.T) {
 		program, diagnostics := parser.Parse("let outer = () => let local = 1 in () => local in outer()")
-		if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse diagnostics = %v", diagnostics)
+		}
 		resolution := Resolve(program)
 		letExpr := program.Expression.(*ast.LetExpr)
 		outer, ok := unwrap(letExpr.Bindings[0].Value).(*ast.FunctionExpr)
-		if !ok { t.Fatalf("outer function = %T", unwrap(letExpr.Bindings[0].Value)) }
+		if !ok {
+			t.Fatalf("outer function = %T", unwrap(letExpr.Bindings[0].Value))
+		}
 		inner, ok := unwrap(outer.Body.(*ast.LetExpr).In).(*ast.FunctionExpr)
-		if !ok { t.Fatalf("inner function = %T", unwrap(outer.Body.(*ast.LetExpr).In)) }
+		if !ok {
+			t.Fatalf("inner function = %T", unwrap(outer.Body.(*ast.LetExpr).In))
+		}
 		if captures := resolution.CapturedSymbols(outer); len(captures) != 0 {
 			t.Fatalf("outer captures = %#v; activation local must not be captured by owner", captures)
 		}
@@ -1797,18 +2021,21 @@ func TestResolutionPropagatesCapturesThroughEnclosingClosures(t *testing.T) {
 	})
 }
 
-
 func TestInferTypesContextualParameterFlowsIntoNestedClosureCapture(t *testing.T) {
-	program, diagnostics := parser.Parse("Transform({1}, x => () => x)")
-	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
-	variableT := Type{Kind:TypeVariable, Name:"T"}
-	variableU := Type{Kind:TypeVariable, Name:"U"}
-	listT := Type{Kind:TypeList, Item:typePointer(variableT)}
-	listU := Type{Kind:TypeList, Item:typePointer(variableU)}
-	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"item", Type:variableT}}, Return:typePointer(variableU)}
-	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
-	registry, err := NewBuiltinRegistry("closure-context-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
-	if err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Transform({1}, (x) => () => x)")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", diagnostics)
+	}
+	variableT := Type{Kind: TypeVariable, Name: "T"}
+	variableU := Type{Kind: TypeVariable, Name: "U"}
+	listT := Type{Kind: TypeList, Item: typePointer(variableT)}
+	listU := Type{Kind: TypeList, Item: typePointer(variableU)}
+	callback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: variableT}}, Return: typePointer(variableU)}
+	transform := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "values", Type: listT}, {Name: "mapper", Type: callback}}, Return: typePointer(listU)}
+	registry, err := NewBuiltinRegistry("closure-context-v1", []BuiltinDescriptor{{Name: "Transform", Signature: &transform}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	resolution := ResolveWithRegistry(program, registry)
 	inferred := InferTypes(program, resolution)
 	if got := inferred.Types[program.Expression].String(); got != "list<function() as number>" {
@@ -1818,21 +2045,28 @@ func TestInferTypesContextualParameterFlowsIntoNestedClosureCapture(t *testing.T
 	unwrap := func(expression ast.Expr) ast.Expr {
 		for {
 			parenthesized, ok := expression.(*ast.ParenthesizedExpr)
-			if !ok || parenthesized == nil { return expression }
+			if !ok || parenthesized == nil {
+				return expression
+			}
 			expression = parenthesized.Expression
 		}
 	}
 	outer, ok := unwrap(invocation.Arguments[1].Value).(*ast.FunctionExpr)
-	if !ok { t.Fatalf("mapper callback = %T", unwrap(invocation.Arguments[1].Value)) }
+	if !ok {
+		t.Fatalf("mapper callback = %T", unwrap(invocation.Arguments[1].Value))
+	}
 	inner, ok := unwrap(outer.Body).(*ast.FunctionExpr)
-	if !ok { t.Fatalf("nested callback = %T", unwrap(outer.Body)) }
+	if !ok {
+		t.Fatalf("nested callback = %T", unwrap(outer.Body))
+	}
 	captures := inferred.CapturedVariables(inner)
 	if len(captures) != 1 || captures[0].Symbol.Name != "x" || captures[0].Type.String() != "number" {
 		t.Fatalf("nested closure captures = %#v; want x:number", captures)
 	}
-	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
 }
-
 
 func TestInferTypesForwardFunctionReturnReachesFixedPoint(t *testing.T) {
 	program, inferred := inferSource(t, "let first = () => second(), second = () => 1 in first()")
@@ -1854,7 +2088,6 @@ func TestInferTypesMutuallyRecursiveFunctionReturnPropagatesAcrossBindings(t *te
 	}
 }
 
-
 func TestInferTypesFixedPointRetainsDeclaredReturnContract(t *testing.T) {
 	program, inferred := inferSource(t, "let first = () => second(), second = () as number => ExternalName() in first()")
 	if got := inferred.Types[program.Expression].String(); got != "number" {
@@ -1875,11 +2108,12 @@ func TestInferTypesFixedPointDoesNotDuplicateDiagnostics(t *testing.T) {
 	}
 }
 
-
 func TestTypeInferenceExposesDetachedLetBindingTypes(t *testing.T) {
 	program, inferred := inferSource(t, "let value = 40, calculate = (x as number) => x + value in calculate(2)")
 	letExpr, ok := program.Expression.(*ast.LetExpr)
-	if !ok { t.Fatalf("program expression = %T, want let expression", program.Expression) }
+	if !ok {
+		t.Fatalf("program expression = %T, want let expression", program.Expression)
+	}
 	valueType, ok := inferred.BindingTypeFor(letExpr.Bindings[0])
 	if !ok || valueType.String() != "number" {
 		t.Fatalf("value binding type = %s, present=%v; want number", valueType.String(), ok)

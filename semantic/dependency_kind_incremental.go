@@ -1,7 +1,6 @@
 package semantic
 
 import (
-
 	"github.com/jilieryuyi/go-m/ast"
 )
 
@@ -38,9 +37,9 @@ type KindAwareIncrementalAnalysisPlan struct {
 	// InvalidatedIdentities includes changed seeds and old-snapshot consumers.
 	// Unlike Components, it retains identities that no longer have a current
 	// declaration or cannot participate in the current dependency schedule.
-	InvalidatedIdentities   []MemberIdentity
-	Components              [][]MemberIdentity
-	CyclicComponents        [][]MemberIdentity
+	InvalidatedIdentities []MemberIdentity
+	Components            [][]MemberIdentity
+	CyclicComponents      [][]MemberIdentity
 }
 
 // PlanIncrementalAnalysisByKind builds an invalidation closure and schedule
@@ -51,9 +50,13 @@ type KindAwareIncrementalAnalysisPlan struct {
 func (diff DependencyGraphDiff) PlanIncrementalAnalysisByKind(previous, current *DependencyGraph, kinds MemberDependencyKind) KindAwareIncrementalAnalysisPlan {
 	plan := KindAwareIncrementalAnalysisPlan{
 		PreviousSnapshotVersion: previous.SnapshotVersion(),
-		CurrentSnapshotVersion: current.SnapshotVersion(),
-		Kinds: kinds,
-		Diff: cloneDependencyGraphDiff(diff),
+		CurrentSnapshotVersion:  current.SnapshotVersion(),
+		Kinds:                   kinds,
+		Diff:                    cloneDependencyGraphDiff(diff),
+		AffectedMembers:         []*ast.SectionMember{},
+		InvalidatedIdentities:   []MemberIdentity{},
+		Components:              [][]MemberIdentity{},
+		CyclicComponents:        [][]MemberIdentity{},
 	}
 	if current == nil || kinds == 0 {
 		return plan
@@ -68,7 +71,11 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysisByKind(previous, current 
 	addChanges(diff.Added)
 	addChanges(diff.Removed)
 	addChanges(diff.Modified)
-	addChanges(diff.DependenciesChanged)
+	for _, change := range diff.DependenciesChanged {
+		if dependencyChangeAffectsKinds(previous, current, change, kinds) {
+			changedSet[change.Identity] = struct{}{}
+		}
+	}
 	// Ambiguous identities cannot safely reuse a previously unique cached type.
 	// Treat them as change seeds so both old and current reverse closures are
 	// invalidated, just like modified or removed declarations.
@@ -149,6 +156,60 @@ func (diff DependencyGraphDiff) PlanIncrementalAnalysisByKind(previous, current 
 		}
 	}
 	return plan
+}
+
+func dependencyChangeAffectsKinds(previous, current *DependencyGraph, change MemberChange, kinds MemberDependencyKind) bool {
+	previousMember := change.Previous
+	if previousMember == nil {
+		if members := previous.MembersWithIdentity(change.Identity); len(members) == 1 {
+			previousMember = members[0]
+		}
+	}
+	currentMember := change.Current
+	if currentMember == nil {
+		if members := current.MembersWithIdentity(change.Identity); len(members) == 1 {
+			currentMember = members[0]
+		}
+	}
+	if previousMember == nil && currentMember == nil {
+		return true
+	}
+	previousDependencies := filteredDependencyIdentities(previous, previousMember, kinds)
+	currentDependencies := filteredDependencyIdentities(current, currentMember, kinds)
+	return !equalIdentitySlices(previousDependencies, currentDependencies)
+}
+
+func filteredDependencyIdentities(graph *DependencyGraph, member *ast.SectionMember, kinds MemberDependencyKind) []MemberIdentity {
+	if graph == nil || member == nil {
+		return nil
+	}
+	node := graph.Nodes[member]
+	if node == nil {
+		return nil
+	}
+	identities := make([]MemberIdentity, 0, len(node.Edges))
+	for _, edge := range node.Edges {
+		if edge.To == nil || edge.Kind&kinds == 0 {
+			continue
+		}
+		if identity, ok := graph.IdentityOf(edge.To); ok {
+			identities = append(identities, identity)
+		}
+	}
+	sortIdentities(identities)
+	return uniqueSortedIdentities(identities)
+}
+
+func equalIdentitySlices(left, right []MemberIdentity) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
 }
 
 // Clone returns a detached copy of the plan's mutable slice containers.

@@ -64,10 +64,64 @@ func oracleAffectedIdentities(graph *DependencyGraph, kinds MemberDependencyKind
 	return result
 }
 
+func oracleDependencyIdentitiesForKinds(graph *DependencyGraph, member *ast.SectionMember, kinds MemberDependencyKind) map[MemberIdentity]struct{} {
+	result := make(map[MemberIdentity]struct{})
+	if graph == nil || member == nil {
+		return result
+	}
+	node := graph.Nodes[member]
+	if node == nil {
+		return result
+	}
+	for _, edge := range node.Edges {
+		if edge.To == nil || edge.Kind&kinds == 0 {
+			continue
+		}
+		if identity, ok := graph.IdentityOf(edge.To); ok {
+			result[identity] = struct{}{}
+		}
+	}
+	return result
+}
+
+func oracleDependencyChangeRelevant(previous, current *DependencyGraph, change MemberChange, kinds MemberDependencyKind) bool {
+	previousMember := change.Previous
+	if previousMember == nil {
+		if members := previous.MembersWithIdentity(change.Identity); len(members) == 1 {
+			previousMember = members[0]
+		}
+	}
+	currentMember := change.Current
+	if currentMember == nil {
+		if members := current.MembersWithIdentity(change.Identity); len(members) == 1 {
+			currentMember = members[0]
+		}
+	}
+	if previousMember == nil && currentMember == nil {
+		return true
+	}
+	oldDependencies := oracleDependencyIdentitiesForKinds(previous, previousMember, kinds)
+	newDependencies := oracleDependencyIdentitiesForKinds(current, currentMember, kinds)
+	if len(oldDependencies) != len(newDependencies) {
+		return true
+	}
+	for identity := range oldDependencies {
+		if _, ok := newDependencies[identity]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
 func oraclePlanInvalidated(previous, current *DependencyGraph, diff DependencyGraphDiff, kinds MemberDependencyKind) (map[MemberIdentity]struct{}, map[MemberIdentity]struct{}) {
 	seeds := make(map[MemberIdentity]struct{})
-	for _, changes := range [][]MemberChange{diff.Added, diff.Removed, diff.Modified, diff.DependenciesChanged} {
+	for _, changes := range [][]MemberChange{diff.Added, diff.Removed, diff.Modified} {
 		for _, change := range changes {
+			seeds[change.Identity] = struct{}{}
+		}
+	}
+	for _, change := range diff.DependenciesChanged {
+		if oracleDependencyChangeRelevant(previous, current, change, kinds) {
 			seeds[change.Identity] = struct{}{}
 		}
 	}
