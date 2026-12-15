@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // JoinCostInput describes the observable shape of a hash join. The values are
 // deliberately independent of a particular table implementation so the
@@ -531,17 +534,18 @@ func saturatingMul(a, b uint64) uint64 {
 // multiplication overflow. It is used only as a fallback cardinality prior.
 func integerSqrtCeil(n uint64) uint64 {
 	if n <= 1 { return n }
-	lo, hi := uint64(1), n
-	for lo < hi {
-		mid := lo + (hi-lo+1)/2
-		if mid <= n/mid {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
+	// The binary search below performs ~32 divisions per call while the
+	// cardinality prior is evaluated for every candidate transition. Use the
+	// float square root as a starting bracket and verify with exact integer
+	// arithmetic so the result is identical to ceil(sqrt(n)) for every uint64.
+	floor := uint64(math.Sqrt(float64(n)))
+	for floor > 0 && floor > n/floor {
+		floor--
 	}
-	if lo == n/lo && n%lo == 0 {
-		return lo
+	for floor < ^uint64(0) && (floor+1) <= n/(floor+1) {
+		floor++
 	}
-	return lo + 1
+	if floor == 0 { return 1 }
+	if floor == n/floor && n%floor == 0 { return floor }
+	return floor + 1
 }

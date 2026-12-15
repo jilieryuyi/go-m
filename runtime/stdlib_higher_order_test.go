@@ -199,7 +199,7 @@ func TestListGenerateSelectorRetryDoesNotAdvanceStateTwice(t *testing.T) {
 		t.Fatalf("evaluate: %v", err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	limited := NewEvaluationContextWithLimits(nil, 1, 4096)
 	first, err := value.ListItem(limited, 0)
 	if err != nil || first.String() != "1" {
 		t.Fatalf("first generated item = %s, err=%v; want 1", first.String(), err)
@@ -208,7 +208,7 @@ func TestListGenerateSelectorRetryDoesNotAdvanceStateTwice(t *testing.T) {
 		t.Fatalf("second generated item error = %v, want row budget failure", err)
 	}
 
-	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	healthy := NewEvaluationContextWithLimits(nil, 10, 4096)
 	second, err := value.ListItem(healthy, 1)
 	if err != nil || second.String() != "2" {
 		t.Fatalf("retried generated item = %s, err=%v; want 2", second.String(), err)

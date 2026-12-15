@@ -130,7 +130,7 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 
 - `List.Take(list, count)` returns up to the first `count` elements. Counts greater than the list length are clamped to the list length.
 - `List.Skip(list, count)` removes up to the first `count` elements; counts greater than the list length produce an empty list.
-- `List.Range(list, offset, optional count)` returns a zero-based slice beginning at `offset`. When count is omitted or null, the remainder of the list is returned. An offset beyond the list length is rejected.
+- `List.Range(list, offset, optional count)` returns a zero-based slice beginning at `offset`. When count is omitted or null, the remainder of the list is returned. An offset beyond the list length yields an empty list.
 - This implementation batch covers the count-based overloads. Predicate-based overloads are not yet implemented and are not claimed as supported.
 
 

@@ -36,7 +36,10 @@ func TestIncrementalExecutionRestoreRejectsInconsistentSnapshot(t *testing.T) {
 		},
 		{
 			name: "pending task with attempt",
-			mutate: func(s *TableIncrementalExecutionRunSnapshot) { s.Tasks[0].Attempt = 1 },
+			mutate: func(s *TableIncrementalExecutionRunSnapshot) {
+				s.Tasks[0].State = TableIncrementalTaskPending
+				s.Tasks[0].Attempt = 1
+			},
 			want: "contains execution history",
 		},
 		{

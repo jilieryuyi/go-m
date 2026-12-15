@@ -56,6 +56,13 @@ func (s *EvaluationSession) ExecuteIncrementalPlan(ctx context.Context, plan Inc
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		if err := ValidateIncrementalExecutionPlanForSession(plan, s); err != nil {
+			return report, err
+		}
+		report.Steps = NewIncrementalExecutionTracker(plan).Snapshot()
+		return report, err
+	}
 	release, err := s.acquireExecution(ctx)
 	if err != nil {
 		return report, err

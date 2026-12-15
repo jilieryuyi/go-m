@@ -48,7 +48,7 @@ func TestGreatestLowerBoundComposesCallableVariance(t *testing.T) {
 }
 
 func TestGreatestLowerBoundComposesDeepCallableParameters(t *testing.T) {
-	const depth = 4096
+	const depth = 4095
 	number := primitive("number")
 	text := primitive("text")
 

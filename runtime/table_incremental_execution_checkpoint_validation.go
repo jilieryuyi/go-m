@@ -97,10 +97,16 @@ func validateIncrementalRunSnapshot(snapshot TableIncrementalExecutionRunSnapsho
 			return fmt.Errorf("running run has no running or ready tasks")
 		}
 	case TableIncrementalRunSucceeded:
+		if len(snapshot.Tasks) == 0 {
+			return fmt.Errorf("succeeded run contains no tasks")
+		}
 		if !allTerminal || hasFailure || hasCancelled || hasSkipped {
 			return fmt.Errorf("succeeded run contains nonterminal or unsuccessful tasks")
 		}
 	case TableIncrementalRunFailed:
+		if len(snapshot.Tasks) == 0 {
+			return fmt.Errorf("failed run is not backed by terminal failed tasks")
+		}
 		if !allTerminal || !hasFailure || hasCancelled {
 			return fmt.Errorf("failed run is not backed by terminal failed tasks")
 		}

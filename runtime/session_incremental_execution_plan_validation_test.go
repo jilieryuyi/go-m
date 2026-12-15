@@ -86,7 +86,7 @@ func TestValidateIncrementalExecutionPlanAcceptsUnaffectedDependenciesAndSCCEdge
 }
 
 func TestValidateIncrementalExecutionPlanForSessionRejectsMetadataWithoutGraph(t *testing.T) {
-	program := parseSessionProgram(t, ``)
+	program := parseSessionProgram(t, `42`)
 	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 43)
 	if err != nil {
 		t.Fatal(err)
@@ -220,13 +220,39 @@ func TestValidateIncrementalExecutionPlanForSessionHandlesWideIndependentGraph(t
 }
 
 
+func fullPlanFromSnapshot(t *testing.T, session *EvaluationSession) IncrementalExecutionPlan {
+	t.Helper()
+	snapshot := session.PlanSnapshot()
+	plan := IncrementalExecutionPlan{
+		CurrentRevision:        session.revision,
+		CurrentSnapshotVersion: session.dependencyGraph.SnapshotVersion(),
+		Steps:                  make([]IncrementalExecutionStep, 0, len(snapshot.Components)),
+	}
+	for _, component := range snapshot.Components {
+		step := IncrementalExecutionStep{Index: len(plan.Steps), Cyclic: len(component.Members) > 1}
+		for _, member := range component.Members {
+			for _, dependency := range member.Dependencies {
+				if dependency == member.Identity {
+					step.Cyclic = true
+				}
+			}
+			step.Members = append(step.Members, EvaluationPlanMember{
+				Identity:     member.Identity,
+				Dependencies: append([]semantic.MemberIdentity(nil), member.Dependencies...),
+			})
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+	return plan
+}
+
 func TestValidateIncrementalExecutionPlanForSessionRejectsForgedCycleFlag(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; A = 1; B = A + 1;`)
 	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 27)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := session.IncrementalExecutionPlanFrom(session)
+	plan := fullPlanFromSnapshot(t, session)
 	if len(plan.Steps) != 2 || plan.Steps[0].Cyclic || plan.Steps[1].Cyclic {
 		t.Fatalf("unexpected acyclic plan: %+v", plan.Steps)
 	}
@@ -242,7 +268,7 @@ func TestValidateIncrementalExecutionPlanForSessionRecognizesSelfCycle(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := session.IncrementalExecutionPlanFrom(session)
+	plan := fullPlanFromSnapshot(t, session)
 	if len(plan.Steps) != 1 || !plan.Steps[0].Cyclic {
 		t.Fatalf("self-reference should produce one cyclic SCC: %+v", plan.Steps)
 	}
@@ -268,7 +294,7 @@ func TestValidateIncrementalExecutionPlanForSessionChecksMixedSCCCycleFlags(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := session.IncrementalExecutionPlanFrom(session)
+	plan := fullPlanFromSnapshot(t, session)
 	if len(plan.Steps) != 4 {
 		t.Fatalf("steps = %d, want two cyclic SCCs and two acyclic SCCs: %+v", len(plan.Steps), plan.Steps)
 	}

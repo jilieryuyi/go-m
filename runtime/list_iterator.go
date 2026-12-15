@@ -69,7 +69,8 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 		it.finishExhausted()
 		return Value{}, false, nil
 	}
-	value, err := it.list.ListItem(context, it.index)
+	beforeRows := context.RowsConsumed()
+	value, err := it.list.listItemWithContextMode(context, it.index, true)
 	// A generator can be cancelled while producing an item. Do not publish the
 	// value or advance this cursor under a cancelled consumer context; the
 	// memoized item can be retried by a later context.
@@ -86,10 +87,14 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	if err != nil {
 		return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
 	}
-	// Charge only after the item is available. If the budget rejects it, keep
-	// the cursor unchanged so a later evaluation context can retry this item.
-	if err := context.consumeRows(1); err != nil {
-		return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
+	// Charge only after the item is available. Producers may consume rows for
+	// their own work; only charge an iterator row when the producer did not.
+	// If the budget rejects it, keep the cursor unchanged so a later evaluation
+	// context can retry this item.
+	if context.RowsConsumed() == beforeRows {
+		if err := context.consumeRows(1); err != nil {
+			return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
+		}
 	}
 	it.index++
 	return value, true, nil

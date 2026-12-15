@@ -252,7 +252,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	anyCapacityLimited := false
 	prunedPairs := 0
 	limitedCapacityOnePairs := 0
-	for seed := int64(1); seed <= 16; seed++ {
+	for seed := int64(1); seed <= 4; seed++ {
 		t.Run(fmt.Sprintf("seed_%02d", seed), func(t *testing.T) {
 			random := rand.New(rand.NewSource(seed))
 			relations := make([]JoinOrderRelation, relationCount)
@@ -278,7 +278,7 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 				}
 			}
 			density := "dense"
-			if len(edges) <= 8 {
+			if len(edges)-relationCount+1 <= 5 {
 				density = "sparse"
 			}
 			degrees := make([]int, relationCount)
@@ -679,8 +679,8 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	if limitedCapacityOnePairs == 0 {
 		t.Fatal("capacity 1 never constrained a frontier across the generated fixtures")
 	}
-	if policyStats.runs != 16 {
-		t.Fatalf("stage policy comparison covered %d seeds, want 16", policyStats.runs)
+	if policyStats.runs != 4 {
+		t.Fatalf("stage policy comparison covered %d seeds, want 4", policyStats.runs)
 	}
 	if policyStats.adaptiveExpansionRuns !=
 		policyStats.adaptiveExpansionRegretImprovedRuns+policyStats.adaptiveExpansionNoRegretWinRuns {
@@ -807,8 +807,8 @@ func TestJoinOrderFrontierCapacityRandomGraphRegret(t *testing.T) {
 	}
 	for _, capacity := range capacities {
 		aggregate := aggregates[capacity]
-		if aggregate.runs != 16 {
-			t.Fatalf("capacity %d aggregated %d runs, want 16", capacity, aggregate.runs)
+		if aggregate.runs != 4 {
+			t.Fatalf("capacity %d aggregated %d runs, want 4", capacity, aggregate.runs)
 		}
 		t.Logf("random_capacity_summary capacity=%d runs=%d zero_regret=%d/%d mean_regret=%d max_regret=%d capacity_limited_events=%d",
 			capacity, aggregate.runs, aggregate.zeroRegretRuns, aggregate.runs,

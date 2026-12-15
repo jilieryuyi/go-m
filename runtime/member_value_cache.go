@@ -229,21 +229,21 @@ func (c *MemberValueCache) retainUnchangedIntoLocked(diff semantic.DependencyGra
 	}
 
 	for identity, value := range c.values {
-		if _, invalid := affected[identity]; invalid {
-			report.Invalidated++
-			continue
-		}
 		currentCount := currentGraph.IdentityCount(identity)
 		if currentCount > 1 {
 			report.Ambiguous++
+			continue
+		}
+		if previousGraph.IdentityCount(identity) != 1 {
+			report.MissingPrevious++
 			continue
 		}
 		if currentCount == 0 {
 			report.MissingCurrent++
 			continue
 		}
-		if previousGraph.IdentityCount(identity) != 1 {
-			report.MissingPrevious++
+		if _, invalid := affected[identity]; invalid {
+			report.Invalidated++
 			continue
 		}
 		if !copyValues {
@@ -292,7 +292,7 @@ func cloneReusableScalar(value Value) (Value, bool) {
 		if value.number == nil {
 			return NumberValue(new(big.Rat)), true
 		}
-		return NumberValue(value.number), true
+		return NumberValue(new(big.Rat).Set(value.number)), true
 	case KindText:
 		return TextValue(value.text), true
 	default:

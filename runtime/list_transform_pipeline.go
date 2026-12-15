@@ -79,7 +79,9 @@ func listTransformPipelineValue(source Value, transforms []Value) Value {
 		}
 
 		for stage < len(copied) {
+			restoreCancellation := context.deferPostCancellationForCallback()
 			result, callErr := invokeHostFunctionWithBudgetedArg(copied[stage], current, context, "List.Transform callback")
+			restoreCancellation()
 			if callErr != nil {
 				wrapped := fmt.Errorf("List.Transform stage %d item %d: %w", stage, sourceIndex, callErr)
 				if isTransientEvaluationError(callErr) {

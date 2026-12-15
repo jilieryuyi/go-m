@@ -1,4 +1,4 @@
-package runtime
+﻿package runtime
 
 import (
 	"errors"
@@ -37,7 +37,7 @@ type TableRowIterator interface {
 type TableIteratorFactory func() (TableRowIterator, error)
 
 type sliceTableIterator struct {
-	rows []Value
+	rows  []Value
 	index int
 }
 
@@ -79,6 +79,13 @@ func invokeTableIteratorCallback(function, argument Value, context *EvaluationCo
 			resultErr = fmt.Errorf("%s panicked: %v", operation, recovered)
 		}
 	}()
+	// Table predicates and generators are stateful decision points: publish a
+	// successful callback result before the owner observes cancellation so the
+	// caller can commit the decision instead of replaying the callback on retry.
+	if context != nil {
+		restore := context.deferPostCancellationForCallback()
+		defer restore()
+	}
 	return invokeHostFunctionWithBudgetedArg(function, argument, context, operation)
 }
 
@@ -175,7 +182,7 @@ func sameTableIteratorCloseCauses(left, right error) bool {
 
 // tableIteratorJoinedErrorType identifies the concrete value returned by
 // errors.Join. Only a genuine join is safe to flatten: contextual wrappers
-// built with fmt.Errorf("%w: 鈥? %w", 鈥? also expose Unwrap() []error, but their
+// built with fmt.Errorf("%w: 閳? %w", 閳? also expose Unwrap() []error, but their
 // message records which cleanup step failed and must survive aggregation.
 var tableIteratorJoinedErrorType = reflect.TypeOf(errors.Join(io.EOF, io.EOF))
 
@@ -302,18 +309,18 @@ func tableIteratorClosedError(terminalErr, closeErr error) error {
 }
 
 type validatingTableIterator struct {
-	inner TableRowIterator
-	columns []TableColumn
+	inner         TableRowIterator
+	columns       []TableColumn
 	normalizeRows bool
-	index int
-	closed bool
-	closeErr error
-	terminalErr error
+	index         int
+	closed        bool
+	closeErr      error
+	terminalErr   error
 
 	// Keep a source row when a downstream validation/budget step fails
 	// transiently. The inner iterator has already advanced, so dropping this
 	// value would silently skip a row when the caller retries.
-	pendingRow Value
+	pendingRow    Value
 	hasPendingRow bool
 	// pendingRowNormalized keeps a successfully normalized row across a
 	// transient publication-budget failure. Re-normalizing it would repeat
@@ -427,27 +434,39 @@ func (it *validatingTableIterator) Close() error {
 }
 
 type filterTableIterator struct {
-	inner TableRowIterator
-	predicate Value
-	index int
-	pendingRow Value
-	hasPendingRow bool
-	pendingKeep bool
+	inner          TableRowIterator
+	predicate      Value
+	index          int
+	pendingRow     Value
+	hasPendingRow  bool
+	pendingKeep    bool
 	hasPendingKeep bool
-	closeErr error
-	terminalErr error
-	closed bool
+	closeErr       error
+	terminalErr    error
+	closed         bool
 }
+
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
+	}
 
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)
-			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
+			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
 					// EOF is successful execution; keep child cleanup diagnostics
@@ -461,18 +480,28 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		}
 		// The source may cancel the consumer while producing a row. Retain the
 		// row, but do not invoke user predicates under an already-canceled context.
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		if !it.hasPendingKeep {
 			result, err := invokeTableIteratorCallback(it.predicate, it.pendingRow, context, "Table.SelectRows predicate")
 			if err != nil {
-				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
+				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err)
+				if isTransientEvaluationError(err) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, it.finish(wrapped)
 			}
 			keep, valid := result.Logical()
-			if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
+			if !valid {
+				return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch))
+			}
 			it.pendingKeep = keep
 			it.hasPendingKeep = true
 		}
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		keep := it.pendingKeep
 		row := it.pendingRow
 		it.pendingRow = Value{}
@@ -480,7 +509,9 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		it.pendingKeep = false
 		it.hasPendingKeep = false
 		it.index++
-		if keep { return row, true, nil }
+		if keep {
+			return row, true, nil
+		}
 	}
 }
 func (it *filterTableIterator) finish(err error) error {
@@ -505,36 +536,46 @@ func (it *filterTableIterator) Close() error {
 // source order without allocating one iterator wrapper per filter. Per-stage
 // indexes preserve the row numbers that nested filter iterators would report.
 type fusedFilterTableIterator struct {
-	inner TableRowIterator
+	inner      TableRowIterator
 	predicates []Value
-	indexes []int
-	stats *TableExecutionStats
-	nodeIDs map[string]string
+	indexes    []int
+	stats      *TableExecutionStats
+	nodeIDs    map[string]string
 
 	// A filter callback can fail transiently after the source iterator has
 	// advanced. Retain the row and the first predicate not yet committed.
-	pendingRow Value
-	hasPendingRow bool
+	pendingRow      Value
+	hasPendingRow   bool
 	predicateCursor int
-	pendingKeep bool
-	hasPendingKeep bool
-	closeErr error
-	terminalErr error
-	closed bool
+	pendingKeep     bool
+	hasPendingKeep  bool
+	closeErr        error
+	terminalErr     error
+	closed          bool
 }
+
 func (it *fusedFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
-	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
+	if it.stats != nil {
+		it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta)
+	}
 }
 func (it *fusedFilterTableIterator) addElapsed(name string, elapsed time.Duration) {
-	if it.stats != nil { it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed) }
+	if it.stats != nil {
+		it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed)
+	}
 }
 
-
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
+	}
 
 	if stats := it.stats; stats != nil {
 		nodeIDs := it.nodeIDs
@@ -544,7 +585,12 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)
-			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
+			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
 					// EOF is successful execution; keep child cleanup diagnostics
@@ -556,27 +602,59 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			it.pendingRow = row
 			it.hasPendingRow = true
 			it.predicateCursor = 0
-			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
+			}
 		}
 		// Preserve the acquired row across cancellation before predicate execution.
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		row := it.pendingRow
 		keep := true
-		if it.hasPendingKeep { keep = it.pendingKeep }
+		if it.hasPendingKeep {
+			keep = it.pendingKeep
+		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
+			}
 			result, invokeErr := invokeTableIteratorCallback(it.predicates[i], row, context, "Table.SelectRows predicate")
-			if invokeErr != nil { wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr); if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped) }
+			if invokeErr != nil {
+				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
+				if isTransientEvaluationError(invokeErr) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, it.finish(wrapped)
+			}
 			value, valid := result.Logical()
-			if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
+			if !valid {
+				return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
+			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			if !value { keep = false; it.pendingKeep = false; it.hasPendingKeep = true } else if i+1 == len(it.predicates) { it.pendingKeep = true; it.hasPendingKeep = true }
-			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-			if it.hasPendingKeep { break }
+			if !value {
+				keep = false
+				it.pendingKeep = false
+				it.hasPendingKeep = true
+			} else if i+1 == len(it.predicates) {
+				it.pendingKeep = true
+				it.hasPendingKeep = true
+			}
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			if it.hasPendingKeep {
+				break
+			}
 		}
-		if !it.hasPendingKeep { it.pendingKeep = keep; it.hasPendingKeep = true }
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if !it.hasPendingKeep {
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
+		}
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		keep = it.pendingKeep
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -584,10 +662,14 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		it.pendingKeep = false
 		it.hasPendingKeep = false
 		if keep {
-			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
+			}
 			return row, true, nil
 		}
-		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
+		if it.stats != nil {
+			it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
+		}
 	}
 }
 
@@ -619,41 +701,51 @@ func (it *fusedFilterTableIterator) Close() error {
 // row filters. Predicates receive the projected record, never hidden source
 // columns, preserving the observable semantics of the unfused pipeline.
 type projectFilterTableIterator struct {
-	inner TableRowIterator
-	names []string
+	inner      TableRowIterator
+	names      []string
 	predicates []Value
-	indexes []int
-	stats *TableExecutionStats
-	nodeIDs map[string]string
+	indexes    []int
+	stats      *TableExecutionStats
+	nodeIDs    map[string]string
 
-	pendingRow Value
-	hasPendingRow bool
-	pendingProjected Value
-	hasPendingProjected bool
+	pendingRow              Value
+	hasPendingRow           bool
+	pendingProjected        Value
+	hasPendingProjected     bool
 	pendingProjectionFields []RecordField
-	projectionCursor int
-	predicateCursor int
-	pendingKeep bool
-	hasPendingKeep bool
-	closeErr error
-	terminalErr error
-	closed bool
-	workingSet *tableWorkingSet
-	workingSetReleaseErr error
+	projectionCursor        int
+	predicateCursor         int
+	pendingKeep             bool
+	hasPendingKeep          bool
+	closeErr                error
+	terminalErr             error
+	closed                  bool
+	workingSet              *tableWorkingSet
+	workingSetReleaseErr    error
 }
+
 func (it *projectFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
-	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
+	if it.stats != nil {
+		it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta)
+	}
 }
 func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Duration) {
-	if it.stats != nil { it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed) }
+	if it.stats != nil {
+		it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed)
+	}
 }
 
-
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	}
 	// A prior projection may have completed but failed to refund its temporary
 	// workspace. Retry the same owner before reading another source row.
 	if it.workingSet != nil {
@@ -666,7 +758,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		it.workingSetReleaseErr = nil
 	}
 
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if stats := it.stats; stats != nil {
 		nodeIDs := it.nodeIDs
 		started := time.Now()
@@ -680,7 +774,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
@@ -699,7 +795,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 		}
 		// Do not force projected fields or invoke predicates after source-side cancellation.
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		row := it.pendingRow
 		if !it.hasPendingProjected {
 			workingSet := newTableWorkingSet(context)
@@ -709,7 +807,9 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 					return fmt.Errorf("Table.SelectColumns working set: %w", err)
 				}
 				projected, err := projectLazyRecord(row, it.names, it.names)
-				if err != nil { return err }
+				if err != nil {
+					return err
+				}
 				it.pendingProjected = projected
 				it.hasPendingProjected = true
 				return nil
@@ -717,38 +817,66 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			if projectionErr == nil {
 				if err := workingSet.Release(); err != nil {
 					cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup: %w", ErrTableWorkingSetCleanup, err)
-				it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
-				return Value{}, false, cleanupErr
+					it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
+					return Value{}, false, cleanupErr
 				}
 				it.workingSet = nil
 			}
 			if projectionErr != nil {
-				if isTransientEvaluationError(projectionErr) { return Value{}, false, projectionErr }
+				if isTransientEvaluationError(projectionErr) {
+					return Value{}, false, projectionErr
+				}
 				return Value{}, false, it.fail(projectionErr)
 			}
-			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
+			if it.stats != nil {
+				it.addOperator("Project", TableOperatorStats{RowsOut: 1})
+			}
 		}
 		projected := it.pendingProjected
 		keep := true
-		if it.hasPendingKeep { keep = it.pendingKeep }
+		if it.hasPendingKeep {
+			keep = it.pendingKeep
+		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
+			}
 			result, invokeErr := invokeTableIteratorCallback(it.predicates[i], projected, context, "Table.SelectRows projected predicate")
 			if invokeErr != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
-				if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
+				if isTransientEvaluationError(invokeErr) {
+					return Value{}, false, wrapped
+				}
 				return Value{}, false, it.fail(wrapped)
 			}
 			value, valid := result.Logical()
-			if !valid { return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
+			if !valid {
+				return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
+			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			if !value { keep = false; it.pendingKeep = false; it.hasPendingKeep = true } else if i+1 == len(it.predicates) { it.pendingKeep = true; it.hasPendingKeep = true }
-			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-			if it.hasPendingKeep { break }
+			if !value {
+				keep = false
+				it.pendingKeep = false
+				it.hasPendingKeep = true
+			} else if i+1 == len(it.predicates) {
+				it.pendingKeep = true
+				it.hasPendingKeep = true
+			}
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			if it.hasPendingKeep {
+				break
+			}
 		}
-		if !it.hasPendingKeep { it.pendingKeep = keep; it.hasPendingKeep = true }
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if !it.hasPendingKeep {
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
+		}
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		keep = it.pendingKeep
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -760,13 +888,16 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		it.projectionCursor = 0
 		it.predicateCursor = 0
 		if keep {
-			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
+			}
 			return projected, true, nil
 		}
-		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
+		if it.stats != nil {
+			it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
+		}
 	}
 }
-
 
 func (it *projectFilterTableIterator) fail(err error) error {
 	cleanupErr := it.Close()
@@ -774,7 +905,9 @@ func (it *projectFilterTableIterator) fail(err error) error {
 	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
 
-func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
+func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.workingSet != nil
+}
 
 func (it *projectFilterTableIterator) Close() error {
 	if !it.closed {
@@ -792,7 +925,7 @@ func (it *projectFilterTableIterator) Close() error {
 		it.indexes = nil
 		it.stats = nil
 		it.nodeIDs = nil
-		
+
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
@@ -805,46 +938,56 @@ func (it *projectFilterTableIterator) Close() error {
 	childCloseErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 	return joinTableIteratorCloseErrors(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
 }
+
 // filterProjectTableIterator fuses source-row filtering followed by projection.
 // Predicates see the complete input row; only surviving rows are projected.
 type filterProjectTableIterator struct {
-	inner TableRowIterator
-	predicates []Value
-	indexes []int
-	names []string
+	inner       TableRowIterator
+	predicates  []Value
+	indexes     []int
+	names       []string
 	outputNames []string
-	stats *TableExecutionStats
-	nodeIDs map[string]string
+	stats       *TableExecutionStats
+	nodeIDs     map[string]string
 
 	// Retain the source row across transient predicate/projection failures.
 	// The source cursor has already advanced when Next returns such an error.
-	pendingRow Value
-	hasPendingRow bool
+	pendingRow              Value
+	hasPendingRow           bool
 	pendingProjectionFields []RecordField
-	projectionCursor int
-	predicateCursor int
-	pendingKeep bool
-	hasPendingKeep bool
-	closeErr error
-	terminalErr error
-	closed bool
-	workingSet *tableWorkingSet
-	workingSetReleaseErr error
+	projectionCursor        int
+	predicateCursor         int
+	pendingKeep             bool
+	hasPendingKeep          bool
+	closeErr                error
+	terminalErr             error
+	closed                  bool
+	workingSet              *tableWorkingSet
+	workingSetReleaseErr    error
 }
 
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
-	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
+	if it.stats != nil {
+		it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta)
+	}
 }
 func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Duration) {
-	if it.stats != nil { it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed) }
+	if it.stats != nil {
+		it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed)
+	}
 }
 
-
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: Table.SelectColumns working set cleanup retry: %w", ErrTableWorkingSetCleanup, err)
@@ -871,7 +1014,9 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
 				return Value{}, false, it.finish(err)
 			}
 			if !ok {
@@ -889,10 +1034,14 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 
 		// Source acquisition can itself cancel the consumer; keep the row for retry.
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		row := it.pendingRow
 		keep := true
-		if it.hasPendingKeep { keep = it.pendingKeep }
+		if it.hasPendingKeep {
+			keep = it.pendingKeep
+		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
@@ -900,7 +1049,9 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			result, invokeErr := invokeTableIteratorCallback(it.predicates[i], row, context, "Table.SelectRows predicate")
 			if invokeErr != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
-				if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
+				if isTransientEvaluationError(invokeErr) {
+					return Value{}, false, wrapped
+				}
 				return Value{}, false, it.finish(wrapped)
 			}
 			value, valid := result.Logical()
@@ -909,12 +1060,28 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			if !value { keep = false; it.pendingKeep = false; it.hasPendingKeep = true } else if i+1 == len(it.predicates) { it.pendingKeep = true; it.hasPendingKeep = true }
-			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-			if it.hasPendingKeep { break }
+			if !value {
+				keep = false
+				it.pendingKeep = false
+				it.hasPendingKeep = true
+			} else if i+1 == len(it.predicates) {
+				it.pendingKeep = true
+				it.hasPendingKeep = true
+			}
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+			if it.hasPendingKeep {
+				break
+			}
 		}
-		if !it.hasPendingKeep { it.pendingKeep = keep; it.hasPendingKeep = true }
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if !it.hasPendingKeep {
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
+		}
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		keep = it.pendingKeep
 		if !keep {
 			if it.stats != nil {
@@ -952,7 +1119,9 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 		it.workingSet = nil
 		if projectionErr != nil {
-			if isTransientEvaluationError(projectionErr) { return Value{}, false, projectionErr }
+			if isTransientEvaluationError(projectionErr) {
+				return Value{}, false, projectionErr
+			}
 			return Value{}, false, it.finish(projectionErr)
 		}
 		if it.stats != nil {
@@ -976,7 +1145,9 @@ func (it *filterProjectTableIterator) finish(err error) error {
 	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
 
-func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
+func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.workingSet != nil
+}
 
 func (it *filterProjectTableIterator) Close() error {
 	if !it.closed {
@@ -993,7 +1164,7 @@ func (it *filterProjectTableIterator) Close() error {
 		it.outputNames = nil
 		it.stats = nil
 		it.nodeIDs = nil
-		
+
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
@@ -1006,36 +1177,43 @@ func (it *filterProjectTableIterator) Close() error {
 	childCloseErr := closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 	return joinTableIteratorCloseErrors(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
 }
+
 // transformTableIterator applies a lazy row transformation while retaining
 // the current source row across retryable evaluation failures.
 type transformTableIterator struct {
-	inner TableRowIterator
-	transform func(Value, *EvaluationContext) (Value, error)
+	inner                   TableRowIterator
+	transform               func(Value, *EvaluationContext) (Value, error)
 	transformWithWorkingSet func(Value, *EvaluationContext, *tableWorkingSet) (Value, error)
-	index int
-	label string
-	stats *TableExecutionStats
+	index                   int
+	label                   string
+	stats                   *TableExecutionStats
 
 	// The upstream cursor has already advanced when a row transformation
 	// fails. Keep that row until the callback succeeds so transient context
 	// failures can be retried with a fresh EvaluationContext without dropping
 	// input. The source row is charged only by the upstream iterator.
-	pendingRow Value
-	hasPendingRow bool
-	pendingResult Value
-	hasPendingResult bool
-	closeErr error
-	terminalErr error
-	closed bool
-	workingSet *tableWorkingSet
+	pendingRow           Value
+	hasPendingRow        bool
+	pendingResult        Value
+	hasPendingResult     bool
+	closeErr             error
+	terminalErr          error
+	closed               bool
+	workingSet           *tableWorkingSet
 	workingSetReleaseErr error
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
 			cleanupErr := fmt.Errorf("%w: %s working set cleanup retry: %w", ErrTableWorkingSetCleanup, it.label, err)
@@ -1062,7 +1240,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		return result, true, nil
 	}
 
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if stats := it.stats; stats != nil && it.label == "Table.SelectColumns" {
 		started := time.Now()
 		defer func() { stats.addOperatorElapsed("Project", time.Since(started)) }()
@@ -1074,7 +1254,12 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		var ok bool
 		var err error
 		row, ok, err = invokeTableIteratorNext(it.inner, context)
-		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+		if err != nil {
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
+		}
 		if !ok {
 			if closeErr := it.Close(); closeErr != nil {
 				return Value{}, false, joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.workingSetReleaseErr)
@@ -1089,7 +1274,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	// The pending row is retained if the source canceled this consumer while
 	// returning it; avoid running a transform callback in that canceled turn.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	workingSet := newTableWorkingSet(context)
 	it.workingSet = workingSet
 	if err := workingSet.Reserve(64); err != nil {
@@ -1113,13 +1300,17 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 				it.workingSet = nil
 				it.workingSetReleaseErr = nil
 			}
-			if isTransientEvaluationError(transformErr) { return Value{}, false, wrapped }
+			if isTransientEvaluationError(transformErr) {
+				return Value{}, false, wrapped
+			}
 			return Value{}, false, it.finish(wrapped)
 		}
 		it.pendingResult = result
 		it.hasPendingResult = true
 	}
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	if releaseErr := workingSet.Release(); releaseErr != nil {
 		cleanupErr := fmt.Errorf("%w: %s working set cleanup: %w", ErrTableWorkingSetCleanup, it.label, releaseErr)
 		it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
@@ -1138,7 +1329,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	return result, true, nil
 }
 func (it *transformTableIterator) fail(err error) error {
-	if isTransientEvaluationError(err) { return err }
+	if isTransientEvaluationError(err) {
+		return err
+	}
 	return it.finish(err)
 }
 func (it *transformTableIterator) finish(err error) error {
@@ -1146,7 +1339,9 @@ func (it *transformTableIterator) finish(err error) error {
 	it.terminalErr = err
 	return joinTableIteratorCloseErrors(err, cleanupErr)
 }
-func (it *transformTableIterator) tableIteratorCleanupPending() bool { return it.inner != nil || it.workingSet != nil }
+func (it *transformTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.workingSet != nil
+}
 
 func (it *transformTableIterator) Close() error {
 	if !it.closed {
@@ -1158,7 +1353,7 @@ func (it *transformTableIterator) Close() error {
 		it.transform = nil
 		it.transformWithWorkingSet = nil
 		it.stats = nil
-		
+
 	}
 	if it.workingSet != nil {
 		if err := it.workingSet.Release(); err != nil {
@@ -1175,14 +1370,20 @@ func (it *transformTableIterator) Close() error {
 	return joinTableIteratorCloseErrors(it.terminalErr, childCloseErr, it.workingSetReleaseErr)
 }
 func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
-	if factory == nil { return nil, fmt.Errorf("table iterator factory must not be nil") }
-	if _, err := NewTable(columns, nil); err != nil { return nil, err }
+	if factory == nil {
+		return nil, fmt.Errorf("table iterator factory must not be nil")
+	}
+	if _, err := NewTable(columns, nil); err != nil {
+		return nil, err
+	}
 	return &Table{columns: cloneTableColumns(columns), iteratorFactory: factory}, nil
 }
 
 // Iterate opens an independent, schema-validating row iterator.
 func (t *Table) Iterate() (TableRowIterator, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
 	var inner TableRowIterator
 	if t.iteratorFactory == nil {
 		inner = &sliceTableIterator{rows: t.rows}
@@ -1200,7 +1401,9 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 			}
 			return nil, err
 		}
-		if inner == nil { return nil, fmt.Errorf("table iterator factory returned nil") }
+		if inner == nil {
+			return nil, fmt.Errorf("table iterator factory returned nil")
+		}
 	}
 	// Materialized rows have already crossed a validating constructor
 	// boundary. Some lazy sources also publish fully normalized immutable
@@ -1209,8 +1412,8 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 	// validated and normalized.
 	_, rowsAlreadyNormalized := inner.(interface{ tableRowsAlreadyNormalized() })
 	return &validatingTableIterator{
-		inner: inner,
-		columns: t.columns,
+		inner:         inner,
+		columns:       t.columns,
 		normalizeRows: t.iteratorFactory != nil && !rowsAlreadyNormalized,
 	}, nil
 }
@@ -1256,8 +1459,12 @@ func (t *Table) materializeWithReservation(context *EvaluationContext, maxRows i
 // materializeWithReservationAndStats optionally instruments the same traversal
 // that materializes rows, avoiding a second pass solely for diagnostics.
 func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, maxRows int, withStats bool) (result *Table, reservation *retainedByteReservation, statsSnapshot TableExecutionStatsSnapshot, resultErr error) {
-	if t == nil { return nil, nil, statsSnapshot, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return nil, nil, statsSnapshot, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	var iterator TableRowIterator
 	var stats *TableExecutionStats
 	var err error
@@ -1266,13 +1473,17 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 	} else {
 		iterator, err = t.Iterate()
 	}
-	if err != nil { return nil, nil, statsSnapshot, err }
+	if err != nil {
+		return nil, nil, statsSnapshot, err
+	}
 	reservation = newRetainedByteReservation(context)
 	defer func() {
 		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = joinTableIteratorCloseErrors(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
 		}
-		if stats != nil { statsSnapshot = stats.Snapshot() }
+		if stats != nil {
+			statsSnapshot = stats.Snapshot()
+		}
 		if resultErr == nil {
 			// Success publishes both the snapshot and its live reservation token.
 			return
@@ -1294,21 +1505,29 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 	columns := cloneTableColumns(t.columns)
 	rows := make([]Value, 0)
 	for {
-		if err := context.HostContext().Err(); err != nil { return nil, reservation, statsSnapshot, err }
-		if maxRows > 0 && len(rows) >= maxRows { return nil, reservation, statsSnapshot, ErrTableMaterializationLimit }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, reservation, statsSnapshot, err
+		}
+		if maxRows > 0 && len(rows) >= maxRows {
+			return nil, reservation, statsSnapshot, ErrTableMaterializationLimit
+		}
 		row, ok, err := invokeTableIteratorNext(iterator, context)
-		if err != nil { return nil, reservation, statsSnapshot, err }
-		if !ok { break }
+		if err != nil {
+			return nil, reservation, statsSnapshot, err
+		}
+		if !ok {
+			break
+		}
 		if err := reservation.Reserve(24); err != nil {
 			return nil, reservation, statsSnapshot, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
 		}
 		rows = append(rows, row)
 	}
 	materialized := &Table{
-		columns: columns,
+		columns:      columns,
 		versionState: t.ensureVersionState(),
-		changeSet: cloneTableChangeSet(t.changeSet),
-		rows: rows,
+		changeSet:    cloneTableChangeSet(t.changeSet),
+		rows:         rows,
 	}
 	// Materialization changes the storage strategy, not the semantic origin
 	// of the columns. Preserve the source's explain plan as detached metadata:
@@ -1329,20 +1548,32 @@ func (t *Table) Buffer(context *EvaluationContext) (*Table, error) {
 // CountRows counts a finite table by consuming its iterator and charging every row
 // to the same evaluation-wide budget used by materialization and nested operators.
 func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr error) {
-	if t == nil { return 0, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return 0, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	iterator, err := t.Iterate()
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	defer func() {
 		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = joinTableIteratorCloseErrors(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
 		}
 	}()
 	for {
-		if err := context.HostContext().Err(); err != nil { return 0, err }
+		if err := context.HostContext().Err(); err != nil {
+			return 0, err
+		}
 		_, ok, err := invokeTableIteratorNext(iterator, context)
-		if err != nil { return 0, err }
-		if !ok { return count, nil }
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return count, nil
+		}
 		count++
 	}
 }
@@ -1353,37 +1584,61 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 // lazy tables consume a fresh iterator up to the requested position, because
 // positional access must not force the complete table.
 func (t *Table) rowAt(context *EvaluationContext, index int64) (result Value, resultErr error) {
-	if t == nil { return Value{}, ErrTypeMismatch }
-	if index < 0 { return Value{}, ErrListIndexOutOfRange }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return Value{}, ErrTypeMismatch
+	}
+	if index < 0 {
+		return Value{}, ErrListIndexOutOfRange
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	materialized := t.iteratorFactory == nil && t.distinctSource == nil && t.filterSource == nil &&
 		t.projectionSource == nil && t.renameSource == nil && t.windowSource == nil
 	if materialized {
-		if index >= int64(len(t.rows)) { return Value{}, ErrListIndexOutOfRange }
+		if index >= int64(len(t.rows)) {
+			return Value{}, ErrListIndexOutOfRange
+		}
 		return t.rows[index], nil
 	}
 	iterator, err := t.Iterate()
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	defer func() {
 		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil {
 			resultErr = appendTableIteratorCloseError(resultErr, fmt.Errorf("table row iterator close: %w", closeErr))
 		}
-		if resultErr != nil { result = Value{} }
+		if resultErr != nil {
+			result = Value{}
+		}
 	}()
 	for position := int64(0); ; position++ {
-		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, err
+		}
 		row, ok, nextErr := invokeTableIteratorNext(iterator, context)
-		if nextErr != nil { return Value{}, nextErr }
-		if !ok { return Value{}, ErrListIndexOutOfRange }
-		if position == index { return row, nil }
+		if nextErr != nil {
+			return Value{}, nextErr
+		}
+		if !ok {
+			return Value{}, ErrListIndexOutOfRange
+		}
+		if position == index {
+			return row, nil
+		}
 	}
 }
 
 // SelectRowsLazy returns a repeatable lazy filter pipeline. The predicate is
 // evaluated only when a consumer requests rows.
 func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if predicate.Kind() != KindFunction { return nil, ErrTypeMismatch }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if predicate.Kind() != KindFunction {
+		return nil, ErrTypeMismatch
+	}
 	source := t
 	predicates := []Value{predicate}
 	if t.filterSource != nil {
@@ -1393,14 +1648,20 @@ func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		if source.projectionSource != nil {
 			inner, err := source.projectionSource.Iterate()
-			if err != nil { return nil, err }
+			if err != nil {
+				return nil, err
+			}
 			return &projectFilterTableIterator{inner: inner, names: append([]string(nil), source.projectionNames...), predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
 		}
 		iterator, err := source.Iterate()
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		return &fusedFilterTableIterator{inner: iterator, predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
 	})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	// Retain the original input table so later filters rebuild the complete
 	// ordered predicate chain exactly once over the same projected row shape.
 	result.filterSource = source
@@ -1417,10 +1678,20 @@ func (t *Table) AddColumnLazy(name string, generator Value) (*Table, error) {
 // AddColumnTypedLazy appends a computed column with an optional structured
 // output type. The schema validator checks each generated value on consumption.
 func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, generator Value) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if name == "" { return nil, fmt.Errorf("column name must not be empty") }
-	if generator.Kind() != KindFunction { return nil, ErrTypeMismatch }
-	for _, column := range t.columns { if column.Name == name { return nil, fmt.Errorf("duplicate table column %q", name) } }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if name == "" {
+		return nil, fmt.Errorf("column name must not be empty")
+	}
+	if generator.Kind() != KindFunction {
+		return nil, ErrTypeMismatch
+	}
+	for _, column := range t.columns {
+		if column.Name == name {
+			return nil, fmt.Errorf("duplicate table column %q", name)
+		}
+	}
 	column := TableColumn{Name: name, TypeName: "any"}
 	if columnType != nil {
 		copied := cloneType(*columnType)
@@ -1430,12 +1701,18 @@ func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, gener
 	columns := append(t.Columns(), column)
 	return NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		return &transformTableIterator{inner: source, label: "Table.AddColumn", transform: func(row Value, context *EvaluationContext) (Value, error) {
 			value, err := invokeTableIteratorCallback(generator, row, context, "Table.AddColumn generator")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			fields, err := row.FieldsWithContext(context)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			fields = append(fields, RecordField{Name: name, Value: value})
 			return RecordValue(fields...)
 		}}, nil
@@ -1444,12 +1721,11 @@ func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, gener
 
 // TableColumnTransform describes a per-cell transform and optional output type.
 type TableColumnTransform struct {
-	Column string
+	Column   string
 	Function Value
 	TypeName string
-	Type *semantic.Type
+	Type     *semantic.Type
 }
-
 
 func applyTransformOutputType(column *TableColumn, operation TableColumnTransform) {
 	if operation.Type != nil {
@@ -1481,28 +1757,44 @@ func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultT
 // opening the source iterator. MissingField.Ignore skips absent operations;
 // MissingField.UseNull appends optional null-valued columns before transforming.
 func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTransform, defaultTransform Value, missingMode int64) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if missingMode < 0 || missingMode > 2 { return nil, fmt.Errorf("Table.TransformColumns: invalid missing-field mode %d", missingMode) }
-	if defaultTransform.Kind() != KindInvalid && defaultTransform.Kind() != KindNull && defaultTransform.Kind() != KindFunction { return nil, ErrTypeMismatch }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if missingMode < 0 || missingMode > 2 {
+		return nil, fmt.Errorf("Table.TransformColumns: invalid missing-field mode %d", missingMode)
+	}
+	if defaultTransform.Kind() != KindInvalid && defaultTransform.Kind() != KindNull && defaultTransform.Kind() != KindFunction {
+		return nil, ErrTypeMismatch
+	}
 	byName := make(map[string]TableColumnTransform, len(operations))
 	seenOperations := make(map[string]struct{}, len(operations))
 	columns := t.Columns()
 	columnIndex := make(map[string]int, len(columns))
-	for i, column := range columns { columnIndex[column.Name] = i }
+	for i, column := range columns {
+		columnIndex[column.Name] = i
+	}
 	missingNames := make([]string, 0)
 	for _, operation := range operations {
-		if operation.Column == "" { return nil, fmt.Errorf("transform column name must not be empty") }
-		if operation.Function.Kind() != KindFunction { return nil, ErrTypeMismatch }
+		if operation.Column == "" {
+			return nil, fmt.Errorf("transform column name must not be empty")
+		}
+		if operation.Function.Kind() != KindFunction {
+			return nil, ErrTypeMismatch
+		}
 		// Duplicate operations are invalid regardless of MissingField mode.
 		// In particular, Ignore must not silently accept repeated references
 		// to a column that is absent from the input schema.
-		if _, exists := seenOperations[operation.Column]; exists { return nil, fmt.Errorf("duplicate transform column %q", operation.Column) }
+		if _, exists := seenOperations[operation.Column]; exists {
+			return nil, fmt.Errorf("duplicate transform column %q", operation.Column)
+		}
 		seenOperations[operation.Column] = struct{}{}
 		index, found := columnIndex[operation.Column]
 		if !found {
 			switch missingMode {
-			case 0: return nil, fmt.Errorf("unknown transform column %q", operation.Column)
-			case 1: continue
+			case 0:
+				return nil, fmt.Errorf("unknown transform column %q", operation.Column)
+			case 1:
+				continue
 			case 2:
 				column := TableColumn{Name: operation.Column, TypeName: "any", Type: typePointer(semantic.AnyType()), Optional: true}
 				applyTransformOutputType(&column, operation)
@@ -1519,22 +1811,28 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 	// Since its return type is not declared, those columns must be widened.
 	if defaultTransform.Kind() == KindFunction {
 		for i := range columns {
-			if _, explicitlyTyped := byName[columns[i].Name]; explicitlyTyped { continue }
+			if _, explicitlyTyped := byName[columns[i].Name]; explicitlyTyped {
+				continue
+			}
 			columns[i].TypeName = "any"
 			columns[i].Type = typePointer(semantic.AnyType())
 		}
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, openErr := t.Iterate()
-		if openErr != nil { return nil, openErr }
+		if openErr != nil {
+			return nil, openErr
+		}
 		return &transformColumnsTableIterator{
-			inner: source,
-			operations: byName,
+			inner:            source,
+			operations:       byName,
 			defaultTransform: defaultTransform,
-			missingNames: missingNames,
+			missingNames:     missingNames,
 		}, nil
 	})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	result.planOperation = "TransformColumns"
 	result.planDetails = fmt.Sprintf("operations=%d, missingField=%d", len(byName), missingMode)
 	result.planSources = []*Table{t}
@@ -1542,13 +1840,13 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 }
 
 // tableRecordsListState adapts a repeatable table iterator to the cached,
- // index-based list generator. If a transient evaluation failure closes the
- // iterator, the next request reopens it and replays the already-cached prefix.
+// index-based list generator. If a transient evaluation failure closes the
+// iterator, the next request reopens it and replays the already-cached prefix.
 type tableRecordsListState struct {
-	table *Table
+	table    *Table
 	iterator TableRowIterator
-	index int64
-	closed bool
+	index    int64
+	closed   bool
 }
 
 // diagnosticSnapshot renders at most limit rows through an independent
@@ -1655,12 +1953,13 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 // when requesting an item, so cancellation and budgets belong to that
 // evaluation rather than to list construction.
 func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
-	if t == nil { return Value{}, fmt.Errorf("nil table") }
-	state := &tableRecordsListState{table:t}
-	generator := &listGeneratorData{next:state.next, records:state}
-	return Value{kind:KindList, listGenerator:generator}, nil
+	if t == nil {
+		return Value{}, fmt.Errorf("nil table")
+	}
+	state := &tableRecordsListState{table: t}
+	generator := &listGeneratorData{next: state.next, records: state}
+	return Value{kind: KindList, listGenerator: generator}, nil
 }
-
 
 // DistinctLazy returns a repeatable, incremental first-occurrence-preserving
 // distinct pipeline. When keyColumns is supplied, only those columns define
@@ -1674,21 +1973,35 @@ func (t *Table) DistinctLazy(keyColumns ...string) (*Table, error) {
 // Comparer-based distinct uses a retained linear index because arbitrary
 // comparers do not provide a compatible hash function.
 func (t *Table) DistinctLazyWithComparer(comparer Value) (*Table, error) {
-	if comparer.Kind() != KindFunction { return nil, fmt.Errorf("Table.Distinct comparer must be a function") }
+	if comparer.Kind() != KindFunction {
+		return nil, fmt.Errorf("Table.Distinct comparer must be a function")
+	}
 	return t.distinctLazy(nil, comparer)
 }
 
 func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
 	keys := tableColumnNameList(t.Columns())
-	if comparer.Kind() == KindFunction { keys = nil }
-	if len(keyColumns) > 0 { keys = append([]string(nil), keyColumns...) }
+	if comparer.Kind() == KindFunction {
+		keys = nil
+	}
+	if len(keyColumns) > 0 {
+		keys = append([]string(nil), keyColumns...)
+	}
 	available := make(map[string]struct{}, len(t.Columns()))
-	for _, column := range t.Columns() { available[column.Name] = struct{}{} }
+	for _, column := range t.Columns() {
+		available[column.Name] = struct{}{}
+	}
 	seenKeys := make(map[string]struct{}, len(keys))
 	for _, key := range keys {
-		if _, exists := available[key]; !exists { return nil, fmt.Errorf("Table.Distinct: key column %q does not exist", key) }
-		if _, duplicate := seenKeys[key]; duplicate { return nil, fmt.Errorf("Table.Distinct: duplicate key column %q", key) }
+		if _, exists := available[key]; !exists {
+			return nil, fmt.Errorf("Table.Distinct: key column %q does not exist", key)
+		}
+		if _, duplicate := seenKeys[key]; duplicate {
+			return nil, fmt.Errorf("Table.Distinct: duplicate key column %q", key)
+		}
 		seenKeys[key] = struct{}{}
 	}
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
@@ -1698,13 +2011,15 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 			projected := t
 			filtered := t.projectionSource
 			inner, openErr := filtered.filterSource.Iterate()
-			if openErr != nil { return nil, openErr }
+			if openErr != nil {
+				return nil, openErr
+			}
 			return &filterThenProjectDistinctTableIterator{
-				inner: inner,
+				inner:      inner,
 				predicates: append([]Value(nil), filtered.filterPredicates...),
-				indexes: make([]int, len(filtered.filterPredicates)),
-				names: append([]string(nil), projected.projectionNames...),
-				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
+				indexes:    make([]int, len(filtered.filterPredicates)),
+				names:      append([]string(nil), projected.projectionNames...),
+				distinct:   distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		// Project -> Filter -> Distinct predicates observe projected rows.
@@ -1716,31 +2031,36 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 				return nil, openErr
 			}
 			return &filterProjectDistinctTableIterator{
-				inner: inner,
-				names: append([]string(nil), filtered.projectionNames...),
+				inner:      inner,
+				names:      append([]string(nil), filtered.projectionNames...),
 				predicates: append([]Value(nil), t.filterPredicates...),
-				indexes: make([]int, len(t.filterPredicates)),
-				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
+				indexes:    make([]int, len(t.filterPredicates)),
+				distinct:   distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		if t.projectionSource != nil {
 			source, openErr := t.projectionSource.Iterate()
-			if openErr != nil { return nil, openErr }
+			if openErr != nil {
+				return nil, openErr
+			}
 			return &projectDistinctTableIterator{
-				inner: source,
-				names: append([]string(nil), t.projectionNames...),
+				inner:    source,
+				names:    append([]string(nil), t.projectionNames...),
 				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		source, openErr := t.Iterate()
-		if openErr != nil { return nil, openErr }
-		return &distinctTableIterator{inner:source, keyNames:keys, comparer:comparer, seen:make(map[string]struct{})}, nil
+		if openErr != nil {
+			return nil, openErr
+		}
+		return &distinctTableIterator{inner: source, keyNames: keys, comparer: comparer, seen: make(map[string]struct{})}, nil
 	})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	result.distinctSource = t
 	return result, nil
 }
-
 
 func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext) (equal bool, resultErr error) {
 	// Comparers are user-provided M/native callbacks. Contain panics at this
@@ -1752,7 +2072,9 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 			resultErr = fmt.Errorf("Table.Distinct comparer panicked: %v", recovered)
 		}
 	}()
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// A Distinct comparer is a stateful decision point: the caller commits the
 	// returned boolean into pendingDuplicate/hasPendingDecision immediately
 	// after this call and only then observes cancellation. Defer the
@@ -1763,63 +2085,96 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	// Use the shared budget-aware host invocation path so comparer arguments
 	// are charged and cancellation/error behavior matches Join, Group and Sort.
 	result, err := invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Distinct comparer")
-	if err != nil { return false, err }
+	if err != nil {
+		return false, err
+	}
 	value, ok := result.Logical()
-	if !ok { return false, fmt.Errorf("Table.Distinct comparer must return a logical value") }
+	if !ok {
+		return false, fmt.Errorf("Table.Distinct comparer must return a logical value")
+	}
 	return value, nil
 }
 
 type distinctTableIterator struct {
-	inner TableRowIterator
-	keyNames []string
-	comparer Value
-	seen map[string]struct{}
-	fallback []Value // structural tuples containing only the selected key values
-	stats *TableExecutionStats
-	nodeID string
-	initialized bool
-	closed bool
-	index uint64
-	pendingRow Value
-	hasPendingRow bool
-	closeErr error
-	terminalErr error
-	cleanupTerminal bool
-	pendingKey string
-	pendingKeyHashable bool
-	pendingCompositeKey Value
+	inner                  TableRowIterator
+	keyNames               []string
+	comparer               Value
+	seen                   map[string]struct{}
+	fallback               []Value // structural tuples containing only the selected key values
+	stats                  *TableExecutionStats
+	nodeID                 string
+	initialized            bool
+	closed                 bool
+	index                  uint64
+	pendingRow             Value
+	hasPendingRow          bool
+	closeErr               error
+	terminalErr            error
+	cleanupTerminal        bool
+	pendingKey             string
+	pendingKeyHashable     bool
+	pendingCompositeKey    Value
 	hasPendingCompositeKey bool
-	hasPendingKey bool
-	fallbackCursor int
-	pendingDuplicate bool
-	hasPendingDecision bool
-	pendingEquality *valueEqualityState
-	resourceReservation *retainedByteReservation
-	resourceReleaseErr error
+	hasPendingKey          bool
+	fallbackCursor         int
+	pendingDuplicate       bool
+	hasPendingDecision     bool
+	pendingEquality        *valueEqualityState
+	resourceReservation    *retainedByteReservation
+	resourceReleaseErr     error
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr) }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.resourceReleaseErr)
+	}
 	started := time.Now()
-	defer func() { if it.stats != nil { it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started)) } }()
-	if context == nil { context = NewEvaluationContext() }
+	defer func() {
+		if it.stats != nil {
+			it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started))
+		}
+	}()
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 
 	// Retained indexes belong to the context currently driving this iterator.
 	// Transfer the complete existing balance before any retry/EOF path can
 	// bypass a subsequent positive reservation.
 	if err := it.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
-		if isTransientEvaluationError(err) { return Value{}, false, err }
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
 		return Value{}, false, it.finish(err)
 	}
-	if err := it.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+	if err := it.initialize(context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.finish(err)
+	}
 	for {
-		if err := context.HostContext().Err(); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+		if err := context.HostContext().Err(); err != nil {
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
+		}
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)
-			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+			if err != nil {
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
+			}
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
 					// EOF is successful execution; keep child cleanup diagnostics
@@ -1833,13 +2188,22 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 		}
 		// An upstream iterator may cancel the consumer while returning a row.
 		// Keep the row pending and defer key extraction/index mutation until retry.
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		keep, err := it.accept(it.pendingRow, context)
-		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+		if err != nil {
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
+		}
 		row := it.pendingRow
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
-		if keep { return row, true, nil }
+		if keep {
+			return row, true, nil
+		}
 	}
 }
 
@@ -1851,13 +2215,19 @@ func (it *distinctTableIterator) finish(err error) error {
 }
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
-	if it.initialized { return nil }
+	if it.initialized {
+		return nil
+	}
 	// tableHashIndexBaseBytes is the reservation for the index itself, so the
 	// map that backs it must be allocated on the same boundary. Constructors
 	// pre-seed the map; initializing here keeps a directly built iterator from
 	// assigning into a nil index.
-	if err := it.reserveResource(context, tableResourceDistinctHashIndex, tableHashIndexBaseBytes); err != nil { return err }
-	if it.seen == nil { it.seen = make(map[string]struct{}) }
+	if err := it.reserveResource(context, tableResourceDistinctHashIndex, tableHashIndexBaseBytes); err != nil {
+		return err
+	}
+	if it.seen == nil {
+		it.seen = make(map[string]struct{})
+	}
 	it.initialized = true
 	return nil
 }
@@ -1868,7 +2238,11 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		it.index++
 		if it.stats != nil {
 			stats := TableOperatorStats{RowsIn: 1}
-			if keep { stats.RowsOut = 1 } else { stats.RowsRejected = 1 }
+			if keep {
+				stats.RowsOut = 1
+			} else {
+				stats.RowsRejected = 1
+			}
 			it.stats.addOperatorAtNode("Distinct", it.nodeID, stats)
 		}
 		it.pendingKey = ""
@@ -1883,13 +2257,19 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		return keep, nil
 	}
 	if it.hasPendingDecision {
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return false, err
+		}
 		return commit(!it.pendingDuplicate)
 	}
 	if !it.hasPendingKey {
 		key, hashable, err := tableRowKey(row, it.keyNames, context)
-		if it.comparer.Kind() == KindFunction { key, hashable, err = "", false, nil }
-		if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
+		if it.comparer.Kind() == KindFunction {
+			key, hashable, err = "", false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err)
+		}
 		it.pendingKey = key
 		it.pendingKeyHashable = hashable
 		it.hasPendingKey = true
@@ -1897,8 +2277,12 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	if !it.pendingKeyHashable && !it.hasPendingCompositeKey {
 		key := row
 		var err error
-		if it.comparer.Kind() != KindFunction { key, err = tableRowKeyValue(row, it.keyNames, context) }
-		if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
+		if it.comparer.Kind() != KindFunction {
+			key, err = tableRowKeyValue(row, it.keyNames, context)
+		}
+		if err != nil {
+			return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err)
+		}
 		it.pendingCompositeKey = key
 		it.hasPendingCompositeKey = true
 	}
@@ -1906,20 +2290,30 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		if _, exists := it.seen[it.pendingKey]; exists {
 			it.pendingDuplicate = true
 			it.hasPendingDecision = true
-			if err := context.HostContext().Err(); err != nil { return false, err }
+			if err := context.HostContext().Err(); err != nil {
+				return false, err
+			}
 			return commit(false)
 		}
 		charge := distinctHashIndexKeyEntryBytes(it.pendingKey)
-		if err := it.reserveResource(context, tableResourceDistinctHashIndex, charge); err != nil { return false, err }
+		if err := it.reserveResource(context, tableResourceDistinctHashIndex, charge); err != nil {
+			return false, err
+		}
 		it.seen[it.pendingKey] = struct{}{}
 		it.pendingDuplicate = false
 		it.hasPendingDecision = true
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return false, err
+		}
 		return commit(true)
 	}
 	for it.fallbackCursor < len(it.fallback) {
-		if err := context.HostContext().Err(); err != nil { return false, err }
-		if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
+		if err := context.HostContext().Err(); err != nil {
+			return false, err
+		}
+		if it.stats != nil {
+			it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1})
+		}
 		if it.comparer.Kind() != KindFunction && it.pendingEquality == nil {
 			it.pendingEquality = newValueEqualityState(it.pendingCompositeKey, it.fallback[it.fallbackCursor])
 		}
@@ -1930,7 +2324,9 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		} else {
 			equal, compareErr = it.pendingEquality.Next(context)
 		}
-		if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
+		if compareErr != nil {
+			return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr)
+		}
 		if it.pendingEquality != nil {
 			// The transient comparison owns retained frames for the whole scan.
 			// Drop them as soon as the decision is known, otherwise the charge
@@ -1942,7 +2338,10 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		}
 		it.fallbackCursor++
 		if err := context.HostContext().Err(); err != nil {
-			if equal { it.pendingDuplicate = true; it.hasPendingDecision = true }
+			if equal {
+				it.pendingDuplicate = true
+				it.hasPendingDecision = true
+			}
 			return false, err
 		}
 		if equal {
@@ -1953,7 +2352,9 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	}
 	nextCapacity, slackBytes := tableSliceGrowthSlack(cap(it.fallback), len(it.fallback)+1, int64(unsafe.Sizeof(Value{})))
 	retainedBytes := distinctFallbackEntryBytes + slackBytes
-	if err := it.reserveResource(context, tableResourceDistinctFallback, retainedBytes); err != nil { return false, err }
+	if err := it.reserveResource(context, tableResourceDistinctFallback, retainedBytes); err != nil {
+		return false, err
+	}
 	if len(it.fallback) == cap(it.fallback) {
 		grown := make([]Value, len(it.fallback), nextCapacity)
 		copy(grown, it.fallback)
@@ -1962,7 +2363,9 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	it.fallback = append(it.fallback, it.pendingCompositeKey)
 	it.pendingDuplicate = false
 	it.hasPendingDecision = true
-	if err := context.HostContext().Err(); err != nil { return false, err }
+	if err := context.HostContext().Err(); err != nil {
+		return false, err
+	}
 	return commit(true)
 }
 
@@ -1970,21 +2373,21 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 // It constructs only the projected record needed for the output and hashes
 // that record, preserving the semantics of Project(...).Distinct().
 type projectDistinctTableIterator struct {
-	inner TableRowIterator
-	names []string
-	distinct distinctTableIterator
-	stats *TableExecutionStats
-	index int
-	closed bool
-	pendingRow Value
-	hasPendingRow bool
+	inner            TableRowIterator
+	names            []string
+	distinct         distinctTableIterator
+	stats            *TableExecutionStats
+	index            int
+	closed           bool
+	pendingRow       Value
+	hasPendingRow    bool
 	pendingProjected Value
-	hasProjected bool
-	pendingFields []RecordField
+	hasProjected     bool
+	pendingFields    []RecordField
 	projectionCursor int
-	closeErr error
-	terminalErr error
-	cleanupTerminal bool
+	closeErr         error
+	terminalErr      error
+	cleanupTerminal  bool
 }
 
 func (it *projectDistinctTableIterator) resetPending() {
@@ -1997,10 +2400,16 @@ func (it *projectDistinctTableIterator) resetPending() {
 }
 
 func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	// Check cancellation even when this wrapper has a pending row or is terminal.
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr) }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.distinct.resourceReleaseErr)
+	}
 
 	started := time.Now()
 	defer func() {
@@ -2013,19 +2422,27 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 	// The fused wrapper owns the same retained distinct index. Rebind it
 	// even when this call only resumes a pending decision or reaches EOF.
 	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
-		if isTransientEvaluationError(err) { return Value{}, false, err }
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
 		return Value{}, false, it.fail(err)
 	}
 	if err := it.distinct.initialize(context); err != nil {
-		if isTransientEvaluationError(err) { return Value{}, false, err }
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
 		return Value{}, false, it.fail(err)
 	}
 	for {
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
@@ -2038,10 +2455,14 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
-			if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
+			if it.stats != nil {
+				it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
+			}
 		}
 		// Do not begin projection or distinct-key work after source-side cancellation.
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 		if !it.hasProjected {
 			if it.pendingFields == nil {
 				it.pendingFields = make([]RecordField, 0, len(it.names))
@@ -2051,27 +2472,39 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 				name := it.names[it.projectionCursor]
 				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
 				if fieldErr != nil {
-					if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
+					if isTransientEvaluationError(fieldErr) {
+						return Value{}, false, fieldErr
+					}
 					return Value{}, false, it.fail(fieldErr)
 				}
-				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
+				if !found {
+					return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name))
+				}
 				it.pendingFields = append(it.pendingFields, RecordField{Name: name, Value: value})
 				it.projectionCursor++
 			}
 			projected, err := RecordValue(it.pendingFields...)
-			if err != nil { return Value{}, false, it.fail(err) }
+			if err != nil {
+				return Value{}, false, it.fail(err)
+			}
 			it.pendingProjected = projected
 			it.hasProjected = true
-			if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
+			if it.stats != nil {
+				it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1})
+			}
 		}
 		keep, err := it.distinct.accept(it.pendingProjected, context)
 		if err != nil {
-			if isTransientEvaluationError(err) { return Value{}, false, err }
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
 			return Value{}, false, it.fail(err)
 		}
 		projected := it.pendingProjected
 		it.resetPending()
-		if keep { return projected, true, nil }
+		if keep {
+			return projected, true, nil
+		}
 		it.index++
 	}
 }
@@ -2098,20 +2531,7 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.nodeID = ""
 		it.stats = nil
 	}
-	if it.inner != nil {
-		if err := invokeTableIteratorClose(it.inner); err != nil {
-			// A child cleanup failure is a historical diagnostic: cache it and
-			// replay it on every later Close. Ownership is released only once the
-			// child confirms that no cleanup remains.
-			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
-			if !pending {
-				it.inner = nil
-			}
-		} else {
-			it.inner = nil
-		}
-	}
+	childAttemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	// This fused wrapper owns the nested Distinct reservation and can retry its
 	// refund independently from the already-closed source iterator.
 	resourceErr := it.distinct.releaseState()
@@ -2121,27 +2541,50 @@ func (it *projectDistinctTableIterator) Close() error {
 		// operation error. Keep it out of terminalErr so a successful retry
 		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, resourceErr)
+		return joinTableIteratorCloseErrors(baseErr, childAttemptErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	return joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), childAttemptErr)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
-	if bytes < 0 { return fmt.Errorf("negative Distinct retained resource size: %d", bytes) }
-	if context == nil { return ErrEvaluationByteLimit }
-	if it.resourceReservation == nil {
-		it.resourceReservation = newRetainedByteReservation(context)
-	} else if err := it.resourceReservation.Transfer(context); err != nil {
-		return err
+	if bytes < 0 {
+		return fmt.Errorf("negative Distinct retained resource size: %d", bytes)
 	}
-	if err := it.resourceReservation.Reserve(bytes); err != nil { return err }
+	if context == nil {
+		return ErrEvaluationByteLimit
+	}
+	if it.resourceReservation == nil {
+		reservation := newRetainedByteReservation(context)
+		if err := reservation.Reserve(bytes); err != nil {
+			return err
+		}
+		it.resourceReservation = reservation
+	} else if it.resourceReservation.Context() == context {
+		if err := it.resourceReservation.Reserve(bytes); err != nil {
+			return err
+		}
+	} else {
+		// Rebinding to a new context replaces the token so the previous
+		// reservation's balance is explicitly released and the new token owns
+		// the complete retained charge. Failure leaves the old owner intact.
+		previous := it.resourceReservation
+		reservation := newRetainedByteReservation(context)
+		if err := reservation.Reserve(previous.Bytes() + bytes); err != nil {
+			return err
+		}
+		if err := previous.Release(); err != nil {
+			_ = reservation.Release()
+			return err
+		}
+		it.resourceReservation = reservation
+	}
 	if it.stats != nil {
 		delta := TableOperatorStats{}
 		switch kind {
@@ -2199,20 +2642,7 @@ func (it *distinctTableIterator) Close() error {
 		it.stats = nil
 		it.nodeID = ""
 	}
-	if it.inner != nil {
-		if err := invokeTableIteratorClose(it.inner); err != nil {
-			// A child cleanup failure is a historical diagnostic: cache it and
-			// replay it on every later Close. Ownership is released only once the
-			// child confirms that no cleanup remains.
-			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, errors.Join(err, stateErr))
-			if !pending {
-				it.inner = nil
-			}
-		} else {
-			it.inner = nil
-		}
-	}
+	childAttemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
 	baseErr := tableIteratorClosedError(it.terminalErr, it.closeErr)
@@ -2221,22 +2651,22 @@ func (it *distinctTableIterator) Close() error {
 		// operation error. Keep it out of terminalErr so a successful retry
 		// cannot leave a stale failure cached forever.
 		it.cleanupTerminal = it.cleanupTerminal || baseErr == nil
-		return errors.Join(baseErr, resourceErr)
+		return joinTableIteratorCloseErrors(baseErr, childAttemptErr, resourceErr)
 	}
 	if it.cleanupTerminal {
 		it.terminalErr = tableIteratorClosedError(nil, it.closeErr)
 		it.cleanupTerminal = false
 	}
-	return tableIteratorClosedError(it.terminalErr, it.closeErr)
+	return joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), childAttemptErr)
 }
 
 func tableColumnNameList(columns []TableColumn) []string {
 	names := make([]string, len(columns))
-	for i, column := range columns { names[i] = column.Name }
+	for i, column := range columns {
+		names[i] = column.Name
+	}
 	return names
 }
-
-
 
 // invokeTableIteratorNext contains panics raised by a source iterator and
 // converts them into ordinary errors. Wrappers then apply their normal
@@ -2255,7 +2685,9 @@ func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationConte
 // invokeTableIteratorClose contains cleanup panics. Callers mark ownership
 // closed before invoking it, so even a panic cannot cause a second Close.
 func invokeTableIteratorClose(iterator TableRowIterator) (err error) {
-	if iterator == nil { return nil }
+	if iterator == nil {
+		return nil
+	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = tableIteratorClosePanicError{recovered: recovered}
@@ -2277,7 +2709,6 @@ func isTableIteratorClosePanic(err error) bool {
 	var panicErr tableIteratorClosePanicError
 	return errors.As(err, &panicErr)
 }
-
 
 // invokeTableIteratorFactory contains panics raised while opening a lazy source.
 // A panic is surfaced as a construction error; no iterator is available to

@@ -19,7 +19,7 @@ func reserveCallbackArgumentBytes(context *EvaluationContext, count int64, opera
 	if valueSize <= 0 || count > maxInt64/valueSize {
 		return fmt.Errorf("%s argument size overflow", operation)
 	}
-	if err := context.consumeBytes(count * valueSize); err != nil {
+	if err := context.chargeBytes(count * valueSize); err != nil {
 		return fmt.Errorf("%s arguments: %w", operation, err)
 	}
 	return nil

@@ -186,7 +186,11 @@ func TestIncrementalPlanAndFullEvaluationAgreeOnFailure(t *testing.T) {
 
 	full, err := NewEvaluationSession(nil, newProgram, environment, 302)
 	if err != nil { t.Fatal(err) }
-	if _, fullErr := full.Evaluate(); fullErr == nil {
+	fullRecord, fullErr := full.Evaluate()
+	if fullErr == nil {
+		_, _, fullErr = fullRecord.FieldWithContext("A", NewEvaluationContext())
+	}
+	if fullErr == nil {
 		t.Fatal("full evaluation should fail for the same unresolved identifier")
 	}
 }
@@ -405,12 +409,12 @@ func TestIncrementalFailureRepairReusesOnlyCommittedIndependentResults(t *testin
 	failedPlan := failed.IncrementalExecutionPlanFrom(previous)
 	failedReport, failedErr := failed.ExecuteIncrementalPlan(context.Background(), failedPlan, 3)
 	if failedErr == nil { t.Fatal("expected unresolved-name failure") }
-	if failedReport.Failed == 0 || failedReport.Completed == 0 {
-		t.Fatalf("expected failed branch and successful independent branch: %+v", failedReport)
+	if failedReport.Failed != 1 || failedReport.Blocked != 1 || failedReport.Completed != 0 {
+		t.Fatalf("expected failed branch and blocked dependent only: %+v", failedReport)
 	}
 	d := semantic.MemberIdentity{Section:"Main", Member:"D"}
-	if result, ok := failedReport.Results[d]; !ok || result.Value.String() != "42" {
-		t.Fatalf("independent D result = %#v, want 42", result)
+	if result, ok := failed.ExportCompletedMemberValues().Lookup(d); !ok || result.String() != "42" {
+		t.Fatalf("independent D result = %#v, want 42 from inherited cache", result)
 	}
 	for _, identity := range []semantic.MemberIdentity{
 		{Section:"Main", Member:"A"},

@@ -257,8 +257,8 @@ func TestListSkipConditionResumesAfterPredicateCancellation(t *testing.T) {
 	if err != nil || second.String() != "3" {
 		t.Fatalf("second retained item = %s, err=%v; want 3", second.String(), err)
 	}
-	if predicateCalls != 1 {
-		t.Fatalf("predicate calls = %d, want 1 after skip boundary", predicateCalls)
+	if predicateCalls != 2 {
+		t.Fatalf("predicate calls = %d, want 2 (completed predicate plus first false item)", predicateCalls)
 	}
 }
 
@@ -376,7 +376,7 @@ func TestListStreamingSliceAdaptersRetryCancellation(t *testing.T) {
 		{name: "Take", function: "List.Take", args: func(source Value) []Value { return []Value{source, NumberFromInt64(2)} }, want: "1"},
 		{name: "RangeOffset", function: "List.Range", args: func(source Value) []Value { return []Value{source, NumberFromInt64(1), NumberFromInt64(2)} }, want: "2"},
 	}
-	functions := listSliceFunctions()
+	functions := append(listSliceFunctions(), standardListFunctions()...)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var implementation ContextualNativeImplementation
@@ -440,7 +440,7 @@ func TestListSliceAdaptersMatchFiniteAndDynamicLists(t *testing.T) {
 		{name: "RemoveFirstN", function: "List.RemoveFirstN", args: func(v Value) []Value { return []Value{v, NumberFromInt64(2)} }},
 		{name: "Range", function: "List.Range", args: func(v Value) []Value { return []Value{v, NumberFromInt64(1), NumberFromInt64(3)} }},
 	}
-	functions := listSliceFunctions()
+	functions := append(listSliceFunctions(), standardListFunctions()...)
 	finite := ListValue(NumberFromInt64(10), NumberFromInt64(20), NumberFromInt64(30), NumberFromInt64(40), NumberFromInt64(50))
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -530,7 +530,7 @@ func TestListRangeDynamicBoundariesMatchFiniteLists(t *testing.T) {
 		{name: "zeroCountAtStart", offset: 0, count: int64Pointer(0), want: []string{}},
 		{name: "zeroCountAtEnd", offset: 5, count: int64Pointer(0), want: []string{}},
 		{name: "exactEndWithoutCount", offset: 5, want: []string{}},
-		{name: "offsetBeyondEnd", offset: 6, wantOffsetError: true},
+		{name: "offsetBeyondEnd", offset: 6, want: []string{}},
 		{name: "omittedCount", offset: 2, want: []string{"30", "40", "50"}},
 		{name: "exactEndWithCount", offset: 3, count: int64Pointer(2), want: []string{"40", "50"}},
 	}
@@ -552,7 +552,7 @@ func TestListRangeDynamicBoundariesMatchFiniteLists(t *testing.T) {
 		return Value{kind: KindList, listGenerator: generator}
 	}
 	read := func(value Value) ([]string, error) {
-		var got []string
+		got := []string{}
 		for index := int64(0); index < 10; index++ {
 			item, err := value.ListItem(NewEvaluationContext(), index)
 			if errors.Is(err, ErrListIndexOutOfRange) { return got, nil }

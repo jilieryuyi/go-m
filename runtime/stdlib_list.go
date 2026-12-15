@@ -226,7 +226,7 @@ func listCountArgument(value Value, name string) (int64, error) {
 		return 0, fmt.Errorf("%w: %s requires an integer", ErrTypeMismatch, name)
 	}
 	count := number.Num().Int64()
-	if count < 0 { return 0, fmt.Errorf("%s requires a non-negative integer", name) }
+	if count < 0 { return 0, fmt.Errorf("%w: %s requires a non-negative integer", ErrTypeMismatch, name) }
 	return count, nil
 }
 

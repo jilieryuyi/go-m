@@ -92,16 +92,18 @@ func NullableType(inner Type) Type {
 // identity because AST nodes intentionally remain independent of file I/O.
 // Nil nodes return nil; unknown/zero ranges are preserved as zero values.
 func SourceSpanFromAST(node ast.Node, file string) *SourceSpan {
-	if node == nil { return nil }
+	if node == nil {
+		return nil
+	}
 	span := node.GetSpan()
 	return &SourceSpan{
-		File:file,
-		Start:span.Start.Offset,
-		End:span.End.Offset,
-		StartLine:span.Start.Line,
-		StartColumn:span.Start.Column,
-		EndLine:span.End.Line,
-		EndColumn:span.End.Column,
+		File:        file,
+		Start:       span.Start.Offset,
+		End:         span.End.Offset,
+		StartLine:   span.Start.Line,
+		StartColumn: span.Start.Column,
+		EndLine:     span.End.Line,
+		EndColumn:   span.End.Column,
 	}
 }
 
@@ -109,8 +111,10 @@ func SourceSpanFromAST(node ast.Node, file string) *SourceSpan {
 // an AST node while keeping file identity explicit at the call site.
 func GenericRelatedInformationFromAST(message string, node ast.Node, file string) (GenericRelatedInformation, bool) {
 	span := SourceSpanFromAST(node, file)
-	if span == nil { return GenericRelatedInformation{}, false }
-	return GenericRelatedInformation{Message:message, Location:*span}, true
+	if span == nil {
+		return GenericRelatedInformation{}, false
+	}
+	return GenericRelatedInformation{Message: message, Location: *span}, true
 }
 
 // TypeFromAST converts the currently represented AST type grammar to a
@@ -121,18 +125,26 @@ func TypeFromAST(source ast.TypeExpr) Type {
 	case nil:
 		return UnknownType()
 	case *ast.TypeVariable:
-		if node == nil || strings.TrimSpace(node.Name) == "" { return UnknownType() }
+		if node == nil || strings.TrimSpace(node.Name) == "" {
+			return UnknownType()
+		}
 		return Type{Kind: TypeVariable, Name: node.Name}
 	case *ast.PrimitiveType:
 		if node == nil {
 			return UnknownType()
 		}
 		name := strings.ToLower(node.Name)
-		if name == "any" { return AnyType() }
-		if name == "null" { return Type{Kind: TypeNull} }
+		if name == "any" {
+			return AnyType()
+		}
+		if name == "null" {
+			return Type{Kind: TypeNull}
+		}
 		// `unknown` is the inference placeholder, not a nominal primitive; it
 		// must canonicalize so NullableType/assignability treat it as top.
-		if name == "unknown" { return UnknownType() }
+		if name == "unknown" {
+			return UnknownType()
+		}
 		return Type{Kind: TypePrimitive, Name: name}
 	case *ast.NullableType:
 		if node == nil {
@@ -151,7 +163,9 @@ func TypeFromAST(source ast.TypeExpr) Type {
 		}
 		fields := make([]TypeField, 0, len(node.Fields))
 		for _, field := range node.Fields {
-			if field == nil || field.Name == nil { continue }
+			if field == nil || field.Name == nil {
+				continue
+			}
 			fields = append(fields, TypeField{Name: field.Name.Name, Type: TypeFromAST(field.Type), Optional: field.Optional})
 		}
 		return Type{Kind: TypeRecord, Fields: fields, Open: node.Open}
@@ -161,9 +175,13 @@ func TypeFromAST(source ast.TypeExpr) Type {
 		}
 		parameters := make([]FunctionTypeParameter, 0, len(node.Parameters))
 		for _, parameter := range node.Parameters {
-			if parameter == nil { continue }
+			if parameter == nil {
+				continue
+			}
 			name := ""
-			if parameter.Name != nil { name = parameter.Name.Name }
+			if parameter.Name != nil {
+				name = parameter.Name.Name
+			}
 			parameterType := TypeFromAST(parameter.Type)
 			// In M, optional function parameters are implicitly nullable.
 			if parameter.Optional {
@@ -191,7 +209,9 @@ func typePointer(value Type) *Type { return &value }
 // typeOrUnknown dereferences an optional child type, treating a missing child
 // as the unknown type.
 func typeOrUnknown(value *Type) Type {
-	if value == nil { return UnknownType() }
+	if value == nil {
+		return UnknownType()
+	}
 	return *value
 }
 
@@ -204,7 +224,6 @@ func effectiveFunctionParameterType(parameter FunctionTypeParameter) Type {
 	}
 	return parameter.Type
 }
-
 
 // SubstituteType replaces generic variables throughout a semantic type tree.
 // The operation is simultaneous: a replacement type is cloned as supplied
@@ -304,13 +323,21 @@ const (
 type assignabilityTask struct {
 	source *Type
 	target *Type
-	kind assignabilityTaskKind
+	kind   assignabilityTaskKind
 }
 
 // isAssignableGraph evaluates structural assignability as a conjunction of
 // pair obligations. An explicit worklist avoids recursive calls on deeply
 // nested records, lists, tables and function signatures. Seen pairs implement
 // the same coinductive cycle rule as the former active recursion path.
+func nilAsUnknown(pointer *Type) *Type {
+	if pointer != nil {
+		return pointer
+	}
+	unknown := UnknownType()
+	return &unknown
+}
+
 func isAssignableGraph(source, target *Type, _ map[typePair]bool) bool {
 	seen := make(map[typePair]bool)
 	stack := []assignabilityTask{{source: source, target: target}}
@@ -326,107 +353,158 @@ func isAssignableGraph(source, target *Type, _ map[typePair]bool) bool {
 
 		if task.kind == assignabilityParameterDomain {
 			if s == nil || t == nil {
-				if s != t { return false }
+				unknown := UnknownType()
+				if s == nil {
+					s = &unknown
+				}
+				if t == nil {
+					t = &unknown
+				}
+			}
+			if s.Kind == TypeUnknown || t.Kind == TypeUnknown {
 				continue
 			}
-			if s.Kind == TypeUnknown || t.Kind == TypeUnknown { continue }
 			if s.Kind == TypeAny {
-				if t.Kind != TypeAny { return false }
-				continue
-			}
-			if t.Kind == TypeAny { continue }
-		} else if task.kind == assignabilityReturn {
-			if s == nil || t == nil {
-				if !(s == nil && t == nil ||
-					s == nil && t != nil && t.Kind == TypeUnknown ||
-					t == nil && s != nil && s.Kind == TypeUnknown) {
+				if t.Kind != TypeAny {
 					return false
 				}
 				continue
+			}
+			if t.Kind == TypeAny {
+				continue
+			}
+		} else if task.kind == assignabilityReturn {
+			if s == nil || t == nil {
+				unknown := UnknownType()
+				if s == nil {
+					s = &unknown
+				}
+				if t == nil {
+					t = &unknown
+				}
 			}
 			if s.Kind == TypeUnknown || t.Kind == TypeUnknown || t.Kind == TypeAny {
 				continue
 			}
 			if s.Kind == TypeAny {
-				if t.Kind != TypeAny { return false }
+				if t.Kind != TypeAny {
+					return false
+				}
 				continue
 			}
 		}
 
 		if s == nil || t == nil {
-			if s != t { return false }
+			if s != t {
+				return false
+			}
 			continue
 		}
 		pair := typePair{source: s, target: t}
-		if seen[pair] { continue }
+		if seen[pair] {
+			continue
+		}
 		seen[pair] = true
 
 		left, right := *s, *t
 		if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeNever {
 			continue
 		}
-		if right.Kind == TypeNever { return false }
+		if right.Kind == TypeNever {
+			return false
+		}
+		if right.Kind == TypeAny {
+			continue
+		}
+		if left.Kind == TypeAny {
+			continue
+		}
+		if left.Kind == TypeNull {
+			if right.Kind != TypeNull && right.Kind != TypeNullable {
+				return false
+			}
+			continue
+		}
+		if right.Kind == TypeNullable {
+			if right.Item == nil {
+				continue
+			}
+			if left.Kind == TypeNullable {
+				if left.Item != nil {
+					push(left.Item, right.Item, assignabilityNormal)
+				}
+			} else {
+				push(s, right.Item, assignabilityNormal)
+			}
+			continue
+		}
 		if left.Kind == TypeVariable || right.Kind == TypeVariable {
 			if left.Kind != TypeVariable || right.Kind != TypeVariable || left.Name != right.Name {
 				return false
 			}
 			continue
 		}
-		if right.Kind == TypeAny || left.Kind == TypeAny { continue }
-		if left.Kind == TypeNull {
-			if right.Kind != TypeNull && right.Kind != TypeNullable { return false }
-			continue
+		if left.Kind == TypeNullable || left.Kind != right.Kind {
+			return false
 		}
-		if right.Kind == TypeNullable {
-			if right.Item == nil { continue }
-			if left.Kind == TypeNullable {
-				if left.Item != nil { push(left.Item, right.Item, assignabilityNormal) }
-			} else {
-				push(s, right.Item, assignabilityNormal)
-			}
-			continue
-		}
-		if left.Kind == TypeNullable || left.Kind != right.Kind { return false }
 
 		switch left.Kind {
 		case TypePrimitive:
-			if left.Name != right.Name { return false }
+			if left.Name != right.Name {
+				return false
+			}
 		case TypeList:
-			push(left.Item, right.Item, assignabilityNormal)
+			push(nilAsUnknown(left.Item), nilAsUnknown(right.Item), assignabilityNormal)
 		case TypeTable:
-			push(left.Row, right.Row, assignabilityNormal)
+			push(nilAsUnknown(left.Row), nilAsUnknown(right.Row), assignabilityNormal)
 		case TypeRecord:
 			sourceFields := make(map[string]*TypeField, len(left.Fields))
 			for index := range left.Fields {
 				field := &left.Fields[index]
-				if _, duplicate := sourceFields[field.Name]; duplicate { return false }
+				if _, duplicate := sourceFields[field.Name]; duplicate {
+					return false
+				}
 				sourceFields[field.Name] = field
 			}
 			targetNames := make(map[string]struct{}, len(right.Fields))
 			for index := range right.Fields {
 				expected := &right.Fields[index]
-				if _, duplicate := targetNames[expected.Name]; duplicate { return false }
+				if _, duplicate := targetNames[expected.Name]; duplicate {
+					return false
+				}
 				targetNames[expected.Name] = struct{}{}
 				actual, exists := sourceFields[expected.Name]
 				if !exists {
-					if expected.Optional { continue }
+					if expected.Optional {
+						continue
+					}
 					return false
 				}
-				if !expected.Optional && actual.Optional { return false }
+				if !expected.Optional && actual.Optional {
+					return false
+				}
 				push(&actual.Type, &expected.Type, assignabilityNormal)
 			}
-			if left.Open && !right.Open { return false }
+			if left.Open && !right.Open {
+				return false
+			}
 			if !right.Open {
 				for _, field := range left.Fields {
-					if _, known := targetNames[field.Name]; !known { return false }
+					if _, known := targetNames[field.Name]; !known {
+						return false
+					}
 				}
 			}
 		case TypeFunction:
-			if len(left.Parameters) != len(right.Parameters) { return false }
+			if len(left.Parameters) != len(right.Parameters) {
+				return false
+			}
 			for index := range left.Parameters {
 				sourceParameter := left.Parameters[index]
 				targetParameter := right.Parameters[index]
-				if targetParameter.Optional && !sourceParameter.Optional { return false }
+				if targetParameter.Optional && !sourceParameter.Optional {
+					return false
+				}
 				sourceDomain := effectiveFunctionParameterType(sourceParameter)
 				targetDomain := effectiveFunctionParameterType(targetParameter)
 				// Function arguments are contravariant: every argument accepted
@@ -435,7 +513,9 @@ func isAssignableGraph(source, target *Type, _ map[typePair]bool) bool {
 			}
 			push(left.Return, right.Return, assignabilityReturn)
 		default:
-			if left.Kind != right.Kind { return false }
+			if left.Kind != right.Kind {
+				return false
+			}
 		}
 	}
 	return true
@@ -591,7 +671,6 @@ func cloneType(source Type) Type {
 	return cloneTypeGraph(source)
 }
 
- 
 // EqualTypes is the compatibility alias for TypesEqual. Keep a single
 // implementation so public equality entry points cannot drift semantically.
 func EqualTypes(left, right Type) bool {

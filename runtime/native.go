@@ -24,6 +24,10 @@ type NativeParameter struct {
 	Optional bool
 	Type     *semantic.Type
 	Validate func(Value) error
+
+	// validationType preserves the runtime validation contract captured before
+	// registry generic signatures replaced Type for inference.
+	validationType *semantic.Type
 }
 
 // NativeImplementation executes a native function without evaluator context.
@@ -46,20 +50,41 @@ type PresenceAwareNativeImplementation func(arguments []Value, supplied []bool, 
 // the legacy Callable interface while the evaluator detects NativeFunction
 // and uses Invoke to preserve Go errors instead of encoding them as Values.
 type NativeFunction struct {
-	Name              string
-	Parameters        []NativeParameter
-	Implementation    NativeImplementation
-	Contextual        ContextualNativeImplementation
-	PresenceAware     PresenceAwareNativeImplementation
-	Lazy              LazyNativeImplementation
-	ReturnType        *semantic.Type
+	Name           string
+	Parameters     []NativeParameter
+	Implementation NativeImplementation
+	Contextual     ContextualNativeImplementation
+	PresenceAware  PresenceAwareNativeImplementation
+	Lazy           LazyNativeImplementation
+	ReturnType     *semantic.Type
+
+	// relaxGenericInference marks standard-library functions whose registry
+	// contracts are richer than their runtime callables: callback shapes and
+	// table row types may not be statically inferable from evaluated values.
+	relaxGenericInference bool
+	// validationReturnType preserves the pre-registry primitive return
+	// contract used to validate implementation results at runtime.
+	validationReturnType *semantic.Type
+}
+
+func (f *NativeFunction) effectiveReturnType() *semantic.Type {
+	if f.relaxGenericInference {
+		// Standard-library registry contracts describe inference shapes such
+		// as table<record{...}>; validating those at runtime would force lazy
+		// rows and reject implementations that legally reshape results. Use
+		// only the legacy primitive contract captured before specialization.
+		return f.validationReturnType
+	}
+	return f.ReturnType
 }
 
 // FunctionType exposes the callable shape of a native function. Declarative
 // type metadata is preserved; parameters without it remain unknown because
 // executable validators cannot be converted into semantic type descriptors.
 func (f *NativeFunction) FunctionType() semantic.Type {
-	if f == nil { return semantic.UnknownType() }
+	if f == nil {
+		return semantic.UnknownType()
+	}
 	result := semantic.Type{Kind: semantic.TypeFunction}
 	for _, parameter := range f.Parameters {
 		result.Parameters = append(result.Parameters, semantic.FunctionTypeParameter{
@@ -67,7 +92,9 @@ func (f *NativeFunction) FunctionType() semantic.Type {
 		})
 	}
 	returnType := semantic.UnknownType()
-	if f.ReturnType != nil { returnType = cloneType(*f.ReturnType) }
+	if f.ReturnType != nil {
+		returnType = cloneType(*f.ReturnType)
+	}
 	result.Return = &returnType
 	return result
 }
@@ -97,6 +124,10 @@ func (f *NativeFunction) Instantiate(substitution map[string]semantic.Type) (*Na
 		returnType := semantic.SubstituteType(*f.ReturnType, substitution)
 		instantiated.ReturnType = &returnType
 	}
+	if f.validationReturnType != nil {
+		returnType := semantic.SubstituteType(*f.validationReturnType, substitution)
+		instantiated.validationReturnType = &returnType
+	}
 	return &instantiated, nil
 }
 
@@ -110,16 +141,24 @@ func (f *NativeFunction) Call(arguments []Value) Value {
 
 // Invoke executes the function after validating its signature and arguments.
 func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (Value, error) {
-	if f == nil { return Value{}, ErrInvalidNativeFunction }
+	if f == nil {
+		return Value{}, ErrInvalidNativeFunction
+	}
 	supplied := make([]bool, len(f.Parameters))
-	for i := 0; i < len(arguments) && i < len(supplied); i++ { supplied[i] = true }
+	for i := 0; i < len(arguments) && i < len(supplied); i++ {
+		supplied[i] = true
+	}
 	return f.invokeWithPresence(arguments, supplied, context)
 }
 
 func (f *NativeFunction) invokeForCompletionBoundary(arguments []Value, context *EvaluationContext) (Value, error) {
-	if f == nil { return Value{}, ErrInvalidNativeFunction }
+	if f == nil {
+		return Value{}, ErrInvalidNativeFunction
+	}
 	supplied := make([]bool, len(f.Parameters))
-	for i := 0; i < len(arguments) && i < len(supplied); i++ { supplied[i] = true }
+	for i := 0; i < len(arguments) && i < len(supplied); i++ {
+		supplied[i] = true
+	}
 	return f.invokeWithPresenceAndCompletionCheck(arguments, supplied, context, false)
 }
 
@@ -176,24 +215,34 @@ func (f *NativeFunction) invokeWithPresenceAndCompletionCheck(arguments []Value,
 	// validation runs on the completion-boundary path. Validation errors are
 	// still reported, never replaced by cancellation.
 	if !checkCompletion || context.postCancellationDeferred() {
-		return validateNativeResultForCompletionBoundary(f.Name, value, f.ReturnType, context)
+		return validateNativeResultForCompletionBoundary(f.Name, value, f.effectiveReturnType(), context)
 	}
 	if err := checkInvocationCompletionContext(context); err != nil {
 		return Value{}, err
 	}
-	return validateNativeResult(f.Name, value, f.ReturnType, context)
+	return validateNativeResult(f.Name, value, f.effectiveReturnType(), context)
 }
 
 // InvokeWithThunks invokes a native function that explicitly opted into
 // lazy arguments. Parameter validators run when their corresponding thunk is
 // forced, not when the call is bound.
 func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *EvaluationContext) (Value, error) {
-	if f == nil || f.Name == "" || f.Lazy == nil { return Value{}, ErrInvalidNativeFunction }
-	if err := f.validateSignature(); err != nil { return Value{}, err }
-	if context == nil { context = NewEvaluationContext() }
-	if err := checkInvocationContext(context); err != nil { return Value{}, err }
+	if f == nil || f.Name == "" || f.Lazy == nil {
+		return Value{}, ErrInvalidNativeFunction
+	}
+	if err := f.validateSignature(); err != nil {
+		return Value{}, err
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := checkInvocationContext(context); err != nil {
+		return Value{}, err
+	}
 	leaveDepth, depthErr := context.enterEvaluationDepth()
-	if depthErr != nil { return Value{}, depthErr }
+	if depthErr != nil {
+		return Value{}, depthErr
+	}
 	defer leaveDepth()
 	frame, frameErr := prepareCallableArgumentFrame(nativeCallParameters(f.Parameters), arguments, f.Name)
 	if frameErr != nil {
@@ -211,20 +260,40 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 		}
 		param := parameter
 		functionName := f.Name
-		checked[i] = validatedArgumentThunk(checked[i], param.Type, param.Validate,
+		validate := param.Validate
+		parameterType := param.Type
+		if param.validationType != nil {
+			parameterType = param.validationType
+		}
+		if target.relaxGenericInference && parameterType != nil && parameterType.Kind == semantic.TypeFunction {
+			validate = func(value Value) error {
+				if value.Kind() != KindFunction {
+					return ErrTypeMismatch
+				}
+				return nil
+			}
+			parameterType = nil
+		}
+		checked[i] = validatedArgumentThunk(checked[i], parameterType, validate,
 			func(value Value, cause error) error {
 				if cause != nil {
-					return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, functionName, param.Name, cause)
+					return fmt.Errorf("%w: %w: %s.%s: %v", ErrNativeArgumentType, ErrTypeMismatch, functionName, param.Name, cause)
 				}
-				return fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, functionName, param.Name, param.Type.String(), value.Kind())
+				if parameterType == nil {
+					return fmt.Errorf("%w: %w: %s.%s expects function, got %v", ErrNativeArgumentType, ErrTypeMismatch, functionName, param.Name, value.Kind())
+				}
+				return fmt.Errorf("%w: %w: %s.%s expects %s, got %v", ErrNativeArgumentType, ErrTypeMismatch, functionName, param.Name, parameterType.String(), value.Kind())
 			})
 	}
 	value, err := target.Lazy(checked, context)
-	if err != nil { return Value{}, err }
-	if err := checkInvocationCompletionContext(context); err != nil { return Value{}, err }
-	return validateNativeResult(target.Name, value, target.ReturnType, context)
+	if err != nil {
+		return Value{}, err
+	}
+	if err := checkInvocationCompletionContext(context); err != nil {
+		return Value{}, err
+	}
+	return validateNativeResult(target.Name, value, target.effectiveReturnType(), context)
 }
-
 
 // validateNativeResult is shared by eager and lazy native invocation so that
 // invalid values, M error values, and declared return types have one contract.
@@ -237,8 +306,12 @@ func validateNativeResultForCompletionBoundary(name string, value Value, returnT
 	}
 	if returnType != nil {
 		matches, err := valueMatchesTypeForCompletionBoundary(value, *returnType, context)
-		if err != nil { return Value{}, err }
-		if !matches { return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, name, returnType.String(), value.Kind()) }
+		if err != nil {
+			return Value{}, err
+		}
+		if !matches {
+			return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, name, returnType.String(), value.Kind())
+		}
 	}
 	return value, nil
 }
@@ -270,10 +343,18 @@ func (f *NativeFunction) validateSignature() error {
 	// implementations makes behavior depend on dispatch precedence and can
 	// silently hide a mistakenly configured implementation.
 	implementationModes := 0
-	if f.Implementation != nil { implementationModes++ }
-	if f.Contextual != nil { implementationModes++ }
-	if f.PresenceAware != nil { implementationModes++ }
-	if f.Lazy != nil { implementationModes++ }
+	if f.Implementation != nil {
+		implementationModes++
+	}
+	if f.Contextual != nil {
+		implementationModes++
+	}
+	if f.PresenceAware != nil {
+		implementationModes++
+	}
+	if f.Lazy != nil {
+		implementationModes++
+	}
 	if implementationModes != 1 {
 		return fmt.Errorf("%w: %s must configure exactly one implementation mode", ErrInvalidNativeFunction, f.Name)
 	}
@@ -281,6 +362,16 @@ func (f *NativeFunction) validateSignature() error {
 		return fmt.Errorf("%w: %v", ErrInvalidNativeFunction, err)
 	}
 	return nil
+}
+
+func isFunctionParameterType(expected *semantic.Type) bool {
+	if expected == nil {
+		return false
+	}
+	if expected.Kind == semantic.TypeFunction {
+		return true
+	}
+	return expected.Kind == semantic.TypePrimitive && expected.Name == "function"
 }
 
 func (f *NativeFunction) validateArguments(arguments []Value, supplied []bool, context *EvaluationContext) error {
@@ -295,17 +386,38 @@ func (f *NativeFunction) validateArguments(arguments []Value, supplied []bool, c
 		return fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
 	}
 	for index, value := range arguments {
-		if index >= len(supplied) || !supplied[index] { continue }
+		if index >= len(supplied) || !supplied[index] {
+			continue
+		}
 		parameter := f.Parameters[index]
 		if parameter.Validate != nil {
 			if err := parameter.Validate(value); err != nil {
-				return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, parameter.Name, err)
+				return fmt.Errorf("%w: %w: %s.%s: %v", ErrNativeArgumentType, ErrTypeMismatch, f.Name, parameter.Name, err)
 			}
 		}
-		if parameter.Type != nil {
-			matches, err := valueMatchesType(value, *parameter.Type, context)
-			if err != nil { return err }
-			if !matches { return fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, f.Name, parameter.Name, parameter.Type.String(), value.Kind()) }
+		parameterType := parameter.Type
+		if parameter.validationType != nil {
+			parameterType = parameter.validationType
+		}
+		if parameterType != nil {
+			// Optional function parameters accept an explicit null (for example
+			// List.Generate's selector) as equivalent to omission.
+			if parameter.Optional && value.Kind() == KindNull && isFunctionParameterType(parameterType) {
+				continue
+			}
+			if f.relaxGenericInference && parameterType.Kind == semantic.TypeFunction {
+				if value.Kind() != KindFunction {
+					return fmt.Errorf("%w: %w: %s.%s expects %s, got %v", ErrNativeArgumentType, ErrTypeMismatch, f.Name, parameter.Name, parameterType.String(), value.Kind())
+				}
+				continue
+			}
+			matches, err := valueMatchesType(value, *parameterType, context)
+			if err != nil {
+				return err
+			}
+			if !matches {
+				return fmt.Errorf("%w: %w: %s.%s expects %s, got %v", ErrNativeArgumentType, ErrTypeMismatch, f.Name, parameter.Name, parameterType.String(), value.Kind())
+			}
 		}
 	}
 	return nil
@@ -453,7 +565,7 @@ func (r *NativeRegistry) VersionedSnapshot() NativeRegistrySnapshot {
 	}
 	r.mu.RLock()
 	snapshot := NativeRegistrySnapshot{
-		Revision: r.revision,
+		Revision:  r.revision,
 		Functions: make([]*NativeFunction, 0, len(r.functions)),
 	}
 	for _, function := range r.functions {
@@ -593,7 +705,6 @@ func (r *NativeRegistry) InstallVersioned(environment *Environment) (uint64, err
 	return snapshot.Revision, nil
 }
 
-
 // ReconcileVersioned atomically makes the environment's local bindings owned
 // by this registry match one consistent registry snapshot. It replaces updated
 // callables, removes names unregistered since the previous reconciliation, and
@@ -636,9 +747,12 @@ func cloneNativeFunction(function *NativeFunction) *NativeFunction {
 		returnType := cloneType(*function.ReturnType)
 		copyOfFunction.ReturnType = &returnType
 	}
+	if function.validationReturnType != nil {
+		returnType := cloneType(*function.validationReturnType)
+		copyOfFunction.validationReturnType = &returnType
+	}
 	return &copyOfFunction
 }
-
 
 // cloneNativeParameters isolates declarative type metadata across registry
 // boundaries while retaining host validator function values.
@@ -648,6 +762,10 @@ func cloneNativeParameters(parameters []NativeParameter) []NativeParameter {
 		if parameters[index].Type != nil {
 			typeInfo := cloneType(*parameters[index].Type)
 			result[index].Type = &typeInfo
+		}
+		if parameters[index].validationType != nil {
+			typeInfo := cloneType(*parameters[index].validationType)
+			result[index].validationType = &typeInfo
 		}
 	}
 	return result
@@ -681,9 +799,40 @@ func (f *NativeFunction) InstantiateForArguments(arguments []Value, supplied []b
 	}
 	substitution, err := semantic.InferTypeArguments(patterns, actuals)
 	if err != nil {
-		return nil, err
+		if !f.relaxGenericInference {
+			return nil, err
+		}
+		substitution = inferRelaxedTypeArguments(patterns, actuals)
+	}
+	if substitution == nil {
+		substitution = map[string]semantic.Type{}
 	}
 	return f.Instantiate(substitution)
+}
+
+// inferRelaxedTypeArguments collects directly compatible evidence from each
+// argument independently. Standard-library registry contracts describe
+// callbacks and table schemas more precisely than runtime values can reveal
+// (legacy callables or lazy list comprehensions), so shape mismatches on one
+// argument must not fail evaluation of an otherwise valid call.
+func inferRelaxedTypeArguments(patterns, actuals []semantic.Type) map[string]semantic.Type {
+	substitution := map[string]semantic.Type{}
+	for index := range patterns {
+		if index >= len(actuals) || actuals[index].Kind == semantic.TypeUnknown {
+			continue
+		}
+		evidence, err := semantic.InferTypeArguments(patterns[index:index+1], actuals[index:index+1])
+		if err != nil {
+			continue
+		}
+		for name, typ := range evidence {
+			existing, exists := substitution[name]
+			if !exists || semantic.IsAssignable(typ, existing) && semantic.IsAssignable(existing, typ) {
+				substitution[name] = typ
+			}
+		}
+	}
+	return substitution
 }
 
 // InstantiateForThunks specializes a lazy native callable using only
@@ -790,7 +939,9 @@ func semanticTypeFromRuntimeValue(value Value, context *EvaluationContext, depth
 }
 
 func nativeParameterType(parameter NativeParameter) semantic.Type {
-	if parameter.Type == nil { return semantic.UnknownType() }
+	if parameter.Type == nil {
+		return semantic.UnknownType()
+	}
 	return cloneType(*parameter.Type)
 }
 
@@ -802,7 +953,7 @@ func runtimeTypeContainsVariable(root semantic.Type) bool {
 	seen := make(map[*semantic.Type]bool)
 	values := []semantic.Type{root}
 	for len(values) > 0 {
-		last := len(values)-1
+		last := len(values) - 1
 		current := values[last]
 		values = values[:last]
 		if current.Kind == semantic.TypeVariable {

@@ -1323,7 +1323,7 @@ func TestJoinFunctionBranchTypesVariance(t *testing.T) {
 		Return: typePointer(Type{Kind: TypeNullable, Item: typePointer(number)}),
 	}
 	joined, ok := joinFunctionBranchTypes(left, right)
-	if !ok || joined.String() != "function(optional value: number) as number?" {
+	if !ok || joined.String() != "function(optional value: number?) as number?" {
 		t.Fatalf("function join = %s, ok=%v", joined.String(), ok)
 	}
 	if !IsAssignable(left, joined) || !IsAssignable(right, joined) {

@@ -56,6 +56,10 @@ type EvaluationContext struct {
 	workUsed    int64
 	maxDepth    int
 	depth       int
+	// limitsInitialized distinguishes an explicit zero resource budget from
+	// the zero-value context. Constructors set it; a zero-value context keeps
+	// the historical safe defaults.
+	limitsInitialized         bool
 	postCancellationDeferrals int
 	temporalConversionContext TemporalConversionContext
 }
@@ -96,17 +100,19 @@ func NewEvaluationContextWithExecutionLimits(hostContext context.Context, maxRow
 }
 
 // NewEvaluationContextWithExecutionLimitsAndWork creates an evaluation context
-// with explicit row, byte, depth, and computational-work budgets. Non-positive
-// limits select their respective safe defaults.
+// with explicit row, byte, depth, and computational-work budgets. Negative
+// row/byte budgets and non-positive depth/work budgets select safe defaults;
+// zero row/byte budgets are enforced as literal zero limits.
 func NewEvaluationContextWithExecutionLimitsAndWork(hostContext context.Context, maxRows, maxBytes int64, maxDepth int, maxWork int64) *EvaluationContext {
 	if hostContext == nil { hostContext = context.Background() }
-	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
-	if maxBytes <= 0 { maxBytes = DefaultEvaluationByteLimit }
+	if maxRows < 0 { maxRows = DefaultEvaluationRowLimit }
+	if maxBytes < 0 { maxBytes = DefaultEvaluationByteLimit }
 	if maxDepth <= 0 { maxDepth = DefaultEvaluationDepthLimit }
 	if maxWork <= 0 { maxWork = DefaultEvaluationWorkLimit }
 	return &EvaluationContext{
 		active: make(map[*Thunk]bool), hostContext: hostContext,
 		maxRows: maxRows, maxBytes: maxBytes, maxWork: maxWork, maxDepth: maxDepth,
+		limitsInitialized:         true,
 		temporalConversionContext: DefaultTemporalConversionContext(),
 	}
 }
@@ -155,8 +161,27 @@ func (c *EvaluationContext) ByteLimit() int64 {
 	if c == nil { return DefaultEvaluationByteLimit }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.maxBytes <= 0 { return DefaultEvaluationByteLimit }
+	return c.byteLimitLocked()
+}
+
+func (c *EvaluationContext) byteLimitLocked() int64 {
+	if c == nil || !c.limitsInitialized { return DefaultEvaluationByteLimit }
 	return c.maxBytes
+}
+
+func (c *EvaluationContext) rowLimitLocked() int64 {
+	if c == nil || !c.limitsInitialized { return DefaultEvaluationRowLimit }
+	return c.maxRows
+}
+
+func (c *EvaluationContext) workLimitLocked() int64 {
+	if c == nil || !c.limitsInitialized { return DefaultEvaluationWorkLimit }
+	return c.maxWork
+}
+
+func (c *EvaluationContext) depthLimitLocked() int {
+	if c == nil || !c.limitsInitialized { return DefaultEvaluationDepthLimit }
+	return c.maxDepth
 }
 
 // BytesConsumed reports the cumulative bytes charged to this evaluation.
@@ -180,10 +205,8 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 	if err := c.HostContext().Err(); err != nil { return err }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	rowLimit := c.maxRows
-	if rowLimit <= 0 { rowLimit = DefaultEvaluationRowLimit }
-	byteLimit := c.maxBytes
-	if byteLimit <= 0 { byteLimit = DefaultEvaluationByteLimit }
+	rowLimit := c.rowLimitLocked()
+	byteLimit := c.byteLimitLocked()
 	if rows > 0 && rows > rowLimit-c.rowsUsed {
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationRowLimit, rowLimit, c.rowsUsed, rows)
 	}
@@ -200,8 +223,7 @@ func (c *EvaluationContext) WorkLimit() int64 {
 	if c == nil { return DefaultEvaluationWorkLimit }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.maxWork <= 0 { return DefaultEvaluationWorkLimit }
-	return c.maxWork
+	return c.workLimitLocked()
 }
 
 // WorkConsumed reports the computational work units reserved by this evaluation.
@@ -224,10 +246,8 @@ func (c *EvaluationContext) consumeWorkAndBytes(work, bytes int64) error {
 	if err := c.HostContext().Err(); err != nil { return err }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	workLimit := c.maxWork
-	if workLimit <= 0 { workLimit = DefaultEvaluationWorkLimit }
-	byteLimit := c.maxBytes
-	if byteLimit <= 0 { byteLimit = DefaultEvaluationByteLimit }
+	workLimit := c.workLimitLocked()
+	byteLimit := c.byteLimitLocked()
 	if work > workLimit-c.workUsed {
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationWorkLimit, workLimit, c.workUsed, work)
 	}
@@ -262,8 +282,7 @@ func (c *EvaluationContext) consumeBytesWithoutCancellation(count int64) error {
 func (c *EvaluationContext) chargeBytes(count int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	limit := c.maxBytes
-	if limit <= 0 { limit = DefaultEvaluationByteLimit }
+	limit := c.byteLimitLocked()
 	if count > limit-c.bytesUsed {
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, limit, c.bytesUsed, count)
 	}
@@ -304,10 +323,7 @@ func (c *EvaluationContext) transferBytesTo(destination *EvaluationContext, coun
 	if count > c.bytesUsed {
 		return fmt.Errorf("source evaluation context byte balance %d is smaller than transfer %d", c.bytesUsed, count)
 	}
-	limit := destination.maxBytes
-	if limit <= 0 {
-		limit = DefaultEvaluationByteLimit
-	}
+	limit := destination.byteLimitLocked()
 	if count > limit-destination.bytesUsed {
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested transfer %d", ErrEvaluationByteLimit, limit, destination.bytesUsed, count)
 	}
@@ -338,8 +354,7 @@ func (c *EvaluationContext) RowLimit() int64 {
 	if c == nil { return DefaultEvaluationRowLimit }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.maxRows <= 0 { return DefaultEvaluationRowLimit }
-	return c.maxRows
+	return c.rowLimitLocked()
 }
 
 // ResourceUsage returns a consistent snapshot of the row and byte budgets consumed.
@@ -370,8 +385,7 @@ func (c *EvaluationContext) consumeRows(count int64) error {
 	if err := c.HostContext().Err(); err != nil { return err }
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	limit := c.maxRows
-	if limit <= 0 { limit = DefaultEvaluationRowLimit }
+	limit := c.rowLimitLocked()
 	if count > limit-c.rowsUsed {
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationRowLimit, limit, c.rowsUsed, count)
 	}
@@ -386,8 +400,7 @@ func (c *EvaluationContext) enterEvaluationDepth() (func(), error) {
 	if c == nil { return func() {}, ErrEvaluationDepthLimit }
 	if err := c.HostContext().Err(); err != nil { return func() {}, err }
 	c.mu.Lock()
-	limit := c.maxDepth
-	if limit <= 0 { limit = DefaultEvaluationDepthLimit }
+	limit := c.depthLimitLocked()
 	if c.depth >= limit { c.mu.Unlock(); return func() {}, fmt.Errorf("%w: limit %d", ErrEvaluationDepthLimit, limit) }
 	c.depth++
 	c.mu.Unlock()
@@ -405,7 +418,7 @@ func (c *EvaluationContext) enterEvaluationDepth() (func(), error) {
 func (c *EvaluationContext) DepthLimit() int {
 	if c == nil { return DefaultEvaluationDepthLimit }
 	c.mu.Lock(); defer c.mu.Unlock()
-	if c.maxDepth <= 0 { return DefaultEvaluationDepthLimit }; return c.maxDepth
+	return c.depthLimitLocked()
 }
 
 // DepthConsumed reports the current nested evaluator frame count.

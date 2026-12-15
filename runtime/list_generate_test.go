@@ -67,9 +67,9 @@ func TestListGenerateDoesNotEvaluateNextUntilAnotherItemIsDemanded(t *testing.T)
 func TestListGenerateRejectsInvalidCallbacksAndConditionResults(t *testing.T) {
 	for _, source := range []string{
 		`List.Generate(1, each true, each _ + 1)`,
-		`List.Generate(()=>1, each 1, each _ + 1)`,
 		`List.Generate(()=>1, each true, each _ + 1, 9)`,
 		`List.Generate(()=>1, each true)`,
+		`List.First(List.Generate(()=>1, each 1, each _ + 1))`,
 	} {
 		t.Run(source, func(t *testing.T) {
 			program, diagnostics := parser.Parse(source)

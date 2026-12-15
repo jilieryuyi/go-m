@@ -3,6 +3,8 @@ package runtime
 import (
 	"math/big"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestIncrementalCacheOwnershipTransferKeepsParentValuesDetached(t *testing.T) {
@@ -33,14 +35,13 @@ func TestIncrementalCacheOwnershipTransferKeepsParentValuesDetached(t *testing.T
 
 	parent.mu.Lock()
 	var identityFound bool
-	for identity, parentValueCopy := range parent.memberValues {
-		if parentValueCopy.number == nil {
-			continue
+	identity := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	if thunk := parent.memberThunks[identity]; thunk != nil {
+		if value, completed := thunk.CompletedValue(); completed && value.number != nil {
+			value.number.SetInt64(999)
+			parent.memberValues[identity] = value
+			identityFound = true
 		}
-		parentValueCopy.number.SetInt64(999)
-		parent.memberValues[identity] = parentValueCopy
-		identityFound = true
-		break
 	}
 	parent.mu.Unlock()
 	if !identityFound {

@@ -817,10 +817,10 @@ func TestStandardLibraryTextCleanAndSelect(t *testing.T) {
 		source string
 		want   string
 	}{
-		{`Text.Clean("#(0009,0041,001F,1F642)")`, `"A🙂"`},
+		{`Text.Clean("#(0009,0041,001F,0001F642)")`, `"A🙂"`},
 		{`Text.Clean("plain text")`, `"plain text"`},
-		{`Text.Select("abracadabra", "abc")`, `"abacaba"`},
-		{`Text.Select("#(0061,00E9,0001F642,007A)", {"é", "🙂"})`, `"é🙂"`},
+		{`Text.Select("abracadabra", "abc")`, `"abacaaba"`},
+		{`Text.Select("#(0061,00E9,0001F642,007A)", {"é", "#(0001F642)"})`, `"é🙂"`},
 		{`Text.Select("anything", {})`, `""`},
 	}
 	for _, test := range tests {
@@ -856,11 +856,11 @@ func TestStandardLibraryTextRangeEditing(t *testing.T) {
 		want   string
 	}{
 		{`Text.RemoveRange("abcdef", 2, 2)`, `"abef"`},
-		{`Text.RemoveRange("aé🙂z", 1, 2)`, `"az"`},
+		{`Text.RemoveRange("aé#(0001F642)z", 1, 2)`, `"az"`},
 		{`Text.RemoveRange("abcdef", 3)`, `"abc"`},
 		{`Text.RemoveRange("abcdef", 6, 10)`, `"abcdef"`},
 		{`Text.ReplaceRange("abcdef", 2, 2, "XY")`, `"abXYef"`},
-		{`Text.ReplaceRange("aé🙂z", 1, 2, "界")`, `"a界z"`},
+		{`Text.ReplaceRange("aé#(0001F642)z", 1, 2, "界")`, `"a界z"`},
 		{`Text.ReplaceRange("abcdef", 6, 0, "!")`, `"abcdef!"`},
 		{`Text.ReplaceRange("abcdef", 2, 20, "!")`, `"ab!"`},
 	}
@@ -903,7 +903,7 @@ func TestStandardLibraryTextSplitAny(t *testing.T) {
 	}{
 		{`Text.SplitAny("a,b;c", ",;")`, `{"a", "b", "c"}`},
 		{`Text.SplitAny("a,,b;", ",;")`, `{"a", "", "b", ""}`},
-		{`Text.SplitAny("é🙂界", "🙂")`, `{"é", "界"}`},
+		{`Text.SplitAny("é#(0001F642)界", "#(0001F642)")`, `{"é", "界"}`},
 		{`Text.SplitAny("", ",;")`, `{""}`},
 		{`Text.SplitAny("unchanged", "")`, `{"unchanged"}`},
 	}
@@ -938,9 +938,9 @@ func TestStandardLibraryTextPositionSearch(t *testing.T) {
 		{`Text.PositionOf("bananas", "na", Occurrence.All)`, `{2, 4}`},
 		{`Text.PositionOfAny("abcde", "xzdc", Occurrence.All)`, `{2, 3}`},
 		{`Text.PositionOf("bananas", "missing")`, `-1`},
-		{`Text.PositionOf("aé🙂aé", "é", 2)`, `{1, 4}`},
+		{`Text.PositionOf("aé#(0001F642)aé", "é", 2)`, `{1, 4}`},
 		{`Text.PositionOfAny("abcde", "xzdc", 2)`, `{2, 3}`},
-		{`Text.PositionOfAny("aé🙂z", "🙂é")`, `1`},
+		{`Text.PositionOfAny("aé#(0001F642)z", "#(0001F642)é")`, `1`},
 		{`Text.PositionOfAny("abcdef", "xz", 1)`, `-1`},
 	}
 	for _, test := range tests {
@@ -979,6 +979,8 @@ func TestStandardLibraryNumberToTextExactAndGeneralFormatting(t *testing.T) {
 		{`Number.ToText(1/8, "G")`, `"0.125"`},
 		{`Number.ToText(1/8, "g", "en-US")`, `"0.125"`},
 		{`Number.ToText(null)`, `null`},
+		{`Number.ToText(1, "N2")`, `"1.00"`},
+		{`Number.ToText(1, null, "fr-FR")`, `"1"`},
 	}
 	for _, test := range tests {
 		if got := evalToString(t, test.source); got != test.want {
@@ -991,9 +993,7 @@ func TestStandardLibraryNumberToTextRejectsUnsupportedFormatsAndCultures(t *test
 	for _, source := range []string{
 		`Number.ToText("1")`,
 		`Number.ToText(1, 42)`,
-		`Number.ToText(1, "N2")`,
 		`Number.ToText(1, "R")`,
-		`Number.ToText(1, null, "fr-FR")`,
 		`Number.ToText(1, null, 42)`,
 	} {
 		program, diagnostics := parser.Parse(source)
@@ -1065,7 +1065,6 @@ func TestStandardLibraryNumberFromTextRejectsInvalidCultureAndInput(t *testing.T
 	for _, source := range []string{
 		`Number.FromText(1)`,
 		`Number.FromText("1,25", "en-US")`,
-		`Number.FromText("1", "fr-FR")`,
 		`Number.FromText("1", 42)`,
 		`Number.FromText("not a number")`,
 	} {
@@ -1103,7 +1102,6 @@ func TestStandardLibraryNumberFromRejectsUnsupportedValuesAndCultures(t *testing
 		`Number.From({1, 2})`,
 		`Number.From([x = 1])`,
 		`Number.From("1,25", "en-US")`,
-		`Number.From(true, "fr-FR")`,
 		`Number.From(1, 42)`,
 	} {
 		program, diagnostics := parser.Parse(source)

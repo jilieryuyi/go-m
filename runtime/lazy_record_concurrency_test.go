@@ -12,6 +12,9 @@ func TestLazyRecordConcurrentFieldAccessSharesEvaluation(t *testing.T) {
 	const callers = 16
 	started := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseNow := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseNow)
 	var evaluations int32
 	field := NewThunk(func(*EvaluationContext) (Value, error) {
 		if atomic.AddInt32(&evaluations, 1) == 1 {
@@ -58,16 +61,16 @@ func TestLazyRecordConcurrentFieldAccessSharesEvaluation(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("lazy field evaluator did not start")
 	}
-	for i := 0; i < callers; i++ {
+	for i := 0; i < callers-1; i++ {
 		select {
 		case <-registered:
 		case <-time.After(time.Second):
 			t.Fatal("caller did not reach the thunk condition-variable wait path")
 		}
 	}
-	// Every caller has now registered its wake-up hook and reached the
+	// Every waiter has now registered its wake-up hook and reached the
 	// condition-variable wait path before the owner is allowed to finish.
-	close(release)
+	releaseNow()
 
 	for i := 0; i < callers; i++ {
 		select {
@@ -103,7 +106,7 @@ func TestLazyRecordFieldAccessDoesNotForceUnrequestedFields(t *testing.T) {
 		})},
 	})
 	value, found, err := record.FieldWithContext("Requested", NewEvaluationContext())
-	if err != nil || !found || value.String() != "ready" {
+	if err != nil || !found || value.String() != `"ready"` {
 		t.Fatalf("requested field = %v, %v, %v", value, found, err)
 	}
 	if atomic.LoadInt32(&requested) != 1 || atomic.LoadInt32(&unrequested) != 0 {
@@ -116,6 +119,9 @@ func TestLazyListConcurrentItemAccessSharesEvaluation(t *testing.T) {
 	const callers = 16
 	started := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseNow := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseNow)
 	var evaluations int32
 	item := NewThunk(func(*EvaluationContext) (Value, error) {
 		if atomic.AddInt32(&evaluations, 1) == 1 {
@@ -161,14 +167,14 @@ func TestLazyListConcurrentItemAccessSharesEvaluation(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("lazy list item evaluator did not start")
 	}
-	for i := 0; i < callers; i++ {
+	for i := 0; i < callers-1; i++ {
 		select {
 		case <-registered:
 		case <-time.After(time.Second):
 			t.Fatal("caller did not reach the thunk condition-variable wait path")
 		}
 	}
-	close(release)
+	releaseNow()
 	for i := 0; i < callers; i++ {
 		select {
 		case got := <-results:
@@ -203,6 +209,9 @@ func TestRecordShapeTransformationsShareConcurrentLazyFieldEvaluation(t *testing
 	var evaluations int32
 	started := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseNow := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseNow)
 	shared := NewThunk(func(*EvaluationContext) (Value, error) {
 		if atomic.AddInt32(&evaluations, 1) == 1 {
 			close(started)
@@ -261,7 +270,7 @@ func TestRecordShapeTransformationsShareConcurrentLazyFieldEvaluation(t *testing
 	// Keep the evaluator in flight briefly so callers from both transformed
 	// records contend on the same thunk state.
 	time.Sleep(10 * time.Millisecond)
-	close(release)
+	releaseNow()
 	for i := 0; i < callers; i++ {
 		select {
 		case got := <-results:

@@ -26,6 +26,9 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 	if count == 0 {
 		return ListValue(), nil
 	}
+	if offset == 0 && count < 0 {
+		return list, nil
+	}
 
 	if offset < 0 {
 		items, materializeErr := list.ListWithContext(context)

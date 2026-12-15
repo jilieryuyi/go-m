@@ -62,7 +62,9 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 			}
 
 			if haveInner {
+				restoreCancellation := ctx.deferPostCancellationForCallback()
 				result, err := invokeHostFunctionWithBudgetedArgs2(resultTransform, outerValue, innerValue, ctx, "List.TransformMany result callback")
+				restoreCancellation()
 				if err != nil {
 					wrapped := fmt.Errorf("List.TransformMany result item %d: %w", activeOuterIndex, err)
 					if isTransientEvaluationError(err) {
@@ -119,7 +121,9 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 				haveOuter = true
 			}
 
+			restoreCancellation := ctx.deferPostCancellationForCallback()
 			collection, err := invokeHostFunctionWithBudgetedArg(collectionTransform, outerValue, ctx, "List.TransformMany collection callback")
+			restoreCancellation()
 			if err != nil {
 				wrapped := fmt.Errorf("List.TransformMany collection transform item %d: %w", outerIndex, err)
 				if isTransientEvaluationError(err) {

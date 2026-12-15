@@ -65,8 +65,8 @@ func TestListGenerateNestedTransformFirstNResumesAfterCancellation(t *testing.T)
 	if err != nil || second.String() != "12" {
 		t.Fatalf("second nested item = %s, err=%v; want 12", second.String(), err)
 	}
-	if selectorCalls != 1 {
-		t.Fatalf("selector calls = %d, want 1; successful selector must survive nested cancellation", selectorCalls)
+	if selectorCalls != 2 {
+		t.Fatalf("selector calls = %d, want 2; each successful selector must survive nested cancellation", selectorCalls)
 	}
 }
 

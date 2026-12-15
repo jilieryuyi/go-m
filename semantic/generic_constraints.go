@@ -13,16 +13,16 @@ import (
 // GenericConstraintEvidence is one side of a failed generic constraint,
 // including its original source and the variable route used during propagation.
 type GenericRelationOrigin struct {
-	ID string
+	ID       string
 	Location SourceSpan
 }
 
 type GenericConstraintPropagationStep struct {
 	From string
-	To string
+	To   string
 	// RelationSub and RelationSuper identify the original Sub <: Super
 	// relation independently of the evidence travel direction.
-	RelationSub string
+	RelationSub   string
 	RelationSuper string
 	// RelationID is stable for the lifetime of the logical Sub <: Super edge.
 	RelationID string
@@ -30,7 +30,7 @@ type GenericConstraintPropagationStep struct {
 	RelationLocation *SourceSpan
 	// RelationLocations contains every distinct declaration span for this logical edge.
 	RelationLocations []SourceSpan
-	RelationOrigins []GenericRelationOrigin
+	RelationOrigins   []GenericRelationOrigin
 	// BoundKind is "lower" or "upper", describing the direction in which
 	// this evidence travelled across the subtype relation.
 	BoundKind string
@@ -40,19 +40,19 @@ type GenericConstraintEvidence struct {
 	Type Type
 	// SourcePath and PropagationPath retain the stable human-readable forms.
 	// The structured slices let tooling inspect origins without reparsing text.
-	SourcePath string
-	SourceSegments []string
-	PropagationPath string
+	SourcePath       string
+	SourceSegments   []string
+	PropagationPath  string
 	PropagationSteps []string
 	PropagationEdges []GenericConstraintPropagationStep
-	BoundKind string
-	Location *SourceSpan
+	BoundKind        string
+	Location         *SourceSpan
 }
 
 // genericConstraintEvidence builds a detached evidence record with both
 // compatibility strings and structured provenance components.
 type genericConstraintRelationKey struct {
-	sub string
+	sub   string
 	super string
 }
 
@@ -105,13 +105,13 @@ func genericConstraintEvidenceWithIndex(typ Type, sourcePath, propagationPath, b
 		edges = append(edges, step)
 	}
 	return GenericConstraintEvidence{
-		Type: cloneType(typ),
-		SourcePath: sourcePath,
-		SourceSegments: splitGenericProvenance(sourcePath, "; "),
-		PropagationPath: propagationPath,
+		Type:             cloneType(typ),
+		SourcePath:       sourcePath,
+		SourceSegments:   splitGenericProvenance(sourcePath, "; "),
+		PropagationPath:  propagationPath,
 		PropagationSteps: steps,
 		PropagationEdges: edges,
-		BoundKind: boundKind,
+		BoundKind:        boundKind,
 	}
 }
 
@@ -133,7 +133,9 @@ func splitGenericProvenance(value, separator string) []string {
 
 // cloneGenericDiagnostics returns fully detached structured generic diagnostics.
 func cloneGenericDiagnostics(items []GenericDiagnostic) []GenericDiagnostic {
-	if len(items) == 0 { return nil }
+	if len(items) == 0 {
+		return nil
+	}
 	result := make([]GenericDiagnostic, len(items))
 	for index, item := range items {
 		result[index] = item
@@ -145,7 +147,9 @@ func cloneGenericDiagnostics(items []GenericDiagnostic) []GenericDiagnostic {
 }
 
 func cloneGenericConstraintEvidence(items []GenericConstraintEvidence) []GenericConstraintEvidence {
-	if len(items) == 0 { return nil }
+	if len(items) == 0 {
+		return nil
+	}
 	result := make([]GenericConstraintEvidence, len(items))
 	for index, item := range items {
 		result[index] = item
@@ -167,14 +171,14 @@ func cloneGenericConstraintEvidence(items []GenericConstraintEvidence) []Generic
 // GenericConstraintError describes a failed pair of generic type constraints.
 // Paths identify the structural positions that contributed the two types.
 type GenericConstraintError struct {
-	Code GenericDiagnosticCode
-	Location *SourceSpan
-	Related []GenericRelatedInformation
-	Evidence []GenericConstraintEvidence
-	Variable string
-	First Type
-	Second Type
-	FirstPath string
+	Code       GenericDiagnosticCode
+	Location   *SourceSpan
+	Related    []GenericRelatedInformation
+	Evidence   []GenericConstraintEvidence
+	Variable   string
+	First      Type
+	Second     Type
+	FirstPath  string
 	SecondPath string
 	Constraint string
 	// MismatchPath identifies the nested structural position where two
@@ -189,17 +193,21 @@ type GenericConstraintError struct {
 // Diagnostic returns the common diagnostic representation. Evidence types
 // are cloned so the returned value does not alias solver-owned type graphs.
 func (e *GenericConstraintError) Diagnostic() GenericDiagnostic {
-	if e == nil { return GenericDiagnostic{} }
+	if e == nil {
+		return GenericDiagnostic{}
+	}
 	evidence := cloneGenericConstraintEvidence(e.Evidence)
 	return GenericDiagnostic{
-		Code:e.Code, Path:e.MismatchPath, Message:e.Error(),
-		Location:cloneSourceSpan(e.Location),
-		Related:cloneRelatedInformation(e.Related), Evidence:evidence,
+		Code: e.Code, Path: e.MismatchPath, Message: e.Error(),
+		Location: cloneSourceSpan(e.Location),
+		Related:  cloneRelatedInformation(e.Related), Evidence: evidence,
 	}
 }
 
 func (e *GenericConstraintError) Error() string {
-	if e == nil { return "generic constraint conflict" }
+	if e == nil {
+		return "generic constraint conflict"
+	}
 	first := fmt.Sprintf("%s (%s)", e.First.String(), e.FirstPath)
 	second := fmt.Sprintf("%s (%s)", e.Second.String(), e.SecondPath)
 	if e.FirstPropagation != "" {
@@ -225,16 +233,16 @@ type GenericConstraintSet struct {
 	// relationIndex provides constant-time lookup for logical endpoint pairs.
 	// It is rebuilt lazily for zero-value or legacy constraint sets.
 	relationIndex map[genericConstraintRelationKey]int
-	lowerSources map[string]map[string]string
-	upperSources map[string]map[string]string
+	lowerSources  map[string]map[string]string
+	upperSources  map[string]map[string]string
 
 	// Relation graph cache is versioned independently from bound evidence.
 	// GenericConstraintSet is not safe for concurrent mutation; callers that
 	// share it across goroutines must synchronize access.
-	relationVersion uint64
+	relationVersion       uint64
 	componentGraphVersion uint64
-	componentGraphCached bool
-	componentGraphCache GenericConstraintComponentGraph
+	componentGraphCached  bool
+	componentGraphCache   GenericConstraintComponentGraph
 	// componentGraphAdjacency mirrors the cached condensation edges for
 	// allocation-free reachability checks during incremental insertions.
 	componentGraphAdjacency [][]int
@@ -262,38 +270,55 @@ type genericVariableBounds struct {
 // GenericTypeRelation states that the subtype variable must be assignable to
 // the supertype variable (Sub <: Super).
 type GenericTypeRelation struct {
-	Sub string
+	Sub   string
 	Super string
 	// ID is deterministic for the logical directed relation, independent of
 	// evidence travel direction and optional source metadata.
-	ID string
+	ID       string
 	Location *SourceSpan
 	// Locations preserves every distinct source declaration of this edge.
 	// Location remains the primary span for source compatibility.
 	Locations []SourceSpan
-	Origins []GenericRelationOrigin
+	Origins   []GenericRelationOrigin
 }
 
-
 func cloneSourceSpans(spans []SourceSpan) []SourceSpan {
-	if len(spans) == 0 { return nil }
+	if len(spans) == 0 {
+		return nil
+	}
 	return append([]SourceSpan(nil), spans...)
 }
 
 func appendGenericSourceSpanUnique(spans []SourceSpan, location SourceSpan) []SourceSpan {
-	for _, existing := range spans { if existing == location { return spans } }
+	for _, existing := range spans {
+		if existing == location {
+			return spans
+		}
+	}
 	return append(spans, location)
 }
 
 func sortGenericSourceSpans(spans []SourceSpan) {
 	sort.Slice(spans, func(i, j int) bool {
 		left, right := spans[i], spans[j]
-		if left.File != right.File { return left.File < right.File }
-		if left.Start != right.Start { return left.Start < right.Start }
-		if left.End != right.End { return left.End < right.End }
-		if left.StartLine != right.StartLine { return left.StartLine < right.StartLine }
-		if left.StartColumn != right.StartColumn { return left.StartColumn < right.StartColumn }
-		if left.EndLine != right.EndLine { return left.EndLine < right.EndLine }
+		if left.File != right.File {
+			return left.File < right.File
+		}
+		if left.Start != right.Start {
+			return left.Start < right.Start
+		}
+		if left.End != right.End {
+			return left.End < right.End
+		}
+		if left.StartLine != right.StartLine {
+			return left.StartLine < right.StartLine
+		}
+		if left.StartColumn != right.StartColumn {
+			return left.StartColumn < right.StartColumn
+		}
+		if left.EndLine != right.EndLine {
+			return left.EndLine < right.EndLine
+		}
 		return left.EndColumn < right.EndColumn
 	})
 }
@@ -305,17 +330,27 @@ func genericRelationOriginID(relationID string, location SourceSpan) string {
 }
 
 func cloneGenericRelationOrigins(origins []GenericRelationOrigin) []GenericRelationOrigin {
-	if len(origins) == 0 { return nil }
+	if len(origins) == 0 {
+		return nil
+	}
 	return append([]GenericRelationOrigin(nil), origins...)
 }
 
 func appendGenericRelationOriginUnique(origins []GenericRelationOrigin, origin GenericRelationOrigin) []GenericRelationOrigin {
-	for _, existing := range origins { if existing.ID == origin.ID { return origins } }
+	for _, existing := range origins {
+		if existing.ID == origin.ID {
+			return origins
+		}
+	}
 	return append(origins, origin)
 }
 
 func canonicalGenericRelationOrigins(relation GenericTypeRelation) []GenericRelationOrigin {
-	origins := cloneGenericRelationOrigins(relation.Origins)
+	if explicit := cloneGenericRelationOrigins(relation.Origins); len(explicit) > 0 {
+		sort.Slice(explicit, func(i, j int) bool { return explicit[i].ID < explicit[j].ID })
+		return explicit
+	}
+	var origins []GenericRelationOrigin
 	for _, location := range canonicalGenericRelationLocations(relation) {
 		origins = appendGenericRelationOriginUnique(origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, location), Location: location})
 	}
@@ -325,7 +360,9 @@ func canonicalGenericRelationOrigins(relation GenericTypeRelation) []GenericRela
 
 func canonicalGenericRelationLocations(relation GenericTypeRelation) []SourceSpan {
 	locations := cloneSourceSpans(relation.Locations)
-	if relation.Location != nil { locations = appendGenericSourceSpanUnique(locations, *relation.Location) }
+	if relation.Location != nil {
+		locations = appendGenericSourceSpanUnique(locations, *relation.Location)
+	}
 	sortGenericSourceSpans(locations)
 	return locations
 }
@@ -342,12 +379,25 @@ func (s *GenericConstraintSet) AddLowerBound(name string, lower Type) error {
 
 // AddLowerBoundAt records the structural origin of a lower-bound constraint.
 func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path string) error {
-	if s == nil { return fmt.Errorf("nil generic constraint set") }
-	if err := validateGenericConstraintName(name); err != nil { return err }
-	if err := ValidateAcyclicType(lower); err != nil { return fmt.Errorf("invalid lower bound for %s: %w", name, err) }
-	if lower.Kind == TypeUnknown { return nil }
-	if lower.Kind == TypeVariable { return fmt.Errorf("lower bound for %q must be concrete, got type variable %q", name, lower.Name) }
-	if s.variables == nil { s.variables = make(map[string]genericVariableBounds) }
+	if s == nil {
+		return fmt.Errorf("nil generic constraint set")
+	}
+	lower = normalizeGenericConstraintType(lower)
+	if err := validateGenericConstraintName(name); err != nil {
+		return err
+	}
+	if err := ValidateAcyclicType(lower); err != nil {
+		return fmt.Errorf("invalid lower bound for %s: %w", name, err)
+	}
+	if lower.Kind == TypeUnknown {
+		return nil
+	}
+	if lower.Kind == TypeVariable {
+		return fmt.Errorf("lower bound for %q must be concrete, got type variable %q", name, lower.Name)
+	}
+	if s.variables == nil {
+		s.variables = make(map[string]genericVariableBounds)
+	}
 	bounds := s.variables[name]
 	previousKey := genericBoundKey(bounds.lower, lower)
 	bounds.lower = appendUniqueGenericTypes(bounds.lower, lower)
@@ -358,8 +408,12 @@ func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path str
 		delete(s.lowerSources[name], previousKey)
 	}
 	if path != "" {
-		if s.lowerSources == nil { s.lowerSources = make(map[string]map[string]string) }
-		if s.lowerSources[name] == nil { s.lowerSources[name] = make(map[string]string) }
+		if s.lowerSources == nil {
+			s.lowerSources = make(map[string]map[string]string)
+		}
+		if s.lowerSources[name] == nil {
+			s.lowerSources[name] = make(map[string]string)
+		}
 		s.lowerSources[name][key] = combineGenericBoundSources(s.lowerSources[name][key], path)
 	}
 	return nil
@@ -372,12 +426,25 @@ func (s *GenericConstraintSet) AddUpperBound(name string, upper Type) error {
 
 // AddUpperBoundAt records the structural origin of an upper-bound constraint.
 func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path string) error {
-	if s == nil { return fmt.Errorf("nil generic constraint set") }
-	if err := validateGenericConstraintName(name); err != nil { return err }
-	if err := ValidateAcyclicType(upper); err != nil { return fmt.Errorf("invalid upper bound for %s: %w", name, err) }
-	if upper.Kind == TypeUnknown { return nil }
-	if upper.Kind == TypeVariable { return fmt.Errorf("upper bound for %q must be concrete, got type variable %q", name, upper.Name) }
-	if s.variables == nil { s.variables = make(map[string]genericVariableBounds) }
+	if s == nil {
+		return fmt.Errorf("nil generic constraint set")
+	}
+	upper = normalizeGenericConstraintType(upper)
+	if err := validateGenericConstraintName(name); err != nil {
+		return err
+	}
+	if err := ValidateAcyclicType(upper); err != nil {
+		return fmt.Errorf("invalid upper bound for %s: %w", name, err)
+	}
+	if upper.Kind == TypeUnknown {
+		return nil
+	}
+	if upper.Kind == TypeVariable {
+		return fmt.Errorf("upper bound for %q must be concrete, got type variable %q", name, upper.Name)
+	}
+	if s.variables == nil {
+		s.variables = make(map[string]genericVariableBounds)
+	}
 	bounds := s.variables[name]
 	previousKey := genericBoundKey(bounds.upper, upper)
 	bounds.upper = appendUniqueGenericTypes(bounds.upper, upper)
@@ -388,8 +455,12 @@ func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path str
 		delete(s.upperSources[name], previousKey)
 	}
 	if path != "" {
-		if s.upperSources == nil { s.upperSources = make(map[string]map[string]string) }
-		if s.upperSources[name] == nil { s.upperSources[name] = make(map[string]string) }
+		if s.upperSources == nil {
+			s.upperSources = make(map[string]map[string]string)
+		}
+		if s.upperSources[name] == nil {
+			s.upperSources[name] = make(map[string]string)
+		}
 		s.upperSources[name][key] = combineGenericBoundSources(s.upperSources[name][key], path)
 	}
 	return nil
@@ -405,10 +476,18 @@ func (s *GenericConstraintSet) AddSubtypeRelation(sub, super string) error {
 // Repeated endpoint pairs retain one logical edge; a later located declaration
 // enriches an earlier unlocated edge without changing its stable identity.
 func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location *SourceSpan) error {
-	if s == nil { return fmt.Errorf("nil generic constraint set") }
-	if err := validateGenericConstraintName(sub); err != nil { return err }
-	if err := validateGenericConstraintName(super); err != nil { return err }
-	if sub == super { return nil }
+	if s == nil {
+		return fmt.Errorf("nil generic constraint set")
+	}
+	if err := validateGenericConstraintName(sub); err != nil {
+		return err
+	}
+	if err := validateGenericConstraintName(super); err != nil {
+		return err
+	}
+	if sub == super {
+		return nil
+	}
 	id := genericConstraintRelationID(sub, super)
 	if s.relationIndex == nil {
 		s.relationIndex = make(map[genericConstraintRelationKey]int, len(s.relations))
@@ -418,11 +497,13 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 	}
 	if index, exists := s.relationIndex[genericConstraintRelationKey{sub: sub, super: super}]; exists {
 		relation := &s.relations[index]
-			if location != nil {
+		if location != nil {
 			before := len(relation.Locations)
 			relation.Locations = appendGenericSourceSpanUnique(relation.Locations, *location)
 			relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, *location), Location: *location})
-			if relation.Location == nil { relation.Location = cloneSourceSpan(location) }
+			if relation.Location == nil {
+				relation.Location = cloneSourceSpan(location)
+			}
 			if len(relation.Locations) != before {
 				sortGenericSourceSpans(relation.Locations)
 				s.relationVersion++
@@ -432,10 +513,17 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 		return nil
 	}
 	locations := []SourceSpan(nil)
-	if location != nil { locations = []SourceSpan{*cloneSourceSpan(location)} }
+	if location != nil {
+		locations = []SourceSpan{*cloneSourceSpan(location)}
+	}
 	s.relations = append(s.relations, GenericTypeRelation{
 		Sub: sub, Super: super, ID: id, Location: cloneSourceSpan(location), Locations: locations,
-		Origins: func() []GenericRelationOrigin { if location == nil { return nil }; return []GenericRelationOrigin{{ID: genericRelationOriginID(id, *location), Location: *location}} }(),
+		Origins: func() []GenericRelationOrigin {
+			if location == nil {
+				return nil
+			}
+			return []GenericRelationOrigin{{ID: genericRelationOriginID(id, *location), Location: *location}}
+		}(),
 	})
 	s.relationIndex[genericConstraintRelationKey{sub: sub, super: super}] = len(s.relations) - 1
 	s.relationVersion++
@@ -445,7 +533,7 @@ func (s *GenericConstraintSet) AddSubtypeRelationAt(sub, super string, location 
 
 // GenericSubtypeRelationKey identifies one logical directed subtype edge.
 type GenericSubtypeRelationKey struct {
-	Sub string
+	Sub   string
 	Super string
 }
 
@@ -519,7 +607,9 @@ func (s *GenericConstraintSet) updateCachedComponentGraphForRemovedRelation(sub,
 // RemoveSubtypeRelation removes the complete logical Sub <: Super edge,
 // including every declaration origin. It returns false when the edge is absent.
 func (s *GenericConstraintSet) RemoveSubtypeRelation(sub, super string) bool {
-	if s == nil { return false }
+	if s == nil {
+		return false
+	}
 	key := genericConstraintRelationKey{sub: sub, super: super}
 	if s.relationIndex == nil {
 		s.relationIndex = make(map[genericConstraintRelationKey]int, len(s.relations))
@@ -552,18 +642,30 @@ func (s *GenericConstraintSet) RemoveSubtypeRelation(sub, super string) bool {
 // attached to an existing logical relation. An empty locations slice clears
 // provenance but deliberately keeps the semantic edge.
 func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, locations []SourceSpan) error {
-	if s == nil { return fmt.Errorf("nil generic constraint set") }
-	if err := validateGenericConstraintName(sub); err != nil { return err }
-	if err := validateGenericConstraintName(super); err != nil { return err }
-	if sub == super { return nil }
+	if s == nil {
+		return fmt.Errorf("nil generic constraint set")
+	}
+	if err := validateGenericConstraintName(sub); err != nil {
+		return err
+	}
+	if err := validateGenericConstraintName(super); err != nil {
+		return err
+	}
+	if sub == super {
+		return nil
+	}
 	staged := s.Clone()
 	found, changed := false, false
 	requested := make([]SourceSpan, 0, len(locations))
-	for _, location := range locations { requested = appendGenericSourceSpanUnique(requested, location) }
+	for _, location := range locations {
+		requested = appendGenericSourceSpanUnique(requested, location)
+	}
 	sortGenericSourceSpans(requested)
 	for index := range staged.relations {
 		relation := &staged.relations[index]
-		if relation.Sub != sub || relation.Super != super { continue }
+		if relation.Sub != sub || relation.Super != super {
+			continue
+		}
 		found = true
 		current := canonicalGenericRelationLocations(*relation)
 		if len(current) == len(requested) {
@@ -595,7 +697,9 @@ func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, 
 		}
 		break
 	}
-	if !found { return fmt.Errorf("generic subtype relation %q <: %q does not exist", sub, super) }
+	if !found {
+		return fmt.Errorf("generic subtype relation %q <: %q does not exist", sub, super)
+	}
 	if changed {
 		staged.relationVersion++
 		staged.advanceCachedComponentGraphVersion()
@@ -609,17 +713,27 @@ func (s *GenericConstraintSet) ReplaceSubtypeRelationOrigins(sub, super string, 
 // Removals are applied first, so an edge may be removed and re-added with new
 // provenance in the same update.
 func (s *GenericConstraintSet) UpdateSubtypeRelations(remove []GenericSubtypeRelationKey, add []GenericTypeRelation) error {
-	if s == nil { return fmt.Errorf("nil generic constraint set") }
+	if s == nil {
+		return fmt.Errorf("nil generic constraint set")
+	}
 	staged := s.Clone()
 	for _, key := range remove {
-		if err := validateGenericConstraintName(key.Sub); err != nil { return err }
-		if err := validateGenericConstraintName(key.Super); err != nil { return err }
+		if err := validateGenericConstraintName(key.Sub); err != nil {
+			return err
+		}
+		if err := validateGenericConstraintName(key.Super); err != nil {
+			return err
+		}
 		staged.RemoveSubtypeRelation(key.Sub, key.Super)
 	}
 	for _, relation := range add {
-		if err := staged.AddSubtypeRelation(relation.Sub, relation.Super); err != nil { return err }
+		if err := staged.AddSubtypeRelation(relation.Sub, relation.Super); err != nil {
+			return err
+		}
 		for _, location := range canonicalGenericRelationLocations(relation) {
-			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
+			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil {
+				return err
+			}
 		}
 	}
 	// Like Merge, this transaction works on an isolated clone whose graph
@@ -637,27 +751,38 @@ func (s *GenericConstraintSet) UpdateSubtypeRelations(remove []GenericSubtypeRel
 // the logical edge and its other declarations. It returns false when the edge
 // or origin ID does not exist.
 func (s *GenericConstraintSet) RemoveSubtypeRelationOrigin(originID string) bool {
-	if s == nil || originID == "" { return false }
+	if s == nil || originID == "" {
+		return false
+	}
 	for index := range s.relations {
 		relation := &s.relations[index]
 		origins := canonicalGenericRelationOrigins(*relation)
 		for _, origin := range origins {
-			if origin.ID != originID { continue }
-				locations := make([]SourceSpan, 0, len(relation.Locations))
-				for _, location := range canonicalGenericRelationLocations(*relation) {
-					if genericRelationOriginID(relation.ID, location) != originID { locations = append(locations, location) }
-				}
-				relation.Locations = locations
-				relation.Origins = nil
-				for _, location := range locations {
-					relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, location), Location: location})
-				}
-				if len(locations) == 0 { relation.Location = nil } else { primary := locations[0]; relation.Location = &primary }
-				s.relationVersion++
-				s.advanceCachedComponentGraphVersion()
-				return true
+			if origin.ID != originID {
+				continue
 			}
+			locations := make([]SourceSpan, 0, len(relation.Locations))
+			for _, location := range canonicalGenericRelationLocations(*relation) {
+				if genericRelationOriginID(relation.ID, location) != originID {
+					locations = append(locations, location)
+				}
+			}
+			relation.Locations = locations
+			relation.Origins = nil
+			for _, location := range locations {
+				relation.Origins = appendGenericRelationOriginUnique(relation.Origins, GenericRelationOrigin{ID: genericRelationOriginID(relation.ID, location), Location: location})
+			}
+			if len(locations) == 0 {
+				relation.Location = nil
+			} else {
+				primary := locations[0]
+				relation.Location = &primary
+			}
+			s.relationVersion++
+			s.advanceCachedComponentGraphVersion()
+			return true
 		}
+	}
 	return false
 }
 
@@ -708,9 +833,13 @@ func (s *GenericConstraintSet) Merge(other *GenericConstraintSet) error {
 		}
 	}
 	for _, relation := range other.relations {
-		if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil { return err }
+		if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, relation.Location); err != nil {
+			return err
+		}
 		for _, location := range relation.Locations {
-			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil { return err }
+			if err := staged.AddSubtypeRelationAt(relation.Sub, relation.Super, &location); err != nil {
+				return err
+			}
 		}
 	}
 	// Clone intentionally starts with an empty component-graph cache. Avoid
@@ -737,7 +866,9 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		s = &GenericConstraintSet{}
 	}
 	names := make([]string, 0, len(s.variables))
-	for name := range s.variables { names = append(names, name) }
+	for name := range s.variables {
+		names = append(names, name)
+	}
 	sort.Strings(names)
 	write("variables")
 	writeFingerprintUint(hash, uint64(len(names)))
@@ -763,7 +894,9 @@ func (s *GenericConstraintSet) Fingerprint() string {
 	if !genericConstraintRelationsSorted(relations) {
 		relations = append([]GenericTypeRelation(nil), relations...)
 		sort.Slice(relations, func(i, j int) bool {
-			if relations[i].Sub != relations[j].Sub { return relations[i].Sub < relations[j].Sub }
+			if relations[i].Sub != relations[j].Sub {
+				return relations[i].Sub < relations[j].Sub
+			}
 			return relations[i].Super < relations[j].Super
 		})
 	}
@@ -775,7 +908,9 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		write(relation.ID)
 		origins := canonicalGenericRelationOrigins(relation)
 		writeFingerprintUint(hash, uint64(len(origins)))
-		for _, origin := range origins { write(origin.ID) }
+		for _, origin := range origins {
+			write(origin.ID)
+		}
 		locations := canonicalGenericRelationLocations(relation)
 		writeFingerprintUint(hash, uint64(len(locations)))
 		for _, location := range locations {
@@ -841,60 +976,63 @@ func canonicalGenericFingerprintBounds(bounds []Type, sources map[string]string)
 	return result
 }
 
-
 // GenericInferenceCacheStats is a consistent snapshot of inference-cache
 // activity. Coalesced counts callers that joined an existing solve; SolveCalls
 // counts leader callbacks, and SolveErrors counts callback errors and panics.
 type GenericInferenceCacheStats struct {
-	Hits uint64
-	Misses uint64
-	Evictions uint64
-	Coalesced uint64
-	SolveCalls uint64
+	Hits        uint64
+	Misses      uint64
+	Evictions   uint64
+	Coalesced   uint64
+	SolveCalls  uint64
 	SolveErrors uint64
-	Entries int
-	Capacity int
+	Entries     int
+	Capacity    int
 }
 
 type genericInferenceFlight struct {
-	done chan struct{}
-	waiters int
+	done        chan struct{}
+	waiters     int
 	invalidated bool
-	result map[string]Type
-	err error
+	result      map[string]Type
+	err         error
 }
 
 // GenericInferenceCache stores successful generic substitutions by constraint fingerprint.
 // Its methods are safe for concurrent use; constraint sets should not be mutated
 // concurrently with a cache operation. Entries use FIFO eviction.
 type GenericInferenceCache struct {
-	mu sync.Mutex
-	entries map[string]map[string]Type
-	flights map[string]*genericInferenceFlight
-	order []string
-	orderHead int
+	mu              sync.Mutex
+	entries         map[string]map[string]Type
+	flights         map[string]*genericInferenceFlight
+	order           []string
+	orderHead       int
 	orderTombstones int
-	orderIndex map[string]int
-	capacity int
-	hits uint64
-	misses uint64
-	evictions uint64
-	coalesced uint64
-	solveCalls uint64
-	solveErrors uint64
+	orderIndex      map[string]int
+	capacity        int
+	hits            uint64
+	misses          uint64
+	evictions       uint64
+	coalesced       uint64
+	solveCalls      uint64
+	solveErrors     uint64
 }
 
 // NewGenericInferenceCache creates an empty cache. The default capacity is 256;
 // an optional positive argument overrides it. Non-positive values use the default.
 func NewGenericInferenceCache(maxEntries ...int) *GenericInferenceCache {
 	capacity := 256
-	if len(maxEntries) > 0 && maxEntries[0] > 0 { capacity = maxEntries[0] }
+	if len(maxEntries) > 0 && maxEntries[0] > 0 {
+		capacity = maxEntries[0]
+	}
 	return &GenericInferenceCache{entries: make(map[string]map[string]Type), flights: make(map[string]*genericInferenceFlight), orderIndex: make(map[string]int), capacity: capacity}
 }
 
 // Get returns a detached cached substitution when the constraint fingerprint exists.
 func (c *GenericInferenceCache) Get(constraints *GenericConstraintSet) (map[string]Type, bool) {
-	if c == nil { return nil, false }
+	if c == nil {
+		return nil, false
+	}
 	return c.getFingerprint(constraints.Fingerprint())
 }
 
@@ -916,7 +1054,9 @@ func (c *GenericInferenceCache) getFingerprint(key string) (map[string]Type, boo
 // Store records a detached substitution and evicts the oldest entry when full.
 // It supersedes and invalidates any active solve for the same fingerprint.
 func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substitution map[string]Type) {
-	if c == nil { return }
+	if c == nil {
+		return
+	}
 	key := constraints.Fingerprint()
 	value := cloneGenericSubstitution(substitution)
 	c.mu.Lock()
@@ -933,7 +1073,9 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 // active solve for the same fingerprint. Existing waiters still receive that
 // solve's result, but it cannot repopulate the cache.
 func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
-	if c == nil { return }
+	if c == nil {
+		return
+	}
 	key := constraints.Fingerprint()
 	c.mu.Lock()
 	delete(c.entries, key)
@@ -948,21 +1090,27 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 // Clear removes all entries and invalidates active solves while retaining
 // cumulative activity counters. Existing waiters still receive their result.
 func (c *GenericInferenceCache) Clear() {
-	if c == nil { return }
+	if c == nil {
+		return
+	}
 	c.mu.Lock()
 	c.entries = make(map[string]map[string]Type)
 	c.order = nil
 	c.orderHead = 0
 	c.orderTombstones = 0
 	c.orderIndex = make(map[string]int)
-	for _, flight := range c.flights { flight.invalidated = true }
+	for _, flight := range c.flights {
+		flight.invalidated = true
+	}
 	c.flights = make(map[string]*genericInferenceFlight)
 	c.mu.Unlock()
 }
 
 // Len returns the number of cached inference results.
 func (c *GenericInferenceCache) Len() int {
-	if c == nil { return 0 }
+	if c == nil {
+		return 0
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return len(c.entries)
@@ -970,7 +1118,9 @@ func (c *GenericInferenceCache) Len() int {
 
 // Stats returns a consistent snapshot of cache counters and current occupancy.
 func (c *GenericInferenceCache) Stats() GenericInferenceCacheStats {
-	if c == nil { return GenericInferenceCacheStats{} }
+	if c == nil {
+		return GenericInferenceCacheStats{}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return GenericInferenceCacheStats{
@@ -981,9 +1131,13 @@ func (c *GenericInferenceCache) Stats() GenericInferenceCacheStats {
 }
 
 func cloneGenericSubstitution(source map[string]Type) map[string]Type {
-	if source == nil { return nil }
+	if source == nil {
+		return nil
+	}
 	result := make(map[string]Type, len(source))
-	for name, typ := range source { result[name] = cloneTypeGraph(typ) }
+	for name, typ := range source {
+		result[name] = cloneTypeGraph(typ)
+	}
 	return result
 }
 
@@ -992,7 +1146,9 @@ func cloneGenericSubstitution(source map[string]Type) map[string]Type {
 // bound. Variables with only upper bounds remain unresolved and are omitted.
 func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	result := make(map[string]Type)
-	if s == nil { return result, nil }
+	if s == nil {
+		return result, nil
+	}
 
 	bounds := make(map[string]genericVariableBounds, len(s.variables))
 	for name, current := range s.variables {
@@ -1005,8 +1161,12 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		bounds[name] = genericVariableBounds{lower: lower, upper: upper}
 	}
 	for _, relation := range s.relations {
-		if _, ok := bounds[relation.Sub]; !ok { bounds[relation.Sub] = genericVariableBounds{} }
-		if _, ok := bounds[relation.Super]; !ok { bounds[relation.Super] = genericVariableBounds{} }
+		if _, ok := bounds[relation.Sub]; !ok {
+			bounds[relation.Sub] = genericVariableBounds{}
+		}
+		if _, ok := bounds[relation.Super]; !ok {
+			bounds[relation.Super] = genericVariableBounds{}
+		}
 	}
 
 	// Keep provenance alongside the detached working bounds. A bound can travel
@@ -1023,7 +1183,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	lowerRoutes := initialGenericConstraintRoutes(bounds, false, lowerIndexes)
 	upperRoutes := initialGenericConstraintRoutes(bounds, true, upperIndexes)
 	ensureSource := func(sources map[string]map[string]string, name string) map[string]string {
-		if sources[name] == nil { sources[name] = make(map[string]string) }
+		if sources[name] == nil {
+			sources[name] = make(map[string]string)
+		}
 		return sources[name]
 	}
 	// Convert subtype relations into directed propagation arcs. Lower bounds
@@ -1033,7 +1195,7 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	type propagationArc struct {
 		source string
 		target string
-		upper bool
+		upper  bool
 	}
 	arcs := make([]propagationArc, 0, len(s.relations)*2)
 	for _, relation := range s.relations {
@@ -1055,10 +1217,16 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	// Component members and graph edges are deterministic. Sort arcs once so
 	// incoming cross-component edges and local queues have stable order.
 	sort.Slice(arcs, func(i, j int) bool {
-		if arcs[i].upper != arcs[j].upper { return !arcs[i].upper }
+		if arcs[i].upper != arcs[j].upper {
+			return !arcs[i].upper
+		}
 		leftSourceComponent, rightSourceComponent := componentOf[arcs[i].source], componentOf[arcs[j].source]
-		if leftSourceComponent != rightSourceComponent { return leftSourceComponent < rightSourceComponent }
-		if arcs[i].source != arcs[j].source { return arcs[i].source < arcs[j].source }
+		if leftSourceComponent != rightSourceComponent {
+			return leftSourceComponent < rightSourceComponent
+		}
+		if arcs[i].source != arcs[j].source {
+			return arcs[i].source < arcs[j].source
+		}
 		return arcs[i].target < arcs[j].target
 	})
 	nodeIndex := make(map[string]int, len(bounds))
@@ -1153,31 +1321,49 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		source := bounds[arc.source]
 		target := bounds[arc.target]
 		sourceMap, targetMap := lowerSources, lowerSources
-		if arc.upper { sourceMap, targetMap = upperSources, upperSources }
+		if arc.upper {
+			sourceMap, targetMap = upperSources, upperSources
+		}
 		sourceOrigins := sourceMap[arc.source]
-		if sourceOrigins == nil { sourceOrigins = map[string]string{} }
+		if sourceOrigins == nil {
+			sourceOrigins = map[string]string{}
+		}
 		targetOrigins := ensureSource(targetMap, arc.target)
 		sourceRoutes, targetRoutes := lowerRoutes, lowerRoutes
-		if arc.upper { sourceRoutes, targetRoutes = upperRoutes, upperRoutes }
-		if targetRoutes[arc.target] == nil { targetRoutes[arc.target] = make(map[string]string) }
+		if arc.upper {
+			sourceRoutes, targetRoutes = upperRoutes, upperRoutes
+		}
+		if targetRoutes[arc.target] == nil {
+			targetRoutes[arc.target] = make(map[string]string)
+		}
 		changed := false
 		values := source.lower
-		if arc.upper { values = source.upper }
+		if arc.upper {
+			values = source.upper
+		}
 		for _, bound := range values {
 			targetIndex := lowerIndexes[arc.target]
-			if arc.upper { targetIndex = upperIndexes[arc.target] }
+			if arc.upper {
+				targetIndex = upperIndexes[arc.target]
+			}
 			oldTargetKey := targetIndex.key(bound)
 			var next []Type
 			var added bool
 			if arc.upper {
 				next, added = appendUniqueGenericTypeIndexed(target.upper, bound, targetIndex)
-				if added { target.upper = next }
+				if added {
+					target.upper = next
+				}
 			} else {
 				next, added = appendUniqueGenericTypeIndexed(target.lower, bound, targetIndex)
-				if added { target.lower = next }
+				if added {
+					target.lower = next
+				}
 			}
 			targetKey := targetIndex.key(bound)
-			if added { changed = true }
+			if added {
+				changed = true
+			}
 			if oldTargetKey != targetKey {
 				targetOrigins[targetKey] = combineGenericBoundSources(targetOrigins[targetKey], targetOrigins[oldTargetKey])
 				delete(targetOrigins, oldTargetKey)
@@ -1189,22 +1375,33 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				}
 				changed = true
 			}
+			// Preserve previous propagation provenance when a direct bound at
+			// the target already explains the same propagated evidence.
 			sourceIndex := lowerIndexes[arc.source]
-			if arc.upper { sourceIndex = upperIndexes[arc.source] }
+			if arc.upper {
+				sourceIndex = upperIndexes[arc.source]
+			}
 			sourceKey := sourceIndex.key(bound)
 			if merged := combineGenericBoundSources(targetOrigins[targetKey], sourceOrigins[sourceKey]); merged != targetOrigins[targetKey] {
 				targetOrigins[targetKey] = merged
 				changed = true
 			}
 			route := sourceRoutes[arc.source][sourceKey]
-			if route == "" { route = arc.source }
+			if route == "" {
+				route = arc.source
+			}
 			route += " -> " + arc.target
-			if betterGenericConstraintRoute(route, targetRoutes[arc.target][targetKey]) {
-				targetRoutes[arc.target][targetKey] = route
-				changed = true
+			currentRoute := targetRoutes[arc.target][targetKey]
+			if currentRoute == "" || betterGenericConstraintRoute(route, currentRoute) {
+				if route != currentRoute {
+					targetRoutes[arc.target][targetKey] = route
+					changed = true
+				}
 			}
 		}
-		if changed { bounds[arc.target] = target }
+		if changed {
+			bounds[arc.target] = target
+		}
 		return changed
 	}
 
@@ -1254,7 +1451,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				queue = make([]int, 0, activeArcCount)
 			}
 			enqueue := func(arcIndex int) {
-				if queued[arcIndex] { return }
+				if queued[arcIndex] {
+					return
+				}
 				arc := arcs[arcIndex]
 				if arc.upper != upper || componentOf[arc.source] != componentIndex || componentOf[arc.target] != componentIndex {
 					return
@@ -1266,13 +1465,19 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				arc := arcs[arcIndex]
 				source := bounds[arc.source]
 				hasEvidence := len(source.lower) != 0
-				if upper { hasEvidence = len(source.upper) != 0 }
-				if hasEvidence { enqueue(arcIndex) }
+				if upper {
+					hasEvidence = len(source.upper) != 0
+				}
+				if hasEvidence {
+					enqueue(arcIndex)
+				}
 			}
 			for cursor := 0; cursor < len(queue); cursor++ {
 				arcIndex := queue[cursor]
 				queued[arcIndex] = false
-				if !applyArc(arcIndex) { continue }
+				if !applyArc(arcIndex) {
+					continue
+				}
 				targetName := arcs[arcIndex].target
 				node := nodeIndex[targetName]
 				for _, nextArc := range internalOutgoingArcs[internalOutgoingOffsets[node]:internalOutgoingOffsets[node+1]] {
@@ -1289,11 +1494,15 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 	}
 
 	names := make([]string, 0, len(bounds))
-	for name := range bounds { names = append(names, name) }
+	for name := range bounds {
+		names = append(names, name)
+	}
 	sort.Strings(names)
 	for _, name := range names {
 		current := bounds[name]
-		if len(current.lower) == 0 { continue }
+		if len(current.lower) == 0 {
+			continue
+		}
 		candidate := cloneType(current.lower[0])
 		candidateSource := genericBoundSource(lowerSources, name, candidate)
 		candidateRoute := genericConstraintRoute(lowerRoutes, name, candidate)
@@ -1307,9 +1516,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					Variable: name, First: cloneType(candidate), Second: cloneType(evidence),
 					FirstPath: candidateSource, SecondPath: evidenceSource,
 					FirstPropagation: candidateRoute, SecondPropagation: evidenceRoute,
-					Constraint: "has incompatible lower bounds",
+					Constraint:   "has incompatible lower bounds",
 					MismatchPath: genericConstraintMismatchPath(candidate, evidence),
-					Code: GenericDiagnosticBoundViolation,
+					Code:         GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
 						genericConstraintEvidenceWithIndex(candidate, candidateSource, candidateRoute, "lower", relationIndex),
 						genericConstraintEvidenceWithIndex(evidence, evidenceSource, evidenceRoute, "lower", relationIndex),
@@ -1327,9 +1536,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					Variable: name, First: cloneType(candidate), Second: cloneType(upper),
 					FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper),
 					FirstPropagation: candidateRoute, SecondPropagation: genericConstraintRoute(upperRoutes, name, upper),
-					Constraint: "lower bound is not assignable to upper bound",
+					Constraint:   "lower bound is not assignable to upper bound",
 					MismatchPath: genericConstraintMismatchPath(candidate, upper),
-					Code: GenericDiagnosticBoundViolation,
+					Code:         GenericDiagnosticBoundViolation,
 					Evidence: []GenericConstraintEvidence{
 						genericConstraintEvidenceWithIndex(candidate, candidateSource, candidateRoute, "lower", relationIndex),
 						genericConstraintEvidenceWithIndex(upper, genericBoundSource(upperSources, name, upper), genericConstraintRoute(upperRoutes, name, upper), "upper", relationIndex),
@@ -1348,8 +1557,12 @@ func initialGenericConstraintRoutes(bounds map[string]genericVariableBounds, upp
 	routes := make(map[string]map[string]string, len(bounds))
 	for name, current := range bounds {
 		values := current.lower
-		if upper { values = current.upper }
-		if len(values) == 0 { continue }
+		if upper {
+			values = current.upper
+		}
+		if len(values) == 0 {
+			continue
+		}
 		routes[name] = make(map[string]string, len(values))
 		index := indexes[name]
 		for _, bound := range values {
@@ -1369,10 +1582,14 @@ func genericConstraintRoute(routes map[string]map[string]string, name string, ty
 // betterGenericConstraintRoute prefers fewer graph hops, then lexical order.
 // This makes explanations stable and prevents cycles from growing routes.
 func betterGenericConstraintRoute(candidate, current string) bool {
-	if current == "" { return candidate != "" }
+	if current == "" {
+		return candidate != ""
+	}
 	candidateHops := strings.Count(candidate, " -> ")
 	currentHops := strings.Count(current, " -> ")
-	if candidateHops != currentHops { return candidateHops < currentHops }
+	if candidateHops != currentHops {
+		return candidateHops < currentHops
+	}
 	return candidate < current
 }
 
@@ -1380,15 +1597,21 @@ func cloneGenericConstraintSources(source map[string]map[string]string) map[stri
 	result := make(map[string]map[string]string, len(source))
 	for name, entries := range source {
 		copyEntries := make(map[string]string, len(entries))
-		for key, path := range entries { copyEntries[key] = path }
+		for key, path := range entries {
+			copyEntries[key] = path
+		}
 		result[name] = copyEntries
 	}
 	return result
 }
 
 func genericBoundSource(sources map[string]map[string]string, name string, typ Type) string {
-	if sources == nil || sources[name] == nil { return "unspecified" }
-	if path := sources[name][typ.String()]; path != "" { return path }
+	if sources == nil || sources[name] == nil {
+		return "unspecified"
+	}
+	if path := sources[name][typ.String()]; path != "" {
+		return path
+	}
 	return "unspecified"
 }
 
@@ -1406,13 +1629,13 @@ func genericBoundKey(bounds []Type, candidate Type) string {
 // one variable during a single Solve call. It is deliberately solve-local:
 // callers may mutate constraint sets between solves without invalidation logic.
 type genericBoundIndex struct {
-	keys map[string]string
+	keys      map[string]string
 	positions map[string]int
 }
 
 func newGenericBoundIndex(bounds []Type) *genericBoundIndex {
 	index := &genericBoundIndex{
-		keys: make(map[string]string, len(bounds)),
+		keys:      make(map[string]string, len(bounds)),
 		positions: make(map[string]int, len(bounds)),
 	}
 	for position, bound := range bounds {
@@ -1469,14 +1692,20 @@ func appendUniqueGenericTypeIndexed(source []Type, candidate Type, index *generi
 }
 
 func validateGenericConstraintName(name string) error {
-	if strings.TrimSpace(name) == "" { return fmt.Errorf("generic variable name cannot be empty") }
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("generic variable name cannot be empty")
+	}
 	return nil
 }
 
 func cloneTypeSlice(source []Type) []Type {
-	if source == nil { return nil }
+	if source == nil {
+		return nil
+	}
 	result := make([]Type, len(source))
-	for index, typ := range source { result[index] = cloneType(typ) }
+	for index, typ := range source {
+		result[index] = cloneType(typ)
+	}
 	return result
 }
 
@@ -1487,6 +1716,9 @@ func genericConstraintTypeLess(left, right Type) bool {
 	leftEncoding := encodeTypeFingerprint(left)
 	rightEncoding := encodeTypeFingerprint(right)
 	if comparison := bytes.Compare(leftEncoding, rightEncoding); comparison != 0 {
+		if left.Kind == TypePrimitive && right.Kind == TypePrimitive && left.Name != right.Name {
+			return left.Name < right.Name
+		}
 		return comparison < 0
 	}
 	return left.String() < right.String()
@@ -1500,7 +1732,9 @@ func appendUniqueGenericTypes(source []Type, candidate Type) []Type {
 func appendUniqueGenericType(source []Type, candidate Type) ([]Type, bool) {
 	encoding := encodeTypeFingerprint(candidate)
 	for index, existing := range source {
-		if !bytes.Equal(encodeTypeFingerprint(existing), encoding) { continue }
+		if !bytes.Equal(encodeTypeFingerprint(existing), encoding) {
+			continue
+		}
 		// Keep one deterministic display representative for structurally
 		// equivalent types, independent of which spelling arrived first.
 		if candidate.String() < existing.String() {
@@ -1513,13 +1747,12 @@ func appendUniqueGenericType(source []Type, candidate Type) ([]Type, bool) {
 	return append(source, cloneType(candidate)), true
 }
 
-
 // genericConstraintPolarity describes which side of a subtype relation a
 // concrete type occupies when it is compared with a generic variable.
 type genericConstraintPolarity int
 
 const (
-	genericCovariant genericConstraintPolarity = 1
+	genericCovariant     genericConstraintPolarity = 1
 	genericContravariant genericConstraintPolarity = -1
 )
 
@@ -1538,7 +1771,9 @@ func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraint
 	// subtype relations into a constraint set that the caller may reuse.
 	staged := cloneGenericConstraintSet(constraints)
 	for index := range pattern.Parameters {
-		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
+		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
+			return false
+		}
 		if !collectGenericBoundsAtPolarity(effectiveFunctionParameterType(pattern.Parameters[index]), effectiveFunctionParameterType(actual.Parameters[index]), genericCovariant, staged, "parameter."+pattern.Parameters[index].Name) {
 			return false
 		}
@@ -1561,7 +1796,9 @@ func (s *GenericConstraintSet) Clone() *GenericConstraintSet {
 
 func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintSet {
 	clone := NewGenericConstraintSet()
-	if source == nil { return clone }
+	if source == nil {
+		return clone
+	}
 	for name, bounds := range source.variables {
 		clone.variables[name] = genericVariableBounds{
 			lower: cloneTypeSlice(bounds.lower),
@@ -1584,7 +1821,9 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 		output := make(map[string]map[string]string, len(input))
 		for name, entries := range input {
 			copyEntries := make(map[string]string, len(entries))
-			for key, value := range entries { copyEntries[key] = value }
+			for key, value := range entries {
+				copyEntries[key] = value
+			}
 			output[name] = copyEntries
 		}
 		return output
@@ -1594,16 +1833,19 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 	return clone
 }
 
-
 // SolveCached returns the inferred substitution, reusing a successful result
 // from cache when available. Failed solves are never cached. A nil cache falls
 // back to the ordinary Solve path.
 func (s *GenericConstraintSet) SolveCached(cache *GenericInferenceCache) (map[string]Type, error) {
-	if cache == nil { return s.Solve() }
+	if cache == nil {
+		return s.Solve()
+	}
 	key := s.Fingerprint()
 	return cache.solveCoalesced(key, func() (map[string]Type, error) {
 		result, err := s.Solve()
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		return result, nil
 	})
 }
@@ -1625,7 +1867,9 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 	// deliberately comes here directly, avoiding a separate miss lookup and
 	// the second lock acquisition that used to close the lookup-to-flight race.
 	c.misses++
-	if c.flights == nil { c.flights = make(map[string]*genericInferenceFlight) }
+	if c.flights == nil {
+		c.flights = make(map[string]*genericInferenceFlight)
+	}
 	if flight, ok := c.flights[key]; ok {
 		flight.waiters++
 		c.coalesced++
@@ -1642,27 +1886,37 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 	// waiters, clean up the flight, then preserve the leader's panic semantics.
 	panicking := true
 	defer func() {
-		if !panicking { return }
+		if !panicking {
+			return
+		}
 		recovered := recover()
 		c.mu.Lock()
 		flight.err = fmt.Errorf("generic inference solve panicked: %v", recovered)
 		c.solveErrors++
-		if c.flights[key] == flight { delete(c.flights, key) }
+		if c.flights[key] == flight {
+			delete(c.flights, key)
+		}
 		close(flight.done)
 		c.mu.Unlock()
-		if recovered != nil { panic(recovered) }
+		if recovered != nil {
+			panic(recovered)
+		}
 	}()
 
 	result, err := solve()
 	c.mu.Lock()
-	if err != nil { c.solveErrors++ }
+	if err != nil {
+		c.solveErrors++
+	}
 	if err == nil && !flight.invalidated && c.flights[key] == flight {
 		// Publish only if Delete/Clear did not invalidate this computation.
 		c.storeFingerprintLocked(key, result)
 	}
 	flight.result = cloneGenericSubstitution(result)
 	flight.err = err
-	if c.flights[key] == flight { delete(c.flights, key) }
+	if c.flights[key] == flight {
+		delete(c.flights, key)
+	}
 	close(flight.done)
 	c.mu.Unlock()
 	panicking = false
@@ -1680,16 +1934,24 @@ func (c *GenericInferenceCache) storeFingerprint(key string, substitution map[st
 
 // storeFingerprintLocked takes ownership of an already detached value.
 func (c *GenericInferenceCache) storeFingerprintLocked(key string, value map[string]Type) {
-	if c.entries == nil { c.entries = make(map[string]map[string]Type) }
-	if c.orderIndex == nil { c.orderIndex = make(map[string]int) }
+	if c.entries == nil {
+		c.entries = make(map[string]map[string]Type)
+	}
+	if c.orderIndex == nil {
+		c.orderIndex = make(map[string]int)
+	}
 	if _, exists := c.entries[key]; exists {
 		c.entries[key] = value
 		return
 	}
-	if c.capacity <= 0 { c.capacity = 256 }
+	if c.capacity <= 0 {
+		c.capacity = 256
+	}
 	for len(c.entries) >= c.capacity {
 		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex)
-		if !ok { break }
+		if !ok {
+			break
+		}
 		if _, exists := c.entries[oldest]; exists {
 			delete(c.entries, oldest)
 			c.evictions++
@@ -1716,8 +1978,8 @@ func collectGenericBoundsAtPolarityWithRelationLocation(pattern, actual Type, po
 }
 
 type genericConstraintNodePair struct {
-	pattern *Type
-	actual *Type
+	pattern  *Type
+	actual   *Type
 	polarity genericConstraintPolarity
 }
 
@@ -1726,20 +1988,30 @@ type genericConstraintNodePair struct {
 // same pair closes a recursive edge, while shared acyclic subgraphs may still
 // contribute evidence at each distinct structural path.
 func collectGenericBoundsAtPolarityPointer(pattern, actual *Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool, relationLocation *SourceSpan) bool {
-	if pattern == nil || actual == nil { return true }
+	if pattern == nil || actual == nil {
+		return true
+	}
 	pair := genericConstraintNodePair{pattern: pattern, actual: actual, polarity: polarity}
-	if active[pair] { return true }
+	if active[pair] {
+		return true
+	}
 	active[pair] = true
 	defer delete(active, pair)
 	return collectGenericBoundsAtPolarityGraph(*pattern, *actual, polarity, constraints, path, active, relationLocation)
 }
 
 func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool, relationLocation *SourceSpan) bool {
-	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return true }
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown {
+		return true
+	}
 	if pattern.Kind == TypeVariable {
-		if pattern.Name == "" { return false }
+		if pattern.Name == "" {
+			return false
+		}
 		if actual.Kind == TypeVariable {
-			if actual.Name == "" { return false }
+			if actual.Name == "" {
+				return false
+			}
 			if polarity == genericCovariant {
 				return constraints.AddSubtypeRelationAt(actual.Name, pattern.Name, relationLocation) == nil
 			}
@@ -1747,7 +2019,9 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 		}
 		// Recursive evidence remains attached to the graph unifier; the
 		// constraint store's current bound encoding is finite-tree based.
-		if typeGraphHasCycle(actual) { return true }
+		if typeGraphHasCycle(actual) {
+			return true
+		}
 		if polarity == genericCovariant {
 			return constraints.AddLowerBoundAt(pattern.Name, actual, path) == nil
 		}
@@ -1755,7 +2029,9 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 	}
 	if pattern.Kind != actual.Kind {
 		if pattern.Kind == TypeNullable && pattern.Item != nil {
-			if actual.Kind == TypeNull { return true }
+			if actual.Kind == TypeNull {
+				return true
+			}
 			return collectGenericBoundsAtPolarityPointer(pattern.Item, &actual, polarity, constraints, path+".item", active, relationLocation)
 		}
 		return true
@@ -1767,33 +2043,49 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 		return collectGenericBoundsAtPolarityPointer(pattern.Row, actual.Row, polarity, constraints, path+".row", active, relationLocation)
 	case TypeRecord:
 		actualFields := make(map[string]int, len(actual.Fields))
-		for index := range actual.Fields { actualFields[actual.Fields[index].Name] = index }
+		for index := range actual.Fields {
+			actualFields[actual.Fields[index].Name] = index
+		}
 		if !recordUnificationShapeCompatible(pattern, actual, func() map[string]TypeField {
 			fields := make(map[string]TypeField, len(actual.Fields))
-			for index := range actual.Fields { fields[actual.Fields[index].Name] = actual.Fields[index] }
+			for index := range actual.Fields {
+				fields[actual.Fields[index].Name] = actual.Fields[index]
+			}
 			return fields
-		}()) { return false }
+		}()) {
+			return false
+		}
 		for index := range pattern.Fields {
 			field := &pattern.Fields[index]
 			otherIndex, exists := actualFields[field.Name]
-			if !exists { continue }
+			if !exists {
+				continue
+			}
 			other := &actual.Fields[otherIndex]
-			if !collectGenericBoundsAtPolarityPointer(&field.Type, &other.Type, polarity, constraints, path+".field."+field.Name, active, relationLocation) { return false }
+			if !collectGenericBoundsAtPolarityPointer(&field.Type, &other.Type, polarity, constraints, path+".field."+field.Name, active, relationLocation) {
+				return false
+			}
 		}
 		return true
 	case TypeFunction:
 		// A callback is part of the enclosing structural contract. Treat an
 		// arity or result-shape mismatch as incompatible instead of silently
 		// dropping all evidence from this subtree.
-		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return false }
+		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) {
+			return false
+		}
 		for index := range pattern.Parameters {
-			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
+			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
+				return false
+			}
 		}
 		next := -polarity
 		for index := range pattern.Parameters {
 			left := effectiveFunctionParameterType(pattern.Parameters[index])
 			right := effectiveFunctionParameterType(actual.Parameters[index])
-			if !collectGenericBoundsAtPolarityGraph(left, right, next, constraints, path+".callback."+pattern.Parameters[index].Name, active, relationLocation) { return false }
+			if !collectGenericBoundsAtPolarityGraph(left, right, next, constraints, path+".callback."+pattern.Parameters[index].Name, active, relationLocation) {
+				return false
+			}
 		}
 		if pattern.Return != nil {
 			return collectGenericBoundsAtPolarityPointer(pattern.Return, actual.Return, polarity, constraints, path+".return", active, relationLocation)
@@ -1803,15 +2095,42 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 		return true
 	}
 }
+
 // combineGenericBoundSources merges provenance paths into a stable,
 // duplicate-free representation. It is used during graph propagation as well
 // as after lower-bound merging, so cycles cannot grow the provenance forever.
+func mergeGenericConstraintEvidenceSources(first, second string) string {
+	leftParts := splitGenericProvenance(first, "; ")
+	rightParts := splitGenericProvenance(second, "; ")
+	seen := make(map[string]struct{}, len(leftParts)+len(rightParts))
+	result := make([]string, 0, len(leftParts)+len(rightParts))
+	appendPart := func(part string) {
+		if _, exists := seen[part]; exists {
+			return
+		}
+		seen[part] = struct{}{}
+		result = append(result, part)
+	}
+	for _, part := range leftParts {
+		appendPart(part)
+	}
+	for _, part := range rightParts {
+		appendPart(part)
+	}
+	if len(result) == 0 {
+		return "unspecified"
+	}
+	return strings.Join(result, "; ")
+}
+
 func combineGenericBoundSources(first, second string) string {
 	// The propagation hot path commonly combines one structural origin with
 	// itself or with an as-yet unspecified origin. Keep those cases allocation
 	// free and avoid building a temporary set and sorting a one/two-item slice.
 	if first == second {
-		if first == "" || first == "unspecified" { return "unspecified" }
+		if first == "" || first == "unspecified" {
+			return "unspecified"
+		}
 		if !strings.Contains(first, ";") && strings.TrimSpace(first) == first {
 			return first
 		}
@@ -1821,7 +2140,9 @@ func combineGenericBoundSources(first, second string) string {
 	if firstOK && secondOK {
 		switch {
 		case firstSingle == "":
-			if secondSingle == "" { return "unspecified" }
+			if secondSingle == "" {
+				return "unspecified"
+			}
 			return secondSingle
 		case secondSingle == "":
 			return firstSingle
@@ -1841,13 +2162,19 @@ func combineGenericBoundSources(first, second string) string {
 	for _, source := range []string{first, second} {
 		for _, path := range strings.Split(source, ";") {
 			path = strings.TrimSpace(path)
-			if path == "" || path == "unspecified" { continue }
+			if path == "" || path == "unspecified" {
+				continue
+			}
 			paths[path] = struct{}{}
 		}
 	}
-	if len(paths) == 0 { return "unspecified" }
+	if len(paths) == 0 {
+		return "unspecified"
+	}
 	ordered := make([]string, 0, len(paths))
-	for path := range paths { ordered = append(ordered, path) }
+	for path := range paths {
+		ordered = append(ordered, path)
+	}
 	sort.Strings(ordered)
 	return strings.Join(ordered, "; ")
 }
@@ -1855,11 +2182,14 @@ func combineGenericBoundSources(first, second string) string {
 // genericSingleBoundSource recognizes a canonical single provenance path.
 // Empty and "unspecified" both represent the absence of a concrete origin.
 func genericSingleBoundSource(source string) (string, bool) {
-	if source == "" || source == "unspecified" { return "", true }
-	if strings.Contains(source, ";") || strings.TrimSpace(source) != source { return "", false }
+	if source == "" || source == "unspecified" {
+		return "", true
+	}
+	if strings.Contains(source, ";") || strings.TrimSpace(source) != source {
+		return "", false
+	}
 	return source, true
 }
-
 
 // mergeCanonicalGenericBoundSources merges already-canonical sorted source lists
 // without allocating a map or split slices. Non-canonical inputs are left to the
@@ -1910,12 +2240,12 @@ func mergeCanonicalGenericBoundSources(first, second string) (string, bool) {
 }
 
 type canonicalBoundSourceIterator struct {
-	source string
-	offset int
-	value string
-	valid bool
+	source   string
+	offset   int
+	value    string
+	valid    bool
 	previous string
-	ok bool
+	ok       bool
 }
 
 func newCanonicalBoundSourceIterator(source string) (*canonicalBoundSourceIterator, bool) {
@@ -1931,7 +2261,9 @@ func newCanonicalBoundSourceIterator(source string) (*canonicalBoundSourceIterat
 
 func (i *canonicalBoundSourceIterator) advance() bool {
 	if i == nil || i.offset >= len(i.source) {
-		if i != nil { i.valid = false }
+		if i != nil {
+			i.valid = false
+		}
 		return false
 	}
 	end := strings.Index(i.source[i.offset:], "; ")
@@ -1952,7 +2284,11 @@ func (i *canonicalBoundSourceIterator) advance() bool {
 	i.offset = end
 	if i.offset < len(i.source) {
 		i.offset += 2
-		if i.offset >= len(i.source) { i.valid = false; i.ok = false; return false }
+		if i.offset >= len(i.source) {
+			i.valid = false
+			i.ok = false
+			return false
+		}
 	}
 	return true
 }

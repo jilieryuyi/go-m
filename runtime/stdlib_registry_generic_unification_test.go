@@ -241,9 +241,18 @@ func TestBuiltinTypeComparisonUsesConsistentGenericBindings(t *testing.T) {
 }
 
 func TestBuiltinTypeComparisonRejectsInfiniteGenericBindings(t *testing.T) {
-	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
-	infinite := semantic.Type{Kind: semantic.TypeList, Item: &variable}
-	comparable, matches := compareBuiltinTypeWithBindings(variable, infinite)
+	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
+	leftListT := semantic.Type{Kind: semantic.TypeList, Item: &leftT}
+	left := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: leftListT}},
+		Return:     &leftT,
+	}
+	right := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: rightU}},
+		Return:     &rightU,
+	}
+	comparable, matches := compareBuiltinTypeWithBindings(left, right)
 	if !comparable || matches {
 		t.Fatalf("infinite generic binding comparison = (%t, %t), want (true, false)", comparable, matches)
 	}

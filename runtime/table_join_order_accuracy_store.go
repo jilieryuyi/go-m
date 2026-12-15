@@ -47,7 +47,7 @@ type JoinOrderAccuracyLifecycleLocker interface {
 // token; this prevents accidentally recovering a lock that changed since it
 // was inspected. The lock directory is first atomically moved aside so a new
 // owner can acquire the canonical path without racing cleanup of the old one.
-func RecoverStaleJoinOrderAccuracyLock(snapshotPath, expectedOwner string, confirmedNoActiveWriter bool) error {
+func RecoverStaleJoinOrderAccuracyLock(snapshotPath, expectedOwner string, confirmedNoActiveWriter bool) (retErr error) {
 	if snapshotPath == "" {
 		return fmt.Errorf("Join accuracy snapshot path is required")
 	}
@@ -58,6 +58,15 @@ func RecoverStaleJoinOrderAccuracyLock(snapshotPath, expectedOwner string, confi
 		return fmt.Errorf("refusing stale Join accuracy lock recovery without explicit no-active-writer confirmation")
 	}
 	lockPath := snapshotPath + ".lock"
+	releaseClaim, err := claimJoinAccuracyRecovery(lockPath)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := releaseClaim(); err != nil && retErr == nil {
+			retErr = err
+		}
+	}()
 	ownerPath := filepath.Join(lockPath, "owner")
 	owner, err := readJoinAccuracyLockOwner(ownerPath)
 	if err != nil {

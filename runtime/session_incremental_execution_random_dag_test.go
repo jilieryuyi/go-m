@@ -136,8 +136,10 @@ func TestIncrementalExecutionTrackerRandomDAGFailureClosureMatchesReference(t *t
 				t.Fatalf("seed %d: step %d error=%q", seed, index, step.Error)
 			}
 		}
-		if _, ok := tracker.StartNext(); ok {
-			t.Fatalf("seed %d: blocked work was returned by StartNext", seed)
+		if index, ok := tracker.StartNext(); ok {
+			if wantBlocked[index] || index == root {
+				t.Fatalf("seed %d: blocked work %d was returned by StartNext", seed, index)
+			}
 		}
 	}
 }

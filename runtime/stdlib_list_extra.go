@@ -11,28 +11,57 @@ func listAdditionalFunctions() []*NativeFunction {
 	return []*NativeFunction{
 		stdlibFunctionWithOptional("List.MaxN", []string{"list", "countOrCondition", "comparisonCriteria", "includeNulls"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			criteria, includeNulls := NullValue(), NullValue()
-			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
+			if len(a) > 2 {
+				criteria = a[2]
+			}
+			if len(a) > 3 {
+				includeNulls = a[3]
+			}
 			return listTopNValue(a[0], a[1], criteria, includeNulls, ctx, true, "List.MaxN")
 		}),
 		stdlibFunctionWithOptional("List.MinN", []string{"list", "countOrCondition", "comparisonCriteria", "includeNulls"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			criteria, includeNulls := NullValue(), NullValue()
-			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
+			if len(a) > 2 {
+				criteria = a[2]
+			}
+			if len(a) > 3 {
+				includeNulls = a[3]
+			}
 			return listTopNValue(a[0], a[1], criteria, includeNulls, ctx, false, "List.MinN")
 		}),
 		stdlibFunctionWithOptional("List.Max", []string{"list", "default", "comparisonCriteria", "includeNulls"}, []int{1, 2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			criteria, includeNulls := NullValue(), NullValue()
-			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
-			defaultValue := NullValue(); if len(a) > 1 { defaultValue = a[1] }
+			if len(a) > 2 {
+				criteria = a[2]
+			}
+			if len(a) > 3 {
+				includeNulls = a[3]
+			}
+			defaultValue := NullValue()
+			if len(a) > 1 {
+				defaultValue = a[1]
+			}
 			return listExtremeValue(a[0], defaultValue, criteria, includeNulls, ctx, true, "List.Max")
 		}),
 		stdlibFunctionWithOptional("List.Min", []string{"list", "default", "comparisonCriteria", "includeNulls"}, []int{1, 2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			criteria, includeNulls := NullValue(), NullValue()
-			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
-			defaultValue := NullValue(); if len(a) > 1 { defaultValue = a[1] }
+			if len(a) > 2 {
+				criteria = a[2]
+			}
+			if len(a) > 3 {
+				includeNulls = a[3]
+			}
+			defaultValue := NullValue()
+			if len(a) > 1 {
+				defaultValue = a[1]
+			}
 			return listExtremeValue(a[0], defaultValue, criteria, includeNulls, ctx, false, "List.Min")
 		}),
 		stdlibFunction("List.Buffer", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listBufferValue(a[0], ctx)
+		}),
+		stdlibFunction("List.RemoveItems", []string{"list", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listRemoveItemsValue(a[0], a[1], ctx)
 		}),
 		stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listIsEmptyValue(a[0], ctx)
@@ -51,9 +80,13 @@ func listAdditionalFunctions() []*NativeFunction {
 			if err != nil {
 				return Value{}, err
 			}
-			if ctx == nil { ctx = NewEvaluationContext() }
+			if ctx == nil {
+				ctx = NewEvaluationContext()
+			}
 			// Reserve logical items and a conservative backing-slice estimate before allocation.
-			if err := ctx.consumeResources(count, count*24); err != nil { return Value{}, fmt.Errorf("List.Repeat: %w", err) }
+			if err := ctx.consumeResources(count, count*24); err != nil {
+				return Value{}, fmt.Errorf("List.Repeat: %w", err)
+			}
 			items := make([]Value, int(count))
 			for i := range items {
 				items[i] = a[0]
@@ -140,7 +173,6 @@ func standardListCount(value Value, label string) (int64, error) {
 	return count, nil
 }
 
-
 // listIsEmptyValue checks only the first item. A known list length avoids
 // forcing any element; a generated list requires at most one item request.
 func listIsEmptyValue(list Value, context *EvaluationContext) (Value, error) {
@@ -209,7 +241,6 @@ func listIsDistinctValue(list Value, context *EvaluationContext) (Value, error) 
 		index++
 	}
 }
-
 
 // listBufferValue eagerly consumes the outer list into an independent eager
 // list. Nested list/record values remain shallow, matching List.Buffer's

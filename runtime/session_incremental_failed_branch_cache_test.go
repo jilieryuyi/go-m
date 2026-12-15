@@ -25,8 +25,8 @@ func TestIncrementalFailedBranchDoesNotLeakIntoDescendantCache(t *testing.T) {
     if err := ValidateIncrementalExecutionPlanForSession(brokenPlan, broken); err != nil { t.Fatal(err) }
     report, runErr := broken.ExecuteIncrementalPlan(context.Background(), brokenPlan, 4)
     if runErr == nil { t.Fatal("broken branch unexpectedly succeeded") }
-    if report.Failed != 1 || report.Blocked != 2 || report.Completed != 1 {
-        t.Fatalf("failed/blocked/completed = %d/%d/%d; want 1/2/1: %+v", report.Failed, report.Blocked, report.Completed, report.Steps)
+    if report.Failed != 1 || report.Blocked != 2 || report.Completed != 0 {
+        t.Fatalf("failed/blocked/completed = %d/%d/%d; want 1/2/0: %+v", report.Failed, report.Blocked, report.Completed, report.Steps)
     }
     independent := semantic.MemberIdentity{Section: "Main", Member: "D"}
     for _, name := range []string{"A", "B", "C"} {

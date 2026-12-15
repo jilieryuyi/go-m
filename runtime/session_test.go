@@ -177,11 +177,12 @@ func TestMemberValueCacheAcceptsOnlyDetachedScalarValues(t *testing.T) {
 
 func TestEvaluationSessionSeedsCachedSectionScalars(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; shared A = 1; shared B = 2;`)
-	cache := NewMemberValueCache().BindEnvironment(nil)
+	environment := NewEnvironment(nil)
+	cache := NewMemberValueCache().BindEnvironment(environment)
 	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "A"}, NumberFromInt64(99)); err != nil {
 		t.Fatal(err)
 	}
-	session, err := NewEvaluationSessionWithMemberCache(nil, program, NewEnvironment(nil), 2, cache)
+	session, err := NewEvaluationSessionWithMemberCache(nil, program, environment, 2, cache)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1174,8 +1175,12 @@ func TestIncrementalSessionReportsEnvironmentCacheRejection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.PreviousValues != 1 || report.Retained != 1 {
-		t.Fatalf("structural retention report = %+v; want one structurally eligible value", report)
+	if report.PreviousValues != 1 || report.Retained != 0 {
+		t.Fatalf("structural retention report = %+v; want zero merged values", report)
+	}
+	if len(report.CandidateReports) != 1 || report.CandidateReports[0].Retained != 1 ||
+		report.CandidateReports[0].Merged != 0 {
+		t.Fatalf("candidate retention report = %+v; want one structurally eligible value not merged", report.CandidateReports)
 	}
 	if report.EnvironmentMatched || report.EnvironmentRejected != 1 {
 		t.Fatalf("environment rejection report = %+v; want mismatch and one rejected value", report)

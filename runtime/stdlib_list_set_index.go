@@ -187,6 +187,19 @@ func growBudgetedValueSlice(values []Value, context *EvaluationContext, operatio
 	return grown, nil
 }
 
+func growUnbudgetedValueSlice(values []Value, operation string) ([]Value, error) {
+	_, nextCapacity, err := listValueSetSliceGrowthBytes(len(values), cap(values))
+	if err != nil {
+		return nil, fmt.Errorf("%s slice capacity: %w", operation, err)
+	}
+	if nextCapacity == cap(values) {
+		return values, nil
+	}
+	grown := make([]Value, len(values), nextCapacity)
+	copy(grown, values)
+	return grown, nil
+}
+
 func listValueSetSliceGrowthBytes(length, capacity int) (int64, int, error) {
 	if length < 0 || capacity < length {
 		return 0, 0, ErrEvaluationByteLimit

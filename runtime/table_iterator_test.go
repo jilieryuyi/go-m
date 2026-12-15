@@ -536,7 +536,7 @@ func TestTransformIteratorRetainsCompletedResultAcrossCancellation(t *testing.T)
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want retained result", ok, err)
 	}
-	if result.String() != "transformed" {
+	if result.String() != `"transformed"` {
 		t.Fatalf("retry result = %s, want transformed", result)
 	}
 	if calls != 1 {
@@ -2612,7 +2612,7 @@ func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *test
 	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
 	if calls != 1 { t.Fatalf("predicate calls after retry=%d, want still 1", calls) }
 	label, found := got.Field("label")
-	if !found || label.String() != "kept" { t.Fatalf("projected label=%v, want kept", label) }
+	if !found || label.String() != `"kept"` { t.Fatalf("projected label=%v, want kept", label) }
 	if source.index != 1 { t.Fatalf("source advanced=%d, want 1", source.index) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
@@ -2674,7 +2674,7 @@ func TestProjectFilterCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 	}
 	id, found := result.Field("id")
 	label, labelFound := result.Field("label")
-	if !found || id.String() != "2" || !labelFound || label.String() != "keep" {
+	if !found || id.String() != "2" || !labelFound || label.String() != `"keep"` {
 		t.Fatalf("retry result = %v, want projected second row", result)
 	}
 	if got := strings.Join(calls, ","); got != "1,2" {
@@ -2786,7 +2786,7 @@ func TestFilterProjectCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 		t.Fatalf("after retry: predicate calls=%d source index=%d, want 2 and 2", calls, source.index)
 	}
 	label, found := got.Field("label")
-	if !found || label.String() != "keep" {
+	if !found || label.String() != `"keep"` {
 		t.Fatalf("projected label=%v, want keep", label)
 	}
 	if err := iterator.Close(); err != nil {
@@ -3084,8 +3084,10 @@ func TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry(t *testing.
 	if _, ok, err := iterator.Next(retryContext); err != nil || ok {
 		t.Fatalf("duplicate third row: ok=%t err=%v, want EOF", ok, err)
 	}
-	if comparisons != 3 {
-		t.Fatalf("comparer calls=%d, want 3 (2 vs 1; 1 vs 1)", comparisons)
+	// Row 2 is compared with 1, then duplicate row 1 compares equal with the
+	// retained 1 and is rejected without comparing against 2.
+	if comparisons != 2 {
+		t.Fatalf("comparer calls=%d, want 2 (2 vs 1; 1 vs 1)", comparisons)
 	}
 	if source.index != 3 {
 		t.Fatalf("source index=%d, want 3", source.index)
@@ -3466,6 +3468,13 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	if !pipeline.hasPendingRow || !pipeline.hasProjected || !pipeline.distinct.hasPendingDecision {
 		t.Fatal("cancellation did not retain fused pending state")
 	}
+	// The cancelled attempt transferred the reservation to its own context;
+	// capture that token before rejecting migration to an undersized context.
+	currentReservation := pipeline.distinct.resourceReservation
+	if currentReservation == nil || currentReservation.Bytes() <= 0 {
+		t.Fatal("cancelled attempt lost the retained fallback reservation")
+	}
+	oldReservation = currentReservation
 	before := stats.Snapshot()
 	filterCallsBefore, comparisonsBefore, sourceBefore := filterCalls, comparisons, source.index
 	fallbackBefore, pendingCursorBefore := len(pipeline.distinct.fallback), pipeline.distinct.fallbackCursor
@@ -3727,7 +3736,7 @@ func TestSelectColumnsWithContextKeepsLazyInputLazy(t *testing.T) {
 	result, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("Next = (ok=%t, err=%v)", ok, err) }
 	value, found := result.Field("label")
-	if !found || value.String() != "nine" { t.Fatalf("projected label = %v, found=%t", value, found) }
+	if !found || value.String() != `"nine"` { t.Fatalf("projected label = %v, found=%t", value, found) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if factoryCalls != 1 { t.Fatalf("source factory calls = %d, want 1", factoryCalls) }
 }
@@ -4008,7 +4017,7 @@ func TestFilterProjectRetainsAcquiredRowAcrossCancellation(t *testing.T) {
 	got, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want projected row", ok, err) }
 	label, found := got.Field("label")
-	if !found || label.String() != "kept" || predicateCalls != 1 || upstream.nextCalls != 1 {
+	if !found || label.String() != `"kept"` || predicateCalls != 1 || upstream.nextCalls != 1 {
 		t.Fatalf("retry label=%s found=%t predicate calls=%d source Next calls=%d", label, found, predicateCalls, upstream.nextCalls)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }

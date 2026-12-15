@@ -40,7 +40,7 @@ func (a *AnalysisResult) Validate() error {
 			if binding.Scope == nil {
 				return fmt.Errorf("resolution binding for %T has no scope", node)
 			}
-			if symbol, ok := binding.Scope.Lookup(binding.Symbol.Name); !ok || symbol != binding.Symbol {
+			if !resolutionBindingSymbolVisible(resolution, binding) {
 				return fmt.Errorf("resolution binding for %q does not reference the symbol in its lexical scope", binding.Symbol.Name)
 			}
 			if identifier, ok := node.(*ast.Identifier); ok {
@@ -87,4 +87,33 @@ func (a *AnalysisResult) Validate() error {
 		}
 	}
 	return nil
+}
+
+// resolutionBindingSymbolVisible accepts bindings whose declaration lives in
+// the binding's lexical scope chain, plus section and explicit section-access
+// symbols, which are resolved through dedicated tables rather than the global
+// scope map.
+func resolutionBindingSymbolVisible(resolution *Resolution, binding *Binding) bool {
+	if symbol, ok := binding.Scope.Lookup(binding.Symbol.Name); ok && symbol == binding.Symbol {
+		return true
+	}
+	switch binding.Symbol.Kind {
+	case SymbolSection:
+		if resolution == nil || binding.Symbol.Section == nil || binding.Symbol.Section.Name == nil {
+			return false
+		}
+		_, ok := resolution.Sections[binding.Symbol.Section]
+		return ok && binding.Symbol.Section.Name.Name == binding.Symbol.Name
+	case SymbolSectionMember:
+		if resolution == nil || binding.Symbol.Section == nil {
+			return false
+		}
+		scope := resolution.Sections[binding.Symbol.Section]
+		if scope == nil {
+			return false
+		}
+		symbol, ok := scope.Symbols[binding.Symbol.Name]
+		return ok && symbol == binding.Symbol
+	}
+	return false
 }

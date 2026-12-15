@@ -141,7 +141,10 @@ func referenceNarrowerFunctionParameterType(a, b Type) (Type, bool) {
 	if b.Kind == TypeNullable && b.Item != nil {
 		return referenceNarrowerFunctionParameterType(a, *b.Item)
 	}
-	if a.Kind == TypeVariable || b.Kind == TypeVariable { return Type{}, false }
+	if a.Kind == TypeVariable || b.Kind == TypeVariable {
+		if a.Kind == TypeVariable && b.Kind == TypeVariable && a.Name == b.Name { return cloneTypeGraph(a), true }
+		return Type{}, false
+	}
 	if a.Kind == b.Kind {
 		switch a.Kind {
 		case TypeList:

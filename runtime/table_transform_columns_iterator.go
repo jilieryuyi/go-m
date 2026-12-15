@@ -6,31 +6,37 @@ import (
 )
 
 type transformColumnsTableIterator struct {
-	inner TableRowIterator
-	operations map[string]TableColumnTransform
+	inner            TableRowIterator
+	operations       map[string]TableColumnTransform
 	defaultTransform Value
-	missingNames []string
+	missingNames     []string
 
-	index int
-	pendingRow Value
-	hasPendingRow bool
-	fields []RecordField
-	fieldsReady bool
-	fieldIndex int
-	pendingResult Value
+	index            int
+	pendingRow       Value
+	hasPendingRow    bool
+	fields           []RecordField
+	fieldsReady      bool
+	fieldIndex       int
+	pendingResult    Value
 	hasPendingResult bool
 
-	closed bool
-	closeErr error
-	terminalErr error
-	workingSet *tableWorkingSet
+	closed               bool
+	closeErr             error
+	terminalErr          error
+	workingSet           *tableWorkingSet
 	workingSetReleaseErr error
 }
 
 func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (result Value, resultOK bool, resultErr error) {
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr) }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.closed {
+		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.workingSetReleaseErr)
+	}
 	// A previous call may have failed to refund its temporary working set.
 	// Retry that exact owner before admitting another row or allocating a new one.
 	if it.workingSet != nil {
@@ -64,7 +70,9 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 			if contextErr := context.HostContext().Err(); contextErr != nil {
 				return Value{}, false, contextErr
 			}
-			if isTransientEvaluationError(err) { return Value{}, false, err }
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
 			return Value{}, false, it.finish(err)
 		}
 		if !ok {
@@ -77,7 +85,9 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		it.pendingRow = row
 		it.hasPendingRow = true
 	}
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 
 	rowIndex := it.index
 	workingSet := newTableWorkingSet(context)
@@ -123,34 +133,53 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 				return Value{}, false, contextErr
 			}
 			wrapped := fmt.Errorf("Table.TransformColumns row %d fields: %w", it.index, err)
-			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+			if isTransientEvaluationError(err) {
+				return Value{}, false, wrapped
+			}
 			return Value{}, false, it.finish(wrapped)
 		}
-		for _, name := range it.missingNames { fields = append(fields, RecordField{Name: name, Value: NullValue()}) }
+		for _, name := range it.missingNames {
+			fields = append(fields, RecordField{Name: name, Value: NullValue()})
+		}
 		it.fields = fields
 		it.fieldsReady = true
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 	}
 
 	for it.fieldIndex < len(it.fields) {
 		field := &it.fields[it.fieldIndex]
 		operation, selected := it.operations[field.Name]
 		transform := it.defaultTransform
-		if selected { transform = operation.Function }
-		if transform.Kind() == KindInvalid || transform.Kind() == KindNull { it.fieldIndex++; continue }
+		if selected {
+			transform = operation.Function
+		}
+		if transform.Kind() == KindInvalid || transform.Kind() == KindNull {
+			it.fieldIndex++
+			continue
+		}
 
+		restoreCompletion := context.deferPostCancellationForCallback()
 		value, err := invokeMFunctionWithBudgetedArg(transform, field.Value, context, "Table.TransformColumns")
+		restoreCompletion()
 		if err != nil {
 			// Cancellation wins over a simultaneous ordinary callback error.
 			// Keep this cell uncommitted so a fresh-context retry can decide it.
-			if contextErr := context.HostContext().Err(); contextErr != nil { return Value{}, false, contextErr }
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return Value{}, false, contextErr
+			}
 			wrapped := fmt.Errorf("Table.TransformColumns row %d column %q: %w", it.index, field.Name, err)
-			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+			if isTransientEvaluationError(err) {
+				return Value{}, false, wrapped
+			}
 			return Value{}, false, it.finish(wrapped)
 		}
 		field.Value = value
 		it.fieldIndex++
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 	}
 
 	if !it.hasPendingResult {
@@ -164,7 +193,9 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		it.pendingResult = result
 		it.hasPendingResult = true
 	}
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 
 	result = it.pendingResult
 	it.pendingResult = Value{}
@@ -179,14 +210,20 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 }
 
 func (it *transformColumnsTableIterator) fail(context *EvaluationContext, err error) error {
-	if context != nil && context.HostContext().Err() != nil { return context.HostContext().Err() }
-	if isTransientEvaluationError(err) { return err }
+	if context != nil && context.HostContext().Err() != nil {
+		return context.HostContext().Err()
+	}
+	if isTransientEvaluationError(err) {
+		return err
+	}
 	return it.finish(err)
 }
 
 func (it *transformColumnsTableIterator) finish(err error) error {
 	closeErr := it.Close()
-	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	if closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
+	}
 	it.terminalErr = err
 	return err
 }

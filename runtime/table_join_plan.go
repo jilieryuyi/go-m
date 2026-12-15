@@ -465,24 +465,58 @@ func joinOrderRedundantConnectingEqualities(candidate, firstIndex int, connectin
 	return joinOrderRedundantConnectingEqualitiesFromPrefix(candidate, firstIndex, connecting, prefixClosure, predicates)
 }
 
-func joinOrderPredicatePriority(predicate JoinOrderPredicate, relations []JoinOrderRelation, state joinOrderDPState, candidate int) (uint64, string) {
-	leftKeys, rightKeys, _ := joinOrderPredicateKeys(predicate)
-	priorRelation := predicate.LeftRelation
-	priorKeys, candidateKeys := leftKeys, rightKeys
-	if predicate.LeftRelation == candidate {
-		priorRelation = predicate.RightRelation
-		priorKeys, candidateKeys = rightKeys, leftKeys
+// joinOrderPreparedPredicate caches the state-independent parts of a
+// predicate's transition priority. The DP loop evaluates this for every
+// connecting predicate at every state transition, so formatting relation/key
+// identities once removes repeated string allocation from the planner's
+// hottest path without changing ranking semantics.
+type joinOrderPreparedPredicate struct {
+	identity string
+	leftRelation int
+	leftID string
+	rightID string
+	leftNDV uint64
+	rightNDV uint64
+}
+
+func prepareJoinOrderPredicatePriorities(
+	predicates []JoinOrderPredicate,
+	preparedKeys []joinOrderPredicateKeyPair,
+	relations []JoinOrderRelation,
+	joinKeyID func(int, string) string,
+) []joinOrderPreparedPredicate {
+	prepared := make([]joinOrderPreparedPredicate, len(predicates))
+	for index, predicate := range predicates {
+		keys := preparedKeys[index]
+		leftKeyName := joinOrderKeyName(keys.left)
+		rightKeyName := joinOrderKeyName(keys.right)
+		left := relations[predicate.LeftRelation]
+		right := relations[predicate.RightRelation]
+		identity := left.Name + ":" + leftKeyName + "|" + right.Name + ":" + rightKeyName + "|" +
+			strconv.FormatUint(predicate.ResidualSelectivityNumerator, 10) + "/" +
+			strconv.FormatUint(predicate.ResidualSelectivityDenominator, 10)
+		prepared[index] = joinOrderPreparedPredicate{
+			identity: identity,
+			leftRelation: predicate.LeftRelation,
+			leftID: joinKeyID(predicate.LeftRelation, leftKeyName),
+			rightID: joinKeyID(predicate.RightRelation, rightKeyName),
+			leftNDV: minUint64(left.DistinctKeys[leftKeyName], left.Rows),
+			rightNDV: minUint64(right.DistinctKeys[rightKeyName], right.Rows),
+		}
 	}
-	priorID := fmt.Sprintf("%d:%s", priorRelation, joinOrderKeyName(priorKeys))
-	priorNDV := state.distinct[priorID]
-	candidateNDV := minUint64(relations[candidate].DistinctKeys[joinOrderKeyName(candidateKeys)], relations[candidate].Rows)
+	return prepared
+}
+
+func joinOrderPreparedPredicatePriority(predicate joinOrderPreparedPredicate, state joinOrderDPState, candidate int) (uint64, string) {
+	priorNDV := state.distinct[predicate.leftID]
+	candidateNDV := predicate.rightNDV
+	if predicate.leftRelation == candidate {
+		priorNDV = state.distinct[predicate.rightID]
+		candidateNDV = predicate.leftNDV
+	}
 	denominator := maxUint64(priorNDV, candidateNDV)
 	if denominator == 0 { denominator = ^uint64(0) }
-	identity := fmt.Sprintf("%s:%s|%s:%s|%d/%d",
-		relations[predicate.LeftRelation].Name, joinOrderKeyName(leftKeys),
-		relations[predicate.RightRelation].Name, joinOrderKeyName(rightKeys),
-		predicate.ResidualSelectivityNumerator, predicate.ResidualSelectivityDenominator)
-	return denominator, identity
+	return denominator, predicate.identity
 }
 
 // applyJoinResidualSelectivity scales an equality-join cardinality by a
@@ -1008,11 +1042,17 @@ func writeJoinOrderSignatureUint(builder *strings.Builder, value uint64) {
 // statistics shapes for the lifetime of the optimizer invocation.
 const joinOrderSignatureWorkspaceMaxRetainedEntries = 4096
 
+type joinOrderSignatureExtra struct {
+	key string
+	maxFrequency uint64
+}
+
 type joinOrderSignatureWorkspace struct {
 	// keys is reused sequentially for statistics keys and value-distribution
 	// keys; the two sorted domains are encoded in separate signature sections.
 	keys []string
 	values []string
+	extras []joinOrderSignatureExtra
 }
 
 func joinOrderStateSignature(state joinOrderDPState) string {
@@ -1021,13 +1061,6 @@ func joinOrderStateSignature(state joinOrderDPState) string {
 
 func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) string {
 	keys := workspace.keys[:0]
-	var singleKey string
-	if len(state.distinct) == 1 {
-		for key := range state.distinct { singleKey = key }
-	} else if len(state.distinct) > 1 {
-		if cap(keys) < len(state.distinct) { keys = make([]string, 0, len(state.distinct)) }
-		for key := range state.distinct { keys = append(keys, key) }
-	}
 	var singleValueKey string
 	if len(state.valueFrequency) == 1 {
 		for key := range state.valueFrequency { singleValueKey = key }
@@ -1035,6 +1068,10 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	// Merge the two key domains before sorting. Distinct keys and non-zero
 	// max-frequency-only keys are disjoint, so one sorted workspace can serve
 	// both signature sections without changing their encoded order.
+	if len(state.distinct) > 0 {
+		if cap(keys) < len(state.distinct) { keys = make([]string, 0, len(state.distinct)) }
+		for key := range state.distinct { keys = append(keys, key) }
+	}
 	for key, frequency := range state.maxFrequency {
 		if _, hasDistinct := state.distinct[key]; !hasDistinct && frequency != 0 {
 			keys = append(keys, key)
@@ -1047,9 +1084,6 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	// reserved an extra fixed allowance per statistics key and counted the
 	// singleton value-frequency key twice, inflating Builder allocations.
 	capacity := 24
-	if len(state.distinct) == 1 {
-		capacity += len(singleKey) + 24
-	}
 	for _, key := range keys { capacity += len(key) + 24 }
 	// Derive the largest sortable distribution while estimating encoded
 	// capacity. This avoids a second full map traversal before value sorting.
@@ -1082,49 +1116,48 @@ func (workspace *joinOrderSignatureWorkspace) signature(state joinOrderDPState) 
 	writeJoinOrderSignatureUint(&encoded, uint64(len(state.coverageLineage)))
 	_, _ = encoded.WriteString(state.coverageLineage)
 	_ = encoded.WriteByte('|')
-	appendDistinct := func(key string) {
+	extras := workspace.extras[:0]
+	for _, key := range keys {
+		distinct, hasDistinct := state.distinct[key]
+		if !hasDistinct {
+			extras = append(extras, joinOrderSignatureExtra{key: key, maxFrequency: state.maxFrequency[key]})
+			continue
+		}
 		writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
 		_ = encoded.WriteByte(':')
 		_, _ = encoded.WriteString(key)
 		_ = encoded.WriteByte('=')
-		writeJoinOrderSignatureUint(&encoded, state.distinct[key])
+		writeJoinOrderSignatureUint(&encoded, distinct)
 		_ = encoded.WriteByte('/')
 		writeJoinOrderSignatureUint(&encoded, state.maxFrequency[key])
 		_ = encoded.WriteByte(';')
 	}
-	if len(state.distinct) == 1 {
-		appendDistinct(singleKey)
-	} else {
-		for _, key := range keys {
-			if _, hasDistinct := state.distinct[key]; hasDistinct {
-				appendDistinct(key)
-			}
-		}
-	}
 	// Preserve non-zero max-frequency entries outside the distinct-key
-	// domain. They are already in the shared sorted workspace.
-	extraKeyCount := 0
-	for _, key := range keys {
-		if _, hasDistinct := state.distinct[key]; !hasDistinct {
-			extraKeyCount++
-		}
-	}
-	if extraKeyCount > 0 {
+	// domain. The sorted workspace keeps them in key order while their values
+	// are captured during the same pass that partitions the two domains.
+	if len(extras) > 0 {
 		_ = encoded.WriteByte('O')
-		writeJoinOrderSignatureUint(&encoded, uint64(extraKeyCount))
+		writeJoinOrderSignatureUint(&encoded, uint64(len(extras)))
 		_ = encoded.WriteByte('|')
-		for _, key := range keys {
-			if _, hasDistinct := state.distinct[key]; hasDistinct {
-				continue
-			}
-			writeJoinOrderSignatureUint(&encoded, uint64(len(key)))
+		for _, extra := range extras {
+			writeJoinOrderSignatureUint(&encoded, uint64(len(extra.key)))
 			_ = encoded.WriteByte(':')
-			_, _ = encoded.WriteString(key)
+			_, _ = encoded.WriteString(extra.key)
 			_ = encoded.WriteByte('=')
-			writeJoinOrderSignatureUint(&encoded, state.maxFrequency[key])
+			writeJoinOrderSignatureUint(&encoded, extra.maxFrequency)
 			_ = encoded.WriteByte(';')
 		}
 	}
+	if cap(extras) > joinOrderSignatureWorkspaceMaxRetainedEntries {
+		workspace.extras = nil
+	} else {
+		clear(extras)
+		workspace.extras = extras[:0]
+	}
+	// Statistic keys used to be collected by copying all distinct keys and
+	// then re-scanning them for the distinct and max-frequency sections. The
+	// single sorted pass above records both values at once, so a singleton
+	// distinct map no longer needs a dedicated scanned-key fast path.
 	// The statistics-key section is complete. Reuse its now-dead sorted
 	// key buffer for value-frequency keys instead of retaining a second slice.
 	clear(keys)
@@ -2492,6 +2525,110 @@ func buildJoinOrderParetoFlatCompatibilityGroups(
 	return result
 }
 
+// joinOrderSortedStatsBlock stores the distinct and max-frequency statistics
+// of one compatibility group as contiguous slices sorted by key. Comparing
+// sorted parallel slices avoids two hash lookups per key per dominance test,
+// which dominated Pareto pruning on wide frontiers.
+type joinOrderSortedStatsBlock struct {
+	keys     []string
+	values   []uint64
+	offsets  []int
+}
+
+func appendJoinOrderSortedStats(block *joinOrderSortedStatsBlock, values map[string]uint64, scratch []string) []string {
+	if cap(scratch) < len(values) {
+		scratch = make([]string, 0, len(values))
+	}
+	scratch = scratch[:0]
+	for key := range values {
+		scratch = append(scratch, key)
+	}
+	sort.Strings(scratch)
+	for _, key := range scratch {
+		block.keys = append(block.keys, key)
+		block.values = append(block.values, values[key])
+	}
+	block.offsets = append(block.offsets, len(block.keys))
+	return scratch
+}
+
+func joinOrderDPStateDominatesSorted(
+	left, right joinOrderDPState,
+	leftSummary, rightSummary joinOrderDPStateSummary,
+	leftDistinct, rightDistinct, leftMaxFrequency, rightMaxFrequency joinOrderSortedStatsBlock,
+	leftIndex, rightIndex int,
+) bool {
+	if left.feedbackApplied != right.feedbackApplied ||
+		left.confidenceLineage != right.confidenceLineage ||
+		left.evidenceLineage != right.evidenceLineage ||
+		left.coverageLineage != right.coverageLineage ||
+		(left.heuristic && !right.heuristic) ||
+		left.work > right.work || left.rows > right.rows {
+		return false
+	}
+	if leftSummary.distinctEntries != rightSummary.distinctEntries ||
+		leftSummary.maxFrequencyEntries != rightSummary.maxFrequencyEntries ||
+		leftSummary.histogramMaps != rightSummary.histogramMaps {
+		return false
+	}
+	if leftSummary.distinctKeySum != rightSummary.distinctKeySum ||
+		leftSummary.distinctKeyXOR != rightSummary.distinctKeyXOR ||
+		leftSummary.maxFrequencyKeySum != rightSummary.maxFrequencyKeySum ||
+		leftSummary.maxFrequencyKeyXOR != rightSummary.maxFrequencyKeyXOR {
+		return false
+	}
+	strict := left.work < right.work || left.rows < right.rows || left.heuristic != right.heuristic
+	if leftSummary.histogramContentSum != rightSummary.histogramContentSum ||
+		leftSummary.histogramContentXOR != rightSummary.histogramContentXOR {
+		return false
+	}
+	for _, kind := range rightSummary.dominanceCheckOrder {
+		switch kind {
+		case 0:
+			leftStart, leftEnd := leftDistinct.offsets[leftIndex], leftDistinct.offsets[leftIndex+1]
+			rightStart, rightEnd := rightDistinct.offsets[rightIndex], rightDistinct.offsets[rightIndex+1]
+			if leftEnd-leftStart != rightEnd-rightStart {
+				return false
+			}
+			leftKeys := leftDistinct.keys[leftStart:leftEnd]
+			rightKeys := rightDistinct.keys[rightStart:rightEnd]
+			leftValues := leftDistinct.values[leftStart:leftEnd]
+			rightValues := rightDistinct.values[rightStart:rightEnd]
+			for i, key := range rightKeys {
+				if leftKeys[i] != key || leftValues[i] < rightValues[i] {
+					return false
+				}
+				if leftValues[i] > rightValues[i] {
+					strict = true
+				}
+			}
+		case 1:
+			leftStart, leftEnd := leftMaxFrequency.offsets[leftIndex], leftMaxFrequency.offsets[leftIndex+1]
+			rightStart, rightEnd := rightMaxFrequency.offsets[rightIndex], rightMaxFrequency.offsets[rightIndex+1]
+			if leftEnd-leftStart != rightEnd-rightStart {
+				return false
+			}
+			leftKeys := leftMaxFrequency.keys[leftStart:leftEnd]
+			rightKeys := rightMaxFrequency.keys[rightStart:rightEnd]
+			leftValues := leftMaxFrequency.values[leftStart:leftEnd]
+			rightValues := rightMaxFrequency.values[rightStart:rightEnd]
+			for i, key := range rightKeys {
+				if leftKeys[i] != key || leftValues[i] > rightValues[i] {
+					return false
+				}
+				if leftValues[i] < rightValues[i] {
+					strict = true
+				}
+			}
+		case 2:
+			if !joinOrderHistogramsEqual(left.valueFrequency, right.valueFrequency) {
+				return false
+			}
+		}
+	}
+	return strict
+}
+
 func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPState, stats *joinOrderParetoPruneStats) {
 	if len(states) < 2 {
 		if stats != nil { stats.Candidates = len(states) }
@@ -2506,14 +2643,39 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 	// Compact each group's Pareto frontier into its own consumed prefix instead
 	// of allocating a second frontier slice. The write cursor never advances
 	// beyond the current read position, so unread candidates remain intact.
+	//
+	// Frontier slots hold indexes into the flat entry slice rather than copies
+	// of the large entry structs, and the statistics maps of each group are
+	// flattened into sorted parallel slices once. That removes both the
+	// per-iteration struct copies and the hashed map lookups that dominated
+	// pruning on wide hub frontiers.
+	var frontier []int
+	var distinct, maxFrequency joinOrderSortedStatsBlock
+	var scratch []string
 	for _, group := range groups.groups {
-		frontier := groups.entries[group.start:group.start]
+		width := group.end - group.start
+		if width < 2 { continue }
+		distinct.keys, distinct.values, distinct.offsets = distinct.keys[:0], distinct.values[:0], distinct.offsets[:0]
+		maxFrequency.keys, maxFrequency.values, maxFrequency.offsets = maxFrequency.keys[:0], maxFrequency.values[:0], maxFrequency.offsets[:0]
+		distinct.offsets = append(distinct.offsets, 0)
+		maxFrequency.offsets = append(maxFrequency.offsets, 0)
 		for index := group.start; index < group.end; index++ {
-			candidate := groups.entries[index]
+			entry := &groups.entries[index]
+			scratch = appendJoinOrderSortedStats(&distinct, entry.state.distinct, scratch)
+			scratch = appendJoinOrderSortedStats(&maxFrequency, entry.state.maxFrequency, scratch)
+		}
+		frontier = frontier[:0]
+		for index := group.start; index < group.end; index++ {
+			candidate := &groups.entries[index]
+			candidateIndex := index - group.start
 			dominated := false
-			for _, existing := range frontier {
+			for _, existingIndex := range frontier {
+				existing := &groups.entries[group.start+existingIndex]
 				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesSummarized(existing.state, candidate.state, existing.summary, candidate.summary) {
+				if joinOrderDPStateDominatesSorted(
+					existing.state, candidate.state, existing.summary, candidate.summary,
+					distinct, distinct, maxFrequency, maxFrequency, existingIndex, candidateIndex,
+				) {
 					dominated = true
 					break
 				}
@@ -2523,15 +2685,19 @@ func pruneJoinOrderDominatedStatesFlatPartitioned(states map[string]joinOrderDPS
 				continue
 			}
 			kept := frontier[:0]
-			for _, existing := range frontier {
+			for _, existingIndex := range frontier {
+				existing := &groups.entries[group.start+existingIndex]
 				if stats != nil { stats.DominanceComparisons++ }
-				if joinOrderDPStateDominatesSummarized(candidate.state, existing.state, candidate.summary, existing.summary) {
+				if joinOrderDPStateDominatesSorted(
+					candidate.state, existing.state, candidate.summary, existing.summary,
+					distinct, distinct, maxFrequency, maxFrequency, candidateIndex, existingIndex,
+				) {
 					delete(states, existing.key)
 					continue
 				}
-				kept = append(kept, existing)
+				kept = append(kept, existingIndex)
 			}
-			frontier = append(kept, candidate)
+			frontier = append(kept, candidateIndex)
 		}
 	}
 }
@@ -4419,6 +4585,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 	// The cache precomputes relation prefixes once and reuses each formatted
 	// identity across all DP transitions.
 	joinKeyID := newJoinOrderKeyIdentityCache(relations, predicates).id
+	preparedPredicatePriorities := prepareJoinOrderPredicatePriorities(predicates, preparedPredicateKeys, relations, joinKeyID)
 	initialDistinct := make(map[string]uint64)
 	initialMaxFrequency := make(map[string]uint64)
 	for relationIndex, relation := range relations {
@@ -4582,7 +4749,7 @@ func optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 				if diagnostics != nil {
 					diagnostics.PredicatePriorityEvaluations++
 				}
-				rank, identity := joinOrderPredicatePriority(predicates[predicateIndex], relations, state, candidate)
+				rank, identity := joinOrderPreparedPredicatePriority(preparedPredicatePriorities[predicateIndex], state, candidate)
 				ranked = append(ranked, rankedPredicate{index: predicateIndex, rank: rank, identity: identity})
 			}
 			sort.Slice(ranked, func(i, j int) bool {

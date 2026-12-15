@@ -7,14 +7,22 @@ func TestEvaluationSessionCacheInheritanceStatsDistinguishesParentAndAncestor(t 
 	programA := parseSessionProgram(t, `section Main; shared A = 10;`)
 	parent, err := NewEvaluationSession(nil, programA, environment, 1)
 	if err != nil { t.Fatal(err) }
-	if _, err := parent.Evaluate(); err != nil { t.Fatal(err) }
+	parentValue, err := parent.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := parentValue.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
 
 	programB := parseSessionProgram(t, `section Main; shared A = 20;`)
 	child, _, _, err := NewIncrementalEvaluationSessionWithOptions(
 		parent, programB, environment, 2, EvaluationSessionOptions{MaxCacheHistoryVersions: 4},
 	)
 	if err != nil { t.Fatal(err) }
-	if _, err := child.Evaluate(); err != nil { t.Fatal(err) }
+	childValue, err := child.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := childValue.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
 
 	// Reverting to revision 1 cannot reuse the immediate parent's value,
 	// but can recover the matching scalar from the retained ancestor snapshot.

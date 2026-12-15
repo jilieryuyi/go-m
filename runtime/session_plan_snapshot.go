@@ -34,7 +34,12 @@ type EvaluationPlanMember struct {
 // into independently ordered tasks.
 func (s *EvaluationSession) PlanSnapshot() EvaluationPlanSnapshot {
 	if s == nil || s.dependencyGraph == nil {
-		return EvaluationPlanSnapshot{}
+		if s == nil {
+			return EvaluationPlanSnapshot{}
+		}
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		return EvaluationPlanSnapshot{Revision: s.revision}
 	}
 
 	// The dependency graph is an immutable session snapshot. Resolve its SCC
@@ -69,7 +74,7 @@ func (s *EvaluationSession) PlanSnapshot() EvaluationPlanSnapshot {
 				memberSnapshot.State = ThunkPending
 			}
 
-			if node := s.dependencyGraph.Nodes[member]; node != nil {
+			if node := s.dependencyGraph.Nodes[member]; node != nil && len(node.Dependencies) > 0 {
 				memberSnapshot.Dependencies = make([]semantic.MemberIdentity, 0, len(node.Dependencies))
 				for _, dependency := range node.Dependencies {
 					if dependencyIdentity, exists := s.dependencyGraph.IdentityOf(dependency); exists {

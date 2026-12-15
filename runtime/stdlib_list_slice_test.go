@@ -177,7 +177,7 @@ func TestDynamicListSkipAndRangeResumePartialOffsetAfterBudgetFailure(t *testing
 			}
 			if calls != 2 { t.Fatalf("source generator calls before retry = %d, want 2", calls) }
 
-			retry := NewEvaluationContextWithLimits(nil, 10, 1024)
+			retry := NewEvaluationContextWithLimits(nil, 10, 4096)
 			first, err := result.ListItem(retry, 0)
 			if err != nil { t.Fatalf("retry first item: %v", err) }
 			if first.String() != "4" { t.Fatalf("first item after retry = %s, want 4", first.String()) }
@@ -317,8 +317,8 @@ func TestDynamicListCancellationIsIsolatedAcrossIterators(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 
 	first, ok, err := cancelledIterator.NextWithContext(NewEvaluationContextWithLimits(hostCtx, 10, 1024))
-	if err != nil || !ok || first.String() != "1" {
-		t.Fatalf("first cancelled-consumer item = %s, ok=%v, err=%v", first.String(), ok, err)
+	if !errors.Is(err, context.Canceled) || ok || first.IsValid() {
+		t.Fatalf("first cancelled-consumer item = %s, ok=%v, err=%v; want canceled without publication", first.String(), ok, err)
 	}
 	if _, _, err := cancelledIterator.NextWithContext(NewEvaluationContextWithLimits(hostCtx, 10, 1024)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled consumer next error = %v, want context cancellation", err)
@@ -685,7 +685,7 @@ func TestDynamicListRemoveFirstNAndSkipRetryAfterBudgetFailure(t *testing.T) {
 			if _, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 64), 0); !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("limited first read error = %v, want byte limit", err)
 			}
-			first, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 1024), 0)
+			first, err := result.ListItem(NewEvaluationContextWithLimits(nil, 10, 4096), 0)
 			if err != nil { t.Fatalf("retry first result: %v", err) }
 			if first.String() != "3" { t.Fatalf("first result after retry = %s, want 3", first.String()) }
 		})
@@ -715,7 +715,7 @@ func TestDynamicListRemoveLastNConditionRetriesAfterSuffixDiscoveryBudgetFailure
 		t.Fatalf("limited first read error = %v, want byte limit", err)
 	}
 
-	retry := NewEvaluationContextWithLimits(nil, 10, 1024)
+	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
 	first, err := result.ListItem(retry, 0)
 	if err != nil { t.Fatalf("retry first item: %v", err) }
 	second, err := result.ListItem(retry, 1)

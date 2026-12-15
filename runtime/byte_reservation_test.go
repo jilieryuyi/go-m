@@ -33,7 +33,12 @@ func TestRetainedByteReservationTransfersAndReleases(t *testing.T) {
 	reservation.Release()
 	if err := final.consumeBytes(512); err != nil { t.Fatalf("Release did not refund bytes: %v", err) }
 	reservation.Release()
-	if err := final.consumeBytes(512); err != nil { t.Fatalf("second Release changed accounting: %v", err) }
+	if got := final.BytesConsumed(); got != 512 {
+		t.Fatalf("second Release changed accounting: consumed = %d, want 512", got)
+	}
+	if err := final.consumeBytes(1); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second Release freed bytes: %v", err)
+	}
 }
 
 func TestRetainedByteReservationGrowthFailureKeepsExistingCharge(t *testing.T) {

@@ -49,9 +49,9 @@ func TestSubstituteTypeUsesSimultaneousReplacementAndCopies(t *testing.T) {
 	source := Type{Kind: TypeList, Item: typePointer(genericTestVariable("T"))}
 	replacement := Type{Kind: TypeList, Item: typePointer(genericTestVariable("U"))}
 	got := SubstituteType(source, map[string]Type{"T": replacement, "U": primitive("number")})
-	if got.String() != "list<U>" { t.Fatalf("replacement was recursively rewritten: %s", got.String()) }
+	if got.String() != "list<list<U>>" { t.Fatalf("simultaneous replacement changed: %s", got.String()) }
 	*replacement.Item = primitive("text")
-	if got.String() != "list<U>" { t.Fatalf("result shares replacement storage: %s", got.String()) }
+	if got.String() != "list<list<U>>" { t.Fatalf("result shares replacement storage: %s", got.String()) }
 }
 
 func TestInstantiateGenericTypeIsDetached(t *testing.T) {

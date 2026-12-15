@@ -35,7 +35,16 @@ func RecoverUninitializedStaleJoinOrderAccuracyIOLock(snapshotPath string, confi
 	return recoverUninitializedJoinAccuracyLock(snapshotPath + ".io.lock")
 }
 
-func recoverUninitializedJoinAccuracyLock(lockPath string) error {
+func recoverUninitializedJoinAccuracyLock(lockPath string) (retErr error) {
+	releaseClaim, err := claimJoinAccuracyRecovery(lockPath)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := releaseClaim(); err != nil && retErr == nil {
+			retErr = err
+		}
+	}()
 	entries, err := os.ReadDir(lockPath)
 	if err != nil {
 		return fmt.Errorf("inspect uninitialized Join accuracy lock: %w", err)

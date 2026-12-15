@@ -107,11 +107,11 @@ func TestListTransformPipelineRetriesOnlyFailedStage(t *testing.T) {
 	})
 	value := listTransformPipelineValue(Value{kind: KindList, listGenerator: source}, []Value{first, second})
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	limited := NewEvaluationContextWithLimits(nil, 1, 2048)
 	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("first attempt error = %v, want row budget error", err)
 	}
-	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	healthy := NewEvaluationContextWithLimits(nil, 10, 2048)
 	item, err := value.ListItem(healthy, 0)
 	if err != nil || item.String() != "7" {
 		t.Fatalf("retried item = %v, %v; want 7", item, err)

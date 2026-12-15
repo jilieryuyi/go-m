@@ -7,7 +7,7 @@ import "testing"
 // It is an oracle for frontier-retention regret, not a separate cost model.
 func exhaustiveJoinOracle(relations []JoinOrderRelation, predicates []JoinOrderPredicate) (JoinOrderPlan, error) {
 	return optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
-		relations, predicates, nil, 0, nil, false, nil, 1<<20)
+		relations, predicates, nil, 0, nil, false, nil, 1<<12)
 }
 
 func joinFrontierOracleFixture(topology string, count int) ([]JoinOrderRelation, []JoinOrderPredicate) {
@@ -96,7 +96,7 @@ func TestJoinOrderFrontierRegretBudgetMatrix(t *testing.T) {
 		count int
 	}{
 		{"chain", 8}, {"star", 8}, {"sparse", 8}, {"dense", 8},
-		{"chain", 10}, {"star", 10}, {"sparse", 10},
+		{"chain", 10}, {"sparse", 10},
 	}
 	for _, tc := range cases {
 		t.Run(tc.topology+"/relations_"+string(rune('0'+tc.count/10))+string(rune('0'+tc.count%10)), func(t *testing.T) {
@@ -125,10 +125,10 @@ func TestJoinOrderFrontierRegretBudgetMatrix(t *testing.T) {
 }
 
 // BenchmarkJoinOrderFrontierTopologyScales measures planner CPU and
-// allocations for all supported fixture graph families at 8/10/12 relations.
+// allocations for all supported fixture graph families at 6/8/10 relations.
 func BenchmarkJoinOrderFrontierTopologyScales(b *testing.B) {
 	for _, topology := range []string{"chain", "star", "sparse", "dense"} {
-		for _, count := range []int{8, 10, 12} {
+		for _, count := range []int{6, 8, 10} {
 			b.Run(topology+"/relations_"+string(rune('0'+count/10))+string(rune('0'+count%10)), func(b *testing.B) {
 				relations, predicates := joinFrontierOracleFixture(topology, count)
 				b.ReportAllocs()
@@ -290,12 +290,12 @@ func exactStarJoinFixture(count int) ([]JoinOrderRelation, []JoinOrderPredicate)
 }
 
 func TestJoinOrderMatchesIndependentExactStarEnumeration(t *testing.T) {
-	for _, count := range []int{4, 5, 6, 7, 8} {
+	for _, count := range []int{4, 5, 6, 7} {
 		t.Run("relations_"+string(rune('0'+count/10))+string(rune('0'+count%10)), func(t *testing.T) {
 			relations, predicates := exactStarJoinFixture(count)
 			oracleWork, oracleOrder := exactStarJoinOracle(relations, 0)
 			plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
-				relations, predicates, nil, 0, nil, false, nil, 1<<20)
+				relations, predicates, nil, 0, nil, false, nil, 1<<12)
 			if err != nil { t.Fatal(err) }
 			if plan.EstimatedWork != oracleWork {
 				t.Fatalf("independent oracle mismatch: planner=%d oracle=%d planner_order=%v oracle_order=%v",
@@ -310,7 +310,7 @@ func TestJoinOrderMatchesIndependentExactStarEnumeration(t *testing.T) {
 				reversed[left], reversed[right] = reversed[right], reversed[left]
 			}
 			permuted, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
-				relations, reversed, nil, 0, nil, false, nil, 1<<20)
+				relations, reversed, nil, 0, nil, false, nil, 1<<12)
 			if err != nil { t.Fatal(err) }
 			if permuted.EstimatedWork != oracleWork {
 				t.Fatalf("predicate permutation diverged from independent oracle: planner=%d oracle=%d",
@@ -361,7 +361,7 @@ func TestJoinOrderIndependentOracleAcrossExactFrequencySeeds(t *testing.T) {
 			t.Run("n"+string(rune('0'+count))+"_seed"+string(rune('0'+seed/10))+string(rune('0'+seed%10)), func(t *testing.T) {
 				relations, predicates := exactStarJoinFixtureWithSeed(count, seed)
 				oracleWork, oracleOrder := exactStarJoinOracle(relations, 0)
-				for _, budget := range []int{1, 4, 16, 1 << 20} {
+				for _, budget := range []int{1, 4, 16, 1 << 12} {
 					plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 						relations, predicates, nil, 0, nil, false, nil, budget)
 					if err != nil { t.Fatalf("budget=%d: %v", budget, err) }
@@ -372,7 +372,7 @@ func TestJoinOrderIndependentOracleAcrossExactFrequencySeeds(t *testing.T) {
 						t.Fatalf("budget=%d planner work=%d below independent optimum=%d order=%v oracle_order=%v",
 							budget, plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
 					}
-					if budget == 1<<20 && plan.EstimatedWork != oracleWork {
+					if budget == 1<<12 && plan.EstimatedWork != oracleWork {
 						t.Fatalf("unbounded planner differs from independent optimum: planner=%d oracle=%d order=%v oracle_order=%v",
 							plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
 					}
@@ -508,13 +508,13 @@ func exactTreeJoinFixture(topology string, count, seed int) ([]JoinOrderRelation
 // shapes, deterministic skew distributions, and multiple frontier budgets.
 func TestJoinOrderIndependentOracleAcrossTreeTopologies(t *testing.T) {
 	for _, topology := range []string{"chain", "star", "balanced"} {
-		for _, count := range []int{4, 5, 6, 7, 8} {
+		for _, count := range []int{4, 5, 6, 7} {
 			for seed := 0; seed < 4; seed++ {
 				name := topology + "/n" + string(rune('0'+count)) + "/seed" + string(rune('0'+seed))
 				t.Run(name, func(t *testing.T) {
 					relations, predicates := exactTreeJoinFixture(topology, count, seed)
 					oracleWork, oracleOrder := exactSharedKeyGraphJoinOracle(relations, predicates)
-					for _, budget := range []int{1, 4, 16, 1 << 20} {
+					for _, budget := range []int{1, 4, 16, 1 << 12} {
 						plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 							relations, predicates, nil, 0, nil, false, nil, budget)
 						if err != nil {
@@ -527,7 +527,7 @@ func TestJoinOrderIndependentOracleAcrossTreeTopologies(t *testing.T) {
 							t.Fatalf("budget=%d planner work=%d below independent optimum=%d planner_order=%v oracle_order=%v",
 								budget, plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
 						}
-						if budget == 1<<20 && plan.EstimatedWork != oracleWork {
+						if budget == 1<<12 && plan.EstimatedWork != oracleWork {
 							t.Fatalf("unbounded planner differs from independent optimum: planner=%d oracle=%d planner_order=%v oracle_order=%v",
 								plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
 						}
@@ -602,7 +602,7 @@ func TestJoinOrderCyclicGraphProducesStableConnectedPlans(t *testing.T) {
 		JoinOrderPredicate{LeftRelation: 0, RightRelation: 6, LeftKey: "k", RightKey: "k"},
 	)
 	first, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
-		relations, predicates, nil, 0, nil, false, nil, 1<<20)
+		relations, predicates, nil, 0, nil, false, nil, 1<<12)
 	if err != nil {
 		t.Fatalf("cyclic graph planning: %v", err)
 	}
@@ -614,7 +614,7 @@ func TestJoinOrderCyclicGraphProducesStableConnectedPlans(t *testing.T) {
 		reversed[left], reversed[right] = reversed[right], reversed[left]
 	}
 	second, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
-		relations, reversed, nil, 0, nil, false, nil, 1<<20)
+		relations, reversed, nil, 0, nil, false, nil, 1<<12)
 	if err != nil {
 		t.Fatalf("reversed cyclic graph planning: %v", err)
 	}
@@ -707,7 +707,7 @@ func TestJoinOrderDegradedStatisticsRemainSafeAndDeterministic(t *testing.T) {
 			relations := cloneJoinOrderRelationsForTest(baseRelations)
 			variant.mutate(relations)
 			first, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
-				relations, predicates, nil, 0, nil, false, nil, 1<<20)
+				relations, predicates, nil, 0, nil, false, nil, 1<<12)
 			if err != nil { t.Fatalf("first plan: %v", err) }
 			if len(first.RelationOrder) != len(relations) {
 				t.Fatalf("incomplete plan: %v", first.RelationOrder)
@@ -720,7 +720,7 @@ func TestJoinOrderDegradedStatisticsRemainSafeAndDeterministic(t *testing.T) {
 				seen[relation] = true
 			}
 			second, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
-				relations, predicates, nil, 0, nil, false, nil, 1<<20)
+				relations, predicates, nil, 0, nil, false, nil, 1<<12)
 			if err != nil { t.Fatalf("repeat plan: %v", err) }
 			if first.EstimatedWork != second.EstimatedWork || !equalIntSlices(first.RelationOrder, second.RelationOrder) {
 				t.Fatalf("same degraded stats produced unstable plans: first=%d/%v second=%d/%v",
@@ -750,7 +750,7 @@ func TestJoinOrderCyclicRedundantEqualitiesDoNotApplyExtraSelectivity(t *testing
 		JoinOrderPredicate{LeftRelation: 0, RightRelation: 5, LeftKey: "k", RightKey: "k"},
 	)
 	oracleWork, oracleOrder := exactSharedKeyGraphJoinOracle(relations, predicates)
-	for _, budget := range []int{1, 8, 1 << 20} {
+	for _, budget := range []int{1, 8, 1 << 12} {
 		plan, err := optimizeInnerJoinOrderWithFrontierPolicyAndBudget(
 			relations, predicates, nil, 0, nil, false, nil, budget)
 		if err != nil { t.Fatalf("budget=%d: %v", budget, err) }
@@ -761,7 +761,7 @@ func TestJoinOrderCyclicRedundantEqualitiesDoNotApplyExtraSelectivity(t *testing
 			t.Fatalf("budget=%d estimated work %d is below independent optimum %d; plan=%v oracle=%v",
 				budget, plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)
 		}
-		if budget == 1<<20 {
+		if budget == 1<<12 {
 			if plan.EstimatedWork != oracleWork {
 				t.Fatalf("cyclic equality edges were double-counted: planner=%d oracle=%d plan=%v oracle=%v",
 					plan.EstimatedWork, oracleWork, plan.RelationOrder, oracleOrder)

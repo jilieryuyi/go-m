@@ -36,7 +36,7 @@ func TestListGenerateCommitsSuccessfulNextBeforeOwnerCancellation(t *testing.T) 
 		t.Fatalf("first item = %s, err=%v; want 1", first.String(), err)
 	}
 
-	canceled := NewEvaluationContextWithLimits(hostContext, 10, 64)
+	canceled := NewEvaluationContextWithLimits(hostContext, 10, 1024)
 	if _, err := generated.ListItem(canceled, 1); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled next transition error = %v, want context.Canceled", err)
 	}

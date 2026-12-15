@@ -12,7 +12,7 @@ func TestGreatestLowerBoundComposesMultipleParameterDomains(t *testing.T) {
 		Parameters: []FunctionTypeParameter{
 			{Name: "count", Type: number},
 			{Name: "flag", Type: logical},
-			{Name: "payload", Type: NullableType(number), Optional: true},
+			{Name: "payload", Type: NullableType(number)},
 		},
 		Return: typePointer(number),
 	}

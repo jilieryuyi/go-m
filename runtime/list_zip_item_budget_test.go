@@ -20,10 +20,13 @@ func TestListZipItemBudgetsTupleBeforeReadingSources(t *testing.T) {
 		if index > 0 { return Value{}, false, nil }
 		return NumberFromInt64(9), true, nil
 	}
-	zipped := evaluateZipExpression(t,
-		Value{kind: KindList, listGenerator: left},
-		Value{kind: KindList, listGenerator: right},
-	)
+	zipped := Value{kind: KindList, listZip: &listZipData{
+		sources: []Value{
+			{kind: KindList, listGenerator: left},
+			{kind: KindList, listGenerator: right},
+		},
+		length: 1,
+	}}
 
 	valueBytes := int64(unsafe.Sizeof(Value{}))
 	// Tuple construction grows capacities 1 then 2, charging each complete

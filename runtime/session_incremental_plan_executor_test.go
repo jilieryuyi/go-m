@@ -117,8 +117,13 @@ func TestExecuteIncrementalPlanDoesNotPublishPartialSCCWithConcurrentIndependent
 	snapshot := session.PlanSnapshot()
 	plan := IncrementalExecutionPlan{CurrentRevision:70, CurrentSnapshotVersion:session.dependencyGraph.SnapshotVersion()}
 	for i, component := range snapshot.Components {
-		step := IncrementalExecutionStep{Index:i}
+		step := IncrementalExecutionStep{Index: i, Cyclic: len(component.Members) > 1}
 		for _, member := range component.Members {
+			for _, dependency := range member.Dependencies {
+				if dependency == member.Identity {
+					step.Cyclic = true
+				}
+			}
 			step.Members = append(step.Members, EvaluationPlanMember{
 				Identity: member.Identity,
 				Dependencies: append([]semantic.MemberIdentity(nil), member.Dependencies...),

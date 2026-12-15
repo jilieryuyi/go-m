@@ -78,7 +78,7 @@ func TestIncrementalSessionEnvironmentMutationRejectsCacheEndToEnd(t *testing.T)
 		}
 	}
 
-	if err := environment.Define("Host", NumberFromInt64(10)); err != nil {
+	if err := environment.Define("Other", NumberFromInt64(10)); err != nil {
 		t.Fatal(err)
 	}
 	child, _, report, err := NewIncrementalEvaluationSessionWithReport(parent, program, environment, 2)
@@ -114,7 +114,7 @@ func TestIncrementalSessionEnvironmentMutationRejectsCacheEndToEnd(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, expected := range map[string]string{"A": "11", "B": "12"} {
+	for name, expected := range map[string]string{"A": "2", "B": "3"} {
 		got, found, err := childValue.FieldWithContext(name, NewEvaluationContext())
 		if err != nil || !found {
 			t.Fatalf("child %s: found=%v err=%v", name, found, err)

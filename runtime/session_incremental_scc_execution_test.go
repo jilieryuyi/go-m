@@ -11,9 +11,9 @@ import (
 // repaired, the next incremental revision must recover and match full eval.
 func TestIncrementalSCCFailureThenSplitRecoversAgainstFullEvaluation(t *testing.T) {
     environment := NewEnvironment(nil)
-    initialProgram := parseSessionProgram(t, "section Main; A = 1; B = A + 1; C = B + 1; D = 100;")
-    cyclicProgram := parseSessionProgram(t, "section Main; A = B; B = A; C = B + 1; D = 100;")
-    repairedProgram := parseSessionProgram(t, "section Main; A = 10; B = A + 1; C = B + 1; D = 100;")
+    initialProgram := parseSessionProgram(t, "section Main; shared A = 1; shared B = A + 1; shared C = B + 1; shared D = 100;")
+    cyclicProgram := parseSessionProgram(t, "section Main; shared A = B; shared B = A; shared C = B + 1; shared D = 100;")
+    repairedProgram := parseSessionProgram(t, "section Main; shared A = 10; shared B = A + 1; shared C = B + 1; shared D = 100;")
 
     initial, err := NewEvaluationSession(nil, initialProgram, environment, 1200)
     if err != nil { t.Fatal(err) }
@@ -37,15 +37,15 @@ func TestIncrementalSCCFailureThenSplitRecoversAgainstFullEvaluation(t *testing.
     if cyclicErr == nil || cyclicReport.Failed == 0 {
         t.Fatalf("cyclic revision should fail as an SCC: err=%v report=%+v", cyclicErr, cyclicReport)
     }
+    stable := semantic.MemberIdentity{Section: "Main", Member: "D"}
     for _, name := range []string{"A", "B", "C"} {
         identity := semantic.MemberIdentity{Section: "Main", Member: name}
         if _, ok := cyclicReport.Results[identity]; ok {
             t.Errorf("failed/blocked member %s was published: %+v", name, cyclicReport.Results)
         }
     }
-    stable := semantic.MemberIdentity{Section: "Main", Member: "D"}
-    if _, ok := cyclicReport.Results[stable]; !ok {
-        t.Errorf("independent D should complete despite cycle: %+v", cyclicReport)
+    if _, ok := cyclic.ExportCompletedMemberValues().Lookup(stable); !ok {
+        t.Errorf("independent D should remain available in inherited cache: %+v", cyclicReport)
     }
 
     repaired, _, err := NewIncrementalEvaluationSession(cyclic, repairedProgram, environment, 1202)

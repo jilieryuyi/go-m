@@ -168,6 +168,7 @@ func unifyTypeVariablesIterative(pattern, actual *Type, variables map[string]Typ
 		p, a := *pattern, *actual
 
 		if p.Kind == TypeUnknown || a.Kind == TypeUnknown { continue }
+		if p.Kind == TypeAny || (a.Kind == TypeAny && p.Kind != TypeVariable) { continue }
 		if p.Kind == TypeVariable {
 			if p.Name == "" { return false }
 			if a.Kind == TypeVariable {
@@ -328,9 +329,16 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
 	type task struct { left, right Type; path *pathNode }
 	render := func(node *pathNode) string {
 		parts:=make([]string,0,8)
-		for current:=node;current!=nil;current=current.parent { parts=append(parts,current.segment) }
+		for current:=node;current!=nil;current=current.parent {
+			if current.segment != "" { parts=append(parts,current.segment) }
+		}
 		result:=""
-		for i:=len(parts)-1;i>=0;i-- { if result!="" { result+="." }; result+=parts[i] }
+		for i:=len(parts)-1;i>=0;i-- {
+			segment:=parts[i]
+			if segment=="item" && i!=0 { continue }
+			if result!="" { result+="." }
+			result+=segment
+		}
 		return result
 	}
 	stack:=[]task{{left:left,right:right,path:&pathNode{segment:path}}}
@@ -346,7 +354,7 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
 		case TypeList:
 			if l.Item!=nil&&r.Item!=nil { add(*l.Item,*r.Item,"item") }
 		case TypeTable:
-			if l.Row!=nil&&r.Row!=nil { add(*l.Row,*r.Row,"row") }
+			if l.Row!=nil&&r.Row!=nil { add(*l.Row,*r.Row,"") }
 		case TypeRecord:
 			rightFields:=make(map[string]TypeField,len(r.Fields))
 			for _,field:=range r.Fields { rightFields[field.Name]=field }
@@ -385,6 +393,13 @@ func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
 // normalizeGenericConstraintEvidence removes nullable wrappers that carry no
 // payload information. A nil nullable payload is treated like an unknown
 // annotation, not as a conflicting concrete type.
+func normalizeGenericConstraintType(typ Type) Type {
+	if typ.Kind == TypePrimitive && typ.Name == "any" {
+		return AnyType()
+	}
+	return typ
+}
+
 func normalizeGenericConstraintEvidence(typ Type) Type {
 	nullable := false
 	for typ.Kind == TypeNullable {

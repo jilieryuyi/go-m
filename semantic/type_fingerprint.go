@@ -78,7 +78,7 @@ func writeTypeFingerprintWithParameterNames(dst io.Writer, typ Type, includePara
 			writeFingerprintBool(dst, task.field.Optional)
 			stack = append(stack, fingerprintTask{kind: fingerprintValue, typ: task.field.Type})
 		case fingerprintParameter:
-			if includeParameterNames {
+			if includeParameterNames && !task.parameter.Optional {
 				writeFingerprintString(dst, task.parameter.Name)
 			}
 			writeFingerprintBool(dst, task.parameter.Optional)

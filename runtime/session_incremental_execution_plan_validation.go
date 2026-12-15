@@ -248,9 +248,6 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 	if session == nil || session.result == nil {
 		return fmt.Errorf("nil M evaluation session")
 	}
-	if err := ValidateIncrementalExecutionPlan(plan, session.revision); err != nil {
-		return err
-	}
 	graph := session.dependencyGraph
 	if graph == nil {
 		if len(plan.Steps) != 0 || len(plan.Unaffected) != 0 ||
@@ -265,7 +262,7 @@ func ValidateIncrementalExecutionPlanForSession(plan IncrementalExecutionPlan, s
 			return fmt.Errorf("incremental plan graph snapshot versions %d -> %d are set but session has no dependency graph",
 				plan.PreviousSnapshotVersion, plan.CurrentSnapshotVersion)
 		}
-		return nil
+		return ValidateIncrementalExecutionPlan(plan, session.revision)
 	}
 	version := graph.SnapshotVersion()
 	if version == 0 || plan.CurrentSnapshotVersion == 0 || plan.CurrentSnapshotVersion != version {

@@ -53,7 +53,7 @@ func prepareGLBFrame(left, right Type) (*Type, []typeCompositionPair, func([]Typ
 				return NeverType()
 			}
 			if leftNullable && rightNullable {
-				return NullableType(inner)
+				return Type{Kind: TypeNullable, Item: typePointer(inner)}
 			}
 			return inner
 		}
@@ -207,7 +207,10 @@ func prepareRecordGLB(left, right Type) (*Type, []typeCompositionPair, func([]Ty
 			fieldType := plan.fixed
 			if plan.child >= 0 {
 				fieldType = results[plan.child]
-				if fieldType.Kind == TypeNever && !plan.optional {
+				if fieldType.Kind == TypeNever && !plan.optional && left.Open && right.Open {
+					// Open record intersections retain nested layers even when a
+					// required field narrows to the empty domain.
+				} else if fieldType.Kind == TypeNever && !plan.optional {
 					return NeverType()
 				}
 			}

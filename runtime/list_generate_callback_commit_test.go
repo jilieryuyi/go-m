@@ -33,7 +33,7 @@ func TestListGenerateCommitsSuccessfulConditionBeforeOwnerCancellation(t *testin
 	if got, err := generated.ListItem(NewEvaluationContext(), 0); err != nil || got.String() != "1" {
 		t.Fatalf("first item = %s, err=%v; want 1", got.String(), err)
 	}
-	canceled := NewEvaluationContextWithLimits(hostContext, 10, 64)
+	canceled := NewEvaluationContextWithLimits(hostContext, 10, 1024)
 	if _, err := generated.ListItem(canceled, 1); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled condition error = %v, want context.Canceled", err)
 	}
@@ -73,7 +73,7 @@ func TestListGenerateCommitsSuccessfulSelectorBeforeOwnerCancellation(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	canceled := NewEvaluationContextWithLimits(hostContext, 10, 64)
+	canceled := NewEvaluationContextWithLimits(hostContext, 10, 1024)
 	if _, err := generated.ListItem(canceled, 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled selector error = %v, want context.Canceled", err)
 	}

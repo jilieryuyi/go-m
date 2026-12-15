@@ -16,7 +16,8 @@ func TestListIteratorTreatsWrappedDynamicExhaustionAsEOF(t *testing.T) {
 		return Value{}, false, fmt.Errorf("dynamic source exhausted at index %d: %w", index, ErrListIndexOutOfRange)
 	}
 
-	iterator, err := NewListIterator(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	evalContext := NewEvaluationContext()
+	iterator, err := NewListIterator(Value{kind: KindList, listGenerator: generator}, evalContext)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func TestListIteratorTreatsWrappedDynamicExhaustionAsEOF(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("generator calls = %d, want one value and one exhaustion probe", calls)
 	}
-	if rows := iterator.context.RowsConsumed(); rows != 1 {
+	if rows := evalContext.RowsConsumed(); rows != 1 {
 		t.Fatalf("rows consumed = %d, want one", rows)
 	}
 }

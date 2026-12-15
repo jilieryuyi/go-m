@@ -17,9 +17,9 @@ func TestCompareJoinCardinality(t *testing.T) {
 		{name: "underestimated", estimated: 50, actual: 100, absolute: 50, relative: 0.5, qerror: 2, under: true},
 		{name: "overestimated", estimated: 200, actual: 100, absolute: 100, relative: 1, qerror: 2, over: true},
 		{name: "both zero", estimated: 0, actual: 0, qerror: 1},
-		{name: "estimate zero", estimated: 0, actual: 10, absolute: 10, relative: 1, under: true},
-		{name: "actual zero", estimated: 10, actual: 0, absolute: 10, over: true},
-		{name: "uint64 boundary", estimated: math.MaxUint64, actual: 0, absolute: math.MaxUint64, over: true},
+		{name: "estimate zero", estimated: 0, actual: 10, absolute: 10, relative: 1, qerror: math.Inf(1), under: true},
+		{name: "actual zero", estimated: 10, actual: 0, absolute: 10, relative: math.Inf(1), qerror: math.Inf(1), over: true},
+		{name: "uint64 boundary", estimated: math.MaxUint64, actual: 0, absolute: math.MaxUint64, relative: math.Inf(1), qerror: math.Inf(1), over: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

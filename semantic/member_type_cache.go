@@ -77,8 +77,19 @@ func NewMemberTypeCacheWithOptions(options MemberTypeCacheOptions) *MemberTypeCa
 }
 
 func (c *MemberTypeCache) touch(partition *memberTypeCachePartition) {
-	if partition != nil {
-		partition.lastUsed.Store(time.Now().UnixNano())
+	if partition == nil {
+		return
+	}
+	now := time.Now().UnixNano()
+	for {
+		current := partition.lastUsed.Load()
+		next := now
+		if next <= current {
+			next = current + 1
+		}
+		if partition.lastUsed.CompareAndSwap(current, next) {
+			return
+		}
 	}
 }
 

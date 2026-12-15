@@ -20,6 +20,8 @@ func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing
 	})
 	value := listTransformPipelineValue(ListValue(NumberFromInt64(3)), []Value{transform})
 
+	// The admitted tuple takes one Value slot and registering the computed
+	// result in the generator cache takes a second.
 	valueBytes := int64(unsafe.Sizeof(Value{}))
 	limited := NewEvaluationContextWithLimits(nil, 10, valueBytes-1)
 	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
@@ -32,7 +34,7 @@ func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing
 		t.Fatalf("bytes consumed after rejected argument tuple = %d, want 0", got)
 	}
 
-	admitted := NewEvaluationContextWithLimits(nil, 10, valueBytes)
+	admitted := NewEvaluationContextWithLimits(nil, 10, 2*valueBytes)
 	item, err := value.ListItem(admitted, 0)
 	if err != nil || item.String() != "3" {
 		t.Fatalf("transform result = %v, %v; want 3", item, err)
@@ -40,8 +42,8 @@ func TestListTransformPipelineBudgetsCallbackArgumentBeforeInvocation(t *testing
 	if calls != 1 {
 		t.Fatalf("callback calls after admitted tuple = %d, want 1", calls)
 	}
-	if got := admitted.BytesConsumed(); got != valueBytes {
-		t.Fatalf("bytes consumed = %d, want %d", got, valueBytes)
+	if got := admitted.BytesConsumed(); got != 2*valueBytes {
+		t.Fatalf("bytes consumed = %d, want %d", got, 2*valueBytes)
 	}
 }
 
@@ -87,8 +89,8 @@ func TestListTransformManyBudgetsBothCallbackArgumentTuplesAndRetries(t *testing
 	if collectionCalls != 1 || resultCalls != 1 {
 		t.Fatalf("callback counts after retry = %d/%d, want 1/1", collectionCalls, resultCalls)
 	}
-	if got := retry.BytesConsumed(); got != 2*valueBytes {
-		t.Fatalf("retry bytes consumed = %d, want %d", got, 2*valueBytes)
+	if got := retry.BytesConsumed(); got != 3*valueBytes {
+		t.Fatalf("retry bytes consumed = %d, want %d", got, 3*valueBytes)
 	}
 }
 

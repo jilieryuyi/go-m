@@ -40,62 +40,62 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 		{
 			Name: "List.Count", Category: "List",
 			Description: "Returns the number of elements in a list.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("number"))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("number"))),
 		},
 		{
 			Name: "List.IsEmpty", Category: "List",
 			Description: "Returns whether a list contains no elements.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("logical"))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("logical"))),
 		},
 		{
 			Name: "List.NonNullCount", Category: "List",
 			Description: "Returns the number of non-null elements in a list.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("number"))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, primitive("number"))),
 		},
 		{
 			Name: "List.Reverse", Category: "List",
 			Description: "Returns the elements of a list in reverse order.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
 		},
 		{
 			Name: "List.Buffer", Category: "List",
 			Description: "Buffers a list so it is evaluated once when consumed.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
 		},
 		{
 			Name: "List.Distinct", Category: "List",
 			Description: "Returns a list with duplicate values removed.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
 		},
 		{
 			Name: "List.Combine", Category: "List",
 			Description: "Concatenates a list of lists into one list.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("lists", list(list(t)))}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("lists", list(list(t)))}, list(t))),
 		},
 		{
 			Name: "List.Zip", Category: "List",
 			Description: "Combines corresponding elements from multiple lists into rows.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("lists", list(list(t)))}, list(list(t)))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("lists", list(list(t)))}, list(list(t)))),
 		},
 		{
 			Name: "List.FirstN", Category: "List",
 			Description: "Returns the first elements of a list.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("countOrCondition", AnyType())}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("countOrCondition", AnyType())}, list(t))),
 		},
 		{
 			Name: "List.LastN", Category: "List",
 			Description: "Returns the last elements of a list.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("countOrCondition", AnyType())}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("countOrCondition", AnyType())}, list(t))),
 		},
 		{
 			Name: "List.Skip", Category: "List",
 			Description: "Skips the requested number of elements from the start of a list.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("count", primitive("number"))}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("countOrCondition", AnyType())}, list(t))),
 		},
 		{
 			Name: "List.RemoveItems", Category: "List",
 			Description: "Removes values from a list using a second list of values.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), param("values", list(t))}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("list", list(t)), param("values", list(t))}, list(t))),
 		},
 		{
 			Name: "List.Select", Category: "List",
@@ -124,7 +124,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 		{
 			Name: "Table.StopFolding", Category: "Table",
 			Description: "Marks a table boundary beyond which query folding must not be performed.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("table", table(t))}, table(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("table", table(t))}, table(t))),
 		},
 		{
 			Name: "Table.SelectRows", Category: "Table",
@@ -145,12 +145,14 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 		{
 			Name: "Table.ToRecords", Category: "Table",
 			Description: "Converts a table into a list of records with the same row type.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("table", table(t))}, list(t))),
+			Signature:   typePointer(fn([]FunctionTypeParameter{param("table", table(t))}, list(t))),
 		},
 		{
 			Name: "Table.FromRecords", Category: "Table",
 			Description: "Constructs a table from records sharing a common row type.",
-			Signature: typePointer(fn([]FunctionTypeParameter{param("records", list(t))}, table(t))),
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("records", list(t)), optionalParam("columns", AnyType()), optionalParam("missingField", AnyType()),
+			}, table(t))),
 		},
 		{
 			Name: "Table.TransformColumns", Category: "Table",

@@ -166,7 +166,7 @@ func TestTypeFingerprintCanonicalizesOptionalParameterDomains(t *testing.T) {
 	}
 	optionalNullableNumber := Type{
 		Kind: TypeFunction,
-		Parameters: []FunctionTypeParameter{{Name: "input", Type: NullableType(number), Optional: true}},
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: NullableType(number), Optional: true}},
 		Return: typePointer(primitive("text")),
 	}
 	if !bytes.Equal(encodeTypeFingerprint(optionalNumber), encodeTypeFingerprint(optionalNullableNumber)) {

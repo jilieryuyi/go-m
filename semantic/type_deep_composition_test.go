@@ -6,7 +6,7 @@ func TestGreatestLowerBoundDeepAlternatingTypeGraphIsStackSafe(t *testing.T) {
 	const depth = 4096
 	build := func(leaf Type) Type {
 		current := leaf
-		for index := 0; index < depth; index++ {
+		for index := depth - 1; index >= 0; index-- {
 			if index%2 == 0 {
 				current = Type{Kind: TypeList, Item: typePointer(current)}
 			} else {
@@ -41,7 +41,7 @@ func TestGreatestLowerBoundDeepAlternatingTypeGraphIsStackSafe(t *testing.T) {
 func TestSubstituteTypeHandlesDeepAlternatingTypeGraph(t *testing.T) {
 	const depth = 4096
 	current := Type{Kind: TypeVariable, Name: "T"}
-	for index := 0; index < depth; index++ {
+	for index := depth - 1; index >= 0; index-- {
 		if index%2 == 0 {
 			current = Type{Kind: TypeList, Item: typePointer(current)}
 		} else {

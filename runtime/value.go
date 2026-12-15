@@ -425,6 +425,13 @@ func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) 
 
 // ListItem retrieves one zero-based list item without forcing other elements.
 func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) {
+	return v.listItemWithContextMode(context, index, false)
+}
+
+// listItemWithContextMode serves indexed reads. Traversal mode skips generator
+// cache budget charges because iterator row accounting owns that budget; the
+// direct ListItem API keeps exact cache-allocation accounting.
+func (v Value) listItemWithContextMode(context *EvaluationContext, index int64, traversal bool) (Value, error) {
 	if context == nil { context = NewEvaluationContext() }
 	// All list representations share the same consumer cancellation boundary.
 	// Check before bounds, cache, or composition reads so immutable and
@@ -445,9 +452,9 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 		segment := sort.Search(len(v.listConcat.ends), func(i int) bool { return index < v.listConcat.ends[i] })
 		start := int64(0)
 		if segment > 0 { start = v.listConcat.ends[segment-1] }
-		return v.listConcat.segments[segment].ListItem(context, index-start)
+		return v.listConcat.segments[segment].listItemWithContextMode(context, index-start, traversal)
 	}
-	if v.listGenerator != nil { return v.listGenerator.item(context, index) }
+	if v.listGenerator != nil { return v.listGenerator.itemWithCacheBudget(context, index, !traversal) }
 	if v.listZip != nil {
 		if index >= v.listZip.length { return Value{}, ErrListIndexOutOfRange }
 		// Reserve the complete tuple before evaluating any source. This keeps
@@ -461,7 +468,7 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 			items = append(items, Value{})
 		}
 		for i, source := range v.listZip.sources {
-			item, err := source.ListItem(context, index)
+			item, err := source.listItemWithContextMode(context, index, true)
 			if err != nil { return Value{}, err }
 			items[i] = item
 		}
@@ -471,7 +478,7 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 	if v.listView != nil {
 		if index >= v.listView.length { return Value{}, ErrListIndexOutOfRange }
 		sourceIndex := v.listView.start + index*v.listView.step
-		item, err := v.listView.source.ListItem(context, sourceIndex)
+		item, err := v.listView.source.listItemWithContextMode(context, sourceIndex, traversal)
 		if err != nil { return Value{}, err }
 		if v.listView.transform != nil {
 			item, err = invokeHostFunctionWithBudgetedArg(*v.listView.transform, item, context, "List.Transform view callback")
@@ -678,11 +685,21 @@ type listGeneratorData struct {
 // time. The callback runs without g.mu held so cached reads and cancellation
 // checks by other consumers are not blocked by arbitrary producer work.
 func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, error) {
+	return g.itemWithCacheBudget(ctx, index, true)
+}
+
+func (g *listGeneratorData) itemWithCacheBudget(ctx *EvaluationContext, index int64, chargeCache bool) (Value, error) {
 	if index < 0 {
 		return Value{}, ErrListIndexOutOfRange
 	}
 	if ctx == nil {
 		ctx = NewEvaluationContext()
+	}
+	growCache := func(values []Value) ([]Value, error) {
+		if chargeCache {
+			return growBudgetedValueSlice(values, ctx, "List generator cache")
+		}
+		return growUnbudgetedValueSlice(values, "List generator cache")
 	}
 
 	g.mu.Lock()
@@ -724,7 +741,7 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		// consumer lacked enough byte budget to grow the cache. Publish that
 		// value on a later attempt without executing the callback again.
 		if g.hasPendingValue {
-			grown, growErr := growBudgetedValueSlice(g.items, ctx, "List generator cache")
+			grown, growErr := growCache(g.items)
 			if growErr != nil {
 				g.mu.Unlock()
 				return Value{}, growErr
@@ -778,7 +795,7 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			produceErr = contextErr
 		}
 		if produceErr == nil && ok {
-			grown, growErr := growBudgetedValueSlice(g.items, ctx, "List generator cache")
+			grown, growErr := growCache(g.items)
 			if growErr != nil {
 				// The producer has committed its result, but cache admission is
 				// retryable. Retain the value and release the producer claim so

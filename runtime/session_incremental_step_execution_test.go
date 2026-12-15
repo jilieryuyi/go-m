@@ -16,11 +16,21 @@ func TestEvaluateIncrementalStepUsesSessionMemberThunksAndPublishesScalars(t *te
 	current, _, err := NewIncrementalEvaluationSession(previous, newProgram, NewEnvironment(nil), 11)
 	if err != nil { t.Fatal(err) }
 	plan := current.IncrementalExecutionPlanFrom(previous)
-	if len(plan.Steps) != 1 { t.Fatalf("steps = %#v; want one dependency closure", plan.Steps) }
-	results, err := current.EvaluateIncrementalStep(plan, 0, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if len(results) != 3 { t.Fatalf("results = %#v; want A, B, C", results) }
-	want := []int64{2,3,4}
+	if len(plan.Steps) != 3 {
+		t.Fatalf("steps = %#v; want one step per dependency closure member", plan.Steps)
+	}
+	results := make([]IncrementalMemberResult, 0, len(plan.Steps))
+	for index := range plan.Steps {
+		stepResults, err := current.EvaluateIncrementalStep(plan, index, NewEvaluationContext())
+		if err != nil {
+			t.Fatal(err)
+		}
+		results = append(results, stepResults...)
+	}
+	if len(results) != 3 {
+		t.Fatalf("results = %#v; want A, B, C", results)
+	}
+	want := []int64{2, 3, 4}
 	for i, result := range results {
 		number, ok := result.Value.Number()
 		if !ok || !number.IsInt() || number.Num().Int64() != want[i] {

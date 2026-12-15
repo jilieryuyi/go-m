@@ -36,6 +36,12 @@ func deleteGenericCacheFIFO(order *[]string, head, tombstones *int, positions ma
 // consumed prefix or tombstone population has accumulated.
 func compactGenericCacheFIFO(order *[]string, head, tombstones *int, positions map[string]int) {
 	length := len(*order)
+	if len(positions) == 0 {
+		*order = nil
+		*head = 0
+		*tombstones = 0
+		return
+	}
 	if *head >= length {
 		// An exhausted queue must be reset even when it never accumulated
 		// enough tombstones to cross the normal compaction threshold.
@@ -55,7 +61,7 @@ func compactGenericCacheFIFO(order *[]string, head, tombstones *int, positions m
 		positions[key] = len(kept)
 		kept = append(kept, key)
 	}
-	for index := len(kept); index < length; index++ {
+	for index := *head + len(kept); index < length; index++ {
 		(*order)[index] = ""
 	}
 	*order = kept

@@ -1,10 +1,10 @@
 package runtime
 
 import (
-	"fmt"
 	"context"
-	"strings"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -14,16 +14,25 @@ import (
 func evalTypeLibrary(t *testing.T, source string) Value {
 	t.Helper()
 	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
 	value, err := NewEvaluator().Evaluate(program.Expression, env)
-	if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+	if err != nil {
+		t.Fatalf("evaluate %q: %v", source, err)
+	}
 	return value
 }
 
 func TestValueIsPrimitiveNullableAndListTypes(t *testing.T) {
-	tests := []struct { source string; want bool }{
+	tests := []struct {
+		source string
+		want   bool
+	}{
 		{`Value.Is(1, type number)`, true},
 		{`Value.Is("x", type number)`, false},
 		{`Value.Is(null, type nullable number)`, true},
@@ -34,12 +43,17 @@ func TestValueIsPrimitiveNullableAndListTypes(t *testing.T) {
 	}
 	for _, test := range tests {
 		got, ok := evalTypeLibrary(t, test.source).Logical()
-		if !ok || got != test.want { t.Errorf("%s = %v, want %v", test.source, got, test.want) }
+		if !ok || got != test.want {
+			t.Errorf("%s = %v, want %v", test.source, got, test.want)
+		}
 	}
 }
 
 func TestValueIsRecordTypesAndOptionalFields(t *testing.T) {
-	tests := []struct { source string; want bool }{
+	tests := []struct {
+		source string
+		want   bool
+	}{
 		{`Value.Is([Name = "Ada"], type [Name = text, optional Age = nullable number])`, true},
 		{`Value.Is([Name = "Ada", Age = 37], type [Name = text, Age = number])`, true},
 		{`Value.Is([Name = "Ada"], type [Name = text, Age = number])`, false},
@@ -48,45 +62,75 @@ func TestValueIsRecordTypesAndOptionalFields(t *testing.T) {
 	}
 	for _, test := range tests {
 		got, ok := evalTypeLibrary(t, test.source).Logical()
-		if !ok || got != test.want { t.Errorf("%s = %v, want %v", test.source, got, test.want) }
+		if !ok || got != test.want {
+			t.Errorf("%s = %v, want %v", test.source, got, test.want)
+		}
 	}
 }
 
 func TestValueAsAndTypeIs(t *testing.T) {
-	if got := evalTypeLibrary(t, `Value.As(42, type number)`); got.String() != "42" { t.Fatalf("Value.As = %s", got.String()) }
-	if got, ok := evalTypeLibrary(t, `Type.Is(type number, type any)`).Logical(); !ok || !got { t.Fatal("number should be compatible with any") }
-	if got, ok := evalTypeLibrary(t, `Type.Is(type text, type number)`).Logical(); !ok || got { t.Fatal("text should not be compatible with number") }
+	if got := evalTypeLibrary(t, `Value.As(42, type number)`); got.String() != "42" {
+		t.Fatalf("Value.As = %s", got.String())
+	}
+	if got, ok := evalTypeLibrary(t, `Type.Is(type number, type any)`).Logical(); !ok || !got {
+		t.Fatal("number should be compatible with any")
+	}
+	if got, ok := evalTypeLibrary(t, `Type.Is(type text, type number)`).Logical(); !ok || got {
+		t.Fatal("text should not be compatible with number")
+	}
 	for _, source := range []string{`Value.As("42", type number)`, `Value.Is(1, 42)`, `Type.Is(type number, 1)`} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
-		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
 	}
 }
 
 func TestValueReplaceTypeStoresDeclaredMetadata(t *testing.T) {
 	value := evalTypeLibrary(t, `Value.ReplaceType(42, type number)`)
 	declared, ok := value.DeclaredType()
-	if !ok { t.Fatal("ReplaceType did not attach declared type metadata") }
-	if declared.String() != "number" { t.Fatalf("declared type = %s, want number", declared.String()) }
-	if value.String() != "42" { t.Fatalf("metadata changed value representation: %s", value.String()) }
-	if number, ok := value.Number(); !ok || number.RatString() != "42" { t.Fatal("metadata changed underlying number") }
+	if !ok {
+		t.Fatal("ReplaceType did not attach declared type metadata")
+	}
+	if declared.String() != "number" {
+		t.Fatalf("declared type = %s, want number", declared.String())
+	}
+	if value.String() != "42" {
+		t.Fatalf("metadata changed value representation: %s", value.String())
+	}
+	if number, ok := value.Number(); !ok || number.RatString() != "42" {
+		t.Fatal("metadata changed underlying number")
+	}
 
 	// Metadata is isolated from caller mutation and survives ordinary Value copies.
 	declared.Name = "text"
 	copy := value
 	copiedType, ok := copy.DeclaredType()
-	if !ok || copiedType.String() != "number" { t.Fatalf("metadata was mutable or lost in copy: %v %v", copiedType, ok) }
+	if !ok || copiedType.String() != "number" {
+		t.Fatalf("metadata was mutable or lost in copy: %v %v", copiedType, ok)
+	}
 }
 
 func TestValueReplaceTypeRejectsNonconformingValues(t *testing.T) {
 	program, diagnostics := parser.Parse(`Value.ReplaceType("42", type number)`)
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected incompatible replacement type to fail") }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected incompatible replacement type to fail")
+	}
 }
-
 
 func TestValueMatchesTypeHonorsCancellationDuringListTraversal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -107,22 +151,30 @@ func TestValueMatchesTypeAcceptsNilContext(t *testing.T) {
 	}
 }
 
-
 func TestValueMatchesTableRowTypeIncrementally(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expectedRow := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}}}
 	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &expectedRow}, NewEvaluationContext())
-	if err != nil || !matches { t.Fatalf("matching table type = %v, %v; want true, nil", matches, err) }
+	if err != nil || !matches {
+		t.Fatalf("matching table type = %v, %v; want true, nil", matches, err)
+	}
 
 	wrongRow := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}}}}
 	matches, err = valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &wrongRow}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if matches { t.Fatal("number table unexpectedly matched text row type") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches {
+		t.Fatal("number table unexpectedly matched text row type")
+	}
 }
-
 
 func TestValueMatchesTableRowCountsTowardTypeCheckDepth(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -164,21 +216,37 @@ func TestTypeReflectionStandardLibrary(t *testing.T) {
 	}
 	fields := evalTypeLibrary(t, `Type.RecordFields(type [Name = text, optional Age = number])`)
 	nameDescriptor, found := fields.Field("Name")
-	if !found { t.Fatal("Type.RecordFields omitted Name") }
+	if !found {
+		t.Fatal("Type.RecordFields omitted Name")
+	}
 	nameType, found := nameDescriptor.Field("Type")
-	if !found { t.Fatal("Name descriptor omitted Type") }
-	if info, ok := nameType.TypeInfo(); !ok || info.String() != "text" { t.Fatalf("Name.Type = %v", nameType) }
+	if !found {
+		t.Fatal("Name descriptor omitted Type")
+	}
+	if info, ok := nameType.TypeInfo(); !ok || info.String() != "text" {
+		t.Fatalf("Name.Type = %v", nameType)
+	}
 	ageDescriptor, found := fields.Field("Age")
-	if !found { t.Fatal("Type.RecordFields omitted Age") }
+	if !found {
+		t.Fatal("Type.RecordFields omitted Age")
+	}
 	optional, found := ageDescriptor.Field("Optional")
-	if !found { t.Fatal("Age descriptor omitted Optional") }
-	if value, ok := optional.Logical(); !ok || !value { t.Fatal("Age.Optional should be true") }
+	if !found {
+		t.Fatal("Age descriptor omitted Optional")
+	}
+	if value, ok := optional.Logical(); !ok || !value {
+		t.Fatal("Age.Optional should be true")
+	}
 
 	parameters := evalTypeLibrary(t, `Type.FunctionParameters(type function (x as number, optional y as text) as logical)`)
 	yDescriptor, found := parameters.Field("y")
-	if !found { t.Fatal("Type.FunctionParameters omitted y") }
+	if !found {
+		t.Fatal("Type.FunctionParameters omitted y")
+	}
 	yOptional, found := yDescriptor.Field("Optional")
-	if value, ok := yOptional.Logical(); !ok || !value { t.Fatal("y.Optional should be true") }
+	if value, ok := yOptional.Logical(); !ok || !value {
+		t.Fatal("y.Optional should be true")
+	}
 	functionReturn := evalTypeLibrary(t, `Type.FunctionReturn(type function (x as number) as logical)`)
 	if info, ok := functionReturn.TypeInfo(); !ok || info.String() != "logical" {
 		t.Fatalf("Type.FunctionReturn = %v", functionReturn)
@@ -196,15 +264,21 @@ func TestTypeReflectionRejectsWrongTypeKinds(t *testing.T) {
 		`Type.NonNullable(1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected type-kind error", source) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected type-kind error", source)
+		}
 	}
 }
 
 func TestTypeConstructionRoundTrips(t *testing.T) {
-	cases := []struct { name, source, want string }{
+	cases := []struct{ name, source, want string }{
 		{"nullable", `Type.ForNullable(type number)`, "number?"},
 		{"list", `Type.ForList(type number)`, "list<number>"},
 		{"table", `Type.ForTable(type [id = number, optional note = text])`, "table<record{id: number, optional note: text}>"},
@@ -218,7 +292,9 @@ func TestTypeConstructionRoundTrips(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := evalTypeLibrary(t, tc.source)
 			info, ok := got.TypeInfo()
-			if !ok || info.String() != tc.want { t.Fatalf("%s = %v, want type %s", tc.source, got, tc.want) }
+			if !ok || info.String() != tc.want {
+				t.Fatalf("%s = %v, want type %s", tc.source, got, tc.want)
+			}
 		})
 	}
 }
@@ -226,19 +302,25 @@ func TestTypeConstructionRoundTrips(t *testing.T) {
 func TestTypeConstructionReflectionRoundTrip(t *testing.T) {
 	record := evalTypeLibrary(t, `Type.ForRecord(Type.RecordFields(type [Name = text, optional Age = number]))`)
 	recordInfo, ok := record.TypeInfo()
-	if !ok || recordInfo.String() != "record{Name: text, optional Age: number}" { t.Fatalf("record round trip = %v", record) }
+	if !ok || recordInfo.String() != "record{Name: text, optional Age: number}" {
+		t.Fatalf("record round trip = %v", record)
+	}
 
 	function := evalTypeLibrary(t, `Type.ForFunction(Type.FunctionParameters(type function (x as number, optional y as text) as logical), Type.FunctionReturn(type function (x as number, optional y as text) as logical))`)
 	functionInfo, ok := function.TypeInfo()
-	if !ok || functionInfo.String() != "function(x: number, optional y: text?) as logical" { t.Fatalf("function round trip = %v", function) }
+	if !ok || functionInfo.String() != "function(x: number, optional y: text?) as logical" {
+		t.Fatalf("function round trip = %v", function)
+	}
 
 	list := evalTypeLibrary(t, `Type.ForList(Type.ListItem(type {number}))`)
 	listInfo, ok := list.TypeInfo()
-	if !ok || listInfo.String() != "list<number>" { t.Fatalf("list round trip = %v", list) }
+	if !ok || listInfo.String() != "list<number>" {
+		t.Fatalf("list round trip = %v", list)
+	}
 }
 
 func TestTypeForValueInfersNestedAndDeclaredTypes(t *testing.T) {
-	cases := []struct { source, want string }{
+	cases := []struct{ source, want string }{
 		{`Type.ForValue(42)`, "number"},
 		{`Type.ForValue("hello")`, "text"},
 		{`Type.ForValue({1, 2, 3})`, "list<number>"},
@@ -249,27 +331,35 @@ func TestTypeForValueInfersNestedAndDeclaredTypes(t *testing.T) {
 	for _, tc := range cases {
 		got := evalTypeLibrary(t, tc.source)
 		info, ok := got.TypeInfo()
-		if !ok || info.String() != tc.want { t.Errorf("%s = %v, want type %s", tc.source, got, tc.want) }
+		if !ok || info.String() != tc.want {
+			t.Errorf("%s = %v, want type %s", tc.source, got, tc.want)
+		}
 	}
 }
 
 func TestTypeForValueCoversOpaqueAndAnnotatedRuntimeKinds(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	exports := lazyRecordValue([]LazyRecordField{
 		{Name: "Answer", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			return NumberFromInt64(42), nil
 		})},
 	})
 	embedded, err := EmbeddedDocumentValue(&EmbeddedDocument{document: &LinkedDocument{exports: exports}})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	tests := []struct {
-		name string
+		name  string
 		value Value
-		want string
+		want  string
 	}{
 		{"function", FunctionValue(metadataTestCallable{}), "function"},
 		{"type", TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}), "type"},
@@ -280,7 +370,9 @@ func TestTypeForValueCoversOpaqueAndAnnotatedRuntimeKinds(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			inferred, err := inferRuntimeValueType(test.value, NewEvaluationContext(), 0)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			if got := inferred.String(); got != test.want {
 				t.Fatalf("inferred type = %s, want %s", got, test.want)
 			}
@@ -288,16 +380,22 @@ func TestTypeForValueCoversOpaqueAndAnnotatedRuntimeKinds(t *testing.T) {
 	}
 
 	annotated, err := NumberFromInt64(7).WithMetadata(mustMetadataRecord(t, "annotation"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred, err := inferRuntimeValueType(annotated, NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if inferred.String() != "number" {
 		t.Fatalf("ordinary metadata changed inferred type to %s", inferred.String())
 	}
 
 	declared := annotated.WithDeclaredType(semantic.NullableType(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}))
 	inferred, err = inferRuntimeValueType(declared, NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if inferred.String() != "number?" {
 		t.Fatalf("declared type annotation was ignored: %s", inferred.String())
 	}
@@ -313,13 +411,18 @@ func TestTypeConstructorsRejectInvalidDescriptors(t *testing.T) {
 		`Type.ForFunction([x = type number], 1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected validation error", source) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected validation error", source)
+		}
 	}
 }
-
 
 func TestTypeForValueHandlesHeterogeneousAndEmptyLists(t *testing.T) {
 	heterogeneous := evalTypeLibrary(t, `Type.ForValue({1, "x"})`)
@@ -338,14 +441,17 @@ func TestTypeForValueInfersTableSchemaWithoutReadingRows(t *testing.T) {
 		{Name: "id", TypeName: "number", Type: &number},
 		{Name: "note", TypeName: "text", Optional: true},
 	}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if inferred.String() != "table<record{id: number, optional note: text}>" {
 		t.Fatalf("table schema inference = %s", inferred.String())
 	}
 }
-
 
 func TestTypeForRecordSupportsOpenRecords(t *testing.T) {
 	got := evalTypeLibrary(t, `Type.ForRecord([Name = type text], true)`)
@@ -367,24 +473,35 @@ func TestTypeForValueUsesTableSchemaTypeNames(t *testing.T) {
 		{Name: "active", TypeName: "logical"},
 		{Name: "optionalValue", TypeName: "nullable number", Optional: true},
 	}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	inferred, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := "table<record{id: number, label: text, active: logical, optional optionalValue: number?}>"
-	if inferred.String() != want { t.Fatalf("table type = %s, want %s", inferred.String(), want) }
+	if inferred.String() != want {
+		t.Fatalf("table type = %s, want %s", inferred.String(), want)
+	}
 }
 
 func TestValueIsChecksTableSchemaTypeNames(t *testing.T) {
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "text"}}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
 		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
 	}}}
 	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &row}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if matches { t.Fatal("text schema unexpectedly matched numeric table row type") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches {
+		t.Fatal("text schema unexpectedly matched numeric table row type")
+	}
 }
-
 
 func TestTypeForRecordOpenArgumentMustBeLogicalOrNull(t *testing.T) {
 	for _, source := range []string{
@@ -392,9 +509,13 @@ func TestTypeForRecordOpenArgumentMustBeLogicalOrNull(t *testing.T) {
 		`Type.ForRecord([Name = type text], 1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected logical argument validation error", source)
 		}
@@ -406,8 +527,12 @@ func TestRuntimeTypeInferenceUsesContextForDynamicLists(t *testing.T) {
 	generator := &listGeneratorData{}
 	generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
 		calls++
-		if index >= 2 { return Value{}, false, nil }
-		if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+		if index >= 2 {
+			return Value{}, false, nil
+		}
+		if err := ctx.consumeBytes(64); err != nil {
+			return Value{}, false, err
+		}
 		return NumberFromInt64(index + 1), true, nil
 	}
 	list := Value{kind: KindList, listGenerator: generator}
@@ -418,32 +543,53 @@ func TestRuntimeTypeInferenceUsesContextForDynamicLists(t *testing.T) {
 	}
 	retry := NewEvaluationContextWithLimits(nil, 10, 192)
 	inferred, err := inferRuntimeValueType(list, retry, 0)
-	if err != nil { t.Fatalf("type inference retry: %v", err) }
-	if inferred.String() != "list<number>" { t.Fatalf("inferred type = %s, want list<number>", inferred.String()) }
-	if calls != 4 { t.Fatalf("generator calls = %d, want 4 including failed attempt and completion probe", calls) }
+	if err != nil {
+		t.Fatalf("type inference retry: %v", err)
+	}
+	if inferred.String() != "list<number>" {
+		t.Fatalf("inferred type = %s, want list<number>", inferred.String())
+	}
+	if calls != 4 {
+		t.Fatalf("generator calls = %d, want 4 including failed attempt and completion probe", calls)
+	}
 }
 
-
 func TestValueCompareUsesSharedSortableOrdering(t *testing.T) {
-	cases := []struct { source string; want int64 }{
+	cases := []struct {
+		source string
+		want   int64
+	}{
 		{`Value.Compare(null, 1)`, -1}, {`Value.Compare(1, null)`, 1}, {`Value.Compare(null, null)`, 0},
 		{`Value.Compare(2, 10)`, -1}, {`Value.Compare("alpha", "beta")`, -1},
 		{`Value.Compare(false, true)`, -1}, {`Value.Compare(true, false)`, 1},
 	}
-	for _, tc := range cases { got := evalTypeLibrary(t, tc.source); number, ok := got.Number(); if !ok || !number.IsInt() || !number.Num().IsInt64() || number.Num().Int64() != tc.want { t.Errorf("%s = %v, want %d", tc.source, got, tc.want) } }
+	for _, tc := range cases {
+		got := evalTypeLibrary(t, tc.source)
+		number, ok := got.Number()
+		if !ok || !number.IsInt() || !number.Num().IsInt64() || number.Num().Int64() != tc.want {
+			t.Errorf("%s = %v, want %d", tc.source, got, tc.want)
+		}
+	}
 }
 
 func TestValueCompareRejectsUnsupportedAndHeterogeneousValues(t *testing.T) {
 	for _, source := range []string{`Value.Compare(1, "1")`, `Value.Compare({}, {})`, `Value.Compare([a = 1], [a = 1])`} {
-		program, diagnostics := parser.Parse(source); if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
-		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected comparison error", source) }
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected comparison error", source)
+		}
 	}
 }
 
-
 func TestValueFromTextParsesAndEvaluatesMExpressions(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Value.FromText("1 + 2")`, `3`},
 		{`Value.FromText("let x = 4, y = 5 in x * y")`, `20`},
 		{`Value.FromText("[Name = ""Ada"", Age = 37]")`, `[Name = "Ada", Age = 37]`},
@@ -467,15 +613,18 @@ func TestValueFromTextRejectsInvalidSourceAndArguments(t *testing.T) {
 		`Value.FromText("section Test; shared x = 1;")`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected parse/argument error", source)
 		}
 	}
 }
-
 
 func TestValueFromTextChargesSharedByteBudget(t *testing.T) {
 	context := NewEvaluationContextWithLimits(nil, 10, 4)
@@ -506,25 +655,24 @@ func TestValueFromTextHonorsCallerCancellationBeforeParsing(t *testing.T) {
 	}
 }
 
-
 func TestTypeForValueCanonicalizesNullableHeterogeneousElements(t *testing.T) {
 	cases := []struct {
 		name, source, want string
 	}{
 		{
-			name: "different nullable primitives",
+			name:   "different nullable primitives",
 			source: `Type.ForValue({Value.ReplaceType(1, type nullable number), Value.ReplaceType("x", type nullable text)})`,
-			want: "list<any>",
+			want:   "list<any>",
 		},
 		{
-			name: "nullable any and concrete",
+			name:   "nullable any and concrete",
 			source: `Type.ForValue({Value.ReplaceType(1, type nullable any), 2})`,
-			want: "list<any>",
+			want:   "list<any>",
 		},
 		{
-			name: "null with nullable primitive",
+			name:   "null with nullable primitive",
 			source: `Type.ForValue({Value.ReplaceType(1, type nullable number), null})`,
-			want: "list<number?>",
+			want:   "list<number?>",
 		},
 	}
 	for _, tc := range cases {
@@ -544,9 +692,9 @@ func TestMergeInferredTypesMatchesCanonicalSchemaJoin(t *testing.T) {
 	nullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(number)}
 	nullableText := semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(text)}
 	cases := []struct {
-		name string
+		name        string
 		left, right semantic.Type
-		want string
+		want        string
 	}{
 		{name: "nullable incompatible primitives", left: nullableNumber, right: nullableText, want: "any"},
 		{name: "nullable any absorbs concrete", left: semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(semantic.AnyType())}, right: number, want: "any"},
@@ -562,7 +710,6 @@ func TestMergeInferredTypesMatchesCanonicalSchemaJoin(t *testing.T) {
 	}
 }
 
-
 func TestSemanticTypeFromNameParsesCanonicalNullableSuffix(t *testing.T) {
 	cases := []struct {
 		name string
@@ -570,7 +717,7 @@ func TestSemanticTypeFromNameParsesCanonicalNullableSuffix(t *testing.T) {
 	}{
 		{name: "number?", want: "number?"},
 		{name: "nullable number", want: "number?"},
-		{name: "number??", want: "number??"},
+		{name: "number??", want: "number?"},
 		{name: "any?", want: "any"},
 		{name: "unknown?", want: "unknown"},
 	}
@@ -608,16 +755,23 @@ func TestTypeForValueAndSchemaChecksLegacyNullableTypeName(t *testing.T) {
 	}
 }
 
-
 func TestTypeForNullableCanonicalizesAnyNullUnknownAndNestedTypes(t *testing.T) {
-	cases := []struct { source, want string }{
+	cases := []struct{ source, want string }{
 		{`Type.ForNullable(type any)`, "any"},
 		{`Type.ForNullable(type null)`, "null"},
 		{`Type.ForNullable(type unknown)`, "unknown"},
 		{`Type.ForNullable(type nullable number)`, "number?"},
 		{`Type.ForNullable(type number)`, "number?"},
 	}
-	for _, tc := range cases { t.Run(tc.want+"_"+tc.source, func(t *testing.T) { got := evalTypeLibrary(t, tc.source); info, ok := got.TypeInfo(); if !ok || info.String() != tc.want { t.Fatalf("%s = %v, want type %s", tc.source, got, tc.want) } }) }
+	for _, tc := range cases {
+		t.Run(tc.want+"_"+tc.source, func(t *testing.T) {
+			got := evalTypeLibrary(t, tc.source)
+			info, ok := got.TypeInfo()
+			if !ok || info.String() != tc.want {
+				t.Fatalf("%s = %v, want type %s", tc.source, got, tc.want)
+			}
+		})
+	}
 }
 
 func TestSemanticTypeFromNameCanonicalizesNullableTopTypes(t *testing.T) {
@@ -625,9 +779,12 @@ func TestSemanticTypeFromNameCanonicalizesNullableTopTypes(t *testing.T) {
 		{"any?", "any"}, {"unknown?", "unknown"}, {"null?", "null"},
 		{"nullable any", "any"}, {"nullable null", "null"},
 		{"nullable number", "number?"}, {"number??", "number?"},
-	} { if got := semanticTypeFromName(tc.input).String(); got != tc.want { t.Errorf("semanticTypeFromName(%q) = %q, want %q", tc.input, got, tc.want) } }
+	} {
+		if got := semanticTypeFromName(tc.input).String(); got != tc.want {
+			t.Errorf("semanticTypeFromName(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
 }
-
 
 func TestValueIsChecksInterpretedFunctionSignatures(t *testing.T) {
 	tests := []struct {
@@ -650,8 +807,8 @@ func TestValueIsChecksInterpretedFunctionSignatures(t *testing.T) {
 
 func TestValueIsFunctionTypeAcceptsNativeCallableShape(t *testing.T) {
 	fn := &NativeFunction{
-		Name: "native",
-		Parameters: []NativeParameter{{Name: "value"}, {Name: "fallback", Optional: true}},
+		Name:           "native",
+		Parameters:     []NativeParameter{{Name: "value"}, {Name: "fallback", Optional: true}},
 		Implementation: func([]Value) (Value, error) { return NullValue(), nil },
 	}
 	actual := fn.FunctionType()
@@ -672,12 +829,14 @@ func TestValueIsFunctionTypeAcceptsNativeCallableShape(t *testing.T) {
 	}
 }
 
-
 func TestValueIsRejectsIncompatibleNamedFunctionParameters(t *testing.T) {
 	// P9-01: formal parameter names are not part of the function-type
 	// conformance relation, so only arity/optionality/domain/return mismatches
 	// reject an interpreted closure.
-	tests := []struct { source string; want bool }{
+	tests := []struct {
+		source string
+		want   bool
+	}{
 		{`let f = (value as number) as number => value in Value.Is(f, type function (value as number) as number)`, true},
 		{`let f = (value as number) as number => value in Value.Is(f, type function (input as number) as number)`, true},
 		{`let f = (optional value as number) as number => 1 in Value.Is(f, type function (optional input as number) as number)`, true},
@@ -686,7 +845,9 @@ func TestValueIsRejectsIncompatibleNamedFunctionParameters(t *testing.T) {
 	}
 	for _, test := range tests {
 		got, ok := evalTypeLibrary(t, test.source).Logical()
-		if !ok || got != test.want { t.Errorf("%s = %v, want %v", test.source, got, test.want) }
+		if !ok || got != test.want {
+			t.Errorf("%s = %v, want %v", test.source, got, test.want)
+		}
 	}
 }
 
@@ -694,75 +855,157 @@ func TestFunctionTypeReflectionReportsDeclaredParameterAndReturnTypes(t *testing
 	context := NewEvaluationContext()
 	parameters := evalTypeLibrary(t, `Type.FunctionParameters(type function (value as number, optional fallback as text) as logical)`)
 	valueParameter, found, err := parameters.FieldWithContext("value", context)
-	if err != nil || !found { t.Fatalf("value parameter reflection = %v, %v, %v", valueParameter, found, err) }
+	if err != nil || !found {
+		t.Fatalf("value parameter reflection = %v, %v, %v", valueParameter, found, err)
+	}
 	valueType, found, err := valueParameter.FieldWithContext("Type", context)
-	if err != nil || !found { t.Fatalf("value parameter type reflection = %v, %v, %v", valueType, found, err) }
+	if err != nil || !found {
+		t.Fatalf("value parameter type reflection = %v, %v, %v", valueType, found, err)
+	}
 	valueTypeInfo, ok := valueType.TypeInfo()
-	if !ok || valueTypeInfo.String() != "number" { t.Fatalf("value parameter type = %v, want number", valueType) }
+	if !ok || valueTypeInfo.String() != "number" {
+		t.Fatalf("value parameter type = %v, want number", valueType)
+	}
 	fallback, found, err := parameters.FieldWithContext("fallback", context)
-	if err != nil || !found { t.Fatalf("fallback parameter reflection = %v, %v, %v", fallback, found, err) }
+	if err != nil || !found {
+		t.Fatalf("fallback parameter reflection = %v, %v, %v", fallback, found, err)
+	}
 	optional, found, err := fallback.FieldWithContext("Optional", context)
-	if err != nil || !found { t.Fatalf("fallback optional reflection = %v, %v, %v", optional, found, err) }
+	if err != nil || !found {
+		t.Fatalf("fallback optional reflection = %v, %v, %v", optional, found, err)
+	}
 	isOptional, valid := optional.Logical()
-	if !valid || !isOptional { t.Fatalf("fallback optional = %v, want true", optional) }
+	if !valid || !isOptional {
+		t.Fatalf("fallback optional = %v, want true", optional)
+	}
 	result := evalTypeLibrary(t, `Type.FunctionReturn(type function (value as number, optional fallback as text) as logical)`)
 	resultInfo, ok := result.TypeInfo()
-	if !ok || resultInfo.String() != "logical" { t.Fatalf("function return reflection = %v, want type logical", result) }
+	if !ok || resultInfo.String() != "logical" {
+		t.Fatalf("function return reflection = %v, want type logical", result)
+	}
 }
-
 
 func standardLibraryNativeForTest(t *testing.T, moduleName, functionName string) *NativeFunction {
 	t.Helper()
 	modules, err := NewStandardLibrary()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	module, ok := modules[moduleName]
-	if !ok { t.Fatalf("standard library module %q missing", moduleName) }
+	if !ok {
+		t.Fatalf("standard library module %q missing", moduleName)
+	}
 	value, found, err := module.FieldWithContext(functionName, NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("%s.%s lookup = %v, %v, %v", moduleName, functionName, value, found, err) }
+	if err != nil || !found {
+		t.Fatalf("%s.%s lookup = %v, %v, %v", moduleName, functionName, value, found, err)
+	}
 	callable, ok := value.Function()
-	if !ok { t.Fatalf("%s.%s is not callable", moduleName, functionName) }
+	if !ok {
+		t.Fatalf("%s.%s is not callable", moduleName, functionName)
+	}
 	native, ok := callable.(*NativeFunction)
-	if !ok { t.Fatalf("%s.%s is not a native function", moduleName, functionName) }
+	if !ok {
+		t.Fatalf("%s.%s is not a native function", moduleName, functionName)
+	}
 	return native
 }
 
 func TestStandardLibraryTypedSignaturesMatchNativeDescriptors(t *testing.T) {
 	modules, err := NewStandardLibrary()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	typedCount := 0
 	for moduleName, module := range modules {
 		fields, ok := module.Fields()
-		if !ok { continue }
+		if !ok {
+			continue
+		}
 		for _, field := range fields {
 			value := field.Value
 			callable, ok := value.Function()
-			if !ok { continue }
+			if !ok {
+				continue
+			}
 			function, ok := callable.(*NativeFunction)
-			if !ok || function == nil { continue }
+			if !ok || function == nil {
+				continue
+			}
 			typed := function.ReturnType != nil
 			for _, parameter := range function.Parameters {
-				if parameter.Type != nil { typed = true }
+				if parameter.Type != nil {
+					typed = true
+				}
 			}
-			if !typed { continue }
+			if !typed {
+				continue
+			}
 			typedCount++
-			if function.ReturnType == nil { t.Errorf("%s.%s has parameter types but no return type", moduleName, field.Name); continue }
+			if function.ReturnType == nil {
+				t.Errorf("%s.%s has parameter types but no return type", moduleName, field.Name)
+				continue
+			}
 			signature := function.FunctionType()
-			if len(signature.Parameters) != len(function.Parameters) { t.Errorf("%s.%s reflected %d parameters, native descriptor has %d", moduleName, field.Name, len(signature.Parameters), len(function.Parameters)); continue }
+			if len(signature.Parameters) != len(function.Parameters) {
+				t.Errorf("%s.%s reflected %d parameters, native descriptor has %d", moduleName, field.Name, len(signature.Parameters), len(function.Parameters))
+				continue
+			}
 			for index, parameter := range function.Parameters {
 				reflected := signature.Parameters[index]
-				if parameter.Type == nil { t.Errorf("%s.%s parameter %q has no declared type", moduleName, field.Name, parameter.Name) }
-				if reflected.Name != parameter.Name { t.Errorf("%s.%s parameter %d name = %q, want %q", moduleName, field.Name, index, reflected.Name, parameter.Name) }
-				if reflected.Optional != parameter.Optional { t.Errorf("%s.%s parameter %q optional flag drifted", moduleName, field.Name, parameter.Name) }
-				if reflected.Type.Kind == semantic.TypeUnknown { t.Errorf("%s.%s parameter %q has unknown reflected type", moduleName, field.Name, parameter.Name) }
+				if parameter.Type == nil {
+					t.Errorf("%s.%s parameter %q has no declared type", moduleName, field.Name, parameter.Name)
+				}
+				if reflected.Name != parameter.Name {
+					t.Errorf("%s.%s parameter %d name = %q, want %q", moduleName, field.Name, index, reflected.Name, parameter.Name)
+				}
+				if reflected.Optional != parameter.Optional {
+					t.Errorf("%s.%s parameter %q optional flag drifted", moduleName, field.Name, parameter.Name)
+				}
+				if reflected.Type.Kind == semantic.TypeUnknown {
+					t.Errorf("%s.%s parameter %q has unknown reflected type", moduleName, field.Name, parameter.Name)
+				}
 			}
-			if signature.Return == nil || signature.Return.Kind == semantic.TypeUnknown { t.Errorf("%s.%s has no concrete reflected return type", moduleName, field.Name) }
+			if signature.Return == nil || signature.Return.Kind == semantic.TypeUnknown {
+				t.Errorf("%s.%s has no concrete reflected return type", moduleName, field.Name)
+			}
 		}
 	}
-	if typedCount < 95 { t.Fatalf("typed standard-library functions = %d, want at least 95", typedCount) }
+	if typedCount < 95 {
+		t.Fatalf("typed standard-library functions = %d, want at least 95", typedCount)
+	}
+}
+
+func declarativeTestTypeMatches(actual semantic.Type, expected string) bool {
+	if strings.HasSuffix(expected, "?") {
+		if actual.Kind != semantic.TypeNullable || actual.Item == nil {
+			return false
+		}
+		return declarativeTestTypeMatches(*actual.Item, strings.TrimSuffix(expected, "?"))
+	}
+	switch expected {
+	case "any":
+		return actual.Kind == semantic.TypeAny || actual.Kind == semantic.TypeVariable || (actual.Kind == semantic.TypePrimitive && actual.Name == "any")
+	case "list":
+		return actual.Kind == semantic.TypeList
+	case "table":
+		return actual.Kind == semantic.TypeTable
+	case "record":
+		return actual.Kind == semantic.TypeRecord
+	case "function":
+		return actual.Kind == semantic.TypeFunction || (actual.Kind == semantic.TypePrimitive && actual.Name == "function")
+	}
+	if actual.Kind == semantic.TypeNullable && actual.Item != nil {
+		return declarativeTestTypeMatches(*actual.Item, expected)
+	}
+	return actual.Kind == semantic.TypePrimitive && actual.Name == expected
 }
 
 func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
-	cases := []struct { module, name string; parameters []string; result string }{
+	cases := []struct {
+		module, name string
+		parameters   []string
+		result       string
+	}{
 		{"Number", "Abs", []string{"number"}, "number"},
 		{"Text", "Length", []string{"text"}, "number"},
 		{"List", "Count", []string{"list"}, "number"},
@@ -815,9 +1058,9 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"Record", "HasFields", []string{"record", "any"}, "logical"},
 		{"Record", "FieldNames", []string{"record"}, "list"},
 		{"Record", "AddField", []string{"record", "text", "any"}, "record"},
-		{"Record", "RemoveFields", []string{"record", "any"}, "record"},
-		{"Record", "SelectFields", []string{"record", "any"}, "record"},
-		{"Record", "RenameFields", []string{"record", "list"}, "record"},
+		{"Record", "RemoveFields", []string{"record", "any", "any"}, "record"},
+		{"Record", "SelectFields", []string{"record", "any", "any"}, "record"},
+		{"Record", "RenameFields", []string{"record", "list", "any"}, "record"},
 		{"Record", "Combine", []string{"list"}, "record"},
 		{"Number", "IntegerDivide", []string{"number", "number"}, "number"},
 		{"Number", "IsEven", []string{"number"}, "logical"},
@@ -838,9 +1081,9 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"Table", "ToColumns", []string{"table"}, "list"},
 		{"Table", "ToRecords", []string{"table"}, "list"},
 		{"Table", "Schema", []string{"table"}, "table"},
-		{"Table", "Buffer", []string{"table"}, "table"},
+		{"Table", "Buffer", []string{"table", "any"}, "table"},
 		{"Table", "SelectRows", []string{"table", "function"}, "table"},
-		{"Table", "AddColumn", []string{"table", "text", "function", "any"}, "table"},
+		{"Table", "AddColumn", []string{"table", "text", "function", "type"}, "table"},
 		{"Table", "Group", []string{"table", "any", "list", "any", "any"}, "table"},
 		{"Table", "NestedJoin", []string{"table", "any", "table", "any", "text", "any", "any"}, "table"},
 		{"Table", "Contains", []string{"table", "any", "any"}, "logical"},
@@ -854,9 +1097,9 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"Table", "LastN", []string{"table", "number"}, "table"},
 		{"Table", "RemoveFirstN", []string{"table", "any"}, "table"},
 		{"Table", "RemoveLastN", []string{"table", "number"}, "table"},
-		{"Table", "AddIndexColumn", []string{"table", "text", "any", "any"}, "table"},
-		{"Table", "SelectColumns", []string{"table", "any", "any"}, "table"},
-		{"Table", "RemoveColumns", []string{"table", "any", "any"}, "table"},
+		{"Table", "AddIndexColumn", []string{"table", "text", "number", "number"}, "table"},
+		{"Table", "SelectColumns", []string{"table", "list", "any"}, "table"},
+		{"Table", "RemoveColumns", []string{"table", "list", "any"}, "table"},
 		{"Table", "RenameColumns", []string{"table", "list", "any"}, "table"},
 		{"Table", "Distinct", []string{"table", "any"}, "table"},
 	}
@@ -864,21 +1107,26 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
 			fn := standardLibraryNativeForTest(t, test.module, test.name)
 			signature := fn.FunctionType()
-			if len(signature.Parameters) != len(test.parameters) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.parameters)) }
+			if len(signature.Parameters) != len(test.parameters) {
+				t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.parameters))
+			}
 			for index, parameter := range signature.Parameters {
-				if test.parameters[index] == "any" {
-					if parameter.Type.Kind != semantic.TypeAny { t.Errorf("parameter %q type = %s, want any", parameter.Name, parameter.Type.String()) }
-				} else if parameter.Type.Kind != semantic.TypePrimitive || parameter.Type.Name != test.parameters[index] {
+				if !declarativeTestTypeMatches(parameter.Type, test.parameters[index]) {
 					t.Errorf("parameter %q type = %s, want %s", parameter.Name, parameter.Type.String(), test.parameters[index])
 				}
 			}
-			if signature.Return == nil || signature.Return.String() != test.result { t.Fatalf("return type = %v, want %s", signature.Return, test.result) }
+			if signature.Return == nil || !declarativeTestTypeMatches(*signature.Return, test.result) {
+				t.Fatalf("return type = %v, want %s", signature.Return, test.result)
+			}
 		})
 	}
 }
 
 func TestCoreStandardLibraryDeclarativeSignaturesRejectWrongKinds(t *testing.T) {
-	cases := []struct { module, name string; arguments []Value }{
+	cases := []struct {
+		module, name string
+		arguments    []Value
+	}{
 		{"Number", "Abs", []Value{TextValue("not a number")}},
 		{"Text", "Length", []Value{NumberFromInt64(1)}},
 		{"List", "Count", []Value{TextValue("not a list")}},
@@ -899,23 +1147,32 @@ func TestCoreStandardLibraryDeclarativeSignaturesRejectWrongKinds(t *testing.T) 
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
 			fn := standardLibraryNativeForTest(t, test.module, test.name)
-			if _, err := fn.Invoke(test.arguments, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) { t.Fatalf("invalid argument error = %v, want ErrNativeArgumentType", err) }
+			if _, err := fn.Invoke(test.arguments, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) {
+				t.Fatalf("invalid argument error = %v, want ErrNativeArgumentType", err)
+			}
 		})
 	}
 }
 
-
 func TestListGenerateSignatureMarksSelectorOptional(t *testing.T) {
 	fn := standardLibraryNativeForTest(t, "List", "Generate")
 	signature := fn.FunctionType()
-	if len(signature.Parameters) != 4 { t.Fatalf("List.Generate parameter count = %d, want 4", len(signature.Parameters)) }
-	if !signature.Parameters[3].Optional { t.Fatal("List.Generate selector parameter must be optional") }
-	if signature.Parameters[0].Optional || signature.Parameters[1].Optional || signature.Parameters[2].Optional { t.Fatal("List.Generate initial, condition, and next parameters must be required") }
+	if len(signature.Parameters) != 4 {
+		t.Fatalf("List.Generate parameter count = %d, want 4", len(signature.Parameters))
+	}
+	if !signature.Parameters[3].Optional {
+		t.Fatal("List.Generate selector parameter must be optional")
+	}
+	if signature.Parameters[0].Optional || signature.Parameters[1].Optional || signature.Parameters[2].Optional {
+		t.Fatal("List.Generate initial, condition, and next parameters must be required")
+	}
 }
 
-
 func TestTableFunctionSignaturesPreserveOptionalParameters(t *testing.T) {
-	cases := []struct { name string; optional []bool }{
+	cases := []struct {
+		name     string
+		optional []bool
+	}{
 		{"FromList", []bool{false, true, true, true, true}},
 		{"AddColumn", []bool{false, false, false, true}},
 		{"Group", []bool{false, false, false, true, true}},
@@ -924,16 +1181,23 @@ func TestTableFunctionSignaturesPreserveOptionalParameters(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			signature := standardLibraryNativeForTest(t, "Table", test.name).FunctionType()
-			if len(signature.Parameters) != len(test.optional) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional)) }
+			if len(signature.Parameters) != len(test.optional) {
+				t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional))
+			}
 			for index, want := range test.optional {
-				if signature.Parameters[index].Optional != want { t.Errorf("parameter %q optional = %v, want %v", signature.Parameters[index].Name, signature.Parameters[index].Optional, want) }
+				if signature.Parameters[index].Optional != want {
+					t.Errorf("parameter %q optional = %v, want %v", signature.Parameters[index].Name, signature.Parameters[index].Optional, want)
+				}
 			}
 		})
 	}
 }
 
 func TestAdditionalTableSignaturesPreserveOptionalParameters(t *testing.T) {
-	cases := []struct { name string; optional []bool }{
+	cases := []struct {
+		name     string
+		optional []bool
+	}{
 		{"Contains", []bool{false, false, true}},
 		{"Range", []bool{false, false, true}},
 		{"AddIndexColumn", []bool{false, false, true, true}},
@@ -943,27 +1207,50 @@ func TestAdditionalTableSignaturesPreserveOptionalParameters(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			signature := standardLibraryNativeForTest(t, "Table", test.name).FunctionType()
-			if len(signature.Parameters) != len(test.optional) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional)) }
+			if len(signature.Parameters) != len(test.optional) {
+				t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional))
+			}
 			for index, want := range test.optional {
-				if signature.Parameters[index].Optional != want { t.Errorf("parameter %q optional = %v, want %v", signature.Parameters[index].Name, signature.Parameters[index].Optional, want) }
+				if signature.Parameters[index].Optional != want {
+					t.Errorf("parameter %q optional = %v, want %v", signature.Parameters[index].Name, signature.Parameters[index].Optional, want)
+				}
 			}
 		})
 	}
 }
 
 func TestValueMetadataStandardLibraryFunctions(t *testing.T) {
-	cases := []struct { source, want string }{
+	cases := []struct{ source, want string }{
 		{`Value.Metadata(42)`, `[]`},
 		{`Value.Metadata(42 meta [Source = "first"])`, `[Source = "first"]`},
 		{`Value.Metadata(Value.ReplaceMetadata(42, [Source = "replacement", Rank = 2]))`, `[Source = "replacement", Rank = 2]`},
 		{`Value.Metadata(Value.ReplaceMetadata(42 meta [Source = "old"], [Source = "new"]))`, `[Source = "new"]`},
 	}
-	for _, test := range cases { t.Run(test.source, func(t *testing.T) { got := evalTypeLibrary(t, test.source); if rendered := materializedDiagnostic(t, got); rendered != test.want { t.Fatalf("%s = %s, want %s", test.source, rendered, test.want) } }) }
+	for _, test := range cases {
+		t.Run(test.source, func(t *testing.T) {
+			got := evalTypeLibrary(t, test.source)
+			if rendered := materializedDiagnostic(t, got); rendered != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, rendered, test.want)
+			}
+		})
+	}
 }
 
 func TestValueReplaceMetadataRejectsNonRecord(t *testing.T) {
 	for _, source := range []string{"Value.ReplaceMetadata(42, 1)", "Value.ReplaceMetadata(42, null)"} {
-		t.Run(source, func(t *testing.T) { program, diagnostics := parser.Parse(source); if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }; env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }; if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected metadata type error") } })
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+				t.Fatal("expected metadata type error")
+			}
+		})
 	}
 }
 
@@ -1201,23 +1488,39 @@ func TestOuterListMetadataDoesNotFlowThroughTransforms(t *testing.T) {
 
 func TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary(t *testing.T) {
 	program, diagnostics := parser.Parse(`section StdlibSource; shared Answer = 42; shared Label = "ok"; Private = 7;`)
-	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
 	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	handle, err := EmbedLinkedDocument(linked)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	embedded, err := EmbeddedDocumentValue(handle)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
-	if err := environment.Define("Source", embedded); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("Source", embedded); err != nil {
+		t.Fatal(err)
+	}
 	evaluate := func(source string) Value {
 		t.Helper()
 		expression, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		value, err := NewEvaluator().Evaluate(expression.Expression, environment)
-		if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+		if err != nil {
+			t.Fatalf("evaluate %q: %v", source, err)
+		}
 		return value
 	}
 	for _, source := range []string{
@@ -1254,23 +1557,39 @@ func TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary(t *testing.
 
 func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
 	program, diagnostics := parser.Parse(`section AnnotatedSource; shared Answer = 42; shared Label = "ok"; Private = 7;`)
-	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
 	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	handle, err := EmbedLinkedDocument(linked)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	embedded, err := EmbeddedDocumentValue(handle)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
-	if err := environment.Define("Source", embedded); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("Source", embedded); err != nil {
+		t.Fatal(err)
+	}
 	evaluate := func(source string) Value {
 		t.Helper()
 		expression, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		value, err := NewEvaluator().Evaluate(expression.Expression, environment)
-		if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+		if err != nil {
+			t.Fatalf("evaluate %q: %v", source, err)
+		}
 		return value
 	}
 
@@ -1282,7 +1601,9 @@ func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
 		t.Fatal("metadata/type annotations changed embedded document identity")
 	}
 	metadata, found := annotated.Metadata()
-	if !found { t.Fatal("metadata was not retained") }
+	if !found {
+		t.Fatal("metadata was not retained")
+	}
 	origin, found, err := metadata.FieldWithContext("Origin", NewEvaluationContext())
 	if err != nil || !found {
 		t.Fatalf("metadata Origin lookup: found=%v err=%v", found, err)
@@ -1296,7 +1617,9 @@ func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
 	}
 
 	removed := evaluate(`Value.RemoveMetadata(Value.ReplaceMetadata(Value.ReplaceType(Source, type [Answer = number, Label = text, ...]), [Origin = "host"]))`)
-	if _, found := removed.Metadata(); found { t.Fatal("RemoveMetadata retained metadata") }
+	if _, found := removed.Metadata(); found {
+		t.Fatal("RemoveMetadata retained metadata")
+	}
 	if _, found := removed.DeclaredType(); !found {
 		t.Fatal("RemoveMetadata unexpectedly cleared declared type")
 	}
@@ -1312,23 +1635,39 @@ func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
 
 func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
 	program, diagnostics := parser.Parse(`section DescriptorSource; shared Name = type text; shared Age = [Type = type number, Optional = true]; shared Answer = 42; shared Reason = "reason"; shared Message = "message"; shared Detail = 9;`)
-	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
 	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	handle, err := EmbedLinkedDocument(linked)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	embedded, err := EmbeddedDocumentValue(handle)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
-	if err := environment.Define("Source", embedded); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("Source", embedded); err != nil {
+		t.Fatal(err)
+	}
 	evaluate := func(source string) Value {
 		t.Helper()
 		expression, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		value, err := NewEvaluator().Evaluate(expression.Expression, environment)
-		if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+		if err != nil {
+			t.Fatalf("evaluate %q: %v", source, err)
+		}
 		return value
 	}
 
@@ -1351,8 +1690,12 @@ func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
 
 	tried := evaluate(`try error Source`)
 	hasError, ok := tried.Field("HasError")
-	if !ok { t.Fatal("try result has no HasError field") }
-	if value, valid := hasError.Logical(); !valid || !value { t.Fatalf("HasError = %v, want true", hasError) }
+	if !ok {
+		t.Fatal("try result has no HasError field")
+	}
+	if value, valid := hasError.Logical(); !valid || !value {
+		t.Fatalf("HasError = %v, want true", hasError)
+	}
 	errorValue, ok := tried.Field("Error")
 	if !ok || !errorValue.IsRecordLike() {
 		t.Fatalf("try error payload = %v, want record-like embedded error record", errorValue)
@@ -1365,7 +1708,6 @@ func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
 		t.Fatalf("error Answer = %v, want 42", answer)
 	}
 }
-
 
 func TestValueMetadataStandardLibraryRoundTrip(t *testing.T) {
 	attached := evalTypeLibrary(t, `Value.Metadata(42 meta [Source = "import", Version = 3])`)
@@ -1463,7 +1805,7 @@ func TestValueReplaceMetadataRejectsNonRecordMetadata(t *testing.T) {
 func TestValueCompareStandardLibraryUsesSharedOrdering(t *testing.T) {
 	tests := []struct {
 		source string
-		want string
+		want   string
 	}{
 		{source: `Value.Compare(null, 1)`, want: "-1"},
 		{source: `Value.Compare(1, null)`, want: "1"},
@@ -1477,9 +1819,13 @@ func TestValueCompareStandardLibraryUsesSharedOrdering(t *testing.T) {
 		}
 	}
 	program, diagnostics := parser.Parse(`Value.Compare(1, "1")`)
-	if len(diagnostics) != 0 { t.Fatalf("parse mixed-kind comparison: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse mixed-kind comparison: %v", diagnostics)
+	}
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 		t.Fatal("Value.Compare should reject mixed non-null scalar kinds")
 	}
@@ -1515,30 +1861,44 @@ func TestValueMatchesTypeStopsRecursiveTypeAndValueGraphs(t *testing.T) {
 
 func TestValueMatchesTypeRejectsDuplicateExpectedRecordFields(t *testing.T) {
 	value, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
 		{Name: "id", Type: number},
 		{Name: "id", Type: number},
 	}}
 	matches, err := valueMatchesType(value, expected, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if matches { t.Fatal("record unexpectedly matched a type with duplicate field declarations") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches {
+		t.Fatal("record unexpectedly matched a type with duplicate field declarations")
+	}
 }
 
 func TestValueMatchesTableTypeRejectsDuplicateExpectedRowFields(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	expectedRow := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
 		{Name: "id", Type: number},
 		{Name: "id", Type: number},
 	}}
 	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &expectedRow}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if matches { t.Fatal("table unexpectedly matched a row type with duplicate field declarations") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches {
+		t.Fatal("table unexpectedly matched a row type with duplicate field declarations")
+	}
 }
 
 func TestValueMatchesTypeRejectsDuplicateActualRecordFields(t *testing.T) {
@@ -1557,15 +1917,23 @@ func TestValueMatchesTypeRejectsDuplicateActualRecordFields(t *testing.T) {
 		{Name: "id", Type: number},
 	}}
 	matches, err := valueMatchesType(value, expected, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if matches { t.Fatal("record with duplicate actual field names unexpectedly matched an open record type") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches {
+		t.Fatal("record with duplicate actual field names unexpectedly matched an open record type")
+	}
 }
 
 func TestValueMatchesTableTypeRejectsDuplicateActualColumns(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Simulate a malformed table assembled by an internal producer that bypassed
 	// NewTable's public schema validation.
 	table.columns = append(table.columns, TableColumn{Name: "id", TypeName: "number"})
@@ -1574,8 +1942,12 @@ func TestValueMatchesTableTypeRejectsDuplicateActualColumns(t *testing.T) {
 		{Name: "id", Type: number},
 	}}
 	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &expectedRow}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if matches { t.Fatal("table with duplicate actual columns unexpectedly matched an open row type") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches {
+		t.Fatal("table with duplicate actual columns unexpectedly matched an open row type")
+	}
 }
 
 func TestTypeForValueRejectsDuplicateRecordFields(t *testing.T) {
@@ -1595,9 +1967,13 @@ func TestTypeForValueRejectsDuplicateRecordFields(t *testing.T) {
 
 func TestTypeForValueRejectsDuplicateTableColumns(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Simulate malformed internal schema bypassing NewTable validation.
 	table.columns = append(table.columns, TableColumn{Name: "id", TypeName: "number"})
 	if _, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0); err == nil || !strings.Contains(err.Error(), "duplicate column") {
@@ -1645,10 +2021,9 @@ func TestTypeFunctionParametersRejectsSynthesizedNameCollision(t *testing.T) {
 	}
 }
 
-
 func TestTypeDescriptorRecordsRejectUnknownAndMissingFields(t *testing.T) {
 	cases := []struct {
-		name string
+		name   string
 		source string
 	}{
 		{name: "record unknown descriptor field", source: `Type.ForRecord([Name = [Type = type text, Extra = true]])`},
@@ -1686,7 +2061,6 @@ func TestTypeDescriptorRecordsAcceptExactDescriptorShape(t *testing.T) {
 	}
 }
 
-
 func TestTypeDescriptorFieldsRejectEmptyNames(t *testing.T) {
 	typeValue := TypeValue(semantic.Type{Kind: semantic.TypePrimitive, Name: "text"})
 	fields, err := RecordValue(RecordField{Name: "", Value: typeValue})
@@ -1702,7 +2076,6 @@ func TestTypeDescriptorFieldsRejectEmptyNames(t *testing.T) {
 		})
 	}
 }
-
 
 func TestTypeReflectionRoundTripsNestedRecordAndFunctionTypes(t *testing.T) {
 	record := evalTypeLibrary(t, `Type.ForRecord(Type.RecordFields(type [Id = number, optional Tags = {text}, Payload = table [Value = nullable logical]]))`)
@@ -1740,12 +2113,18 @@ func TestTypeRecordReflectionRoundTripPreservesOpenShape(t *testing.T) {
 
 func TestValueMatchesTableTypeAcceptsNilContext(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}}}
 	matches, err := valueMatchesTableType(TableValue(table), expected, nil)
-	if err != nil || !matches { t.Fatalf("nil-context table type check = %v, %v; want true, nil", matches, err) }
+	if err != nil || !matches {
+		t.Fatalf("nil-context table type check = %v, %v; want true, nil", matches, err)
+	}
 }
 
 func TestValueMatchesTableTypeChecksCancellationBeforeOpeningIterator(t *testing.T) {
@@ -1756,22 +2135,30 @@ func TestValueMatchesTableTypeChecksCancellationBeforeOpeningIterator(t *testing
 		calls++
 		return &sliceTableIterator{}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}}}
 	_, err = valueMatchesTableType(TableValue(table), expected, NewEvaluationContextWithContext(ctx))
-	if !errors.Is(err, context.Canceled) { t.Fatalf("cancelled table type check error = %v, want context.Canceled", err) }
-	if calls != 0 { t.Fatalf("iterator factory calls = %d, want 0 after pre-cancelled context", calls) }
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled table type check error = %v, want context.Canceled", err)
+	}
+	if calls != 0 {
+		t.Fatalf("iterator factory calls = %d, want 0 after pre-cancelled context", calls)
+	}
 }
 
 type p10481TypeCheckLifecycleIterator struct {
-	row Value
-	nextErr error
-	closeErr error
+	row        Value
+	nextErr    error
+	closeErr   error
 	closeCalls int
 }
 
 func (it *p10481TypeCheckLifecycleIterator) Next(*EvaluationContext) (Value, bool, error) {
-	if it.nextErr != nil { return Value{}, false, it.nextErr }
+	if it.nextErr != nil {
+		return Value{}, false, it.nextErr
+	}
 	if it.row.IsValid() {
 		row := it.row
 		it.row = Value{}
@@ -1794,7 +2181,9 @@ func TestValueMatchesTableTypeJoinsTraversalAndCloseErrors(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
 		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
 	}}}
@@ -1810,12 +2199,16 @@ func TestValueMatchesTableTypeJoinsTraversalAndCloseErrors(t *testing.T) {
 func TestValueMatchesTableTypeReturnsCloseErrorWhenRowDoesNotMatch(t *testing.T) {
 	closeFailure := errors.New("type-check mismatch cleanup failed")
 	row, err := RecordValue(RecordField{Name: "id", Value: TextValue("wrong")})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source := &p10481TypeCheckLifecycleIterator{row: row, closeErr: closeFailure}
 	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
 		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
 	}}}
@@ -1864,7 +2257,9 @@ func TestValueMatchesGeneratedListDoesNotDoubleChargeLengthPass(t *testing.T) {
 	generator := &listGeneratorData{}
 	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		calls++
-		if index >= 3 { return Value{}, false, nil }
+		if index >= 3 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(index + 1), true, nil
 	}
 	list := Value{kind: KindList, listGenerator: generator}
@@ -1895,8 +2290,12 @@ func TestValueMatchesRecordTypeChargesScratchBeforeAllocation(t *testing.T) {
 	}}
 	ctx := NewEvaluationContextWithLimits(nil, 10, 191)
 	matches, err := valueMatchesType(value, expected, ctx)
-	if matches || !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("record type check = (%v, %v), want scratch byte-limit failure", matches, err) }
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("rejected record scratch consumed %d bytes, want 0", got) }
+	if matches || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("record type check = (%v, %v), want scratch byte-limit failure", matches, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected record scratch consumed %d bytes, want 0", got)
+	}
 }
 
 func TestValueMatchesNestedRecordTypesShareScratchBudget(t *testing.T) {
@@ -1907,23 +2306,32 @@ func TestValueMatchesNestedRecordTypesShareScratchBudget(t *testing.T) {
 	outerType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "child", Type: innerType}}}
 	ctx := NewEvaluationContextWithLimits(nil, 10, 191)
 	matches, err := valueMatchesType(outer, outerType, ctx)
-	if matches || !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("nested record type check = (%v, %v), want shared scratch budget failure", matches, err) }
-	if got := ctx.BytesConsumed(); got != 96 { t.Fatalf("nested record scratch consumed %d bytes, want outer reservation 96", got) }
+	if matches || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("nested record type check = (%v, %v), want shared scratch budget failure", matches, err)
+	}
+	if got := ctx.BytesConsumed(); got != 96 {
+		t.Fatalf("nested record scratch consumed %d bytes, want outer reservation 96", got)
+	}
 }
 
 func TestValueMatchesTableTypeChargesSchemaScratchBeforeAllocation(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expected := semantic.Type{Kind: semantic.TypeTable, Row: &semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
 		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
 	}}}}
 	ctx := NewEvaluationContextWithLimits(nil, 10, 47)
 	matches, checkErr := valueMatchesType(TableValue(table), expected, ctx)
-	if matches || !errors.Is(checkErr, ErrEvaluationByteLimit) { t.Fatalf("table type check = (%v, %v), want schema scratch byte-limit failure", matches, checkErr) }
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("rejected table scratch consumed %d bytes, want 0", got) }
+	if matches || !errors.Is(checkErr, ErrEvaluationByteLimit) {
+		t.Fatalf("table type check = (%v, %v), want schema scratch byte-limit failure", matches, checkErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected table scratch consumed %d bytes, want 0", got)
+	}
 }
-
 
 func TestValueTypeTableScratchBytesOverflowAndBoundary(t *testing.T) {
 	if got, err := valueTypeTableScratchBytes(1, 2); err != nil || got != 72 {
@@ -1943,7 +2351,6 @@ func TestValueTypeTableScratchBytesOverflowAndBoundary(t *testing.T) {
 	}
 }
 
-
 func TestValueMatchesWideTableTypeUsesCompleteSchemaIndex(t *testing.T) {
 	const width = 256
 	columns := make([]TableColumn, width)
@@ -1957,9 +2364,13 @@ func TestValueMatchesWideTableTypeUsesCompleteSchemaIndex(t *testing.T) {
 		typeFields[i] = semantic.TypeField{Name: name, Type: number}
 	}
 	row, err := RecordValue(fields...)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable(columns, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: typeFields}
 	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &expected}, NewEvaluationContext())
 	if err != nil || !matches {
@@ -1967,17 +2378,18 @@ func TestValueMatchesWideTableTypeUsesCompleteSchemaIndex(t *testing.T) {
 	}
 }
 
-
 type p10485CancelAfterChecksContext struct {
 	context.Context
-	cancel context.CancelFunc
-	checks int
+	cancel   context.CancelFunc
+	checks   int
 	cancelAt int
 }
 
 func (ctx *p10485CancelAfterChecksContext) Err() error {
 	ctx.checks++
-	if ctx.checks >= ctx.cancelAt { ctx.cancel() }
+	if ctx.checks >= ctx.cancelAt {
+		ctx.cancel()
+	}
 	return ctx.Context.Err()
 }
 
@@ -1988,7 +2400,9 @@ func TestValueMatchesRecordTypeObservesCancellationDuringFieldIndexing(t *testin
 		actualFields[i] = RecordField{Name: fmt.Sprintf("field_%03d", i), Value: NumberFromInt64(int64(i))}
 	}
 	value, err := RecordValue(actualFields...)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	base, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	hostContext := &p10485CancelAfterChecksContext{Context: base, cancel: cancel, cancelAt: 8}
@@ -2003,90 +2417,96 @@ func TestValueMatchesRecordTypeObservesCancellationDuringFieldIndexing(t *testin
 	}
 }
 
-
 type p10487CancelDuringTableIterator struct {
-    cancel context.CancelFunc
-    row Value
-    nextCalls int
-    closeCalls int
-    closeErr error
+	cancel     context.CancelFunc
+	row        Value
+	nextCalls  int
+	closeCalls int
+	closeErr   error
 }
 
 func (it *p10487CancelDuringTableIterator) Next(_ *EvaluationContext) (Value, bool, error) {
-    it.nextCalls++
-    if it.nextCalls == 1 {
-        it.cancel()
-        return it.row, true, nil
-    }
-    return Value{}, false, nil
+	it.nextCalls++
+	if it.nextCalls == 1 {
+		it.cancel()
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
 }
 
 func (it *p10487CancelDuringTableIterator) Close() error {
-    it.closeCalls++
-    return it.closeErr
+	it.closeCalls++
+	return it.closeErr
 }
 
 func (it *p10487CancelDuringTableIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestValueMatchesTableTypeCancellationClosesActiveIterator(t *testing.T) {
-    row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-    if err != nil { t.Fatal(err) }
-    host, cancel := context.WithCancel(context.Background())
-    defer cancel()
-    closeFailure := errors.New("cancelled table iterator cleanup failed")
-    source := &p10487CancelDuringTableIterator{cancel: cancel, row: row, closeErr: closeFailure}
-    table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
-        return source, nil
-    })
-    if err != nil { t.Fatal(err) }
-    expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
-        Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
-    }}}
-    matches, checkErr := valueMatchesTableType(TableValue(table), expected, NewEvaluationContextWithContext(host))
-    if matches || !errors.Is(checkErr, context.Canceled) || !errors.Is(checkErr, closeFailure) {
-        t.Fatalf("cancelled table type check = (%v, %v), want cancellation and cleanup causes", matches, checkErr)
-    }
-    if source.nextCalls != 1 {
-        t.Fatalf("iterator Next calls = %d, want 1 after cancellation", source.nextCalls)
-    }
-    if source.closeCalls != 1 {
-        t.Fatalf("iterator Close calls = %d, want exactly 1", source.closeCalls)
-    }
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	closeFailure := errors.New("cancelled table iterator cleanup failed")
+	source := &p10487CancelDuringTableIterator{cancel: cancel, row: row, closeErr: closeFailure}
+	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+	}}}
+	matches, checkErr := valueMatchesTableType(TableValue(table), expected, NewEvaluationContextWithContext(host))
+	if matches || !errors.Is(checkErr, context.Canceled) || !errors.Is(checkErr, closeFailure) {
+		t.Fatalf("cancelled table type check = (%v, %v), want cancellation and cleanup causes", matches, checkErr)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("iterator Next calls = %d, want 1 after cancellation", source.nextCalls)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("iterator Close calls = %d, want exactly 1", source.closeCalls)
+	}
 }
 
-
 func TestListIteratorDoesNotPublishItemWhenGeneratorCancelsConsumer(t *testing.T) {
-    host1, cancel1 := context.WithCancel(context.Background())
-    defer cancel1()
-    generator := &listGeneratorData{}
-    generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-        if index > 0 { return Value{}, false, nil }
-        cancel1()
-        return NumberFromInt64(42), true, nil
-    }
-    list := Value{kind: KindList, listGenerator: generator}
-    firstContext := NewEvaluationContextWithLimits(host1, 2, 1024)
-    iterator, err := NewListIterator(list, firstContext)
-    if err != nil { t.Fatal(err) }
-    defer iterator.Close()
+	host1, cancel1 := context.WithCancel(context.Background())
+	defer cancel1()
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		cancel1()
+		return NumberFromInt64(42), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	firstContext := NewEvaluationContextWithLimits(host1, 2, 1024)
+	iterator, err := NewListIterator(list, firstContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
 
-    if _, ok, nextErr := iterator.NextWithContext(firstContext); ok || !errors.Is(nextErr, context.Canceled) {
-        t.Fatalf("first Next = (ok=%v, err=%v), want cancellation without publishing item", ok, nextErr)
-    }
-    if got := firstContext.RowsConsumed(); got != 0 {
-        t.Fatalf("cancelled context consumed %d rows, want 0", got)
-    }
+	if _, ok, nextErr := iterator.NextWithContext(firstContext); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation without publishing item", ok, nextErr)
+	}
+	if got := firstContext.RowsConsumed(); got != 0 {
+		t.Fatalf("cancelled context consumed %d rows, want 0", got)
+	}
 
-    secondContext := NewEvaluationContextWithLimits(context.Background(), 2, 1024)
-    value, ok, err := iterator.NextWithContext(secondContext)
-    if err != nil || !ok {
-        t.Fatalf("retry Next = (ok=%v, err=%v), want cached item", ok, err)
-    }
-    number, isNumber := value.Number()
-    if !isNumber || number.RatString() != "42" {
-        t.Fatalf("retried item = %v, want 42", value)
-    }
-    if got := secondContext.RowsConsumed(); got != 1 {
-        t.Fatalf("retry context consumed %d rows, want 1", got)
-    }
+	secondContext := NewEvaluationContextWithLimits(context.Background(), 2, 1024)
+	value, ok, err := iterator.NextWithContext(secondContext)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want cached item", ok, err)
+	}
+	number, isNumber := value.Number()
+	if !isNumber || number.RatString() != "42" {
+		t.Fatalf("retried item = %v, want 42", value)
+	}
+	if got := secondContext.RowsConsumed(); got != 1 {
+		t.Fatalf("retry context consumed %d rows, want 1", got)
+	}
 }

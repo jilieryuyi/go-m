@@ -713,6 +713,9 @@ func (s *EvaluationSession) cleanupOrderLocked() ([]uint64, error) {
 		// unblocked nodes, preserving LIFO when the graph has no edges.
 		for i := len(s.resourceOrder) - 1; i >= 0; i-- {
 			id := s.resourceOrder[i]
+			if _, exists := s.resources[id]; !exists {
+				continue
+			}
 			if _, done := processed[id]; done {
 				continue
 			}

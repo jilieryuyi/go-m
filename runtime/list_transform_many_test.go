@@ -854,7 +854,7 @@ func TestListGenerateTransformManyTransformFirstNPipelineEndToEnd(t *testing.T) 
 	if err != nil {
 		t.Fatalf("materialize FirstN result: %v", err)
 	}
-	want := []string{"0", "20", "2", "22"}
+	want := []string{"0", "20", "4", "24"}
 	if len(items) != len(want) {
 		t.Fatalf("pipeline result length = %d, want %d", len(items), len(want))
 	}
