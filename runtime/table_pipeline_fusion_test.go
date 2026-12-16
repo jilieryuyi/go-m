@@ -29,7 +29,7 @@ func TestFilterProjectDistinctFusesAndPreservesProjectedSemantics(t *testing.T) 
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "KeepIDsAboveOne",
+		Name:       "KeepIDsAboveOne",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) {
 			id, found := args[0].Field("id")
@@ -147,7 +147,6 @@ func TestFilterProjectDistinctIsRepeatable(t *testing.T) {
 	}
 }
 
-
 func TestWindowAndFilterOrderRemainObservable(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
@@ -207,12 +206,11 @@ func TestWindowAndFilterOrderRemainObservable(t *testing.T) {
 	}
 }
 
-
 // P10-1988 returns fresh wrappers around one stable cause on each retry.
 type p1988FusionRetryCloseIterator struct {
-	calls int
+	calls    int
 	failures int
-	cause error
+	cause    error
 }
 
 func (it *p1988FusionRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -266,8 +264,8 @@ func assertFusionCloseRetries(t *testing.T, closeFn func() error, pending func()
 			t.Fatalf("Close attempt %d child calls=%d", attempt, child.calls)
 		}
 	}
-	if err := closeFn(); !errors.Is(err, cause) {
-		t.Fatalf("successful retry=%v, want preserved historical diagnostic", err)
+	if err := closeFn(); err != nil {
+		t.Fatalf("successful retry=%v, want nil after transient child cleanup completed", err)
 	}
 	if pending() {
 		t.Fatal("successful retry retained child ownership")
@@ -275,8 +273,8 @@ func assertFusionCloseRetries(t *testing.T, closeFn func() error, pending func()
 	if child.calls != 4 {
 		t.Fatalf("successful retry child calls=%d, want 4", child.calls)
 	}
-	if err := closeFn(); !errors.Is(err, cause) {
-		t.Fatalf("idempotent Close=%v, want stable historical diagnostic", err)
+	if err := closeFn(); err != nil {
+		t.Fatalf("idempotent Close=%v, want nil after cleanup completed", err)
 	}
 	if child.calls != 4 {
 		t.Fatalf("idempotent Close replayed child callback: %d", child.calls)
@@ -287,11 +285,15 @@ func TestFusedDistinctClosePreservesIndependentOperationAndChildCauses(t *testin
 	operationErr := errors.New("P10-1989 fused operation failure")
 	childErr := errors.New("P10-1989 fused child cleanup failure")
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator) TableRowIterator
 	}{
-		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator { return &filterProjectDistinctTableIterator{inner: child} }},
-		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator { return &filterThenProjectDistinctTableIterator{inner: child} }},
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: child}
+		}},
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: child}
+		}},
 	}
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
@@ -299,20 +301,31 @@ func TestFusedDistinctClosePreservesIndependentOperationAndChildCauses(t *testin
 			iterator := builder.build(child)
 			var got error
 			switch it := iterator.(type) {
-			case *filterProjectDistinctTableIterator: got = it.fail(operationErr)
-			case *filterThenProjectDistinctTableIterator: got = it.fail(operationErr)
+			case *filterProjectDistinctTableIterator:
+				got = it.fail(operationErr)
+			case *filterThenProjectDistinctTableIterator:
+				got = it.fail(operationErr)
 			}
 			for _, cause := range []error{operationErr, childErr} {
-				if !errors.Is(got, cause) { t.Fatalf("failure=%v, missing cause %v", got, cause) }
-				if count := strings.Count(got.Error(), cause.Error()); count != 1 { t.Fatalf("cause %q appears %d times: %v", cause, count, got) }
+				if !errors.Is(got, cause) {
+					t.Fatalf("failure=%v, missing cause %v", got, cause)
+				}
+				if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+					t.Fatalf("cause %q appears %d times: %v", cause, count, got)
+				}
 			}
-			if !iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() { t.Fatal("pending child ownership was lost") }
-			if retryErr := iterator.Close(); !errors.Is(retryErr, operationErr) || !errors.Is(retryErr, childErr) { t.Fatalf("retry Close=%v, want both historical causes", retryErr) }
-			if child.calls != 2 || iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() { t.Fatalf("cleanup calls=%d pending=%t", child.calls, iterator.(tableIteratorCleanupState).tableIteratorCleanupPending()) }
+			if !iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() {
+				t.Fatal("pending child ownership was lost")
+			}
+			if retryErr := iterator.Close(); !errors.Is(retryErr, operationErr) || errors.Is(retryErr, childErr) {
+				t.Fatalf("retry Close=%v, want only the persistent operation cause", retryErr)
+			}
+			if child.calls != 2 || iterator.(tableIteratorCleanupState).tableIteratorCleanupPending() {
+				t.Fatalf("cleanup calls=%d pending=%t", child.calls, iterator.(tableIteratorCleanupState).tableIteratorCleanupPending())
+			}
 		})
 	}
 }
-
 
 // P10-2015 ensures fail() does not hide a retryable child Close error.
 // The operation error and cleanup error must both remain discoverable, while
@@ -321,9 +334,9 @@ func TestFusedDistinctFailurePreservesRetryableChildCleanupError(t *testing.T) {
 	operationErr := errors.New("P10-2015 fused operation failure")
 	childErr := errors.New("P10-2015 fused child cleanup failure")
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator) TableRowIterator
-		fail func(TableRowIterator, error) error
+		fail  func(TableRowIterator, error) error
 	}{
 		{
 			name: "project-filter-distinct",

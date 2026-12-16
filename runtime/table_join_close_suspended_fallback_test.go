@@ -8,15 +8,17 @@ import (
 
 // p1074ClosingJoinIterator exposes exact source-close counts for lifecycle assertions.
 type p1074ClosingJoinIterator struct {
-	rows []Value
-	index int
-	nextCalls int
+	rows       []Value
+	index      int
+	nextCalls  int
 	closeCalls int
 }
 
 func (it *p1074ClosingJoinIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
-	if it.index >= len(it.rows) { return Value{}, false, nil }
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
 	row := it.rows[it.index]
 	it.index++
 	return row, true, nil
@@ -53,18 +55,18 @@ func TestStreamJoinCloseWhileFallbackComparisonIsSuspended(t *testing.T) {
 	)
 	source := &p1074ClosingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
-		left: source,
-		leftKeys: []string{"key"},
-		rightKeys: []string{"other"},
-		kind: JoinKindInner,
+		left:        source,
+		leftKeys:    []string{"key"},
+		rightKeys:   []string{"other"},
+		kind:        JoinKindInner,
 		leftColumns: []TableColumn{{Name: "key"}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "other"}, {Name: "tag"}},
-			rows: []Value{rightRow},
+			rows:    []Value{rightRow},
 		},
 		fallbackRows: []int{0},
-		hashable: true,
+		hashable:     true,
 	}
 
 	owner := NewEvaluationContextWithContext(host)
@@ -90,7 +92,7 @@ func TestStreamJoinCloseWhileFallbackComparisonIsSuspended(t *testing.T) {
 		iterator.pendingEquality != nil ||
 		iterator.pendingEqualityActive ||
 		iterator.haveLeft ||
-		iterator.currentLeft.kind != KindNull {
+		iterator.currentLeft.kind != KindInvalid {
 		t.Fatalf("Close retained suspended probe state: %+v", iterator)
 	}
 	if source.closeCalls != 1 {
@@ -132,15 +134,15 @@ func TestStreamJoinCloseWhileOutputRowIsPending(t *testing.T) {
 	}
 	source := &p1074ClosingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
-		left: source,
-		leftKeys: []string{"id"},
-		rightKeys: []string{"key"},
-		kind: JoinKindInner,
+		left:        source,
+		leftKeys:    []string{"id"},
+		rightKeys:   []string{"key"},
+		kind:        JoinKindInner,
 		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
 		initialized: true,
-		rightRows: &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
-		buckets: map[string][]int{key: {0}},
-		hashable: true,
+		rightRows:   &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
+		buckets:     map[string][]int{key: {0}},
+		hashable:    true,
 	}
 
 	// Three output fields are charged as 24 + 3*24 = 96 bytes.
@@ -165,7 +167,7 @@ func TestStreamJoinCloseWhileOutputRowIsPending(t *testing.T) {
 	if got := owner.BytesConsumed(); got != 0 {
 		t.Fatalf("owner retained %d bytes after Close, want provisional output refunded", got)
 	}
-	if iterator.outputReservation != nil || iterator.hasPendingOutput || iterator.pendingOutput.kind != KindNull {
+	if iterator.outputReservation != nil || iterator.hasPendingOutput || iterator.pendingOutput.kind != KindInvalid {
 		t.Fatalf("Close retained unpublished output state: reservation=%v pending=%t value=%v",
 			iterator.outputReservation, iterator.hasPendingOutput, iterator.pendingOutput)
 	}

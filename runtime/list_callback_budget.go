@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"unsafe"
 )
@@ -64,6 +65,32 @@ func invokeMFunctionWithBudgetedArg(function, argument Value, context *Evaluatio
 	return invokeBudgetedCallback(arguments[:], context, operation, func(args []Value, ctx *EvaluationContext) (Value, error) {
 		return invokeMFunction(function, args, ctx)
 	})
+}
+
+// invokeMFunctionWithScopedBudgetedArg reserves a one-value callback tuple for
+// a stateful lazy operator that owns its working set and must return the
+// per-row temporary reservation before publishing the row.
+func invokeMFunctionWithScopedBudgetedArg(function, argument Value, context *EvaluationContext, operation string) (result Value, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	arguments := [1]Value{argument}
+	if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
+		return Value{}, err
+	}
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	defer func() {
+		if !context.releaseBytes(slotBytes) {
+			refundErr := fmt.Errorf("%s arguments: temporary callback tuple release failed", operation)
+			if resultErr == nil {
+				result = Value{}
+				resultErr = refundErr
+			} else {
+				resultErr = errors.Join(resultErr, refundErr)
+			}
+		}
+	}()
+	return invokeMFunction(function, arguments[:], context)
 }
 
 // invokeMFunctionWithBudgetedArgs2 reserves a two-value tuple before invoking

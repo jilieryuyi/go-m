@@ -16,7 +16,7 @@ func TestStreamJoinInitializationRollsBackIndexBudgetBeforeSameContextRetry(t *t
 			return NumberFromInt64(7), nil
 		})},
 	})
-right := &Table{
+	right := &Table{
 		columns: []TableColumn{{Name: "key"}},
 		rows: []Value{
 			mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
@@ -40,11 +40,11 @@ right := &Table{
 	if iterator.initialized {
 		t.Fatal("Join published a partially built index")
 	}
-	// Materialize retains one schema estimate and two row slots (72 bytes).
+	// Materialize retains one schema estimate and two row slots (112 bytes).
 	// The failed build must refund the hash header, first key/bucket entries,
 	// and all other unpublished index reservations.
-	if got := ctx.BytesConsumed(); got != 72 {
-		t.Fatalf("bytes consumed after failed initialization = %d; want retained snapshot 72", got)
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed after failed initialization = %d; want retained snapshot 112", got)
 	}
 
 	row, ok, err := iterator.Next(ctx)
@@ -64,16 +64,19 @@ right := &Table{
 	_ = iterator.Close()
 }
 
-
 func TestStreamJoinFallbackEntryAndGrowthReservationRollsBackAtomically(t *testing.T) {
-	left := joinTestTable(t, []TableColumn{{Name:"key"}},
-		joinTestNumberRow(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(7))}))
-	right := joinTestTable(t, []TableColumn{{Name:"key"}},
-		joinTestNumberRow(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(7))}))
+	left := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(7))}))
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(7))}))
 	joined, err := left.JoinLazy(right, []string{"key"}, []string{"key"}, JoinKindInner)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := joined.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	// Materialization retains 64 bytes for one row and the hash-index header
@@ -102,21 +105,28 @@ func TestStreamJoinFallbackEntryAndGrowthReservationRollsBackAtomically(t *testi
 	}
 }
 
-
 func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *testing.T) {
 	right := joinTestTable(t, []TableColumn{{Name: "key"}},
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(8)}))
 	estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindFullOuter)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator := &streamJoinIterator{
 		left: &sliceTableIterator{}, right: right,
 		leftKeys: []string{"id"}, rightKeys: []string{"key"}, kind: JoinKindFullOuter,
 	}
 	owner := NewEvaluationContext()
-	if err := iterator.initialize(owner); err != nil { t.Fatal(err) }
-	if iterator.indexReservation == nil || iterator.indexReservation.Context() != owner || iterator.indexReservation.Bytes() != estimate.BudgetBytes() {
-		t.Fatalf("index reservation ownership does not match owner=%p budget=%d", owner, estimate.BudgetBytes())
+	if err := iterator.initialize(owner); err != nil {
+		t.Fatal(err)
+	}
+	if iterator.indexReservation == nil || iterator.indexReservation.Context() != owner ||
+		iterator.matchTrackingReservation == nil || iterator.matchTrackingReservation.Context() != owner {
+		t.Fatal("index and match-tracking reservations must both belong to the owning context")
+	}
+	if got := iterator.indexReservation.Bytes() + iterator.matchTrackingReservation.Bytes(); got != estimate.BudgetBytes() {
+		t.Fatalf("index+match-tracking reservation = %d, want budget %d", got, estimate.BudgetBytes())
 	}
 	// Join owns both the detached build snapshot and its published index.
 	// The snapshot and index reservations must both be returned on Close.
@@ -124,24 +134,28 @@ func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *te
 		t.Fatalf("total charged bytes = %d; smaller than index estimate %d", got, estimate.BudgetBytes())
 	}
 	snapshotBytes := owner.BytesConsumed() - estimate.BudgetBytes()
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if got := owner.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after Close = %d; want snapshot and index reservations released (snapshot was %d)", got, snapshotBytes)
 	}
-	if iterator.indexReservation != nil {
-		t.Fatalf("Close retained reservation ownership: bytes=%d", iterator.indexReservation.Bytes())
+	if iterator.indexReservation != nil || iterator.matchTrackingReservation != nil {
+		t.Fatal("Close retained index or match-tracking reservation ownership")
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if got := owner.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after repeated Close = %d; want zero after idempotent release", got)
 	}
 }
 
-
 type joinCloseErrorIterator struct {
-	closeErr error
+	closeErr   error
 	closeCalls int
 }
+
 func (it *joinCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
 	return Value{}, false, nil
 }
@@ -155,23 +169,27 @@ func (it *joinCloseErrorIterator) tableIteratorCleanupPending() bool { return fa
 func TestStreamJoinCloseReleasesOwnedResourcesWhenProbeCloseFails(t *testing.T) {
 	closeErr := errors.New("probe iterator close failed")
 	owner := NewEvaluationContext()
-	if err := owner.consumeBytes(32); err != nil { t.Fatal(err) }
+	if err := owner.consumeBytes(32); err != nil {
+		t.Fatal(err)
+	}
 	indexReservation := newRetainedByteReservation(owner)
-	if err := indexReservation.Reserve(64); err != nil { t.Fatal(err) }
+	if err := indexReservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
 	left := &joinCloseErrorIterator{closeErr: closeErr}
 	rightSnapshot := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 	}}
 	iterator := &streamJoinIterator{
-		left: left,
-		rightRows: rightSnapshot,
+		left:              left,
+		rightRows:         rightSnapshot,
 		materializedRight: rightSnapshot,
-		buckets: map[string][]int{"7": {0}},
-		fallbackRows: []int{0},
-		rightMatched: []bool{false},
-		candidates: []int{0},
-		currentLeft: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
-		indexReservation: indexReservation,
+		buckets:           map[string][]int{"7": {0}},
+		fallbackRows:      []int{0},
+		rightMatched:      []bool{false},
+		candidates:        []int{0},
+		currentLeft:       mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+		indexReservation:  indexReservation,
 	}
 
 	firstErr := iterator.Close()
@@ -203,16 +221,20 @@ func TestStreamJoinDropsBuildSourceGraphAfterMaterialization(t *testing.T) {
 	right, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator := &streamJoinIterator{
-		left: &sliceTableIterator{},
-		right: right,
-		leftKeys: []string{"id"},
+		left:      &sliceTableIterator{},
+		right:     right,
+		leftKeys:  []string{"id"},
 		rightKeys: []string{"key"},
-		kind: JoinKindInner,
+		kind:      JoinKindInner,
 	}
 	ctx := NewEvaluationContext()
-	if err := iterator.initialize(ctx); err != nil { t.Fatal(err) }
+	if err := iterator.initialize(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if iterator.right != nil {
 		t.Fatal("Join retained the original build source after materialization")
 	}
@@ -222,7 +244,9 @@ func TestStreamJoinDropsBuildSourceGraphAfterMaterialization(t *testing.T) {
 	if iterator.materializedRight.planSources != nil {
 		t.Fatal("materialized snapshot retained its source plan graph")
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("retained bytes after Close = %d, want zero", got)
 	}

@@ -9,8 +9,8 @@ import (
 // P10-697: RightSemi's right-side emission phase must resume after the probe
 // source reaches EOF in a turn that is canceled by the source itself.
 type cancelAtEOFJoinIterator struct {
-	rows []Value
-	index int
+	rows   []Value
+	index  int
 	cancel context.CancelFunc
 }
 
@@ -48,11 +48,11 @@ func TestStreamRightSemiRetriesRightTailAfterCanceledProbeEOF(t *testing.T) {
 		t.Fatal(err)
 	}
 	iterator := &streamJoinIterator{
-		left: left,
-		right: right,
-		leftKeys: []string{"id"},
-		rightKeys: []string{"key"},
-		kind: JoinKindRightSemi,
+		left:        left,
+		right:       right,
+		leftKeys:    []string{"id"},
+		rightKeys:   []string{"key"},
+		kind:        JoinKindRightSemi,
 		leftColumns: []TableColumn{{Name: "id"}},
 	}
 
@@ -71,7 +71,7 @@ func TestStreamRightSemiRetriesRightTailAfterCanceledProbeEOF(t *testing.T) {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want matched right-side row", ok, got)
 	}
 	tag, found, fieldErr := row.FieldWithContext("tag", NewEvaluationContext())
-	if fieldErr != nil || !found || tag.String() != "matched" {
+	if tagText, ok := tag.Text(); fieldErr != nil || !found || !ok || tagText != "matched" {
 		t.Fatalf("right tail tag = (%v, found=%t, err=%v), want matched", tag, found, fieldErr)
 	}
 	if iterator.rightTailIndex != 1 {

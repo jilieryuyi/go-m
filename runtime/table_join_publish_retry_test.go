@@ -25,14 +25,16 @@ func TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation(t *testi
 			RecordField{Name: "tag", Value: TextValue("right")},
 		),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	iterator := &streamJoinIterator{
-		left: &sliceTableIterator{rows: []Value{leftRow}},
-		right: right,
-		leftKeys: []string{"id"},
-		rightKeys: []string{"key"},
-		kind: JoinKindInner,
+		left:        &sliceTableIterator{rows: []Value{leftRow}},
+		right:       right,
+		leftKeys:    []string{"id"},
+		rightKeys:   []string{"key"},
+		kind:        JoinKindInner,
 		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
 	}
 
@@ -58,7 +60,7 @@ func TestStreamJoinRetainsConstructedOutputAcrossPrePublishCancellation(t *testi
 		t.Fatalf("joined id = (%v, found=%t, err=%v), want 7", id, found, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || payload.String() != "payload" {
+	if err != nil || !found || payload.String() != `"payload"` {
 		t.Fatalf("joined payload = (%v, found=%t, err=%v), want payload", payload, found, err)
 	}
 	if payloadCalls != 1 {

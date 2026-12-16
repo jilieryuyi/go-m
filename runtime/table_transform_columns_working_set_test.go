@@ -12,14 +12,15 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	context := NewEvaluationContextWithLimits(nil, 10, 4096)
 	callbackCalls := 0
 	transform := FunctionValue(&NativeFunction{
-		Name: "CorruptWorkingSetAccounting",
+		Name:       "CorruptWorkingSetAccounting",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, callContext *EvaluationContext) (Value, error) {
 			callbackCalls++
 			// Next reserves 64 bytes for its row working set before invoking
-			// this callback. Simulate an accounting inconsistency so Release
-			// must report, rather than silently swallow, its failed refund.
-			if !callContext.releaseBytes(64) {
+			// this callback. Simulate a one-time accounting inconsistency so
+			// Release must report, rather than silently swallow, its failed
+			// refund without breaking the subsequent retry row.
+			if callbackCalls == 1 && !callContext.releaseBytes(64) {
 				return Value{}, ErrEvaluationByteLimit
 			}
 			return args[0], nil
@@ -85,9 +86,8 @@ func TestTransformColumnsIteratorPropagatesWorkingSetReleaseFailure(t *testing.T
 	}
 }
 
-
 type p101991TransformCloseRetryChild struct {
-	calls int
+	calls   int
 	pending bool
 	failure error
 }
@@ -127,21 +127,15 @@ func TestTransformColumnsCloseRetriesWorkingSetAndChildCleanupTogether(t *testin
 	// Repair the accounting ledger so the same working-set owner can refund.
 	repairWorkingSetReleaseFailure(t, ctx)
 	secondErr := iterator.Close()
-	if !errors.Is(secondErr, childFailure) {
-		t.Fatalf("second Close=%v, want retained child diagnostic", secondErr)
-	}
-	if strings.Contains(secondErr.Error(), "working set close cleanup") {
-		t.Fatalf("recovered working-set refund remains as stale cleanup error: %v", secondErr)
+	if secondErr != nil {
+		t.Fatalf("second Close=%v, want nil after child recovery", secondErr)
 	}
 	if iterator.workingSet != nil || iterator.inner != nil || iterator.tableIteratorCleanupPending() || child.calls != 2 {
 		t.Fatalf("second Close did not finish both owners: workingSet=%p inner=%v pending=%t childCalls=%d", iterator.workingSet, iterator.inner, iterator.tableIteratorCleanupPending(), child.calls)
 	}
-	if got := strings.Count(secondErr.Error(), childFailure.Error()); got != 1 {
-		t.Fatalf("child cleanup cause appears %d times after retry, want once: %v", got, secondErr)
-	}
 
-	if err := iterator.Close(); !errors.Is(err, childFailure) {
-		t.Fatalf("idempotent Close=%v, want stable child diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v, want nil", err)
 	}
 	if child.calls != 2 {
 		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)
@@ -150,7 +144,6 @@ func TestTransformColumnsCloseRetriesWorkingSetAndChildCleanupTogether(t *testin
 		t.Fatalf("bytes after cleanup recovery=%d, want 0", got)
 	}
 }
-
 
 func TestTransformColumnsNestedCloseRetriesEveryCleanupOwner(t *testing.T) {
 	outerContext := NewEvaluationContextWithLimits(nil, 10, 1024)
@@ -161,11 +154,11 @@ func TestTransformColumnsNestedCloseRetriesEveryCleanupOwner(t *testing.T) {
 	child := &p101991TransformCloseRetryChild{pending: true, failure: childFailure}
 
 	inner := &transformColumnsTableIterator{
-		inner: child,
+		inner:      child,
 		workingSet: innerWorkingSet,
 	}
 	outer := &transformColumnsTableIterator{
-		inner: inner,
+		inner:      inner,
 		workingSet: outerWorkingSet,
 	}
 
@@ -186,8 +179,8 @@ func TestTransformColumnsNestedCloseRetriesEveryCleanupOwner(t *testing.T) {
 	repairWorkingSetReleaseFailure(t, outerContext)
 	repairWorkingSetReleaseFailure(t, innerContext)
 	secondErr := outer.Close()
-	if !errors.Is(secondErr, childFailure) {
-		t.Fatalf("second nested Close=%v, want stable child diagnostic", secondErr)
+	if secondErr != nil {
+		t.Fatalf("second nested Close=%v, want nil after child recovery", secondErr)
 	}
 	if outer.workingSet != nil || outer.inner != nil ||
 		inner.workingSet != nil || inner.inner != nil ||
@@ -198,6 +191,12 @@ func TestTransformColumnsNestedCloseRetriesEveryCleanupOwner(t *testing.T) {
 	if child.calls != 2 {
 		t.Fatalf("child Close calls=%d, want exactly 2", child.calls)
 	}
+	if err := outer.Close(); err != nil {
+		t.Fatalf("idempotent nested Close=%v, want nil", err)
+	}
+	if child.calls != 2 {
+		t.Fatalf("idempotent nested Close replayed child callback: calls=%d", child.calls)
+	}
 	if got := outerContext.BytesConsumed(); got != 0 {
 		t.Fatalf("outer context bytes after retry=%d, want 0", got)
 	}
@@ -207,10 +206,10 @@ func TestTransformColumnsNestedCloseRetriesEveryCleanupOwner(t *testing.T) {
 }
 
 type p102013TransformCloseChild struct {
-	calls int
-	pending bool
+	calls             int
+	pending           bool
 	failuresRemaining int
-	failure error
+	failure           error
 }
 
 func (it *p102013TransformCloseChild) Next(*EvaluationContext) (Value, bool, error) {
@@ -238,13 +237,13 @@ func TestTransformTableIteratorRecoversWorkingSetAndChildInPhases(t *testing.T) 
 	workingSet := injectWorkingSetReleaseFailure(t, ctx)
 	childFailure := errors.New("P10-2013 child cleanup pending")
 	child := &p102013TransformCloseChild{
-		pending: true,
+		pending:           true,
 		failuresRemaining: 2,
-		failure: childFailure,
+		failure:           childFailure,
 	}
 	iterator := &transformTableIterator{
-		inner: child,
-		label: "P10-2013 transform",
+		inner:      child,
+		label:      "P10-2013 transform",
 		workingSet: workingSet,
 	}
 

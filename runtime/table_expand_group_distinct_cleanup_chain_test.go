@@ -8,8 +8,8 @@ import (
 
 type p1978CleanupChainLeaf struct {
 	closeCalls int
-	pending bool
-	firstErr error
+	pending    bool
+	firstErr   error
 }
 
 func (it *p1978CleanupChainLeaf) Next(*EvaluationContext) (Value, bool, error) {
@@ -64,8 +64,8 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup(t *testing.T) {
 	}
 
 	retryErr := expand.Close()
-	if !errors.Is(retryErr, leafFailure) {
-		t.Fatalf("retry Expand.Close=%v, want preserved historical leaf diagnostic", retryErr)
+	if retryErr != nil {
+		t.Fatalf("retry Expand.Close=%v, want nil after transient leaf cleanup completed", retryErr)
 	}
 	if leaf.closeCalls != 2 || leaf.pending {
 		t.Fatalf("leaf Close calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
@@ -79,14 +79,13 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup(t *testing.T) {
 		t.Fatal("completed retry left transitive cleanup pending")
 	}
 
-	if err := expand.Close(); !errors.Is(err, leafFailure) {
-		t.Fatalf("third Expand.Close=%v, want stable historical diagnostic", err)
+	if err := expand.Close(); err != nil {
+		t.Fatalf("third Expand.Close=%v, want nil after cleanup completed", err)
 	}
 	if leaf.closeCalls != 2 {
 		t.Fatalf("third Close replayed leaf callback: calls=%d, want 2", leaf.closeCalls)
 	}
 }
-
 
 // P10-1992 extends the nested cleanup chain through TransformColumns. Every
 // wrapper must retain the next layer until the leaf has actually completed.
@@ -111,8 +110,8 @@ func TestTransformExpandGroupDistinctPropagatesLeafCleanup(t *testing.T) {
 	}
 
 	retryErr := transform.Close()
-	if !errors.Is(retryErr, leafFailure) {
-		t.Fatalf("retry TransformColumns.Close=%v, want preserved leaf diagnostic", retryErr)
+	if retryErr != nil {
+		t.Fatalf("retry TransformColumns.Close=%v, want nil after transient leaf cleanup completed", retryErr)
 	}
 	if leaf.closeCalls != 2 || leaf.pending {
 		t.Fatalf("leaf Close calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
@@ -124,17 +123,13 @@ func TestTransformExpandGroupDistinctPropagatesLeafCleanup(t *testing.T) {
 		group.tableIteratorCleanupPending() || distinct.tableIteratorCleanupPending() {
 		t.Fatal("completed cleanup remains pending in a wrapper")
 	}
-	if got := strings.Count(retryErr.Error(), leafFailure.Error()); got != 1 {
-		t.Fatalf("leaf failure appears %d times after retry, want once: %v", got, retryErr)
-	}
-	if err := transform.Close(); !errors.Is(err, leafFailure) {
-		t.Fatalf("idempotent Close=%v, want stable historical diagnostic", err)
+	if err := transform.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v, want nil after cleanup completed", err)
 	}
 	if leaf.closeCalls != 2 {
 		t.Fatalf("idempotent Close replayed leaf callback: calls=%d", leaf.closeCalls)
 	}
 }
-
 
 // P10-1993 combines a retryable root working-set refund with a transitive
 // Expand -> Group -> Distinct -> source Close failure. Repairing one owner
@@ -148,7 +143,7 @@ func TestTransformExpandGroupDistinctRetriesIndependentRootAndLeafOwners(t *test
 	group := &groupLazyIterator{inner: distinct}
 	expand := &expandTableColumnIterator{outer: group}
 	transform := &transformColumnsTableIterator{
-		inner: expand,
+		inner:      expand,
 		workingSet: rootWorkingSet,
 	}
 
@@ -171,11 +166,8 @@ func TestTransformExpandGroupDistinctRetriesIndependentRootAndLeafOwners(t *test
 
 	repairWorkingSetReleaseFailure(t, rootContext)
 	retryErr := transform.Close()
-	if !errors.Is(retryErr, leafFailure) {
-		t.Fatalf("retry Close=%v, want preserved leaf diagnostic", retryErr)
-	}
-	if strings.Contains(retryErr.Error(), "working set close cleanup") {
-		t.Fatalf("recovered root refund remains as stale error: %v", retryErr)
+	if retryErr != nil {
+		t.Fatalf("retry Close=%v, want nil after root refund and leaf cleanup completed", retryErr)
 	}
 	if transform.workingSet != nil || transform.inner != nil ||
 		expand.outer != nil || group.inner != nil || distinct.inner != nil {
@@ -191,11 +183,7 @@ func TestTransformExpandGroupDistinctRetriesIndependentRootAndLeafOwners(t *test
 	if got := rootContext.BytesConsumed(); got != 0 {
 		t.Fatalf("root context bytes after retry=%d, want 0", got)
 	}
-	if got := strings.Count(retryErr.Error(), leafFailure.Error()); got != 1 {
-		t.Fatalf("leaf diagnostic appears %d times after retry, want once: %v", got, retryErr)
-	}
 }
-
 
 // P10-1997 combines independent working-set refund failures at the
 // TransformColumns and ExpandTableColumn layers with a retryable leaf Close.
@@ -211,11 +199,11 @@ func TestTransformExpandGroupDistinctRetriesAllIndependentCleanupOwners(t *testi
 	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
 	group := &groupLazyIterator{inner: distinct}
 	expand := &expandTableColumnIterator{
-		outer: group,
+		outer:      group,
 		workingSet: expandWorkingSet,
 	}
 	transform := &transformColumnsTableIterator{
-		inner: expand,
+		inner:      expand,
 		workingSet: rootWorkingSet,
 	}
 
@@ -242,11 +230,8 @@ func TestTransformExpandGroupDistinctRetriesAllIndependentCleanupOwners(t *testi
 	repairWorkingSetReleaseFailure(t, rootContext)
 	repairWorkingSetReleaseFailure(t, expandContext)
 	secondErr := transform.Close()
-	if !errors.Is(secondErr, leafFailure) {
-		t.Fatalf("second Close=%v, want retained historical leaf diagnostic", secondErr)
-	}
-	if strings.Contains(secondErr.Error(), "working set close cleanup") {
-		t.Fatalf("recovered working-set refund diagnostics remain stale: %v", secondErr)
+	if secondErr != nil {
+		t.Fatalf("second Close=%v, want nil after refunds and leaf cleanup completed", secondErr)
 	}
 	if transform.workingSet != nil || transform.inner != nil ||
 		expand.workingSet != nil || expand.outer != nil ||
@@ -266,18 +251,14 @@ func TestTransformExpandGroupDistinctRetriesAllIndependentCleanupOwners(t *testi
 	if got := expandContext.BytesConsumed(); got != 0 {
 		t.Fatalf("Expand context bytes after retry=%d, want 0", got)
 	}
-	if got := strings.Count(secondErr.Error(), leafFailure.Error()); got != 1 {
-		t.Fatalf("leaf diagnostic appears %d times after retry, want once: %v", got, secondErr)
-	}
 
-	if err := transform.Close(); !errors.Is(err, leafFailure) {
-		t.Fatalf("terminal Close=%v, want stable historical leaf diagnostic", err)
+	if err := transform.Close(); err != nil {
+		t.Fatalf("terminal Close=%v, want nil after cleanup completed", err)
 	}
 	if leaf.closeCalls != 2 {
 		t.Fatalf("terminal Close replayed leaf callback: calls=%d", leaf.closeCalls)
 	}
 }
-
 
 // P10-1998 repairs nested cleanup owners in separate phases. A successful
 // root refund must not hide the still-failing Expand refund; once the leaf
@@ -313,11 +294,9 @@ func TestTransformExpandGroupDistinctRecoversCleanupOwnersInSeparatePhases(t *te
 	// broken, but its child chain is independently allowed to finish cleanup.
 	repairWorkingSetReleaseFailure(t, rootContext)
 	secondErr := transform.Close()
-	if secondErr == nil || !errors.Is(secondErr, leafFailure) {
-		t.Fatalf("second Close=%v, want historical leaf diagnostic", secondErr)
-	}
-	if strings.Contains(secondErr.Error(), "working set close cleanup") {
-		t.Fatalf("recovered root refund diagnostic remains stale: %v", secondErr)
+	if secondErr == nil || errors.Is(secondErr, leafFailure) ||
+		!strings.Contains(secondErr.Error(), "working set close cleanup") {
+		t.Fatalf("second Close=%v, want only the still-broken Expand refund", secondErr)
 	}
 	if transform.workingSet != nil || transform.inner != expand {
 		t.Fatal("root did not release its own reservation or detached pending Expand")
@@ -336,11 +315,8 @@ func TestTransformExpandGroupDistinctRecoversCleanupOwnersInSeparatePhases(t *te
 	// that exact owner without replaying the already completed leaf callback.
 	repairWorkingSetReleaseFailure(t, expandContext)
 	thirdErr := transform.Close()
-	if thirdErr == nil || !errors.Is(thirdErr, leafFailure) {
-		t.Fatalf("third Close=%v, want stable historical leaf diagnostic", thirdErr)
-	}
-	if strings.Contains(thirdErr.Error(), "working set close cleanup") {
-		t.Fatalf("recovered Expand refund diagnostic remains stale: %v", thirdErr)
+	if thirdErr != nil {
+		t.Fatalf("third Close=%v, want nil after all refunds and leaf cleanup completed", thirdErr)
 	}
 	if transform.workingSet != nil || transform.inner != nil ||
 		expand.workingSet != nil || expand.outer != nil {
@@ -358,11 +334,7 @@ func TestTransformExpandGroupDistinctRecoversCleanupOwnersInSeparatePhases(t *te
 	if got := expandContext.BytesConsumed(); got != 0 {
 		t.Fatalf("Expand context bytes=%d, want 0", got)
 	}
-	if got := strings.Count(thirdErr.Error(), leafFailure.Error()); got != 1 {
-		t.Fatalf("historical leaf diagnostic appears %d times, want once: %v", got, thirdErr)
-	}
 }
-
 
 // P10-1999 adds a third independent reservation owner and recovers them in
 // non-adjacent phases. The outer TransformColumns failure must not prevent
@@ -401,16 +373,21 @@ func TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder(t *testing.T)
 	// broken. Close must still traverse all layers and retain the other two.
 	repairWorkingSetReleaseFailure(t, middleContext)
 	secondErr := outer.Close()
-	if secondErr == nil || !errors.Is(secondErr, leafFailure) {
-		t.Fatalf("second Close=%v, want historical leaf diagnostic", secondErr)
+	if secondErr == nil || errors.Is(secondErr, leafFailure) {
+		t.Fatalf("second Close=%v, want only the two unresolved refunds", secondErr)
+	}
+	// Both unresolved owners remain retained. Their working-set diagnostics
+	// share the same cleanup sentinel and reservation-refund leaf cause, so the
+	// iterator dedup contract reports that equivalent cause once while both
+	// owners stay attached for later retries.
+	if strings.Count(secondErr.Error(), "working set close cleanup") != 1 ||
+		!errors.Is(secondErr, ErrTableWorkingSetCleanup) {
+		t.Fatalf("second Close should report the shared unresolved refund cause once: %v", secondErr)
 	}
 	if outer.workingSet != outerWorkingSet || outer.inner != middle ||
 		middle.workingSet != nil || middle.inner != expand ||
 		expand.workingSet != expandWorkingSet {
 		t.Fatal("middle-only recovery detached an unresolved outer or Expand owner")
-	}
-	if strings.Count(secondErr.Error(), "working set close cleanup") != 2 {
-		t.Fatalf("second Close should report exactly two unresolved refunds: %v", secondErr)
 	}
 	if leaf.closeCalls != 2 || leaf.pending {
 		t.Fatalf("leaf after middle recovery calls=%d pending=%t, want 2/false", leaf.closeCalls, leaf.pending)
@@ -420,8 +397,8 @@ func TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder(t *testing.T)
 	// already complete and must not be closed again.
 	repairWorkingSetReleaseFailure(t, outerContext)
 	thirdErr := outer.Close()
-	if thirdErr == nil || !errors.Is(thirdErr, leafFailure) {
-		t.Fatalf("third Close=%v, want stable leaf diagnostic", thirdErr)
+	if thirdErr == nil || errors.Is(thirdErr, leafFailure) {
+		t.Fatalf("third Close=%v, want only the remaining Expand refund", thirdErr)
 	}
 	if outer.workingSet != nil || outer.inner != middle ||
 		middle.workingSet != nil || middle.inner != expand ||
@@ -439,11 +416,8 @@ func TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder(t *testing.T)
 	// let both TransformColumns wrappers detach it.
 	repairWorkingSetReleaseFailure(t, expandContext)
 	fourthErr := outer.Close()
-	if fourthErr == nil || !errors.Is(fourthErr, leafFailure) {
-		t.Fatalf("fourth Close=%v, want stable historical leaf diagnostic", fourthErr)
-	}
-	if strings.Contains(fourthErr.Error(), "working set close cleanup") {
-		t.Fatalf("fourth Close retained a recovered refund diagnostic: %v", fourthErr)
+	if fourthErr != nil {
+		t.Fatalf("fourth Close=%v, want nil after all cleanup owners completed", fourthErr)
 	}
 	if outer.workingSet != nil || outer.inner != nil ||
 		middle.workingSet != nil || middle.inner != nil ||
@@ -460,11 +434,7 @@ func TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder(t *testing.T)
 			t.Fatalf("%s context bytes=%d, want 0", name, got)
 		}
 	}
-	if got := strings.Count(fourthErr.Error(), leafFailure.Error()); got != 1 {
-		t.Fatalf("leaf diagnostic appears %d times, want once: %v", got, fourthErr)
-	}
 }
-
 
 // P10-2022 covers the same ownership chain when cleanup is triggered by
 // source EOF rather than an explicit root Close. A retryable leaf failure
@@ -494,14 +464,14 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF(t *testing.T) {
 		t.Fatal("EOF cleanup retained a completed child ownership handle")
 	}
 
-	// The diagnostic remains stable, but the completed leaf callback must not
-	// be replayed by later EOF or explicit Close calls.
+	// The transient leaf diagnostic clears once cleanup completes, while the
+	// completed leaf callback must not be replayed by later EOF or Close calls.
 	_, ok, retryErr := expand.Next(NewEvaluationContext())
-	if ok || !errors.Is(retryErr, leafFailure) {
-		t.Fatalf("Next after EOF=(ok=%t, err=%v), want stable leaf diagnostic", ok, retryErr)
+	if ok || retryErr != nil {
+		t.Fatalf("Next after EOF=(ok=%t, err=%v), want clean EOF", ok, retryErr)
 	}
-	if err := expand.Close(); !errors.Is(err, leafFailure) {
-		t.Fatalf("Close after EOF=%v, want stable leaf diagnostic", err)
+	if err := expand.Close(); err != nil {
+		t.Fatalf("Close after EOF=%v, want nil after cleanup completed", err)
 	}
 	if leaf.closeCalls != 2 {
 		t.Fatalf("post-EOF calls replayed leaf Close: calls=%d, want 2", leaf.closeCalls)

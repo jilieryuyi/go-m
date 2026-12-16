@@ -13,57 +13,88 @@ func TestStandardLibraryTableExpandListColumn(t *testing.T) {
 	source := `Table.ToRows(Table.ExpandListColumn(Table.FromRecords({[id=1, tags={"a", "b"}], [id=2, tags={}], [id=3, tags=null]}), "tags"))`
 	got := evalToString(t, source)
 	want := `{{1, "a"}, {1, "b"}, {3, null}}`
-	if got != want { t.Fatalf("Table.ExpandListColumn = %s, want %s", got, want) }
+	if got != want {
+		t.Fatalf("Table.ExpandListColumn = %s, want %s", got, want)
+	}
 }
 
 func TestTableExpandListColumnIsLazyAndRepeatable(t *testing.T) {
 	opens := 0
-	row, err := RecordValue(RecordField{Name:"id", Value:NumberFromInt64(7)}, RecordField{Name:"items", Value:ListValue(TextValue("x"), TextValue("y"))})
-	if err != nil { t.Fatal(err) }
-	source, err := NewLazyTable([]TableColumn{{Name:"id", TypeName:"number"}, {Name:"items", TypeName:"list"}}, func() (TableRowIterator, error) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "items", Value: ListValue(TextValue("x"), TextValue("y"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}, {Name: "items", TypeName: "list"}}, func() (TableRowIterator, error) {
 		opens++
-		return &sliceTableIterator{rows:[]Value{row}}, nil
+		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, ok := result.Table()
-	if !ok { t.Fatal("result is not a table") }
-	if opens != 0 { t.Fatalf("source opened during planning: %d", opens) }
-	if table.Plan().Operation != "ExpandListColumn" { t.Fatalf("plan = %q", table.Plan().Operation) }
+	if !ok {
+		t.Fatal("result is not a table")
+	}
+	if opens != 0 {
+		t.Fatalf("source opened during planning: %d", opens)
+	}
+	if table.Plan().Operation != "ExpandListColumn" {
+		t.Fatalf("plan = %q", table.Plan().Operation)
+	}
 	for pass := 0; pass < 2; pass++ {
 		materialized, readErr := table.Materialize(NewEvaluationContext(), 0)
-		if readErr != nil { t.Fatalf("pass %d: %v", pass, readErr) }
-		if materialized.RowCount() != 2 { t.Fatalf("pass %d row count = %d", pass, materialized.RowCount()) }
-		if got := materialized.Rows()[1].String(); got != `[id = 7, items = "y"]` { t.Fatalf("pass %d second row = %s", pass, got) }
+		if readErr != nil {
+			t.Fatalf("pass %d: %v", pass, readErr)
+		}
+		if materialized.RowCount() != 2 {
+			t.Fatalf("pass %d row count = %d", pass, materialized.RowCount())
+		}
+		if got := materialized.Rows()[1].String(); got != `[id = 7, items = "y"]` {
+			t.Fatalf("pass %d second row = %s", pass, got)
+		}
 	}
-	if opens != 2 { t.Fatalf("source opens = %d, want 2", opens) }
+	if opens != 2 {
+		t.Fatalf("source opens = %d, want 2", opens)
+	}
 }
 
 func TestTableExpandListColumnRejectsInvalidInputs(t *testing.T) {
-	row, err := RecordValue(RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"items", Value:TextValue("not a list")})
-	if err != nil { t.Fatal(err) }
-	table, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "items", Value: TextValue("not a list")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "items"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tableExpandListColumn([]Value{TableValue(table), TextValue("missing")}, NewEvaluationContext()); err == nil {
 		t.Fatal("expected missing-column validation error")
 	}
 	result, err := tableExpandListColumn([]Value{TableValue(table), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := result.Table()
 	if _, err := expanded.Materialize(NewEvaluationContext(), 0); err == nil {
 		t.Fatal("expected non-list cell error")
 	}
 }
 
-
 func TestTableExpandListColumnInfersItemType(t *testing.T) {
-	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
-	listType := semantic.Type{Kind:semantic.TypeList, Item:&textType}
-	table, err := NewTable([]TableColumn{{Name:"items", TypeName:listType.String(), Type:&listType}}, nil)
-	if err != nil { t.Fatal(err) }
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &textType}
+	table, err := NewTable([]TableColumn{{Name: "items", TypeName: listType.String(), Type: &listType}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := tableExpandListColumn([]Value{TableValue(table), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := result.Table()
 	column := expanded.Columns()[0]
 	if column.Type == nil || column.Type.String() != "text" || column.TypeName != "text" {
@@ -72,13 +103,17 @@ func TestTableExpandListColumnInfersItemType(t *testing.T) {
 }
 
 func TestTableExpandListColumnNullableListMakesItemNullable(t *testing.T) {
-	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
-	listType := semantic.Type{Kind:semantic.TypeList, Item:&textType}
-	nullableList := semantic.Type{Kind:semantic.TypeNullable, Item:&listType}
-	table, err := NewTable([]TableColumn{{Name:"items", TypeName:nullableList.String(), Type:&nullableList}}, nil)
-	if err != nil { t.Fatal(err) }
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &textType}
+	nullableList := semantic.Type{Kind: semantic.TypeNullable, Item: &listType}
+	table, err := NewTable([]TableColumn{{Name: "items", TypeName: nullableList.String(), Type: &nullableList}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := tableExpandListColumn([]Value{TableValue(table), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := result.Table()
 	column := expanded.Columns()[0]
 	if column.Type == nil || column.Type.String() != "text?" {
@@ -89,59 +124,87 @@ func TestTableExpandListColumnNullableListMakesItemNullable(t *testing.T) {
 func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *testing.T) {
 	fieldCalls := 0
 	row := lazyRecordValue([]LazyRecordField{
-		{Name:"id", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
-		{Name:"items", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name: "items", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			fieldCalls++
-			if fieldCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			if fieldCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
 			return ListValue(TextValue("a"), TextValue("b")), nil
 		})},
 	})
-	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "items"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := result.Table()
 	iterator, err := expanded.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next = (ok=%v, err=%v), want transient byte-limit error", ok, err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after failed row=%d, want 0", got) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed row=%d, want 0", got)
+	}
 	first, ok, err := iterator.Next(ctx)
-	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first expanded row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want first expanded row", ok, err)
+	}
 	if got, found, fieldErr := first.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"a\"" {
 		t.Fatalf("first expanded item=%v found=%v err=%v, want a", got, found, fieldErr)
 	}
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after first emitted row=%d, want 0 temporary bytes", got) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after first emitted row=%d, want 0 temporary bytes", got)
+	}
 	second, ok, err := iterator.Next(ctx)
-	if err != nil || !ok { t.Fatalf("second Next = (ok=%v, err=%v), want second expanded row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("second Next = (ok=%v, err=%v), want second expanded row", ok, err)
+	}
 	if got, found, fieldErr := second.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"b\"" {
 		t.Fatalf("second expanded item=%v found=%v err=%v, want b", got, found, fieldErr)
 	}
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after second emitted row=%d, want 0 temporary bytes", got) }
-	if fieldCalls != 2 { t.Fatalf("list field evaluations=%d, want 2", fieldCalls) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after second emitted row=%d, want 0 temporary bytes", got)
+	}
+	if fieldCalls != 2 {
+		t.Fatalf("list field evaluations=%d, want 2", fieldCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
-
 
 func TestExpandListColumnAccountsForDynamicOuterFieldWidth(t *testing.T) {
 	row := mustRecord(t,
-		RecordField{Name:"id", Value:NumberFromInt64(1)},
-		RecordField{Name:"items", Value:ListValue(TextValue("x"))},
-		RecordField{Name:"runtime_extra", Value:TextValue("dynamic")},
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "items", Value: ListValue(TextValue("x"))},
+		RecordField{Name: "runtime_extra", Value: TextValue("dynamic")},
 	)
-	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"items"}}, func() (TableRowIterator, error) {
-		return &sliceTableIterator{rows:[]Value{row}}, nil
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "items"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	resultValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, ok := resultValue.Table()
-	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	if !ok {
+		t.Fatal("ExpandListColumn did not return a table")
+	}
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	// The schema has two fields but the runtime row has three. The live set
 	// is 48 fixed + 3 detached source fields + 3 output fields = 192 bytes.
 	// A 180-byte limit must reject the row; charging only the schema width
@@ -155,33 +218,47 @@ func TestExpandListColumnAccountsForDynamicOuterFieldWidth(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after rejected row = %d, want 0", got)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTableExpandListColumnPreservesColumnLineage(t *testing.T) {
-	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, nil)
-	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "items"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, ok := result.Table()
-	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	if !ok {
+		t.Fatal("ExpandListColumn did not return a table")
+	}
 	want := []ColumnLineage{
-		{OutputName:"id", SourceName:"id", SourceOperation:"Materialized"},
-		{OutputName:"items", SourceName:"items", SourceOperation:"Materialized"},
+		{OutputName: "id", SourceName: "id", SourceOperation: "Materialized"},
+		{OutputName: "items", SourceName: "items", SourceOperation: "Materialized"},
 	}
 	if got := expanded.Plan().ColumnLineage; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ExpandListColumn lineage = %#v, want %#v", got, want)
 	}
 	for _, name := range []string{"id", "items"} {
 		trace, traceErr := expanded.TraceColumnLineage(name)
-		if traceErr != nil { t.Fatalf("trace %q: %v", name, traceErr) }
+		if traceErr != nil {
+			t.Fatalf("trace %q: %v", name, traceErr)
+		}
 		if len(trace) != 1 || trace[0].SourceName != name {
 			t.Fatalf("trace %q = %#v", name, trace)
 		}
 	}
 	graph, err := expanded.TraceTableLineageGraph()
-	if err != nil { t.Fatal(err) }
-	if err := graph.Validate(); err != nil { t.Fatalf("ExpandListColumn graph invalid: %v", err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.Validate(); err != nil {
+		t.Fatalf("ExpandListColumn graph invalid: %v", err)
+	}
 	if matrix := graph.DependencyMatrix(); len(matrix) != 2 {
 		t.Fatalf("ExpandListColumn dependency matrix = %#v", matrix)
 	}
@@ -189,19 +266,29 @@ func TestTableExpandListColumnPreservesColumnLineage(t *testing.T) {
 
 func TestExpandListColumnReservesCompleteOutputFieldVector(t *testing.T) {
 	row, err := RecordValue(
-		RecordField{Name:"id", Value:NumberFromInt64(1)},
-		RecordField{Name:"label", Value:TextValue("kept")},
-		RecordField{Name:"items", Value:ListValue(TextValue("x"))},
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "label", Value: TextValue("kept")},
+		RecordField{Name: "items", Value: ListValue(TextValue("x"))},
 	)
-	if err != nil { t.Fatal(err) }
-	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"label"}, {Name:"items"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "label"}, {Name: "items"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, ok := result.Table()
-	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	if !ok {
+		t.Fatal("ExpandListColumn did not return a table")
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	// 48 bytes fixed + 3 detached outer fields + 3 output fields,
 	// each field slot estimated at 24 bytes = 192 bytes. The old
 	// estimate charged only 120 bytes and admitted this 150-byte budget.
@@ -214,37 +301,50 @@ func TestExpandListColumnReservesCompleteOutputFieldVector(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after rejected row = %d, want 0", got)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
-
 func TestComposedExpandOperatorsReleaseWorkingSetsAndRetry(t *testing.T) {
-	payload := mustRecord(t, RecordField{Name:"items", Value:ListValue(TextValue("a"), TextValue("b"))})
+	payload := mustRecord(t, RecordField{Name: "items", Value: ListValue(TextValue("a"), TextValue("b"))})
 	row := mustRecord(t,
-		RecordField{Name:"id", Value:NumberFromInt64(1)},
-		RecordField{Name:"left", Value:TextValue("l")},
-		RecordField{Name:"middle", Value:TextValue("m")},
-		RecordField{Name:"right", Value:TextValue("r")},
-		RecordField{Name:"payload", Value:payload},
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "left", Value: TextValue("l")},
+		RecordField{Name: "middle", Value: TextValue("m")},
+		RecordField{Name: "right", Value: TextValue("r")},
+		RecordField{Name: "payload", Value: payload},
 	)
 	source, err := NewTable([]TableColumn{
-		{Name:"id"}, {Name:"left"}, {Name:"middle"}, {Name:"right"}, {Name:"payload"},
+		{Name: "id"}, {Name: "left"}, {Name: "middle"}, {Name: "right"}, {Name: "payload"},
 	}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	recordExpandedValue, err := tableExpandRecordColumn([]Value{
 		TableValue(source), TextValue("payload"), ListValue(TextValue("items")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	recordExpanded, ok := recordExpandedValue.Table()
-	if !ok { t.Fatal("ExpandRecordColumn did not return a table") }
+	if !ok {
+		t.Fatal("ExpandRecordColumn did not return a table")
+	}
 	listExpandedValue, err := tableExpandListColumn([]Value{
 		TableValue(recordExpanded), TextValue("items"),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	listExpanded, ok := listExpandedValue.Table()
-	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	if !ok {
+		t.Fatal("ExpandListColumn did not return a table")
+	}
 	iterator, err := listExpanded.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// The inner ExpandRecordColumn needs 312 bytes for its simultaneous
 	// temporary vectors. A smaller first context must fail transiently and
@@ -259,7 +359,9 @@ func TestComposedExpandOperatorsReleaseWorkingSetsAndRetry(t *testing.T) {
 
 	large := NewEvaluationContextWithLimits(nil, 10, 4096)
 	first, ok, err := iterator.Next(large)
-	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want first row", ok, err)
+	}
 	if got := first.String(); got != `[id = 1, left = "l", middle = "m", right = "r", items = "a"]` {
 		t.Fatalf("first composed row = %s", got)
 	}
@@ -267,33 +369,41 @@ func TestComposedExpandOperatorsReleaseWorkingSetsAndRetry(t *testing.T) {
 		t.Fatalf("bytes after emitted composed row = %d, want 0 temporary bytes", got)
 	}
 	second, ok, err := iterator.Next(large)
-	if err != nil || !ok { t.Fatalf("second Next = (ok=%v, err=%v), want second row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("second Next = (ok=%v, err=%v), want second row", ok, err)
+	}
 	if value, found, fieldErr := second.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || value.String() != `"b"` {
 		t.Fatalf("second item = %v found=%v err=%v, want b", value, found, fieldErr)
 	}
 	if got := large.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after second composed row = %d, want 0 temporary bytes", got)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
-
 
 func TestExpandListColumnAcceptsNilContextAndPreservesItemOnCancellation(t *testing.T) {
 	row := mustRecord(t,
-		RecordField{Name:"id", Value:NumberFromInt64(9)},
-		RecordField{Name:"items", Value:ListValue(TextValue("first"), TextValue("second"))},
+		RecordField{Name: "id", Value: NumberFromInt64(9)},
+		RecordField{Name: "items", Value: ListValue(TextValue("first"), TextValue("second"))},
 	)
-	sourceIterator := &expandCountingIterator{rows:[]Value{row}}
-	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"items"}}, func() (TableRowIterator, error) {
+	sourceIterator := &expandCountingIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "items"}}, func() (TableRowIterator, error) {
 		return sourceIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	resultValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, _ := resultValue.Table()
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	hostCtx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -307,28 +417,37 @@ func TestExpandListColumnAcceptsNilContextAndPreservesItemOnCancellation(t *test
 
 	for i, want := range []string{"first", "second"} {
 		got, ok, err := iterator.Next(nil)
-		if err != nil || !ok { t.Fatalf("nil-context retry %d = (ok=%v, err=%v), want row", i, ok, err) }
+		if err != nil || !ok {
+			t.Fatalf("nil-context retry %d = (ok=%v, err=%v), want row", i, ok, err)
+		}
 		value, found := got.Field("items")
 		if !found || value.String() != want {
 			t.Fatalf("expanded item %d = %v found=%v, want %q", i, value, found, want)
 		}
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestExpandListColumnReleasesPartialWorkingSetOnReservationFailure(t *testing.T) {
 	row := mustRecord(t,
-		RecordField{Name:"id", Value:NumberFromInt64(1)},
-		RecordField{Name:"items", Value:ListValue(TextValue("x"))},
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "items", Value: ListValue(TextValue("x"))},
 	)
-	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "items"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
 	resultValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, _ := resultValue.Table()
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 48)
 	if _, ok, err := iterator.Next(ctx); err == nil || ok {
@@ -409,7 +528,7 @@ func TestNestedExpandTableThenListRetainsOuterRowWhenOutputFieldCancels(t *testi
 func mustNestedItemsTable(t *testing.T) *Table {
 	t.Helper()
 	row := mustRecord(t, RecordField{
-		Name: "items",
+		Name:  "items",
 		Value: ListValue(TextValue("first"), TextValue("second")),
 	})
 	table, err := NewTable([]TableColumn{{Name: "items"}}, []Value{row})
@@ -564,10 +683,8 @@ func TestNestedExpandTableThenListRetriesItemProducedDuringCancellation(t *testi
 	}
 }
 
-
-
 type p1990ExpandListRetryCloseSource struct {
-	calls int
+	calls   int
 	pending bool
 	failure error
 }
@@ -601,15 +718,15 @@ func TestExpandListColumnCloseRetriesPendingChildCleanup(t *testing.T) {
 		t.Fatalf("first Close lost retry ownership: calls=%d inner=%v pending=%t", child.calls, iterator.inner, iterator.tableIteratorCleanupPending())
 	}
 
-	if err := iterator.Close(); !errors.Is(err, failure) {
-		t.Fatalf("retry Close=%v, want preserved historical diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close=%v, want nil after pending child cleanup completed", err)
 	}
-	if child.calls != 2 || child.pending || iterator.inner != nil || iterator.tableIteratorCleanupPending() {
-		t.Fatalf("retry did not finish cleanup: calls=%d childPending=%t inner=%v", child.calls, child.pending, iterator.inner)
+	if child.calls != 2 || child.pending || iterator.inner != nil || iterator.tableIteratorCleanupPending() || iterator.closeErr != nil {
+		t.Fatalf("retry did not finish cleanup: calls=%d childPending=%t inner=%v closeErr=%v", child.calls, child.pending, iterator.inner, iterator.closeErr)
 	}
 
-	if err := iterator.Close(); !errors.Is(err, failure) {
-		t.Fatalf("idempotent Close=%v, want stable historical diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("idempotent Close=%v, want nil", err)
 	}
 	if child.calls != 2 {
 		t.Fatalf("idempotent Close replayed child callback: calls=%d", child.calls)

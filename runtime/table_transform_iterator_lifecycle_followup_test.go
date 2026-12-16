@@ -8,16 +8,20 @@ import (
 )
 
 type transformLifecycleSource struct {
-	row Value
-	readErr error
-	closeErr error
+	row        Value
+	readErr    error
+	closeErr   error
 	closeCalls int
-	delivered bool
+	delivered  bool
 }
 
 func (it *transformLifecycleSource) Next(*EvaluationContext) (Value, bool, error) {
-	if it.readErr != nil { return Value{}, false, it.readErr }
-	if it.delivered { return Value{}, false, nil }
+	if it.readErr != nil {
+		return Value{}, false, it.readErr
+	}
+	if it.delivered {
+		return Value{}, false, nil
+	}
 	it.delivered = true
 	return it.row, true, nil
 }
@@ -33,59 +37,74 @@ func TestTransformTableIteratorAggregatesCallbackAndCloseFailures(t *testing.T) 
 	row := retryTestRow(1)
 	callbackErr := errors.New("transform callback failed")
 	closeErr := errors.New("transform source close failed")
-	source := &transformLifecycleSource{row:row, closeErr:closeErr}
+	source := &transformLifecycleSource{row: row, closeErr: closeErr}
 	iterator := &transformTableIterator{
-		inner:source,
-		label:"Table.ExpandRecordColumn",
-		transform:func(Value,*EvaluationContext)(Value,error){return Value{},callbackErr},
+		inner:     source,
+		label:     "Table.ExpandRecordColumn",
+		transform: func(Value, *EvaluationContext) (Value, error) { return Value{}, callbackErr },
 	}
-	for i:=0;i<2;i++ {
-		_,ok,err:=iterator.Next(NewEvaluationContext())
-		if ok || !errors.Is(err,callbackErr) || !errors.Is(err,closeErr) {
-			t.Fatalf("Next #%d = (ok=%v, err=%v), want callback and close failures",i+1,ok,err)
+	for i := 0; i < 2; i++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, callbackErr) || !errors.Is(err, closeErr) {
+			t.Fatalf("Next #%d = (ok=%v, err=%v), want callback and close failures", i+1, ok, err)
 		}
 	}
-	if source.closeCalls!=1 { t.Fatalf("source close calls=%d, want 1",source.closeCalls) }
-	if !iterator.closed || iterator.inner!=nil || iterator.transform!=nil || iterator.hasPendingRow || iterator.pendingRow.IsValid() {
+	if source.closeCalls != 1 {
+		t.Fatalf("source close calls=%d, want 1", source.closeCalls)
+	}
+	if !iterator.closed || iterator.inner != nil || iterator.transform != nil || iterator.hasPendingRow || iterator.pendingRow.IsValid() {
 		t.Fatal("terminal transform iterator retained owned state")
 	}
 }
 
 func TestTransformTableIteratorReplaysEOFCloseFailure(t *testing.T) {
-	closeErr:=errors.New("transform EOF close failed")
-	source:=&transformLifecycleSource{closeErr:closeErr, delivered:true}
-	iterator:=&transformTableIterator{
-		inner:source,
-		label:"Table.ExpandRecordColumn",
-		transform:func(value Value,_ *EvaluationContext)(Value,error){return value,nil},
+	closeErr := errors.New("transform EOF close failed")
+	source := &transformLifecycleSource{closeErr: closeErr, delivered: true}
+	iterator := &transformTableIterator{
+		inner:     source,
+		label:     "Table.ExpandRecordColumn",
+		transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
 	}
-	for i:=0;i<2;i++ {
-		_,ok,err:=iterator.Next(NewEvaluationContext())
-		if ok || !errors.Is(err,closeErr) { t.Fatalf("EOF Next #%d = (ok=%v, err=%v), want close error",i+1,ok,err) }
+	for i := 0; i < 2; i++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, closeErr) {
+			t.Fatalf("EOF Next #%d = (ok=%v, err=%v), want close error", i+1, ok, err)
+		}
 	}
-	if source.closeCalls!=1 { t.Fatalf("source close calls=%d, want 1",source.closeCalls) }
+	if source.closeCalls != 1 {
+		t.Fatalf("source close calls=%d, want 1", source.closeCalls)
+	}
 }
 
 func TestTransformTableIteratorKeepsTransientCallbackRetryable(t *testing.T) {
-	row:=retryTestRow(9)
-	transient:=context.Canceled
-	calls:=0
-	source:=&transformLifecycleSource{row:row}
-	iterator:=&transformTableIterator{
-		inner:source,
-		label:"Table.ExpandRecordColumn",
-		transform:func(value Value,_ *EvaluationContext)(Value,error){
+	row := retryTestRow(9)
+	transient := context.Canceled
+	calls := 0
+	source := &transformLifecycleSource{row: row}
+	iterator := &transformTableIterator{
+		inner: source,
+		label: "Table.ExpandRecordColumn",
+		transform: func(value Value, _ *EvaluationContext) (Value, error) {
 			calls++
-			if calls==1 { return Value{},transient }
-			return value,nil
+			if calls == 1 {
+				return Value{}, transient
+			}
+			return value, nil
 		},
 	}
-	if _,ok,err:=iterator.Next(NewEvaluationContext()); ok || !errors.Is(err,transient) { t.Fatalf("first Next = (ok=%v, err=%v), want transient",ok,err) }
-	if source.closeCalls!=0 { t.Fatal("transient failure closed source") }
-	if _,ok,err:=iterator.Next(NewEvaluationContext()); err!=nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v)",ok,err) }
-	if calls!=2 || source.closeCalls!=0 { t.Fatalf("callback calls=%d source closes=%d, want 2/0",calls,source.closeCalls) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, transient) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want transient", ok, err)
+	}
+	if source.closeCalls != 0 {
+		t.Fatal("transient failure closed source")
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v)", ok, err)
+	}
+	if calls != 2 || source.closeCalls != 0 {
+		t.Fatalf("callback calls=%d source closes=%d, want 2/0", calls, source.closeCalls)
+	}
 }
-
 
 func TestTransformTableIteratorPublishesPendingResultBeforeAllocatingNextWorkingSet(t *testing.T) {
 	first := retryTestRow(11)
@@ -100,7 +119,7 @@ func TestTransformTableIteratorPublishesPendingResultBeforeAllocatingNextWorking
 			calls++
 			// The iterator owns a 64-byte working set while this callback runs.
 			// Make its deferred refund fail after the result has been computed.
-			if !callContext.releaseBytes(64) {
+			if calls == 1 && !callContext.releaseBytes(64) {
 				return Value{}, ErrEvaluationByteLimit
 			}
 			return value, nil
@@ -123,7 +142,7 @@ func TestTransformTableIteratorPublishesPendingResultBeforeAllocatingNextWorking
 	if err != nil || !ok {
 		t.Fatalf("retry Next=(%v,%t,%v), want retained first row", got, ok, err)
 	}
-	gotValue, gotFound, gotErr := got.FieldWithContext("value", ctx)
+	gotValue, gotFound, gotErr := got.FieldWithContext("id", ctx)
 	if gotErr != nil || !gotFound || gotValue.String() != "11" {
 		t.Fatalf("recovered first row value=%v found=%t err=%v, want 11", gotValue, gotFound, gotErr)
 	}

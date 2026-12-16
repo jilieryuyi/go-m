@@ -13,23 +13,23 @@ import (
 )
 
 var (
-	ErrNilEnvironment        = errors.New("expression evaluation requires an environment")
-	ErrUnsupportedExpression = errors.New("unsupported M expression")
-	ErrInvalidSyntaxExpression = errors.New("cannot evaluate an expression produced by parser error recovery")
-	ErrProgramHasSyntaxErrors = errors.New("cannot evaluate a program with parser diagnostics")
-	ErrProgramHasNoExpression = errors.New("program does not contain an expression")
-	ErrInvalidProgramShape = errors.New("invalid M program shape")
+	ErrNilEnvironment            = errors.New("expression evaluation requires an environment")
+	ErrUnsupportedExpression     = errors.New("unsupported M expression")
+	ErrInvalidSyntaxExpression   = errors.New("cannot evaluate an expression produced by parser error recovery")
+	ErrProgramHasSyntaxErrors    = errors.New("cannot evaluate a program with parser diagnostics")
+	ErrProgramHasNoExpression    = errors.New("program does not contain an expression")
+	ErrInvalidProgramShape       = errors.New("invalid M program shape")
 	ErrInvalidSectionDeclaration = errors.New("invalid section declaration")
-	ErrAmbiguousSharedMember = errors.New("ambiguous shared member")
-	ErrAmbiguousGlobalBinding = errors.New("ambiguous global binding")
-	ErrInvalidLinkedDocument = errors.New("invalid linked M document")
-	ErrInvalidEmbeddedDocument = errors.New("invalid embedded M document")
-	ErrInvalidLiteral        = errors.New("invalid M literal")
-	ErrTypeMismatch          = errors.New("M value type mismatch")
-	ErrDivisionByZero        = errors.New("division by zero")
-	ErrListIndexOutOfRange = errors.New("list index out of range")
-	ErrInvalidListRange = errors.New("invalid list range")
-	ErrListTooLarge = errors.New("list is too large to materialize")
+	ErrAmbiguousSharedMember     = errors.New("ambiguous shared member")
+	ErrAmbiguousGlobalBinding    = errors.New("ambiguous global binding")
+	ErrInvalidLinkedDocument     = errors.New("invalid linked M document")
+	ErrInvalidEmbeddedDocument   = errors.New("invalid embedded M document")
+	ErrInvalidLiteral            = errors.New("invalid M literal")
+	ErrTypeMismatch              = errors.New("M value type mismatch")
+	ErrDivisionByZero            = errors.New("division by zero")
+	ErrListIndexOutOfRange       = errors.New("list index out of range")
+	ErrInvalidListRange          = errors.New("invalid list range")
+	ErrListTooLarge              = errors.New("list is too large to materialize")
 )
 
 // Evaluator evaluates the expression forms supported by the runtime. Unsupported
@@ -81,7 +81,9 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	case *ast.MetadataExpr:
 		return e.evaluateMetadata(node, environment, context)
 	case *ast.TypeValueExpr:
-		if node.Type == nil { return Value{}, fmt.Errorf("invalid type value expression") }
+		if node.Type == nil {
+			return Value{}, fmt.Errorf("invalid type value expression")
+		}
 		return TypeValue(semantic.TypeFromAST(node.Type)), nil
 	case *ast.AsExpr:
 		return e.evaluateTypeAssertion(node.Expression, node.Type, environment, context, true)
@@ -118,7 +120,9 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	case *ast.FieldAccessExpr:
 		return e.evaluateFieldAccess(node, environment, context)
 	case *ast.SectionAccessExpr:
-		if node.Member == nil { return Value{}, fmt.Errorf("invalid section member selector") }
+		if node.Member == nil {
+			return Value{}, fmt.Errorf("invalid section member selector")
+		}
 		var section Value
 		var err error
 		if identifier, ok := node.Section.(*ast.Identifier); ok && identifier != nil {
@@ -126,10 +130,16 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		} else {
 			section, err = e.EvaluateWithContext(node.Section, environment, context)
 		}
-		if err != nil { return Value{}, err }
+		if err != nil {
+			return Value{}, err
+		}
 		value, found, err := section.FieldWithContext(node.Member.Name, context)
-		if err != nil { return Value{}, err }
-		if !found { return Value{}, fmt.Errorf("%w: section member %q", ErrUnknownBinding, node.Member.Name) }
+		if err != nil {
+			return Value{}, err
+		}
+		if !found {
+			return Value{}, fmt.Errorf("%w: section member %q", ErrUnknownBinding, node.Member.Name)
+		}
 		return value, nil
 	case *ast.ProjectionExpr:
 		return e.evaluateProjection(node, environment, context)
@@ -146,21 +156,23 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	}
 }
 
-
- // evaluateMetadata implements the M metadata operator. The value expression
- // is evaluated before the metadata expression, and metadata must evaluate to
- // a record. The resulting value retains its original kind and payload.
- func (e *Evaluator) evaluateMetadata(expression *ast.MetadataExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+// evaluateMetadata implements the M metadata operator. The value expression
+// is evaluated before the metadata expression, and metadata must evaluate to
+// a record. The resulting value retains its original kind and payload.
+func (e *Evaluator) evaluateMetadata(expression *ast.MetadataExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	if expression == nil || expression.Expression == nil || expression.Metadata == nil {
 		return Value{}, fmt.Errorf("invalid metadata expression")
 	}
 	value, err := e.EvaluateWithContext(expression.Expression, environment, context)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	metadata, err := e.EvaluateWithContext(expression.Metadata, environment, context)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	return value.WithMergedMetadataContext(metadata, context)
- }
-
+}
 
 // evaluateTypeAssertion implements M's postfix `as` and `is` operators.
 // Both operators evaluate the value exactly once and use the same structural
@@ -283,7 +295,9 @@ func (e *Evaluator) evaluateUnary(expression *ast.UnaryExpr, environment *Enviro
 		if duration, ok := value.Duration(); ok {
 			seconds, _ := duration.Seconds()
 			negated, err := DurationFromSeconds(new(big.Rat).Neg(seconds))
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			return DurationValue(negated)
 		}
 		return Value{}, fmt.Errorf("%w: unary '-' requires number or duration", ErrTypeMismatch)
@@ -353,7 +367,9 @@ func (e *Evaluator) evaluateBinary(expression *ast.BinaryExpr, environment *Envi
 		return TextValue(l + r), nil
 	case token.Assign, token.NotEqual:
 		equal, err := valuesEqualWithContext(left, right, context)
-		if err != nil { return Value{}, err }
+		if err != nil {
+			return Value{}, err
+		}
 		if expression.Operator == token.NotEqual {
 			equal = !equal
 		}
@@ -409,9 +425,14 @@ func evaluateArithmetic(operator token.Kind, left, right Value) (Value, error) {
 // operators retain their stricter M expression semantics for null/logical.
 func compareValues(left, right Value) (int, error) {
 	if left.Kind() == KindDuration {
-		l, lok := left.Duration(); r, rok := right.Duration()
-		if !lok || !rok { return 0, fmt.Errorf("%w: duration comparison requires duration operands", ErrTypeMismatch) }
-		ls, _ := l.Seconds(); rs, _ := r.Seconds(); return ls.Cmp(rs), nil
+		l, lok := left.Duration()
+		r, rok := right.Duration()
+		if !lok || !rok {
+			return 0, fmt.Errorf("%w: duration comparison requires duration operands", ErrTypeMismatch)
+		}
+		ls, _ := l.Seconds()
+		rs, _ := r.Seconds()
+		return ls.Cmp(rs), nil
 	}
 	if left.Kind() == KindTemporal {
 		return compareTemporalValues(left, right)
@@ -454,18 +475,18 @@ type valueEqualityPair struct {
 	depth int
 	// Container cursors are advanced one child at a time. This keeps wide
 	// structures from being materialized into a second full slice.
-	initialized bool
-	rowCharged  bool
+	initialized        bool
+	rowCharged         bool
 	childFrameReserved bool
-	index       int64
-	length      int64
-	dynamic     bool
-	leftReady   bool
-	rightReady  bool
-	leftDone    bool
-	rightDone   bool
-	leftValue   Value
-	rightValue  Value
+	index              int64
+	length             int64
+	dynamic            bool
+	leftReady          bool
+	rightReady         bool
+	leftDone           bool
+	rightDone          bool
+	leftValue          Value
+	rightValue         Value
 
 	leftTableIterator  TableRowIterator
 	rightTableIterator TableRowIterator
@@ -491,7 +512,9 @@ func (state *valueEqualityState) reservePendingFrame(context *EvaluationContext)
 
 func (state *valueEqualityState) popPending() error {
 	last := len(state.pending) - 1
-	if last < 0 { return nil }
+	if last < 0 {
+		return nil
+	}
 	// Refund the retained frame before mutating the stack. If accounting fails,
 	// keep the frame attached so the caller can report the error and Close can
 	// retry releasing the still-owned reservation.
@@ -509,10 +532,14 @@ func (state *valueEqualityState) popPending() error {
 // preserves any iterator that explicitly reports pending cleanup. A completed
 // cleanup is detached immediately so a later retry cannot replay it.
 func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
-	if pair == nil { return nil }
+	if pair == nil {
+		return nil
+	}
 	var closeErr error
 	for _, owner := range []*TableRowIterator{&pair.leftTableIterator, &pair.rightTableIterator} {
-		if *owner == nil { continue }
+		if *owner == nil {
+			continue
+		}
 		iterator := *owner
 		err := invokeTableIteratorClose(iterator)
 		if err != nil {
@@ -537,11 +564,17 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair) error {
 // hasPendingCleanup reports whether a nested table cursor still owns resources
 // after a failed Close attempt.
 func (state *valueEqualityState) hasPendingCleanup() bool {
-	if state == nil { return false }
-	if state.pendingReservation != nil { return true }
+	if state == nil {
+		return false
+	}
+	if state.pendingReservation != nil {
+		return true
+	}
 	for i := range state.pending {
 		pair := &state.pending[i]
-		if pair.leftTableIterator != nil || pair.rightTableIterator != nil { return true }
+		if pair.leftTableIterator != nil || pair.rightTableIterator != nil {
+			return true
+		}
 	}
 	return false
 }
@@ -551,7 +584,9 @@ func (state *valueEqualityState) hasPendingCleanup() bool {
 // retry Close; completed-but-diagnostic failures are reported without retaining
 // an already-clean resource.
 func (state *valueEqualityState) Close() error {
-	if state == nil { return nil }
+	if state == nil {
+		return nil
+	}
 	var closeErr error
 	for i := range state.pending {
 		closeErr = errors.Join(closeErr, closeValueEqualityPairTableIterators(&state.pending[i]))
@@ -587,16 +622,27 @@ func (state *valueEqualityState) finish(equal bool) {
 }
 
 type valueEqualityState struct {
-	pending []valueEqualityPair
-	cleanupErr error
+	pending            []valueEqualityPair
+	cleanupErr         error
 	pendingReservation *retainedByteReservation
-	done bool
-	equal bool
-	terminalErr error
+	done               bool
+	equal              bool
+	terminalErr        error
 }
 
 func newValueEqualityState(left, right Value) *valueEqualityState {
 	return &valueEqualityState{pending: []valueEqualityPair{{left: left, right: right}}}
+}
+
+// tableReadError keeps transient table cursor failures resumable while making
+// permanent read or EOF cleanup failures terminal and releasing sibling cursors.
+func (state *valueEqualityState) tableReadError(err error) (bool, error) {
+	if isTransientEvaluationError(err) {
+		return false, err
+	}
+	state.terminalErr = appendTableIteratorCloseError(state.terminalErr, err)
+	state.finish(false)
+	return false, state.terminalErr
 }
 
 // Next advances structural equality without materializing whole Lists or
@@ -644,7 +690,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if pair.left.Kind() != pair.right.Kind() && !(pair.left.IsRecordLike() && pair.right.IsRecordLike()) {
 				state.finish(false)
-				if state.terminalErr != nil { return false, state.terminalErr }
+				if state.terminalErr != nil {
+					return false, state.terminalErr
+				}
 				return false, nil
 			}
 			switch pair.left.Kind() {
@@ -665,7 +713,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				if left != right {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				continue
@@ -679,7 +729,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				if left.Cmp(right) != 0 {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				continue
@@ -691,16 +743,40 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					comparison, compareErr := compareTemporalScalars(left, right)
 					equal = compareErr == nil && comparison == 0
 				}
-				if err := state.popPending(); err != nil { state.terminalErr = errors.Join(state.terminalErr, err); state.finish(false); return false, state.terminalErr }
-				if !equal { state.finish(false); if state.terminalErr != nil { return false, state.terminalErr }; return false, nil }
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
+				if !equal {
+					state.finish(false)
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
+					return false, nil
+				}
 				continue
 			case KindDuration:
 				left, leftOK := pair.left.Duration()
 				right, rightOK := pair.right.Duration()
 				equal := leftOK && rightOK
-				if equal { l, _ := left.Seconds(); r, _ := right.Seconds(); equal = l.Cmp(r) == 0 }
-				if err := state.popPending(); err != nil { state.terminalErr = errors.Join(state.terminalErr, err); state.finish(false); return false, state.terminalErr }
-				if !equal { state.finish(false); if state.terminalErr != nil { return false, state.terminalErr }; return false, nil }
+				if equal {
+					l, _ := left.Seconds()
+					r, _ := right.Seconds()
+					equal = l.Cmp(r) == 0
+				}
+				if err := state.popPending(); err != nil {
+					state.terminalErr = errors.Join(state.terminalErr, err)
+					state.finish(false)
+					return false, state.terminalErr
+				}
+				if !equal {
+					state.finish(false)
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
+					return false, nil
+				}
 				continue
 			case KindText:
 				left, _ := pair.left.Text()
@@ -712,7 +788,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				if left != right {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				continue
@@ -726,7 +804,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				if !leftOK || !rightOK || !semantic.EqualTypes(left, right) {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				continue
@@ -741,7 +821,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				if !equal {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				continue
@@ -750,7 +832,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				right, rightOK := pair.right.Error()
 				if !leftOK || !rightOK || left.Message != right.Message {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				if err := state.reservePendingFrame(context); err != nil {
@@ -772,7 +856,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				rightLength, rightOK := pair.right.ListLength()
 				if leftOK && rightOK && leftLength != rightLength {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				pair.dynamic = !leftOK || !rightOK
@@ -791,13 +877,17 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				leftTable, rightTable := pair.left.table, pair.right.table
 				if leftTable == nil || rightTable == nil {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				leftColumns, rightColumns := leftTable.columns, rightTable.columns
 				if len(leftColumns) != len(rightColumns) {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				if !pair.tableSchemaChecked {
@@ -807,7 +897,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					}
 					if !equalSchema {
 						state.finish(false)
-						if state.terminalErr != nil { return false, state.terminalErr }
+						if state.terminalErr != nil {
+							return false, state.terminalErr
+						}
 						return false, nil
 					}
 					pair.tableSchemaChecked = true
@@ -826,7 +918,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					}
 				}
 				leftIterator, err := leftTable.Iterate()
-				if err != nil { return false, err }
+				if err != nil {
+					return false, err
+				}
 				rightIterator, err := rightTable.Iterate()
 				if err != nil {
 					pair.leftTableIterator = leftIterator
@@ -846,7 +940,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				rightLength, rightOK := pair.right.RecordFieldCount()
 				if !leftOK || !rightOK || leftLength != rightLength {
 					state.finish(false)
-					if state.terminalErr != nil { return false, state.terminalErr }
+					if state.terminalErr != nil {
+						return false, state.terminalErr
+					}
 					return false, nil
 				}
 				pair.length = leftLength
@@ -859,22 +955,26 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					return false, state.terminalErr
 				}
 				state.finish(false)
-				if state.terminalErr != nil { return false, state.terminalErr }
+				if state.terminalErr != nil {
+					return false, state.terminalErr
+				}
 				return false, nil
 			}
 		}
 
 		if pair.left.Kind() == KindList && !pair.dynamic && pair.index >= pair.length {
 			if err := state.popPending(); err != nil {
-					state.terminalErr = errors.Join(state.terminalErr, err)
-					state.finish(false)
-					return false, state.terminalErr
-				}
+				state.terminalErr = errors.Join(state.terminalErr, err)
+				state.finish(false)
+				return false, state.terminalErr
+			}
 			continue
 		}
 		if pair.left.Kind() == KindList {
 			if !pair.leftReady && !pair.leftDone {
-				if err := context.consumeRows(1); err != nil { return false, err }
+				if err := context.consumeRows(1); err != nil {
+					return false, err
+				}
 				value, err := pair.left.ListItem(context, pair.index)
 				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.leftDone = true
@@ -885,7 +985,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 			}
 			if !pair.rightReady && !pair.rightDone {
-				if err := context.consumeRows(1); err != nil { return false, err }
+				if err := context.consumeRows(1); err != nil {
+					return false, err
+				}
 				value, err := pair.right.ListItem(context, pair.index)
 				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.rightDone = true
@@ -898,35 +1000,49 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if pair.dynamic && (pair.leftDone || pair.rightDone) {
 				if pair.leftDone && pair.rightDone {
 					if err := state.popPending(); err != nil {
-					state.terminalErr = errors.Join(state.terminalErr, err)
-					state.finish(false)
-					return false, state.terminalErr
-				}
+						state.terminalErr = errors.Join(state.terminalErr, err)
+						state.finish(false)
+						return false, state.terminalErr
+					}
 					continue
 				}
 				state.finish(false)
-				if state.terminalErr != nil { return false, state.terminalErr }
+				if state.terminalErr != nil {
+					return false, state.terminalErr
+				}
 				return false, nil
 			}
 		}
 		if (pair.left.Kind() == KindRecord || pair.left.Kind() == KindEmbeddedDocument) && pair.index >= pair.length {
 			if err := state.popPending(); err != nil {
-					state.terminalErr = errors.Join(state.terminalErr, err)
-					state.finish(false)
-					return false, state.terminalErr
-				}
+				state.terminalErr = errors.Join(state.terminalErr, err)
+				state.finish(false)
+				return false, state.terminalErr
+			}
 			continue
 		}
 		if pair.left.Kind() == KindTable {
 			if !pair.leftTableReady && !pair.leftTableDone {
 				row, ok, err := invokeTableIteratorNext(pair.leftTableIterator, context)
-				if err != nil { return false, err }
-				if ok { pair.leftTableRow, pair.leftTableReady = row, true } else { pair.leftTableDone = true }
+				if err != nil {
+					return state.tableReadError(err)
+				}
+				if ok {
+					pair.leftTableRow, pair.leftTableReady = row, true
+				} else {
+					pair.leftTableDone = true
+				}
 			}
 			if !pair.rightTableReady && !pair.rightTableDone {
 				row, ok, err := invokeTableIteratorNext(pair.rightTableIterator, context)
-				if err != nil { return false, err }
-				if ok { pair.rightTableRow, pair.rightTableReady = row, true } else { pair.rightTableDone = true }
+				if err != nil {
+					return state.tableReadError(err)
+				}
+				if ok {
+					pair.rightTableRow, pair.rightTableReady = row, true
+				} else {
+					pair.rightTableDone = true
+				}
 			}
 			if pair.leftTableDone || pair.rightTableDone {
 				if pair.leftTableDone && pair.rightTableDone {
@@ -936,14 +1052,16 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 						return false, state.terminalErr
 					}
 					if err := state.popPending(); err != nil {
-					state.terminalErr = errors.Join(state.terminalErr, err)
-					state.finish(false)
-					return false, state.terminalErr
-				}
+						state.terminalErr = errors.Join(state.terminalErr, err)
+						state.finish(false)
+						return false, state.terminalErr
+					}
 					continue
 				}
 				state.finish(false)
-				if state.terminalErr != nil { return false, state.terminalErr }
+				if state.terminalErr != nil {
+					return false, state.terminalErr
+				}
 				return false, nil
 			}
 		}
@@ -983,7 +1101,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if !found {
 				state.finish(false)
-				if state.terminalErr != nil { return false, state.terminalErr }
+				if state.terminalErr != nil {
+					return false, state.terminalErr
+				}
 				return false, nil
 			}
 			childLeft, childRight = leftField.Value, rightValue
@@ -995,7 +1115,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		})
 	}
 	state.finish(true)
-	if state.terminalErr != nil { return false, state.terminalErr }
+	if state.terminalErr != nil {
+		return false, state.terminalErr
+	}
 	return true, nil
 }
 
@@ -1064,7 +1186,9 @@ func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environm
 	}
 	items := make([]*Thunk, len(expression.Items))
 	for i, item := range expression.Items {
-		if item == nil { return Value{}, fmt.Errorf("invalid list item") }
+		if item == nil {
+			return Value{}, fmt.Errorf("invalid list item")
+		}
 		expr := item
 		items[i] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
 			return e.EvaluateWithContext(expr, environment, ctx)
@@ -1075,9 +1199,13 @@ func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environm
 
 func (e *Evaluator) evaluateListRange(expression *ast.ListRangeExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	startValue, err := e.EvaluateWithContext(expression.Start, environment, context)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	endValue, err := e.EvaluateWithContext(expression.End, environment, context)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	return evaluateListRangeBounds(startValue, endValue)
 }
 
@@ -1094,15 +1222,23 @@ func evaluateListRangeBounds(startValue, endValue Value) (Value, error) {
 	}
 	distance := new(big.Int).Sub(end, start)
 	distance.Add(distance, big.NewInt(1))
-	if !distance.IsInt64() { return Value{}, ErrListTooLarge }
+	if !distance.IsInt64() {
+		return Value{}, ErrListTooLarge
+	}
 	return numericRangeValue(start, distance.Int64()), nil
 }
 func (e *Evaluator) evaluateItemAccess(expression *ast.ItemAccessExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	target, err := e.EvaluateWithContext(expression.Target, environment, context)
-	if err != nil { return Value{}, err }
-	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
+	if err != nil {
+		return Value{}, err
+	}
+	if target.Kind() == KindNull && expression.Optional {
+		return NullValue(), nil
+	}
 	indexValue, err := e.EvaluateWithContext(expression.Item, environment, context)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	indexRat, ok := indexValue.Number()
 	if !ok || !indexRat.IsInt() || !indexRat.Num().IsInt64() {
 		return Value{}, fmt.Errorf("%w: list index must be an integer", ErrTypeMismatch)
@@ -1112,11 +1248,15 @@ func (e *Evaluator) evaluateItemAccess(expression *ast.ItemAccessExpr, environme
 	// the inferred row type for table item access.
 	if table, ok := target.Table(); ok && table != nil {
 		item, err := table.rowAt(context, position)
-		if err != nil && expression.Optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
+		if err != nil && expression.Optional && errors.Is(err, ErrListIndexOutOfRange) {
+			return NullValue(), nil
+		}
 		return item, err
 	}
 	item, err := target.ListItem(context, position)
-	if err != nil && expression.Optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
+	if err != nil && expression.Optional && errors.Is(err, ErrListIndexOutOfRange) {
+		return NullValue(), nil
+	}
 	return item, err
 }
 
@@ -1244,7 +1384,6 @@ func (e *Evaluator) invocationArgumentThunks(arguments []*ast.Argument, environm
 	return thunks, nil
 }
 
-
 // evaluateRecord constructs a record with independently memoized lazy fields.
 // Duplicate names are rejected before any field expression is evaluated.
 func (e *Evaluator) evaluateRecord(expression *ast.RecordExpr, environment *Environment) (Value, error) {
@@ -1269,26 +1408,37 @@ func (e *Evaluator) evaluateRecord(expression *ast.RecordExpr, environment *Envi
 
 // evaluateFieldAccess forces only the selected record field.
 func (e *Evaluator) evaluateFieldAccess(expression *ast.FieldAccessExpr, environment *Environment, context *EvaluationContext) (Value, error) {
-	if expression.Field == nil { return Value{}, fmt.Errorf("invalid field selector") }
+	if expression.Field == nil {
+		return Value{}, fmt.Errorf("invalid field selector")
+	}
 	var target Value
 	var err error
 	if expression.Implicit {
 		target, err = environment.GetWithContext("_", context)
 	} else {
-		if expression.Target == nil { return Value{}, fmt.Errorf("field selector has no target") }
+		if expression.Target == nil {
+			return Value{}, fmt.Errorf("field selector has no target")
+		}
 		target, err = e.EvaluateWithContext(expression.Target, environment, context)
 	}
-	if err != nil { return Value{}, err }
-	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
+	if err != nil {
+		return Value{}, err
+	}
+	if target.Kind() == KindNull && expression.Optional {
+		return NullValue(), nil
+	}
 	value, found, err := target.FieldWithContext(expression.Field.Name, context)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	if !found {
-		if expression.Optional { return NullValue(), nil }
+		if expression.Optional {
+			return NullValue(), nil
+		}
 		return Value{}, fmt.Errorf("record field %q not found", expression.Field.Name)
 	}
 	return value, nil
 }
-
 
 // evaluateProjection creates a lazy record containing only the requested fields.
 func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environment *Environment, context *EvaluationContext) (Value, error) {
@@ -1297,10 +1447,14 @@ func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environme
 	if expression.Implicit {
 		target, err = environment.GetWithContext("_", context)
 	} else {
-		if expression.Target == nil { return Value{}, fmt.Errorf("projection has no target") }
+		if expression.Target == nil {
+			return Value{}, fmt.Errorf("projection has no target")
+		}
 		target, err = e.EvaluateWithContext(expression.Target, environment, context)
 	}
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	return evaluateProjectionTarget(target, expression.Fields, expression.Optional)
 }
 
@@ -1308,17 +1462,30 @@ func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environme
 // evaluated record. Both interpreter and compiled plans share this semantic
 // boundary so field validation and thunk reuse cannot drift.
 func evaluateProjectionTarget(target Value, identifiers []*ast.Identifier, optional bool) (Value, error) {
-	if target.Kind() == KindNull && optional { return NullValue(), nil }
-	if target.Kind() != KindRecord && target.Kind() != KindEmbeddedDocument { return Value{}, fmt.Errorf("%w: record projection requires a record", ErrTypeMismatch) }
+	if target.Kind() == KindNull && optional {
+		return NullValue(), nil
+	}
+	if target.Kind() != KindRecord && target.Kind() != KindEmbeddedDocument {
+		return Value{}, fmt.Errorf("%w: record projection requires a record", ErrTypeMismatch)
+	}
 	fields := make([]LazyRecordField, 0, len(identifiers))
 	seen := make(map[string]struct{}, len(identifiers))
 	for _, identifier := range identifiers {
-		if identifier == nil || identifier.Name == "" { return Value{}, fmt.Errorf("invalid projected field") }
-		if _, exists := seen[identifier.Name]; exists { return Value{}, fmt.Errorf("duplicate projected field %q", identifier.Name) }
+		if identifier == nil || identifier.Name == "" {
+			return Value{}, fmt.Errorf("invalid projected field")
+		}
+		if _, exists := seen[identifier.Name]; exists {
+			return Value{}, fmt.Errorf("duplicate projected field %q", identifier.Name)
+		}
 		seen[identifier.Name] = struct{}{}
 		var thunk *Thunk
 		if target.lazyFields != nil {
-			for _, field := range target.lazyFields { if field.Name == identifier.Name { thunk = field.Thunk; break } }
+			for _, field := range target.lazyFields {
+				if field.Name == identifier.Name {
+					thunk = field.Thunk
+					break
+				}
+			}
 		} else {
 			for _, field := range target.record {
 				if field.Name == identifier.Name {
@@ -1352,15 +1519,16 @@ func (e *Evaluator) evaluateEach(expression *ast.EachExpr, environment *Environm
 	identifier := &ast.Identifier{Base: ast.Base{Range: span}, Name: "_"}
 	parameter := &ast.Parameter{Base: ast.Base{Range: span}, Name: identifier}
 	function := &ast.FunctionExpr{
-		Base: ast.Base{Range: span},
+		Base:       ast.Base{Range: span},
 		Parameters: []*ast.Parameter{parameter},
-		Body: expression.Expression,
+		Body:       expression.Expression,
 	}
 	closure, err := NewClosure(function, environment, e)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	return FunctionValue(closure), nil
 }
-
 
 // evaluateError creates a typed M error. The reason record is retained intact;
 // it is not flattened into a Go error string.
@@ -1440,7 +1608,6 @@ func errorRecordFor(err error) Value {
 	)
 	return record
 }
-
 
 // mErrorFromValue promotes a first-class runtime error value returned by a
 // native callable into the evaluator's error channel. This keeps the public

@@ -18,18 +18,18 @@ var ErrInvalidThunk = errors.New("thunk evaluator is nil")
 
 // ErrEvaluationRowLimit indicates that one logical evaluation consumed more table rows than allowed.
 var (
-	ErrEvaluationRowLimit = errors.New("evaluation row budget exceeded")
-	ErrEvaluationByteLimit = errors.New("evaluation byte budget exceeded")
+	ErrEvaluationRowLimit   = errors.New("evaluation row budget exceeded")
+	ErrEvaluationByteLimit  = errors.New("evaluation byte budget exceeded")
 	ErrEvaluationDepthLimit = errors.New("evaluation depth limit exceeded")
-	ErrEvaluationWorkLimit = errors.New("evaluation work budget exceeded")
+	ErrEvaluationWorkLimit  = errors.New("evaluation work budget exceeded")
 )
 
 // DefaultEvaluationRowLimit bounds row traversal and materialization across one evaluation.
 const (
-	DefaultEvaluationRowLimit int64 = 1_000_000
-	DefaultEvaluationByteLimit int64 = 64 << 20
-	DefaultEvaluationDepthLimit int = 512
-	DefaultEvaluationWorkLimit int64 = 10_000_000
+	DefaultEvaluationRowLimit   int64 = 1_000_000
+	DefaultEvaluationByteLimit  int64 = 64 << 20
+	DefaultEvaluationDepthLimit int   = 512
+	DefaultEvaluationWorkLimit  int64 = 10_000_000
 )
 
 type thunkState uint8
@@ -81,8 +81,12 @@ func NewEvaluationContextWithContext(hostContext context.Context) *EvaluationCon
 // NewEvaluationContextWithRowLimit creates an evaluation context with one shared
 // row-traversal budget. A non-positive limit selects DefaultEvaluationRowLimit.
 func NewEvaluationContextWithRowLimit(hostContext context.Context, maxRows int64) *EvaluationContext {
-	if hostContext == nil { hostContext = context.Background() }
-	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
+	if hostContext == nil {
+		hostContext = context.Background()
+	}
+	if maxRows <= 0 {
+		maxRows = DefaultEvaluationRowLimit
+	}
 	return NewEvaluationContextWithLimits(hostContext, maxRows, DefaultEvaluationByteLimit)
 }
 
@@ -104,11 +108,21 @@ func NewEvaluationContextWithExecutionLimits(hostContext context.Context, maxRow
 // row/byte budgets and non-positive depth/work budgets select safe defaults;
 // zero row/byte budgets are enforced as literal zero limits.
 func NewEvaluationContextWithExecutionLimitsAndWork(hostContext context.Context, maxRows, maxBytes int64, maxDepth int, maxWork int64) *EvaluationContext {
-	if hostContext == nil { hostContext = context.Background() }
-	if maxRows < 0 { maxRows = DefaultEvaluationRowLimit }
-	if maxBytes < 0 { maxBytes = DefaultEvaluationByteLimit }
-	if maxDepth <= 0 { maxDepth = DefaultEvaluationDepthLimit }
-	if maxWork <= 0 { maxWork = DefaultEvaluationWorkLimit }
+	if hostContext == nil {
+		hostContext = context.Background()
+	}
+	if maxRows < 0 {
+		maxRows = DefaultEvaluationRowLimit
+	}
+	if maxBytes < 0 {
+		maxBytes = DefaultEvaluationByteLimit
+	}
+	if maxDepth <= 0 {
+		maxDepth = DefaultEvaluationDepthLimit
+	}
+	if maxWork <= 0 {
+		maxWork = DefaultEvaluationWorkLimit
+	}
 	return &EvaluationContext{
 		active: make(map[*Thunk]bool), hostContext: hostContext,
 		maxRows: maxRows, maxBytes: maxBytes, maxWork: maxWork, maxDepth: maxDepth,
@@ -158,35 +172,47 @@ func (c *EvaluationContext) TemporalConversionContext() TemporalConversionContex
 
 // ByteLimit reports the maximum number of bytes this evaluation may account for.
 func (c *EvaluationContext) ByteLimit() int64 {
-	if c == nil { return DefaultEvaluationByteLimit }
+	if c == nil {
+		return DefaultEvaluationByteLimit
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.byteLimitLocked()
 }
 
 func (c *EvaluationContext) byteLimitLocked() int64 {
-	if c == nil || !c.limitsInitialized { return DefaultEvaluationByteLimit }
+	if c == nil || !c.limitsInitialized {
+		return DefaultEvaluationByteLimit
+	}
 	return c.maxBytes
 }
 
 func (c *EvaluationContext) rowLimitLocked() int64 {
-	if c == nil || !c.limitsInitialized { return DefaultEvaluationRowLimit }
+	if c == nil || !c.limitsInitialized {
+		return DefaultEvaluationRowLimit
+	}
 	return c.maxRows
 }
 
 func (c *EvaluationContext) workLimitLocked() int64 {
-	if c == nil || !c.limitsInitialized { return DefaultEvaluationWorkLimit }
+	if c == nil || !c.limitsInitialized {
+		return DefaultEvaluationWorkLimit
+	}
 	return c.maxWork
 }
 
 func (c *EvaluationContext) depthLimitLocked() int {
-	if c == nil || !c.limitsInitialized { return DefaultEvaluationDepthLimit }
+	if c == nil || !c.limitsInitialized {
+		return DefaultEvaluationDepthLimit
+	}
 	return c.maxDepth
 }
 
 // BytesConsumed reports the cumulative bytes charged to this evaluation.
 func (c *EvaluationContext) BytesConsumed() int64 {
-	if c == nil { return 0 }
+	if c == nil {
+		return 0
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.bytesUsed
@@ -195,14 +221,24 @@ func (c *EvaluationContext) BytesConsumed() int64 {
 // consumeResources reserves row and byte budgets atomically for constructors
 // that allocate a known number of logical items and a known backing size.
 func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
-	if rows < 0 { return fmt.Errorf("negative row resource reservation: %d", rows) }
-	if bytes < 0 { return fmt.Errorf("negative byte resource reservation: %d", bytes) }
-	if rows == 0 && bytes == 0 { return nil }
+	if rows < 0 {
+		return fmt.Errorf("negative row resource reservation: %d", rows)
+	}
+	if bytes < 0 {
+		return fmt.Errorf("negative byte resource reservation: %d", bytes)
+	}
+	if rows == 0 && bytes == 0 {
+		return nil
+	}
 	if c == nil {
-		if rows > 0 { return ErrEvaluationRowLimit }
+		if rows > 0 {
+			return ErrEvaluationRowLimit
+		}
 		return ErrEvaluationByteLimit
 	}
-	if err := c.HostContext().Err(); err != nil { return err }
+	if err := c.HostContext().Err(); err != nil {
+		return err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	rowLimit := c.rowLimitLocked()
@@ -213,14 +249,20 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 	if bytes > 0 && bytes > byteLimit-c.bytesUsed {
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, c.bytesUsed, bytes)
 	}
-	if rows > 0 { c.rowsUsed += rows }
-	if bytes > 0 { c.bytesUsed += bytes }
+	if rows > 0 {
+		c.rowsUsed += rows
+	}
+	if bytes > 0 {
+		c.bytesUsed += bytes
+	}
 	return nil
 }
 
 // WorkLimit reports the maximum computational work units for this evaluation.
 func (c *EvaluationContext) WorkLimit() int64 {
-	if c == nil { return DefaultEvaluationWorkLimit }
+	if c == nil {
+		return DefaultEvaluationWorkLimit
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.workLimitLocked()
@@ -228,7 +270,9 @@ func (c *EvaluationContext) WorkLimit() int64 {
 
 // WorkConsumed reports the computational work units reserved by this evaluation.
 func (c *EvaluationContext) WorkConsumed() int64 {
-	if c == nil { return 0 }
+	if c == nil {
+		return 0
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.workUsed
@@ -237,13 +281,21 @@ func (c *EvaluationContext) WorkConsumed() int64 {
 // consumeWorkAndBytes atomically reserves estimated CPU work and scratch memory.
 // Failed reservations leave both counters unchanged.
 func (c *EvaluationContext) consumeWorkAndBytes(work, bytes int64) error {
-	if work < 0 || bytes < 0 { return fmt.Errorf("negative evaluation resource reservation") }
-	if work == 0 && bytes == 0 { return nil }
+	if work < 0 || bytes < 0 {
+		return fmt.Errorf("negative evaluation resource reservation")
+	}
+	if work == 0 && bytes == 0 {
+		return nil
+	}
 	if c == nil {
-		if work > 0 { return ErrEvaluationWorkLimit }
+		if work > 0 {
+			return ErrEvaluationWorkLimit
+		}
 		return ErrEvaluationByteLimit
 	}
-	if err := c.HostContext().Err(); err != nil { return err }
+	if err := c.HostContext().Err(); err != nil {
+		return err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	workLimit := c.workLimitLocked()
@@ -261,10 +313,18 @@ func (c *EvaluationContext) consumeWorkAndBytes(work, bytes int64) error {
 
 // consumeBytes charges serialized payload bytes to the shared evaluation budget.
 func (c *EvaluationContext) consumeBytes(count int64) error {
-	if count < 0 { return fmt.Errorf("negative byte resource reservation: %d", count) }
-	if count == 0 { return nil }
-	if c == nil { return ErrEvaluationByteLimit }
-	if err := c.HostContext().Err(); err != nil { return err }
+	if count < 0 {
+		return fmt.Errorf("negative byte resource reservation: %d", count)
+	}
+	if count == 0 {
+		return nil
+	}
+	if c == nil {
+		return ErrEvaluationByteLimit
+	}
+	if err := c.HostContext().Err(); err != nil {
+		return err
+	}
 	return c.chargeBytes(count)
 }
 
@@ -273,9 +333,15 @@ func (c *EvaluationContext) consumeBytes(count int64) error {
 // able to account for a callback result it is about to publish before the
 // cancellation is reported to the consumer.
 func (c *EvaluationContext) consumeBytesWithoutCancellation(count int64) error {
-	if count < 0 { return fmt.Errorf("negative byte resource reservation: %d", count) }
-	if count == 0 { return nil }
-	if c == nil { return ErrEvaluationByteLimit }
+	if count < 0 {
+		return fmt.Errorf("negative byte resource reservation: %d", count)
+	}
+	if count == 0 {
+		return nil
+	}
+	if c == nil {
+		return ErrEvaluationByteLimit
+	}
 	return c.chargeBytes(count)
 }
 
@@ -335,8 +401,12 @@ func (c *EvaluationContext) transferBytesTo(destination *EvaluationContext, coun
 // releaseBytes returns a previously reserved retained-resource estimate when
 // the allocation transaction is abandoned before publishing its state.
 func (c *EvaluationContext) releaseBytes(count int64) bool {
-	if count <= 0 { return true }
-	if c == nil { return false }
+	if count <= 0 {
+		return true
+	}
+	if c == nil {
+		return false
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// A refund must never consume charges owned by another reservation.
@@ -351,7 +421,9 @@ func (c *EvaluationContext) releaseBytes(count int64) bool {
 
 // RowLimit reports the maximum number of rows this evaluation may consume.
 func (c *EvaluationContext) RowLimit() int64 {
-	if c == nil { return DefaultEvaluationRowLimit }
+	if c == nil {
+		return DefaultEvaluationRowLimit
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.rowLimitLocked()
@@ -371,7 +443,9 @@ func (c *EvaluationContext) ResourceUsage() (rows, bytes int64) {
 
 // RowsConsumed reports the number of row items consumed by this evaluation.
 func (c *EvaluationContext) RowsConsumed() int64 {
-	if c == nil { return 0 }
+	if c == nil {
+		return 0
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.rowsUsed
@@ -379,10 +453,18 @@ func (c *EvaluationContext) RowsConsumed() int64 {
 
 // consumeRows charges row traversal to the shared evaluation budget.
 func (c *EvaluationContext) consumeRows(count int64) error {
-	if count < 0 { return fmt.Errorf("negative row resource reservation: %d", count) }
-	if count == 0 { return nil }
-	if c == nil { return ErrEvaluationRowLimit }
-	if err := c.HostContext().Err(); err != nil { return err }
+	if count < 0 {
+		return fmt.Errorf("negative row resource reservation: %d", count)
+	}
+	if count == 0 {
+		return nil
+	}
+	if c == nil {
+		return ErrEvaluationRowLimit
+	}
+	if err := c.HostContext().Err(); err != nil {
+		return err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	limit := c.rowLimitLocked()
@@ -393,15 +475,21 @@ func (c *EvaluationContext) consumeRows(count int64) error {
 	return nil
 }
 
-
 // enterEvaluationDepth reserves one evaluator frame and returns a release
 // function. Nested lazy evaluations share this budget.
 func (c *EvaluationContext) enterEvaluationDepth() (func(), error) {
-	if c == nil { return func() {}, ErrEvaluationDepthLimit }
-	if err := c.HostContext().Err(); err != nil { return func() {}, err }
+	if c == nil {
+		return func() {}, ErrEvaluationDepthLimit
+	}
+	if err := c.HostContext().Err(); err != nil {
+		return func() {}, err
+	}
 	c.mu.Lock()
 	limit := c.depthLimitLocked()
-	if c.depth >= limit { c.mu.Unlock(); return func() {}, fmt.Errorf("%w: limit %d", ErrEvaluationDepthLimit, limit) }
+	if c.depth >= limit {
+		c.mu.Unlock()
+		return func() {}, fmt.Errorf("%w: limit %d", ErrEvaluationDepthLimit, limit)
+	}
 	c.depth++
 	c.mu.Unlock()
 	var once sync.Once
@@ -416,15 +504,22 @@ func (c *EvaluationContext) enterEvaluationDepth() (func(), error) {
 
 // DepthLimit reports the maximum nested evaluator frames for one evaluation.
 func (c *EvaluationContext) DepthLimit() int {
-	if c == nil { return DefaultEvaluationDepthLimit }
-	c.mu.Lock(); defer c.mu.Unlock()
+	if c == nil {
+		return DefaultEvaluationDepthLimit
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.depthLimitLocked()
 }
 
 // DepthConsumed reports the current nested evaluator frame count.
 func (c *EvaluationContext) DepthConsumed() int {
-	if c == nil { return 0 }
-	c.mu.Lock(); defer c.mu.Unlock(); return c.depth
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.depth
 }
 
 // HostContext returns the cancellation/deadline context supplied by the host.
@@ -542,12 +637,12 @@ func (t *Thunk) Status() ThunkStatus {
 // share one evaluation. Source errors are memoized; context-scoped cancellation
 // and resource-budget failures leave the thunk retryable.
 type Thunk struct {
-	mu        sync.Mutex
-	cond      *sync.Cond
-	state     thunkState
-	evaluator ThunkEvaluator
-	value     Value
-	err       error
+	mu         sync.Mutex
+	cond       *sync.Cond
+	state      thunkState
+	evaluator  ThunkEvaluator
+	value      Value
+	err        error
 	staticType *semantic.Type
 }
 
@@ -680,8 +775,10 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// Recheck while holding the publication mutex. The earlier evaluator
 		// return check is not sufficient: cancellation may race with mutex
 		// acquisition, and a canceled owner must not publish a permanent
-		// result or error after that race.
-		if contextErr := evalContext.HostContext().Err(); contextErr != nil {
+		// result or error after that race. A completion-boundary callback may
+		// still publish a successful value before its owner observes
+		// cancellation.
+		if contextErr := evalContext.HostContext().Err(); contextErr != nil && !evalContext.postCancellationDeferred() {
 			err = contextErr
 			value = Value{}
 		}
@@ -720,7 +817,6 @@ func evaluateThunk(evaluator ThunkEvaluator, context *EvaluationContext) (value 
 	}()
 	return evaluator(context)
 }
-
 
 // isTransientEvaluationError reports failures that are scoped to an individual
 // evaluation context and therefore must not permanently poison a memoized thunk.

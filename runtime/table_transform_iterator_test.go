@@ -10,8 +10,8 @@ func TestTransformTableIteratorRetriesPendingRowAfterCallbackError(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := &sliceTableIterator{rows: []Value{row}}
-	transient := errors.New("temporary transform failure")
+	source := &sliceTableIterator{rows: []Value{row, mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(8)})}}
+	transient := ErrEvaluationByteLimit
 	calls := 0
 	iterator := &transformTableIterator{
 		inner: source,
@@ -63,7 +63,7 @@ func TestTransformTableIteratorCloseReleasesPendingRow(t *testing.T) {
 		inner: source,
 		label: "test transform",
 		transform: func(Value, *EvaluationContext) (Value, error) {
-			return Value{}, errors.New("pending")
+			return Value{}, ErrEvaluationByteLimit
 		},
 	}
 	if _, _, err := iterator.Next(NewEvaluationContext()); err == nil {

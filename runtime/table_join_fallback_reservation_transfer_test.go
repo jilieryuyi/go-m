@@ -28,18 +28,18 @@ func TestJoinFallbackProbeCacheReservationTransfersOnContextRetry(t *testing.T) 
 	)
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
-		left: source,
-		leftKeys: []string{"key"},
-		rightKeys: []string{"other"},
-		kind: JoinKindInner,
+		left:        source,
+		leftKeys:    []string{"key"},
+		rightKeys:   []string{"other"},
+		kind:        JoinKindInner,
 		leftColumns: []TableColumn{{Name: "key"}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "other"}, {Name: "tag"}},
-			rows: []Value{rightRow},
+			rows:    []Value{rightRow},
 		},
 		fallbackRows: []int{0},
-		hashable: true,
+		hashable:     true,
 	}
 
 	first := NewEvaluationContextWithContext(host)
@@ -71,7 +71,7 @@ func TestJoinFallbackProbeCacheReservationTransfersOnContextRetry(t *testing.T) 
 			second.BytesConsumed(), cacheBytes)
 	}
 	tag, found, fieldErr := row.FieldWithContext("tag", second)
-	if fieldErr != nil || !found || tag.String() != "matched" {
+	if tagText, ok := tag.Text(); fieldErr != nil || !found || !ok || tagText != "matched" {
 		t.Fatalf("joined tag = (%v, found=%t, err=%v), want matched", tag, found, fieldErr)
 	}
 	if produced != 2 || source.nextCalls != 1 {
@@ -107,11 +107,11 @@ func TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner(t *testing.T
 	leftRow := mustRecord(t, RecordField{Name: "key", Value: leftKey})
 	rightRow := mustRecord(t, RecordField{Name: "other", Value: ListValue(NumberFromInt64(7))})
 	iterator := &streamJoinIterator{
-		left: &countingJoinIterator{rows: []Value{leftRow}},
+		left:     &countingJoinIterator{rows: []Value{leftRow}},
 		leftKeys: []string{"key"}, rightKeys: []string{"other"},
 		kind: JoinKindInner, leftColumns: []TableColumn{{Name: "key"}},
-		initialized: true,
-		rightRows: &Table{columns: []TableColumn{{Name: "other"}}, rows: []Value{rightRow}},
+		initialized:  true,
+		rightRows:    &Table{columns: []TableColumn{{Name: "other"}}, rows: []Value{rightRow}},
 		fallbackRows: []int{0}, hashable: true,
 	}
 

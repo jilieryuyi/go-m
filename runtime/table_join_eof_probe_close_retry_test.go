@@ -6,11 +6,11 @@ import (
 )
 
 type p1979EOFProbeCloseIterator struct {
-	nextCalls int
-	closeCalls int
-	pending bool
+	nextCalls    int
+	closeCalls   int
+	pending      bool
 	closeFailure error
-	failures int
+	failures     int
 }
 
 func (it *p1979EOFProbeCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -37,14 +37,14 @@ func (it *p1979EOFProbeCloseIterator) tableIteratorCleanupPending() bool {
 func TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending(t *testing.T) {
 	closeFailure := errors.New("P10-1979 probe EOF cleanup remains pending")
 	probe := &p1979EOFProbeCloseIterator{
-		pending: true,
+		pending:      true,
 		closeFailure: closeFailure,
-		failures: 2,
+		failures:     2,
 	}
 	iterator := &streamJoinIterator{
-		left: probe,
+		left:        probe,
 		initialized: true,
-		kind: JoinKindInner,
+		kind:        JoinKindInner,
 	}
 
 	state, ok := TableRowIterator(iterator).(tableIteratorCleanupState)
@@ -66,8 +66,8 @@ func TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending(t *testing.T) {
 		t.Fatal("Join discarded the probe owner while its cleanup remained pending")
 	}
 
-	if err := iterator.Close(); !errors.Is(err, closeFailure) {
-		t.Fatalf("explicit Close retry=%v, want preserved historical cleanup diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("explicit Close retry=%v, want successful cleanup with transient diagnostic cleared", err)
 	}
 	if probe.closeCalls != 3 || probe.pending {
 		t.Fatalf("probe Close calls=%d pending=%t, want 3/false", probe.closeCalls, probe.pending)
@@ -76,8 +76,8 @@ func TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending(t *testing.T) {
 		t.Fatal("Join retained probe ownership after cleanup completed")
 	}
 
-	if err := iterator.Close(); !errors.Is(err, closeFailure) {
-		t.Fatalf("repeated Close=%v, want stable historical diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close=%v, want nil after cleanup completed", err)
 	}
 	if probe.closeCalls != 3 {
 		t.Fatalf("repeated Close replayed probe callback: calls=%d, want 3", probe.closeCalls)

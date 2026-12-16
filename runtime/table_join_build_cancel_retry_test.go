@@ -22,9 +22,9 @@ func TestStreamJoinDoesNotPublishBuildIndexWhenLazyKeyCancels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	right, err := TableFromRecords([]Value{rightRow})
-	if err != nil {
-		t.Fatal(err)
+	right := &Table{
+		columns: []TableColumn{{Name: "key"}},
+		rows:    []Value{rightRow},
 	}
 	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
 	if err != nil {
@@ -34,10 +34,7 @@ func TestStreamJoinDoesNotPublishBuildIndexWhenLazyKeyCancels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iterator, ok := joinedIterator.(*streamJoinIterator)
-	if !ok {
-		t.Fatalf("joined iterator type = %T, want *streamJoinIterator", joinedIterator)
-	}
+	iterator := streamJoinIteratorForTest(t, joinedIterator)
 
 	first := NewEvaluationContextWithContext(host)
 	if _, ok, err := joinedIterator.Next(first); ok || !errors.Is(err, context.Canceled) {
@@ -75,13 +72,8 @@ func TestStreamJoinDoesNotPublishBuildIndexWhenLazyKeyCancels(t *testing.T) {
 	if keyCalls != 1 {
 		t.Fatalf("build key thunk calls after retry = %d, want exactly 1", keyCalls)
 	}
-	if err := joinedIterator.Close(); err != nil {
-		t.Fatal(err)
-	}
+	requireJoinCloseRefund(t, retry, joinedIterator)
 	if got := first.BytesConsumed(); got != 0 {
 		t.Fatalf("snapshot owner bytes after Close = %d, want 0", got)
-	}
-	if got := retry.BytesConsumed(); got != 0 {
-		t.Fatalf("index owner bytes after Close = %d, want 0", got)
 	}
 }

@@ -7,23 +7,25 @@ import (
 	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/semantic"
 	"math/big"
-	"testing"
 	"strings"
 	"sync"
+	"testing"
 	"unsafe"
 )
 
 type countingTableIterator struct {
-	rows []Value
-	nextCalls int
-	closed bool
+	rows       []Value
+	nextCalls  int
+	closed     bool
 	closeCalls int
-	closeErr error
+	closeErr   error
 }
 
 func (it *countingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
-	if it.nextCalls > len(it.rows) { return Value{}, false, nil }
+	if it.nextCalls > len(it.rows) {
+		return Value{}, false, nil
+	}
 	return it.rows[it.nextCalls-1], true, nil
 }
 func (it *countingTableIterator) Close() error { it.closeCalls++; it.closed = true; return it.closeErr }
@@ -45,7 +47,9 @@ func (*countingTableIterator) tableIteratorCleanupPending() bool { return false 
 func TestTableMaterializeLimitDoesNotReadPastLimit(t *testing.T) {
 	makeRow := func(id int64) Value {
 		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(id)})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		return row
 	}
 	rows := []Value{makeRow(1), makeRow(2)}
@@ -54,29 +58,39 @@ func TestTableMaterializeLimitDoesNotReadPastLimit(t *testing.T) {
 		source = &countingTableIterator{rows: rows}
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, err = table.Materialize(NewEvaluationContext(), 1)
 	if !errors.Is(err, ErrTableMaterializationLimit) {
 		t.Fatalf("Materialize error = %v, want materialization limit", err)
 	}
-	if source == nil { t.Fatal("iterator factory was not called") }
+	if source == nil {
+		t.Fatal("iterator factory was not called")
+	}
 	if source.nextCalls != 1 {
 		t.Fatalf("source Next calls = %d, want exactly 1 (must not probe beyond limit)", source.nextCalls)
 	}
-	if !source.closed { t.Fatal("source iterator was not closed after limit error") }
+	if !source.closed {
+		t.Fatal("source iterator was not closed after limit error")
+	}
 }
 
 func TestTableMaterializeLimitJoinsIteratorCloseError(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	closeErr := errors.New("source cleanup failed")
 	var source *countingTableIterator
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		source = &countingTableIterator{rows: []Value{row}, closeErr: closeErr}
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, err = table.Materialize(NewEvaluationContext(), 1)
 	if !errors.Is(err, ErrTableMaterializationLimit) {
@@ -101,35 +115,69 @@ func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
 		factoryCalls++
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
-	if factoryCalls != 0 { t.Fatal("lazy table opened its source during construction") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if factoryCalls != 0 {
+		t.Fatal("lazy table opened its source during construction")
+	}
 
 	first, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row, ok, err := first.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first row: ok=%v err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first row: ok=%v err=%v", ok, err)
+	}
 	id, _ := row.Field("id")
-	if id.String() != "1" { t.Fatalf("first id = %s", id) }
-	if err := first.Close(); err != nil { t.Fatal(err) }
+	if id.String() != "1" {
+		t.Fatalf("first id = %s", id)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	count, err := table.CountRows(NewEvaluationContext())
-	if err != nil || count != 3 { t.Fatalf("CountRows = %d, %v", count, err) }
-	if factoryCalls != 2 { t.Fatalf("factory calls = %d", factoryCalls) }
-	materialized, err := table.Materialize(NewEvaluationContext(), 3)
-	if err != nil || materialized.RowCount() != 3 { t.Fatalf("Materialize = %v, %v", materialized, err) }
+	if err != nil || count != 3 {
+		t.Fatalf("CountRows = %d, %v", count, err)
+	}
+	if factoryCalls != 2 {
+		t.Fatalf("factory calls = %d", factoryCalls)
+	}
+	// maxRows is a hard cap checked before the next source read, so a limit of
+	// exactly the source row count reports ErrTableMaterializationLimit too.
+	materialized, err := table.Materialize(NewEvaluationContext(), 4)
+	if err != nil || materialized.RowCount() != 3 {
+		t.Fatalf("Materialize = %v, %v", materialized, err)
+	}
 	if _, err := table.Materialize(NewEvaluationContext(), 2); !errors.Is(err, ErrTableMaterializationLimit) {
 		t.Fatalf("materialization limit error = %v", err)
 	}
 	sorted, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "id", Descending: true}}, NullValue())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	sortedRows, err := sorted.ToRecordsWithContext(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	sortedItems, err := sortedRows.ListWithContext(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	sortedID, _ := sortedItems[0].Field("id")
-	if sortedID.String() != "3" { t.Fatalf("sort over lazy source first id = %s", sortedID) }
+	if sortedID.String() != "3" {
+		t.Fatalf("sort over lazy source first id = %s", sortedID)
+	}
 	projected, err := table.SelectColumns([]string{"id"})
-	if err != nil || projected.RowCount() != 3 { t.Fatalf("projection over lazy source = %v, %v", projected, err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectedCount, err := projected.CountRows(NewEvaluationContext())
+	if err != nil || projectedCount != 3 {
+		t.Fatalf("projection over lazy source = %d rows, %v", projectedCount, err)
+	}
 }
 
 func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
@@ -141,29 +189,43 @@ func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	calls := 0
-	predicate := FunctionValue(&NativeFunction{Name: "KeepSecond", Parameters: []NativeParameter{{Name:"row"}}, Implementation: func(args []Value) (Value, error) {
+	predicate := FunctionValue(&NativeFunction{Name: "KeepSecond", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func(args []Value) (Value, error) {
 		calls++
 		id, _ := args[0].Field("id")
 		return LogicalValue(id.String() == "2"), nil
 	}})
 	filtered, err := source.SelectRowsLazy(predicate)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := filtered.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("filtered first row: ok=%v err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("filtered first row: ok=%v err=%v", ok, err)
+	}
 	id, _ := row.Field("id")
-	if id.String() != "2" { t.Fatalf("filtered id = %s", id) }
-	if calls != 2 { t.Fatalf("predicate calls = %d; expected short-circuit after matching row", calls) }
+	if id.String() != "2" {
+		t.Fatalf("filtered id = %s", id)
+	}
+	if calls != 2 {
+		t.Fatalf("predicate calls = %d; expected short-circuit after matching row", calls)
+	}
 	_ = iterator.Close()
 
-	bad := FunctionValue(&NativeFunction{Name: "BadPredicate", Parameters: []NativeParameter{{Name:"row"}}, Implementation: func([]Value) (Value, error) {
+	bad := FunctionValue(&NativeFunction{Name: "BadPredicate", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func([]Value) (Value, error) {
 		return TextValue("not logical"), nil
 	}})
 	broken, err := source.SelectRowsLazy(bad)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := broken.CountRows(NewEvaluationContext()); !errors.Is(err, ErrTypeMismatch) {
 		t.Fatalf("predicate type error = %v", err)
 	}
@@ -181,7 +243,7 @@ func TestFilterIteratorRetainsCompletedPredicateAcrossCancellation(t *testing.T)
 			host, cancel := context.WithCancel(context.Background())
 			calls := 0
 			predicate := FunctionValue(&NativeFunction{
-				Name: "CancelAfterKeep",
+				Name:       "CancelAfterKeep",
 				Parameters: []NativeParameter{{Name: "row"}},
 				Implementation: func([]Value) (Value, error) {
 					calls++
@@ -231,7 +293,7 @@ func TestFusedFilterIteratorResumesAtNextPredicateAfterCancellation(t *testing.T
 	host, cancel := context.WithCancel(context.Background())
 	firstCalls, secondCalls := 0, 0
 	first := FunctionValue(&NativeFunction{
-		Name: "CancelFirstPredicate",
+		Name:       "CancelFirstPredicate",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			firstCalls++
@@ -240,7 +302,7 @@ func TestFusedFilterIteratorResumesAtNextPredicateAfterCancellation(t *testing.T
 		},
 	})
 	second := FunctionValue(&NativeFunction{
-		Name: "SecondPredicate",
+		Name:       "SecondPredicate",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			secondCalls++
@@ -279,28 +341,44 @@ func TestLazyTableAddAndTransformColumns(t *testing.T) {
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "label"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	calls := 0
-	double := FunctionValue(&NativeFunction{Name: "Double", Parameters: []NativeParameter{{Name:"value"}}, Implementation: func(args []Value) (Value, error) {
+	double := FunctionValue(&NativeFunction{Name: "Double", Parameters: []NativeParameter{{Name: "value"}}, Implementation: func(args []Value) (Value, error) {
 		calls++
 		number, _ := args[0].Number()
 		return NumberValue(new(big.Rat).Mul(number, big.NewRat(2, 1))), nil
 	}})
-	added, err := source.AddColumnLazy("double", FunctionValue(&NativeFunction{Name: "RowValue", Parameters: []NativeParameter{{Name:"row"}}, Implementation: func(args []Value) (Value, error) {
+	added, err := source.AddColumnLazy("double", FunctionValue(&NativeFunction{Name: "RowValue", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func(args []Value) (Value, error) {
 		id, _ := args[0].Field("id")
 		return id, nil
 	}}))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	transformed, err := added.TransformColumnsLazy([]TableColumnTransform{{Column: "double", Function: double, TypeName: "number"}}, NullValue())
-	if err != nil { t.Fatal(err) }
-	if calls != 0 { t.Fatal("transform ran before row consumption") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Fatal("transform ran before row consumption")
+	}
 	records, err := transformed.ToRecordsWithContext(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	items, err := records.ListWithContext(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	value, _ := items[0].Field("double")
-	if value.String() != "8" || calls != 1 { t.Fatalf("transformed value=%s calls=%d", value, calls) }
-	if transformed.Columns()[2].TypeName != "number" { t.Fatal("column type metadata was not retained") }
+	if value.String() != "8" || calls != 1 {
+		t.Fatalf("transformed value=%s calls=%d", value, calls)
+	}
+	if transformed.Columns()[2].TypeName != "number" {
+		t.Fatal("column type metadata was not retained")
+	}
 }
 
 func TestLazyTableHonorsCancellationAndHostCodecMaterializes(t *testing.T) {
@@ -308,56 +386,83 @@ func TestLazyTableHonorsCancellationAndHostCodecMaterializes(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := table.CountRows(NewEvaluationContextWithContext(ctx)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled count error = %v", err)
 	}
 	encoded, err := NewValueCodec().Encode(TableValue(table), NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	decoded, err := NewValueCodec().Decode(encoded)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	materialized, ok := decoded.Table()
-	if !ok || materialized.RowCount() != 1 { t.Fatalf("decoded table = %v", decoded) }
+	if !ok || materialized.RowCount() != 1 {
+		t.Fatalf("decoded table = %v", decoded)
+	}
 }
 
 func TestTableBufferCreatesIndependentMaterializedSnapshot(t *testing.T) {
-	rows := []Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})}
+	rows := []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})}
 	factoryCalls := 0
-	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		factoryCalls++
-		return &sliceTableIterator{rows:rows}, nil
+		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	buffered, err := source.Buffer(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if factoryCalls != 1 { t.Fatalf("source factory calls = %d", factoryCalls) }
-	if buffered.iteratorFactory != nil { t.Fatal("buffered snapshot must be materialized") }
-	if buffered.RowCount() != 1 { t.Fatalf("buffered rows = %d", buffered.RowCount()) }
-	rows[0] = mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(99)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if factoryCalls != 1 {
+		t.Fatalf("source factory calls = %d", factoryCalls)
+	}
+	if buffered.iteratorFactory != nil {
+		t.Fatal("buffered snapshot must be materialized")
+	}
+	if buffered.RowCount() != 1 {
+		t.Fatalf("buffered rows = %d", buffered.RowCount())
+	}
+	rows[0] = mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(99)})
 	value, _ := buffered.rows[0].Field("id")
-	if value.String() != "1" { t.Fatalf("buffer changed with source backing rows: %s", value) }
+	if value.String() != "1" {
+		t.Fatalf("buffer changed with source backing rows: %s", value)
+	}
 }
 
 func TestTableBufferMStandardLibraryIntegration(t *testing.T) {
 	source, _ := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
 	})
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", TableValue(source)); err != nil {
+		t.Fatal(err)
+	}
 	program, diagnostics := parser.Parse("Table.Buffer(Table.SelectRows(source, each [id] > 1))")
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	result, err := NewEvaluator().Evaluate(program.Expression, env)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, ok := result.Table()
 	if !ok || table.iteratorFactory != nil || table.RowCount() != 1 {
 		t.Fatalf("Table.Buffer result = %v", result)
 	}
 }
-
 
 func TestEvaluationRowBudgetIsSharedAcrossTableOperations(t *testing.T) {
 	rows := []Value{
@@ -367,16 +472,26 @@ func TestEvaluationRowBudgetIsSharedAcrossTableOperations(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := NewEvaluationContextWithRowLimit(context.Background(), 3)
 	first, err := table.Materialize(ctx, 0)
-	if err != nil { t.Fatal(err) }
-	if first.RowCount() != 2 || ctx.RowsConsumed() != 2 { t.Fatalf("first materialization rows=%d consumed=%d", first.RowCount(), ctx.RowsConsumed()) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.RowCount() != 2 || ctx.RowsConsumed() != 2 {
+		t.Fatalf("first materialization rows=%d consumed=%d", first.RowCount(), ctx.RowsConsumed())
+	}
 
 	_, err = table.CountRows(ctx)
-	if !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("second operation error = %v", err) }
-	if got := ctx.RowsConsumed(); got != 3 { t.Fatalf("consumed rows = %d, want 3", got) }
+	if !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second operation error = %v", err)
+	}
+	if got := ctx.RowsConsumed(); got != 3 {
+		t.Fatalf("consumed rows = %d, want 3", got)
+	}
 }
 
 func TestEvaluationRowBudgetAppliesToDirectIteratorConsumption(t *testing.T) {
@@ -387,101 +502,155 @@ func TestEvaluationRowBudgetAppliesToDirectIteratorConsumption(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithRowLimit(context.Background(), 1)
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
-	if _, ok, err := iterator.Next(ctx); err != nil || !ok { t.Fatalf("first Next: ok=%v err=%v", ok, err) }
-	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("second Next: ok=%v err=%v", ok, err) }
-	if ctx.RowsConsumed() != 1 { t.Fatalf("consumed rows = %d, want 1", ctx.RowsConsumed()) }
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("first Next: ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second Next: ok=%v err=%v", ok, err)
+	}
+	if ctx.RowsConsumed() != 1 {
+		t.Fatalf("consumed rows = %d, want 1", ctx.RowsConsumed())
+	}
 }
 
 func TestEvaluationRowBudgetDefaultAndCancellation(t *testing.T) {
 	ctx := NewEvaluationContextWithRowLimit(context.Background(), 0)
-	if ctx.RowLimit() != DefaultEvaluationRowLimit { t.Fatalf("default row limit = %d", ctx.RowLimit()) }
+	if ctx.RowLimit() != DefaultEvaluationRowLimit {
+		t.Fatalf("default row limit = %d", ctx.RowLimit())
+	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	bound := NewEvaluationContextWithRowLimit(cancelled, 5)
-	if err := bound.consumeRows(1); !errors.Is(err, context.Canceled) { t.Fatalf("cancelled budget error = %v", err) }
-	if bound.RowsConsumed() != 0 { t.Fatalf("cancelled context consumed %d rows", bound.RowsConsumed()) }
+	if err := bound.consumeRows(1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled budget error = %v", err)
+	}
+	if bound.RowsConsumed() != 0 {
+		t.Fatalf("cancelled context consumed %d rows", bound.RowsConsumed())
+	}
 }
-
 
 func TestConsecutiveLazyFiltersAreFusedAndPreservePredicateOrder(t *testing.T) {
 	rows := []Value{
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
 	}
 	sourceOpens := 0
-	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		sourceOpens++
-		return &sliceTableIterator{rows:rows}, nil
+		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	var firstCalls, secondCalls []string
-	first := FunctionValue(&NativeFunction{Name:"First", Parameters:[]NativeParameter{{Name:"row"}}, Implementation:func(args []Value)(Value,error) {
-		id, _ := args[0].Field("id"); firstCalls = append(firstCalls, id.String())
+	first := FunctionValue(&NativeFunction{Name: "First", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func(args []Value) (Value, error) {
+		id, _ := args[0].Field("id")
+		firstCalls = append(firstCalls, id.String())
 		return LogicalValue(id.String() != "1"), nil
 	}})
-	second := FunctionValue(&NativeFunction{Name:"Second", Parameters:[]NativeParameter{{Name:"row"}}, Implementation:func(args []Value)(Value,error) {
-		id, _ := args[0].Field("id"); secondCalls = append(secondCalls, id.String())
+	second := FunctionValue(&NativeFunction{Name: "Second", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func(args []Value) (Value, error) {
+		id, _ := args[0].Field("id")
+		secondCalls = append(secondCalls, id.String())
 		return LogicalValue(true), nil
 	}})
 	one, err := source.SelectRowsLazy(first)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	two, err := one.SelectRowsLazy(second)
-	if err != nil { t.Fatal(err) }
-	if two.filterSource != source || len(two.filterPredicates) != 2 { t.Fatal("filters were not fused") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if two.filterSource != source || len(two.filterPredicates) != 2 {
+		t.Fatal("filters were not fused")
+	}
 	iterator, err := two.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first result: ok=%v err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first result: ok=%v err=%v", ok, err)
+	}
 	id, _ := row.Field("id")
-	if id.String() != "2" { t.Fatalf("first result id = %s", id) }
-	if got := strings.Join(firstCalls, ","); got != "1,2" { t.Fatalf("first predicate calls = %s", got) }
-	if got := strings.Join(secondCalls, ","); got != "2" { t.Fatalf("second predicate calls = %s", got) }
-	if sourceOpens != 1 { t.Fatalf("source opened %d times, want 1", sourceOpens) }
+	if id.String() != "2" {
+		t.Fatalf("first result id = %s", id)
+	}
+	if got := strings.Join(firstCalls, ","); got != "1,2" {
+		t.Fatalf("first predicate calls = %s", got)
+	}
+	if got := strings.Join(secondCalls, ","); got != "2" {
+		t.Fatalf("second predicate calls = %s", got)
+	}
+	if sourceOpens != 1 {
+		t.Fatalf("source opened %d times, want 1", sourceOpens)
+	}
 }
-
 
 func TestSelectColumnsLazyIsLazyAndComposesAdjacentProjections(t *testing.T) {
 	rows := []Value{
-		mustRecord(t, RecordField{Name:"a", Value:NumberFromInt64(1)}, RecordField{Name:"b", Value:NumberFromInt64(2)}, RecordField{Name:"c", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberFromInt64(2)}, RecordField{Name: "c", Value: NumberFromInt64(3)}),
 	}
 	opens := 0
-	source, err := NewLazyTable([]TableColumn{{Name:"a"},{Name:"b"},{Name:"c"}}, func() (TableRowIterator,error) {
+	source, err := NewLazyTable([]TableColumn{{Name: "a"}, {Name: "b"}, {Name: "c"}}, func() (TableRowIterator, error) {
 		opens++
-		return &sliceTableIterator{rows:rows},nil
+		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
-	first, err := source.SelectColumnsLazy([]string{"a","b","c"})
-	if err != nil { t.Fatal(err) }
-	second, err := first.SelectColumnsLazy([]string{"c","a"})
-	if err != nil { t.Fatal(err) }
-	if opens != 0 { t.Fatalf("projection opened source eagerly: %d",opens) }
-	if second.projectionSource != source { t.Fatal("adjacent projections were not composed") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := source.SelectColumnsLazy([]string{"a", "b", "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := first.SelectColumnsLazy([]string{"c", "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opens != 0 {
+		t.Fatalf("projection opened source eagerly: %d", opens)
+	}
+	if second.projectionSource != source {
+		t.Fatal("adjacent projections were not composed")
+	}
 	iter, err := second.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iter.Close()
 	row, ok, err := iter.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("Next: ok=%v err=%v",ok,err) }
-	c, _ := row.Field("c"); a, _ := row.Field("a")
-	if c.String()!="3" || a.String()!="1" { t.Fatalf("projected values c=%s a=%s",c,a) }
-	if opens != 1 { t.Fatalf("source opens=%d, want 1",opens) }
+	if err != nil || !ok {
+		t.Fatalf("Next: ok=%v err=%v", ok, err)
+	}
+	c, _ := row.Field("c")
+	a, _ := row.Field("a")
+	if c.String() != "3" || a.String() != "1" {
+		t.Fatalf("projected values c=%s a=%s", c, a)
+	}
+	if opens != 1 {
+		t.Fatalf("source opens=%d, want 1", opens)
+	}
 }
 
-
 type lifecycleTestIterator struct {
-	rows []Value
-	index int
-	nextCalls int
-	nextErr error
-	closeErr error
+	rows       []Value
+	index      int
+	nextCalls  int
+	nextErr    error
+	closeErr   error
 	closeCalls int
-	afterNext func()
+	afterNext  func()
 }
 
 func (it *lifecycleTestIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -494,7 +663,9 @@ func (it *lifecycleTestIterator) Next(context *EvaluationContext) (Value, bool, 
 	}
 	row := it.rows[it.index]
 	it.index++
-	if it.afterNext != nil { it.afterNext() }
+	if it.afterNext != nil {
+		it.afterNext()
+	}
 	return row, true, nil
 }
 
@@ -622,27 +793,54 @@ func TestTableIteratorClosesOnCancellationBudgetAndSourceError(t *testing.T) {
 		inner := &lifecycleTestIterator{rows: []Value{row}}
 		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
 		iterator, err := table.Iterate()
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		cancelled, cancel := context.WithCancel(context.Background())
 		cancel()
 		_, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelled))
-		if ok || !errors.Is(err, context.Canceled) { t.Fatalf("Next: ok=%v err=%v", ok, err) }
-		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+		if ok || !errors.Is(err, context.Canceled) {
+			t.Fatalf("Next: ok=%v err=%v", ok, err)
+		}
+		if inner.nextCalls != 0 || inner.closeCalls != 0 {
+			t.Fatalf("pre-cancelled source Next/Close = %d/%d, want 0/0", inner.nextCalls, inner.closeCalls)
+		}
+		if _, ok, err := iterator.Next(NewEvaluationContext()); !ok || err != nil {
+			t.Fatalf("retry Next: ok=%v err=%v, want retained source", ok, err)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("close calls after explicit cleanup = %d, want 1", inner.closeCalls)
+		}
 	})
 
 	t.Run("row budget", func(t *testing.T) {
 		inner := &lifecycleTestIterator{rows: []Value{row, row}}
 		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
 		iterator, err := table.Iterate()
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		ctx := NewEvaluationContextWithRowLimit(context.Background(), 1)
-		if _, ok, err := iterator.Next(ctx); !ok || err != nil { t.Fatalf("first Next: ok=%v err=%v", ok, err) }
-		if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("budget Next: ok=%v err=%v", ok, err) }
+		if _, ok, err := iterator.Next(ctx); !ok || err != nil {
+			t.Fatalf("first Next: ok=%v err=%v", ok, err)
+		}
+		if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+			t.Fatalf("budget Next: ok=%v err=%v", ok, err)
+		}
 		// A row-budget limit is retryable with a fresh evaluation context.
 		// The iterator must retain its pending row and keep the source alive.
-		if inner.closeCalls != 0 { t.Fatalf("close calls after retryable budget error = %d, want 0", inner.closeCalls) }
-		if err := iterator.Close(); err != nil { t.Fatal(err) }
-		if inner.closeCalls != 1 { t.Fatalf("close calls after explicit cleanup = %d, want 1", inner.closeCalls) }
+		if inner.closeCalls != 0 {
+			t.Fatalf("close calls after retryable budget error = %d, want 0", inner.closeCalls)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("close calls after explicit cleanup = %d, want 1", inner.closeCalls)
+		}
 	})
 
 	t.Run("source error", func(t *testing.T) {
@@ -650,10 +848,16 @@ func TestTableIteratorClosesOnCancellationBudgetAndSourceError(t *testing.T) {
 		inner := &lifecycleTestIterator{nextErr: sourceErr}
 		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
 		iterator, err := table.Iterate()
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		_, ok, err := iterator.Next(NewEvaluationContext())
-		if ok || !errors.Is(err, sourceErr) { t.Fatalf("Next: ok=%v err=%v", ok, err) }
-		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+		if ok || !errors.Is(err, sourceErr) {
+			t.Fatalf("Next: ok=%v err=%v", ok, err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("close calls = %d, want 1", inner.closeCalls)
+		}
 	})
 }
 
@@ -661,20 +865,27 @@ func TestTableIteratorReturnsCloseErrorAtEndOfStream(t *testing.T) {
 	closeErr := errors.New("close failed")
 	inner := &lifecycleTestIterator{closeErr: closeErr}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, ok, err := iterator.Next(NewEvaluationContext())
 	if ok || !errors.Is(err, closeErr) {
 		t.Fatalf("end-of-stream: ok=%v err=%v", ok, err)
 	}
-	if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+	if inner.closeCalls != 1 {
+		t.Fatalf("close calls = %d, want 1", inner.closeCalls)
+	}
 	if err := iterator.Close(); !errors.Is(err, closeErr) {
 		t.Fatalf("repeated Close error = %v, want %v", err, closeErr)
 	}
-	if inner.closeCalls != 1 { t.Fatalf("close calls after repeated Close = %d, want 1", inner.closeCalls) }
+	if inner.closeCalls != 1 {
+		t.Fatalf("close calls after repeated Close = %d, want 1", inner.closeCalls)
+	}
 }
-
 
 func TestTableIteratorClosesEarlyAndKeepsPrimaryError(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -682,11 +893,21 @@ func TestTableIteratorClosesEarlyAndKeepsPrimaryError(t *testing.T) {
 		inner := &lifecycleTestIterator{rows: []Value{row, row}}
 		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
 		iterator, err := table.Iterate()
-		if err != nil { t.Fatal(err) }
-		if _, ok, err := iterator.Next(NewEvaluationContext()); !ok || err != nil { t.Fatalf("Next: ok=%v err=%v", ok, err) }
-		if err := iterator.Close(); err != nil { t.Fatal(err) }
-		if err := iterator.Close(); err != nil { t.Fatal(err) }
-		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := iterator.Next(NewEvaluationContext()); !ok || err != nil {
+			t.Fatalf("Next: ok=%v err=%v", ok, err)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("close calls = %d, want 1", inner.closeCalls)
+		}
 	})
 	t.Run("primary source error", func(t *testing.T) {
 		sourceErr := errors.New("primary source error")
@@ -694,39 +915,63 @@ func TestTableIteratorClosesEarlyAndKeepsPrimaryError(t *testing.T) {
 		inner := &lifecycleTestIterator{nextErr: sourceErr, closeErr: closeErr}
 		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
 		iterator, err := table.Iterate()
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		_, _, err = iterator.Next(NewEvaluationContext())
-		if !errors.Is(err, sourceErr) { t.Fatalf("error = %v, want primary source error", err) }
-		if !errors.Is(err, closeErr) { t.Fatalf("error = %v, want joined close error", err) }
+		if !errors.Is(err, sourceErr) {
+			t.Fatalf("error = %v, want primary source error", err)
+		}
+		if !errors.Is(err, closeErr) {
+			t.Fatalf("error = %v, want joined close error", err)
+		}
 		_, ok, againErr := iterator.Next(NewEvaluationContext())
-		if ok || !errors.Is(againErr, sourceErr) { t.Fatalf("Next after terminal error: ok=%v err=%v, want cached primary error", ok, againErr) }
-		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+		if ok || !errors.Is(againErr, sourceErr) {
+			t.Fatalf("Next after terminal error: ok=%v err=%v, want cached primary error", ok, againErr)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("close calls = %d, want 1", inner.closeCalls)
+		}
 	})
 }
 
 func TestMaterializeJoinsEarlyExitAndIteratorCloseErrors(t *testing.T) {
-	closeFailure:=errors.New("materialize source close failed")
-	source,err:=NewLazyTable([]TableColumn{{Name:"id"}},func()(TableRowIterator,error){
-		return &materializeCloseErrorIterator{rows:[]Value{
-			mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)}),
-			mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(2)}),
-		},closeErr:closeFailure},nil
+	closeFailure := errors.New("materialize source close failed")
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &materializeCloseErrorIterator{rows: []Value{
+			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		}, closeErr: closeFailure}, nil
 	})
-	if err!=nil { t.Fatal(err) }
-	_,err=source.Materialize(NewEvaluationContext(),1)
-	if !errors.Is(err,ErrTableMaterializationLimit) || !errors.Is(err,closeFailure) {
-		t.Fatalf("error=%v, want both materialization limit and close failure",err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = source.Materialize(NewEvaluationContext(), 1)
+	if !errors.Is(err, ErrTableMaterializationLimit) || !errors.Is(err, closeFailure) {
+		t.Fatalf("error=%v, want both materialization limit and close failure", err)
 	}
 }
 
-type materializeCloseErrorIterator struct { rows []Value; index int; closeErr error; closed bool }
-func (it *materializeCloseErrorIterator) Next(*EvaluationContext)(Value,bool,error) {
-	if it.index>=len(it.rows) { return Value{},false,nil }
-	row:=it.rows[it.index];it.index++;return row,true,nil
+type materializeCloseErrorIterator struct {
+	rows     []Value
+	index    int
+	closeErr error
+	closed   bool
+}
+
+func (it *materializeCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
 }
 func (it *materializeCloseErrorIterator) Close() error {
-	if it.closed { return nil }
-	it.closed=true
+	if it.closed {
+		return nil
+	}
+	it.closed = true
 	return it.closeErr
 }
 
@@ -737,8 +982,12 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 	listType := semantic.Type{Kind: semantic.TypeList, Item: &listItemType}
 	nested := Value{kind: KindList, listGenerator: &listGeneratorData{}}
 	nested.listGenerator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
-		if index > 0 { return Value{}, false, nil }
-		if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		if err := ctx.consumeBytes(64); err != nil {
+			return Value{}, false, err
+		}
 		return NumberFromInt64(1), true, nil
 	}
 	row := mustRecord(t, RecordField{Name: "items", Value: nested})
@@ -747,10 +996,14 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 	}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 	ctx := NewEvaluationContextWithLimits(nil, 10, 8)
 	if _, ok, err := iterator.Next(ctx); !errors.Is(err, ErrEvaluationByteLimit) || ok {
@@ -765,19 +1018,21 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 
 	// The source has already yielded this row. Retrying the same iterator with
 	// a larger per-evaluation budget must normalize and publish the retained
-	// row exactly once, charging only the successful evaluation.
-	rowContext := NewEvaluationContextWithLimits(nil, 10, 128)
+	// row exactly once. The successful evaluation retains the constructor's
+	// schema lookup (64), schema snapshot (198), row slot (24), normalized row
+	// (88), and the 64-byte nested list item charge: 438 bytes, plus the row
+	// consumed by the nested list type check and the published outer row.
+	rowContext := NewEvaluationContextWithLimits(nil, 10, 1024)
 	if _, ok, err := iterator.Next(rowContext); err != nil || !ok {
 		t.Fatalf("retry with sufficient budget: ok=%t err=%v", ok, err)
 	}
-	if rowContext.BytesConsumed() != 64 {
-		t.Fatalf("retry consumed %d bytes, want 64", rowContext.BytesConsumed())
+	if rowContext.BytesConsumed() != 438 {
+		t.Fatalf("retry consumed %d bytes, want 438", rowContext.BytesConsumed())
 	}
-	if rowContext.RowsConsumed() != 1 {
-		t.Fatalf("successful retry consumed %d rows, want 1", rowContext.RowsConsumed())
+	if rowContext.RowsConsumed() != 2 {
+		t.Fatalf("successful retry consumed %d rows, want nested item plus published row", rowContext.RowsConsumed())
 	}
 }
-
 
 func TestValidatingIteratorCancellationDuringNormalizationDoesNotChargeRow(t *testing.T) {
 	itemType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
@@ -823,8 +1078,8 @@ func TestValidatingIteratorCancellationDuringNormalizationDoesNotChargeRow(t *te
 	if _, ok, nextErr := iterator.Next(retry); nextErr != nil || !ok {
 		t.Fatalf("retry after cancelled normalization = (ok=%t, err=%v), want retained row", ok, nextErr)
 	}
-	if got := retry.RowsConsumed(); got != 1 {
-		t.Fatalf("successful retry consumed %d rows, want 1", got)
+	if got := retry.RowsConsumed(); got != 2 {
+		t.Fatalf("successful retry consumed %d rows, want nested list item plus published row", got)
 	}
 }
 
@@ -832,8 +1087,8 @@ func TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry(t *t
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(91)})
 	upstream := &validatingRetryIterator{row: row}
 	iterator := &validatingTableIterator{
-		inner: upstream,
-		columns: []TableColumn{{Name: "id"}},
+		inner:         upstream,
+		columns:       []TableColumn{{Name: "id"}},
 		normalizeRows: true,
 	}
 
@@ -886,7 +1141,9 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 			opens++
 			return inner, nil
 		})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		state := &tableRecordsListState{table: table}
 		cancelled, cancel := context.WithCancel(context.Background())
 		cancel()
@@ -894,11 +1151,19 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 		if ok || !errors.Is(err, sourceErr) || !errors.Is(err, closeErr) {
 			t.Fatalf("next = (ok=%t, err=%v), want source and close errors", ok, err)
 		}
-		if !state.closed { t.Fatal("adapter must become terminal after close failure") }
+		if !state.closed {
+			t.Fatal("adapter must become terminal after close failure")
+		}
 		_, ok, err = state.next(NewEvaluationContext(), 0)
-		if ok || err != nil { t.Fatalf("next after terminal failure = (ok=%t, err=%v)", ok, err) }
-		if opens != 1 { t.Fatalf("source opened %d times after terminal close failure, want 1", opens) }
-		if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
+		if ok || err != nil {
+			t.Fatalf("next after terminal failure = (ok=%t, err=%v)", ok, err)
+		}
+		if opens != 1 {
+			t.Fatalf("source opened %d times after terminal close failure, want 1", opens)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("source close calls = %d, want 1", inner.closeCalls)
+		}
 	})
 
 	t.Run("end of stream close failure is surfaced", func(t *testing.T) {
@@ -906,14 +1171,24 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 		table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 			return inner, nil
 		})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		state := &tableRecordsListState{table: table}
 		_, ok, err := state.next(NewEvaluationContext(), 0)
-		if ok || !errors.Is(err, closeErr) { t.Fatalf("EOF = (ok=%t, err=%v), want close error", ok, err) }
-		if !state.closed { t.Fatal("adapter must become terminal after EOF close failure") }
+		if ok || !errors.Is(err, closeErr) {
+			t.Fatalf("EOF = (ok=%t, err=%v), want close error", ok, err)
+		}
+		if !state.closed {
+			t.Fatal("adapter must become terminal after EOF close failure")
+		}
 		_, ok, err = state.next(NewEvaluationContext(), 0)
-		if ok || err != nil { t.Fatalf("next after terminal EOF = (ok=%t, err=%v)", ok, err) }
-		if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
+		if ok || err != nil {
+			t.Fatalf("next after terminal EOF = (ok=%t, err=%v)", ok, err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("source close calls = %d, want 1", inner.closeCalls)
+		}
 	})
 
 }
@@ -926,30 +1201,45 @@ func TestTableIteratorRetainsRowWhenSharedBudgetIsExhausted(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	firstContext := NewEvaluationContextWithRowLimit(context.Background(), 1)
 	first, ok, err := iterator.Next(firstContext)
-	if err != nil || !ok { t.Fatalf("first Next: ok=%v err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%v err=%v", ok, err)
+	}
 	id, _ := first.Field("id")
-	if id.String() != "1" { t.Fatalf("first row id=%s, want 1", id) }
+	if id.String() != "1" {
+		t.Fatalf("first row id=%s, want 1", id)
+	}
 
 	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("budget-limited Next: ok=%v err=%v, want row limit", ok, err)
 	}
-	if firstContext.RowsConsumed() != 1 { t.Fatalf("first context consumed %d rows, want 1", firstContext.RowsConsumed()) }
+	if firstContext.RowsConsumed() != 1 {
+		t.Fatalf("first context consumed %d rows, want 1", firstContext.RowsConsumed())
+	}
 
 	retryContext := NewEvaluationContextWithRowLimit(context.Background(), 1)
 	second, ok, err := iterator.Next(retryContext)
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%v err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%v err=%v", ok, err)
+	}
 	id, _ = second.Field("id")
-	if id.String() != "2" { t.Fatalf("retried row id=%s, want 2 (must not skip pending row)", id) }
-	if retryContext.RowsConsumed() != 1 { t.Fatalf("retry context consumed %d rows, want 1", retryContext.RowsConsumed()) }
+	if id.String() != "2" {
+		t.Fatalf("retried row id=%s, want 2 (must not skip pending row)", id)
+	}
+	if retryContext.RowsConsumed() != 1 {
+		t.Fatalf("retry context consumed %d rows, want 1", retryContext.RowsConsumed())
+	}
 }
-
 
 func TestTableIterateClosesPartiallyInitializedIteratorOnFactoryError(t *testing.T) {
 	factoryErr := errors.New("iterator initialization failed")
@@ -987,7 +1277,6 @@ func TestTableIterateFactoryErrorWithoutPartialIterator(t *testing.T) {
 	}
 }
 
-
 func TestFusedFilterProjectRetainsRowAcrossTransientPredicateFailure(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
 	source := &lifecycleTestIterator{rows: []Value{row}}
@@ -1000,7 +1289,7 @@ func TestFusedFilterProjectRetainsRowAcrossTransientPredicateFailure(t *testing.
 
 	calls := 0
 	predicate := FunctionValue(&NativeFunction{
-		Name: "RetryOnce",
+		Name:       "RetryOnce",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			calls++
@@ -1043,7 +1332,6 @@ func TestFusedFilterProjectRetainsRowAcrossTransientPredicateFailure(t *testing.
 	}
 }
 
-
 func TestFusedProjectionResumesAfterTransientFieldFailure(t *testing.T) {
 	for _, mode := range []string{"project-filter", "filter-project"} {
 		t.Run(mode, func(t *testing.T) {
@@ -1077,20 +1365,23 @@ func TestFusedProjectionResumesAfterTransientFieldFailure(t *testing.T) {
 					names: []string{"first", "second"},
 				}
 			}
-			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-				t.Fatalf("first Next = (ok=%t, err=%v), want transient field error", ok, err)
-			}
 			projected, ok, err := iterator.Next(NewEvaluationContext())
 			if err != nil || !ok {
-				t.Fatalf("retry Next = (ok=%t, err=%v), want projected row", ok, err)
+				t.Fatalf("first Next = (ok=%t, err=%v), want projected row", ok, err)
 			}
-			first, found := projected.Field("first")
-			if !found || first.String() != "1" {
-				t.Fatalf("first projected field = %v, want 1", first)
+			if firstCalls != 0 || secondCalls != 0 {
+				t.Fatalf("projection eagerly forced lazy fields: first=%d second=%d", firstCalls, secondCalls)
 			}
-			second, found := projected.Field("second")
-			if !found || second.String() != "2" {
-				t.Fatalf("second projected field = %v, want 2", second)
+			first, found, fieldErr := projected.FieldWithContext("first", NewEvaluationContext())
+			if fieldErr != nil || !found || first.String() != "1" {
+				t.Fatalf("first projected field = (%v, %v, %v), want 1", first, found, fieldErr)
+			}
+			if _, found, fieldErr := projected.FieldWithContext("second", NewEvaluationContext()); !found || !errors.Is(fieldErr, ErrEvaluationByteLimit) {
+				t.Fatalf("second projected field failure = (found=%t, err=%v), want transient field error", found, fieldErr)
+			}
+			second, found, fieldErr := projected.FieldWithContext("second", NewEvaluationContext())
+			if fieldErr != nil || !found || second.String() != "2" {
+				t.Fatalf("second projected field retry = (%v, %v, %v), want 2", second, found, fieldErr)
 			}
 			if firstCalls != 1 {
 				t.Fatalf("first field evaluated %d times, want 1", firstCalls)
@@ -1108,40 +1399,41 @@ func TestFusedProjectionResumesAfterTransientFieldFailure(t *testing.T) {
 	}
 }
 
-
 func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 	row := func(id int64, label string) Value {
 		return mustRecord(t,
-			RecordField{Name:"id", Value:NumberFromInt64(id)},
-			RecordField{Name:"label", Value:TextValue(label)},
+			RecordField{Name: "id", Value: NumberFromInt64(id)},
+			RecordField{Name: "label", Value: TextValue(label)},
 		)
 	}
 	originalRows := []Value{row(1, "one"), row(2, "two")}
 	originalSnapshots := []string{originalRows[0].String(), originalRows[1].String()}
 	tests := []struct {
-		name string
+		name  string
 		build func(*Table) (*Table, error)
 	}{
 		{
-			name:"select rows",
-			build:func(source *Table) (*Table, error) {
+			name: "select rows",
+			build: func(source *Table) (*Table, error) {
 				predicate := FunctionValue(&NativeFunction{
-					Name:"KeepAllRows",
-					Parameters:[]NativeParameter{{Name:"row"}},
-					Implementation:func([]Value) (Value, error) { return LogicalValue(true), nil },
+					Name:           "KeepAllRows",
+					Parameters:     []NativeParameter{{Name: "row"}},
+					Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 				})
 				return source.SelectRowsLazy(predicate)
 			},
 		},
 		{
-			name:"add column",
-			build:func(source *Table) (*Table, error) {
+			name: "add column",
+			build: func(source *Table) (*Table, error) {
 				generator := FunctionValue(&NativeFunction{
-					Name:"CopyID",
-					Parameters:[]NativeParameter{{Name:"row"}},
-					Implementation:func(args []Value) (Value, error) {
+					Name:       "CopyID",
+					Parameters: []NativeParameter{{Name: "row"}},
+					Implementation: func(args []Value) (Value, error) {
 						value, found := args[0].Field("id")
-						if !found { return Value{}, errors.New("missing id") }
+						if !found {
+							return Value{}, errors.New("missing id")
+						}
 						return value, nil
 					},
 				})
@@ -1149,48 +1441,58 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 			},
 		},
 		{
-			name:"transform columns",
-			build:func(source *Table) (*Table, error) {
+			name: "transform columns",
+			build: func(source *Table) (*Table, error) {
 				identity := FunctionValue(&NativeFunction{
-					Name:"Identity",
-					Parameters:[]NativeParameter{{Name:"value"}},
-					Implementation:func(args []Value) (Value, error) { return args[0], nil },
+					Name:           "Identity",
+					Parameters:     []NativeParameter{{Name: "value"}},
+					Implementation: func(args []Value) (Value, error) { return args[0], nil },
 				})
-				return source.TransformColumnsLazy([]TableColumnTransform{{Column:"label", Function:identity}}, NullValue())
+				return source.TransformColumnsLazy([]TableColumnTransform{{Column: "label", Function: identity}}, NullValue())
 			},
 		},
 		{
-			name:"distinct",
-			build:func(source *Table) (*Table, error) { return source.DistinctLazy() },
+			name:  "distinct",
+			build: func(source *Table) (*Table, error) { return source.DistinctLazy() },
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			opened := make([]*lifecycleTestIterator, 0, 2)
 			source, err := NewLazyTable(
-				[]TableColumn{{Name:"id"}, {Name:"label"}},
+				[]TableColumn{{Name: "id"}, {Name: "label"}},
 				func() (TableRowIterator, error) {
-					iterator := &lifecycleTestIterator{rows:append([]Value(nil), originalRows...)}
+					iterator := &lifecycleTestIterator{rows: append([]Value(nil), originalRows...)}
 					opened = append(opened, iterator)
 					return iterator, nil
 				},
 			)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			pipeline, err := test.build(source)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			first, err := pipeline.Iterate()
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			if _, ok, err := first.Next(NewEvaluationContext()); err != nil || !ok {
 				t.Fatalf("first traversal Next: ok=%v err=%v", ok, err)
 			}
-			if err := first.Close(); err != nil { t.Fatalf("early Close: %v", err) }
+			if err := first.Close(); err != nil {
+				t.Fatalf("early Close: %v", err)
+			}
 			if len(opened) != 1 || opened[0].closeCalls != 1 {
 				t.Fatalf("early traversal lifecycle: opened=%d closeCalls=%v", len(opened), closeCounts(opened))
 			}
 
 			materialized, err := pipeline.Materialize(NewEvaluationContext(), 0)
-			if err != nil { t.Fatalf("second traversal: %v", err) }
+			if err != nil {
+				t.Fatalf("second traversal: %v", err)
+			}
 			if materialized.RowCount() != 2 {
 				t.Fatalf("second traversal rows=%d, want 2", materialized.RowCount())
 			}
@@ -1214,21 +1516,27 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 
 func TestLazyOperatorPropagatesUpstreamCloseFailure(t *testing.T) {
 	closeErr := errors.New("upstream close failed")
-	row := mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})
-	inner := &lifecycleTestIterator{rows:[]Value{row}, closeErr:closeErr}
-	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	inner := &lifecycleTestIterator{rows: []Value{row}, closeErr: closeErr}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return inner, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	predicate := FunctionValue(&NativeFunction{
-		Name:"KeepRow",
-		Parameters:[]NativeParameter{{Name:"row"}},
-		Implementation:func([]Value) (Value, error) { return LogicalValue(true), nil },
+		Name:           "KeepRow",
+		Parameters:     []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := source.SelectRowsLazy(predicate)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := filtered.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
 		t.Fatalf("first Next: ok=%v err=%v", ok, err)
 	}
@@ -1239,7 +1547,6 @@ func TestLazyOperatorPropagatesUpstreamCloseFailure(t *testing.T) {
 		t.Fatalf("upstream close calls=%d, want exactly once", inner.closeCalls)
 	}
 }
-
 
 // TestLazyTableLifecycleMatrixExtended covers blocking and streaming
 // adapters that were not part of the initial row-transform lifecycle matrix.
@@ -1252,16 +1559,17 @@ func TestLazyTableLifecycleMatrixExtended(t *testing.T) {
 	}
 	originalRows := []Value{row(1, "one"), row(2, "two")}
 	tests := []struct {
-		name string
-		build func(*Table) (*Table, error)
+		name          string
+		openOnIterate bool
+		build         func(*Table) (*Table, error)
 	}{
-		{name: "slice window", build: func(source *Table) (*Table, error) { return source.SliceRowsLazy(0, 2) }},
-		{name: "remove rows", build: func(source *Table) (*Table, error) { return source.RemoveRowsLazy(0, 0) }},
-		{name: "reverse rows", build: func(source *Table) (*Table, error) { return source.ReverseRowsLazy() }},
-		{name: "local streaming group", build: func(source *Table) (*Table, error) {
+		{name: "slice window", openOnIterate: true, build: func(source *Table) (*Table, error) { return source.SliceRowsLazy(0, 2) }},
+		{name: "remove rows", openOnIterate: true, build: func(source *Table) (*Table, error) { return source.RemoveRowsLazy(0, 0) }},
+		{name: "reverse rows", openOnIterate: true, build: func(source *Table) (*Table, error) { return source.ReverseRowsLazy() }},
+		{name: "local streaming group", openOnIterate: true, build: func(source *Table) (*Table, error) {
 			return source.GroupLocalStreaming([]string{"label"}, nil)
 		}},
-		{name: "deferred global group", build: func(source *Table) (*Table, error) {
+		{name: "deferred global group", openOnIterate: false, build: func(source *Table) (*Table, error) {
 			return source.GroupLazy([]string{"label"}, nil, GroupKindGlobal)
 		}},
 	}
@@ -1276,26 +1584,43 @@ func TestLazyTableLifecycleMatrixExtended(t *testing.T) {
 					return iterator, nil
 				},
 			)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			pipeline, err := test.build(source)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			if len(opened) != 0 {
 				t.Fatalf("pipeline construction opened source %d times", len(opened))
 			}
 			first, err := pipeline.Iterate()
-			if err != nil { t.Fatal(err) }
-			if len(opened) != 1 {
-				t.Fatalf("first Iterate opened source %d times, want 1", len(opened))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantOpened := 0
+			if test.openOnIterate {
+				wantOpened = 1
+			}
+			if len(opened) != wantOpened {
+				t.Fatalf("first Iterate opened source %d times, want %d", len(opened), wantOpened)
 			}
 			if _, ok, err := first.Next(NewEvaluationContext()); err != nil || !ok {
 				t.Fatalf("first traversal Next: ok=%v err=%v", ok, err)
 			}
-			if err := first.Close(); err != nil { t.Fatalf("early Close: %v", err) }
+			if len(opened) != 1 {
+				t.Fatalf("first traversal Next opened source %d times, want 1", len(opened))
+			}
+			if err := first.Close(); err != nil {
+				t.Fatalf("early Close: %v", err)
+			}
 			if opened[0].closeCalls != 1 {
 				t.Fatalf("early traversal source close calls=%d, want 1", opened[0].closeCalls)
 			}
 			result, err := pipeline.Materialize(NewEvaluationContext(), 0)
-			if err != nil { t.Fatalf("second traversal: %v", err) }
+			if err != nil {
+				t.Fatalf("second traversal: %v", err)
+			}
 			if result.RowCount() != 2 {
 				t.Fatalf("second traversal rows=%d, want 2", result.RowCount())
 			}
@@ -1316,7 +1641,7 @@ func TestLazyTableLifecycleMatrixExtended(t *testing.T) {
 func TestBlockingLazyOperatorsSurfaceSourceCloseFailure(t *testing.T) {
 	closeErr := errors.New("blocking source close failed")
 	tests := []struct {
-		name string
+		name  string
 		build func(*Table) (*Table, error)
 	}{
 		{name: "reverse", build: func(source *Table) (*Table, error) { return source.ReverseRowsLazy() }},
@@ -1331,11 +1656,17 @@ func TestBlockingLazyOperatorsSurfaceSourceCloseFailure(t *testing.T) {
 			source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 				return inner, nil
 			})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			pipeline, err := test.build(source)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			iterator, err := pipeline.Iterate()
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			_, _, nextErr := iterator.Next(NewEvaluationContext())
 			if !errors.Is(nextErr, closeErr) {
 				t.Fatalf("blocking Next error=%v, want source close failure", nextErr)
@@ -1351,10 +1682,9 @@ func TestBlockingLazyOperatorsSurfaceSourceCloseFailure(t *testing.T) {
 	}
 }
 
-
 type terminalFailureTableIterator struct {
-	nextErr error
-	closeErr error
+	nextErr    error
+	closeErr   error
 	closeCalls int
 }
 
@@ -1372,18 +1702,18 @@ func (it *terminalFailureTableIterator) tableIteratorCleanupPending() bool { ret
 func TestNestedLazyIteratorCleanupOnEOFAndReadError(t *testing.T) {
 	wrap := func(inner TableRowIterator) TableRowIterator {
 		first := &transformTableIterator{
-			inner: inner,
-			label: "nested transform 1",
+			inner:     inner,
+			label:     "nested transform 1",
 			transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
 		}
 		second := &transformTableIterator{
-			inner: first,
-			label: "nested transform 2",
+			inner:     first,
+			label:     "nested transform 2",
 			transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
 		}
 		return &transformTableIterator{
-			inner: second,
-			label: "nested transform 3",
+			inner:     second,
+			label:     "nested transform 3",
 			transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
 		}
 	}
@@ -1420,26 +1750,39 @@ func TestNestedLazyIteratorCleanupOnEOFAndReadError(t *testing.T) {
 	})
 }
 
-func TestValidatingIteratorCancellationClosesAndJoinsErrors(t *testing.T) {
+func TestValidatingIteratorCancellationRetainsRowAndExplicitCloseJoinsErrors(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	closeErr := errors.New("cancelled source cleanup failed")
 	inner := &lifecycleTestIterator{
-		rows: []Value{row},
-		closeErr: closeErr,
+		rows:      []Value{row},
+		closeErr:  closeErr,
 		afterNext: cancel,
 	}
 	iterator := &validatingTableIterator{inner: inner, columns: []TableColumn{{Name: "id"}}}
 	eval := NewEvaluationContextWithContext(ctx)
 
-	if _, ok, err := iterator.Next(eval); err != nil || !ok {
-		t.Fatalf("first Next: ok=%v err=%v, want one row before cancellation", ok, err)
+	if _, ok, err := iterator.Next(eval); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next: ok=%v err=%v, want cancellation after source acquisition", ok, err)
+	}
+	if inner.nextCalls != 1 || inner.closeCalls != 0 {
+		t.Fatalf("after cancellation source Next/Close=%d/%d, want 1/0", inner.nextCalls, inner.closeCalls)
+	}
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%v err=%v, want retained row", ok, err)
+	}
+	id, found := got.Field("id")
+	if !found || id.String() != "1" {
+		t.Fatalf("retry row id=%v found=%t, want 1", id, found)
+	}
+	if inner.nextCalls != 1 {
+		t.Fatalf("source Next calls after retry=%d, want 1", inner.nextCalls)
 	}
 	for attempt := 1; attempt <= 2; attempt++ {
-		_, ok, err := iterator.Next(eval)
-		if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
-			t.Fatalf("cancelled Next %d: ok=%v err=%v, want cancellation and cleanup causes", attempt, ok, err)
+		if err := iterator.Close(); !errors.Is(err, closeErr) {
+			t.Fatalf("Close attempt %d: %v, want cleanup cause", attempt, err)
 		}
 	}
 	if inner.closeCalls != 1 {
@@ -1470,12 +1813,15 @@ func TestValidatingIteratorCachesJoinedTerminalAndCloseErrors(t *testing.T) {
 	}
 }
 
-
 func TestValidatingIteratorCachesValidationAndCloseErrors(t *testing.T) {
 	invalidRow := mustRecord(t, RecordField{Name: "other", Value: NumberFromInt64(1)})
 	closeErr := errors.New("validation source close failed")
 	inner := &lifecycleTestIterator{rows: []Value{invalidRow}, closeErr: closeErr}
-	iterator := &validatingTableIterator{inner: inner, columns: []TableColumn{{Name: "id"}}}
+	iterator := &validatingTableIterator{
+		inner:         inner,
+		columns:       []TableColumn{{Name: "id"}},
+		normalizeRows: true,
+	}
 
 	var firstErr error
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -1494,14 +1840,13 @@ func TestValidatingIteratorCachesValidationAndCloseErrors(t *testing.T) {
 	}
 }
 
-
 // resultTableIterator deliberately exercises the invalid-but-defensive
 // iterator case where Next reports both a value and an error.
 type resultTableIterator struct {
-	row Value
-	ok bool
-	nextErr error
-	closeErr error
+	row        Value
+	ok         bool
+	nextErr    error
+	closeErr   error
 	closeCalls int
 }
 
@@ -1522,12 +1867,18 @@ func TestValidatingIteratorLifecycleProtocolMatrix(t *testing.T) {
 	t.Run("close before first Next", func(t *testing.T) {
 		inner := &lifecycleTestIterator{rows: []Value{row}}
 		iterator := &validatingTableIterator{inner: inner, columns: columns}
-		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
 		if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
 			t.Fatalf("Next after Close: ok=%v err=%v, want clean closed state", ok, err)
 		}
-		if err := iterator.Close(); err != nil { t.Fatal(err) }
-		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("Close calls=%d, want 1", inner.closeCalls)
+		}
 	})
 
 	t.Run("repeated EOF", func(t *testing.T) {
@@ -1538,8 +1889,12 @@ func TestValidatingIteratorLifecycleProtocolMatrix(t *testing.T) {
 				t.Fatalf("EOF attempt %d: ok=%v err=%v", i+1, ok, err)
 			}
 		}
-		if err := iterator.Close(); err != nil { t.Fatal(err) }
-		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("Close calls=%d, want 1", inner.closeCalls)
+		}
 	})
 
 	t.Run("EOF close error is replayed", func(t *testing.T) {
@@ -1551,20 +1906,30 @@ func TestValidatingIteratorLifecycleProtocolMatrix(t *testing.T) {
 				t.Fatalf("EOF attempt %d: ok=%v err=%v, want close error", i+1, ok, err)
 			}
 		}
-		if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close=%v, want close error", err) }
-		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+		if err := iterator.Close(); !errors.Is(err, closeErr) {
+			t.Fatalf("Close=%v, want close error", err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("Close calls=%d, want 1", inner.closeCalls)
+		}
 	})
 
 	t.Run("explicit close error is stable", func(t *testing.T) {
 		closeErr := errors.New("early cleanup failed")
 		inner := &lifecycleTestIterator{rows: []Value{row}, closeErr: closeErr}
 		iterator := &validatingTableIterator{inner: inner, columns: columns}
-		if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close=%v, want close error", err) }
+		if err := iterator.Close(); !errors.Is(err, closeErr) {
+			t.Fatalf("Close=%v, want close error", err)
+		}
 		if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
 			t.Fatalf("Next after failed Close: ok=%v err=%v", ok, err)
 		}
-		if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("repeated Close=%v, want same close error", err) }
-		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+		if err := iterator.Close(); !errors.Is(err, closeErr) {
+			t.Fatalf("repeated Close=%v, want same close error", err)
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("Close calls=%d, want 1", inner.closeCalls)
+		}
 	})
 
 	t.Run("error never yields a row", func(t *testing.T) {
@@ -1575,7 +1940,9 @@ func TestValidatingIteratorLifecycleProtocolMatrix(t *testing.T) {
 		if ok || value.kind != 0 || !errors.Is(err, sourceErr) {
 			t.Fatalf("Next: value=%v ok=%v err=%v; an errored read must not expose a row", value, ok, err)
 		}
-		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+		if inner.closeCalls != 1 {
+			t.Fatalf("Close calls=%d, want 1", inner.closeCalls)
+		}
 	})
 }
 
@@ -1584,7 +1951,7 @@ func TestFilterTableIteratorRetainsRowAfterTransientPredicateFailure(t *testing.
 	source := &lifecycleTestIterator{rows: []Value{row}}
 	calls := 0
 	predicate := FunctionValue(&NativeFunction{
-		Name: "RetryFilter",
+		Name:       "RetryFilter",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			calls++
@@ -1628,8 +1995,8 @@ func TestFilterTableIteratorCloseReleasesPendingRow(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	source := &lifecycleTestIterator{rows: []Value{row}}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "AlwaysRetry",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "AlwaysRetry",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) { return Value{}, ErrEvaluationByteLimit },
 	})
 	iterator := &filterTableIterator{inner: source, predicate: predicate}
@@ -1650,13 +2017,14 @@ func TestFilterTableIteratorCloseReleasesPendingRow(t *testing.T) {
 	}
 }
 
-
 func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 87)
 	if _, err := table.Materialize(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
@@ -1668,7 +2036,9 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 88)
 	materialized, err := table.Materialize(allowed, 0)
-	if err != nil { t.Fatalf("Materialize with exact 88-byte budget: %v", err) }
+	if err != nil {
+		t.Fatalf("Materialize with exact 88-byte budget: %v", err)
+	}
 	if materialized.RowCount() != 1 {
 		t.Fatalf("materialized rows = %d, want 1", materialized.RowCount())
 	}
@@ -1681,24 +2051,30 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	}
 }
 
-
 func TestCountRowsDoesNotDuplicateEOFCloseError(t *testing.T) {
 	closeErr := errors.New("count rows source close failed")
 	inner := &lifecycleTestIterator{closeErr: closeErr}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return inner, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	count, err := table.CountRows(NewEvaluationContext())
-	if count != 0 { t.Fatalf("CountRows = %d, want 0", count) }
-	if !errors.Is(err, closeErr) { t.Fatalf("CountRows error = %v, want close error", err) }
+	if count != 0 {
+		t.Fatalf("CountRows = %d, want 0", count)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("CountRows error = %v, want close error", err)
+	}
 	if err.Error() != closeErr.Error() {
 		t.Fatalf("CountRows error = %q, want single close error %q", err, closeErr)
 	}
-	if inner.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls) }
+	if inner.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls)
+	}
 }
-
 
 func TestCountRowsCancellationJoinsSourceCloseError(t *testing.T) {
 	closeErr := errors.New("cancelled count source close failed")
@@ -1706,17 +2082,26 @@ func TestCountRowsCancellationJoinsSourceCloseError(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return inner, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	hostContext, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = table.CountRows(NewEvaluationContextWithContext(hostContext))
-	if !errors.Is(err, context.Canceled) { t.Fatalf("CountRows error = %v, want cancellation", err) }
-	if !errors.Is(err, closeErr) { t.Fatalf("CountRows error = %v, want source cleanup error", err) }
-	if inner.nextCalls != 0 { t.Fatalf("source Next calls = %d, want 0 after pre-cancellation", inner.nextCalls) }
-	if inner.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls) }
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("CountRows error = %v, want cancellation", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("CountRows error = %v, want source cleanup error", err)
+	}
+	if inner.nextCalls != 0 {
+		t.Fatalf("source Next calls = %d, want 0 after pre-cancellation", inner.nextCalls)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls)
+	}
 }
-
 
 func TestDistinctIteratorClosesSourceAtEOFAndReplaysCloseError(t *testing.T) {
 	closeErr := errors.New("distinct source close failed")
@@ -1742,14 +2127,13 @@ func TestDistinctIteratorClosesSourceAtEOFAndReplaysCloseError(t *testing.T) {
 	}
 }
 
-
 func TestFusedFilterRetainsPredicateCursorAfterTransientFailure(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(23)})
 	source := &lifecycleTestIterator{rows: []Value{row}}
 	firstCalls := 0
 	secondCalls := 0
 	first := FunctionValue(&NativeFunction{
-		Name: "FirstPredicate",
+		Name:       "FirstPredicate",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			firstCalls++
@@ -1757,7 +2141,7 @@ func TestFusedFilterRetainsPredicateCursorAfterTransientFailure(t *testing.T) {
 		},
 	})
 	second := FunctionValue(&NativeFunction{
-		Name: "SecondPredicate",
+		Name:       "SecondPredicate",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			secondCalls++
@@ -1768,9 +2152,9 @@ func TestFusedFilterRetainsPredicateCursorAfterTransientFailure(t *testing.T) {
 		},
 	})
 	iterator := &fusedFilterTableIterator{
-		inner: source,
+		inner:      source,
 		predicates: []Value{first, second},
-		indexes: []int{0, 0},
+		indexes:    []int{0, 0},
 	}
 
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
@@ -1810,17 +2194,16 @@ func TestFusedFilterRetainsPredicateCursorAfterTransientFailure(t *testing.T) {
 	}
 }
 
-
 func TestTableIteratorCloseReleasesOwnedExecutionState(t *testing.T) {
 	predicate := FunctionValue(&NativeFunction{
-		Name: "RetainedPredicate",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "RetainedPredicate",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	transform := func(row Value, _ *EvaluationContext) (Value, error) { return row, nil }
 	factories := []struct {
-		name string
-		make func(TableRowIterator) TableRowIterator
+		name  string
+		make  func(TableRowIterator) TableRowIterator
 		check func(TableRowIterator) bool
 	}{
 		{
@@ -1907,19 +2290,18 @@ func TestTableIteratorCloseReleasesOwnedExecutionState(t *testing.T) {
 	}
 }
 
-
 func TestFusedFilterClosePreservesDeferredNodeTiming(t *testing.T) {
 	stats := newTableExecutionStats()
 	source := &lifecycleTestIterator{}
 	iterator := &fusedFilterTableIterator{
 		inner: source,
 		predicates: []Value{FunctionValue(&NativeFunction{
-			Name: "NeverCalled",
-			Parameters: []NativeParameter{{Name: "row"}},
+			Name:           "NeverCalled",
+			Parameters:     []NativeParameter{{Name: "row"}},
 			Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 		})},
 		indexes: []int{0},
-		stats: stats,
+		stats:   stats,
 		nodeIDs: map[string]string{"Filter": "filter-node"},
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
@@ -1929,14 +2311,16 @@ func TestFusedFilterClosePreservesDeferredNodeTiming(t *testing.T) {
 	if snapshot.Nodes["filter-node"].ElapsedNanoseconds == 0 {
 		t.Fatalf("deferred Filter timing was not attributed to its node after EOF Close: %+v", snapshot.Nodes)
 	}
-	if iterator.nodeIDs["Filter"] != "filter-node" {
-		t.Fatal("Close cleared node routing needed by deferred timing")
+	if iterator.nodeIDs != nil || iterator.stats != nil {
+		t.Fatal("Close retained node routing or diagnostics after attributing deferred timing")
 	}
 	if iterator.predicates != nil || iterator.indexes != nil {
 		t.Fatal("Close retained predicate execution state")
 	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want 1", source.closeCalls)
+	}
 }
-
 
 func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
 	rows := []Value{
@@ -1947,7 +2331,7 @@ func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
 	}
 	makePredicates := func(log *[][]string) []Value {
 		first := FunctionValue(&NativeFunction{
-			Name: "KeepEven",
+			Name:       "KeepEven",
 			Parameters: []NativeParameter{{Name: "row"}},
 			Implementation: func(args []Value) (Value, error) {
 				id, _ := args[0].Field("id")
@@ -1956,7 +2340,7 @@ func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
 			},
 		})
 		second := FunctionValue(&NativeFunction{
-			Name: "KeepFour",
+			Name:       "KeepFour",
 			Parameters: []NativeParameter{{Name: "row"}},
 			Implementation: func(args []Value) (Value, error) {
 				id, _ := args[0].Field("id")
@@ -1971,8 +2355,12 @@ func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
 		var ids []string
 		for {
 			row, ok, err := iterator.Next(NewEvaluationContext())
-			if err != nil { return ids, err }
-			if !ok { return ids, nil }
+			if err != nil {
+				return ids, err
+			}
+			if !ok {
+				return ids, nil
+			}
 			id, _ := row.Field("id")
 			ids = append(ids, id.String())
 		}
@@ -1980,14 +2368,14 @@ func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
 	var nestedLog, fusedLog [][]string
 	nestedPredicates := makePredicates(&nestedLog)
 	nested := TableRowIterator(&filterTableIterator{
-		inner: &filterTableIterator{inner: &sliceTableIterator{rows: rows}, predicate: nestedPredicates[0]},
+		inner:     &filterTableIterator{inner: &sliceTableIterator{rows: rows}, predicate: nestedPredicates[0]},
 		predicate: nestedPredicates[1],
 	})
 	fusedPredicates := makePredicates(&fusedLog)
 	fused := TableRowIterator(&fusedFilterTableIterator{
-		inner: &sliceTableIterator{rows: rows},
+		inner:      &sliceTableIterator{rows: rows},
 		predicates: fusedPredicates,
-		indexes: []int{0, 0},
+		indexes:    []int{0, 0},
 	})
 	nestedRows, nestedErr := collect(nested)
 	fusedRows, fusedErr := collect(fused)
@@ -2010,7 +2398,6 @@ func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
 	}
 }
 
-
 func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "unused", Value: TextValue("a")}),
@@ -2020,15 +2407,19 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 	makeProjection := func(log *[]string) func(Value, *EvaluationContext) (Value, error) {
 		return func(row Value, context *EvaluationContext) (Value, error) {
 			id, found, err := row.FieldWithContext("id", context)
-			if err != nil { return Value{}, err }
-			if !found { return Value{}, errors.New("missing id") }
+			if err != nil {
+				return Value{}, err
+			}
+			if !found {
+				return Value{}, errors.New("missing id")
+			}
 			*log = append(*log, id.String())
 			return RecordValue(RecordField{Name: "id", Value: id})
 		}
 	}
 	makePredicate := func(log *[]string) Value {
 		return FunctionValue(&NativeFunction{
-			Name: "KeepNonFirst",
+			Name:       "KeepNonFirst",
 			Parameters: []NativeParameter{{Name: "row"}},
 			Implementation: func(args []Value) (Value, error) {
 				id, _ := args[0].Field("id")
@@ -2042,8 +2433,12 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 		var result []string
 		for {
 			row, ok, err := iterator.Next(NewEvaluationContext())
-			if err != nil { return result, err }
-			if !ok { return result, nil }
+			if err != nil {
+				return result, err
+			}
+			if !ok {
+				return result, nil
+			}
 			id, _ := row.Field("id")
 			result = append(result, id.String())
 		}
@@ -2052,7 +2447,7 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 	t.Run("project then filter", func(t *testing.T) {
 		var baselineProjection, fusedProjection, baselinePredicate, fusedPredicate []string
 		baseline := TableRowIterator(&filterTableIterator{
-			inner: &transformTableIterator{inner: &sliceTableIterator{rows: rows}, transform: makeProjection(&baselineProjection), label: "test projection"},
+			inner:     &transformTableIterator{inner: &sliceTableIterator{rows: rows}, transform: makeProjection(&baselineProjection), label: "test projection"},
 			predicate: makePredicate(&baselinePredicate),
 		})
 		fused := TableRowIterator(&projectFilterTableIterator{
@@ -2070,7 +2465,9 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 		if strings.Join(baselinePredicate, ",") != strings.Join(fusedPredicate, ",") {
 			t.Fatalf("predicate side effects differ: baseline=%v fused=%v", baselinePredicate, fusedPredicate)
 		}
-		if got := strings.Join(fusedRows, ","); got != "2,3" { t.Fatalf("output = %q, want 2,3", got) }
+		if got := strings.Join(fusedRows, ","); got != "2,3" {
+			t.Fatalf("output = %q, want 2,3", got)
+		}
 	})
 
 	t.Run("filter then project", func(t *testing.T) {
@@ -2079,8 +2476,12 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 			inner: &filterTableIterator{inner: &sliceTableIterator{rows: rows}, predicate: makePredicate(&baselineProjection)},
 			transform: func(row Value, context *EvaluationContext) (Value, error) {
 				id, found, err := row.FieldWithContext("id", context)
-				if err != nil { return Value{}, err }
-				if !found { return Value{}, errors.New("missing id") }
+				if err != nil {
+					return Value{}, err
+				}
+				if !found {
+					return Value{}, errors.New("missing id")
+				}
 				return RecordValue(RecordField{Name: "id", Value: id})
 			},
 			label: "test projection",
@@ -2097,18 +2498,19 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 		if strings.Join(baselineProjection, ",") != strings.Join(fusedPredicate, ",") {
 			t.Fatalf("predicate side effects differ: baseline=%v fused=%v", baselineProjection, fusedPredicate)
 		}
-		if got := strings.Join(fusedRows, ","); got != "2,3" { t.Fatalf("output = %q, want 2,3", got) }
+		if got := strings.Join(fusedRows, ","); got != "2,3" {
+			t.Fatalf("output = %q, want 2,3", got)
+		}
 	})
 }
-
 
 func TestFilterIteratorCloseDetachesSourceAndReplaysCloseError(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	closeErr := errors.New("underlying close failed")
 	source := &countingTableIterator{rows: []Value{row}, closeErr: closeErr}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "RetainedPredicate",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "RetainedPredicate",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	iterator := &filterTableIterator{inner: source, predicate: predicate}
@@ -2134,8 +2536,8 @@ func TestValidatingIteratorCloseDetachesSourceAndSchema(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	source := &countingTableIterator{rows: []Value{row}}
 	iterator := &validatingTableIterator{
-		inner: source,
-		columns: []TableColumn{{Name: "id", TypeName: "number"}},
+		inner:         source,
+		columns:       []TableColumn{{Name: "id", TypeName: "number"}},
 		normalizeRows: true,
 	}
 	if err := iterator.Close(); err != nil {
@@ -2177,13 +2579,12 @@ func TestTransformIteratorCloseDetachesSourceAndCallback(t *testing.T) {
 	}
 }
 
-
 func TestEarlyCloseErrorIsReturnedBySubsequentNext(t *testing.T) {
 	closeErr := errors.New("early close failed")
 	source := &countingTableIterator{closeErr: closeErr}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "Predicate",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "Predicate",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filter := &filterTableIterator{inner: source, predicate: predicate}
@@ -2202,9 +2603,9 @@ func TestTransformEarlyCloseErrorIsReturnedBySubsequentNext(t *testing.T) {
 	closeErr := errors.New("transform source close failed")
 	source := &countingTableIterator{closeErr: closeErr}
 	iterator := &transformTableIterator{
-		inner: source,
+		inner:     source,
 		transform: func(row Value, context *EvaluationContext) (Value, error) { return row, nil },
-		label: "test transform",
+		label:     "test transform",
 	}
 	if err := iterator.Close(); !errors.Is(err, closeErr) {
 		t.Fatalf("Close error=%v, want source close error", err)
@@ -2217,14 +2618,13 @@ func TestTransformEarlyCloseErrorIsReturnedBySubsequentNext(t *testing.T) {
 	}
 }
 
-
 func TestNestedIteratorWrappersPreserveCloseErrorAndCloseSourceOnce(t *testing.T) {
 	closeErr := errors.New("nested source close failed")
 	source := &lifecycleTestIterator{closeErr: closeErr}
 	inner := &transformTableIterator{
-		inner: source,
+		inner:     source,
 		transform: func(row Value, context *EvaluationContext) (Value, error) { return row, nil },
-		label: "inner transform",
+		label:     "inner transform",
 	}
 	outer := &filterTableIterator{inner: inner}
 
@@ -2248,68 +2648,97 @@ func TestNestedIteratorWrappersPreserveCloseErrorAndCloseSourceOnce(t *testing.T
 	}
 }
 
-
 type panicCallbackTableIterator struct {
-	nextCalls int
+	nextCalls  int
 	closeCalls int
-	panicNext bool
+	panicNext  bool
 	panicClose bool
 }
+
 func (it *panicCallbackTableIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
-	if it.panicNext { panic("source next exploded") }
+	if it.panicNext {
+		panic("source next exploded")
+	}
 	return Value{}, false, nil
 }
 func (it *panicCallbackTableIterator) Close() error {
 	it.closeCalls++
-	if it.panicClose { panic("source close exploded") }
+	if it.panicClose {
+		panic("source close exploded")
+	}
 	return nil
 }
 
 func (it *panicCallbackTableIterator) tableIteratorCleanupPending() bool { return false }
 
 func TestLazyTableIteratorNextPanicIsReturnedAsErrorAndClosed(t *testing.T) {
-	sourceIterator := &panicCallbackTableIterator{panicNext:true}
+	sourceIterator := &panicCallbackTableIterator{panicNext: true}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return sourceIterator, nil })
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, ok, nextErr := iterator.Next(NewEvaluationContext())
-	if ok { t.Fatal("Next returned a row after source panic") }
+	if ok {
+		t.Fatal("Next returned a row after source panic")
+	}
 	if nextErr == nil || !strings.Contains(nextErr.Error(), "table iterator Next panicked: source next exploded") {
 		t.Fatalf("Next error=%v, want recovered source panic", nextErr)
 	}
-	if sourceIterator.nextCalls != 1 { t.Fatalf("source Next calls=%d, want 1", sourceIterator.nextCalls) }
-	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls) }
-	if closeErr := iterator.Close(); closeErr != nil { t.Fatalf("repeated Close error=%v, want nil", closeErr) }
-	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls after repeated close=%d, want 1", sourceIterator.closeCalls) }
+	if sourceIterator.nextCalls != 1 {
+		t.Fatalf("source Next calls=%d, want 1", sourceIterator.nextCalls)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls)
+	}
+	if closeErr := iterator.Close(); closeErr == nil || !strings.Contains(closeErr.Error(), "table iterator Next panicked: source next exploded") {
+		t.Fatalf("repeated Close error=%v, want stable terminal panic diagnostic", closeErr)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls after repeated close=%d, want 1", sourceIterator.closeCalls)
+	}
 }
 
 func TestLazyTableIteratorClosePanicIsReturnedAndNotRetried(t *testing.T) {
-	sourceIterator := &panicCallbackTableIterator{panicClose:true}
+	sourceIterator := &panicCallbackTableIterator{panicClose: true}
 	table, err := NewLazyTable(nil, func() (TableRowIterator, error) { return sourceIterator, nil })
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	closeErr := iterator.Close()
 	if closeErr == nil || !strings.Contains(closeErr.Error(), "table iterator Close panicked: source close exploded") {
 		t.Fatalf("Close error=%v, want recovered source close panic", closeErr)
 	}
-	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls) }
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls)
+	}
 	if repeated := iterator.Close(); repeated == nil || !strings.Contains(repeated.Error(), "table iterator Close panicked: source close exploded") {
 		t.Fatalf("repeated Close error=%v, want cached panic error", repeated)
 	}
-	if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls after repeated close=%d, want 1", sourceIterator.closeCalls) }
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls after repeated close=%d, want 1", sourceIterator.closeCalls)
+	}
 }
 
-
 func TestLazyTableIteratorFactoryPanicReturnsError(t *testing.T) {
-	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		panic("factory initialization exploded")
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if iterator != nil { t.Fatal("Iterate returned an iterator after factory panic") }
+	if iterator != nil {
+		t.Fatal("Iterate returned an iterator after factory panic")
+	}
 	if err == nil || !strings.Contains(err.Error(), "table iterator factory panicked: factory initialization exploded") {
 		t.Fatalf("Iterate error=%v, want recovered factory panic", err)
 	}
@@ -2317,34 +2746,48 @@ func TestLazyTableIteratorFactoryPanicReturnsError(t *testing.T) {
 
 func TestLazyTableFactoryErrorClosesPartialIteratorAndContainsClosePanic(t *testing.T) {
 	factoryErr := errors.New("factory initialization failed")
-	partial := &panicCallbackTableIterator{panicClose:true}
-	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+	partial := &panicCallbackTableIterator{panicClose: true}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return partial, factoryErr
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if iterator != nil { t.Fatal("Iterate returned an iterator after factory error") }
-	if !errors.Is(err, factoryErr) { t.Fatalf("Iterate error=%v, want original factory error", err) }
+	if iterator != nil {
+		t.Fatal("Iterate returned an iterator after factory error")
+	}
+	if !errors.Is(err, factoryErr) {
+		t.Fatalf("Iterate error=%v, want original factory error", err)
+	}
 	if !strings.Contains(err.Error(), "table iterator Close panicked: source close exploded") {
 		t.Fatalf("Iterate error=%v, want partial iterator cleanup panic", err)
 	}
-	if partial.closeCalls != 1 { t.Fatalf("partial iterator Close calls=%d, want 1", partial.closeCalls) }
+	if partial.closeCalls != 1 {
+		t.Fatalf("partial iterator Close calls=%d, want 1", partial.closeCalls)
+	}
 }
 
-
 func TestTableRecordsListStateContainsIteratorClosePanic(t *testing.T) {
-	source := &panicCallbackTableIterator{panicClose:true}
-	state := &tableRecordsListState{iterator:source}
+	source := &panicCallbackTableIterator{panicClose: true}
+	state := &tableRecordsListState{iterator: source}
 	err := state.closeIterator()
 	if err == nil || !strings.Contains(err.Error(), "table iterator Close panicked: source close exploded") {
 		t.Fatalf("closeIterator error=%v, want recovered close panic", err)
 	}
-	if state.iterator != nil { t.Fatal("state retained iterator after close panic") }
-	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
-	if repeated := state.closeIterator(); repeated != nil { t.Fatalf("repeated closeIterator error=%v, want nil", repeated) }
-	if source.closeCalls != 1 { t.Fatalf("source Close calls after repeat=%d, want 1", source.closeCalls) }
+	if state.iterator != nil {
+		t.Fatal("state retained iterator after close panic")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
+	if repeated := state.closeIterator(); repeated != nil {
+		t.Fatalf("repeated closeIterator error=%v, want nil", repeated)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after repeat=%d, want 1", source.closeCalls)
+	}
 }
-
 
 func TestLazyTableTraversalsOwnIndependentIteratorLifecycles(t *testing.T) {
 	rows := []Value{
@@ -2357,37 +2800,62 @@ func TestLazyTableTraversalsOwnIndependentIteratorLifecycles(t *testing.T) {
 		sources = append(sources, source)
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	first, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	second, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
-	if len(sources) != 2 { t.Fatalf("factory calls=%d, want 2", len(sources)) }
-	if sources[0] == sources[1] { t.Fatal("factory reused mutable iterator instance") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sources) != 2 {
+		t.Fatalf("factory calls=%d, want 2", len(sources))
+	}
+	if sources[0] == sources[1] {
+		t.Fatal("factory reused mutable iterator instance")
+	}
 
 	for index, iterator := range []TableRowIterator{first, second} {
 		row, ok, nextErr := iterator.Next(NewEvaluationContext())
-		if nextErr != nil || !ok { t.Fatalf("iterator %d first Next: ok=%v err=%v", index, ok, nextErr) }
+		if nextErr != nil || !ok {
+			t.Fatalf("iterator %d first Next: ok=%v err=%v", index, ok, nextErr)
+		}
 		id, found := row.Field("id")
-		if !found || id.String() != "1" { t.Fatalf("iterator %d first row id=%v found=%v", index, id, found) }
+		if !found || id.String() != "1" {
+			t.Fatalf("iterator %d first row id=%v found=%v", index, id, found)
+		}
 	}
 
-	if err := first.Close(); err != nil { t.Fatal(err) }
-	if sources[0].closeCalls != 1 { t.Fatalf("first source Close calls=%d, want 1", sources[0].closeCalls) }
-	if sources[1].closeCalls != 0 { t.Fatalf("closing first traversal closed second source %d times", sources[1].closeCalls) }
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if sources[0].closeCalls != 1 {
+		t.Fatalf("first source Close calls=%d, want 1", sources[0].closeCalls)
+	}
+	if sources[1].closeCalls != 0 {
+		t.Fatalf("closing first traversal closed second source %d times", sources[1].closeCalls)
+	}
 
 	row, ok, nextErr := second.Next(NewEvaluationContext())
-	if nextErr != nil || !ok { t.Fatalf("second traversal after first Close: ok=%v err=%v", ok, nextErr) }
+	if nextErr != nil || !ok {
+		t.Fatalf("second traversal after first Close: ok=%v err=%v", ok, nextErr)
+	}
 	id, found := row.Field("id")
-	if !found || id.String() != "2" { t.Fatalf("second traversal second row id=%v found=%v", id, found) }
+	if !found || id.String() != "2" {
+		t.Fatalf("second traversal second row id=%v found=%v", id, found)
+	}
 
-	if err := second.Close(); err != nil { t.Fatal(err) }
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if sources[0].closeCalls != 1 || sources[1].closeCalls != 1 {
 		t.Fatalf("source close calls=(%d,%d), want (1,1)", sources[0].closeCalls, sources[1].closeCalls)
 	}
 }
-
 
 func TestNestedLazyFactoriesCanOpenIndependentTraversalsConcurrently(t *testing.T) {
 	rows := []Value{
@@ -2401,24 +2869,30 @@ func TestNestedLazyFactoriesCanOpenIndependentTraversalsConcurrently(t *testing.
 		factoryMu.Unlock()
 		return &sliceTableIterator{rows: append([]Value(nil), rows...)}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	keep := FunctionValue(&NativeFunction{
-		Name: "KeepAll",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "KeepAll",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := source.SelectRowsLazy(keep)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	identity := FunctionValue(&NativeFunction{
-		Name: "Identity",
-		Parameters: []NativeParameter{{Name: "value"}},
+		Name:           "Identity",
+		Parameters:     []NativeParameter{{Name: "value"}},
 		Implementation: func(args []Value) (Value, error) { return args[0], nil },
 	})
 	transformed, err := filtered.TransformColumnsLazy([]TableColumnTransform{{
 		Column: "id", Function: identity, TypeName: "number",
 	}}, NullValue())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	const workers = 8
 	var wg sync.WaitGroup
@@ -2428,40 +2902,62 @@ func TestNestedLazyFactoriesCanOpenIndependentTraversalsConcurrently(t *testing.
 		go func() {
 			defer wg.Done()
 			iterator, openErr := transformed.Iterate()
-			if openErr != nil { errs <- openErr; return }
+			if openErr != nil {
+				errs <- openErr
+				return
+			}
 			row, ok, nextErr := iterator.Next(NewEvaluationContext())
 			closeErr := iterator.Close()
-			if nextErr != nil { errs <- nextErr; return }
-			if closeErr != nil { errs <- closeErr; return }
-			if !ok { errs <- errors.New("concurrent traversal returned no row"); return }
+			if nextErr != nil {
+				errs <- nextErr
+				return
+			}
+			if closeErr != nil {
+				errs <- closeErr
+				return
+			}
+			if !ok {
+				errs <- errors.New("concurrent traversal returned no row")
+				return
+			}
 			id, found := row.Field("id")
-			if !found || id.String() != "11" { errs <- errors.New("concurrent traversal returned incorrect row") }
+			if !found || id.String() != "11" {
+				errs <- errors.New("concurrent traversal returned incorrect row")
+			}
 		}()
 	}
 	wg.Wait()
 	close(errs)
-	for err := range errs { t.Error(err) }
+	for err := range errs {
+		t.Error(err)
+	}
 	factoryMu.Lock()
 	gotCalls := factoryCalls
 	factoryMu.Unlock()
-	if gotCalls != workers { t.Fatalf("source factory calls=%d, want %d", gotCalls, workers) }
+	if gotCalls != workers {
+		t.Fatalf("source factory calls=%d, want %d", gotCalls, workers)
+	}
 }
-
 
 func TestTableCountRowsContainsIteratorClosePanic(t *testing.T) {
 	source := &panicCallbackTableIterator{panicClose: true}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	count, countErr := table.CountRows(NewEvaluationContext())
-	if count != 0 { t.Fatalf("CountRows count=%d, want 0", count) }
+	if count != 0 {
+		t.Fatalf("CountRows count=%d, want 0", count)
+	}
 	if countErr == nil || !strings.Contains(countErr.Error(), "table iterator Close panicked: source close exploded") {
 		t.Fatalf("CountRows error=%v, want recovered Close panic", countErr)
 	}
-	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
 }
-
 
 func TestValidatingIteratorCancellationCanRetryWithFreshContext(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(21)})
@@ -2469,21 +2965,35 @@ func TestValidatingIteratorCancellationCanRetryWithFreshContext(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(cancelled)); ok || !errors.Is(nextErr, context.Canceled) {
 		t.Fatalf("cancelled Next: ok=%t err=%v", ok, nextErr)
 	}
-	if source.nextCalls != 0 { t.Fatalf("source Next calls after pre-cancel=%d, want 0", source.nextCalls) }
+	if source.nextCalls != 0 {
+		t.Fatalf("source Next calls after pre-cancel=%d, want 0", source.nextCalls)
+	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
 	id, _ := got.Field("id")
-	if id.String() != "21" { t.Fatalf("retry row id=%s, want 21", id) }
-	if source.nextCalls != 1 { t.Fatalf("source Next calls=%d, want exactly 1", source.nextCalls) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if id.String() != "21" {
+		t.Fatalf("retry row id=%s, want 21", id)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls=%d, want exactly 1", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestValidatingIteratorRowBudgetFailureRetainsFetchedRowForRetry(t *testing.T) {
@@ -2492,30 +3002,47 @@ func TestValidatingIteratorRowBudgetFailureRetainsFetchedRowForRetry(t *testing.
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	exhausted := NewEvaluationContextWithRowLimit(context.Background(), 1)
-	if err := exhausted.consumeRows(1); err != nil { t.Fatal(err) }
+	if err := exhausted.consumeRows(1); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, nextErr := iterator.Next(exhausted); ok || !errors.Is(nextErr, ErrEvaluationRowLimit) {
 		t.Fatalf("budget-limited Next: ok=%t err=%v", ok, nextErr)
 	}
-	if source.nextCalls != 1 { t.Fatalf("source Next calls after budget failure=%d, want 1", source.nextCalls) }
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after budget failure=%d, want 1", source.nextCalls)
+	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
 	id, _ := got.Field("id")
-	if id.String() != "34" { t.Fatalf("retry row id=%s, want 34", id) }
-	if source.nextCalls != 1 { t.Fatalf("source Next calls after retry=%d, want still 1 (no row loss or duplicate read)", source.nextCalls) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if id.String() != "34" {
+		t.Fatalf("retry row id=%s, want 34", id)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after retry=%d, want still 1 (no row loss or duplicate read)", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestFusedFilterCancellationAfterCallbackDoesNotRepeatPredicate(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(51)})
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	firstCalls, secondCalls := 0, 0
@@ -2529,21 +3056,37 @@ func TestFusedFilterCancellationAfterCallbackDoesNotRepeatPredicate(t *testing.T
 		return LogicalValue(true), nil
 	}})
 	filtered, err := source.SelectRowsLazy(first)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	filtered, err = filtered.SelectRowsLazy(second)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := filtered.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(nextErr, context.Canceled) {
 		t.Fatalf("cancelled Next: ok=%t err=%v", ok, nextErr)
 	}
-	if firstCalls != 1 || secondCalls != 0 { t.Fatalf("callback calls after cancellation=(%d,%d), want (1,0)", firstCalls, secondCalls) }
+	if firstCalls != 1 || secondCalls != 0 {
+		t.Fatalf("callback calls after cancellation=(%d,%d), want (1,0)", firstCalls, secondCalls)
+	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
-	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("callback calls after retry=(%d,%d), want (1,1)", firstCalls, secondCalls) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("callback calls after retry=(%d,%d), want (1,1)", firstCalls, secondCalls)
+	}
 	id, _ := got.Field("id")
-	if id.String() != "51" { t.Fatalf("retry row id=%s, want 51", id) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if id.String() != "51" {
+		t.Fatalf("retry row id=%s, want 51", id)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTransformCancellationAfterCallbackDoesNotRepeatTransform(t *testing.T) {
@@ -2551,7 +3094,9 @@ func TestTransformCancellationAfterCallbackDoesNotRepeatTransform(t *testing.T) 
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	calls := 0
@@ -2561,21 +3106,34 @@ func TestTransformCancellationAfterCallbackDoesNotRepeatTransform(t *testing.T) 
 		return NumberFromInt64(126), nil
 	}})
 	transformed, err := source.TransformColumnsLazy([]TableColumnTransform{{Column: "id", Function: transform, TypeName: "number"}}, NullValue())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := transformed.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(nextErr, context.Canceled) {
 		t.Fatalf("cancelled Next: ok=%t err=%v", ok, nextErr)
 	}
-	if calls != 1 { t.Fatalf("transform calls after cancellation=%d, want 1", calls) }
+	if calls != 1 {
+		t.Fatalf("transform calls after cancellation=%d, want 1", calls)
+	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
-	if calls != 1 { t.Fatalf("transform calls after retry=%d, want still 1", calls) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("transform calls after retry=%d, want still 1", calls)
+	}
 	value, _ := got.Field("id")
-	if value.String() != "126" { t.Fatalf("transformed value=%s, want 126", value) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if value.String() != "126" {
+		t.Fatalf("transformed value=%s, want 126", value)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *testing.T) {
 	row := mustRecord(t,
@@ -2587,7 +3145,7 @@ func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *test
 	defer cancel()
 	calls := 0
 	predicate := FunctionValue(&NativeFunction{
-		Name: "CancelAfterProjectedPredicate",
+		Name:       "CancelAfterProjectedPredicate",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) {
 			calls++
@@ -2599,25 +3157,38 @@ func TestProjectFilterCancellationAfterPredicateRetainsProjectedDecision(t *test
 		},
 	})
 	iterator := &projectFilterTableIterator{
-		inner: source,
-		names: []string{"label", "id"},
+		inner:      source,
+		names:      []string{"label", "id"},
 		predicates: []Value{predicate},
-		indexes: []int{0},
+		indexes:    []int{0},
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled Next: ok=%t err=%v", ok, err)
 	}
-	if calls != 1 { t.Fatalf("predicate calls after cancellation=%d, want 1", calls) }
+	if calls != 1 {
+		t.Fatalf("predicate calls after cancellation=%d, want 1", calls)
+	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
-	if calls != 1 { t.Fatalf("predicate calls after retry=%d, want still 1", calls) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("predicate calls after retry=%d, want still 1", calls)
+	}
 	label, found := got.Field("label")
-	if !found || label.String() != `"kept"` { t.Fatalf("projected label=%v, want kept", label) }
-	if source.index != 1 { t.Fatalf("source advanced=%d, want 1", source.index) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+	if !found || label.String() != `"kept"` {
+		t.Fatalf("projected label=%v, want kept", label)
+	}
+	if source.index != 1 {
+		t.Fatalf("source advanced=%d, want 1", source.index)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
 }
-
 
 func TestProjectFilterCancellationAfterRejectedPredicateDoesNotRepeatDecision(t *testing.T) {
 	rows := []Value{
@@ -2635,7 +3206,7 @@ func TestProjectFilterCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 	defer cancel()
 	var calls []string
 	predicate := FunctionValue(&NativeFunction{
-		Name: "CancelAfterProjectedReject",
+		Name:       "CancelAfterProjectedReject",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) {
 			id, found := args[0].Field("id")
@@ -2651,10 +3222,10 @@ func TestProjectFilterCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 		},
 	})
 	iterator := &projectFilterTableIterator{
-		inner: source,
-		names: []string{"id", "label"},
+		inner:      source,
+		names:      []string{"id", "label"},
 		predicates: []Value{predicate},
-		indexes: []int{0},
+		indexes:    []int{0},
 	}
 	defer iterator.Close()
 
@@ -2702,12 +3273,14 @@ func TestDistinctComparerCancellationAfterDecisionDoesNotRepeatComparison(t *tes
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	comparisons := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CancelAfterEqual",
+		Name:       "CancelAfterEqual",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func([]Value) (Value, error) {
 			comparisons++
@@ -2716,24 +3289,37 @@ func TestDistinctComparerCancellationAfterDecisionDoesNotRepeatComparison(t *tes
 		},
 	})
 	distinct, err := source.DistinctLazyWithComparer(comparer)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := distinct.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	first, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first distinct row: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first distinct row: ok=%t err=%v", ok, err)
+	}
 	id, _ := first.Field("id")
-	if id.String() != "1" { t.Fatalf("first distinct id=%s, want 1", id) }
+	if id.String() != "1" {
+		t.Fatalf("first distinct id=%s, want 1", id)
+	}
 	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(nextErr, context.Canceled) {
 		t.Fatalf("cancelled duplicate comparison: ok=%t err=%v", ok, nextErr)
 	}
-	if comparisons != 1 { t.Fatalf("comparer calls after cancellation=%d, want 1", comparisons) }
+	if comparisons != 1 {
+		t.Fatalf("comparer calls after cancellation=%d, want 1", comparisons)
+	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("retry duplicate decision: ok=%t err=%v, want duplicate skipped and EOF", ok, err)
 	}
-	if comparisons != 1 { t.Fatalf("comparer calls after retry=%d, want still 1", comparisons) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if comparisons != 1 {
+		t.Fatalf("comparer calls after retry=%d, want still 1", comparisons)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestFilterProjectCancellationAfterRejectedPredicateDoesNotRepeatDecision(t *testing.T) {
 	rows := []Value{
@@ -2751,7 +3337,7 @@ func TestFilterProjectCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 	defer cancel()
 	calls := 0
 	predicate := FunctionValue(&NativeFunction{
-		Name: "CancelAfterReject",
+		Name:       "CancelAfterReject",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) {
 			calls++
@@ -2767,10 +3353,10 @@ func TestFilterProjectCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 		},
 	})
 	iterator := &filterProjectTableIterator{
-		inner: source,
+		inner:      source,
 		predicates: []Value{predicate},
-		indexes: []int{0},
-		names: []string{"label"},
+		indexes:    []int{0},
+		names:      []string{"label"},
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled Next: ok=%t err=%v", ok, err)
@@ -2796,7 +3382,6 @@ func TestFilterProjectCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
 	}
 }
-
 
 func TestDistinctReservationTransfersCompleteBalanceBetweenContexts(t *testing.T) {
 	firstContext := NewEvaluationContext()
@@ -2860,7 +3445,6 @@ func TestDistinctReservationTransfersCompleteBalanceBetweenContexts(t *testing.T
 		t.Fatalf("reservation bytes after repeated releaseState=%d, want 0", got)
 	}
 }
-
 
 func TestDistinctReservationTransferFailurePreservesOldOwner(t *testing.T) {
 	const retainedBytes int64 = 256
@@ -2931,7 +3515,6 @@ func TestDistinctReservationTransferFailurePreservesOldOwner(t *testing.T) {
 		}
 	})
 }
-
 
 func TestDistinctIteratorPreservesRetainedIndexWhenContextTransferFails(t *testing.T) {
 	rows := []Value{
@@ -3006,7 +3589,6 @@ func TestDistinctIteratorPreservesRetainedIndexWhenContextTransferFails(t *testi
 	}
 }
 
-
 func TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
@@ -3016,7 +3598,7 @@ func TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry(t *testing.
 	source := &lifecycleTestIterator{rows: rows}
 	comparisons := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CompareFallbackIDs",
+		Name:       "CompareFallbackIDs",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func(args []Value) (Value, error) {
 			comparisons++
@@ -3103,7 +3685,6 @@ func TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry(t *testing.
 	}
 }
 
-
 func TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
@@ -3115,7 +3696,7 @@ func TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer(t *testi
 	defer cancel()
 	comparisons := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CancelAfterFallbackEquality",
+		Name:       "CancelAfterFallbackEquality",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func(args []Value) (Value, error) {
 			comparisons++
@@ -3189,7 +3770,6 @@ func TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer(t *testi
 	}
 }
 
-
 func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTransfer(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "ignored", Value: TextValue("a")}),
@@ -3201,7 +3781,7 @@ func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTra
 	defer cancel()
 	comparisons := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CancelProjectedDuplicate",
+		Name:       "CancelProjectedDuplicate",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func(args []Value) (Value, error) {
 			comparisons++
@@ -3218,8 +3798,8 @@ func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTra
 		},
 	})
 	iterator := &projectDistinctTableIterator{
-		inner: source,
-		names: []string{"id"},
+		inner:    source,
+		names:    []string{"id"},
 		distinct: distinctTableIterator{comparer: comparer},
 	}
 
@@ -3287,7 +3867,6 @@ func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTra
 	}
 }
 
-
 func TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransfer(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(0)}, RecordField{Name: "label", Value: TextValue("reject")}),
@@ -3298,7 +3877,7 @@ func TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransf
 	source := &lifecycleTestIterator{rows: rows}
 	filterCalls := 0
 	predicate := FunctionValue(&NativeFunction{
-		Name: "KeepPositiveID",
+		Name:       "KeepPositiveID",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) {
 			filterCalls++
@@ -3310,16 +3889,16 @@ func TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransf
 		},
 	})
 	filterProject := &filterProjectTableIterator{
-		inner: source,
+		inner:      source,
 		predicates: []Value{predicate},
-		indexes: []int{0},
-		names: []string{"id", "label"},
+		indexes:    []int{0},
+		names:      []string{"id", "label"},
 	}
 	cancelContext, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	comparisons := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "CancelPipelineDuplicate",
+		Name:       "CancelPipelineDuplicate",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func(args []Value) (Value, error) {
 			comparisons++
@@ -3336,8 +3915,8 @@ func TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransf
 		},
 	})
 	pipeline := &projectDistinctTableIterator{
-		inner: filterProject,
-		names: []string{"id"},
+		inner:    filterProject,
+		names:    []string{"id"},
 		distinct: distinctTableIterator{comparer: comparer},
 	}
 
@@ -3409,7 +3988,6 @@ func TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransf
 	}
 }
 
-
 func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(0)}, RecordField{Name: "label", Value: TextValue("reject")}),
@@ -3421,12 +3999,14 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	stats := newTableExecutionStats()
 	filterCalls := 0
 	predicate := FunctionValue(&NativeFunction{
-		Name: "TransferFailureKeepPositive",
+		Name:       "TransferFailureKeepPositive",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) {
 			filterCalls++
 			id, found := args[0].Field("id")
-			if !found { return Value{}, errors.New("filter row missing id") }
+			if !found {
+				return Value{}, errors.New("filter row missing id")
+			}
 			return LogicalValue(id.String() != "0"), nil
 		},
 	})
@@ -3438,13 +4018,15 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	defer cancel()
 	comparisons := 0
 	comparer := FunctionValue(&NativeFunction{
-		Name: "TransferFailureComparer",
+		Name:       "TransferFailureComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func(args []Value) (Value, error) {
 			comparisons++
 			left, leftOK := args[0].Field("id")
 			right, rightOK := args[1].Field("id")
-			if !leftOK || !rightOK { return Value{}, errors.New("comparer row missing id") }
+			if !leftOK || !rightOK {
+				return Value{}, errors.New("comparer row missing id")
+			}
 			if comparisons == 1 {
 				cancel()
 				return LogicalValue(left.String() == right.String()), nil
@@ -3457,10 +4039,16 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 		distinct: distinctTableIterator{comparer: comparer, stats: stats},
 	}
 	first, ok, err := pipeline.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
-	if id, _ := first.Field("id"); id.String() != "1" { t.Fatalf("first id=%s, want 1", id) }
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	if id, _ := first.Field("id"); id.String() != "1" {
+		t.Fatalf("first id=%s, want 1", id)
+	}
 	oldReservation := pipeline.distinct.resourceReservation
-	if oldReservation == nil || oldReservation.Bytes() <= 0 { t.Fatal("missing retained fallback reservation") }
+	if oldReservation == nil || oldReservation.Bytes() <= 0 {
+		t.Fatal("missing retained fallback reservation")
+	}
 
 	if _, ok, err := pipeline.Next(NewEvaluationContextWithContext(cancelContext)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled duplicate: ok=%t err=%v", ok, err)
@@ -3505,8 +4093,12 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 
 	retryContext := NewEvaluationContext()
 	last, ok, err := pipeline.Next(retryContext)
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
-	if id, _ := last.Field("id"); id.String() != "2" { t.Fatalf("retry id=%s, want 2", id) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
+	if id, _ := last.Field("id"); id.String() != "2" {
+		t.Fatalf("retry id=%s, want 2", id)
+	}
 	if filterCalls != 4 || comparisons != 2 || source.index != 4 {
 		t.Fatalf("retry work counts: filter=%d comparer=%d source=%d, want 4, 2, 4", filterCalls, comparisons, source.index)
 	}
@@ -3514,7 +4106,9 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 		pipeline.distinct.resourceReservation.Context() != retryContext {
 		t.Fatal("successful retry did not atomically transfer retained reservation")
 	}
-	if _, ok, err := pipeline.Next(retryContext); err != nil || ok { t.Fatalf("EOF: ok=%t err=%v", ok, err) }
+	if _, ok, err := pipeline.Next(retryContext); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v", ok, err)
+	}
 	finalStats := stats.Snapshot()
 	filterStats, projectStats := finalStats.Operators["Filter"], finalStats.Operators["Project"]
 	if filterStats.RowsIn != 4 || filterStats.RowsRejected != 1 || filterStats.PredicateEvaluations != 4 {
@@ -3526,10 +4120,13 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	if pipeline.distinct.resourceReservation != nil || pipeline.distinct.fallback != nil {
 		t.Fatal("EOF retained Distinct resources")
 	}
-	if err := pipeline.Close(); err != nil { t.Fatalf("Close: %v", err) }
-	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+	if err := pipeline.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
 }
-
 
 func TestProjectDistinctResumesPartialProjectionAcrossContextSwitch(t *testing.T) {
 	firstCalls, secondCalls := 0, 0
@@ -3568,11 +4165,17 @@ func TestProjectDistinctResumesPartialProjectionAcrossContextSwitch(t *testing.T
 
 	retryContext := NewEvaluationContext()
 	got, ok, err := iterator.Next(retryContext)
-	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v", ok, err)
+	}
 	first, found := got.Field("first")
-	if !found || first.String() != "7" { t.Fatalf("first field=%v found=%t, want 7", first, found) }
+	if !found || first.String() != "7" {
+		t.Fatalf("first field=%v found=%t, want 7", first, found)
+	}
 	second, found := got.Field("second")
-	if !found || second.String() != "9" { t.Fatalf("second field=%v found=%t, want 9", second, found) }
+	if !found || second.String() != "9" {
+		t.Fatalf("second field=%v found=%t, want 9", second, found)
+	}
 	if firstCalls != 1 || secondCalls != 2 {
 		t.Fatalf("field evaluations first=%d second=%d, want 1 and 2", firstCalls, secondCalls)
 	}
@@ -3580,12 +4183,19 @@ func TestProjectDistinctResumesPartialProjectionAcrossContextSwitch(t *testing.T
 		iterator.distinct.resourceReservation.Context() != retryContext {
 		t.Fatal("pending projection reservation was not transferred to retry context")
 	}
-	if source.index != 1 { t.Fatalf("source advanced=%d, want 1", source.index) }
-	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
-	if iterator.distinct.resourceReservation != nil { t.Fatal("Close retained projection/distinct reservation") }
-	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+	if source.index != 1 {
+		t.Fatalf("source advanced=%d, want 1", source.index)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.distinct.resourceReservation != nil {
+		t.Fatal("Close retained projection/distinct reservation")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
 }
-
 
 func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *testing.T) {
 	rows := []Value{
@@ -3597,7 +4207,7 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 	filterCalls, comparisons := 0, 0
 	var cancelFilter, cancelDistinct context.CancelFunc
 	filterPredicate := FunctionValue(&NativeFunction{
-		Name: "RepeatedCancellationKeep",
+		Name:       "RepeatedCancellationKeep",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			filterCalls++
@@ -3612,13 +4222,15 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 		names: []string{"id"},
 	}
 	comparer := FunctionValue(&NativeFunction{
-		Name: "RepeatedCancellationComparer",
+		Name:       "RepeatedCancellationComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func(args []Value) (Value, error) {
 			comparisons++
 			left, leftOK := args[0].Field("id")
 			right, rightOK := args[1].Field("id")
-			if !leftOK || !rightOK { return Value{}, errors.New("comparer row missing id") }
+			if !leftOK || !rightOK {
+				return Value{}, errors.New("comparer row missing id")
+			}
 			if comparisons == 1 && cancelDistinct != nil {
 				cancelDistinct()
 			}
@@ -3631,8 +4243,12 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 	}
 
 	first, ok, err := pipeline.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
-	if id, _ := first.Field("id"); id.String() != "1" { t.Fatalf("first id=%s, want 1", id) }
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	if id, _ := first.Field("id"); id.String() != "1" {
+		t.Fatalf("first id=%s, want 1", id)
+	}
 	if filterCalls != 1 || source.index != 1 {
 		t.Fatalf("initial progress: filter=%d source=%d, want 1 and 1", filterCalls, source.index)
 	}
@@ -3676,8 +4292,12 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 
 	retry := NewEvaluationContext()
 	last, ok, err := pipeline.Next(retry)
-	if err != nil || !ok { t.Fatalf("final retry: ok=%t err=%v", ok, err) }
-	if id, _ := last.Field("id"); id.String() != "2" { t.Fatalf("final id=%s, want 2", id) }
+	if err != nil || !ok {
+		t.Fatalf("final retry: ok=%t err=%v", ok, err)
+	}
+	if id, _ := last.Field("id"); id.String() != "2" {
+		t.Fatalf("final id=%s, want 2", id)
+	}
 	if filterCalls != 3 || comparisons != 2 || source.index != 3 {
 		t.Fatalf("final progress: filter=%d comparer=%d source=%d, want 3, 2, 3",
 			filterCalls, comparisons, source.index)
@@ -3689,11 +4309,16 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 	if _, ok, err := pipeline.Next(retry); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v", ok, err)
 	}
-	if pipeline.distinct.resourceReservation != nil { t.Fatal("EOF retained Distinct reservation") }
-	if err := pipeline.Close(); err != nil { t.Fatalf("Close: %v", err) }
-	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+	if pipeline.distinct.resourceReservation != nil {
+		t.Fatal("EOF retained Distinct reservation")
+	}
+	if err := pipeline.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+	}
 }
-
 
 func TestSelectColumnsWithContextKeepsLazyInputLazy(t *testing.T) {
 	row := mustRecord(t,
@@ -3706,14 +4331,18 @@ func TestSelectColumnsWithContextKeepsLazyInputLazy(t *testing.T) {
 		factoryCalls++
 		return sourceIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source.columnLineage = []ColumnLineage{
 		{OutputName: "id", SourceName: "source_id", SourcePath: []string{"record", "id"}},
 		{OutputName: "label", SourceName: "source_label", SourcePath: []string{"record", "label"}},
 	}
 
 	projected, err := source.SelectColumnsWithContext(NewEvaluationContext(), []string{"label"})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if projected.iteratorFactory == nil {
 		t.Fatal("SelectColumnsWithContext materialized lazy input")
 	}
@@ -3732,15 +4361,24 @@ func TestSelectColumnsWithContextKeepsLazyInputLazy(t *testing.T) {
 	}
 
 	iterator, err := projected.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("Next = (ok=%t, err=%v)", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("Next = (ok=%t, err=%v)", ok, err)
+	}
 	value, found := result.Field("label")
-	if !found || value.String() != `"nine"` { t.Fatalf("projected label = %v, found=%t", value, found) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if factoryCalls != 1 { t.Fatalf("source factory calls = %d, want 1", factoryCalls) }
+	if !found || value.String() != `"nine"` {
+		t.Fatalf("projected label = %v, found=%t", value, found)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if factoryCalls != 1 {
+		t.Fatalf("source factory calls = %d, want 1", factoryCalls)
+	}
 }
-
 
 func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
@@ -3752,7 +4390,7 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	}
 	calls := 0
 	predicate := FunctionValue(&NativeFunction{
-		Name: "BudgetedTablePredicate",
+		Name:       "BudgetedTablePredicate",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			calls++
@@ -3794,21 +4432,24 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	}
 }
 
-
 type validatingRetryIterator struct {
-	row Value
-	nextErr error
-	onFirst func()
-	nextCalls int
+	row        Value
+	nextErr    error
+	onFirst    func()
+	nextCalls  int
 	closeCalls int
-	closeErr error
+	closeErr   error
 }
 
 func (it *validatingRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
 	if it.nextCalls == 1 {
-		if it.onFirst != nil { it.onFirst() }
-		if it.nextErr != nil { return Value{}, false, it.nextErr }
+		if it.onFirst != nil {
+			it.onFirst()
+		}
+		if it.nextErr != nil {
+			return Value{}, false, it.nextErr
+		}
 		return it.row, true, nil
 	}
 	return Value{}, false, nil
@@ -3825,8 +4466,8 @@ func TestValidatingIteratorNormalizesBeforeChargingPublishedRow(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(91)})
 	upstream := &validatingRetryIterator{row: row}
 	iterator := &validatingTableIterator{
-		inner: upstream,
-		columns: []TableColumn{{Name: "id"}},
+		inner:         upstream,
+		columns:       []TableColumn{{Name: "id"}},
 		normalizeRows: true,
 	}
 
@@ -3874,8 +4515,8 @@ func TestValidatingIteratorRetainsAcquiredRowAcrossCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	upstream := &validatingRetryIterator{row: row, onFirst: cancel}
 	iterator := &validatingTableIterator{
-		inner: upstream,
-		columns: []TableColumn{{Name: "id"}},
+		inner:         upstream,
+		columns:       []TableColumn{{Name: "id"}},
 		normalizeRows: false,
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
@@ -3889,12 +4530,18 @@ func TestValidatingIteratorRetainsAcquiredRowAcrossCancellation(t *testing.T) {
 		t.Fatalf("retry Next ok=%t err=%v, want retained row", ok, err)
 	}
 	id, _ := got.Field("id")
-	if id.String() != "42" { t.Fatalf("retried row id=%s, want 42", id) }
+	if id.String() != "42" {
+		t.Fatalf("retried row id=%s, want 42", id)
+	}
 	if upstream.nextCalls != 1 {
 		t.Fatalf("upstream Next calls after retry=%d, want 1 (row must not be skipped)", upstream.nextCalls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if upstream.closeCalls != 1 { t.Fatalf("upstream Close calls=%d, want 1", upstream.closeCalls) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls=%d, want 1", upstream.closeCalls)
+	}
 }
 
 func TestValidatingIteratorCachesCombinedEvaluationAndCloseErrors(t *testing.T) {
@@ -3902,8 +4549,8 @@ func TestValidatingIteratorCachesCombinedEvaluationAndCloseErrors(t *testing.T) 
 	cleanupFailure := errors.New("validation source cleanup failed")
 	upstream := &validatingRetryIterator{nextErr: evaluationFailure, closeErr: cleanupFailure}
 	iterator := &validatingTableIterator{
-		inner: upstream,
-		columns: []TableColumn{{Name: "id"}},
+		inner:         upstream,
+		columns:       []TableColumn{{Name: "id"}},
 		normalizeRows: false,
 	}
 	_, ok, firstErr := iterator.Next(NewEvaluationContext())
@@ -3922,7 +4569,6 @@ func TestValidatingIteratorCachesCombinedEvaluationAndCloseErrors(t *testing.T) 
 	}
 }
 
-
 func TestFusedFilterRetainsSourceRowAcrossCancellation(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(17)})
 	host, cancel := context.WithCancel(context.Background())
@@ -3933,9 +4579,9 @@ func TestFusedFilterRetainsSourceRowAcrossCancellation(t *testing.T) {
 		return LogicalValue(true), nil
 	}})
 	iterator := &fusedFilterTableIterator{
-		inner: upstream,
+		inner:      upstream,
 		predicates: []Value{predicate},
-		indexes: []int{0},
+		indexes:    []int{0},
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
@@ -3951,7 +4597,9 @@ func TestFusedFilterRetainsSourceRowAcrossCancellation(t *testing.T) {
 	if id.String() != "17" || predicateCalls != 1 || upstream.nextCalls != 1 {
 		t.Fatalf("retry id=%s predicate calls=%d source Next calls=%d, want 17/1/1", id, predicateCalls, upstream.nextCalls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestFusedFilterRetriesTransientPredicateFailureWithoutAdvancingSource(t *testing.T) {
@@ -3960,7 +4608,9 @@ func TestFusedFilterRetriesTransientPredicateFailureWithoutAdvancingSource(t *te
 	predicateCalls := 0
 	predicate := FunctionValue(&NativeFunction{Name: "RetryOnce", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func([]Value) (Value, error) {
 		predicateCalls++
-		if predicateCalls == 1 { return Value{}, context.Canceled }
+		if predicateCalls == 1 {
+			return Value{}, context.Canceled
+		}
 		return LogicalValue(true), nil
 	}})
 	iterator := &fusedFilterTableIterator{inner: upstream, predicates: []Value{predicate}, indexes: []int{0}}
@@ -3968,14 +4618,17 @@ func TestFusedFilterRetriesTransientPredicateFailureWithoutAdvancingSource(t *te
 		t.Fatalf("first Next ok=%t err=%v, want transient cancellation", ok, err)
 	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next ok=%t err=%v, want row", ok, err)
+	}
 	id, _ := got.Field("id")
 	if id.String() != "23" || predicateCalls != 2 || upstream.nextCalls != 1 {
 		t.Fatalf("retry id=%s predicate calls=%d source Next calls=%d, want 23/2/1", id, predicateCalls, upstream.nextCalls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestProjectFilterRetainsAcquiredRowAcrossCancellation(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(31)})
@@ -3992,12 +4645,16 @@ func TestProjectFilterRetainsAcquiredRowAcrossCancellation(t *testing.T) {
 		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
 	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want projected row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next ok=%t err=%v, want projected row", ok, err)
+	}
 	id, _ := got.Field("id")
 	if id.String() != "31" || predicateCalls != 1 || upstream.nextCalls != 1 {
 		t.Fatalf("retry id=%s predicate calls=%d source Next calls=%d, want 31/1/1", id, predicateCalls, upstream.nextCalls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestFilterProjectRetainsAcquiredRowAcrossCancellation(t *testing.T) {
@@ -4015,12 +4672,16 @@ func TestFilterProjectRetainsAcquiredRowAcrossCancellation(t *testing.T) {
 		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
 	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want projected row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next ok=%t err=%v, want projected row", ok, err)
+	}
 	label, found := got.Field("label")
 	if !found || label.String() != `"kept"` || predicateCalls != 1 || upstream.nextCalls != 1 {
 		t.Fatalf("retry label=%s found=%t predicate calls=%d source Next calls=%d", label, found, predicateCalls, upstream.nextCalls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTransformIteratorRetainsSourceRowAcrossCancellation(t *testing.T) {
@@ -4037,13 +4698,16 @@ func TestTransformIteratorRetainsSourceRowAcrossCancellation(t *testing.T) {
 		t.Fatalf("first Next ok=%t err=%v, want cancellation", ok, err)
 	}
 	got, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next ok=%t err=%v, want transformed row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next ok=%t err=%v, want transformed row", ok, err)
+	}
 	if got.String() != "41" || transformCalls != 1 || upstream.nextCalls != 1 {
 		t.Fatalf("retry result=%s transform calls=%d source Next calls=%d, want 41/1/1", got, transformCalls, upstream.nextCalls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestDistinctComparerDecisionSurvivesPostCallbackCancellation(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(51)})
@@ -4056,12 +4720,12 @@ func TestDistinctComparerDecisionSurvivesPostCallbackCancellation(t *testing.T) 
 		return LogicalValue(true), nil
 	}})
 	it := &distinctTableIterator{
-		comparer: comparer,
-		fallback: []Value{previous},
-		pendingCompositeKey: row,
+		comparer:               comparer,
+		fallback:               []Value{previous},
+		pendingCompositeKey:    row,
 		hasPendingCompositeKey: true,
-		pendingKey: "",
-		hasPendingKey: true,
+		pendingKey:             "",
+		hasPendingKey:          true,
 	}
 	if _, err := it.accept(row, NewEvaluationContextWithContext(host)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("first accept error=%v, want cancellation after comparer", err)
@@ -4084,15 +4748,17 @@ func TestDistinctComparerRetriesTransientFailureAtSameFallbackEntry(t *testing.T
 	calls := 0
 	comparer := FunctionValue(&NativeFunction{Name: "RetryComparer", Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}}, Implementation: func([]Value) (Value, error) {
 		calls++
-		if calls == 1 { return Value{}, context.Canceled }
+		if calls == 1 {
+			return Value{}, context.Canceled
+		}
 		return LogicalValue(false), nil
 	}})
 	it := &distinctTableIterator{
-		comparer: comparer,
-		fallback: []Value{previous},
-		pendingCompositeKey: row,
+		comparer:               comparer,
+		fallback:               []Value{previous},
+		pendingCompositeKey:    row,
 		hasPendingCompositeKey: true,
-		hasPendingKey: true,
+		hasPendingKey:          true,
 	}
 	if _, err := it.accept(row, NewEvaluationContext()); !errors.Is(err, context.Canceled) {
 		t.Fatalf("first accept error=%v, want transient cancellation", err)
@@ -4110,10 +4776,10 @@ func TestDistinctComparerRetriesTransientFailureAtSameFallbackEntry(t *testing.T
 }
 
 type toRecordsLifecycleIterator struct {
-	row Value
-	nextErr error
-	closeErr error
-	nextCalls int
+	row        Value
+	nextErr    error
+	closeErr   error
+	nextCalls  int
 	closeCalls int
 }
 
@@ -4269,10 +4935,10 @@ func TestTableToRecordsCloseFailureMakesAdapterTerminalAndReleasesTable(t *testi
 }
 
 type toRecordsSequenceIterator struct {
-	rows []Value
-	failAt int
-	failErr error
-	nextCalls int
+	rows       []Value
+	failAt     int
+	failErr    error
+	nextCalls  int
 	closeCalls int
 }
 
@@ -4399,22 +5065,32 @@ func TestTableToRecordsRetriesTransientIteratorFactoryFailure(t *testing.T) {
 	}
 }
 
-
 func TestTableToRecordsSharesImmutableRowsWithoutCopying(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	list := table.ToRecords()
-	if list.Kind() != KindList || len(list.list) != 1 { t.Fatalf("ToRecords list = %v, want one row", list) }
-	if &list.list[0] != &table.rows[0] { t.Fatal("ToRecords copied immutable table row storage") }
+	if list.Kind() != KindList || len(list.list) != 1 {
+		t.Fatalf("ToRecords list = %v, want one row", list)
+	}
+	if &list.list[0] != &table.rows[0] {
+		t.Fatal("ToRecords copied immutable table row storage")
+	}
 	// The public list accessor still returns a detached slice, so callers
 	// cannot mutate the table through the returned list storage.
 	items, ok := list.List()
-	if !ok { t.Fatal("ToRecords did not return a materialized list") }
-	if &items[0] == &table.rows[0] { t.Fatal("List exposed the shared backing array") }
+	if !ok {
+		t.Fatal("ToRecords did not return a materialized list")
+	}
+	if &items[0] == &table.rows[0] {
+		t.Fatal("List exposed the shared backing array")
+	}
 }
-
 
 func TestDistinctIteratorCloseRetriesFailedResourceRefund(t *testing.T) {
 	for _, test := range []struct {
@@ -4431,7 +5107,7 @@ func TestDistinctIteratorCloseRetriesFailedResourceRefund(t *testing.T) {
 			name: "project distinct",
 			make: func(source *countingTableIterator, reservation *retainedByteReservation) TableRowIterator {
 				return &projectDistinctTableIterator{
-					inner: source,
+					inner:    source,
 					distinct: distinctTableIterator{resourceReservation: reservation},
 				}
 			},
@@ -4476,16 +5152,22 @@ func TestDistinctIteratorCloseRetriesFailedResourceRefund(t *testing.T) {
 		})
 	}
 }
-type completedDiagnosticCloseIterator struct { cause error; calls int }
-func (it *completedDiagnosticCloseIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
-func (it *completedDiagnosticCloseIterator) Close() error { it.calls++; return it.cause }
+
+type completedDiagnosticCloseIterator struct {
+	cause error
+	calls int
+}
+
+func (it *completedDiagnosticCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+func (it *completedDiagnosticCloseIterator) Close() error                      { it.calls++; return it.cause }
 func (it *completedDiagnosticCloseIterator) tableIteratorCleanupPending() bool { return false }
 
-
 type wrapperRetryCloseIterator struct {
-	calls int
+	calls    int
 	failures int
-	cause error
+	cause    error
 }
 
 func (it *wrapperRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -4619,7 +5301,7 @@ func TestFusedIteratorClosePropagatesRetryableChildCleanupErrors(t *testing.T) {
 			wrap: func(inner TableRowIterator) TableRowIterator {
 				return &filterProjectTableIterator{inner: inner}
 			},
-			},
+		},
 		{
 			name: "transform",
 			wrap: func(inner TableRowIterator) TableRowIterator {
@@ -4655,7 +5337,6 @@ func TestFusedIteratorClosePropagatesRetryableChildCleanupErrors(t *testing.T) {
 		})
 	}
 }
-
 
 func TestTableIterateContainsFactoryPanic(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
@@ -4712,15 +5393,14 @@ func TestTableIteratePreservesFactoryAndPartialClosePanics(t *testing.T) {
 	}
 }
 
-
 func TestValidatingIteratorCloseDiscardsCancelledPendingRowAndPreservesCleanupError(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(73)})
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cleanupErr := errors.New("pending-row source cleanup failed")
 	upstream := &validatingRetryIterator{
-		row: row,
-		onFirst: cancel,
+		row:      row,
+		onFirst:  cancel,
 		closeErr: cleanupErr,
 	}
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {

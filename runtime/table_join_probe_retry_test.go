@@ -22,14 +22,16 @@ func TestStreamJoinRetainsProbeRowWhenKeyExtractionCancels(t *testing.T) {
 			RecordField{Name: "tag", Value: TextValue("right")},
 		),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	iterator := &streamJoinIterator{
-		left: &sliceTableIterator{rows: []Value{leftRow}},
-		right: right,
-		leftKeys: []string{"id"},
-		rightKeys: []string{"key"},
-		kind: JoinKindInner,
+		left:        &sliceTableIterator{rows: []Value{leftRow}},
+		right:       right,
+		leftKeys:    []string{"id"},
+		rightKeys:   []string{"key"},
+		kind:        JoinKindInner,
 		leftColumns: []TableColumn{{Name: "id"}},
 	}
 
@@ -55,7 +57,7 @@ func TestStreamJoinRetainsProbeRowWhenKeyExtractionCancels(t *testing.T) {
 		t.Fatalf("joined id = (%v, found=%t, err=%v), want 7", id, found, err)
 	}
 	tag, found, err := row.FieldWithContext("tag", NewEvaluationContext())
-	if err != nil || !found || tag.String() != "right" {
+	if tagText, textOK := tag.Text(); err != nil || !found || !textOK || tagText != "right" {
 		t.Fatalf("joined tag = (%v, found=%t, err=%v), want right", tag, found, err)
 	}
 	if keyCalls != 1 {

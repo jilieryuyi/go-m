@@ -115,11 +115,10 @@ func TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure(t *testing.T) {
 	})
 }
 
-
 type groupLazyRetryableCloseIterator struct {
 	closeCalls int
-	pending bool
-	firstErr error
+	pending    bool
+	firstErr   error
 }
 
 func (it *groupLazyRetryableCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -143,10 +142,10 @@ func TestLazyGroupCloseRetainsPendingChildForRetry(t *testing.T) {
 	closeFailure := errors.New("lazy group child cleanup pending")
 	child := &groupLazyRetryableCloseIterator{pending: true, firstErr: closeFailure}
 	iterator := &groupLazyIterator{
-		source: &Table{},
-		keys: []string{"region"},
+		source:       &Table{},
+		keys:         []string{"region"},
 		aggregations: []TableAggregation{{Name: "count"}},
-		inner: child,
+		inner:        child,
 	}
 
 	if err := iterator.Close(); !errors.Is(err, closeFailure) {
@@ -159,8 +158,8 @@ func TestLazyGroupCloseRetainsPendingChildForRetry(t *testing.T) {
 		t.Fatalf("child Close calls=%d after first attempt, want 1", child.closeCalls)
 	}
 
-	if err := iterator.Close(); !errors.Is(err, closeFailure) {
-		t.Fatalf("retry Close=%v, want retained historical diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close=%v, want nil after transient child cleanup completed", err)
 	}
 	if iterator.inner != nil || child.pending {
 		t.Fatal("successful child cleanup retry did not detach child")

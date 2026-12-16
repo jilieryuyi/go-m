@@ -7,11 +7,11 @@ import (
 )
 
 type p8210CancelBuildIterator struct {
-	row Value
-	cancel context.CancelFunc
-	nextCalls int
+	row        Value
+	cancel     context.CancelFunc
+	nextCalls  int
 	closeCalls int
-	closeErr error
+	closeErr   error
 }
 
 func (it *p8210CancelBuildIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -37,8 +37,8 @@ func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 	readRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)})
 	closeFailure := errors.New("canceled build iterator close failed")
 	firstSource := &p8210CancelBuildIterator{
-		row: readRow,
-		cancel: cancel,
+		row:      readRow,
+		cancel:   cancel,
 		closeErr: closeFailure,
 	}
 	factoryCalls := 0
@@ -98,18 +98,13 @@ func TestStreamJoinRetriesBuildAfterCancellationAndCloseFailure(t *testing.T) {
 	if factoryCalls != 2 {
 		t.Fatalf("build iterator factory calls = %d, want retry to reopen source exactly once", factoryCalls)
 	}
-	if err := joinedIterator.Close(); err != nil {
-		t.Fatalf("Close after successful retry: %v", err)
-	}
-	if retryCtx.BytesConsumed() != 0 {
-		t.Fatalf("retry context retained %d bytes after Close, want 0", retryCtx.BytesConsumed())
-	}
+	requireJoinCloseRefund(t, retryCtx, joinedIterator)
 }
 
 type p8211CancelProbeIterator struct {
-	row Value
-	cancel context.CancelFunc
-	nextCalls int
+	row        Value
+	cancel     context.CancelFunc
+	nextCalls  int
 	closeCalls int
 }
 
@@ -224,14 +219,14 @@ func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing
 	}
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
-		left: source,
-		leftKeys: []string{"id"},
-		rightKeys: []string{"key"},
-		kind: JoinKindInner,
+		left:        source,
+		leftKeys:    []string{"id"},
+		rightKeys:   []string{"key"},
+		kind:        JoinKindInner,
 		initialized: true,
-		rightRows: &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
-		buckets: map[string][]int{key: {0}},
-		hashable: true,
+		rightRows:   &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
+		buckets:     map[string][]int{key: {0}},
+		hashable:    true,
 	}
 
 	firstCtx := NewEvaluationContextWithContext(firstHost)
@@ -261,7 +256,7 @@ func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing
 	if got != nil || !ok {
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want retained joined row", ok, got)
 	}
-	for name, want := range map[string]string{"id": "23", "payload": "retained"} {
+	for name, want := range map[string]string{"id": "23", "payload": `"retained"`} {
 		value, found, fieldErr := row.FieldWithContext(name, thirdCtx)
 		if fieldErr != nil || !found || value.String() != want {
 			t.Fatalf("joined %s = (%v, found=%t, err=%v), want %q", name, value, found, fieldErr, want)
@@ -296,14 +291,14 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 	})
 	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
 	iterator := &streamJoinIterator{
-		left: &sliceTableIterator{rows: []Value{leftRow}},
+		left:     &sliceTableIterator{rows: []Value{leftRow}},
 		leftKeys: []string{"id"}, rightKeys: []string{"key"},
-		kind: JoinKindLeftOuter,
+		kind:        JoinKindLeftOuter,
 		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
 		initialized: true,
-		rightRows: &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
-		buckets: map[string][]int{},
-		hashable: true,
+		rightRows:   &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
+		buckets:     map[string][]int{},
+		hashable:    true,
 	}
 
 	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
@@ -322,7 +317,7 @@ func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T
 		t.Fatalf("left-outer retry = (ok=%t, err=%v), want unmatched row", ok, got)
 	}
 	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || payload.String() != "left-only" {
+	if err != nil || !found || payload.String() != `"left-only"` {
 		t.Fatalf("left payload=(%v, found=%t, err=%v), want left-only", payload, found, err)
 	}
 	rightKey, found, err := row.FieldWithContext("key", NewEvaluationContext())
@@ -351,12 +346,12 @@ func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T)
 		})},
 	})
 	iterator := &streamJoinIterator{
-		left: &sliceTableIterator{},
-		kind: JoinKindRightOuter,
-		leftColumns: []TableColumn{{Name: "id"}},
-		initialized: true,
-		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{rightRow}},
-		trackRight: true,
+		left:         &sliceTableIterator{},
+		kind:         JoinKindRightOuter,
+		leftColumns:  []TableColumn{{Name: "id"}},
+		initialized:  true,
+		rightRows:    &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{rightRow}},
+		trackRight:   true,
 		rightMatched: []bool{false},
 	}
 
@@ -380,11 +375,11 @@ func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T)
 		t.Fatalf("right key=(%v, found=%t, err=%v), want 9", key, found, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || payload.String() != "right-only" {
+	if err != nil || !found || payload.String() != `"right-only"` {
 		t.Fatalf("right payload=(%v, found=%t, err=%v), want right-only", payload, found, err)
 	}
-	if payloadCalls != 2 || iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
-		t.Fatalf("right-tail retry state: fieldCalls=%d tailIndex=%d pending=%t, want 2/1/false",
+	if payloadCalls != 1 || iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
+		t.Fatalf("right-tail retry state: fieldCalls=%d tailIndex=%d pending=%t, want 1/1/false",
 			payloadCalls, iterator.rightTailIndex, iterator.hasPendingOutput)
 	}
 	_ = iterator.Close()

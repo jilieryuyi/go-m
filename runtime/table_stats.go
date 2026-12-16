@@ -13,16 +13,16 @@ import (
 // traversal. It deliberately reports only values observable at the public
 // iterator boundary; it does not estimate rows read by internal operators.
 type TableOperatorStats struct {
-	RowsIn uint64 `json:"rowsIn,omitempty"`
+	RowsIn  uint64 `json:"rowsIn,omitempty"`
 	RowsOut uint64 `json:"rowsOut,omitempty"`
 	// RowsOutObserved distinguishes a measured zero from absent instrumentation.
-	RowsOutObserved bool `json:"rowsOutObserved,omitempty"`
-	RowsRejected uint64 `json:"rowsRejected,omitempty"`
-	RowsSkipped uint64 `json:"rowsSkipped,omitempty"`
+	RowsOutObserved      bool   `json:"rowsOutObserved,omitempty"`
+	RowsRejected         uint64 `json:"rowsRejected,omitempty"`
+	RowsSkipped          uint64 `json:"rowsSkipped,omitempty"`
 	PredicateEvaluations uint64 `json:"predicateEvaluations,omitempty"`
-	BuildRows uint64 `json:"buildRows,omitempty"`
-	ProbeRows uint64 `json:"probeRows,omitempty"`
-	CandidatePairs uint64 `json:"candidatePairs,omitempty"`
+	BuildRows            uint64 `json:"buildRows,omitempty"`
+	ProbeRows            uint64 `json:"probeRows,omitempty"`
+	CandidatePairs       uint64 `json:"candidatePairs,omitempty"`
 	// CandidatePairsObserved distinguishes a measured zero from absent planning telemetry.
 	CandidatePairsObserved bool `json:"candidatePairsObserved,omitempty"`
 	// ShortCircuitProbeRows counts probe rows whose candidate scan stopped
@@ -31,13 +31,13 @@ type TableOperatorStats struct {
 	// ShortCircuitProbeRowsObserved distinguishes a measured zero from absent LeftSemi telemetry.
 	ShortCircuitProbeRowsObserved bool `json:"shortCircuitProbeRowsObserved,omitempty"`
 
-	Matches uint64 `json:"matches,omitempty"`
-	UnmatchedLeft uint64 `json:"unmatchedLeft,omitempty"`
-	UnmatchedRight uint64 `json:"unmatchedRight,omitempty"`
-	Groups uint64 `json:"groups,omitempty"`
-	GroupRows uint64 `json:"groupRows,omitempty"`
-	AggregationCalls uint64 `json:"aggregationCalls,omitempty"`
-	AccumulatorAdds uint64 `json:"accumulatorAdds,omitempty"`
+	Matches               uint64 `json:"matches,omitempty"`
+	UnmatchedLeft         uint64 `json:"unmatchedLeft,omitempty"`
+	UnmatchedRight        uint64 `json:"unmatchedRight,omitempty"`
+	Groups                uint64 `json:"groups,omitempty"`
+	GroupRows             uint64 `json:"groupRows,omitempty"`
+	AggregationCalls      uint64 `json:"aggregationCalls,omitempty"`
+	AccumulatorAdds       uint64 `json:"accumulatorAdds,omitempty"`
 	GroupAccumulatorBytes uint64 `json:"groupAccumulatorBytes,omitempty"`
 	// GroupRetainedRows counts source-row values retained in blocking group buckets.
 	GroupRetainedRows uint64 `json:"groupRetainedRows,omitempty"`
@@ -58,17 +58,17 @@ type TableOperatorStats struct {
 	// JoinMaxHashBucketRowsObserved distinguishes an empty measured hash index from missing telemetry.
 	JoinMaxHashBucketRowsObserved bool `json:"joinMaxHashBucketRowsObserved,omitempty"`
 	// JoinStatisticsDataVersion identifies the table-data generation measured by the Join build.
-	JoinStatisticsDataVersion uint64 `json:"joinStatisticsDataVersion,omitempty"`
-	JoinStatisticsVersionObserved bool `json:"joinStatisticsVersionObserved,omitempty"`
+	JoinStatisticsDataVersion     uint64 `json:"joinStatisticsDataVersion,omitempty"`
+	JoinStatisticsVersionObserved bool   `json:"joinStatisticsVersionObserved,omitempty"`
 	// JoinCurrentDataVersion is supplied by a caller that can validate the measured generation.
-	JoinCurrentDataVersion uint64 `json:"joinCurrentDataVersion,omitempty"`
-	JoinCurrentDataVersionObserved bool `json:"joinCurrentDataVersionObserved,omitempty"`
-	JoinStatisticsVersionConflict bool `json:"joinStatisticsVersionConflict,omitempty"`
+	JoinCurrentDataVersion         uint64 `json:"joinCurrentDataVersion,omitempty"`
+	JoinCurrentDataVersionObserved bool   `json:"joinCurrentDataVersionObserved,omitempty"`
+	JoinStatisticsVersionConflict  bool   `json:"joinStatisticsVersionConflict,omitempty"`
 	// JoinMatchTrackingBytes accounts for right-side match flags and their fixed descriptor estimate.
 	JoinMatchTrackingBytes uint64 `json:"joinMatchTrackingBytes,omitempty"`
 	// JoinFallbackIndexBytes accounts for retained row indexes with non-hashable composite keys.
 	JoinFallbackIndexBytes uint64 `json:"joinFallbackIndexBytes,omitempty"`
-	GroupHashIndexBytes uint64 `json:"groupHashIndexBytes,omitempty"`
+	GroupHashIndexBytes    uint64 `json:"groupHashIndexBytes,omitempty"`
 	// DistinctHashIndexBytes estimates retained scalar-key hash entries.
 	DistinctHashIndexBytes uint64 `json:"distinctHashIndexBytes,omitempty"`
 	// DistinctFallbackBytes estimates retained composite rows used for semantic comparisons.
@@ -84,27 +84,27 @@ type TableOperatorStats struct {
 // LogicalNodeIDs are candidates, not an attribution guarantee: MappingStatus
 // is "exact", "ambiguous", or "unmapped".
 type TablePhysicalNode struct {
-	ID string `json:"id"`
-	Iterator string `json:"iterator"`
+	ID                string   `json:"id"`
+	Iterator          string   `json:"iterator"`
 	LogicalOperations []string `json:"logicalOperations,omitempty"`
 	// LogicalNodeIDsByOperation preserves candidates per fused logical operation;
 	// the flattened LogicalNodeIDs field is retained for compact consumers.
 	LogicalNodeIDsByOperation map[string][]string `json:"logicalNodeIdsByOperation,omitempty"`
-	LogicalNodeIDs []string `json:"logicalNodeIds,omitempty"`
-	MappingStatus string `json:"mappingStatus"`
+	LogicalNodeIDs            []string            `json:"logicalNodeIds,omitempty"`
+	MappingStatus             string              `json:"mappingStatus"`
 }
 
 // TablePhysicalMappingSummary aggregates mapping confidence for one traversal.
 // It describes correspondence coverage, not proof that fused operators execute
 // as independent physical stages.
 type TablePhysicalMappingSummary struct {
-	PhysicalNodes int `json:"physicalNodes"`
-	Exact int `json:"exact"`
-	Candidate int `json:"candidate"`
-	Ambiguous int `json:"ambiguous"`
-	Unmapped int `json:"unmapped"`
+	PhysicalNodes       int      `json:"physicalNodes"`
+	Exact               int      `json:"exact"`
+	Candidate           int      `json:"candidate"`
+	Ambiguous           int      `json:"ambiguous"`
+	Unmapped            int      `json:"unmapped"`
 	AmbiguousOperations []string `json:"ambiguousOperations,omitempty"`
-	UnmappedOperations []string `json:"unmappedOperations,omitempty"`
+	UnmappedOperations  []string `json:"unmappedOperations,omitempty"`
 }
 
 // SummarizeTablePhysicalMappings derives a stable, detached confidence summary
@@ -122,70 +122,78 @@ func SummarizeTablePhysicalMappings(snapshot TableExecutionStatsSnapshot) TableP
 		case "ambiguous":
 			summary.Ambiguous++
 			for operation, ids := range node.LogicalNodeIDsByOperation {
-				if len(ids) > 1 { ambiguous[operation] = true }
+				if len(ids) > 1 {
+					ambiguous[operation] = true
+				}
 			}
 		default:
 			summary.Unmapped++
 			for _, operation := range node.LogicalOperations {
-				if len(node.LogicalNodeIDsByOperation[operation]) == 0 { unmapped[operation] = true }
+				if len(node.LogicalNodeIDsByOperation[operation]) == 0 {
+					unmapped[operation] = true
+				}
 			}
 		}
 	}
-	for operation := range ambiguous { summary.AmbiguousOperations = append(summary.AmbiguousOperations, operation) }
-	for operation := range unmapped { summary.UnmappedOperations = append(summary.UnmappedOperations, operation) }
+	for operation := range ambiguous {
+		summary.AmbiguousOperations = append(summary.AmbiguousOperations, operation)
+	}
+	for operation := range unmapped {
+		summary.UnmappedOperations = append(summary.UnmappedOperations, operation)
+	}
 	sort.Strings(summary.AmbiguousOperations)
 	sort.Strings(summary.UnmappedOperations)
 	return summary
 }
 
 type TableExecutionStatsSnapshot struct {
-	PlanFingerprint string `json:"planFingerprint,omitempty"`
-	JoinOrderPlanFingerprint string `json:"joinOrderPlanFingerprint,omitempty"`
-	JoinOrderExecutionFingerprint string `json:"joinOrderExecutionFingerprint,omitempty"`
-	JoinOrderRelationOrder []int `json:"joinOrderRelationOrder,omitempty"`
-	JoinOrderExecutionSteps []JoinOrderExecutionStep `json:"joinOrderExecutionSteps,omitempty"`
-	JoinOrderJoinNodeIDsInExecutionOrder []string `json:"joinOrderJoinNodeIdsInExecutionOrder,omitempty"`
-	ExecutionID string `json:"executionId,omitempty"`
-	NextCalls uint64 `json:"nextCalls"`
-	RowsReturned uint64 `json:"rowsReturned"`
-	NextErrors uint64 `json:"nextErrors"`
-	Closed bool `json:"closed"`
-	Completed bool `json:"completed"`
-	CloseError string `json:"closeError,omitempty"`
-	LastError string `json:"lastError,omitempty"`
-	Elapsed time.Duration `json:"elapsedNanoseconds"`
-	Operators map[string]TableOperatorStats `json:"operators,omitempty"`
-	Nodes map[string]TableOperatorStats `json:"nodes,omitempty"`
-	NodeOperations map[string]string `json:"nodeOperations,omitempty"`
-	PhysicalNodes []TablePhysicalNode `json:"physicalNodes,omitempty"`
-	UnattributedOperators []string `json:"unattributedOperators,omitempty"`
+	PlanFingerprint                      string                        `json:"planFingerprint,omitempty"`
+	JoinOrderPlanFingerprint             string                        `json:"joinOrderPlanFingerprint,omitempty"`
+	JoinOrderExecutionFingerprint        string                        `json:"joinOrderExecutionFingerprint,omitempty"`
+	JoinOrderRelationOrder               []int                         `json:"joinOrderRelationOrder,omitempty"`
+	JoinOrderExecutionSteps              []JoinOrderExecutionStep      `json:"joinOrderExecutionSteps,omitempty"`
+	JoinOrderJoinNodeIDsInExecutionOrder []string                      `json:"joinOrderJoinNodeIdsInExecutionOrder,omitempty"`
+	ExecutionID                          string                        `json:"executionId,omitempty"`
+	NextCalls                            uint64                        `json:"nextCalls"`
+	RowsReturned                         uint64                        `json:"rowsReturned"`
+	NextErrors                           uint64                        `json:"nextErrors"`
+	Closed                               bool                          `json:"closed"`
+	Completed                            bool                          `json:"completed"`
+	CloseError                           string                        `json:"closeError,omitempty"`
+	LastError                            string                        `json:"lastError,omitempty"`
+	Elapsed                              time.Duration                 `json:"elapsedNanoseconds"`
+	Operators                            map[string]TableOperatorStats `json:"operators,omitempty"`
+	Nodes                                map[string]TableOperatorStats `json:"nodes,omitempty"`
+	NodeOperations                       map[string]string             `json:"nodeOperations,omitempty"`
+	PhysicalNodes                        []TablePhysicalNode           `json:"physicalNodes,omitempty"`
+	UnattributedOperators                []string                      `json:"unattributedOperators,omitempty"`
 }
 
 // TableExecutionStats accumulates measurements for one iterator returned by
 // Table.IterateWithStats. A snapshot may be read while iteration is running.
 type TableExecutionStats struct {
-	mu           sync.Mutex
-	started      time.Time
-	planFingerprint string
-	joinOrderPlanFingerprint string
-	joinOrderExecution *JoinOrderExecutionDescriptor
-	joinNodeIDsInPhysicalOrder []string
+	mu                           sync.Mutex
+	started                      time.Time
+	planFingerprint              string
+	joinOrderPlanFingerprint     string
+	joinOrderExecution           *JoinOrderExecutionDescriptor
+	joinNodeIDsInPhysicalOrder   []string
 	joinNodeInstrumentationIndex int
-	executionID string
-	closedAt     time.Time
-	nextCalls    uint64
-	rowsReturned uint64
-	nextErrors   uint64
-	closed       bool
-	completed    bool
-	closeError   string
-	lastError    string
-	operators    map[string]TableOperatorStats
-	nodes map[string]TableOperatorStats
-	nodeOperations map[string]string
-	physicalNodes []TablePhysicalNode
-	nodeByOperator map[string]string
-	ambiguousOperators map[string]bool
+	executionID                  string
+	closedAt                     time.Time
+	nextCalls                    uint64
+	rowsReturned                 uint64
+	nextErrors                   uint64
+	closed                       bool
+	completed                    bool
+	closeError                   string
+	lastError                    string
+	operators                    map[string]TableOperatorStats
+	nodes                        map[string]TableOperatorStats
+	nodeOperations               map[string]string
+	physicalNodes                []TablePhysicalNode
+	nodeByOperator               map[string]string
+	ambiguousOperators           map[string]bool
 }
 
 var tableExecutionSequence uint64
@@ -199,12 +207,20 @@ func newTableExecutionStats(plans ...TablePlanNode) *TableExecutionStats {
 		var visit func(TablePlanNode)
 		visit = func(node TablePlanNode) {
 			counts[node.Operation]++
-			if node.ID != "" { s.nodeByOperator[node.Operation] = node.ID; s.nodeOperations[node.ID] = node.Operation }
-			for _, child := range node.Children { visit(child) }
+			if node.ID != "" {
+				s.nodeByOperator[node.Operation] = node.ID
+				s.nodeOperations[node.ID] = node.Operation
+			}
+			for _, child := range node.Children {
+				visit(child)
+			}
 		}
 		visit(plans[0])
 		for operation, count := range counts {
-			if count > 1 { delete(s.nodeByOperator, operation); s.ambiguousOperators[operation] = true }
+			if count > 1 {
+				delete(s.nodeByOperator, operation)
+				s.ambiguousOperators[operation] = true
+			}
 		}
 	}
 	return s
@@ -252,20 +268,26 @@ func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorSta
 	current.JoinHashDistinctKeysObserved = current.JoinHashDistinctKeysObserved || delta.JoinHashDistinctKeysObserved
 	current.JoinHashDuplicateRows = saturatingAddUint64(current.JoinHashDuplicateRows, delta.JoinHashDuplicateRows)
 	current.JoinHashDuplicateRowsObserved = current.JoinHashDuplicateRowsObserved || delta.JoinHashDuplicateRowsObserved
-	if delta.JoinMaxHashBucketRows > current.JoinMaxHashBucketRows { current.JoinMaxHashBucketRows = delta.JoinMaxHashBucketRows }
+	if delta.JoinMaxHashBucketRows > current.JoinMaxHashBucketRows {
+		current.JoinMaxHashBucketRows = delta.JoinMaxHashBucketRows
+	}
 	current.JoinMaxHashBucketRowsObserved = current.JoinMaxHashBucketRowsObserved || delta.JoinMaxHashBucketRowsObserved
 	if delta.JoinStatisticsVersionObserved {
 		if current.JoinStatisticsVersionObserved && current.JoinStatisticsDataVersion != delta.JoinStatisticsDataVersion {
 			current.JoinStatisticsVersionConflict = true
 		}
-		if !current.JoinStatisticsVersionObserved { current.JoinStatisticsDataVersion = delta.JoinStatisticsDataVersion }
+		if !current.JoinStatisticsVersionObserved {
+			current.JoinStatisticsDataVersion = delta.JoinStatisticsDataVersion
+		}
 		current.JoinStatisticsVersionObserved = true
 	}
 	if delta.JoinCurrentDataVersionObserved {
 		if current.JoinCurrentDataVersionObserved && current.JoinCurrentDataVersion != delta.JoinCurrentDataVersion {
 			current.JoinStatisticsVersionConflict = true
 		}
-		if !current.JoinCurrentDataVersionObserved { current.JoinCurrentDataVersion = delta.JoinCurrentDataVersion }
+		if !current.JoinCurrentDataVersionObserved {
+			current.JoinCurrentDataVersion = delta.JoinCurrentDataVersion
+		}
 		current.JoinCurrentDataVersionObserved = true
 	}
 	current.JoinStatisticsVersionConflict = current.JoinStatisticsVersionConflict || delta.JoinStatisticsVersionConflict
@@ -287,11 +309,17 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 		elapsed = time.Since(s.started)
 	}
 	operators := make(map[string]TableOperatorStats, len(s.operators))
-	for name, value := range s.operators { operators[name] = value }
+	for name, value := range s.operators {
+		operators[name] = value
+	}
 	nodes := make(map[string]TableOperatorStats, len(s.nodes))
-	for id, value := range s.nodes { nodes[id] = value }
+	for id, value := range s.nodes {
+		nodes[id] = value
+	}
 	nodeOperations := make(map[string]string, len(s.nodeOperations))
-	for id, operation := range s.nodeOperations { nodeOperations[id] = operation }
+	for id, operation := range s.nodeOperations {
+		nodeOperations[id] = operation
+	}
 	physicalNodes := make([]TablePhysicalNode, len(s.physicalNodes))
 	for i, node := range s.physicalNodes {
 		physicalNodes[i] = node
@@ -305,18 +333,40 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 		}
 	}
 	unattributed := make([]string, 0, len(s.ambiguousOperators))
-	for name := range s.ambiguousOperators { unattributed = append(unattributed, name) }
+	for name := range s.ambiguousOperators {
+		unattributed = append(unattributed, name)
+	}
 	sort.Strings(unattributed)
 	return TableExecutionStatsSnapshot{
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
-		PlanFingerprint: s.planFingerprint,
+		PlanFingerprint:          s.planFingerprint,
 		JoinOrderPlanFingerprint: s.joinOrderPlanFingerprint,
-		JoinOrderExecutionFingerprint: func() string { if s.joinOrderExecution != nil { return s.joinOrderExecution.Fingerprint }; return "" }(),
-		JoinOrderRelationOrder: func() []int { if s.joinOrderExecution != nil { return append([]int(nil), s.joinOrderExecution.RelationOrder...) }; return nil }(),
-		JoinOrderExecutionSteps: func() []JoinOrderExecutionStep { if s.joinOrderExecution == nil { return nil }; return cloneJoinOrderExecutionDescriptor(s.joinOrderExecution).Steps }(),
-		JoinOrderJoinNodeIDsInExecutionOrder: func() []string { if s.joinOrderExecution == nil { return nil }; return append([]string(nil), s.joinOrderExecution.JoinNodeIDsInExecutionOrder...) }(),
+		JoinOrderExecutionFingerprint: func() string {
+			if s.joinOrderExecution != nil {
+				return s.joinOrderExecution.Fingerprint
+			}
+			return ""
+		}(),
+		JoinOrderRelationOrder: func() []int {
+			if s.joinOrderExecution != nil {
+				return append([]int(nil), s.joinOrderExecution.RelationOrder...)
+			}
+			return nil
+		}(),
+		JoinOrderExecutionSteps: func() []JoinOrderExecutionStep {
+			if s.joinOrderExecution == nil {
+				return nil
+			}
+			return cloneJoinOrderExecutionDescriptor(s.joinOrderExecution).Steps
+		}(),
+		JoinOrderJoinNodeIDsInExecutionOrder: func() []string {
+			if s.joinOrderExecution == nil {
+				return nil
+			}
+			return append([]string(nil), s.joinOrderExecution.JoinNodeIDsInExecutionOrder...)
+		}(),
 		ExecutionID: s.executionID,
-		NextErrors: s.nextErrors, Closed: s.closed, Completed: s.completed,
+		NextErrors:  s.nextErrors, Closed: s.closed, Completed: s.completed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
 		Operators: operators, Nodes: nodes, NodeOperations: nodeOperations, PhysicalNodes: physicalNodes, UnattributedOperators: unattributed,
 	}
@@ -343,9 +393,10 @@ func (s *TableExecutionStats) recordNext(rowReturned bool, err error) {
 	}
 }
 
-
 func (s *TableExecutionStats) addOperatorAtNode(name, nodeID string, delta TableOperatorStats) {
-	if s == nil { return }
+	if s == nil {
+		return
+	}
 	s.mu.Lock()
 	s.operators[name] = mergeTableOperatorStats(s.operators[name], delta)
 	if nodeID != "" {
@@ -355,15 +406,24 @@ func (s *TableExecutionStats) addOperatorAtNode(name, nodeID string, delta Table
 }
 
 func (s *TableExecutionStats) addOperatorElapsedAtNode(name, nodeID string, elapsed time.Duration) {
-	if s == nil || elapsed <= 0 { return }
+	if s == nil {
+		return
+	}
+	if elapsed <= 0 {
+		elapsed = time.Nanosecond
+	}
 	s.addOperatorAtNode(name, nodeID, TableOperatorStats{ElapsedNanoseconds: uint64(elapsed)})
 }
 
 func (s *TableExecutionStats) operatorNodeIDs(operations ...string) map[string]string {
 	result := make(map[string]string, len(operations))
-	if s == nil { return result }
+	if s == nil {
+		return result
+	}
 	for _, operation := range operations {
-		if id, ok := s.nodeByOperator[operation]; ok { result[operation] = id }
+		if id, ok := s.nodeByOperator[operation]; ok {
+			result[operation] = id
+		}
 	}
 	return result
 }
@@ -378,7 +438,12 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 }
 
 func (s *TableExecutionStats) addOperatorElapsed(name string, elapsed time.Duration) {
-	if s == nil || elapsed <= 0 { return }
+	if s == nil {
+		return
+	}
+	if elapsed <= 0 {
+		elapsed = time.Nanosecond
+	}
 	delta := TableOperatorStats{ElapsedNanoseconds: uint64(elapsed)}
 	s.mu.Lock()
 	s.operators[name] = mergeTableOperatorStats(s.operators[name], delta)
@@ -409,14 +474,18 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 	var indexPlan func(TablePlanNode)
 	indexPlan = func(node TablePlanNode) {
 		byOperation[node.Operation] = append(byOperation[node.Operation], node.ID)
-		for _, child := range node.Children { indexPlan(child) }
+		for _, child := range node.Children {
+			indexPlan(child)
+		}
 	}
 	indexPlan(plan)
 	nodes := make([]TablePhysicalNode, 0)
 	joinPhysicalIndex := 0
 	var visit func(TableRowIterator, string)
 	visit = func(current TableRowIterator, id string) {
-		if current == nil { return }
+		if current == nil {
+			return
+		}
 		if wrapper, ok := current.(*validatingTableIterator); ok {
 			visit(wrapper.inner, id)
 			return
@@ -433,7 +502,9 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 			iteratorName, operations, children = "FusedFilterProject", []string{"Filter", "Project"}, []TableRowIterator{it.inner}
 		case *transformTableIterator:
 			iteratorName, children = "Transform", []TableRowIterator{it.inner}
-			if it.label == "Table.SelectColumns" { operations = []string{"Project"} }
+			if it.label == "Table.SelectColumns" {
+				operations = []string{"Project"}
+			}
 		case *windowTableIterator:
 			iteratorName, operations, children = "Window", []string{"Window"}, []TableRowIterator{it.inner}
 		case *filterTableIterator:
@@ -453,19 +524,25 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 		case *filterThenProjectDistinctTableIterator:
 			iteratorName, operations, children = "FilterThenProjectDistinct", []string{"Filter", "Project", "Distinct"}, []TableRowIterator{it.inner}
 		}
-		if iteratorName == "" { return }
+		if iteratorName == "" {
+			return
+		}
 		node := TablePhysicalNode{
 			ID: id, Iterator: iteratorName,
-			LogicalOperations: append([]string(nil), operations...),
+			LogicalOperations:         append([]string(nil), operations...),
 			LogicalNodeIDsByOperation: make(map[string][]string, len(operations)),
-			MappingStatus: "unmapped",
+			MappingStatus:             "unmapped",
 		}
 		ambiguous := false
 		for _, operation := range operations {
 			ids := append([]string(nil), byOperation[operation]...)
 			node.LogicalNodeIDsByOperation[operation] = ids
-			if len(ids) > 1 { ambiguous = true }
-			for _, logicalID := range ids { node.LogicalNodeIDs = append(node.LogicalNodeIDs, logicalID) }
+			if len(ids) > 1 {
+				ambiguous = true
+			}
+			for _, logicalID := range ids {
+				node.LogicalNodeIDs = append(node.LogicalNodeIDs, logicalID)
+			}
 		}
 		sort.Strings(node.LogicalNodeIDs)
 		if iteratorName == "StreamJoin" && joinPhysicalIndex < len(joinNodeIDsInPhysicalOrder) {
@@ -483,10 +560,14 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 			if len(operations) == 1 && len(node.LogicalNodeIDs) == 1 && !ambiguous {
 				node.MappingStatus = "exact"
 			}
-			if ambiguous { node.MappingStatus = "ambiguous" }
+			if ambiguous {
+				node.MappingStatus = "ambiguous"
+			}
 		}
 		nodes = append(nodes, node)
-		for i, child := range children { visit(child, fmt.Sprintf("%s.%d", id, i)) }
+		for i, child := range children {
+			visit(child, fmt.Sprintf("%s.%d", id, i))
+		}
 	}
 	visit(iterator, "p0")
 	return nodes
@@ -630,7 +711,9 @@ func (t *Table) iterateWithStats(joinPlan *JoinOrderPlan) (TableRowIterator, *Ta
 	if stats.joinOrderExecution != nil {
 		ids := stats.joinOrderExecution.JoinNodeIDsInExecutionOrder
 		stats.joinNodeIDsInPhysicalOrder = make([]string, len(ids))
-		for i := range ids { stats.joinNodeIDsInPhysicalOrder[i] = ids[len(ids)-1-i] }
+		for i := range ids {
+			stats.joinNodeIDsInPhysicalOrder[i] = ids[len(ids)-1-i]
+		}
 	}
 	if joinPlan != nil {
 		if stats.joinOrderExecution != nil && !equalJoinOrderRelationIndexes(stats.joinOrderExecution.RelationOrder, joinPlan.RelationOrder) {
@@ -648,12 +731,11 @@ func (t *Table) iterateWithStats(joinPlan *JoinOrderPlan) (TableRowIterator, *Ta
 	return &statsTableIterator{inner: inner, stats: stats}, stats, nil
 }
 
-
 // TableExplainAnalyzeResult combines the deterministic logical plan with
 // measurements from one complete traversal. Operator timings are inclusive;
 // nested operator durations can overlap.
 type TableExplainAnalyzeResult struct {
-	Plan TablePlanNode `json:"plan"`
+	Plan  TablePlanNode               `json:"plan"`
 	Stats TableExecutionStatsSnapshot `json:"stats"`
 }
 
@@ -662,11 +744,17 @@ type TableExplainAnalyzeResult struct {
 // The report is returned alongside an execution error when partial statistics
 // are available (for example, after cancellation or a row-budget failure).
 func (t *Table) ExecuteExplainAnalyze(context *EvaluationContext) (report TableExplainAnalyzeResult, resultErr error) {
-	if t == nil { return report, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return report, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	report.Plan = t.Plan()
 	iterator, stats, err := t.IterateWithStats()
-	if err != nil { return report, err }
+	if err != nil {
+		return report, err
+	}
 	defer func() {
 		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table.ExecuteExplainAnalyze iterator close: %w", closeErr))
@@ -674,9 +762,15 @@ func (t *Table) ExecuteExplainAnalyze(context *EvaluationContext) (report TableE
 		report.Stats = stats.Snapshot()
 	}()
 	for {
-		if err := context.HostContext().Err(); err != nil { return report, err }
+		if err := context.HostContext().Err(); err != nil {
+			return report, err
+		}
 		_, ok, nextErr := iterator.Next(context)
-		if nextErr != nil { return report, nextErr }
-		if !ok { return report, nil }
+		if nextErr != nil {
+			return report, nextErr
+		}
+		if !ok {
+			return report, nil
+		}
 	}
 }

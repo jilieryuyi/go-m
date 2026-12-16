@@ -21,35 +21,63 @@ func TestTableFromRecordsValueIsLazyAndRepeatable(t *testing.T) {
 	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
 	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		generated++
-		if index == 0 { return first, true, nil }
+		if index == 0 {
+			return first, true, nil
+		}
 		return Value{}, false, errors.New("tail must not be evaluated")
 	}
 
 	table, err := TableFromRecordsValue(source, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got := table.ColumnNames(); len(got) != 1 || got[0] != "id" {
 		t.Fatalf("columns = %v, want [id]", got)
 	}
-	if generated != 1 { t.Fatalf("generated %d records during schema inference, want 1", generated) }
-	if forced != 0 { t.Fatalf("forced %d field values during schema inference, want 0", forced) }
+	if generated != 1 {
+		t.Fatalf("generated %d records during schema inference, want 1", generated)
+	}
+	if forced != 0 {
+		t.Fatalf("forced %d field values during schema inference, want 0", forced)
+	}
 
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if !ok { t.Fatal("expected first row") }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("expected first row")
+	}
 	value, found := row.Field("id")
-	if !found || value.String() != "1" { t.Fatalf("first row id = %v, found=%t", value, found) }
-	if forced != 1 { t.Fatalf("forced %d field values after first row, want 1", forced) }
-	if generated != 1 { t.Fatalf("generated %d records after first row, want 1", generated) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if !found || value.String() != "1" {
+		t.Fatalf("first row id = %v, found=%t", value, found)
+	}
+	if forced != 1 {
+		t.Fatalf("forced %d field values after first row, want 1", forced)
+	}
+	if generated != 1 {
+		t.Fatalf("generated %d records after first row, want 1", generated)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	// A new traversal starts at index zero and reuses the generator's cache.
 	second, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, ok, err = second.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("repeat traversal first row: ok=%t err=%v", ok, err) }
-	if generated != 1 { t.Fatalf("repeat traversal regenerated cached prefix: %d", generated) }
+	if err != nil || !ok {
+		t.Fatalf("repeat traversal first row: ok=%t err=%v", ok, err)
+	}
+	if generated != 1 {
+		t.Fatalf("repeat traversal regenerated cached prefix: %d", generated)
+	}
 	_ = second.Close()
 }
 
@@ -65,14 +93,22 @@ func TestTableFromRecordsValueStreamsDynamicTailErrors(t *testing.T) {
 		return Value{}, false, errors.New("tail failure")
 	}
 	table, err := TableFromRecordsValue(source, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if calls != 1 { t.Fatalf("schema inference called producer %d times, want 1", calls) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("schema inference called producer %d times, want 1", calls)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
 		t.Fatalf("first row: ok=%t err=%v", ok, err)
 	}
-	if calls != 1 { t.Fatalf("first row traversal called producer %d times, want cached first row", calls) }
+	if calls != 1 {
+		t.Fatalf("first row traversal called producer %d times, want cached first row", calls)
+	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err == nil || ok {
 		t.Fatalf("second row should surface deferred tail error, ok=%t err=%v", ok, err)
 	}
@@ -85,12 +121,18 @@ func TestTableFromRecordsValueRejectsInvalidRowsWhenConsumed(t *testing.T) {
 		t.Fatal("expected non-record first row to fail schema inference")
 	}
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source = ListValue(row, TextValue("not a record"))
 	table, err := TableFromRecordsValue(source, NewEvaluationContext())
-	if err != nil { t.Fatalf("table construction should only inspect first row schema: %v", err) }
+	if err != nil {
+		t.Fatalf("table construction should only inspect first row schema: %v", err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
 		t.Fatalf("first row: ok=%t err=%v", ok, err)
 	}
@@ -113,18 +155,32 @@ func TestDynamicListCancellationDoesNotPoisonTableSource(t *testing.T) {
 	if _, err := TableFromRecordsValue(source, NewEvaluationContextWithContext(cancelled)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled table construction error = %v, want context.Canceled", err)
 	}
-	if calls != 0 { t.Fatalf("generator ran %d times after cancelled construction, want 0", calls) }
+	if calls != 0 {
+		t.Fatalf("generator ran %d times after cancelled construction, want 0", calls)
+	}
 
 	table, err := TableFromRecordsValue(source, NewEvaluationContext())
-	if err != nil { t.Fatalf("retry table construction: %v", err) }
+	if err != nil {
+		t.Fatalf("retry table construction: %v", err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first row: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first row: ok=%t err=%v", ok, err)
+	}
 	value, found := row.Field("id")
-	if !found || value.String() != "9" { t.Fatalf("row id = %v, found=%t, want 9", value, found) }
-	if calls != 1 { t.Fatalf("generator called %d times, want 1 after retry", calls) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if !found || value.String() != "9" {
+		t.Fatalf("row id = %v, found=%t, want 9", value, found)
+	}
+	if calls != 1 {
+		t.Fatalf("generator called %d times, want 1 after retry", calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestRecordsTableIteratorCloseIsTerminalAndDoesNotPoisonNewTraversal(t *testing.T) {
@@ -132,31 +188,55 @@ func TestRecordsTableIteratorCloseIsTerminalAndDoesNotPoisonNewTraversal(t *test
 	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
 	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		generated++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
 		return row, true, err
 	}
 	table, err := TableFromRecordsValue(source, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if generated != 1 { t.Fatalf("schema inference generated %d rows, want 1", generated) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generated != 1 {
+		t.Fatalf("schema inference generated %d rows, want 1", generated)
+	}
 
 	first, err := table.iteratorFactory()
-	if err != nil { t.Fatal(err) }
-	if err := first.Close(); err != nil { t.Fatal(err) }
-	if err := first.Close(); err != nil { t.Fatalf("second close: %v", err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("second close: %v", err)
+	}
 	if _, ok, err := first.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("Next after Close: ok=%t err=%v, want exhausted", ok, err)
 	}
-	if generated != 1 { t.Fatalf("closed iterator generated more rows: %d", generated) }
+	if generated != 1 {
+		t.Fatalf("closed iterator generated more rows: %d", generated)
+	}
 
 	second, err := table.iteratorFactory()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row, ok, err := second.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("independent traversal: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("independent traversal: ok=%t err=%v", ok, err)
+	}
 	value, found := row.Field("id")
-	if !found || value.String() != "1" { t.Fatalf("independent traversal row id=%v found=%t", value, found) }
-	if generated != 1 { t.Fatalf("independent traversal regenerated cached first row: %d", generated) }
-	if err := second.Close(); err != nil { t.Fatal(err) }
+	if !found || value.String() != "1" {
+		t.Fatalf("independent traversal row id=%v found=%t", value, found)
+	}
+	if generated != 1 {
+		t.Fatalf("independent traversal regenerated cached first row: %d", generated)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTableFromRecordsOptionsUseNullAndForceOnlySelectedFields(t *testing.T) {
@@ -172,35 +252,63 @@ func TestTableFromRecordsOptionsUseNullAndForceOnlySelectedFields(t *testing.T) 
 		})},
 	})
 	missing, err := RecordValue()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := TableFromRecordsValueWithOptions(ListValue(first, missing), []string{"id"}, true, missingFieldUseNull, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if forced != 0 { t.Fatalf("schema creation forced %d field values, want 0", forced) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if forced != 0 {
+		t.Fatalf("schema creation forced %d field values, want 0", forced)
+	}
 
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first row: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first row: ok=%t err=%v", ok, err)
+	}
 	id, found := row.Field("id")
-	if !found || id.String() != "1" { t.Fatalf("first row id=%v found=%t", id, found) }
-	if forced != 1 { t.Fatalf("selected field forced %d times, want 1", forced) }
+	if !found || id.String() != "1" {
+		t.Fatalf("first row id=%v found=%t", id, found)
+	}
+	if forced != 1 {
+		t.Fatalf("selected field forced %d times, want 1", forced)
+	}
 
 	row, ok, err = iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("second row: ok=%t err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("second row: ok=%t err=%v", ok, err)
+	}
 	id, found = row.Field("id")
-	if !found || id.Kind() != KindNull { t.Fatalf("missing selected field = %v found=%t, want null", id, found) }
-	if _, ok, err = iterator.Next(NewEvaluationContext()); err != nil || ok { t.Fatalf("end: ok=%t err=%v", ok, err) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if !found || id.Kind() != KindNull {
+		t.Fatalf("missing selected field = %v found=%t, want null", id, found)
+	}
+	if _, ok, err = iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("end: ok=%t err=%v", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTableFromRecordsOptionsDefaultErrorAndRejectIgnore(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "other", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source := ListValue(row)
 	table, err := TableFromRecordsValueWithOptions(source, []string{"id"}, true, missingFieldError, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err == nil || ok {
 		t.Fatalf("missing required field should fail, ok=%t err=%v", ok, err)
 	}
@@ -214,48 +322,77 @@ func TestTableFromRecordsOptionsDefaultErrorAndRejectIgnore(t *testing.T) {
 func TestTableToRecordsIsLazyAndRepeatable(t *testing.T) {
 	opened := 0
 	rows := []Value{
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
 	}
-	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		opened++
-		return &sliceTableIterator{rows:rows}, nil
+		return &sliceTableIterator{rows: rows}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	list, err := table.ToRecordsWithContext(NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if opened != 0 { t.Fatalf("ToRecords opened source %d times during construction", opened) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened != 0 {
+		t.Fatalf("ToRecords opened source %d times during construction", opened)
+	}
 
 	first, err := list.ListItem(NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
-	if value, found := first.Field("id"); !found || value.String() != "1" { t.Fatalf("first record id=%v found=%t", value, found) }
-	if opened != 1 { t.Fatalf("first list item opened source %d times, want 1", opened) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, found := first.Field("id"); !found || value.String() != "1" {
+		t.Fatalf("first record id=%v found=%t", value, found)
+	}
+	if opened != 1 {
+		t.Fatalf("first list item opened source %d times, want 1", opened)
+	}
 
 	repeated, err := list.ListItem(NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
-	if value, found := repeated.Field("id"); !found || value.String() != "1" { t.Fatalf("repeated record id=%v found=%t", value, found) }
-	if opened != 1 { t.Fatalf("cached list item reopened source %d times", opened) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, found := repeated.Field("id"); !found || value.String() != "1" {
+		t.Fatalf("repeated record id=%v found=%t", value, found)
+	}
+	if opened != 1 {
+		t.Fatalf("cached list item reopened source %d times", opened)
+	}
 
 	second, err := list.ListItem(NewEvaluationContext(), 1)
-	if err != nil { t.Fatal(err) }
-	if value, found := second.Field("id"); !found || value.String() != "2" { t.Fatalf("second record id=%v found=%t", value, found) }
-	if opened != 1 { t.Fatalf("second item reopened source unexpectedly: %d", opened) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, found := second.Field("id"); !found || value.String() != "2" {
+		t.Fatalf("second record id=%v found=%t", value, found)
+	}
+	if opened != 1 {
+		t.Fatalf("second item reopened source unexpectedly: %d", opened)
+	}
 }
 
 type cancelOnceTableIterator struct {
-	rows []Value
-	index int
+	rows   []Value
+	index  int
 	cancel context.CancelFunc
-	fail bool
+	fail   bool
 }
+
 func (it *cancelOnceTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	if it.fail {
 		it.fail = false
 		it.cancel()
 		return Value{}, false, context.Canceled
 	}
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.index >= len(it.rows) { return Value{}, false, nil }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
 	row := it.rows[it.index]
 	it.index++
 	return row, true, nil
@@ -266,34 +403,48 @@ func (it *cancelOnceTableIterator) tableIteratorCleanupPending() bool { return f
 
 func TestTableToRecordsCanResumeAfterTransientCancellation(t *testing.T) {
 	rows := []Value{
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(11)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(22)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(11)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(22)}),
 	}
 	opened := 0
 	var cancel context.CancelFunc
-	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		opened++
-		return &cancelOnceTableIterator{rows:rows, cancel:cancel, fail:opened == 1}, nil
+		return &cancelOnceTableIterator{rows: rows, cancel: cancel, fail: opened == 1}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	list, err := table.ToRecordsWithContext(nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	cancelled, cancelFn := context.WithCancel(context.Background())
 	cancel = cancelFn
 	_, err = list.ListItem(NewEvaluationContextWithContext(cancelled), 0)
-	if !errors.Is(err, context.Canceled) { t.Fatalf("first access error=%v, want context.Canceled", err) }
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("first access error=%v, want context.Canceled", err)
+	}
 
 	first, err := list.ListItem(NewEvaluationContext(), 0)
-	if err != nil { t.Fatalf("retry first item: %v", err) }
-	if value, found := first.Field("id"); !found || value.String() != "11" { t.Fatalf("first item id=%v found=%t", value, found) }
+	if err != nil {
+		t.Fatalf("retry first item: %v", err)
+	}
+	if value, found := first.Field("id"); !found || value.String() != "11" {
+		t.Fatalf("first item id=%v found=%t", value, found)
+	}
 	second, err := list.ListItem(NewEvaluationContext(), 1)
-	if err != nil { t.Fatalf("second item after retry: %v", err) }
-	if value, found := second.Field("id"); !found || value.String() != "22" { t.Fatalf("second item id=%v found=%t", value, found) }
-	if opened != 2 { t.Fatalf("source opened %d times, want initial + retry", opened) }
+	if err != nil {
+		t.Fatalf("second item after retry: %v", err)
+	}
+	if value, found := second.Field("id"); !found || value.String() != "22" {
+		t.Fatalf("second item id=%v found=%t", value, found)
+	}
+	if opened != 2 {
+		t.Fatalf("source opened %d times, want initial + retry", opened)
+	}
 }
-
-
 
 func TestTableFromRecordsUseNullPreservesExplicitSchemaOptionality(t *testing.T) {
 	missing, err := RecordValue()
@@ -349,9 +500,13 @@ func TestRecordsTableIteratorRetainsTerminalFieldError(t *testing.T) {
 		}),
 	}})
 	table, err := TableFromRecordsValueWithOptions(ListValue(record), []string{"id"}, true, missingFieldError, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for attempt := 0; attempt < 2; attempt++ {
 		_, ok, nextErr := iterator.Next(NewEvaluationContext())
@@ -362,7 +517,12 @@ func TestRecordsTableIteratorRetainsTerminalFieldError(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("permanent field evaluated %d times, want exactly once", calls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); !errors.Is(err, fieldErr) {
+		t.Fatalf("Close error = %v, want retained field error", err)
+	}
+	if calls != 1 {
+		t.Fatalf("permanent field evaluated %d times after Close, want exactly once", calls)
+	}
 }
 
 func TestRecordsTableIteratorRetriesTransientFieldErrorWithoutAdvancing(t *testing.T) {
@@ -371,14 +531,20 @@ func TestRecordsTableIteratorRetriesTransientFieldErrorWithoutAdvancing(t *testi
 		Name: "id",
 		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			calls++
-			if calls == 1 { return Value{}, ErrEvaluationByteLimit }
+			if calls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
 			return NumberFromInt64(17), nil
 		}),
 	}})
 	table, err := TableFromRecordsValueWithOptions(ListValue(record), []string{"id"}, true, missingFieldError, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, ok, firstErr := iterator.Next(NewEvaluationContext())
 	if ok || !errors.Is(firstErr, ErrEvaluationByteLimit) {
@@ -392,19 +558,27 @@ func TestRecordsTableIteratorRetriesTransientFieldErrorWithoutAdvancing(t *testi
 	if fieldErr != nil || !found || value.String() != "17" {
 		t.Fatalf("retried row field = %v found=%t err=%v, want 17", value, found, fieldErr)
 	}
-	if calls != 2 { t.Fatalf("field evaluations = %d, want 2", calls) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if calls != 2 {
+		t.Fatalf("field evaluations = %d, want 2", calls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
-
 
 func TestRecordsTableIteratorReservesRowFieldsBeforeAllocation(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := TableFromRecordsValue(ListValue(row), NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	// One row reserves its wrapper (64), field slot (24), record field
@@ -420,10 +594,14 @@ func TestRecordsTableIteratorReservesRowFieldsBeforeAllocation(t *testing.T) {
 
 func TestTableFromRecordsExplicitSchemaReleasesWrapperStaging(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
 	table, err := TableFromRecordsValueWithOptions(ListValue(row), []string{"id"}, true, missingFieldError, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got := table.ColumnNames(); len(got) != 1 || got[0] != "id" {
 		t.Fatalf("columns = %v, want [id]", got)
 	}
@@ -436,7 +614,9 @@ func TestTableFromRecordsExplicitSchemaReleasesWrapperStaging(t *testing.T) {
 
 func TestTableFromRecordsReservesRetainedSchemaCopiesAtomically(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 191)
 	_, err = TableFromRecordsValueWithSchema(
 		ListValue(row),
@@ -455,7 +635,9 @@ func TestTableFromRecordsReservesRetainedSchemaCopiesAtomically(t *testing.T) {
 
 func TestTableFromRecordsReservesInferredSchemaBeforeAllocation(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 63)
 	_, err = TableFromRecordsValue(ListValue(row), ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
@@ -465,7 +647,6 @@ func TestTableFromRecordsReservesInferredSchemaBeforeAllocation(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 0 after rejected inferred schema reservation", got)
 	}
 }
-
 
 func TestRecordsTableIteratorUsesAtomicExactRowRecordBudget(t *testing.T) {
 	forced := 0
@@ -477,9 +658,13 @@ func TestRecordsTableIteratorUsesAtomicExactRowRecordBudget(t *testing.T) {
 		}),
 	}})
 	table, err := TableFromRecordsValueWithOptions(ListValue(record), []string{"id"}, true, missingFieldError, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	short := NewEvaluationContextWithLimits(nil, 100, 201)
@@ -489,19 +674,26 @@ func TestRecordsTableIteratorUsesAtomicExactRowRecordBudget(t *testing.T) {
 	if got := short.BytesConsumed(); got != 0 {
 		t.Fatalf("one-byte-short reservation consumed %d bytes, want 0", got)
 	}
-	if forced != 0 { t.Fatalf("source field forced %d times before reservation succeeded", forced) }
+	if forced != 0 {
+		t.Fatalf("source field forced %d times before reservation succeeded", forced)
+	}
 
 	exact := NewEvaluationContextWithLimits(nil, 100, 202)
 	row, ok, err := iterator.Next(exact)
-	if err != nil || !ok { t.Fatalf("exact-budget Next = (ok=%t, err=%v)", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("exact-budget Next = (ok=%t, err=%v)", ok, err)
+	}
 	if got := exact.BytesConsumed(); got != 202 {
 		t.Fatalf("exact-budget bytes consumed = %d, want 202", got)
 	}
 	value, found := row.Field("id")
-	if !found || value.String() != "23" { t.Fatalf("row id = %v found=%t, want 23", value, found) }
-	if forced != 1 { t.Fatalf("source field forced %d times, want exactly once", forced) }
+	if !found || value.String() != "23" {
+		t.Fatalf("row id = %v found=%t, want 23", value, found)
+	}
+	if forced != 1 {
+		t.Fatalf("source field forced %d times, want exactly once", forced)
+	}
 }
-
 
 func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnTransientFieldFailure(t *testing.T) {
 	var firstCalls, secondCalls int
@@ -512,7 +704,9 @@ func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnTransientFieldFailure
 		})},
 		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			secondCalls++
-			if secondCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			if secondCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
 			return NumberFromInt64(2), nil
 		})},
 	})
@@ -520,9 +714,13 @@ func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnTransientFieldFailure
 		ListValue(record), []string{"first", "second"}, true,
 		missingFieldError, NewEvaluationContext(),
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	// Row storage: wrapper 64 + two slots (48) + two field/index entries
@@ -540,7 +738,9 @@ func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnTransientFieldFailure
 
 	retryContext := NewEvaluationContextWithLimits(nil, 100, 347)
 	row, more, err := iterator.Next(retryContext)
-	if err != nil || !more { t.Fatalf("retry Next = more %v, err %v", more, err) }
+	if err != nil || !more {
+		t.Fatalf("retry Next = more %v, err %v", more, err)
+	}
 	if got := retryContext.BytesConsumed(); got != 347 {
 		t.Fatalf("successful row consumed %d bytes, want 347", got)
 	}
@@ -569,9 +769,13 @@ func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnPermanentFieldFailure
 		ListValue(record), []string{"first", "second"}, true,
 		missingFieldError, NewEvaluationContext(),
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 347)
@@ -583,21 +787,26 @@ func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnPermanentFieldFailure
 	}
 }
 
-
 func TestRecordsTableIteratorPreCanceledReadDoesNotPoisonRetry(t *testing.T) {
 	generated := 0
 	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
 	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		generated++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(31)})
 		return row, true, err
 	}
 	// Explicit schema keeps table construction independent of the source.
 	table, err := TableFromRecordsValueWithOptions(source, []string{"id"}, true, missingFieldError, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -610,13 +819,20 @@ func TestRecordsTableIteratorPreCanceledReadDoesNotPoisonRetry(t *testing.T) {
 	}
 
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("healthy retry = (ok=%t, err=%v), want first row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want first row", ok, err)
+	}
 	value, found := row.Field("id")
-	if !found || value.String() != "31" { t.Fatalf("retried row id=%v found=%t, want 31", value, found) }
-	if generated != 1 { t.Fatalf("source generated %d records after retry, want 1", generated) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if !found || value.String() != "31" {
+		t.Fatalf("retried row id=%v found=%t, want 31", value, found)
+	}
+	if generated != 1 {
+		t.Fatalf("source generated %d records after retry, want 1", generated)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestRecordsTableIteratorSkipsDuplicateRowNormalization(t *testing.T) {
 	sourceRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(41)})
@@ -678,7 +894,6 @@ func TestRecordsTableIteratorValidatesExplicitSemanticTypes(t *testing.T) {
 	}
 }
 
-
 func TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows(t *testing.T) {
 	const rowCount = 64
 	columnNames := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
@@ -687,7 +902,7 @@ func TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows(t *testing.T) {
 		fields := make([]RecordField, len(columnNames))
 		for columnIndex, name := range columnNames {
 			fields[columnIndex] = RecordField{
-				Name: name,
+				Name:  name,
 				Value: NumberFromInt64(int64(rowIndex*len(columnNames) + columnIndex)),
 			}
 		}
@@ -739,7 +954,6 @@ func TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows(t *testing.T) {
 	}
 }
 
-
 func TestRecordsTableIteratorRejectsExplicitNullForNonNullableField(t *testing.T) {
 	nullRow, err := RecordValue(RecordField{Name: "value", Value: NullValue()})
 	if err != nil {
@@ -767,12 +981,11 @@ func TestRecordsTableIteratorRejectsExplicitNullForNonNullableField(t *testing.T
 	}
 }
 
-
 func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) {
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	listType := semantic.Type{Kind: semantic.TypeList, Item: &numberType}
 	sourceRow := mustRecord(t, RecordField{
-		Name: "items",
+		Name:  "items",
 		Value: ListValue(NumberFromInt64(1), NumberFromInt64(2)),
 	})
 	table, err := TableFromRecordsValueWithSchema(
@@ -829,7 +1042,6 @@ func TestRecordsTableIteratorRetriesTransientNestedTypeValidation(t *testing.T) 
 	}
 }
 
-
 func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *testing.T) {
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	listType := semantic.Type{Kind: semantic.TypeList, Item: &numberType}
@@ -857,8 +1069,8 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 	base, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	host := &p10485CancelAfterChecksContext{
-		Context: base,
-		cancel: cancel,
+		Context:  base,
+		cancel:   cancel,
 		cancelAt: 10,
 	}
 	cancelled := NewEvaluationContextWithContext(host)
@@ -894,7 +1106,6 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 		}
 	}
 }
-
 
 func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testing.T) {
 	columns := []TableColumn{{Name: "id"}, {Name: "label"}}

@@ -37,16 +37,16 @@ func TestJoinSemanticFallbackResumesAtCanceledSecondCandidate(t *testing.T) {
 	leftRow := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(7))})
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
-		left: source,
-		right: right,
-		leftKeys: []string{"key"},
-		rightKeys: []string{"key2"},
-		kind: JoinKindInner,
-		leftColumns: []TableColumn{{Name: "key"}},
-		initialized: true,
-		rightRows: right,
+		left:         source,
+		right:        right,
+		leftKeys:     []string{"key"},
+		rightKeys:    []string{"key2"},
+		kind:         JoinKindInner,
+		leftColumns:  []TableColumn{{Name: "key"}},
+		initialized:  true,
+		rightRows:    right,
 		fallbackRows: []int{0, 1},
-		hashable: true,
+		hashable:     true,
 	}
 
 	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
@@ -69,7 +69,7 @@ func TestJoinSemanticFallbackResumesAtCanceledSecondCandidate(t *testing.T) {
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want second candidate match", ok, got)
 	}
 	tag, found, fieldErr := row.FieldWithContext("tag", NewEvaluationContext())
-	if fieldErr != nil || !found || tag.String() != "hit" {
+	if tagText, ok := tag.Text(); fieldErr != nil || !found || !ok || tagText != "hit" {
 		t.Fatalf("tag = (%v, found=%t, err=%v), want hit", tag, found, fieldErr)
 	}
 	if iterator.candidateIndex != 2 || produced != 2 || source.nextCalls != 1 {

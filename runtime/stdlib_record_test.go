@@ -20,19 +20,32 @@ func TestStandardLibraryAdvancedRecordFunctions(t *testing.T) {
 		{`Record.TransformFields([a = 1, b = 2], {"a", each _ + 10})`, `[a = 11, b = 2]`},
 		{`Record.TransformFields([a = 1, b = 2], {{"a", each _ * 2}, {"b", each _ + 1}})`, `[a = 2, b = 3]`},
 	}
-	if got := evalToString(t, `Record.TransformFields([a = 1], {{"missing", each _}}, MissingField.UseNull)`); got != `[a = 1, missing = null]` { t.Errorf("UseNull transform = %s", got) }
-	for _, test := range tests { if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) } }
+	if got := evalToString(t, `Record.TransformFields([a = 1], {{"missing", each _}}, MissingField.UseNull)`); got != `[a = 1, missing = null]` {
+		t.Errorf("UseNull transform = %s", got)
+	}
+	for _, test := range tests {
+		if got := evalToString(t, test.source); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
 }
 
 func TestStandardLibraryRecordToTableAndFromTable(t *testing.T) {
 	value := evalWithStandardLibrary(t, `Record.ToTable([a = 1, b = "two"])`)
-	table, ok := value.Table(); if !ok { t.Fatal("Record.ToTable did not return a table") }
-	if got := table.ColumnNames(); len(got) != 2 || got[0] != "Name" || got[1] != "Value" { t.Fatalf("columns = %v", got) }
+	table, ok := value.Table()
+	if !ok {
+		t.Fatal("Record.ToTable did not return a table")
+	}
+	if got := table.ColumnNames(); len(got) != 2 || got[0] != "Name" || got[1] != "Value" {
+		t.Fatalf("columns = %v", got)
+	}
 	if count, err := table.CountRows(NewEvaluationContext()); err != nil || count != 2 {
 		t.Fatalf("rows = %d, err=%v; want 2", count, err)
 	}
 	roundTrip := evalWithStandardLibrary(t, `Record.FromTable(Record.ToTable([a = 1, b = "two"]))`)
-	if got := roundTrip.String(); got != `[a = 1, b = "two"]` { t.Fatalf("round trip = %s", got) }
+	if got := roundTrip.String(); got != `[a = 1, b = "two"]` {
+		t.Fatalf("round trip = %s", got)
+	}
 }
 
 func TestStandardLibraryAdvancedRecordFunctionsRejectInvalidInput(t *testing.T) {
@@ -42,20 +55,48 @@ func TestStandardLibraryAdvancedRecordFunctionsRejectInvalidInput(t *testing.T) 
 		`Record.TransformFields([a = 1], {{"missing", each _}})`,
 		`Record.TransformFields([a = 1], {{"a", 1}})`,
 	} {
-		program, diagnostics := parser.Parse(source); if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
-		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
 	}
 }
 
 func TestStandardLibraryRecordFromTableRejectsDuplicateNames(t *testing.T) {
 	rows := make([]Value, 2)
-	for i := range rows { row, err := RecordValue(RecordField{Name:"Name", Value:TextValue("same")}, RecordField{Name:"Value", Value:NumberFromInt64(int64(i))}); if err != nil { t.Fatal(err) }; rows[i] = row }
-	table, err := NewTable([]TableColumn{{Name:"Name"}, {Name:"Value"}}, rows); if err != nil { t.Fatal(err) }
-	modules, err := NewStandardLibrary(); if err != nil { t.Fatal(err) }; record, _ := modules["Record"].Field("FromTable"); callable, ok := record.Function(); if !ok { t.Fatal("Record.FromTable function not found") }
-	if native, ok := callable.(*NativeFunction); ok { if _, err := native.Invoke([]Value{TableValue(table)}, NewEvaluationContext()); err == nil { t.Fatal("expected duplicate field error") } }
+	for i := range rows {
+		row, err := RecordValue(RecordField{Name: "Name", Value: TextValue("same")}, RecordField{Name: "Value", Value: NumberFromInt64(int64(i))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows[i] = row
+	}
+	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modules, err := NewStandardLibrary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, _ := modules["Record"].Field("FromTable")
+	callable, ok := record.Function()
+	if !ok {
+		t.Fatal("Record.FromTable function not found")
+	}
+	if native, ok := callable.(*NativeFunction); ok {
+		if _, err := native.Invoke([]Value{TableValue(table)}, NewEvaluationContext()); err == nil {
+			t.Fatal("expected duplicate field error")
+		}
+	}
 }
-
 
 func TestStandardLibraryRecordFieldInspectionAndListConversion(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -83,9 +124,13 @@ func TestStandardLibraryRecordFromListRejectsInvalidFields(t *testing.T) {
 		`Record.FromList({1}, type number)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
@@ -95,35 +140,49 @@ func TestStandardLibraryRecordFromListRejectsInvalidFields(t *testing.T) {
 func TestRecordToTableForcesFieldsOnlyWhenRowsAreRead(t *testing.T) {
 	var firstCalls, secondCalls int
 	record := lazyRecordValue([]LazyRecordField{
-		{Name:"first", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			firstCalls++
 			return NumberFromInt64(1), nil
 		})},
-		{Name:"second", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			secondCalls++
 			return NumberFromInt64(2), nil
 		})},
 	})
 	result, err := recordToTable([]Value{record}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, ok := result.Table()
-	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	if !ok {
+		t.Fatal("Record.ToTable did not return a table")
+	}
 	if firstCalls != 0 || secondCalls != 0 {
 		t.Fatalf("constructing table forced fields: first=%d second=%d", firstCalls, secondCalls)
 	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("read first row: ok=%v err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("read first row: ok=%v err=%v", ok, err)
+	}
 	name, found, err := row.FieldWithContext("Name", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("read first row name: found=%v err=%v", found, err) }
-	if got, _ := name.Text(); got != "first" { t.Fatalf("first row name = %q", got) }
+	if err != nil || !found {
+		t.Fatalf("read first row name: found=%v err=%v", found, err)
+	}
+	if got, _ := name.Text(); got != "first" {
+		t.Fatalf("first row name = %q", got)
+	}
 	if firstCalls != 1 || secondCalls != 0 {
 		t.Fatalf("reading first row forced wrong fields: first=%d second=%d", firstCalls, secondCalls)
 	}
 	_, ok, err = iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("read second row: ok=%v err=%v", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("read second row: ok=%v err=%v", ok, err)
+	}
 	if firstCalls != 1 || secondCalls != 1 {
 		t.Fatalf("reading second row field counts: first=%d second=%d", firstCalls, secondCalls)
 	}
@@ -132,55 +191,96 @@ func TestRecordToTableForcesFieldsOnlyWhenRowsAreRead(t *testing.T) {
 func TestRecordTransformsPreserveLazyFieldEvaluation(t *testing.T) {
 	var firstCalls, secondCalls int
 	record := lazyRecordValue([]LazyRecordField{
-		{Name:"first", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(1), nil })},
-		{Name:"second", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(2), nil })},
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(1), nil })},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(2), nil })},
 	})
 	ordered, err := reorderRecordFields([]Value{record, ListValue(TextValue("second"))}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if firstCalls != 0 || secondCalls != 0 { t.Fatalf("reordering forced fields: %d, %d", firstCalls, secondCalls) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstCalls != 0 || secondCalls != 0 {
+		t.Fatalf("reordering forced fields: %d, %d", firstCalls, secondCalls)
+	}
 	first, found, err := ordered.FieldWithContext("first", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("read first field: found=%v err=%v", found, err) }
-	if got, _ := first.Number(); got.RatString() != "1" { t.Fatalf("first = %v", first) }
-	if firstCalls != 1 || secondCalls != 0 { t.Fatalf("field read forced wrong source fields: %d, %d", firstCalls, secondCalls) }
+	if err != nil || !found {
+		t.Fatalf("read first field: found=%v err=%v", found, err)
+	}
+	if got, _ := first.Number(); got.RatString() != "1" {
+		t.Fatalf("first = %v", first)
+	}
+	if firstCalls != 1 || secondCalls != 0 {
+		t.Fatalf("field read forced wrong source fields: %d, %d", firstCalls, secondCalls)
+	}
 	transform := evalWithStandardLibrary(t, `each _ + 10`)
 	operations := ListValue(ListValue(TextValue("second"), transform))
 	transformed, err := transformRecordFields([]Value{record, operations}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if secondCalls != 0 { t.Fatalf("constructing transformed record forced selected field: %d", secondCalls) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secondCalls != 0 {
+		t.Fatalf("constructing transformed record forced selected field: %d", secondCalls)
+	}
 	value, found, err := transformed.FieldWithContext("second", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("read transformed field: found=%v err=%v", found, err) }
+	if err != nil || !found {
+		t.Fatalf("read transformed field: found=%v err=%v", found, err)
+	}
 	number, ok := value.Number()
-	if !ok || number.RatString() != "12" { t.Fatalf("transformed second = %v, want 12", value) }
-	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("transform forced wrong source fields: %d, %d", firstCalls, secondCalls) }
+	if !ok || number.RatString() != "12" {
+		t.Fatalf("transformed second = %v, want 12", value)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("transform forced wrong source fields: %d, %d", firstCalls, secondCalls)
+	}
 }
 
 func TestRecordFieldValuesPreservesLazyFieldEvaluation(t *testing.T) {
 	var firstCalls, secondCalls int
 	record := lazyRecordValue([]LazyRecordField{
-		{Name:"first", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(1), nil })},
-		{Name:"second", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(2), nil })},
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(1), nil })},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(2), nil })},
 	})
 	values, err := recordFieldValues([]Value{record}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if firstCalls != 0 || secondCalls != 0 { t.Fatalf("creating FieldValues forced fields: %d, %d", firstCalls, secondCalls) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstCalls != 0 || secondCalls != 0 {
+		t.Fatalf("creating FieldValues forced fields: %d, %d", firstCalls, secondCalls)
+	}
 	first, err := values.ListItem(NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
-	if number, _ := first.Number(); number.RatString() != "1" { t.Fatalf("first value = %v", first) }
-	if firstCalls != 1 || secondCalls != 0 { t.Fatalf("reading first list item forced wrong fields: %d, %d", firstCalls, secondCalls) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if number, _ := first.Number(); number.RatString() != "1" {
+		t.Fatalf("first value = %v", first)
+	}
+	if firstCalls != 1 || secondCalls != 0 {
+		t.Fatalf("reading first list item forced wrong fields: %d, %d", firstCalls, secondCalls)
+	}
 	second, err := values.ListItem(NewEvaluationContext(), 1)
-	if err != nil { t.Fatal(err) }
-	if number, _ := second.Number(); number.RatString() != "2" { t.Fatalf("second value = %v", second) }
-	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("reading second list item forced wrong fields: %d, %d", firstCalls, secondCalls) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if number, _ := second.Number(); number.RatString() != "2" {
+		t.Fatalf("second value = %v", second)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("reading second list item forced wrong fields: %d, %d", firstCalls, secondCalls)
+	}
 }
 
 type trackingRecordFromTableIterator struct {
-	rows []Value
-	index int
+	rows   []Value
+	index  int
 	closed bool
 }
+
 func (it *trackingRecordFromTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.index >= len(it.rows) { return Value{}, false, nil }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
 	row := it.rows[it.index]
 	it.index++
 	return row, true, nil
@@ -191,82 +291,123 @@ func (it *trackingRecordFromTableIterator) tableIteratorCleanupPending() bool { 
 
 func TestRecordFromListPreservesLazyListElements(t *testing.T) {
 	var firstCalls, secondCalls int
-	list := Value{kind:KindList, lazyList:[]*Thunk{
+	list := Value{kind: KindList, lazyList: []*Thunk{
 		NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(10), nil }),
 		NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(20), nil }),
 	}}
 	result, err := recordFromList([]Value{list, ListValue(TextValue("first"), TextValue("second"))}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if firstCalls != 0 || secondCalls != 0 { t.Fatalf("Record.FromList forced values during construction: %d, %d", firstCalls, secondCalls) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstCalls != 0 || secondCalls != 0 {
+		t.Fatalf("Record.FromList forced values during construction: %d, %d", firstCalls, secondCalls)
+	}
 	value, found, err := result.FieldWithContext("second", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("read second field: found=%v err=%v", found, err) }
-	if number, _ := value.Number(); number.RatString() != "20" { t.Fatalf("second field = %v", value) }
-	if firstCalls != 0 || secondCalls != 1 { t.Fatalf("reading second field forced wrong values: %d, %d", firstCalls, secondCalls) }
+	if err != nil || !found {
+		t.Fatalf("read second field: found=%v err=%v", found, err)
+	}
+	if number, _ := value.Number(); number.RatString() != "20" {
+		t.Fatalf("second field = %v", value)
+	}
+	if firstCalls != 0 || secondCalls != 1 {
+		t.Fatalf("reading second field forced wrong values: %d, %d", firstCalls, secondCalls)
+	}
 }
 
 func TestRecordFromTableStreamsAndClosesIterator(t *testing.T) {
 	makeRow := func(name string, value int64) Value {
-		row, err := RecordValue(RecordField{Name:"Name", Value:TextValue(name)}, RecordField{Name:"Value", Value:NumberFromInt64(value)})
-		if err != nil { t.Fatal(err) }
+		row, err := RecordValue(RecordField{Name: "Name", Value: TextValue(name)}, RecordField{Name: "Value", Value: NumberFromInt64(value)})
+		if err != nil {
+			t.Fatal(err)
+		}
 		return row
 	}
-	iterator := &trackingRecordFromTableIterator{rows:[]Value{makeRow("first", 1), makeRow("second", 2), makeRow("third", 3)}}
-	table, err := NewLazyTable([]TableColumn{{Name:"Name"}, {Name:"Value"}}, func() (TableRowIterator, error) { return iterator, nil })
-	if err != nil { t.Fatal(err) }
+	iterator := &trackingRecordFromTableIterator{rows: []Value{makeRow("first", 1), makeRow("second", 2), makeRow("third", 3)}}
+	table, err := NewLazyTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, func() (TableRowIterator, error) { return iterator, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, err := recordFromTable([]Value{TableValue(table)}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if iterator.index != 3 || !iterator.closed { t.Fatalf("iterator index=%d closed=%v", iterator.index, iterator.closed) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iterator.index != 3 || !iterator.closed {
+		t.Fatalf("iterator index=%d closed=%v", iterator.index, iterator.closed)
+	}
 	if got, found, fieldErr := result.FieldWithContext("second", NewEvaluationContext()); fieldErr != nil || !found {
 		t.Fatalf("second field: found=%v err=%v", found, fieldErr)
-	} else if number, _ := got.Number(); number.RatString() != "2" { t.Fatalf("second value = %v", got) }
+	} else if number, _ := got.Number(); number.RatString() != "2" {
+		t.Fatalf("second value = %v", got)
+	}
 }
 
 func TestRecordFromTableChargesRetainedFieldBeforeAppend(t *testing.T) {
 	makeRow := func(name string, value int64) Value {
-		row, err := RecordValue(RecordField{Name:"Name", Value:TextValue(name)}, RecordField{Name:"Value", Value:NumberFromInt64(value)})
-		if err != nil { t.Fatal(err) }
+		row, err := RecordValue(RecordField{Name: "Name", Value: TextValue(name)}, RecordField{Name: "Value", Value: NumberFromInt64(value)})
+		if err != nil {
+			t.Fatal(err)
+		}
 		return row
 	}
 	newTable := func() (*Table, *trackingRecordFromTableIterator) {
-		iterator := &trackingRecordFromTableIterator{rows:[]Value{makeRow("a", 1)}}
-		table, err := NewLazyTable([]TableColumn{{Name:"Name"}, {Name:"Value"}}, func() (TableRowIterator, error) { return iterator, nil })
-		if err != nil { t.Fatal(err) }
+		iterator := &trackingRecordFromTableIterator{rows: []Value{makeRow("a", 1)}}
+		table, err := NewLazyTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, func() (TableRowIterator, error) { return iterator, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
 		return table, iterator
 	}
 
 	table, iterator := newTable()
 	ctx := NewEvaluationContextWithLimits(nil, 10, 113)
 	result, err := recordFromTable([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatalf("exact-budget conversion failed: %v", err) }
-	if got := ctx.BytesConsumed(); got != 113 { t.Fatalf("bytes consumed = %d, want 113", got) }
+	if err != nil {
+		t.Fatalf("exact-budget conversion failed: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 113 {
+		t.Fatalf("bytes consumed = %d, want 113", got)
+	}
 	if got, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "1" {
 		t.Fatalf("converted field = %v, found=%v, err=%v", got, found, fieldErr)
 	}
-	if !iterator.closed { t.Fatal("iterator was not closed after successful conversion") }
+	if !iterator.closed {
+		t.Fatal("iterator was not closed after successful conversion")
+	}
 
 	table, iterator = newTable()
 	ctx = NewEvaluationContextWithLimits(nil, 10, 112)
 	if _, err := recordFromTable([]Value{TableValue(table)}, ctx); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("one-byte-short conversion error = %v, want byte-limit error", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed after rejected field = %d, want 0", got) }
-	if !iterator.closed { t.Fatal("iterator was not closed after budget failure") }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected field = %d, want 0", got)
+	}
+	if !iterator.closed {
+		t.Fatal("iterator was not closed after budget failure")
+	}
 }
 
 func TestRecordFromTableStopsAtDuplicateAndClosesIterator(t *testing.T) {
 	makeRow := func(value int64) Value {
-		row, err := RecordValue(RecordField{Name:"Name", Value:TextValue("same")}, RecordField{Name:"Value", Value:NumberFromInt64(value)})
-		if err != nil { t.Fatal(err) }
+		row, err := RecordValue(RecordField{Name: "Name", Value: TextValue("same")}, RecordField{Name: "Value", Value: NumberFromInt64(value)})
+		if err != nil {
+			t.Fatal(err)
+		}
 		return row
 	}
-	iterator := &trackingRecordFromTableIterator{rows:[]Value{makeRow(1), makeRow(2), makeRow(3)}}
-	table, err := NewLazyTable([]TableColumn{{Name:"Name"}, {Name:"Value"}}, func() (TableRowIterator, error) { return iterator, nil })
-	if err != nil { t.Fatal(err) }
+	iterator := &trackingRecordFromTableIterator{rows: []Value{makeRow(1), makeRow(2), makeRow(3)}}
+	table, err := NewLazyTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, func() (TableRowIterator, error) { return iterator, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = recordFromTable([]Value{TableValue(table)}, NewEvaluationContext())
-	if err == nil { t.Fatal("expected duplicate field error") }
-	if iterator.index != 2 || !iterator.closed { t.Fatalf("duplicate handling index=%d closed=%v", iterator.index, iterator.closed) }
+	if err == nil {
+		t.Fatal("expected duplicate field error")
+	}
+	if iterator.index != 2 || !iterator.closed {
+		t.Fatalf("duplicate handling index=%d closed=%v", iterator.index, iterator.closed)
+	}
 }
-
 
 func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 	modules, err := NewStandardLibrary()
@@ -385,10 +526,9 @@ func TestRecordRenameFieldsAllowsCyclesAndRejectsOutputCollisions(t *testing.T) 
 	}
 }
 
-
 func TestRecordFieldThunkSnapshotsChargeBeforeAllocation(t *testing.T) {
 	lazy := lazyRecordValue([]LazyRecordField{
-		{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
 	})
 	limited := NewEvaluationContextWithLimits(nil, 10, 31)
 	if _, err := recordFieldThunks(lazy, limited); !errors.Is(err, ErrEvaluationByteLimit) {
@@ -399,13 +539,17 @@ func TestRecordFieldThunkSnapshotsChargeBeforeAllocation(t *testing.T) {
 	}
 	allowed := NewEvaluationContextWithLimits(nil, 10, 32)
 	fields, err := recordFieldThunks(lazy, allowed)
-	if err != nil { t.Fatalf("exact lazy snapshot budget: %v", err) }
+	if err != nil {
+		t.Fatalf("exact lazy snapshot budget: %v", err)
+	}
 	if len(fields) != 1 || fields[0].Name != "a" || allowed.BytesConsumed() != 32 {
 		t.Fatalf("lazy snapshot fields=%v consumed=%d", fields, allowed.BytesConsumed())
 	}
 
-	eager, err := RecordValue(RecordField{Name:"a", Value:NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	eager, err := RecordValue(RecordField{Name: "a", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	limited = NewEvaluationContextWithLimits(nil, 10, 95)
 	if _, err := recordFieldThunks(eager, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("eager thunk creation error = %v, want byte limit", err)
@@ -415,15 +559,19 @@ func TestRecordFieldThunkSnapshotsChargeBeforeAllocation(t *testing.T) {
 	}
 	allowed = NewEvaluationContextWithLimits(nil, 10, 96)
 	fields, err = recordFieldThunks(eager, allowed)
-	if err != nil { t.Fatalf("exact eager creation budget: %v", err) }
+	if err != nil {
+		t.Fatalf("exact eager creation budget: %v", err)
+	}
 	if len(fields) != 1 || allowed.BytesConsumed() != 96 {
 		t.Fatalf("eager fields=%v consumed=%d", fields, allowed.BytesConsumed())
 	}
 }
 
 func TestRecordFieldValuesChargesThunkAndOutputSlices(t *testing.T) {
-	record, err := RecordValue(RecordField{Name:"a", Value:NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	record, err := RecordValue(RecordField{Name: "a", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	limited := NewEvaluationContextWithLimits(nil, 10, 103)
 	if _, err := recordFieldValues([]Value{record}, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("FieldValues error = %v, want byte limit", err)
@@ -433,16 +581,17 @@ func TestRecordFieldValuesChargesThunkAndOutputSlices(t *testing.T) {
 	}
 	allowed := NewEvaluationContextWithLimits(nil, 10, 104)
 	values, err := recordFieldValues([]Value{record}, allowed)
-	if err != nil { t.Fatalf("FieldValues exact budget: %v", err) }
+	if err != nil {
+		t.Fatalf("FieldValues exact budget: %v", err)
+	}
 	if values.Kind() != KindList || allowed.BytesConsumed() != 104 {
 		t.Fatalf("FieldValues kind=%v consumed=%d", values.Kind(), allowed.BytesConsumed())
 	}
 }
 
-
 func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 	record := lazyRecordValue([]LazyRecordField{
-		{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
 	})
 	args := []Value{record, ListValue(TextValue("a"))}
 
@@ -456,7 +605,9 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 224)
 	result, err := reorderRecordFields(args, allowed)
-	if err != nil { t.Fatalf("exact-budget reorder: %v", err) }
+	if err != nil {
+		t.Fatalf("exact-budget reorder: %v", err)
+	}
 	if got := allowed.BytesConsumed(); got != 224 {
 		t.Fatalf("exact-budget reorder consumed %d bytes, want 224", got)
 	}
@@ -467,7 +618,7 @@ func TestRecordReorderFieldsReservesWorkspaceBeforeAllocation(t *testing.T) {
 
 func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) {
 	record := lazyRecordValue([]LazyRecordField{
-		{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
 	})
 	// The malformed transformation is intentional: workspace reservation
 	// must happen before operation maps, indexes, and output storage are built.
@@ -490,8 +641,6 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 		t.Fatalf("transform workspace consumed %d bytes, want 368", got)
 	}
 }
-
-
 
 func TestRecordFieldOrDefaultAcceptsNullAndKeepsArgumentsLazy(t *testing.T) {
 	tests := []struct {
@@ -549,10 +698,11 @@ func TestRecordFieldOrDefaultRejectsNonNullableNonRecord(t *testing.T) {
 	}
 }
 
-
 func TestRecordHasFieldsChargesIndexAndRequestedNameBuffers(t *testing.T) {
-	record, err := RecordValue(RecordField{Name:"a", Value:NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	record, err := RecordValue(RecordField{Name: "a", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	args := []Value{record, ListValue(TextValue("a"))}
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 79)
@@ -564,9 +714,15 @@ func TestRecordHasFieldsChargesIndexAndRequestedNameBuffers(t *testing.T) {
 	}
 	allowed := NewEvaluationContextWithLimits(nil, 10, 80)
 	result, err := recordHasFieldsValue(args, allowed)
-	if err != nil { t.Fatalf("exact-budget HasFields: %v", err) }
-	if got := result.String(); got != "true" { t.Fatalf("HasFields result = %s, want true", got) }
-	if got := allowed.BytesConsumed(); got != 80 { t.Fatalf("HasFields consumed %d bytes, want 80", got) }
+	if err != nil {
+		t.Fatalf("exact-budget HasFields: %v", err)
+	}
+	if got := result.String(); got != "true" {
+		t.Fatalf("HasFields result = %s, want true", got)
+	}
+	if got := allowed.BytesConsumed(); got != 80 {
+		t.Fatalf("HasFields consumed %d bytes, want 80", got)
+	}
 }
 
 func TestRecordFromListChargesRetainedFieldAndThunkStorage(t *testing.T) {
@@ -580,24 +736,27 @@ func TestRecordFromListChargesRetainedFieldAndThunkStorage(t *testing.T) {
 	}
 	allowed := NewEvaluationContextWithLimits(nil, 10, 144)
 	result, err := recordFromList(args, allowed)
-	if err != nil { t.Fatalf("exact-budget FromList: %v", err) }
-	if got := allowed.BytesConsumed(); got != 144 { t.Fatalf("FromList consumed %d bytes, want 144", got) }
+	if err != nil {
+		t.Fatalf("exact-budget FromList: %v", err)
+	}
+	if got := allowed.BytesConsumed(); got != 144 {
+		t.Fatalf("FromList consumed %d bytes, want 144", got)
+	}
 	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "7" {
 		t.Fatalf("FromList field = %v found=%v err=%v", value, found, fieldErr)
 	}
 }
 
-
 func TestRecordToTableChargesRowRecordBeforeAllocation(t *testing.T) {
 	var calls int
 	record := lazyRecordValue([]LazyRecordField{{
-		Name:"a",
-		Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+		Name: "a",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			calls++
 			return NumberFromInt64(7), nil
 		}),
 	}})
-	iterator := &recordTableIterator{record:record}
+	iterator := &recordTableIterator{record: record}
 	limited := NewEvaluationContextWithLimits(nil, 10, 351)
 	if _, ok, err := iterator.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || ok {
 		t.Fatalf("one-byte-short ToTable row = ok:%v err:%v, want byte-limit error", ok, err)
@@ -605,31 +764,44 @@ func TestRecordToTableChargesRowRecordBeforeAllocation(t *testing.T) {
 	if got := limited.BytesConsumed(); got != 0 {
 		t.Fatalf("rejected ToTable row consumed %d bytes, want 0", got)
 	}
-	if iterator.index != 0 { t.Fatalf("iterator advanced to %d after rejected row", iterator.index) }
+	if iterator.index != 0 {
+		t.Fatalf("iterator advanced to %d after rejected row", iterator.index)
+	}
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 352)
 	row, ok, err := iterator.Next(allowed)
-	if err != nil || !ok { t.Fatalf("exact-budget ToTable row: ok=%v err=%v", ok, err) }
-	if got := allowed.BytesConsumed(); got != 352 { t.Fatalf("ToTable row consumed %d bytes, want 352", got) }
-	if calls != 1 { t.Fatalf("source field evaluated %d times, want once", calls) }
+	if err != nil || !ok {
+		t.Fatalf("exact-budget ToTable row: ok=%v err=%v", ok, err)
+	}
+	if got := allowed.BytesConsumed(); got != 352 {
+		t.Fatalf("ToTable row consumed %d bytes, want 352", got)
+	}
+	if calls != 1 {
+		t.Fatalf("source field evaluated %d times, want once", calls)
+	}
 	if got, found, fieldErr := row.FieldWithContext("Value", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "7" {
 		t.Fatalf("row Value = %v found=%v err=%v", got, found, fieldErr)
 	}
 }
-
 
 func TestRecordFromMaterializedTableReservesExactFieldCapacity(t *testing.T) {
 	row, err := RecordValue(
 		RecordField{Name: "Name", Value: TextValue("a")},
 		RecordField{Name: "Value", Value: NumberFromInt64(1)},
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 10, 113)
 	result, err := recordFromTable([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatalf("exact-budget conversion failed: %v", err) }
+	if err != nil {
+		t.Fatalf("exact-budget conversion failed: %v", err)
+	}
 	if got := ctx.BytesConsumed(); got != 113 {
 		t.Fatalf("bytes consumed = %d, want 113", got)
 	}
@@ -646,7 +818,6 @@ func TestRecordFromMaterializedTableReservesExactFieldCapacity(t *testing.T) {
 	}
 }
 
-
 func TestRecordFromTableReservesFieldBeforeForcingLazyValue(t *testing.T) {
 	var valueCalls int
 	row := lazyRecordValue([]LazyRecordField{
@@ -659,7 +830,9 @@ func TestRecordFromTableReservesFieldBeforeForcingLazyValue(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, func() (TableRowIterator, error) {
 		return &conversionErrorIterator{rows: []Value{row}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 112)
 	if _, err := recordFromTable([]Value{TableValue(table)}, limited); !errors.Is(err, ErrEvaluationByteLimit) {
@@ -674,13 +847,16 @@ func TestRecordFromTableReservesFieldBeforeForcingLazyValue(t *testing.T) {
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 113)
 	result, err := recordFromTable([]Value{TableValue(table)}, allowed)
-	if err != nil { t.Fatalf("exact-budget FromTable: %v", err) }
-	if valueCalls != 1 { t.Fatalf("Value thunk ran %d times, want 1", valueCalls) }
+	if err != nil {
+		t.Fatalf("exact-budget FromTable: %v", err)
+	}
+	if valueCalls != 1 {
+		t.Fatalf("Value thunk ran %d times, want 1", valueCalls)
+	}
 	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "7" {
 		t.Fatalf("converted field = %v found=%v err=%v", value, found, fieldErr)
 	}
 }
-
 
 func TestRecordToTableReservesRowBeforeForcingLazyField(t *testing.T) {
 	var calls int
@@ -692,11 +868,17 @@ func TestRecordToTableReservesRowBeforeForcingLazyField(t *testing.T) {
 		}),
 	}})
 	result, err := recordToTable([]Value{record}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, ok := result.Table()
-	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	if !ok {
+		t.Fatal("Record.ToTable did not return a table")
+	}
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 175)
@@ -712,31 +894,42 @@ func TestRecordToTableReservesRowBeforeForcingLazyField(t *testing.T) {
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 176)
 	row, more, err := iterator.Next(allowed)
-	if err != nil || !more { t.Fatalf("exact-budget retry: more=%v err=%v", more, err) }
-	if calls != 1 { t.Fatalf("lazy field evaluated %d times, want 1", calls) }
+	if err != nil || !more {
+		t.Fatalf("exact-budget retry: more=%v err=%v", more, err)
+	}
+	if calls != 1 {
+		t.Fatalf("lazy field evaluated %d times, want 1", calls)
+	}
 	value, found, fieldErr := row.FieldWithContext("Value", NewEvaluationContext())
 	if fieldErr != nil || !found || value.String() != "42" {
 		t.Fatalf("row Value = %v found=%v err=%v", value, found, fieldErr)
 	}
 }
 
-
 func TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow(t *testing.T) {
 	first, err := RecordValue(
 		RecordField{Name: "Name", Value: TextValue("first")},
 		RecordField{Name: "Value", Value: NumberFromInt64(1)},
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	second, err := RecordValue(
 		RecordField{Name: "Name", Value: TextValue("second")},
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, []Value{first, second})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
-	if err == nil { t.Fatal("Record.FromTable succeeded with a row missing Value") }
+	if err == nil {
+		t.Fatal("Record.FromTable succeeded with a row missing Value")
+	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("failed conversion retained %d budget bytes, want 0", got)
 	}
@@ -749,20 +942,25 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName(t *testin
 			RecordField{Name: "Name", Value: TextValue("duplicate")},
 			RecordField{Name: "Value", Value: NumberFromInt64(int64(i))},
 		)
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		rows[i] = row
 	}
 	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, rows)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
-	if err == nil { t.Fatal("Record.FromTable succeeded with duplicate field names") }
+	if err == nil {
+		t.Fatal("Record.FromTable succeeded with duplicate field names")
+	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("duplicate-name failure retained %d budget bytes, want 0", got)
 	}
 }
-
 
 func TestRecordFromTableReleasesUnpublishedReservationsOnLazyValueFailure(t *testing.T) {
 	fieldErr := errors.New("Record.FromTable lazy Value failure")
@@ -775,25 +973,30 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnLazyValueFailure(t *tes
 		})},
 	})
 	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
-	if !errors.Is(err, fieldErr) { t.Fatalf("conversion error = %v, want lazy field error", err) }
+	if !errors.Is(err, fieldErr) {
+		t.Fatalf("conversion error = %v, want lazy field error", err)
+	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("lazy Value failure retained %d budget bytes, want 0", got)
 	}
 }
 
-
 type recordFromTableCloseFailureIterator struct {
-	row Value
-	yielded bool
+	row      Value
+	yielded  bool
 	closeErr error
 }
 
 func (it *recordFromTableCloseFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
-	if it.yielded { return Value{}, false, nil }
+	if it.yielded {
+		return Value{}, false, nil
+	}
 	it.yielded = true
 	return it.row, true, nil
 }
@@ -807,7 +1010,9 @@ func TestRecordFromTableReleasesReservationsWhenIteratorCloseFails(t *testing.T)
 		RecordField{Name: "Name", Value: TextValue("answer")},
 		RecordField{Name: "Value", Value: NumberFromInt64(42)},
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	closeErr := errors.New("source close failed")
 	table := &Table{
 		columns: []TableColumn{{Name: "Name"}, {Name: "Value"}},
@@ -817,12 +1022,13 @@ func TestRecordFromTableReleasesReservationsWhenIteratorCloseFails(t *testing.T)
 	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
-	if !errors.Is(err, closeErr) { t.Fatalf("conversion error = %v, want close error", err) }
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("conversion error = %v, want close error", err)
+	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("close failure retained %d reservation bytes, want 0", got)
 	}
 }
-
 
 func TestRecordTableRoundTripPreservesOrderNullAndCaseDistinctNames(t *testing.T) {
 	original, err := RecordValue(
@@ -830,43 +1036,64 @@ func TestRecordTableRoundTripPreservesOrderNullAndCaseDistinctNames(t *testing.T
 		RecordField{Name: "a", Value: NumberFromInt64(7)},
 		RecordField{Name: "tail", Value: TextValue("done")},
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	tableValue, err := recordToTable([]Value{original}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, ok := tableValue.Table()
-	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	if !ok {
+		t.Fatal("Record.ToTable did not return a table")
+	}
 	if got := table.ColumnNames(); len(got) != 2 || got[0] != "Name" || got[1] != "Value" {
 		t.Fatalf("Record.ToTable columns = %v", got)
 	}
 	ctx := NewEvaluationContext()
 	converted, err := recordFromTable([]Value{tableValue}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := converted.String(), original.String(); got != want {
 		t.Fatalf("round trip = %s, want %s", got, want)
 	}
 	fields := converted.record
-	if converted.Kind() != KindRecord { t.Fatal("Record.FromTable result is not a record") }
+	if converted.Kind() != KindRecord {
+		t.Fatal("Record.FromTable result is not a record")
+	}
 	if len(fields) != 3 || fields[0].Name != "A" || fields[1].Name != "a" || fields[2].Name != "tail" {
 		t.Fatalf("round-trip field order/names = %#v", fields)
 	}
-	if fields[0].Value.Kind() != KindNull { t.Fatalf("first value = %v, want null", fields[0].Value) }
+	if fields[0].Value.Kind() != KindNull {
+		t.Fatalf("first value = %v, want null", fields[0].Value)
+	}
 }
 
 func TestRecordTableRoundTripPreservesEmptyRecord(t *testing.T) {
 	original, err := RecordValue()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	tableValue, err := recordToTable([]Value{original}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, ok := tableValue.Table()
-	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	if !ok {
+		t.Fatal("Record.ToTable did not return a table")
+	}
 	if got := table.ColumnNames(); len(got) != 2 || got[0] != "Name" || got[1] != "Value" {
 		t.Fatalf("empty Record.ToTable columns = %v", got)
 	}
 	converted, err := recordFromTable([]Value{tableValue}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if got := converted.String(); got != "[]" { t.Fatalf("empty round trip = %s, want []", got) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := converted.String(); got != "[]" {
+		t.Fatalf("empty round trip = %s, want []", got)
+	}
 }
-
 
 func TestRecordTableRoundTripDeterministicGeneratedRecords(t *testing.T) {
 	rng := rand.New(rand.NewSource(120))
@@ -881,26 +1108,31 @@ func TestRecordTableRoundTripDeterministicGeneratedRecords(t *testing.T) {
 			case 1:
 				fields[fieldIndex] = RecordField{Name: name, Value: LogicalValue(rng.Intn(2) == 1)}
 			case 2:
-				fields[fieldIndex] = RecordField{Name: name, Value: NumberFromInt64(int64(rng.Intn(2001)-1000))}
+				fields[fieldIndex] = RecordField{Name: name, Value: NumberFromInt64(int64(rng.Intn(2001) - 1000))}
 			default:
 				fields[fieldIndex] = RecordField{Name: name, Value: TextValue(fmt.Sprintf("value_%d_%d", sample, rng.Intn(10000)))}
 			}
 		}
 		original, err := RecordValue(fields...)
-		if err != nil { t.Fatalf("sample %d construct: %v", sample, err) }
+		if err != nil {
+			t.Fatalf("sample %d construct: %v", sample, err)
+		}
 		table, err := recordToTable([]Value{original}, NewEvaluationContext())
-		if err != nil { t.Fatalf("sample %d Record.ToTable: %v", sample, err) }
+		if err != nil {
+			t.Fatalf("sample %d Record.ToTable: %v", sample, err)
+		}
 		converted, err := recordFromTable([]Value{table}, NewEvaluationContext())
-		if err != nil { t.Fatalf("sample %d Record.FromTable: %v", sample, err) }
+		if err != nil {
+			t.Fatalf("sample %d Record.FromTable: %v", sample, err)
+		}
 		if got, want := converted.String(), original.String(); got != want {
 			t.Fatalf("sample %d round trip = %s, want %s", sample, got, want)
 		}
 	}
 }
 
-
 func TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames(t *testing.T) {
-	source := recordValueMustForP10682(RecordField{Name:"a", Value:NumberFromInt64(1)})
+	source := recordValueMustForP10682(RecordField{Name: "a", Value: NumberFromInt64(1)})
 	for _, policy := range []string{"Ignore", "UseNull"} {
 		t.Run(policy, func(t *testing.T) {
 			args := []Value{source, ListValue(TextValue("missing"), TextValue("missing")), TextValue(policy)}
@@ -913,12 +1145,14 @@ func TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames(t *testing
 
 func TestRecordReorderFieldsPreservesRequestOrderWhenSortingSlots(t *testing.T) {
 	source := recordValueMustForP10682(
-		RecordField{Name:"a", Value:NumberFromInt64(1)},
-		RecordField{Name:"b", Value:NumberFromInt64(2)},
-		RecordField{Name:"c", Value:NumberFromInt64(3)},
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+		RecordField{Name: "c", Value: NumberFromInt64(3)},
 	)
 	result, err := reorderRecordFields([]Value{source, ListValue(TextValue("c"), TextValue("a"))}, NewEvaluationContext())
-	if err != nil { t.Fatalf("ReorderFields: %v", err) }
+	if err != nil {
+		t.Fatalf("ReorderFields: %v", err)
+	}
 	if got, want := materializedDiagnostic(t, result), "[c = 3, b = 2, a = 1]"; got != want {
 		t.Fatalf("ReorderFields result = %s, want %s", got, want)
 	}
@@ -926,12 +1160,14 @@ func TestRecordReorderFieldsPreservesRequestOrderWhenSortingSlots(t *testing.T) 
 
 func TestRecordReorderFieldsUseNullKeepsRequestOrderAfterSlotSort(t *testing.T) {
 	source := recordValueMustForP10682(
-		RecordField{Name:"a", Value:NumberFromInt64(1)},
-		RecordField{Name:"b", Value:NumberFromInt64(2)},
-		RecordField{Name:"c", Value:NumberFromInt64(3)},
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+		RecordField{Name: "c", Value: NumberFromInt64(3)},
 	)
 	result, err := reorderRecordFields([]Value{source, ListValue(TextValue("c"), TextValue("missing"), TextValue("a")), TextValue("UseNull")}, NewEvaluationContext())
-	if err != nil { t.Fatalf("ReorderFields UseNull: %v", err) }
+	if err != nil {
+		t.Fatalf("ReorderFields UseNull: %v", err)
+	}
 	if got, want := materializedDiagnostic(t, result), "[c = 3, b = 2, missing = null, a = 1]"; got != want {
 		t.Fatalf("ReorderFields UseNull result = %s, want %s", got, want)
 	}
@@ -947,10 +1183,16 @@ func TestRecordReorderFieldsLargeReverseOrder(t *testing.T) {
 		names[count-1-i] = TextValue(name)
 	}
 	result, err := reorderRecordFields([]Value{lazyRecordValue(fields), ListValue(names...)}, nil)
-	if err != nil { t.Fatalf("large reverse ReorderFields: %v", err) }
+	if err != nil {
+		t.Fatalf("large reverse ReorderFields: %v", err)
+	}
 	backing, ok := result.recordBackingValue()
-	if !ok || backing.lazyFields == nil { t.Fatal("ReorderFields did not return a lazy record") }
-	if len(backing.lazyFields) != count { t.Fatalf("field count = %d, want %d", len(backing.lazyFields), count) }
+	if !ok || backing.lazyFields == nil {
+		t.Fatal("ReorderFields did not return a lazy record")
+	}
+	if len(backing.lazyFields) != count {
+		t.Fatalf("field count = %d, want %d", len(backing.lazyFields), count)
+	}
 	for i := 0; i < count; i++ {
 		want := fmt.Sprintf("field_%04d", count-1-i)
 		if got := backing.lazyFields[i].Name; got != want {
@@ -963,7 +1205,7 @@ func TestRecordShapeOperationsHonorCanceledContext(t *testing.T) {
 	parent, cancel := context.WithCancel(context.Background())
 	cancel()
 	ctx := NewEvaluationContextWithLimits(parent, 100, 1<<20)
-	record := lazyRecordValue([]LazyRecordField{{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}})
+	record := lazyRecordValue([]LazyRecordField{{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}})
 	if _, err := reorderRecordFields([]Value{record, ListValue(TextValue("a"))}, ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("ReorderFields canceled error = %v, want context.Canceled", err)
 	}
@@ -972,9 +1214,8 @@ func TestRecordShapeOperationsHonorCanceledContext(t *testing.T) {
 	}
 }
 
-
 func TestRecordTransformFieldsCombinedIndexPreservesUseNullOrder(t *testing.T) {
-	got := evalToString(t, `Record.TransformFields([present = 9], {{"missingB", each _ + 2}, {"missingA", each _ + 1}}, MissingField.UseNull)`)
+	got := evalToString(t, `Record.TransformFields([present = 9], {{"missingB", each if _ = null then 2 else _ + 2}, {"missingA", each if _ = null then 1 else _ + 1}}, MissingField.UseNull)`)
 	if want := `[present = 9, missingB = 2, missingA = 1]`; got != want {
 		t.Fatalf("TransformFields UseNull order = %s, want %s", got, want)
 	}
@@ -986,7 +1227,7 @@ func TestRecordTransformFieldsCombinedIndexRejectsDuplicateNames(t *testing.T) {
 		ListValue(TextValue("a"), transform),
 		ListValue(TextValue("a"), transform),
 	)
-	_, err := transformRecordFields([]Value{lazyRecordValue([]LazyRecordField{{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}}), operations}, NewEvaluationContext())
+	_, err := transformRecordFields([]Value{lazyRecordValue([]LazyRecordField{{Name: "a", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}}), operations}, NewEvaluationContext())
 	if err == nil {
 		t.Fatal("TransformFields accepted duplicate operations for one field")
 	}

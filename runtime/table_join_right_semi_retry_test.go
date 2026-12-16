@@ -13,12 +13,12 @@ func TestRightSemiSkipsHashBucketAlreadyFullyMatchedWithoutStats(t *testing.T) {
 		t.Fatalf("tableRowKey = (%q, hashable=%t, err=%v), want hashable key", key, hashable, err)
 	}
 	iterator := &streamJoinIterator{
-		leftKeys: []string{"id"},
-		kind: JoinKindRightSemi,
-		buckets: map[string][]int{key: []int{0, 1}},
-		rightMatched: []bool{true, true},
+		leftKeys:       []string{"id"},
+		kind:           JoinKindRightSemi,
+		buckets:        map[string][]int{key: []int{0, 1}},
+		rightMatched:   []bool{true, true},
 		leftKeyPending: true,
-		currentLeft: leftRow,
+		currentLeft:    leftRow,
 	}
 	if err := iterator.prepareLeftKey(NewEvaluationContext()); err != nil {
 		t.Fatal(err)
@@ -34,21 +34,24 @@ func TestRightSemiSkipsHashBucketAlreadyFullyMatchedWithoutStats(t *testing.T) {
 func TestRightSemiDoesNotSkipPartiallyMatchedBucket(t *testing.T) {
 	leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
 	key, _, err := tableRowKey(leftRow, []string{"id"}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	iterator := &streamJoinIterator{
-		leftKeys: []string{"id"},
-		kind: JoinKindRightSemi,
-		buckets: map[string][]int{key: []int{0, 1}},
-		rightMatched: []bool{true, false},
-		leftKeyPending: true,
-		currentLeft: leftRow,
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := iterator.prepareLeftKey(NewEvaluationContext()); err != nil { t.Fatal(err) }
+	iterator := &streamJoinIterator{
+		leftKeys:       []string{"id"},
+		kind:           JoinKindRightSemi,
+		buckets:        map[string][]int{key: []int{0, 1}},
+		rightMatched:   []bool{true, false},
+		leftKeyPending: true,
+		currentLeft:    leftRow,
+	}
+	if err := iterator.prepareLeftKey(NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
 	if iterator.candidateIndex != 0 {
 		t.Fatalf("candidate cursor = %d, want 0 while bucket still contains unmatched build rows", iterator.candidateIndex)
 	}
 }
-
 
 // P10-696: RightSemi must not publish a right-side match when probe-key
 // evaluation cancels its consumer. A healthy retry must finish the same probe
@@ -65,9 +68,9 @@ func TestStreamRightSemiRetriesCanceledProbeKeyBeforePublishingMatch(t *testing.
 			return NumberFromInt64(7), nil
 		})},
 	})
-	left, err := TableFromRecords([]Value{leftRow})
-	if err != nil {
-		t.Fatal(err)
+	left := &Table{
+		columns: []TableColumn{{Name: "id"}},
+		rows:    []Value{leftRow},
 	}
 	right, err := TableFromRecords([]Value{
 		mustRecord(t,
@@ -103,7 +106,7 @@ func TestStreamRightSemiRetriesCanceledProbeKeyBeforePublishingMatch(t *testing.
 		t.Fatalf("retry Next = (ok=%t, err=%v), want matching right row", ok, got)
 	}
 	tag, found, fieldErr := row.FieldWithContext("tag", NewEvaluationContext())
-	if fieldErr != nil || !found || tag.String() != "matched" {
+	if tagText, ok := tag.Text(); fieldErr != nil || !found || !ok || tagText != "matched" {
 		t.Fatalf("right semi row tag = (%v, found=%t, err=%v), want matched", tag, found, fieldErr)
 	}
 	if keyCalls != 1 {

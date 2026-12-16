@@ -29,14 +29,14 @@ func TestStreamRightAntiRetriesTailAfterCanceledProbeEOF(t *testing.T) {
 	}
 	source := &cancelAtEOFJoinIterator{cancel: cancel}
 	iterator := &streamJoinIterator{
-		left: source,
-		kind: JoinKindRightAnti,
+		left:        source,
+		kind:        JoinKindRightAnti,
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}, {Name: "tag"}},
-			rows: rightRows,
+			rows:    rightRows,
 		},
-		trackRight: true,
+		trackRight:   true,
 		rightMatched: []bool{true, false, false},
 	}
 
@@ -57,7 +57,7 @@ func TestStreamRightAntiRetriesTailAfterCanceledProbeEOF(t *testing.T) {
 			t.Fatalf("tail row %d = (ok=%t, err=%v), want unmatched right row", i, ok, err)
 		}
 		tag, found, fieldErr := row.FieldWithContext("tag", NewEvaluationContext())
-		if fieldErr != nil || !found || tag.String() != want {
+		if tagText, ok := tag.Text(); fieldErr != nil || !found || !ok || tagText != want {
 			t.Fatalf("tail row %d tag = (%v, found=%t, err=%v), want %q",
 				i, tag, found, fieldErr, want)
 		}

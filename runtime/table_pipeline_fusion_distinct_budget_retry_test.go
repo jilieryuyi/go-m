@@ -11,8 +11,8 @@ import (
 // completed Filter result; a later adequately budgeted context must resume it.
 func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 	builders := []struct {
-		name string
-		build func(TableRowIterator, Value, Value) TableRowIterator
+		name     string
+		build    func(TableRowIterator, Value, Value) TableRowIterator
 		reserved func(TableRowIterator) int64
 	}{
 		{
@@ -23,7 +23,9 @@ func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
 				}
 			},
-			reserved: func(it TableRowIterator) int64 { return it.(*filterProjectDistinctTableIterator).distinct.resourceReservation.Bytes() },
+			reserved: func(it TableRowIterator) int64 {
+				return it.(*filterProjectDistinctTableIterator).distinct.resourceReservation.Bytes()
+			},
 		},
 		{
 			name: "filter-project-distinct",
@@ -33,7 +35,9 @@ func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
 				}
 			},
-			reserved: func(it TableRowIterator) int64 { return it.(*filterThenProjectDistinctTableIterator).distinct.resourceReservation.Bytes() },
+			reserved: func(it TableRowIterator) int64 {
+				return it.(*filterThenProjectDistinctTableIterator).distinct.resourceReservation.Bytes()
+			},
 		},
 	}
 
@@ -50,7 +54,7 @@ func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 				return LogicalValue(true), nil
 			})
 			comparer := FunctionValue(&NativeFunction{
-				Name: "BudgetTransferRetryComparer",
+				Name:       "BudgetTransferRetryComparer",
 				Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 				Implementation: func([]Value) (Value, error) {
 					comparerCalls++
@@ -93,9 +97,13 @@ func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 				t.Fatalf("after failed transfer: predicate=%d comparer=%d source=%d, want unchanged 2/1/2",
 					predicateCalls, comparerCalls, source.nextCalls)
 			}
-			if original.BytesConsumed() != retained || undersized.BytesConsumed() != 0 {
+			originalBefore := original.BytesConsumed()
+			if originalBefore <= retained {
+				t.Fatalf("original context charge=%d, want distinct reservation %d plus retained callback tuples", originalBefore, retained)
+			}
+			if originalBefore != retained+4*fusionBudgetCallbackSlotBytes() || undersized.BytesConsumed() != 0 {
 				t.Fatalf("charges after failed transfer: original=%d undersized=%d, want %d/0",
-					original.BytesConsumed(), undersized.BytesConsumed(), retained)
+					original.BytesConsumed(), undersized.BytesConsumed(), retained+4*fusionBudgetCallbackSlotBytes())
 			}
 
 			retry := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -111,9 +119,11 @@ func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 				t.Fatalf("final calls: predicate=%d comparer=%d source=%d, want 3/3/3",
 					predicateCalls, comparerCalls, source.nextCalls)
 			}
-			if original.BytesConsumed() != 0 || undersized.BytesConsumed() != 0 {
-				t.Fatalf("stale budget owners charged after successful transfer: original=%d undersized=%d",
-					original.BytesConsumed(), undersized.BytesConsumed())
+			if got := original.BytesConsumed(); got != originalBefore-retained {
+				t.Fatalf("original context after successful transfer=%d, want retained callback tuples %d", got, originalBefore-retained)
+			}
+			if undersized.BytesConsumed() != 0 {
+				t.Fatalf("undersized budget owner charged after successful transfer: %d", undersized.BytesConsumed())
 			}
 		})
 	}

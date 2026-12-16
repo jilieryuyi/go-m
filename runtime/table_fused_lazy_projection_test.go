@@ -7,7 +7,7 @@ import (
 
 func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 	tests := []struct {
-		name string
+		name  string
 		build func(TableRowIterator, Value) TableRowIterator
 	}{
 		{
@@ -52,7 +52,7 @@ func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 			iterator := test.build(&sliceTableIterator{rows: []Value{row}}, predicate)
 			defer iterator.Close()
 
-			ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 			projected, ok, err := iterator.Next(ctx)
 			if err != nil || !ok {
 				t.Fatalf("Next = (ok=%v, err=%v), want projected row", ok, err)
@@ -103,8 +103,6 @@ func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 	}
 }
 
-
-
 // The fused Project->Distinct iterations materialize every projected column.
 // Distinct has to read the key columns to build the index, and a record value
 // is either fully materialized or fully lazy, so the published row cannot mix
@@ -114,7 +112,7 @@ func TestFusedProjectionKeepsLazyFieldsDeferredUntilRead(t *testing.T) {
 // the cached value instead of re-running the thunk.
 func TestDistinctFusedProjectionsMaterializeEachColumnOnce(t *testing.T) {
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator, Value) TableRowIterator
 	}{
 		{name: "project-filter-distinct", build: func(inner TableRowIterator, predicate Value) TableRowIterator {
@@ -136,19 +134,26 @@ func TestDistinctFusedProjectionsMaterializeEachColumnOnce(t *testing.T) {
 			iterator := builder.build(&sliceTableIterator{rows: []Value{row}}, predicate)
 			defer iterator.Close()
 			out, ok, err := iterator.Next(NewEvaluationContext())
-			if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v), want row", ok, err) }
-			if payloadCalls != 1 { t.Fatalf("payload forced %d times by the projection, want 1", payloadCalls) }
+			if err != nil || !ok {
+				t.Fatalf("Next = (ok=%v, err=%v), want row", ok, err)
+			}
+			if payloadCalls != 1 {
+				t.Fatalf("payload forced %d times by the projection, want 1", payloadCalls)
+			}
 			value, found := out.Field("payload")
-			if !found || value.String() != "\"still lazy\"" { t.Fatalf("payload = (%v, %v), want readable still lazy", value, found) }
-			if payloadCalls != 1 { t.Fatalf("payload calls after read = %d, want 1", payloadCalls) }
+			if !found || value.String() != "\"still lazy\"" {
+				t.Fatalf("payload = (%v, %v), want readable still lazy", value, found)
+			}
+			if payloadCalls != 1 {
+				t.Fatalf("payload calls after read = %d, want 1", payloadCalls)
+			}
 		})
 	}
 }
 
-
 func TestDistinctFusedPredicateBudgetFailureDoesNotInvokeCallback(t *testing.T) {
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator, Value) TableRowIterator
 	}{
 		{

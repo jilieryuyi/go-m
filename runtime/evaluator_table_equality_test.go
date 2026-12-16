@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"unsafe"
@@ -56,9 +57,9 @@ func TestTableEqualityResumesAfterIteratorFactoryFailure(t *testing.T) {
 }
 
 type equalityCloseTrackingIterator struct {
-	rows []Value
-	index int
-	closed bool
+	rows     []Value
+	index    int
+	closed   bool
 	closeErr error
 }
 
@@ -134,12 +135,11 @@ func TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails(t *testing.T) {
 	}
 }
 
-
 type equalityCancelOnReadIterator struct {
-	row Value
-	cancel context.CancelFunc
+	row       Value
+	cancel    context.CancelFunc
 	delivered bool
-	closed bool
+	closed    bool
 }
 
 func (it *equalityCancelOnReadIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -220,14 +220,12 @@ func TestTableEqualityReleasesTemporarySchemaIndexBudget(t *testing.T) {
 	}
 }
 
-
-
 type equalityRetryNextIterator struct {
-	rows []Value
-	index int
+	rows      []Value
+	index     int
 	nextCalls int
-	firstErr error
-	closed bool
+	firstErr  error
+	closed    bool
 }
 
 func (it *equalityRetryNextIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -257,7 +255,7 @@ func TestTableEqualityPreservesLeftRowWhenRightIteratorNextFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rightReadErr := errors.New("temporary right iterator read failure")
+	rightReadErr := fmt.Errorf("temporary right iterator read failure: %w", ErrEvaluationWorkLimit)
 	leftIterator := &equalityRetryNextIterator{rows: []Value{row}}
 	rightIterator := &equalityRetryNextIterator{rows: []Value{row}, firstErr: rightReadErr}
 	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
@@ -298,23 +296,33 @@ func TestValuesEqualWithContextPropagatesIteratorCloseErrors(t *testing.T) {
 	leftCloseErr := errors.New("left table iterator close failed")
 	rightCloseErr := errors.New("right table iterator close failed")
 	leftRow, err := RecordValue(RecordField{Name: "value", Value: NumberFromInt64(1)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	rightRow, err := RecordValue(RecordField{Name: "value", Value: NumberFromInt64(2)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	leftIterator := &equalityCloseTrackingIterator{rows: []Value{leftRow}, closeErr: leftCloseErr}
 	rightIterator := &equalityCloseTrackingIterator{rows: []Value{rightRow}, closeErr: rightCloseErr}
 	left, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return leftIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	right, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return rightIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	equal, err := valuesEqualWithContext(TableValue(left), TableValue(right), NewEvaluationContext())
-	if equal { t.Fatal("different table rows unexpectedly compared equal") }
+	if equal {
+		t.Fatal("different table rows unexpectedly compared equal")
+	}
 	if !errors.Is(err, leftCloseErr) || !errors.Is(err, rightCloseErr) {
 		t.Fatalf("equality error = %v, want both iterator close errors", err)
 	}
@@ -324,10 +332,10 @@ func TestValuesEqualWithContextPropagatesIteratorCloseErrors(t *testing.T) {
 }
 
 type equalityCancelOnFirstRowIterator struct {
-	row Value
-	cancel context.CancelFunc
+	row       Value
+	cancel    context.CancelFunc
 	delivered bool
-	closed bool
+	closed    bool
 }
 
 func (it *equalityCancelOnFirstRowIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -350,10 +358,10 @@ func (it *equalityCancelOnFirstRowIterator) Close() error {
 func (it *equalityCancelOnFirstRowIterator) tableIteratorCleanupPending() bool { return false }
 
 type equalityContextAwareIterator struct {
-	row Value
+	row       Value
 	delivered bool
 	nextCalls int
-	closed bool
+	closed    bool
 }
 
 func (it *equalityContextAwareIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -449,8 +457,12 @@ func TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry(t *test
 	if equal, err := state.Next(ctx); equal || !errors.Is(err, factoryErr) || !errors.Is(err, closeErr) {
 		t.Fatalf("first Next = (%t, %v), want factory and cleanup errors", equal, err)
 	}
-	if len(state.pending) != 1 || state.pending[0].leftTableIterator != leftIterator {
+	if len(state.pending) != 1 {
 		t.Fatal("retryable left iterator was not retained by the equality pair")
+	}
+	retained, ok := state.pending[0].leftTableIterator.(*validatingTableIterator)
+	if !ok || retained.inner != leftIterator || !retained.tableIteratorCleanupPending() {
+		t.Fatalf("retryable left iterator was not retained by the equality pair: %T", state.pending[0].leftTableIterator)
 	}
 	if leftIterator.calls != 1 || !leftIterator.pending {
 		t.Fatalf("left cleanup state = (%d, %t), want one pending close", leftIterator.calls, leftIterator.pending)
@@ -479,7 +491,6 @@ func TestTableEqualityRetainsLeftCursorWhenRightFactoryCleanupNeedsRetry(t *test
 		t.Fatal("completed cleanup retained equality-owned resources")
 	}
 }
-
 
 // P10-2048: cancellation may leave a resumable equality state owning nested
 // table cursors. If the caller abandons the comparison instead of retrying,
@@ -548,7 +559,6 @@ func TestValueEqualityCloseAbandonsCanceledNestedTableComparison(t *testing.T) {
 	}
 }
 
-
 // P10-2049: exercise the abandonment path when the Table cursor is owned by
 // a deeper frame beneath one or more List equality frames.
 func TestValueEqualityCloseAbandonsListTableListNesting(t *testing.T) {
@@ -614,7 +624,6 @@ func TestValueEqualityCloseAbandonsListTableListNesting(t *testing.T) {
 		t.Fatalf("bytes after repeated nested Close = %d, want 0", got)
 	}
 }
-
 
 // P10-2050: generated List values can own the Table values whose cursors are
 // retained by a suspended equality child frame. Abandoning that comparison
@@ -708,15 +717,14 @@ func TestValueEqualityCloseAbandonsGeneratedListTableNesting(t *testing.T) {
 	}
 }
 
-
 // P10-2053: Equality cleanup must contain a child Close panic, continue
 // closing its sibling cursor, and preserve only resources that still report
 // pending cleanup.
 type equalityPanicCloseIterator struct {
-	calls int
-	pending bool
+	calls      int
+	pending    bool
 	panicFirst bool
-	closeErr error
+	closeErr   error
 }
 
 func (it *equalityPanicCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -748,7 +756,7 @@ func TestValueEqualityCloseContainsPanicAndContinuesSiblingCleanup(t *testing.T)
 	rightErr := errors.New("right equality cursor close diagnostic")
 	right := &equalityPanicCloseIterator{closeErr: rightErr}
 	state := &valueEqualityState{
-		pending: []valueEqualityPair{{leftTableIterator: left, rightTableIterator: right}},
+		pending:            []valueEqualityPair{{leftTableIterator: left, rightTableIterator: right}},
 		pendingReservation: reservation,
 	}
 
@@ -782,7 +790,7 @@ func TestValueEqualityCloseRetriesPanicWithPendingChildOwnership(t *testing.T) {
 	left := &equalityPanicCloseIterator{panicFirst: true, pending: true}
 	right := &equalityPanicCloseIterator{}
 	state := &valueEqualityState{
-		pending: []valueEqualityPair{{leftTableIterator: left, rightTableIterator: right}},
+		pending:            []valueEqualityPair{{leftTableIterator: left, rightTableIterator: right}},
 		pendingReservation: reservation,
 	}
 
@@ -811,13 +819,12 @@ func TestValueEqualityCloseRetriesPanicWithPendingChildOwnership(t *testing.T) {
 	}
 }
 
-
 // P10-2054: the non-resumable equality helper must preserve the comparison
 // failure together with independent cleanup failures from both table cursors.
 type equalityReadAndCloseFailureIterator struct {
-	nextErr error
-	closeErr error
-	nextCalls int
+	nextErr    error
+	closeErr   error
+	nextCalls  int
 	closeCalls int
 }
 

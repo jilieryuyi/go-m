@@ -22,15 +22,15 @@ func TestStreamFullOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *testi
 	})
 	source := &countingJoinIterator{}
 	iterator := &streamJoinIterator{
-		left: source,
-		kind: JoinKindFullOuter,
+		left:        source,
+		kind:        JoinKindFullOuter,
 		leftColumns: []TableColumn{{Name: "id"}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows: []Value{rightRow},
+			rows:    []Value{rightRow},
 		},
-		trackRight: true,
+		trackRight:   true,
 		rightMatched: []bool{false},
 	}
 
@@ -49,7 +49,7 @@ func TestStreamFullOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *testi
 	if got != nil || !ok {
 		t.Fatalf("healthy retry = (ok=%t, err=%v), want unmatched right row", ok, got)
 	}
-	for name, want := range map[string]string{"key": "9", "payload": "right-tail"} {
+	for name, want := range map[string]string{"key": "9", "payload": `"right-tail"`} {
 		value, found, fieldErr := row.FieldWithContext(name, NewEvaluationContext())
 		if fieldErr != nil || !found || value.String() != want {
 			t.Fatalf("field %s = (%v, found=%t, err=%v), want %q", name, value, found, fieldErr, want)
@@ -68,7 +68,6 @@ func TestStreamFullOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *testi
 		t.Fatalf("Close: %v", err)
 	}
 }
-
 
 // RightOuter shares the unmatched-build tail machinery with FullOuter, but
 // has a distinct output schema: every left-side field must be null. Exercise
@@ -90,17 +89,17 @@ func TestStreamRightOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *test
 	})
 	source := &countingJoinIterator{}
 	iterator := &streamJoinIterator{
-		left: source,
-		kind: JoinKindRightOuter,
+		left:        source,
+		kind:        JoinKindRightOuter,
 		leftColumns: []TableColumn{{Name: "id"}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows: []Value{rightRow},
+			rows:    []Value{rightRow},
 		},
-		trackRight: true,
+		trackRight:   true,
 		rightMatched: []bool{false},
-		leftDone: true,
+		leftDone:     true,
 	}
 
 	first := NewEvaluationContextWithLimits(host, 4096, 4096)
@@ -127,7 +126,7 @@ func TestStreamRightOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *test
 		t.Fatalf("right-outer left id = (%v, found=%t, err=%v), want null", id, found, fieldErr)
 	}
 	payload, found, fieldErr := row.FieldWithContext("payload", retry)
-	if fieldErr != nil || !found || payload.String() != "right-outer-tail" {
+	if fieldErr != nil || !found || payload.String() != `"right-outer-tail"` {
 		t.Fatalf("right-outer payload = (%v, found=%t, err=%v), want right-outer-tail", payload, found, fieldErr)
 	}
 	if got := first.BytesConsumed(); got != 0 {
@@ -155,7 +154,6 @@ func TestStreamRightOuterJoinRetainsUnmatchedRightTailAcrossCancellation(t *test
 	}
 }
 
-
 func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -175,17 +173,17 @@ func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
 		})},
 	})
 	iterator := &streamJoinIterator{
-		left: &countingJoinIterator{},
-		kind: JoinKindRightOuter,
+		left:        &countingJoinIterator{},
+		kind:        JoinKindRightOuter,
 		leftColumns: []TableColumn{{Name: "id"}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows: []Value{firstRight, secondRight},
+			rows:    []Value{firstRight, secondRight},
 		},
-		trackRight: true,
+		trackRight:   true,
 		rightMatched: []bool{false, false},
-		leftDone: true,
+		leftDone:     true,
 	}
 
 	firstContext := NewEvaluationContextWithLimits(host, 4096, 4096)
@@ -194,7 +192,7 @@ func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
 		t.Fatalf("first tail row = (ok=%t, err=%v), want first unmatched row", ok, err)
 	}
 	firstPayload, found, err := firstRow.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found || firstPayload.String() != "first" {
+	if err != nil || !found || firstPayload.String() != `"first"` {
 		t.Fatalf("first payload = (%v, found=%t, err=%v), want first", firstPayload, found, err)
 	}
 	firstEscapedBytes := firstContext.BytesConsumed()
@@ -220,7 +218,7 @@ func TestStreamRightOuterTailRetryResumesAfterEarlierEmission(t *testing.T) {
 		t.Fatalf("second-row retry = (ok=%t, err=%v), want retained second row", ok, err)
 	}
 	secondPayload, found, err := secondRow.FieldWithContext("payload", secondContext)
-	if err != nil || !found || secondPayload.String() != "second" {
+	if err != nil || !found || secondPayload.String() != `"second"` {
 		t.Fatalf("second payload = (%v, found=%t, err=%v), want second", secondPayload, found, err)
 	}
 	if got := firstContext.BytesConsumed(); got != firstEscapedBytes {
@@ -259,17 +257,17 @@ func TestStreamFullOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 		RecordField{Name: "payload", Value: TextValue("unmatched")},
 	)
 	iterator := &streamJoinIterator{
-		left: &countingJoinIterator{},
-		kind: JoinKindFullOuter,
+		left:        &countingJoinIterator{},
+		kind:        JoinKindFullOuter,
 		leftColumns: []TableColumn{{Name: "id"}},
 		initialized: true,
 		rightRows: &Table{
 			columns: []TableColumn{{Name: "key"}, {Name: "payload"}},
-			rows: []Value{matched, unmatched},
+			rows:    []Value{matched, unmatched},
 		},
-		trackRight: true,
+		trackRight:   true,
 		rightMatched: []bool{true, false},
-		leftDone: true,
+		leftDone:     true,
 	}
 
 	rejected := NewEvaluationContextWithLimits(nil, 1, 1)
@@ -294,7 +292,7 @@ func TestStreamFullOuterTailBudgetRetryAfterMatchedRows(t *testing.T) {
 		t.Fatalf("left id = (%v, found=%t, err=%v), want null", id, found, err)
 	}
 	payload, found, err := row.FieldWithContext("payload", retry)
-	if err != nil || !found || payload.String() != "unmatched" {
+	if err != nil || !found || payload.String() != `"unmatched"` {
 		t.Fatalf("payload = (%v, found=%t, err=%v), want unmatched", payload, found, err)
 	}
 	if iterator.rightTailIndex != 2 || iterator.hasPendingOutput {

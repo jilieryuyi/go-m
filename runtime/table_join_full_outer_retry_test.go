@@ -15,12 +15,16 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 	leftRow := lazyRecordValue([]LazyRecordField{
 		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			keyCalls++
-			if keyCalls == 1 { cancelFirst() }
+			if keyCalls == 1 {
+				cancelFirst()
+			}
 			return NumberFromInt64(31), nil
 		})},
 		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			if payloadCalls == 1 { cancelSecond() }
+			if payloadCalls == 1 {
+				cancelSecond()
+			}
 			return TextValue("full-outer"), nil
 		})},
 	})
@@ -29,15 +33,17 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 		RecordField{Name: "tag", Value: TextValue("matched")},
 	)
 	key, hashable, err := tableRowKey(rightRow, []string{"key"}, NewEvaluationContext())
-	if err != nil || !hashable { t.Fatalf("right key hashable=%t err=%v", hashable, err) }
+	if err != nil || !hashable {
+		t.Fatalf("right key hashable=%t err=%v", hashable, err)
+	}
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
 		left: source, leftKeys: []string{"id"}, rightKeys: []string{"key"},
-		kind: JoinKindFullOuter,
+		kind:        JoinKindFullOuter,
 		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
 		initialized: true,
-		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "tag"}}, rows: []Value{rightRow}},
-		buckets: map[string][]int{key: {0}}, hashable: true,
+		rightRows:   &Table{columns: []TableColumn{{Name: "key"}, {Name: "tag"}}, rows: []Value{rightRow}},
+		buckets:     map[string][]int{key: {0}}, hashable: true,
 		trackRight: true, rightMatched: []bool{false},
 	}
 	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(firstHost)); ok || !errors.Is(got, context.Canceled) {
@@ -56,8 +62,10 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 		t.Fatalf("pre-publish calls key=%d payload=%d source=%d, want 1/1/1", keyCalls, payloadCalls, source.nextCalls)
 	}
 	row, ok, got := iterator.Next(NewEvaluationContext())
-	if got != nil || !ok { t.Fatalf("retry = (ok=%t, err=%v), want matched row", ok, got) }
-	for name, want := range map[string]string{"id":"31", "payload":"full-outer", "tag":"matched"} {
+	if got != nil || !ok {
+		t.Fatalf("retry = (ok=%t, err=%v), want matched row", ok, got)
+	}
+	for name, want := range map[string]string{"id": "31", "payload": `"full-outer"`, "tag": `"matched"`} {
 		value, found, fieldErr := row.FieldWithContext(name, NewEvaluationContext())
 		if fieldErr != nil || !found || value.String() != want {
 			t.Fatalf("field %s=(%v, found=%t, err=%v), want %q", name, value, found, fieldErr, want)
@@ -72,5 +80,7 @@ func TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes(t *testing.
 	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
 		t.Fatalf("tail = (ok=%t, err=%v), want EOF without duplicate right row", ok, got)
 	}
-	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 }

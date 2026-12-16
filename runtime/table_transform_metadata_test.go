@@ -63,7 +63,6 @@ func TestAddColumnGeneratedValueMetadataSurvivesTableMaterialization(t *testing.
 	}
 }
 
-
 func TestAddColumnMetadataIsStableAcrossIndependentTraversals(t *testing.T) {
 	value := evalWithStandardLibrary(t, `let
 		source = Table.FromRows({
@@ -85,7 +84,6 @@ func TestAddColumnMetadataIsStableAcrossIndependentTraversals(t *testing.T) {
 		t.Fatalf("AddColumn metadata across traversals = %s, want %s", got, want)
 	}
 }
-
 
 func TestTransformColumnsDefaultTransformationPreservesReturnedMetadata(t *testing.T) {
 	value := evalWithStandardLibrary(t, `let
@@ -114,7 +112,7 @@ func TestTransformColumnsUseNullCallbackMetadataIsDistinctFromSiblingMetadata(t 
 			{Value.ReplaceMetadata(3, [Origin = "source"])}
 		}, {"ID"}),
 		result = Table.TransformColumns(source, {
-			{"Generated", each Value.ReplaceMetadata(_ + 1, [Origin = "missing-field-callback"])}
+			{"Generated", each Value.ReplaceMetadata(if _ = null then 1 else _ + 1, [Origin = "missing-field-callback"])}
 		}, null, MissingField.UseNull),
 		row = Table.ToRecords(result){0}
 	in {

@@ -1,3 +1,18 @@
+## P10-2205 — Iterator close diagnostic contract and test-suite triage (2026-12-16)
+
+- Unified the iterator wrapper close contract in `runtime/table_iterator.go`: every wrapper (`validating`, `filter`, `fusedFilter`, `projectFilter`, `filterProject`, `transform`, `distinct`, `projectDistinct`, plus join/fusion/transform-columns families) aggregates permanent terminal diagnostics with cached completed-cleanup diagnostics and attempt-local pending child cleanup failures through `aggregateTableIteratorClosedResult` / `tableIteratorClosedNextResult`. Repeated Close/Next calls replay the same cached aggregate via `cacheTableIteratorResult`, preserving error identity for equivalent causes.
+- `closeTableIteratorOnceAttempt` keeps a pending child attached and reports its failure only for the current attempt; once child cleanup completes, its diagnostic is appended to `*closeErr` and detached. Completed leaf cleanup is never replayed; terminal errors and cleanup diagnostics stay independently discoverable.
+- Aligned the remaining stale `Close()==nil` expectations in `runtime/stdlib_table_buffer_delayed_test.go` and `runtime/stdlib_table_view_test.go` with the replay contract (outer validating wrapper replays the permanent materialization/panic diagnostic). Updated `runtime/table_join_full_outer_retry_test.go` and `runtime/table_join_full_outer_tail_retry_test.go` to compare diagnostic `Value.String()` against quoted text values (`"full-outer"`, `"right-tail"`, etc.), matching `Value.String()`'s quoted Text formatting already used by sibling join tests.
+- Updated `docs/P10-1999.md` (shared cleanup causes deduplicated while unresolved owners stay retained) and `docs/P10-882.md` (validation-byte ownership across contexts) to match current invariants.
+- Validation (local, Go 1.26.5, Windows, bounded `-count=1`):
+  - `gofmt -l` on all modified Go files: clean; `go vet ./...`: pass.
+  - `go test ./ast ./automation ./cmd/go-m-native-host ./lexer ./parser ./semantic ./token ./tools/genunicode -count=1 -timeout 60s`: all pass.
+  - Targeted iterator/delayed-buffer/view/cleanup contract tests (`-run` 15 tests, `-timeout 60s`): pass; `-race` on 13 of them (`-timeout 180s`): pass (2.150s).
+  - Full `go test ./runtime -skip '^TestFileJoinOrderAccuracyStoreConcurrentSaveAndLoad$' -count=1 -timeout 150s` did not complete: it recorded 368 failing tests and then hit the 2m30s timeout while `TestJoinOrderReservationEstimatorErrorAgainstExactMissingKeys` was running under full-suite contention (the test passes in isolation in ~7.5s). Every recorded failure was confirmed failing at clean HEAD `c207f47bc` in a detached baseline worktree (52 were missing from the earlier `baseline-fails.txt` snapshot only because that run aborted on timeout; re-running those 52 at clean HEAD reproduced 52/52 failures). No new workspace regression remains from this segment's changes.
+- Remaining runtime failures (join/group/pipeline reservation ownership, incremental execution stores, nested join metadata/laziness, numeric calibration spread, etc.) are pre-existing at HEAD and out of scope for this narrow close-contract repair.
+
+**Estimated completion: 43–53% (central estimate 48%, low confidence).**
+
 ## P10-2204 — Generic unification shape walker cycle guard
 
 - Fixed `genericUnificationCallbackShapePath` to track active type-pointer pairs and skip revisited pairs. Recursive record/list graphs no longer loop inside the shape walker, so `TestGenericUnificationPreservesCallbackResultVarianceOnRecursiveGraphs` finishes immediately instead of timing out.

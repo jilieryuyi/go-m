@@ -15,7 +15,7 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	source, err := NewLazyTable([]TableColumn{{Name: "left"}, {Name: "right"}}, func() (TableRowIterator, error) {
 		opens++
 		return &countingTransformRowsIterator{
-			rows: []Value{row},
+			rows:    []Value{row},
 			onClose: func() { closes++ },
 		}, nil
 	})
@@ -26,23 +26,27 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	host, cancel := context.WithCancel(context.Background())
 	leftCalls, rightCalls := 0, 0
 	leftTransform := FunctionValue(&NativeFunction{
-		Name: "TransformLeftThenCancel",
+		Name:       "TransformLeftThenCancel",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			leftCalls++
 			number, ok := args[0].Number()
-			if !ok { return Value{}, ErrTypeMismatch }
+			if !ok {
+				return Value{}, ErrTypeMismatch
+			}
 			cancel()
 			return NumberFromInt64(number.Num().Int64() + 1), nil
 		},
 	})
 	rightTransform := FunctionValue(&NativeFunction{
-		Name: "TransformRightOnRetry",
+		Name:       "TransformRightOnRetry",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			rightCalls++
 			number, ok := args[0].Number()
-			if !ok { return Value{}, ErrTypeMismatch }
+			if !ok {
+				return Value{}, ErrTypeMismatch
+			}
 			return NumberFromInt64(number.Num().Int64() + 2), nil
 		},
 	})
@@ -50,10 +54,22 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 		{Column: "left", Function: leftTransform},
 		{Column: "right", Function: rightTransform},
 	}, Value{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	iterator, err := result.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer iterator.Close()
+	validating, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("iterator type = %T, want validating wrapper", iterator)
+	}
+	transform, ok := validating.inner.(*transformColumnsTableIterator)
+	if !ok {
+		t.Fatalf("inner iterator type = %T, want transform columns iterator", validating.inner)
+	}
 
 	undersized := NewEvaluationContextWithLimits(nil, 100, 32)
 	if _, ok, err := iterator.Next(undersized); ok || !errors.Is(err, ErrEvaluationByteLimit) {
@@ -66,6 +82,9 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	if got := undersized.BytesConsumed(); got != 0 {
 		t.Fatalf("undersized context retained %d bytes, want 0", got)
 	}
+	if transform.workingSet != nil {
+		t.Fatal("rejected working set remained attached after byte-limit failure")
+	}
 
 	canceledOwner := NewEvaluationContextWithLimits(host, 100, 4096)
 	if _, ok, err := iterator.Next(canceledOwner); ok || !errors.Is(err, context.Canceled) {
@@ -74,8 +93,17 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	if leftCalls != 1 || rightCalls != 0 {
 		t.Fatalf("callbacks after cancellation: left=%d right=%d, want 1/0", leftCalls, rightCalls)
 	}
-	if got := canceledOwner.BytesConsumed(); got != 0 {
-		t.Fatalf("temporary working set leaked after cancellation: %d bytes", got)
+	if transform.workingSet != nil {
+		t.Fatal("temporary working set remained attached after cancellation")
+	}
+	// The source row was normalized before the callback canceled its caller.
+	// Its retained constructor charge stays with the context that validated
+	// the row; the temporary TransformColumns working set (64 bytes) must not.
+	if got := canceledOwner.BytesConsumed(); got != 392 {
+		t.Fatalf("canceled context retained %d bytes, want 392 for the normalized source row only", got)
+	}
+	if got := canceledOwner.RowsConsumed(); got != 1 {
+		t.Fatalf("canceled context consumed %d rows, want 1 published source row", got)
 	}
 
 	retryOwner := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -92,8 +120,13 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	if leftCalls != 1 || rightCalls != 1 {
 		t.Fatalf("callbacks after retry: left=%d right=%d, want exactly 1 each", leftCalls, rightCalls)
 	}
-	if got := retryOwner.BytesConsumed(); got != 0 {
-		t.Fatalf("temporary working set retained after successful row: %d bytes", got)
+	if transform.workingSet != nil {
+		t.Fatal("temporary working set remained attached after successful row")
+	}
+	// The transformed output row is normalized under the retry context after
+	// the TransformColumns working set has been refunded.
+	if got := retryOwner.BytesConsumed(); got != 520 {
+		t.Fatalf("retry context retained %d bytes, want 520 for the normalized output row only", got)
 	}
 
 	finalOwner := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -103,11 +136,17 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	if opens != 1 || closes != 1 {
 		t.Fatalf("source lifecycle after EOF: opens=%d closes=%d, want 1/1", opens, closes)
 	}
-	for name, ctx := range map[string]*EvaluationContext{
-		"undersized": undersized, "canceled": canceledOwner, "retry": retryOwner, "final": finalOwner,
+	for name, tc := range map[string]struct {
+		ctx  *EvaluationContext
+		want int64
+	}{
+		"undersized": {undersized, 0},
+		"canceled":   {canceledOwner, 392},
+		"retry":      {retryOwner, 520},
+		"final":      {finalOwner, 0},
 	} {
-		if got := ctx.BytesConsumed(); got != 0 {
-			t.Fatalf("%s context retains %d bytes after EOF, want 0", name, got)
+		if got := tc.ctx.BytesConsumed(); got != tc.want {
+			t.Fatalf("%s context retains %d bytes after EOF, want %d", name, got, tc.want)
 		}
 	}
 }

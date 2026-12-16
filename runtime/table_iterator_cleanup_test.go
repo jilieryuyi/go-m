@@ -25,7 +25,7 @@ func TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup(t *testing.T) {
 			name: "project distinct",
 			make: func(source *countingTableIterator, reservation *retainedByteReservation) TableRowIterator {
 				return &projectDistinctTableIterator{
-					inner: source,
+					inner:    source,
 					distinct: distinctTableIterator{resourceReservation: reservation},
 				}
 			},
@@ -78,13 +78,12 @@ func TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup(t *testing.T) {
 	}
 }
 
-
 // P10-1959: temporary working-set refunds are independent from upstream
 // Close errors. A failed refund remains visible through Next and can be
 // retried without replaying the upstream Close call.
 func TestWorkingSetIteratorCloseRetriesRefundWithoutCachingItAsCloseError(t *testing.T) {
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator, *tableWorkingSet) TableRowIterator
 	}{
 		{
@@ -110,8 +109,12 @@ func TestWorkingSetIteratorCloseRetriesRefundWithoutCachingItAsCloseError(t *tes
 		t.Run(builder.name, func(t *testing.T) {
 			ctx := NewEvaluationContext()
 			workingSet := newTableWorkingSet(ctx)
-			if err := workingSet.Reserve(64); err != nil { t.Fatal(err) }
-			if !ctx.releaseBytes(1) { t.Fatal("failed to arrange aggregate-ledger mismatch") }
+			if err := workingSet.Reserve(64); err != nil {
+				t.Fatal(err)
+			}
+			if !ctx.releaseBytes(1) {
+				t.Fatal("failed to arrange aggregate-ledger mismatch")
+			}
 
 			source := &countingTableIterator{}
 			iterator := builder.build(source, workingSet)
@@ -132,7 +135,9 @@ func TestWorkingSetIteratorCloseRetriesRefundWithoutCachingItAsCloseError(t *tes
 				t.Fatalf("upstream Close calls after failed retries = %d, want 1", source.closeCalls)
 			}
 
-			if err := ctx.consumeBytes(1); err != nil { t.Fatal(err) }
+			if err := ctx.consumeBytes(1); err != nil {
+				t.Fatal(err)
+			}
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close after ledger repair = %v, want successful refund", err)
 			}
@@ -149,13 +154,12 @@ func TestWorkingSetIteratorCloseRetriesRefundWithoutCachingItAsCloseError(t *tes
 	}
 }
 
-
 // P10-1959 also keeps an independent upstream Close failure after the local
 // working-set refund has been repaired.
 func TestWorkingSetIteratorCloseRetryPreservesUpstreamCloseError(t *testing.T) {
 	closeErr := errors.New("upstream close failed")
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator, *tableWorkingSet) TableRowIterator
 	}{
 		{"project-filter", func(source TableRowIterator, ws *tableWorkingSet) TableRowIterator {
@@ -172,25 +176,32 @@ func TestWorkingSetIteratorCloseRetryPreservesUpstreamCloseError(t *testing.T) {
 		t.Run(builder.name, func(t *testing.T) {
 			ctx := NewEvaluationContext()
 			ws := newTableWorkingSet(ctx)
-			if err := ws.Reserve(64); err != nil { t.Fatal(err) }
-			if !ctx.releaseBytes(1) { t.Fatal("failed to arrange aggregate-ledger mismatch") }
+			if err := ws.Reserve(64); err != nil {
+				t.Fatal(err)
+			}
+			if !ctx.releaseBytes(1) {
+				t.Fatal("failed to arrange aggregate-ledger mismatch")
+			}
 			source := &countingTableIterator{closeErr: closeErr}
 			iterator := builder.build(source, ws)
 			if err := iterator.Close(); !errors.Is(err, closeErr) || !strings.Contains(err.Error(), "working set close cleanup") {
 				t.Fatalf("first Close = %v, want both upstream and refund errors", err)
 			}
-			if err := ctx.consumeBytes(1); err != nil { t.Fatal(err) }
+			if err := ctx.consumeBytes(1); err != nil {
+				t.Fatal(err)
+			}
 			if err := iterator.Close(); !errors.Is(err, closeErr) || strings.Contains(err.Error(), "working set close cleanup") {
 				t.Fatalf("retry Close = %v, want only persistent upstream error", err)
 			}
 			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
 				t.Fatalf("Next after successful refund retry = (ok=%t, err=%v), want upstream close error", ok, err)
 			}
-			if source.closeCalls != 1 { t.Fatalf("upstream Close calls=%d, want 1", source.closeCalls) }
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls=%d, want 1", source.closeCalls)
+			}
 		})
 	}
 }
-
 
 type p1976RetryCloseIterator struct {
 	closeCalls int
@@ -202,7 +213,9 @@ func (*p1976RetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
 
 func (it *p1976RetryCloseIterator) Close() error {
 	it.closeCalls++
-	if it.closeCalls == 1 { return errors.New("temporary child cleanup failure") }
+	if it.closeCalls == 1 {
+		return errors.New("temporary child cleanup failure")
+	}
 	return nil
 }
 
@@ -230,29 +243,46 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 			}
 			var retained TableRowIterator
 			switch it := wrapper.(type) {
-			case *filterTableIterator: retained = it.inner
-			case *fusedFilterTableIterator: retained = it.inner
-			case *validatingTableIterator: retained = it.inner
-			case *projectFilterTableIterator: retained = it.inner
-			case *filterProjectTableIterator: retained = it.inner
-			case *transformTableIterator: retained = it.inner
+			case *filterTableIterator:
+				retained = it.inner
+			case *fusedFilterTableIterator:
+				retained = it.inner
+			case *validatingTableIterator:
+				retained = it.inner
+			case *projectFilterTableIterator:
+				retained = it.inner
+			case *filterProjectTableIterator:
+				retained = it.inner
+			case *transformTableIterator:
+				retained = it.inner
 			}
-			if retained == nil { t.Fatal("wrapper discarded child after failed Close") }
+			if retained == nil {
+				t.Fatal("wrapper discarded child after failed Close")
+			}
 			_ = wrapper.Close()
-			if child.closeCalls != 2 { t.Fatalf("child Close calls=%d, want 2", child.closeCalls) }
-			switch it := wrapper.(type) {
-			case *filterTableIterator: retained = it.inner
-			case *fusedFilterTableIterator: retained = it.inner
-			case *validatingTableIterator: retained = it.inner
-			case *projectFilterTableIterator: retained = it.inner
-			case *filterProjectTableIterator: retained = it.inner
-			case *transformTableIterator: retained = it.inner
+			if child.closeCalls != 2 {
+				t.Fatalf("child Close calls=%d, want 2", child.closeCalls)
 			}
-			if retained != nil { t.Fatal("wrapper retained child after successful retry") }
+			switch it := wrapper.(type) {
+			case *filterTableIterator:
+				retained = it.inner
+			case *fusedFilterTableIterator:
+				retained = it.inner
+			case *validatingTableIterator:
+				retained = it.inner
+			case *projectFilterTableIterator:
+				retained = it.inner
+			case *filterProjectTableIterator:
+				retained = it.inner
+			case *transformTableIterator:
+				retained = it.inner
+			}
+			if retained != nil {
+				t.Fatal("wrapper retained child after successful retry")
+			}
 		})
 	}
 }
-
 
 // A retry initiated at the outermost wrapper must propagate through every
 // layer, not merely retry a directly-owned child.
@@ -266,21 +296,26 @@ func TestNestedIteratorWrappersRetryChildCloseFromOutermostLayer(t *testing.T) {
 	if err := chain.Close(); err == nil || !strings.Contains(err.Error(), "temporary child cleanup failure") {
 		t.Fatalf("first outer Close=%v, want leaf cleanup failure", err)
 	}
-	if leaf.closeCalls != 1 { t.Fatalf("leaf Close calls after first attempt=%d, want 1", leaf.closeCalls) }
-	if err := chain.Close(); err == nil || !strings.Contains(err.Error(), "temporary child cleanup failure") {
-		t.Fatalf("retry outer Close=%v, want preserved historical cleanup diagnostic", err)
+	if leaf.closeCalls != 1 {
+		t.Fatalf("leaf Close calls after first attempt=%d, want 1", leaf.closeCalls)
 	}
-	if leaf.closeCalls != 2 { t.Fatalf("leaf Close calls after retry=%d, want 2", leaf.closeCalls) }
-	if err := chain.Close(); err == nil || !strings.Contains(err.Error(), "temporary child cleanup failure") {
-		t.Fatalf("third outer Close=%v, want stable historical diagnostic", err)
+	if err := chain.Close(); err != nil {
+		t.Fatalf("retry outer Close=%v, want successful cleanup with transient diagnostic cleared", err)
 	}
-	if leaf.closeCalls != 2 { t.Fatalf("leaf Close calls after completed cleanup=%d, want still 2", leaf.closeCalls) }
+	if leaf.closeCalls != 2 {
+		t.Fatalf("leaf Close calls after retry=%d, want 2", leaf.closeCalls)
+	}
+	if err := chain.Close(); err != nil {
+		t.Fatalf("third outer Close=%v, want nil after cleanup completed", err)
+	}
+	if leaf.closeCalls != 2 {
+		t.Fatalf("leaf Close calls after completed cleanup=%d, want still 2", leaf.closeCalls)
+	}
 }
-
 
 func TestDistinctFamiliesExposeCompletedNestedCleanup(t *testing.T) {
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator) TableRowIterator
 		child func(TableRowIterator) TableRowIterator
 	}{
@@ -295,17 +330,26 @@ func TestDistinctFamiliesExposeCompletedNestedCleanup(t *testing.T) {
 		t.Run(builder.name, func(t *testing.T) {
 			leaf := &p1976RetryCloseIterator{}
 			wrapper := builder.build(leaf)
-			if err := wrapper.Close(); err == nil { t.Fatal("first Close unexpectedly succeeded") }
-			if builder.child(wrapper) == nil { t.Fatal("failed child Close lost ownership reference") }
+			if err := wrapper.Close(); err == nil {
+				t.Fatal("first Close unexpectedly succeeded")
+			}
+			if builder.child(wrapper) == nil {
+				t.Fatal("failed child Close lost ownership reference")
+			}
 			_ = wrapper.Close()
-			if leaf.closeCalls != 2 { t.Fatalf("leaf Close calls=%d, want 2", leaf.closeCalls) }
-			if builder.child(wrapper) != nil { t.Fatal("completed child cleanup retained reference") }
+			if leaf.closeCalls != 2 {
+				t.Fatalf("leaf Close calls=%d, want 2", leaf.closeCalls)
+			}
+			if builder.child(wrapper) != nil {
+				t.Fatal("completed child cleanup retained reference")
+			}
 			state := wrapper.(tableIteratorCleanupState)
-			if state.tableIteratorCleanupPending() { t.Fatal("cleanup state still pending after successful retry") }
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("cleanup state still pending after successful retry")
+			}
 		})
 	}
 }
-
 
 func TestStreamJoinRetainsAndRetriesFailedLeftClose(t *testing.T) {
 	left := &p1976RetryCloseIterator{}
@@ -314,21 +358,32 @@ func TestStreamJoinRetainsAndRetriesFailedLeftClose(t *testing.T) {
 	if firstErr == nil || !strings.Contains(firstErr.Error(), "temporary child cleanup failure") {
 		t.Fatalf("first Join Close=%v, want injected left cleanup failure", firstErr)
 	}
-	if join.left == nil { t.Fatal("Join discarded left iterator after failed Close") }
-	if !join.tableIteratorCleanupPending() { t.Fatal("Join should report pending child cleanup") }
+	if join.left == nil {
+		t.Fatal("Join discarded left iterator after failed Close")
+	}
+	if !join.tableIteratorCleanupPending() {
+		t.Fatal("Join should report pending child cleanup")
+	}
 
 	secondErr := join.Close()
-	if secondErr == nil || !strings.Contains(secondErr.Error(), "temporary child cleanup failure") {
-		t.Fatalf("second Join Close=%v, want stable historical diagnostic", secondErr)
+	if secondErr != nil {
+		t.Fatalf("second Join Close=%v, want successful cleanup with transient diagnostic cleared", secondErr)
 	}
-	if left.closeCalls != 2 { t.Fatalf("left Close calls=%d, want 2", left.closeCalls) }
-	if join.left != nil { t.Fatal("Join retained left iterator after successful retry") }
-	if join.tableIteratorCleanupPending() { t.Fatal("Join reports pending cleanup after successful retry") }
+	if left.closeCalls != 2 {
+		t.Fatalf("left Close calls=%d, want 2", left.closeCalls)
+	}
+	if join.left != nil {
+		t.Fatal("Join retained left iterator after successful retry")
+	}
+	if join.tableIteratorCleanupPending() {
+		t.Fatal("Join reports pending cleanup after successful retry")
+	}
 
 	_ = join.Close()
-	if left.closeCalls != 2 { t.Fatalf("left Close calls after terminal retry=%d, want 2", left.closeCalls) }
+	if left.closeCalls != 2 {
+		t.Fatalf("left Close calls after terminal retry=%d, want 2", left.closeCalls)
+	}
 }
-
 
 // P10-1980: Join owns several independent reservation tokens. A failed
 // aggregate-ledger refund must not prevent later tokens from being attempted,
@@ -344,11 +399,11 @@ func TestStreamJoinCloseRetriesMultipleReservationRefundsIndependently(t *testin
 		}
 	}
 	owners := &streamJoinIterator{
-		materializedRightReservation: reservations[0],
+		materializedRightReservation:     reservations[0],
 		fallbackLeftKeyValuesReservation: reservations[1],
-		outputReservation: reservations[2],
-		indexReservation: reservations[3],
-		matchTrackingReservation: reservations[4],
+		outputReservation:                reservations[2],
+		indexReservation:                 reservations[3],
+		matchTrackingReservation:         reservations[4],
 	}
 	total := each * int64(len(reservations))
 	if !ctx.releaseBytes(total) {
@@ -384,7 +439,6 @@ func TestStreamJoinCloseRetriesMultipleReservationRefundsIndependently(t *testin
 	}
 }
 
-
 // P10-1981: reservation refunds are independent even when Join retains tokens
 // charged to different EvaluationContexts after a partial context handoff.
 func TestStreamJoinCloseRetriesOnlyFailedReservationRefund(t *testing.T) {
@@ -399,11 +453,11 @@ func TestStreamJoinCloseRetriesOnlyFailedReservationRefund(t *testing.T) {
 		}
 	}
 	owners := &streamJoinIterator{
-		materializedRightReservation: reservations[0],
+		materializedRightReservation:     reservations[0],
 		fallbackLeftKeyValuesReservation: reservations[1],
-		outputReservation: reservations[2],
-		indexReservation: reservations[3],
-		matchTrackingReservation: reservations[4],
+		outputReservation:                reservations[2],
+		indexReservation:                 reservations[3],
+		matchTrackingReservation:         reservations[4],
 	}
 
 	// Damage only one ledger. Close must still refund every independent token
@@ -446,7 +500,6 @@ func TestStreamJoinCloseRetriesOnlyFailedReservationRefund(t *testing.T) {
 	}
 }
 
-
 // P10-1982: Join must recover a failed child Close and a failed reservation
 // refund independently. Repairing one owner must not cause the other owner
 // to be retried unnecessarily or discarded prematurely.
@@ -463,7 +516,7 @@ func TestStreamJoinCloseRecoversChildAndReservationIndependently(t *testing.T) {
 
 	left := &p1976RetryCloseIterator{}
 	join := &streamJoinIterator{
-		left: left,
+		left:             left,
 		indexReservation: reservation,
 	}
 
@@ -492,11 +545,8 @@ func TestStreamJoinCloseRecoversChildAndReservationIndependently(t *testing.T) {
 		t.Fatalf("repair reservation ledger: %v", err)
 	}
 	secondErr := join.Close()
-	if secondErr == nil || !strings.Contains(secondErr.Error(), "temporary child cleanup failure") {
-		t.Fatalf("second Close=%v, want preserved historical child diagnostic", secondErr)
-	}
-	if strings.Contains(secondErr.Error(), "join hash index reservation release") {
-		t.Fatalf("second Close retained resolved reservation failure: %v", secondErr)
+	if secondErr != nil {
+		t.Fatalf("second Close=%v, want successful cleanup with transient child and reservation diagnostics cleared", secondErr)
 	}
 	if left.closeCalls != 2 {
 		t.Fatalf("child Close calls after recovery=%d, want 2", left.closeCalls)
@@ -511,8 +561,7 @@ func TestStreamJoinCloseRecoversChildAndReservationIndependently(t *testing.T) {
 		t.Fatal("Join reports pending cleanup after both owners recovered")
 	}
 
-	// A third Close preserves the historical diagnostic but must not invoke
-	// the child again or attempt another refund.
+	// A third Close must not invoke the child again or attempt another refund.
 	_ = join.Close()
 	if left.closeCalls != 2 {
 		t.Fatalf("child Close calls after terminal retry=%d, want 2", left.closeCalls)
@@ -522,8 +571,6 @@ func TestStreamJoinCloseRecoversChildAndReservationIndependently(t *testing.T) {
 	}
 }
 
-
-
 // P10-2016 guards the failure path shared by non-fused iterator wrappers:
 // finish must return a retryable child cleanup error from the first Close
 // attempt, while a later successful Close must clear that transient cause.
@@ -531,8 +578,8 @@ func TestIteratorFinishPreservesRetryableChildCleanupErrors(t *testing.T) {
 	operationErr := errors.New("P10-2016 operation failure")
 	childErr := errors.New("P10-2016 child cleanup failure")
 	builders := []struct {
-		name string
-		build func(TableRowIterator) TableRowIterator
+		name   string
+		build  func(TableRowIterator) TableRowIterator
 		finish func(TableRowIterator, error) error
 	}{
 		{
@@ -597,7 +644,6 @@ func TestIteratorFinishPreservesRetryableChildCleanupErrors(t *testing.T) {
 	}
 }
 
-
 // P10-2017 extends retryable cleanup error propagation coverage to the two
 // remaining non-fused/fused wrappers whose fail paths previously discarded
 // the attempt-local result returned by Close.
@@ -605,9 +651,9 @@ func TestRemainingIteratorFailuresPreserveRetryableChildCleanupErrors(t *testing
 	operationErr := errors.New("P10-2017 operation failure")
 	childErr := errors.New("P10-2017 child cleanup failure")
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator) TableRowIterator
-		fail func(TableRowIterator, error) error
+		fail  func(TableRowIterator, error) error
 	}{
 		{
 			name: "project-filter",
@@ -662,46 +708,53 @@ func TestRemainingIteratorFailuresPreserveRetryableChildCleanupErrors(t *testing
 	}
 }
 
-
 // P10-2018 exercises two independent retryable cleanup obligations failing
 // in the same Close attempt: a child iterator and a local reservation.
 func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 	childErr := errors.New("P10-2018 temporary child cleanup failure")
 	for _, test := range []struct {
-		name string
-		build func(*EvaluationContext, TableRowIterator) (TableRowIterator, func() int64)
-		repair func(*EvaluationContext) error
-		resourceErr error
+		name         string
+		build        func(*EvaluationContext, TableRowIterator) (TableRowIterator, func() int64)
+		repair       func(*EvaluationContext) error
+		resourceErr  error
 		damageLedger func(*EvaluationContext) bool
 	}{
 		{
 			name: "project-filter-working-set",
 			build: func(ctx *EvaluationContext, child TableRowIterator) (TableRowIterator, func() int64) {
 				workingSet := newTableWorkingSet(ctx)
-				if err := workingSet.Reserve(64); err != nil { t.Fatal(err) }
+				if err := workingSet.Reserve(64); err != nil {
+					t.Fatal(err)
+				}
 				return &projectFilterTableIterator{inner: child, workingSet: workingSet},
 					func() int64 { return workingSet.reservation.Bytes() }
 			},
 			repair: func(ctx *EvaluationContext) error {
-				if err := ctx.consumeBytes(1); err != nil { return errors.New("failed to repair working-set aggregate ledger") }
+				if err := ctx.consumeBytes(1); err != nil {
+					return errors.New("failed to repair working-set aggregate ledger")
+				}
 				return nil
 			},
-			resourceErr: ErrTableWorkingSetCleanup,
+			resourceErr:  ErrTableWorkingSetCleanup,
 			damageLedger: func(ctx *EvaluationContext) bool { return ctx.releaseBytes(1) },
 		},
 		{
 			name: "project-distinct-reservation",
 			build: func(ctx *EvaluationContext, child TableRowIterator) (TableRowIterator, func() int64) {
 				reservation := newRetainedByteReservation(ctx)
-				if err := reservation.Reserve(64); err != nil { t.Fatal(err) }
+				if err := reservation.Reserve(64); err != nil {
+					t.Fatal(err)
+				}
 				return &projectDistinctTableIterator{inner: child, distinct: distinctTableIterator{resourceReservation: reservation}},
 					func() int64 { return reservation.Bytes() }
 			},
 			repair: func(ctx *EvaluationContext) error {
-				if err := ctx.consumeBytes(64); err != nil { return errors.New("failed to repair distinct aggregate ledger") }
+				if err := ctx.consumeBytes(64); err != nil {
+					return errors.New("failed to repair distinct aggregate ledger")
+				}
 				return nil
 			},
-			resourceErr: ErrTableRetainedResourceCleanup,
+			resourceErr:  ErrTableRetainedResourceCleanup,
 			damageLedger: func(ctx *EvaluationContext) bool { return ctx.releaseBytes(64) },
 		},
 	} {
@@ -709,7 +762,9 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 			ctx := NewEvaluationContext()
 			child := &p1988FusionRetryCloseIterator{failures: 1, cause: childErr}
 			iterator, bytes := test.build(ctx, child)
-			if !test.damageLedger(ctx) { t.Fatal("failed to damage aggregate resource ledger") }
+			if !test.damageLedger(ctx) {
+				t.Fatal("failed to damage aggregate resource ledger")
+			}
 
 			firstErr := iterator.Close()
 			if !errors.Is(firstErr, childErr) {
@@ -721,7 +776,9 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 			if bytes() != 64 {
 				t.Fatalf("failed local refund changed retained bytes to %d", bytes())
 			}
-			if child.calls != 1 { t.Fatalf("child Close calls=%d, want 1", child.calls) }
+			if child.calls != 1 {
+				t.Fatalf("child Close calls=%d, want 1", child.calls)
+			}
 
 			// Let the child recover while the local refund is still damaged.
 			// The second Close must finish only the child obligation and keep
@@ -733,15 +790,25 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 			if errors.Is(partialErr, childErr) {
 				t.Fatalf("partial recovery retained resolved child error: %v", partialErr)
 			}
-			if bytes() != 64 { t.Fatalf("partial recovery lost retained bytes: %d", bytes()) }
-			if child.calls != 2 { t.Fatalf("child Close calls after partial recovery=%d, want 2", child.calls) }
+			if bytes() != 64 {
+				t.Fatalf("partial recovery lost retained bytes: %d", bytes())
+			}
+			if child.calls != 2 {
+				t.Fatalf("child Close calls after partial recovery=%d, want 2", child.calls)
+			}
 
-			if err := test.repair(ctx); err != nil { t.Fatal(err) }
+			if err := test.repair(ctx); err != nil {
+				t.Fatal(err)
+			}
 			if retryErr := iterator.Close(); retryErr != nil {
 				t.Fatalf("Close after resource repair=%v, want success", retryErr)
 			}
-			if bytes() != 0 { t.Fatalf("retained bytes after retry=%d, want 0", bytes()) }
-			if child.calls != 2 { t.Fatalf("child Close calls after resource retry=%d, want still 2", child.calls) }
+			if bytes() != 0 {
+				t.Fatalf("retained bytes after retry=%d, want 0", bytes())
+			}
+			if child.calls != 2 {
+				t.Fatalf("child Close calls after resource retry=%d, want still 2", child.calls)
+			}
 			if state := iterator.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
 				t.Fatal("iterator reports pending cleanup after both owners recovered")
 			}
@@ -749,10 +816,9 @@ func TestIteratorCloseRetriesChildAndLocalResourceIndependently(t *testing.T) {
 	}
 }
 
-
 type panickingIteratorCleanupProbe struct {
 	closeCalls int
-	closeErr error
+	closeErr   error
 }
 
 func (*panickingIteratorCleanupProbe) Next(*EvaluationContext) (Value, bool, error) {

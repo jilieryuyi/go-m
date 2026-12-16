@@ -8,7 +8,7 @@ import (
 func TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure(t *testing.T) {
 	closeFailure := errors.New("pipeline source close failed")
 	source := &p8203GroupCloseSource{
-		row: mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
+		row:      mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
 		closeErr: closeFailure,
 	}
 	table, err := NewLazyTable([]TableColumn{{Name: "region", TypeName: "text"}}, func() (TableRowIterator, error) {
@@ -22,8 +22,8 @@ func TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure(t *testing.T) 
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P8204KeepGroup",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P8204KeepGroup",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
@@ -68,10 +68,9 @@ func TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure(t *testing.T) 
 	}
 }
 
-
 type fusedDistinctPendingCloseSource struct {
-	calls int
-	pending bool
+	calls    int
+	pending  bool
 	firstErr error
 }
 
@@ -95,7 +94,7 @@ func (it *fusedDistinctPendingCloseSource) tableIteratorCleanupPending() bool {
 func TestFusedDistinctWrappersRetainPendingChildCleanup(t *testing.T) {
 	closeFailure := errors.New("fused distinct child cleanup pending")
 	builders := []struct {
-		name string
+		name  string
 		build func(TableRowIterator) TableRowIterator
 	}{
 		{
@@ -126,8 +125,8 @@ func TestFusedDistinctWrappersRetainPendingChildCleanup(t *testing.T) {
 			if !ok || !state.tableIteratorCleanupPending() {
 				t.Fatal("fused wrapper did not expose pending child cleanup")
 			}
-			if err := iterator.Close(); !errors.Is(err, closeFailure) {
-				t.Fatalf("retry Close=%v, want retained historical diagnostic", err)
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("retry Close=%v, want nil after transient child cleanup completed", err)
 			}
 			if source.calls != 2 || source.pending {
 				t.Fatalf("retry child calls=%d pending=%t, want 2/false", source.calls, source.pending)

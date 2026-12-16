@@ -3,35 +3,45 @@ package runtime
 import (
 	"errors"
 	"testing"
+	"unsafe"
 )
+
+func fusionBudgetCallbackSlotBytes() int64 { return int64(unsafe.Sizeof(Value{})) }
 
 func TestFusedDistinctBudgetTransferFailureAndCleanupMatrix(t *testing.T) {
 	builders := []struct {
-		name string
-		build func(TableRowIterator, Value) TableRowIterator
+		name     string
+		build    func(TableRowIterator, Value) TableRowIterator
+		reserved func(TableRowIterator) int64
 	}{
 		{
 			name: "project-filter-distinct",
 			build: func(source TableRowIterator, predicate Value) TableRowIterator {
 				return &filterProjectDistinctTableIterator{
-					inner: source,
-					names: []string{"id"},
+					inner:      source,
+					names:      []string{"id"},
 					predicates: []Value{predicate},
-					indexes: []int{0},
-					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
+					indexes:    []int{0},
+					distinct:   distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
 				}
+			},
+			reserved: func(it TableRowIterator) int64 {
+				return it.(*filterProjectDistinctTableIterator).distinct.resourceReservation.Bytes()
 			},
 		},
 		{
 			name: "filter-project-distinct",
 			build: func(source TableRowIterator, predicate Value) TableRowIterator {
 				return &filterThenProjectDistinctTableIterator{
-					inner: source,
-					names: []string{"id"},
+					inner:      source,
+					names:      []string{"id"},
 					predicates: []Value{predicate},
-					indexes: []int{0},
-					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
+					indexes:    []int{0},
+					distinct:   distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
 				}
+			},
+			reserved: func(it TableRowIterator) int64 {
+				return it.(*filterThenProjectDistinctTableIterator).distinct.resourceReservation.Bytes()
 			},
 		},
 	}
@@ -58,11 +68,16 @@ func TestFusedDistinctBudgetTransferFailureAndCleanupMatrix(t *testing.T) {
 				t.Fatalf("first row id=%v found=%t, want 901", id, found)
 			}
 			retained := firstContext.BytesConsumed()
-			if retained <= 0 {
-				t.Fatal("first context retained no distinct index budget")
+			reserved := builder.reserved(iterator)
+			if retained <= 0 || reserved <= 0 {
+				t.Fatalf("first context retained total=%d distinct reservation=%d, want positive", retained, reserved)
+			}
+			callbackCharge := retained - reserved
+			if callbackCharge <= 0 {
+				t.Fatalf("first context callback tuple charge=%d, want retained predicate tuple", callbackCharge)
 			}
 
-			undersized := NewEvaluationContextWithLimits(nil, 100, retained-1)
+			undersized := NewEvaluationContextWithLimits(nil, 100, reserved-1)
 			if _, ok, err := iterator.Next(undersized); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("undersized transfer: ok=%t err=%v, want byte-limit error", ok, err)
 			}
@@ -85,8 +100,8 @@ func TestFusedDistinctBudgetTransferFailureAndCleanupMatrix(t *testing.T) {
 			if !found || id.String() != "902" {
 				t.Fatalf("retry row id=%v found=%t, want 902", id, found)
 			}
-			if got := firstContext.BytesConsumed(); got != 0 {
-				t.Fatalf("old context charge after transfer=%d, want 0", got)
+			if got := firstContext.BytesConsumed(); got != callbackCharge {
+				t.Fatalf("old context charge after transfer=%d, want retained callback tuples %d", got, callbackCharge)
 			}
 			if got := retryContext.BytesConsumed(); got <= 0 {
 				t.Fatalf("retry context charge=%d, want retained index bytes", got)
@@ -98,11 +113,11 @@ func TestFusedDistinctBudgetTransferFailureAndCleanupMatrix(t *testing.T) {
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close: %v", err)
 			}
-			if got := retryContext.BytesConsumed(); got != 0 {
-				t.Fatalf("retry context charge after Close=%d, want 0", got)
+			if got := retryContext.BytesConsumed(); got != fusionBudgetCallbackSlotBytes() {
+				t.Fatalf("retry context charge after Close=%d, want retained callback tuple %d", got, fusionBudgetCallbackSlotBytes())
 			}
-			if got := firstContext.BytesConsumed(); got != 0 {
-				t.Fatalf("first context charge after Close=%d, want 0", got)
+			if got := firstContext.BytesConsumed(); got != callbackCharge {
+				t.Fatalf("first context charge after Close=%d, want %d", got, callbackCharge)
 			}
 			if got := undersized.BytesConsumed(); got != 0 {
 				t.Fatalf("undersized context charge after Close=%d, want 0", got)
