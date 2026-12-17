@@ -6281,3 +6281,8 @@ Latest Go run `50092662725` on main again failed all five jobs before steps. Thr
 ## P10-2229 — Validating iterator accounting design (2026-12-17)
 
 Advanced Issue #3 from general static review to an implementation-ready ownership design. The concrete path is now documented: reusable schema index, direct Record normalization (no temporary one-row Table), iterator-owned pending-row reservation, publication-time detach, atomic context transfer, and retryable local cleanup. Added a focused acceptance matrix to `docs/P10-2229.md`. Runtime remains unchanged pending executable validation; latest Go run `50093059449` failed before steps.
+
+
+## P10-2230 — Iterator test gap audit (2026-12-17)
+
+Completed a targeted inventory of the shared validating iterator test file (198 test functions). Confirmed substantial existing retry/cancellation/Close coverage and narrowed new regression work to retained-byte ownership, amortized schema metadata, retryable refund, schema-index reuse, deferred staging, and context transfer. Added `docs/P10-2230.md`. Runtime implementation remains gated on runner recovery; no source or test code was changed.
