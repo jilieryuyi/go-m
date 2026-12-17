@@ -3458,3 +3458,14 @@ See `docs/P10-2221.md` and Issue #3 comment `7811136752`.
 - [ ] Implement the iterator-lifetime reservation owner and shared schema-index-aware lazy-row normalizer in test-backed increments.
 
 See docs/P10-2222.md. Runtime changes remain gated on executable validation evidence.
+
+
+## P10-2223 — Exact-HEAD CI retry
+
+- [x] Retry failed push workflow jobs for main HEAD fe3d8d41e719442245ebeda5278035028c15894c.
+- [x] Confirm all five jobs again fail with steps=null and logs_url=null, including runner-smoke.
+- [ ] Restore and verify an executable GitHub Actions runner before Runtime changes.
+- [ ] Run focused iterator/reservation tests and all required quality gates on an exact candidate SHA.
+- [ ] Implement the validating-iterator retained owner and shared deferred-row normalizer after the validation gate is satisfied.
+
+See docs/P10-2223.md. No Runtime source change or Go test pass is claimed.
