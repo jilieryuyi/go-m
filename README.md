@@ -1,3 +1,4 @@
+- [P10-2210 — Consolidate Table iterator regression coverage and re-establish CI evidence](docs/P10-2210.md)
 - [Lazy filter cancellation and retry invariant](docs/runtime-filter-cancellation-retry.md)
 - [Project-filter rejection across cancellation](docs/runtime-project-filter-rejected-cancellation.md)
 - [Lazy transform cancellation and retry invariant](docs/runtime-transform-cancellation-retry.md)
