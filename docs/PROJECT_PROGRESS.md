@@ -6256,3 +6256,8 @@ Repeated the failed push workflow on exact main HEAD fe3d8d41e719442245ebeda5278
 ## P10-2224 — Isolated hosted-runner dispatch probe (2026-12-17)
 
 The independent minimal ubuntu-24.04 probe was wired to run on the P10-2224 checkpoint and successfully triggered alongside the normal Go workflow. Probe run `50091281151` and Go run `50091281055` both failed before any job step; all six jobs report `steps=[]`, with log retrieval returning `BlobNotFound`. The independent probe confirms the runner allocation/dispatch problem affects both runner labels and is not caused by project Go commands or checkout. Exact root cause remains unknown; owner-side Actions billing/usage/budget/policy review or GitHub Support is required. Runtime remains unchanged pending a working exact-HEAD validation path. See `docs/P10-2224.md`.
+
+
+## P10-2225 — Cross-image runner allocation comparison (2026-12-17)
+
+A same-workflow, shell-only probe was executed against both `ubuntu-latest` and `ubuntu-24.04`. Probe run `50091669246` shows both jobs failed before the first step (`steps=null`); normal Go run `50091669257` shows the same result for all five Go jobs. The probe workflow is active. The main branch is currently unprotected (`protected=false`). This strengthens the hosted-runner allocation/dispatch diagnosis while leaving the precise billing, policy, availability, or GitHub-side cause unresolved. Repository owner action is required to inspect private-repository Actions usage/budget and repository/organization policy, then escalate with run/job IDs if needed. Runtime changes remain gated; no Go checks ran. See `docs/P10-2225.md`.
