@@ -3531,3 +3531,13 @@ See `docs/P10-2227.md`, Issue #2, and Issue #3.
 - [x] Record exact job IDs and owner-side diagnosis requirements in `docs/P10-2228.md`.
 - [ ] Owner inspects check annotations and Actions billing/usage/policy in GitHub UI; contact Support if unresolved.
 - [ ] Resume Runtime retained-accounting work only after executable focused and full quality gates are available.
+
+
+## P10-2229 — Validating iterator retained-accounting implementation design
+
+- [x] Trace `validatingTableIterator.Next/Close` and `newTableWithContext` reservation lifecycle.
+- [x] Confirm one-row Table normalization detaches constructor accounting while the iterator retains only the normalized row.
+- [x] Specify iterator-owned pending-row reservation, shared schema index, direct Record normalization, publication detach, context transfer, and retryable Close.
+- [x] Add functional, eager/deferred, budget, cancellation, transfer, and cleanup test matrix in `docs/P10-2229.md`.
+- [ ] Implement only after runner execution is restored and focused tests can run.
+- [ ] Run focused, full, race, vet, fuzz, and pinned Unicode gates on one exact SHA.
