@@ -3594,3 +3594,16 @@ See `docs/P10-2232.md`, Issue #2, and Issue #3.
 - [ ] Run all mandatory quality gates on one exact candidate SHA.
 
 See `docs/P10-2233.md`, Issue #2, and Issue #3.
+
+
+## P10-2234 — Retry attempt completion and ownership gate confirmation
+
+- [x] Inspect completed retry attempt 2 for workflow run `50180961302`.
+- [x] Record all five attempt-2 job IDs and confirm every job still has `steps=null`.
+- [x] Confirm runner-smoke logs remain unavailable and annotation bodies cannot be retrieved through the connected inspection path.
+- [x] Reconfirm the validating iterator still lacks an iterator-owned retained-byte reservation and still normalizes through a one-row Table.
+- [x] Record the exact gate decision and resume criteria in `docs/P10-2234.md`.
+- [ ] Repository owner resolves Actions dispatch and obtains a real executed runner step.
+- [ ] Implement Issue #3 only with focused tests and executable validation.
+
+See `docs/P10-2234.md`, `docs/P10-2229.md`, Issue #2, and Issue #3.
