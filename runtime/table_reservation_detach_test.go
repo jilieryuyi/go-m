@@ -183,3 +183,90 @@ func TestMaterializeCancellationJoinsCloseFailureAndRollsBack(t *testing.T) {
 		t.Fatalf("context retained %d bytes after cancellation, want rollback to 0", got)
 	}
 }
+
+
+func TestRetainedByteReservationPartialDetachPreservesRemainingOwner(t *testing.T) {
+	origin := NewEvaluationContextWithLimits(nil, 100, 512)
+	destination := NewEvaluationContextWithLimits(nil, 100, 512)
+	const schemaBytes int64 = 64
+	const rowBytes int64 = 96
+	reservation := newRetainedByteReservation(origin)
+	if err := reservation.Reserve(schemaBytes + rowBytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := reservation.DetachBytes(rowBytes); err != nil {
+		t.Fatalf("DetachBytes(row): %v", err)
+	}
+	if got := reservation.Bytes(); got != schemaBytes {
+		t.Fatalf("remaining token bytes = %d, want schema bytes %d", got, schemaBytes)
+	}
+	if got := reservation.Context(); got != origin {
+		t.Fatalf("remaining token context = %p, want origin %p", got, origin)
+	}
+	if got := origin.BytesConsumed(); got != schemaBytes+rowBytes {
+		t.Fatalf("origin charge after detach = %d, want unchanged %d", got, schemaBytes+rowBytes)
+	}
+	if err := reservation.Transfer(destination); err != nil {
+		t.Fatalf("Transfer remaining schema charge: %v", err)
+	}
+	if got := origin.BytesConsumed(); got != rowBytes {
+		t.Fatalf("origin charge after transfer = %d, want detached row charge %d", got, rowBytes)
+	}
+	if got := destination.BytesConsumed(); got != schemaBytes {
+		t.Fatalf("destination charge = %d, want schema bytes %d", got, schemaBytes)
+	}
+	if err := reservation.Release(); err != nil {
+		t.Fatalf("Release remaining schema charge: %v", err)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination charge after Release = %d, want 0", got)
+	}
+	if got := origin.BytesConsumed(); got != rowBytes {
+		t.Fatalf("origin published row charge after Release = %d, want %d", got, rowBytes)
+	}
+}
+
+func TestRetainedByteReservationDetachBytesRejectsInvalidAmountsAtomically(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 512)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(80); err != nil {
+		t.Fatal(err)
+	}
+	for _, amount := range []int64{-1, 81} {
+		if err := reservation.DetachBytes(amount); err == nil {
+			t.Fatalf("DetachBytes(%d) unexpectedly succeeded", amount)
+		}
+		if got := reservation.Bytes(); got != 80 {
+			t.Fatalf("token balance after rejected DetachBytes(%d) = %d, want 80", amount, got)
+		}
+		if got := ctx.BytesConsumed(); got != 80 {
+			t.Fatalf("context charge after rejected DetachBytes(%d) = %d, want 80", amount, got)
+		}
+	}
+	if err := reservation.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRetainedByteReservationDetachBytesOfEntireBalanceClosesToken(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 512)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(32); err != nil {
+		t.Fatal(err)
+	}
+	if err := reservation.DetachBytes(32); err != nil {
+		t.Fatal(err)
+	}
+	if reservation.Bytes() != 0 || reservation.Context() != nil {
+		t.Fatalf("fully detached token still owns state: bytes=%d context=%p", reservation.Bytes(), reservation.Context())
+	}
+	if got := ctx.BytesConsumed(); got != 32 {
+		t.Fatalf("context charge after full detach = %d, want published 32", got)
+	}
+	if err := reservation.Reserve(1); err == nil {
+		t.Fatal("fully detached token unexpectedly accepted Reserve")
+	}
+	if err := reservation.Transfer(NewEvaluationContext()); err == nil {
+		t.Fatal("fully detached token unexpectedly transferred")
+	}
+}

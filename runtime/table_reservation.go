@@ -110,6 +110,36 @@ func (r *retainedByteReservation) Bytes() int64 {
 	return r.bytes
 }
 
+// DetachBytes relinquishes ownership of exactly bytes while leaving the
+// context's aggregate charge untouched. The remaining balance stays owned by
+// this token and can still be transferred or released. Detaching the complete
+// balance closes the token, matching Detach's terminal lifecycle semantics.
+func (r *retainedByteReservation) DetachBytes(bytes int64) error {
+	if r == nil {
+		return fmt.Errorf("nil retained byte reservation")
+	}
+	if bytes < 0 {
+		return fmt.Errorf("negative retained reservation detach: %d", bytes)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.released {
+		return fmt.Errorf("retained byte reservation already released")
+	}
+	if bytes > r.bytes {
+		return fmt.Errorf("retained reservation detach %d exceeds owned bytes %d", bytes, r.bytes)
+	}
+	if bytes == 0 {
+		return nil
+	}
+	r.bytes -= bytes
+	if r.bytes == 0 {
+		r.released = true
+		r.context = nil
+	}
+	return nil
+}
+
 // Detach transfers the reservation's existing charge to a longer-lived
 // owner (for example, an emitted output value). The context remains charged,
 // but this token no longer owns the bytes and cannot be reused.
