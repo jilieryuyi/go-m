@@ -1838,3 +1838,8 @@ Refined the P10-2214 multi-token sketch: sequentially transferring separate sche
 ## P10-2216 — Existing working-set abstraction boundary (2026-12-17)
 
 Static audit found `tableWorkingSet` already wraps `retainedByteReservation`, but its contract is invocation-scoped temporary memory released on function return. Do not repurpose it as an iterator-lifetime owner because that would change cleanup semantics for blocking/eager operators. Keep it unchanged and add a narrowly scoped iterator-lifetime owner backed by the same reservation primitive, with single-token Transfer and partial row-byte Detach. See `docs/P10-2216.md`.
+
+
+## P10-2216 implementation increment (2026-12-17)
+
+Added `retainedByteReservation.DetachBytes(n)` and focused tests in `runtime/table_reservation_detach_test.go`. Partial detach preserves the remaining token for subsequent Transfer/Release; full detach is terminal. This primitive is not yet integrated into validating iterator ownership. See `docs/P10-2216.md`. No test execution is claimed; GitHub Actions runner allocation remains blocked.

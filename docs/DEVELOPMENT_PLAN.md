@@ -3377,3 +3377,13 @@ See `docs/P10-2215.md`.
 - [ ] Run exact-candidate mandatory quality gates once GitHub runner allocation is restored.
 
 See `docs/P10-2216.md`.
+
+
+### P10-2216 implementation progress
+
+- [x] Implement partial detach primitive on retained byte reservation.
+- [x] Add tests for partial detach + transfer/release, invalid detach amounts, and full detach.
+- [ ] Integrate dedicated retained owner into validating iterator.
+- [ ] Extract shared ownership-aware normalization helper.
+- [ ] Extend validating iterator Close cleanup-pending state.
+- [ ] Run exact-candidate quality gates.

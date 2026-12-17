@@ -6205,3 +6205,8 @@ Sequential transfer of separate schema and pending-row reservations can partiall
 ## P10-2216 — Preserve existing temporary working-set semantics (2026-12-17)
 
 The repository already defines `tableWorkingSet` in `runtime/table_resource.go`, but it is explicitly scoped to temporary allocations within one blocking invocation and is always released on return. Reusing it as a persistent iterator owner would silently alter many existing call sites. Keep it unchanged; introduce a dedicated iterator-lifetime owner over `retainedByteReservation` with atomic single-token Transfer and partial row-byte Detach. See `docs/P10-2216.md`.
+
+
+## P10-2216 code increment (2026-12-17)
+
+Implemented `retainedByteReservation.DetachBytes(n)` with bounds validation, unchanged context charge, preservation of the remaining token, and terminal behavior when all bytes are detached. Added three focused regression tests in the existing reservation detach test file. Iterator integration remains pending. CI remains blocked before runner allocation; no test pass is claimed.
