@@ -1886,3 +1886,8 @@ Re-audited validatingTableIterator: it retains pendingRow/pendingRowNormalized w
 ## P10-2223 — Exact-HEAD CI retry (2026-12-17)
 
 Retried failed jobs for exact main HEAD fe3d8d41e719442245ebeda5278035028c15894c using workflow run 50090707122. All five jobs again completed with failure; every job exposed steps=null and logs_url=null, including runner-smoke. This is a runner/dispatch evidence failure, not a Go test assertion or compilation result. No gofmt, tests, race, vet, fuzz, or Unicode validation is confirmed. Runtime implementation remains gated on a working runner. No Runtime source/tests changed. See docs/P10-2223.md.
+
+
+## P10-2224 — Isolated hosted-runner dispatch probe (2026-12-17)
+
+Added a minimal ubuntu-24.04 probe triggered by the P10-2224 checkpoint. Commit `3ae31df97e0bfd07413b41344a530f8929cc5c6a` triggered Go run `50091281055` and probe run `50091281151`. All five Go jobs and the single isolated probe job completed with failure before any step; direct step inspection returned `steps=[]` for all six jobs, and log retrieval returned `BlobNotFound`. This establishes the problem is not specific to Go setup, checkout, or ubuntu-latest; the minimal ubuntu-24.04 probe also cannot obtain a runner. Root cause remains unproven (billing/usage/budget/policy/GitHub dispatch). No Go commands ran, no Runtime source changed, and no quality gate passed. See `docs/P10-2224.md`.
