@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/runner-probe.yml"
+      - "docs/P10-2224.md"
   workflow_dispatch:
 
 permissions: {}
@@ -17,5 +18,11 @@ jobs:
     steps:
       - name: Confirm hosted runner assignment
         run: |
-          echo "runner-assigned"
+          set -eu
+          echo "runner-probe: started"
+          echo "runner=${GITHUB_RUNNER:-unknown}"
+          echo "run_id=${GITHUB_RUN_ID}"
+          echo "sha=${GITHUB_SHA}"
+          date -u
           uname -a
+          echo "runner-probe: completed"
